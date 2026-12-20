@@ -301,18 +301,35 @@ describe("INF-125 selected proof custody", () => {
   });
 
   // The INA-3 report: Windows PowerShell 5.1 writes UTF-16 LE or UTF-8 with a BOM, and intake must keep those bytes.
+  // The custody rule: whatever bytes a report selects are kept and verified exactly, and the display text is what those bytes decode to.
+  // Payloads vary the characters, since a decoder that is right for ASCII can still drop a non-ASCII or surrogate-pair unit.
   const text = "isolated build: ok\r\nguest proof: exit 0\r\n";
-  const encodings: Array<[string, Buffer]> = [
+  const payloads: Array<[string, string]> = [
+    ["ASCII", text],
+    ["non-ASCII", "naïve café – 日本語 ✓\r\n"],
+    ["supplementary", "step 😀 𝒳 done\r\n"],
+  ];
+  const encoders: Array<[string, (value: string) => Buffer]> = [
     [
       "UTF-16 LE with BOM",
-      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]),
+      (value) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(value, "utf16le")]),
     ],
     [
       "UTF-16 BE with BOM",
-      Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(text, "utf16le").swap16()]),
+      (value) => Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(value, "utf16le").swap16()]),
     ],
-    ["UTF-8 with BOM", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)])],
+    [
+      "UTF-8 with BOM",
+      (value) => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(value)]),
+    ],
   ];
+  const encodings: Array<[string, Buffer, string]> = encoders.flatMap(([name, encode]) =>
+    payloads.map(([kind, value]): [string, Buffer, string] => [
+      `${name} ${kind}`,
+      encode(value),
+      value,
+    ]),
+  );
   async function keep(bytes: Buffer) {
     const { root, input, source } = await fixture();
     await writeFile(source, bytes);
@@ -321,18 +338,21 @@ describe("INF-125 selected proof custody", () => {
     return { root, kept };
   }
   it.each(encodings)(
-    "keeps a %s transcript byte-for-byte and verifies it",
-    async (_name, bytes) => {
+    "keeps a %s transcript byte-for-byte and verifies it in both forms",
+    async (_name, bytes, payload) => {
       const { root, kept } = await keep(bytes);
       const item = kept.evidence[0]!;
       expect(item.digest).toBe(crypto.createHash("sha256").update(bytes).digest("hex"));
-      expect(item.text).toBe(text);
+      expect(item.text).toBe(payload);
       expect((await readFile(join(root.dir, item.file))).equals(bytes)).toBe(true);
       await expect(
         verifyKeptValidationEvidence(kept.evidence, root.dir, root.taskId),
       ).resolves.toBeUndefined();
       const { text: _text, ...metadata } = item;
-      expect(readKeptValidationEvidence([metadata], root.dir, root.taskId)[0]?.text).toBe(text);
+      await expect(
+        verifyKeptValidationEvidence([metadata], root.dir, root.taskId),
+      ).resolves.toBeUndefined();
+      expect(readKeptValidationEvidence([metadata], root.dir, root.taskId)[0]?.text).toBe(payload);
     },
   );
   it("refuses a display text that differs from the kept UTF-16 bytes", async () => {
@@ -362,18 +382,6 @@ describe("INF-125 selected proof custody", () => {
       await expect(verifyKeptValidationEvidence([metadata], root.dir, root.taskId)).rejects.toThrow(
         "Kept validation proof changed; record and review fresh evidence.",
       );
-    },
-  );
-  it.each(encodings)(
-    "verifies a kept %s file in both forms until its bytes change",
-    async (_name, bytes) => {
-      const { root, kept } = await keep(bytes);
-      const item = kept.evidence[0]!;
-      const { text: _text, ...metadata } = item;
-      for (const form of [item, metadata])
-        await expect(
-          verifyKeptValidationEvidence([form], root.dir, root.taskId),
-        ).resolves.toBeUndefined();
     },
   );
   it("refuses a kept UTF-16 file whose digest matches but whose code units are not text", async () => {

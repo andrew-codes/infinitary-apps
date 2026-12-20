@@ -24,7 +24,12 @@ const EVERY_CHANGE = [
  * parsed by its declared schema as the connection parses it, then answered
  * by the home's own `answerCall` with the home's callbacks.
  */
-function crossing(home: Partial<CrewmateToolDelegate>, homeChanges: readonly string[]) {
+function crossing(
+  home: Partial<CrewmateToolDelegate>,
+  homeChanges: readonly string[],
+  // A stand-in home that takes each proof piece, for a report that sends proof before it.
+  takesMedia = false,
+) {
   const asked: WorkInvokeChannel[] = [];
   const placed = {
     task: TASK,
@@ -36,6 +41,7 @@ function crossing(home: Partial<CrewmateToolDelegate>, homeChanges: readonly str
     task: TASK,
     call: async (channel, fields) => {
       asked.push(channel);
+      if (takesMedia && channel === "inf:work:media") return undefined as never;
       const [request] = workRequests[channel as keyof typeof workRequests].request.parse([
         { task: TASK, ...fields },
       ]);
@@ -387,36 +393,52 @@ describe("a crewmate tool on a computer that runs work", () => {
       writeFileSync(join(cards, file), bytes);
       return {
         kind: "run" as const,
+        id: "run-1",
+        head: "a".repeat(40),
+        scenarioRevision: 1,
+        completion: "complete" as const,
+        verdict: "go" as const,
+        reason: "Kept transcript crossing",
+        observations: [],
         evidence: [{ id: "t", description: "t", file, bytes: bytes.length, digest: sha }],
       };
     };
     const report = async (bytes: Buffer, changes: readonly string[]) => {
-      const { computer, tasks, asked } = crossing({ onReport: () => "Report kept." }, changes);
-      // A forwarded report sends its proof first; this stand-in home has no card folder, so
-      // the first call is the observation and its failure is expected.
-      const answer = await Promise.resolve()
-        .then(() =>
-          computer.onReport?.("Done.", undefined, { validation: run(bytes, tasks) } as never),
-        )
-        .catch(() => "sent");
-      return { answer, asked };
+      const heard: unknown[][] = [];
+      const { computer, tasks, asked } = crossing(
+        {
+          onReport: (...args) => {
+            heard.push(args.slice(0, 1));
+            return "Report kept.";
+          },
+        },
+        changes,
+        true,
+      );
+      const answer = await computer.onReport?.("Done.", undefined, {
+        validation: run(bytes, tasks),
+      } as never);
+      return { answer, asked, heard };
     };
     it("is refused before anything is sent when the home is older", async () => {
-      const { answer, asked } = await report(utf16, []);
+      const { answer, asked, heard } = await report(utf16, []);
       expect(answer).toMatch(
         /older Infinitary that cannot verify a transcript that starts with a byte order mark/,
       );
       expect(asked).toEqual([]);
+      expect(heard).toEqual([]);
     });
     it("still goes to an older home without the mark", async () => {
-      const { answer, asked } = await report(Buffer.from(text), []);
-      expect(answer).toBe("sent");
-      expect(asked[0]).toBe("inf:work:media");
+      const { answer, asked, heard } = await report(Buffer.from(text), []);
+      expect(answer).toBe("Report kept.");
+      expect(asked).toEqual(["inf:work:media", "inf:work:report"]);
+      expect(heard).toEqual([["Done."]]);
     });
     it("goes to a home that verifies the mark", async () => {
-      const { answer, asked } = await report(utf16, ["transcript-byte-order-marks"]);
-      expect(answer).toBe("sent");
-      expect(asked[0]).toBe("inf:work:media");
+      const { answer, asked, heard } = await report(utf16, ["transcript-byte-order-marks"]);
+      expect(answer).toBe("Report kept.");
+      expect(asked).toEqual(["inf:work:media", "inf:work:report"]);
+      expect(heard).toEqual([["Done."]]);
     });
   });
 });
