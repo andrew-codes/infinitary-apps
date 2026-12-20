@@ -32,6 +32,10 @@ const MAX_VALIDATION_TEXT_BYTES = 1024 * 1024;
 const TEXT_EXTENSIONS = [".txt", ".json", ".log"];
 const PICTURE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
 const RECORDING_EXTENSIONS = CARD_MEDIA_KINDS.map((kind) => `.${kind}`);
+const hasByteOrderMark = (bytes: Buffer) =>
+  (bytes[0] === 0xff && bytes[1] === 0xfe) ||
+  (bytes[0] === 0xfe && bytes[1] === 0xff) ||
+  (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf);
 /**
  * A kept transcript's display text, decoded from its
  * exact bytes by their byte order mark: UTF-16 LE (FF FE), UTF-16 BE (FE FF),
@@ -57,22 +61,6 @@ function transcriptText(bytes: Buffer): string {
       "Validation transcripts must be text, not binary data: keep UTF-8, or UTF-16 that starts with its byte order mark.",
     );
   return text;
-}
-/**
- * Whether a run's kept text starts with a byte order mark, which a home that predates
- * `transcript-byte-order-marks` cannot decode or verify.
- */
-export function keepsByteOrderMarkTranscript(evidence: ValidationEvidence[], dir: string): boolean {
-  return evidence.some((item) => {
-    if (!TEXT_EXTENSIONS.includes(extname(item.file)) || basename(item.file) !== item.file)
-      return false;
-    const head = readFileSync(join(dir, item.file)).subarray(0, 3);
-    return (
-      (head[0] === 0xff && head[1] === 0xfe) ||
-      (head[0] === 0xfe && head[1] === 0xff) ||
-      (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf)
-    );
-  });
 }
 /** Keep selected proof with the existing contained picture/media owner, not seven-day scratch. */
 export async function keepValidationEvidence(
@@ -196,13 +184,18 @@ function keptPath(path: string): string {
   }
 }
 
-/** The last send boundary is synchronous: it must not yield between its guard and dispatch. */
+/**
+ * The last send boundary is synchronous: it must not yield between its guard and dispatch.
+ * Answers whether a kept transcript starts with a byte order mark, which a home that
+ * predates `transcript-byte-order-marks` cannot verify.
+ */
 export function verifyKeptValidationEvidenceSync(
   evidence: ValidationEvidence[],
   dir: string,
   taskId: string,
-): void {
-  if (!evidence.length) return;
+): boolean {
+  let marked = false;
+  if (!evidence.length) return marked;
   const home = keptPath(dir);
   let total = 0;
   let textTotal = 0;
@@ -263,8 +256,10 @@ export function verifyKeptValidationEvidenceSync(
       }
       if (digest(bytes) !== expected)
         throw new Error("Kept validation proof changed; record and review fresh evidence.");
+      if (file === item.file && text && hasByteOrderMark(bytes)) marked = true;
     }
   }
+  return marked;
 }
 
 /**

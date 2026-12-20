@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WorkInvokeChannel } from "@shared/ipc";
@@ -374,30 +375,46 @@ describe("a crewmate tool on a computer that runs work", () => {
     expect(asked).toEqual(["inf:work:followup"]);
   });
 
-  // The kept-transcript decoding of INA-3: an older home decodes only BOM-less UTF-8, so it must hear no BOM transcript.
-  it("refuses a report whose kept transcript starts with a byte order mark when the home is older", async () => {
-    const { computer, tasks } = crossing({ onReport: () => "Report kept." }, []);
-    const cards = tasks.folders(TASK).cards;
-    mkdirSync(cards, { recursive: true });
-    const keep = (name: string, bytes: Buffer) => {
-      writeFileSync(join(cards, name), bytes);
+  // INA-3: an older home reads only BOM-less UTF-8, so it must hear nothing of a transcript with a mark.
+  describe("a kept transcript with a byte order mark", () => {
+    const text = "guest proof: exit 0\r\n";
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+    const run = (bytes: Buffer, tasks: PlacedTasks) => {
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const file = `${TASK}-${sha}.txt`;
+      const cards = tasks.folders(TASK).cards;
+      mkdirSync(cards, { recursive: true });
+      writeFileSync(join(cards, file), bytes);
       return {
         kind: "run" as const,
-        evidence: [
-          { id: "t", description: "t", file: name, bytes: bytes.length, digest: "0".repeat(64) },
-        ],
+        evidence: [{ id: "t", description: "t", file, bytes: bytes.length, digest: sha }],
       };
     };
-    const text = Buffer.from("guest proof: exit 0\r\n", "utf16le");
-    for (const head of [
-      [0xff, 0xfe],
-      [0xef, 0xbb, 0xbf],
-    ]) {
-      const bytes = Buffer.concat([Buffer.from(head), head[0] === 0xff ? text : Buffer.from("ok")]);
-      const validation = keep(`${TASK}-${"a".repeat(64)}.txt`, bytes);
-      expect(await computer.onReport?.("Done.", undefined, { validation } as never)).toMatch(
-        /^Refused: .* older Infinitary that cannot verify a transcript that starts with a byte order mark/,
+    const report = async (bytes: Buffer, changes: readonly string[]) => {
+      const { computer, tasks, asked } = crossing({ onReport: () => "Report kept." }, changes);
+      // A forwarded report sends its proof first; this stand-in home has no card folder, so
+      // the first call is the observation and its failure is expected.
+      const answer = await computer
+        .onReport?.("Done.", undefined, { validation: run(bytes, tasks) } as never)
+        .catch(() => "sent");
+      return { answer, asked };
+    };
+    it("is refused before anything is sent when the home is older", async () => {
+      const { answer, asked } = await report(utf16, []);
+      expect(answer).toMatch(
+        /older Infinitary that cannot verify a transcript that starts with a byte order mark/,
       );
-    }
+      expect(asked).toEqual([]);
+    });
+    it("still goes to an older home without the mark", async () => {
+      const { answer, asked } = await report(Buffer.from(text), []);
+      expect(answer).toBe("sent");
+      expect(asked[0]).toBe("inf:work:media");
+    });
+    it("goes to a home that verifies the mark", async () => {
+      const { answer, asked } = await report(utf16, ["transcript-byte-order-marks"]);
+      expect(answer).toBe("sent");
+      expect(asked[0]).toBe("inf:work:media");
+    });
   });
 });

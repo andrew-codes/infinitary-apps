@@ -1267,7 +1267,7 @@ No-surface means nothing to run, not missing access, and needs the reviewer's re
 ### Kept proof and exact-version gates
 
 `TaskService` alone writes validation plans, runs, reviews and permissions into the existing delivery record.
-The existing `report` tool keeps selected `.txt`, `.json` or `.log` transcripts (UTF-8, UTF-8 with a byte order mark, or UTF-16 that starts with its byte order mark; the bytes stay as selected and the text must decode from them; a home built before `transcript-byte-order-marks` refuses such a report on the computer that runs work, in words, before anything is sent), PNG, JPEG or WebP pictures, and MP4 or GIF recordings with inspected posters through the card-media owner before recording their digests.
+The existing `report` tool keeps selected `.txt`, `.json` or `.log` transcripts (UTF-8, UTF-8 with a byte order mark, or UTF-16 that starts with its byte order mark; the bytes stay as selected and the text must decode from them; a home built before `transcript-byte-order-marks` stops only a transcript that starts with a byte order mark, in words and before anything is sent, and plain UTF-8 still goes), PNG, JPEG or WebP pictures, and MP4 or GIF recordings with inspected posters through the card-media owner before recording their digests.
 It refuses any other kind of file by its extension, before any picture check, and refuses directories; selected text totals at most 1 MB, individual media at most 16 MB, and the selected proof at most 64 MB.
 The kept bytes live in the task's cards folder until the task record is purged, not in its seven-day evidence folder.
 Delivery rows contain only evidence metadata; validation events contain compact references, never the complete validation history or transcript bytes.

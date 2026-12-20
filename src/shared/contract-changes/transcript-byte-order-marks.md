@@ -1,2 +1,3 @@
-A kept validation transcript may be UTF-16 or UTF-8 that starts with a byte order mark, and `inf:work:report` carries it as selected.
-A home without this change decodes only UTF-8 with no mark, so it refuses the transcript at verify; a computer that runs work refuses such a report in words before sending anything.
+A kept validation transcript that starts with a byte order mark (UTF-16 or UTF-8 with a mark) is carried in `inf:work:report` as selected.
+A home without this change reads only UTF-8 with no mark, so it refuses such a transcript at verify; plain UTF-8 reaches it as before.
+A computer that runs work stops a report whose kept transcript starts with a mark in words, before sending anything, when its home lacks the change.

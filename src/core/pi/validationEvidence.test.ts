@@ -364,6 +364,30 @@ describe("INF-125 selected proof custody", () => {
       );
     },
   );
+  it.each(encodings)(
+    "verifies a kept %s file in both forms until its bytes change",
+    async (_name, bytes) => {
+      const { root, kept } = await keep(bytes);
+      const item = kept.evidence[0]!;
+      const { text: _text, ...metadata } = item;
+      for (const form of [item, metadata])
+        await expect(
+          verifyKeptValidationEvidence([form], root.dir, root.taskId),
+        ).resolves.toBeUndefined();
+    },
+  );
+  it("refuses a kept UTF-16 file whose digest matches but whose code units are not text", async () => {
+    const { root } = await fixture();
+    const bytes = Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x41, 0x00]);
+    const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+    const file = `${root.taskId}-${sha}.txt`;
+    await mkdir(root.dir, { recursive: true });
+    await writeFile(join(root.dir, file), bytes);
+    const item = { id: "t", description: "t", file, bytes: bytes.length, digest: sha };
+    await expect(verifyKeptValidationEvidence([item], root.dir, root.taskId)).rejects.toThrow(
+      "UTF-8 text, or UTF-16 text that starts with its byte order mark",
+    );
+  });
   it("refuses a UTF-16 file whose code units are not valid text", async () => {
     const { root, input, source } = await fixture();
     await writeFile(source, Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x41, 0x00]));

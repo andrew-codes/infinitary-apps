@@ -4,7 +4,7 @@
       "id": "utf16-validation-transcripts",
       "kind": "fix",
       "area": "crewmates",
-      "title": "A crewmate's proof written by Windows PowerShell 5.1 is kept as it was written",
+      "title": "A crewmate on Windows keeps its proof transcripts exactly as written",
       "body": "A crewmate on a Windows computer can now report a validation transcript saved as UTF-16 or as UTF-8 with a byte order mark. Before, the report was refused and the proof had to be converted, which changed its digest. The kept file and its digest stay exactly as written.",
       "noPicture": "This changes which proof files a report accepts, not how any view looks.",
       "provenance": { "origin": "change" }
