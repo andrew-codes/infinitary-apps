@@ -52,8 +52,27 @@ function transcriptText(bytes: Buffer): string {
       "Validation transcripts must be UTF-8 text, or UTF-16 text that starts with its byte order mark.",
     );
   }
-  if (text.includes("\0")) throw new Error("Validation transcripts must be text, not binary data.");
+  if (text.includes("\0"))
+    throw new Error(
+      "Validation transcripts must be text, not binary data: keep UTF-8, or UTF-16 that starts with its byte order mark.",
+    );
   return text;
+}
+/**
+ * Whether a run's kept text starts with a byte order mark, which a home that predates
+ * `transcript-byte-order-marks` cannot decode or verify.
+ */
+export function keepsByteOrderMarkTranscript(evidence: ValidationEvidence[], dir: string): boolean {
+  return evidence.some((item) => {
+    if (!TEXT_EXTENSIONS.includes(extname(item.file)) || basename(item.file) !== item.file)
+      return false;
+    const head = readFileSync(join(dir, item.file)).subarray(0, 3);
+    return (
+      (head[0] === 0xff && head[1] === 0xfe) ||
+      (head[0] === 0xfe && head[1] === 0xff) ||
+      (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf)
+    );
+  });
 }
 /** Keep selected proof with the existing contained picture/media owner, not seven-day scratch. */
 export async function keepValidationEvidence(

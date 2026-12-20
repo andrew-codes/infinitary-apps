@@ -345,11 +345,37 @@ describe("INF-125 selected proof custody", () => {
       "The transcript does not match the kept bytes.",
     );
   });
+  it.each(encodings)(
+    "holds a kept %s file to its digest in both verifier forms",
+    async (_name, bytes) => {
+      const { root, kept } = await keep(bytes);
+      const item = kept.evidence[0]!;
+      const { text: _text, ...metadata } = item;
+      const file = join(root.dir, item.file);
+      // Same length, still valid text: only the digest can tell it from the original.
+      const changed = Buffer.from(bytes);
+      changed[changed.length - 2] = changed[changed.length - 2] === 0x0a ? 0x0d : 0x0a;
+      await writeFile(file, changed);
+      await expect(verifyKeptValidationEvidence([item], root.dir, root.taskId)).rejects.toThrow(
+        "The transcript does not match the kept bytes.",
+      );
+      await expect(verifyKeptValidationEvidence([metadata], root.dir, root.taskId)).rejects.toThrow(
+        "Kept validation proof changed; record and review fresh evidence.",
+      );
+    },
+  );
+  it("refuses a UTF-16 file whose code units are not valid text", async () => {
+    const { root, input, source } = await fixture();
+    await writeFile(source, Buffer.from([0xff, 0xfe, 0x00, 0xd8, 0x41, 0x00]));
+    await expect(keepValidationEvidence(input, root)).rejects.toThrow(
+      "UTF-8 text, or UTF-16 text that starts with its byte order mark",
+    );
+  });
   it("refuses UTF-16 without a byte order mark and says what passes", async () => {
     const { root, input, source } = await fixture();
     await writeFile(source, Buffer.from(text, "utf16le"));
     await expect(keepValidationEvidence(input, root)).rejects.toThrow(
-      "Validation transcripts must be text, not binary data.",
+      "Validation transcripts must be text, not binary data: keep UTF-8, or UTF-16 that starts with its byte order mark.",
     );
     await writeFile(source, Buffer.from([0xc3, 0x28]));
     await expect(keepValidationEvidence(input, root)).rejects.toThrow(

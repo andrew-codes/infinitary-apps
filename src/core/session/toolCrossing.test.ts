@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { WorkInvokeChannel } from "@shared/ipc";
 import { workRequests } from "@shared/work";
 import { describe, expect, it } from "vitest";
@@ -45,6 +47,7 @@ function crossing(home: Partial<CrewmateToolDelegate>, homeChanges: readonly str
   const tasks = new PlacedTasks(scratchDir("infinitary-tool-crossing-"));
   return {
     asked,
+    tasks,
     computer: toolCallbacks(asks, tasks.ensure(TASK), { tasks, homeChanges: () => homeChanges }),
   };
 }
@@ -369,5 +372,32 @@ describe("a crewmate tool on a computer that runs work", () => {
       "Filed.",
     );
     expect(asked).toEqual(["inf:work:followup"]);
+  });
+
+  // The kept-transcript decoding of INA-3: an older home decodes only BOM-less UTF-8, so it must hear no BOM transcript.
+  it("refuses a report whose kept transcript starts with a byte order mark when the home is older", async () => {
+    const { computer, tasks } = crossing({ onReport: () => "Report kept." }, []);
+    const cards = tasks.folders(TASK).cards;
+    mkdirSync(cards, { recursive: true });
+    const keep = (name: string, bytes: Buffer) => {
+      writeFileSync(join(cards, name), bytes);
+      return {
+        kind: "run" as const,
+        evidence: [
+          { id: "t", description: "t", file: name, bytes: bytes.length, digest: "0".repeat(64) },
+        ],
+      };
+    };
+    const text = Buffer.from("guest proof: exit 0\r\n", "utf16le");
+    for (const head of [
+      [0xff, 0xfe],
+      [0xef, 0xbb, 0xbf],
+    ]) {
+      const bytes = Buffer.concat([Buffer.from(head), head[0] === 0xff ? text : Buffer.from("ok")]);
+      const validation = keep(`${TASK}-${"a".repeat(64)}.txt`, bytes);
+      expect(await computer.onReport?.("Done.", undefined, { validation } as never)).toMatch(
+        /^Refused: .* older Infinitary that cannot verify a transcript that starts with a byte order mark/,
+      );
+    }
   });
 });
