@@ -1,6 +1,13 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
-import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -37,7 +44,9 @@ async function fixture() {
   await Promise.all([mkdir(root.worktree), mkdir(root.evidenceDir)]);
   const head = "a".repeat(40);
   // The actual public summary, rather than an invented pass/fail log.
-  const transcript = JSON.stringify(liveValidationSummary(noSurfaceProof(head), head, false));
+  const transcript = JSON.stringify(
+    liveValidationSummary(noSurfaceProof(head), head, false),
+  );
   const source = join(root.evidenceDir, "record.json");
   await writeFile(source, transcript);
   const input = {
@@ -53,7 +62,8 @@ async function fixture() {
       {
         id: "summary",
         path: source,
-        description: "The actual no-surface summary returned by the record reader.",
+        description:
+          "The actual no-surface summary returned by the record reader.",
       },
     ],
   };
@@ -84,7 +94,9 @@ describe("INF-125 selected proof custody", () => {
     await rm(source);
     expect(kept.evidence[0]?.text).toBe(transcript);
     const metadata = kept.evidence.map(({ text: _text, ...item }) => item);
-    expect(readKeptValidationEvidence(metadata, root.dir, root.taskId)[0]?.text).toBe(transcript);
+    expect(
+      readKeptValidationEvidence(metadata, root.dir, root.taskId)[0]?.text,
+    ).toBe(transcript);
     expect(metadata[0]).not.toHaveProperty("text");
     await expect(
       verifyKeptValidationEvidence(kept.evidence, root.dir, root.taskId),
@@ -99,7 +111,9 @@ describe("INF-125 selected proof custody", () => {
     await rm(file);
     await expect(
       verifyKeptValidationEvidence(kept.evidence, root.dir, root.taskId),
-    ).rejects.toThrow("Kept validation proof is missing; record and review fresh evidence.");
+    ).rejects.toThrow(
+      "Kept validation proof is missing; record and review fresh evidence.",
+    );
   });
 
   it("INF-203 N3: repeated record reads load only text and leave digest verification to the gates", async () => {
@@ -127,11 +141,17 @@ describe("INF-125 selected proof custody", () => {
     hashes.mockClear();
     try {
       for (let index = 0; index < 3; index++) {
-        const result = readKeptValidationEvidence([...metadata, media], root.dir, root.taskId);
+        const result = readKeptValidationEvidence(
+          [...metadata, media],
+          root.dir,
+          root.taskId,
+        );
         expect(result[0]?.text).toBe(transcript);
         expect(result[1]).toBe(media);
       }
-      expect(reads.mock.calls.map(([file]) => String(file))).toEqual(Array(3).fill(expected));
+      expect(reads.mock.calls.map(([file]) => String(file))).toEqual(
+        Array(3).fill(expected),
+      );
       expect(hashes).not.toHaveBeenCalled();
       const readPaths = reads.mock.calls.map(([file]) => String(file));
       console.log(
@@ -194,7 +214,10 @@ describe("INF-125 selected proof custody", () => {
     // Real files of each kind: the Careful guidance's own Markdown and this module's own script.
     const note = await readFile(
       fileURLToPath(
-        new URL("../../../resources/runbooks/care/skills/careful-change/SKILL.md", import.meta.url),
+        new URL(
+          "../../../resources/runbooks/care/skills/careful-change/SKILL.md",
+          import.meta.url,
+        ),
       ),
       "utf8",
     );
@@ -205,7 +228,11 @@ describe("INF-125 selected proof custody", () => {
     const keep = async (name: string, bytes: string) => {
       const path = join(root.evidenceDir, name);
       await writeFile(path, bytes);
-      const selected = { id: "selected", path, description: `The selected ${name}` };
+      const selected = {
+        id: "selected",
+        path,
+        description: `The selected ${name}`,
+      };
       return keepValidationEvidence({ ...input, evidence: [selected] }, root);
     };
     for (const [name, bytes] of [
@@ -235,7 +262,13 @@ describe("INF-125 selected proof custody", () => {
       keepValidationEvidence(
         {
           ...input,
-          evidence: [{ id: "big", path: oneOver, description: "Oversized single transcript" }],
+          evidence: [
+            {
+              id: "big",
+              path: oneOver,
+              description: "Oversized single transcript",
+            },
+          ],
         },
         root,
       ),
@@ -288,5 +321,74 @@ describe("INF-125 selected proof custody", () => {
         root.taskId,
       ),
     ).toThrow("Kept transcripts exceed 1 MB in this report.");
+  });
+
+  // The INA-3 report: Windows PowerShell 5.1 writes UTF-16 LE or UTF-8 with a BOM, and intake must keep those bytes.
+  const text = "isolated build: ok\r\nguest proof: exit 0\r\n";
+  const encodings: Array<[string, Buffer]> = [
+    [
+      "UTF-16 LE with BOM",
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]),
+    ],
+    [
+      "UTF-16 BE with BOM",
+      Buffer.concat([
+        Buffer.from([0xfe, 0xff]),
+        Buffer.from(text, "utf16le").swap16(),
+      ]),
+    ],
+    [
+      "UTF-8 with BOM",
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]),
+    ],
+  ];
+  async function keep(bytes: Buffer) {
+    const { root, input, source } = await fixture();
+    await writeFile(source, bytes);
+    const kept = await keepValidationEvidence(input, root);
+    if (kept.kind !== "run") throw new Error("Expected a run");
+    return { root, kept };
+  }
+  it.each(encodings)(
+    "keeps a %s transcript byte-for-byte and verifies it",
+    async (_name, bytes) => {
+      const { root, kept } = await keep(bytes);
+      const item = kept.evidence[0]!;
+      expect(item.digest).toBe(
+        crypto.createHash("sha256").update(bytes).digest("hex"),
+      );
+      expect(item.text).toBe(text);
+      expect((await readFile(join(root.dir, item.file))).equals(bytes)).toBe(
+        true,
+      );
+      await expect(
+        verifyKeptValidationEvidence(kept.evidence, root.dir, root.taskId),
+      ).resolves.toBeUndefined();
+      const { text: _text, ...metadata } = item;
+      expect(
+        readKeptValidationEvidence([metadata], root.dir, root.taskId)[0]?.text,
+      ).toBe(text);
+    },
+  );
+  it("refuses a display text that differs from the kept UTF-16 bytes", async () => {
+    const { root, kept } = await keep(encodings[0]![1]);
+    const forged = kept.evidence.map((item) => ({
+      ...item,
+      text: `${text}extra`,
+    }));
+    await expect(
+      verifyKeptValidationEvidence(forged, root.dir, root.taskId),
+    ).rejects.toThrow("The transcript does not match the kept bytes.");
+  });
+  it("refuses UTF-16 without a byte order mark and says what passes", async () => {
+    const { root, input, source } = await fixture();
+    await writeFile(source, Buffer.from(text, "utf16le"));
+    await expect(keepValidationEvidence(input, root)).rejects.toThrow(
+      "Validation transcripts must be text, not binary data.",
+    );
+    await writeFile(source, Buffer.from([0xc3, 0x28]));
+    await expect(keepValidationEvidence(input, root)).rejects.toThrow(
+      "UTF-8 text, or UTF-16 text that starts with its byte order mark",
+    );
   });
 });

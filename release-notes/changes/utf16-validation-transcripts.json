@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "utf16-validation-transcripts",
+      "reason": "A crewmate's kept validation transcript may now be UTF-16 or UTF-8 with a byte order mark, as Windows PowerShell 5.1 writes it; the intake changes only what proof a report accepts and shows no new screen."
+    }
+  ]
+}

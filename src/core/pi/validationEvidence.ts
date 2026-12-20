@@ -1,6 +1,20 @@
 import { createHash } from "node:crypto";
-import { constants, copyFileSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import {
+  constants,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import {
   CARD_MEDIA_KINDS,
@@ -23,15 +37,43 @@ import {
   verifyCardImages,
 } from "./cardImages";
 
-const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const digest = (bytes: Buffer) =>
+  createHash("sha256").update(bytes).digest("hex");
 const attribute = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;");
 /** Maximum bytes of selected text kept in one validation report or file (1 MB). */
 const MAX_VALIDATION_TEXT_BYTES = 1024 * 1024;
 /** The selected kinds a run record keeps, by extension; only a picture's is checked as an image. */
 const TEXT_EXTENSIONS = [".txt", ".json", ".log"];
 const PICTURE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
 const RECORDING_EXTENSIONS = CARD_MEDIA_KINDS.map((kind) => `.${kind}`);
+/**
+ * A kept transcript's display text, decoded from its
+ * exact bytes by their byte order mark: UTF-16 LE (FF FE), UTF-16 BE (FE FF),
+ * UTF-8 with or without EF BB BF. The bytes stay as selected.
+ */
+function transcriptText(bytes: Buffer): string {
+  const utf16 =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? "utf-16le"
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? "utf-16be"
+        : undefined;
+  let text: string;
+  try {
+    text = new TextDecoder(utf16 ?? "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(
+      "Validation transcripts must be UTF-8 text, or UTF-16 text that starts with its byte order mark.",
+    );
+  }
+  if (text.includes("\0"))
+    throw new Error("Validation transcripts must be text, not binary data.");
+  return text;
+}
 /** Keep selected proof with the existing contained picture/media owner, not seven-day scratch. */
 export async function keepValidationEvidence(
   input: LiveValidationInput,
@@ -39,7 +81,10 @@ export async function keepValidationEvidence(
 ): Promise<KeptValidationInput> {
   if (input.kind !== "run") return input;
   if (input.evidence.length === 0) return { ...input, evidence: [] };
-  if (!root) throw new Error("This task has no isolated folder in which to keep validation proof.");
+  if (!root)
+    throw new Error(
+      "This task has no isolated folder in which to keep validation proof.",
+    );
   const evidenceHome = root.evidenceDir
     ? await realpath(root.evidenceDir).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return undefined;
@@ -56,12 +101,20 @@ export async function keepValidationEvidence(
   for (const source of input.evidence) {
     const extension = extname(source.path).toLowerCase();
     const moving = RECORDING_EXTENSIONS.includes(extension);
-    if (!moving && !PICTURE_EXTENSIONS.includes(extension) && !TEXT_EXTENSIONS.includes(extension))
+    if (
+      !moving &&
+      !PICTURE_EXTENSIONS.includes(extension) &&
+      !TEXT_EXTENSIONS.includes(extension)
+    )
       throw new Error(
         `Validation evidence refused: ${source.path} is not a kind a run record keeps. Keep text as a .txt, .json or .log file, a picture as a PNG, JPEG or WebP, and a recording as an MP4 or GIF with its poster.`,
       );
     if (TEXT_EXTENSIONS.includes(extension)) {
-      const file = await containedFile(source.path, homes, "Validation evidence refused");
+      const file = await containedFile(
+        source.path,
+        homes,
+        "Validation evidence refused",
+      );
       const info = await stat(file);
       if (!info.isFile() || info.size === 0)
         throw new Error(
@@ -77,18 +130,20 @@ export async function keepValidationEvidence(
         throw new Error(
           `Selected text across this validation report is ${servedNumber(textTotal)} bytes, over the ${servedNumber(MAX_VALIDATION_TEXT_BYTES)}-byte (1 MB) limit; keep smaller excerpts or fewer text files.`,
         );
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      if (text.includes("\0"))
-        throw new Error("Validation transcripts must be text, not binary data.");
+      const text = transcriptText(bytes);
       const sha256 = digest(bytes);
       const name = `${root.taskId}-${sha256}${extension}`;
       await mkdir(root.dir, { recursive: true });
-      await writeFile(join(root.dir, name), bytes, { flag: "wx", mode: 0o600 }).catch(
-        async (error: NodeJS.ErrnoException) => {
-          if (error.code !== "EEXIST" || digest(await readFile(join(root.dir, name))) !== sha256)
-            throw error;
-        },
-      );
+      await writeFile(join(root.dir, name), bytes, {
+        flag: "wx",
+        mode: 0o600,
+      }).catch(async (error: NodeJS.ErrnoException) => {
+        if (
+          error.code !== "EEXIST" ||
+          digest(await readFile(join(root.dir, name))) !== sha256
+        )
+          throw error;
+      });
       evidence.push({
         id: source.id,
         description: source.description,
@@ -107,10 +162,17 @@ export async function keepValidationEvidence(
       const kept = await verifyCardImages(body, root);
       const picture = kept.pictures[0];
       if (!picture?.sha256)
-        throw new Error("The selected proof was not kept as a verified attachment.");
-      const name = (await readdir(root.dir)).find((name) => name.startsWith(`${picture.id}.`));
+        throw new Error(
+          "The selected proof was not kept as a verified attachment.",
+        );
+      const name = (await readdir(root.dir)).find((name) =>
+        name.startsWith(`${picture.id}.`),
+      );
       if (!name) throw new Error("The kept picture is missing.");
-      const pictureUrl = cardPictureUrl(picture.id, extname(name).slice(1) as CardPictureExtension);
+      const pictureUrl = cardPictureUrl(
+        picture.id,
+        extname(name).slice(1) as CardPictureExtension,
+      );
       const attachment = picture.demo;
       const file = attachment ? `${attachment.id}.${attachment.kind}` : name;
       const bytes = await readFile(join(root.dir, file));
@@ -150,7 +212,9 @@ function keptPath(path: string): string {
     return realpathSync(path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      throw new Error("Kept validation proof is missing; record and review fresh evidence.");
+      throw new Error(
+        "Kept validation proof is missing; record and review fresh evidence.",
+      );
     throw error;
   }
 }
@@ -183,7 +247,11 @@ export function verifyKeptValidationEvidenceSync(
           )
       )
         throw new Error("The displayed picture must be the kept proof.");
-      if (moving && item.media !== cardMediaUrl(basename(item.file, extname(item.file)), extension))
+      if (
+        moving &&
+        item.media !==
+          cardMediaUrl(basename(item.file, extname(item.file)), extension)
+      )
         throw new Error("The displayed recording must be the kept proof.");
       if (!moving && (item.media || item.posterFile || item.text !== undefined))
         throw new Error("The proof's media type changed.");
@@ -192,7 +260,12 @@ export function verifyKeptValidationEvidenceSync(
       [item.file, item.digest],
       ...(item.posterFile ? [[item.posterFile, item.posterDigest]] : []),
     ]) {
-      if (!file || !expected || basename(file) !== file || !file.startsWith(`${taskId}-`))
+      if (
+        !file ||
+        !expected ||
+        basename(file) !== file ||
+        !file.startsWith(`${taskId}-`)
+      )
         throw new Error("The proof does not belong to this task.");
       // An identical copy left in the folder stands in for a lost one (INF-3672).
       restoreKeptCopy(home, file, {
@@ -201,31 +274,35 @@ export function verifyKeptValidationEvidenceSync(
         ...(file === item.file ? { bytes: item.bytes } : {}),
       });
       const path = keptPath(join(home, file));
-      if (dirname(path) !== home) throw new Error("Kept proof must stay in its task's folder.");
+      if (dirname(path) !== home)
+        throw new Error("Kept proof must stay in its task's folder.");
       const info = statSync(path);
       if (!info.isFile() || info.size > 16 * 1024 * 1024)
         throw new Error("Kept proof exceeds its allowed size.");
       total += info.size;
-      if (total > 64 * 1024 * 1024) throw new Error("Selected validation proof exceeds 64 MB.");
+      if (total > 64 * 1024 * 1024)
+        throw new Error("Selected validation proof exceeds 64 MB.");
       const bytes = readFileSync(path);
       if (file === item.file && bytes.length !== item.bytes)
         throw new Error("Kept proof has a different byte count.");
       if (
         file === item.file &&
         item.text !== undefined &&
-        !bytes.equals(Buffer.from(item.text, "utf8"))
+        transcriptText(bytes) !== item.text
       )
         throw new Error("The transcript does not match the kept bytes.");
       if (file === item.file && text) {
         textTotal += bytes.length;
         if (textTotal > 1024 * 1024)
           throw new Error("Kept transcripts exceed 1 MB in this report.");
-        const transcript = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        if (bytes.length > 1024 * 1024 || transcript.includes("\0"))
+        if (bytes.length > 1024 * 1024)
           throw new Error("Kept transcripts must be text of at most 1 MB.");
+        transcriptText(bytes);
       }
       if (digest(bytes) !== expected)
-        throw new Error("Kept validation proof changed; record and review fresh evidence.");
+        throw new Error(
+          "Kept validation proof changed; record and review fresh evidence.",
+        );
     }
   }
 }
@@ -262,20 +339,23 @@ export function readKeptValidationEvidence(
   return evidence.map((item) => {
     if (!TEXT_EXTENSIONS.includes(extname(item.file))) return item;
     try {
-      if (basename(item.file) !== item.file || !item.file.startsWith(`${taskId}-`))
+      if (
+        basename(item.file) !== item.file ||
+        !item.file.startsWith(`${taskId}-`)
+      )
         throw new Error("The proof does not belong to this task.");
       const home = realpathSync(dir);
       const path = realpathSync(join(home, item.file));
-      if (dirname(path) !== home) throw new Error("Kept proof must stay in its task's folder.");
+      if (dirname(path) !== home)
+        throw new Error("Kept proof must stay in its task's folder.");
       const info = statSync(path);
       total += info.size;
       if (!info.isFile() || info.size !== item.bytes || total > 1024 * 1024)
         throw new Error("Keep only selected text of at most 1 MB.");
       const bytes = readFileSync(path);
-      if (bytes.length !== item.bytes) throw new Error("The transcript changed during its read.");
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      if (text.includes("\0")) throw new Error("The transcript is not text.");
-      return { ...item, text };
+      if (bytes.length !== item.bytes)
+        throw new Error("The transcript changed during its read.");
+      return { ...item, text: transcriptText(bytes) };
     } catch {
       return {
         ...item,
@@ -299,11 +379,15 @@ export function carryKeptValidationEvidence(
 ): ValidationEvidence[] {
   if (!evidence.length) return [];
   verifyKeptValidationEvidenceSync(evidence, from.dir, from.taskId);
-  const renamed = (file: string) => `${to.taskId}-${file.slice(from.taskId.length + 1)}`;
+  const renamed = (file: string) =>
+    `${to.taskId}-${file.slice(from.taskId.length + 1)}`;
   mkdirSync(to.dir, { recursive: true });
   const home = keptPath(from.dir);
   const carried = evidence.map((item) => {
-    for (const file of [item.file, ...(item.posterFile ? [item.posterFile] : [])]) {
+    for (const file of [
+      item.file,
+      ...(item.posterFile ? [item.posterFile] : []),
+    ]) {
       const target = join(to.dir, renamed(file));
       try {
         copyFileSync(join(home, file), target, constants.COPYFILE_EXCL);
