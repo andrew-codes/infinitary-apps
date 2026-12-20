@@ -394,8 +394,10 @@ describe("a crewmate tool on a computer that runs work", () => {
       const { computer, tasks, asked } = crossing({ onReport: () => "Report kept." }, changes);
       // A forwarded report sends its proof first; this stand-in home has no card folder, so
       // the first call is the observation and its failure is expected.
-      const answer = await computer
-        .onReport?.("Done.", undefined, { validation: run(bytes, tasks) } as never)
+      const answer = await Promise.resolve()
+        .then(() =>
+          computer.onReport?.("Done.", undefined, { validation: run(bytes, tasks) } as never),
+        )
         .catch(() => "sent");
       return { answer, asked };
     };
