@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-handover-file-tests",
+      "reason": "Internal: the two hand-over tests now give their stand-in Mac a Mac's own path, so the path no longer takes a Windows PC's separators. The outside-file save test checks the file's 0600 mode only where files keep modes, because Windows keeps that file private through the data folder's owner-only list. All three now pass on a Windows PC, and nothing in the app changes."
+    }
+  ]
+}

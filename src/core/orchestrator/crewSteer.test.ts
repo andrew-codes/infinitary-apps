@@ -504,8 +504,9 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
   });
 
   it("hands another task's reported files on, refusing what it cannot deliver", async () => {
-    const sourceFile = vi.fn(async (_machine: string, taskId: string, file: string) =>
-      join("/mini/temp", taskId, file),
+    // The Mac mini answers its own path, which the home's join would write in Windows separators.
+    const sourceFile = vi.fn(
+      async (_machine: string, taskId: string, file: string) => `/mini/temp/${taskId}/${file}`,
     );
     let takesHandover = false;
     const h = await running({ sourceFile, takesHandover: () => takesHandover });
@@ -548,8 +549,9 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
   });
 
   it("saves a file from outside into a task's folder on its computer, once that computer takes one", async () => {
-    const sourceFile = vi.fn(async (_machine: string, taskId: string, file: string) =>
-      join("/mini/temp", taskId, file),
+    // The Mac mini answers its own path, which the home's join would write in Windows separators.
+    const sourceFile = vi.fn(
+      async (_machine: string, taskId: string, file: string) => `/mini/temp/${taskId}/${file}`,
     );
     let takesOutsideFiles = false;
     const h = await running({ sourceFile, takesOutsideFiles: () => takesOutsideFiles });

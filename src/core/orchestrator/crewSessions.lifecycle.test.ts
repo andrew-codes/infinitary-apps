@@ -882,7 +882,10 @@ describe("CrewSupervisor: a file from outside lands in the task's hand-over fold
     expect(saved.path).toBe(join(crewmateTempDir(h.paths, "t-save"), "handover", saved.file));
     expect(saved.file).toMatch(/^[0-9a-f]{16}-invoice_2214\.pdf$/);
     expect(readFileSync(saved.path).equals(pdf)).toBe(true);
-    expect(statSync(saved.path).mode & 0o777).toBe(0o600);
+    // Windows keeps no file modes: Node reads 0o666 there for every writable file, private or
+    // not. The data folder's owner-only list keeps it private instead
+    // (docs/windows-private-files.md), and the path above puts it under that folder.
+    if (process.platform !== "win32") expect(statSync(saved.path).mode & 0o777).toBe(0o600);
 
     expect(h.supervisor.sessions.outsideFileRefusal("t-closed")).toContain("not running");
     await expect(
