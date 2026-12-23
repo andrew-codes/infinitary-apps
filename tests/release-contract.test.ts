@@ -1409,32 +1409,27 @@ describe("the alpha (roadmap 1.2)", () => {
   });
 
   // `brew --repository` answers before Homebrew reads or writes anything of
-  // its own; `brew --version` already fills the checkout's git description cache.
-  // Given a tap, it names that tap's folder in the Library the installed brew
-  // runs. That Library's Homebrew folder resolves into the tree holding the
-  // brew's code: the repository itself, or a nix store tree for nix-homebrew,
-  // whose repository is a stand-in folder that is no git checkout.
+  // its own. `brew --version` already fills the checkout's git description
+  // cache, and `brew --repository <tap>` also clears legacy analytics settings.
+  // Only a missing brew skips the style case; a brew that answers with an
+  // error fails it, naming the error.
   const homebrew = (() => {
-    let tap: string;
     try {
-      tap = execFileSync("brew", ["--repository", "homebrew/core"], {
+      return execFileSync("brew", ["--repository"], {
         encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
+        stdio: ["ignore", "pipe", "pipe"],
       }).trim();
-    } catch {
-      return null;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : (error as Error);
     }
-    const library = dirname(dirname(dirname(tap)));
-    return dirname(dirname(realpathSync(join(library, "Homebrew"))));
   })();
 
   /**
    * A Homebrew of its own, with a scratch HOME, cache, logs and temp. From a
    * git checkout it is made as tests/cask-consumers.test.ts makes one: a clone
    * (its objects borrowed read-only) and copies of its vendored Ruby and gems.
-   * A Homebrew kept outside git is copied instead: its `bin` and `Library`,
-   * all that `bin/brew` runs, without the Cellar and Caskroom a Homebrew that
-   * is its own prefix keeps beside them.
+   * A Homebrew kept outside git, as nix-homebrew keeps it, is copied instead:
+   * its `bin` and `Library`, all that `bin/brew` runs.
    * `brew style` turns on developer mode, removes the legacy analytics key and
    * installs the style gems in the Homebrew that runs it (#1356), so that
    * Homebrew is never the installed one.
@@ -1472,7 +1467,12 @@ describe("the alpha (roadmap 1.2)", () => {
       // gem setup could not write and the scratch cleanup could not remove.
       execFileSync("chmod", ["-R", "u+w", to]);
     };
-    if (existsSync(join(installed, ".git"))) {
+    // An explicit --git-dir keeps git from reading a folder above as this one's
+    // repository. nix-homebrew's repository is a stand-in whose .git holds only
+    // an empty HEAD, which git refuses.
+    const checkout = join(installed, ".git");
+    const head = ["--git-dir", checkout, "rev-parse", "--verify", "--quiet", "HEAD"];
+    if (spawnSync("git", head, { env, stdio: "ignore" }).status === 0) {
       execFileSync("git", ["clone", "--quiet", "--shared", installed, prefix], {
         env,
         stdio: ["ignore", "pipe", "pipe"],
@@ -1484,7 +1484,16 @@ describe("the alpha (roadmap 1.2)", () => {
         if (existsSync(from)) copy(from, join(prefix, "Library", "Homebrew", "vendor", vendored));
       }
     } else {
-      for (const part of ["bin", "Library"]) copy(join(installed, part), join(prefix, part));
+      // `brew --taps` answers as `brew --repository` does, before Homebrew reads
+      // or writes anything of its own, with the Taps folder of the Library the
+      // installed brew runs. That Library's Homebrew folder resolves into the
+      // tree holding the brew's code: for nix-homebrew, a tree in the nix store.
+      const taps = execFileSync("brew", ["--taps"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+      const tree = dirname(dirname(realpathSync(join(dirname(taps), "Homebrew"))));
+      for (const part of ["bin", "Library"]) copy(join(tree, part), join(prefix, part));
     }
     return { brew: join(prefix, "bin", "brew"), env };
   }
@@ -1492,6 +1501,7 @@ describe("the alpha (roadmap 1.2)", () => {
   it.skipIf(homebrew === null)(
     "passes Homebrew's own style cops (the real consumer's read of both casks)",
     () => {
+      if (homebrew instanceof Error) throw homebrew;
       const work = realpathSync(scratchDir("infinitary-cask-"));
       // Homebrew reads a file as a cask by its place under Casks/, as in the tap.
       const dir = join(work, "Casks");
