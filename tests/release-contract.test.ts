@@ -1434,7 +1434,7 @@ describe("the alpha (roadmap 1.2)", () => {
    * installs the style gems in the Homebrew that runs it (#1356), so that
    * Homebrew is never the installed one.
    */
-  function scratchHomebrew(installed: string, dir: string) {
+  function scratchHomebrew(repository: string, dir: string) {
     const prefix = join(dir, "homebrew");
     const home = join(dir, "home");
     mkdirSync(home);
@@ -1467,21 +1467,20 @@ describe("the alpha (roadmap 1.2)", () => {
       // gem setup could not write and the scratch cleanup could not remove.
       execFileSync("chmod", ["-R", "u+w", to]);
     };
-    // An explicit --git-dir keeps git from reading a folder above as this one's
-    // repository. nix-homebrew's repository is a stand-in whose .git holds only
-    // an empty HEAD, which git refuses with its fatal exit, 128; a git that
-    // cannot start or stops any other way fails the case instead.
-    const head = ["--git-dir", join(installed, ".git"), "rev-parse", "--verify", "--quiet", "HEAD"];
-    const gitCheckout = (() => {
-      try {
-        execFileSync("git", head, { env, stdio: ["ignore", "ignore", "pipe"] });
-        return true;
-      } catch (error) {
-        if ((error as { status?: number | null }).status === 128) return false;
-        throw error;
-      }
-    })();
-    if (gitCheckout) {
+    // nix-homebrew's repository is a stand-in folder, with brew's code kept
+    // elsewhere. `brew --taps` also answers before those startup writes, with
+    // the Taps folder of the Library the installed brew runs. That Library's
+    // Homebrew folder resolves into the tree holding the brew's code: for
+    // nix-homebrew, a tree in the nix store.
+    let installed = repository;
+    if (!existsSync(join(repository, "Library", "Homebrew"))) {
+      const taps = execFileSync("brew", ["--taps"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+      installed = dirname(dirname(realpathSync(join(dirname(taps), "Homebrew"))));
+    }
+    if (existsSync(join(installed, ".git"))) {
       execFileSync("git", ["clone", "--quiet", "--shared", installed, prefix], {
         env,
         stdio: ["ignore", "pipe", "pipe"],
@@ -1493,16 +1492,7 @@ describe("the alpha (roadmap 1.2)", () => {
         if (existsSync(from)) copy(from, join(prefix, "Library", "Homebrew", "vendor", vendored));
       }
     } else {
-      // `brew --taps` also answers before those startup writes, with the Taps
-      // folder of the Library the installed brew runs. That Library's Homebrew
-      // folder resolves into the tree holding the brew's code: for nix-homebrew,
-      // a tree in the nix store.
-      const taps = execFileSync("brew", ["--taps"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-      const tree = dirname(dirname(realpathSync(join(dirname(taps), "Homebrew"))));
-      for (const part of ["bin", "Library"]) copy(join(tree, part), join(prefix, part));
+      for (const part of ["bin", "Library"]) copy(join(installed, part), join(prefix, part));
     }
     return { brew: join(prefix, "bin", "brew"), env };
   }
