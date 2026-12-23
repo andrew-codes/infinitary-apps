@@ -59,7 +59,10 @@ import { PlacedLedger } from "./placedLedger";
 // working copy kept, brought home and deleted took 0.46 s alone and 1.7 s
 // with sixteen copies of this file running at once - so it waits for the
 // rest of the test's budget, never Vitest's 1 s (tests/helpers/waitWindow.ts).
-vi.setConfig({ testTimeout: 10_000 });
+// On a Windows PC each git takes about 95 ms to start and run, so the same
+// rule measured there gives 55 s: the underway catch-up case took 10.5 s at
+// its fastest of six runs on a Windows 11 PC.
+vi.setConfig({ testTimeout: process.platform === "win32" ? 55_000 : 10_000 });
 
 // On a Mac the product runs every git below the UI (`taskpolicy -c
 // utility`, utilityQos.ts), where it yields to every busier process. A case
