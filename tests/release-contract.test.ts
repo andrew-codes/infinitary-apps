@@ -1408,9 +1408,9 @@ describe("the alpha (roadmap 1.2)", () => {
     // with no trailing punctuation riding into the link.
   });
 
-  // `brew --repository` answers before Homebrew reads or writes anything of
-  // its own. `brew --version` already fills the checkout's git description
-  // cache, and `brew --repository <tap>` also clears legacy analytics settings.
+  // `brew --repository` answers before Homebrew's startup writes the
+  // checkout's git description cache, as `brew --version` does, or clears
+  // legacy analytics settings, as `brew --repository <tap>` also does.
   // Only a missing brew skips the style case; a brew that answers with an
   // error fails it, naming the error.
   const homebrew = (() => {
@@ -1469,10 +1469,19 @@ describe("the alpha (roadmap 1.2)", () => {
     };
     // An explicit --git-dir keeps git from reading a folder above as this one's
     // repository. nix-homebrew's repository is a stand-in whose .git holds only
-    // an empty HEAD, which git refuses.
-    const checkout = join(installed, ".git");
-    const head = ["--git-dir", checkout, "rev-parse", "--verify", "--quiet", "HEAD"];
-    if (spawnSync("git", head, { env, stdio: "ignore" }).status === 0) {
+    // an empty HEAD, which git refuses with its fatal exit, 128; a git that
+    // cannot start or stops any other way fails the case instead.
+    const head = ["--git-dir", join(installed, ".git"), "rev-parse", "--verify", "--quiet", "HEAD"];
+    const gitCheckout = (() => {
+      try {
+        execFileSync("git", head, { env, stdio: ["ignore", "ignore", "pipe"] });
+        return true;
+      } catch (error) {
+        if ((error as { status?: number | null }).status === 128) return false;
+        throw error;
+      }
+    })();
+    if (gitCheckout) {
       execFileSync("git", ["clone", "--quiet", "--shared", installed, prefix], {
         env,
         stdio: ["ignore", "pipe", "pipe"],
@@ -1484,10 +1493,10 @@ describe("the alpha (roadmap 1.2)", () => {
         if (existsSync(from)) copy(from, join(prefix, "Library", "Homebrew", "vendor", vendored));
       }
     } else {
-      // `brew --taps` answers as `brew --repository` does, before Homebrew reads
-      // or writes anything of its own, with the Taps folder of the Library the
-      // installed brew runs. That Library's Homebrew folder resolves into the
-      // tree holding the brew's code: for nix-homebrew, a tree in the nix store.
+      // `brew --taps` also answers before those startup writes, with the Taps
+      // folder of the Library the installed brew runs. That Library's Homebrew
+      // folder resolves into the tree holding the brew's code: for nix-homebrew,
+      // a tree in the nix store.
       const taps = execFileSync("brew", ["--taps"], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
