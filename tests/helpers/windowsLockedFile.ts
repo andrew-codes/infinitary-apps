@@ -10,14 +10,16 @@ const INVALID_HANDLE = -1;
 /**
  * A file on a Windows PC whose bytes another holder has locked, as a program
  * holding a lock on a file's whole length does: until the returned release
- * runs, every other handle's read of it fails with `ERROR_LOCK_VIOLATION`,
- * which Node names EBUSY, this process's own handles included.
+ * runs, every ordinary read of it through another handle fails with
+ * `ERROR_LOCK_VIOLATION`, which Node names EBUSY, this process's own handles
+ * included. A mapped view of the file reads past the lock, and Node's file
+ * reads use none.
  *
  * A Windows test makes a file unreadable this way, never with an access list
  * or an open that shares nothing: libuv opens every file with backup intent,
  * so a process whose backup privilege is enabled, as a crewmate's shell on a
- * Windows PC can be, opens past both. A lock on a file's bytes holds for
- * every reader.
+ * Windows PC can be, opens past both. The lock refuses ordinary reads with
+ * backup privilege or without it.
  *
  * koffi is required here rather than imported, so a test file that imports
  * this helper loads no native code on a Mac or Linux.

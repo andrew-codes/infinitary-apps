@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { codingSpec } from "../../../tests/helpers/codingSession";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
@@ -123,30 +123,32 @@ it("releases its lease when a resumed session's transcript copy cannot be read",
   const copy = join(recordDir, `${recorded}.jsonl`);
   writeFileSync(copy, line);
   const onWindows = process.platform === "win32";
-  let release: () => void;
-  if (onWindows) release = lockedOnWindows(copy);
+  // Registered with Vitest, so a timed-out run hands the lock back too.
+  if (onWindows) onTestFinished(lockedOnWindows(copy));
   else {
     chmodSync(copy, 0o000);
-    release = () => chmodSync(copy, 0o600);
+    onTestFinished(() => chmodSync(copy, 0o600));
   }
-  try {
-    const { factory, attachments } = scriptedClaudeQuery({ onInput: () => {} });
-    const session = await scriptedClaudeFactory({ configDir, query: factory }).open(
-      codingSpec({
-        binding: { backend: "claude", accountId: "claude" },
-        cwd,
-        recordDir,
-        resume: { backend: "claude", sessionId: recorded },
-      }),
-    );
-    await expect(session.prompt("Carry on.")).rejects.toThrow(onWindows ? /EBUSY/ : /EACCES/);
-    expect(attachments).toEqual([]);
-    expect(hasActiveSession(configDir)).toBe(false);
+  // A client that starts fails the prompt at once, so a session that reads
+  // past the copy fails this case rather than waiting out its timeout.
+  const query = vi.fn(() => {
+    throw new Error("The client started.");
+  });
+  const session = await scriptedClaudeFactory({ configDir, query }).open(
+    codingSpec({
+      binding: { backend: "claude", accountId: "claude" },
+      cwd,
+      recordDir,
+      resume: { backend: "claude", sessionId: recorded },
+    }),
+  );
+  onTestFinished(async () => {
     session.dispose();
     await session.closed();
-  } finally {
-    release();
-  }
+  });
+  await expect(session.prompt("Carry on.")).rejects.toThrow(onWindows ? /EBUSY/ : /EACCES/);
+  expect(query).not.toHaveBeenCalled();
+  expect(hasActiveSession(configDir)).toBe(false);
 });
 
 it("safe-stops before sending a starting prompt and returns its early steer", async () => {
