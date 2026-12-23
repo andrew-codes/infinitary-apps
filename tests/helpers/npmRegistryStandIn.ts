@@ -155,8 +155,12 @@ function ownPnpmCommand() {
     cwd: probe,
     env: { ...hostEnv(), PATH: searchPath(), pnpm_config_verify_deps_before_run: "false" },
     encoding: "utf8",
+    // A synchronous run holds the worker's timers, the test's own limit
+    // among them, so a registry that stalls the version switch ends it here,
+    // before the 20 s budget of the first case that installs runs out.
+    timeout: 15_000,
   });
-  expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+  expect(run.status, `${run.error ?? ""}\n${run.stdout}${run.stderr}`).toBe(0);
   const running = JSON.parse(readFileSync(join(probe, "running.json"), "utf8")) as {
     npm_execpath: string;
     npm_config_user_agent: string;
