@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CutOff } from "@shared/authFailure";
@@ -222,7 +222,7 @@ describe("the Claude crewmate's coding session", () => {
     await session.prompt("go");
     const env = harness().options.env;
     expect(env?.INFINITARY_AXI_KEY).toBe("/channel/task-1.key");
-    expect(env?.PATH?.split(":")[0]).toBe("/app/axi-bin");
+    expect(env?.PATH?.split(delimiter)[0]).toBe("/app/axi-bin");
     session.dispose();
   });
 
@@ -254,8 +254,11 @@ describe("the Claude crewmate's coding session", () => {
 
     const crew = await opened({ PATH: "/usr/bin", HOME: baseSpec.configDir });
     expect(crew?.CLAUDE_CODE_SHELL_PREFIX).toBe(join(binDir, CREW_SHELL_PROGRAM));
-    // The shell the program runs the command in is the one the client picks first.
-    expect(crew?.CLAUDE_CODE_SHELL).toMatch(/\/(bash|zsh)$/);
+    // The shell the program runs the command in is the one the client picks
+    // first. On Windows the client runs every command in Git Bash, so the
+    // session leaves that variable alone (docs/claude-client.md, "A crewmate's shell").
+    if (process.platform === "win32") expect(crew?.CLAUDE_CODE_SHELL).toBeUndefined();
+    else expect(crew?.CLAUDE_CODE_SHELL).toMatch(/\/(bash|zsh)$/);
 
     const own = "/opt/audit/log-command";
     const person = await opened({

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-claude-session-tests",
+      "reason": "Test-only: three Claude session cases now pass on a Windows PC. They read the search path at Windows' own separator, expect Windows' prefix-only crew shell setting, and make the transcript copy unreadable there with a lock on its bytes, where Windows keeps no file modes. Their Mac and Linux checks stay as they were, and no app behavior changes."
+    }
+  ]
+}

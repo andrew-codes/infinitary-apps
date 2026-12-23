@@ -9,6 +9,7 @@ import {
   scriptedRecordsFlushed,
 } from "../../../tests/helpers/scriptedClaudeQuery";
 import { seatSpec } from "../../../tests/helpers/seatSession";
+import { lockedOnWindows } from "../../../tests/helpers/windowsLockedFile";
 import { TICK_PERIOD_MS } from "../orchestrator/ticker";
 import type { SessionEvent } from "../session/session";
 import type { ClaudeCallCost } from "./claudeCallUsage";
@@ -113,14 +114,21 @@ it("releases its lease when a resumed session's transcript copy cannot be read",
   const cwd = "/worktree";
   const recorded = "0b7e3a52-5f1c-4c7e-9d3a-2f6b8e1c4a90";
   // The client's transcript, so the session resumes, and the app's copy of
-  // it, which this account cannot open.
+  // it, which cannot be read: its mode refuses this account on a Mac or
+  // Linux, and on Windows, which keeps no modes, another holder locks its bytes.
   const line = `${JSON.stringify({ type: "assistant", uuid: "a1", message: { model: "claude-opus-5-5", content: [] } })}\n`;
   const project = join(configDir, "projects", encodeClaudeProjectDir(cwd));
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, `${recorded}.jsonl`), line);
   const copy = join(recordDir, `${recorded}.jsonl`);
   writeFileSync(copy, line);
-  chmodSync(copy, 0o000);
+  const onWindows = process.platform === "win32";
+  let release: () => void;
+  if (onWindows) release = lockedOnWindows(copy);
+  else {
+    chmodSync(copy, 0o000);
+    release = () => chmodSync(copy, 0o600);
+  }
   try {
     const { factory, attachments } = scriptedClaudeQuery({ onInput: () => {} });
     const session = await scriptedClaudeFactory({ configDir, query: factory }).open(
@@ -131,13 +139,13 @@ it("releases its lease when a resumed session's transcript copy cannot be read",
         resume: { backend: "claude", sessionId: recorded },
       }),
     );
-    await expect(session.prompt("Carry on.")).rejects.toThrow(/EACCES/);
+    await expect(session.prompt("Carry on.")).rejects.toThrow(onWindows ? /EBUSY/ : /EACCES/);
     expect(attachments).toEqual([]);
     expect(hasActiveSession(configDir)).toBe(false);
     session.dispose();
     await session.closed();
   } finally {
-    chmodSync(copy, 0o600);
+    release();
   }
 });
 
