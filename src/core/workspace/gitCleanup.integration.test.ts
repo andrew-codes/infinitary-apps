@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { cloneProject } from "./clone";
 import { APP_GIT_IDENTITY, git, holdCleanups } from "./git";
 
 // This file chains real git and is not about the utility-QoS clamp (tests/helpers/unclampedQos.ts).
@@ -153,6 +154,21 @@ it("starts none where the repository or the fetch asks for none", async () => {
     "protocol.version=2",
     ...FETCH.toSpliced(1, 0, "--no-auto-maintenance"),
   ]);
+  const later = projectDueForCleanup();
+  await fetched(later);
+  await cleaned(later);
+  expect(cleanups().map(({ project }) => project)).toEqual([join(later, ".git")]);
+});
+
+// A Windows computer's first task in a project failed to start now and then:
+// the cleanup its clone's fetch asked for was still running in the clone's
+// folder when the computer renamed it into place, which Windows refuses.
+it("starts none in a computer's clone of a project while the clone is made", async () => {
+  const root = realpathSync(scratchDir("infinitary-cleanup-"));
+  const origin = join(root, "origin");
+  byHand(root, "init", "--quiet", "--initial-branch=main", origin);
+  byHand(origin, "commit", "--quiet", "--allow-empty", "-m", "first");
+  await cloneProject(origin, join(root, ".cloning-1"), { bare: true, timeoutMs: 30_000 });
   const later = projectDueForCleanup();
   await fetched(later);
   await cleaned(later);

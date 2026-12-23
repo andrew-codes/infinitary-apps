@@ -1263,6 +1263,7 @@ The home's own working copies and each computer's that runs work go by the same 
 - **The clone.**
   A project is cloned here once, the first time the home gives this computer a task in it: a bare repository in `repos/`, named for its origin, that fetches only the default branch `origin` declares (above, "The clone").
   It is made under a temporary name and takes its own only once whole, so a failed clone leaves nothing behind.
+  Its fetch starts no git cleanup in that folder (`--no-auto-maintenance`), so no program still works there when it takes its name, which Windows refuses.
   A clone whose folder was deleted while the app runs, such as by removing `repos/` or the project's clone in it by hand, is made again by the next task in the project, as after a restart; tasks starting together share that one new clone.
   A later task in the project uses it only while the clone's saved `origin` is the project's address exactly, read as saved and never as this computer's git rewrites it (`url.<base>.insteadOf`), so a computer whose git fetches SSH addresses over HTTPS keeps using its clone of a project added by its SSH address.
   Its git answers GitHub with this computer's own sign-in in `forges/` when it has one (above, "Running"); a GitHub refusal reads as GitHub's sign-in being needed (`forgeAuthRequired`), and git never waits on a terminal.

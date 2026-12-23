@@ -59,12 +59,17 @@ export async function cloneProject(
         return { empty: true };
       throw noDefaultBranch();
     }
+    // No cleanup starts in a clone still being made: the one `git` runs
+    // behind a fetch, unawaited, could still be working in `dir` when a
+    // computer renames it into place (`WorkingCopies`), and Windows refuses
+    // to rename a folder a running program works in.
     await git(
       dir,
       [
         "fetch",
         "--quiet",
         "--no-tags",
+        "--no-auto-maintenance",
         "origin",
         `+refs/heads/${name}:refs/remotes/origin/${name}`,
       ],

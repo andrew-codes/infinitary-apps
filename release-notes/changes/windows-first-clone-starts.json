@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "windows-first-clone-starts",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A Windows PC's first task in a project no longer fails to start now and then",
+      "body": "The first time a Windows PC that runs work got a task in a project, the task could fail to start while that PC made its copy of the project, because the copy's folder was still busy. The copy is now ready when the task starts.",
+      "noPicture": "This changes whether a task starts, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}
