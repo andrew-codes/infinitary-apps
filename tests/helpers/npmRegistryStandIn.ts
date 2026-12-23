@@ -7,6 +7,7 @@ import { expect } from "vitest";
 import { hostEnv } from "../../src/core/hostEnv";
 import { claimedPort } from "./claimedPort";
 import { scratchDir } from "./scratchDirs";
+import { trackChildTree } from "./stopChildTree";
 
 /**
  * A stand-in for npm's registry and the project's own pnpm installing from
@@ -120,7 +121,7 @@ const ownPnpm = (
 /** The test's own Node first, so the scripts pnpm runs use it. */
 const searchPath = () => `${dirname(process.execPath)}${delimiter}${hostEnv().PATH ?? ""}`;
 
-let ownPnpmProgram: readonly [string, readonly string[]] | undefined;
+let ownPnpmProgram: Promise<readonly [string, readonly string[]]> | undefined;
 
 /**
  * The program that runs the project's own pnpm on this machine, and the
@@ -136,7 +137,14 @@ let ownPnpmProgram: readonly [string, readonly string[]] | undefined;
  * machine's own registry, as every pnpm command in this project does there.
  */
 function ownPnpmCommand() {
-  if (ownPnpmProgram) return ownPnpmProgram;
+  ownPnpmProgram ??= probeOwnPnpm();
+  return ownPnpmProgram;
+}
+
+/** How long the probe waits for a registry that stalls pnpm's version switch. */
+const PROBE_MS = 15_000;
+
+async function probeOwnPnpm(): Promise<readonly [string, readonly string[]]> {
   const probe = scratchDir("infinitary-own-pnpm-");
   writeFileSync(
     join(probe, "running.cjs"),
@@ -151,16 +159,37 @@ function ownPnpmCommand() {
       scripts: { running: "node running.cjs" },
     }),
   );
-  const run = spawnSync("pnpm", ["run", "running"], {
+  const child = spawn("pnpm", ["run", "running"], {
     cwd: probe,
     env: { ...hostEnv(), PATH: searchPath(), pnpm_config_verify_deps_before_run: "false" },
-    encoding: "utf8",
-    // A synchronous run holds the worker's timers, the test's own limit
-    // among them, so a registry that stalls the version switch ends it here,
-    // before the 20 s budget of the first case that installs runs out.
-    timeout: 15_000,
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  expect(run.status, `${run.error ?? ""}\n${run.stdout}${run.stderr}`).toBe(0);
+  // Killing the direct child can leave the pnpm it started running, as a
+  // version manager's shim starts one, so the stop ends every program
+  // working in the probe's folder too.
+  const stop = trackChildTree(child, probe);
+  let output = "";
+  child.stdout.on("data", (chunk) => {
+    output += chunk;
+  });
+  child.stderr.on("data", (chunk) => {
+    output += chunk;
+  });
+  // Ends before the 20 s budget of the first case that installs, so that
+  // case fails naming the probe, with none of its programs left behind.
+  const status = await new Promise<number | null | string>((resolve, reject) => {
+    const deadline = setTimeout(() => resolve(`still running after ${PROBE_MS} ms`), PROBE_MS);
+    child.once("error", (error) => {
+      clearTimeout(deadline);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(deadline);
+      resolve(code);
+    });
+  });
+  if (typeof status === "string") await stop();
+  expect(status, `the machine's pnpm in ${probe}\n${output}`).toBe(0);
   const running = JSON.parse(readFileSync(join(probe, "running.json"), "utf8")) as {
     npm_execpath: string;
     npm_config_user_agent: string;
@@ -173,10 +202,9 @@ function ownPnpmCommand() {
   ).toBe(ownPnpm.replace(/\+.*$/, "").replace(/^pnpm@/, "pnpm/"));
   // pnpm's npm package names its script, which runs on Node; a standalone
   // pnpm names its own executable.
-  ownPnpmProgram = /\.[cm]?js$/.test(running.npm_execpath)
+  return /\.[cm]?js$/.test(running.npm_execpath)
     ? [process.execPath, [running.npm_execpath]]
     : [running.npm_execpath, []];
-  return ownPnpmProgram;
 }
 
 /**
@@ -187,7 +215,7 @@ function ownPnpmCommand() {
  * wrote to GITHUB_ENV. Run beside the test, since the registry answering it
  * listens in this process.
  */
-export function pnpmInstall(
+export async function pnpmInstall(
   folder: string,
   registry: string,
   manifest: Record<string, unknown>,
@@ -200,7 +228,7 @@ export function pnpmInstall(
     join(project, "package.json"),
     JSON.stringify({ name: "project", version: "1.0.0", packageManager: ownPnpm, ...manifest }),
   );
-  const [program, before] = ownPnpmCommand();
+  const [program, before] = await ownPnpmCommand();
   const outside = Object.entries(hostEnv()).filter(([name]) => !/^(npm|pnpm)_config_/i.test(name));
   const child = spawn(program, [...before, ...args, "--reporter=append-only"], {
     cwd: project,
