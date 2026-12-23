@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "own-pnpm-stand-in-registry-tests",
+      "reason": "Test-only: the tests that run the project's own pnpm against a stand-in registry now start the pinned pnpm directly, so they pass on a computer whose pnpm on the search path is another version; nothing in the app changes."
+    }
+  ]
+}

@@ -605,6 +605,9 @@ It reads `patchedDependencies` only as `name@version: path`, the form `pnpm patc
 A working copy already left without a patch gets it at its next install that changes anything, since pnpm runs no `postinstall` when it finds nothing to install.
 `tests/apply-skipped-patches.test.ts` runs the project's own pnpm, with the step as its `postinstall`, against a stand-in registry publishing packages shaped as Playwright's are, and installs from a lockfile carrying a changed patch over an earlier install, with and without a package that names the patched one as a peer.
 
+`tests/pnpm-action.test.ts`, `tests/check-installed-packages.test.ts` and `tests/apply-skipped-patches.test.ts` start the project's own pnpm through `tests/helpers/npmRegistryStandIn.ts`, which asks the machine's pnpm once which program it runs for the pinned version: a script in a scratch project pinning that version reads `npm_execpath`, and the helper fails, naming both versions, when the pnpm running the script is another.
+A pnpm of another version, such as a newer one a version manager put on a Mac's search path, switches to the pinned version through the registry it is pointed at, even when it already holds that version; the stand-in publishes no pnpm, so a pnpm started by name failed every install there with a 404.
+
 ## GitHub refusing a job's token
 
 Every checkout in main's check and in a release waits while GitHub refuses the job's token, then checks out once more.

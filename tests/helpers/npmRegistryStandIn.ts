@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { delimiter, dirname, join } from "node:path";
 import { expect } from "vitest";
 import { hostEnv } from "../../src/core/hostEnv";
 import { claimedPort } from "./claimedPort";
+import { scratchDir } from "./scratchDirs";
 
 /**
  * A stand-in for npm's registry and the project's own pnpm installing from
@@ -116,6 +117,64 @@ const ownPnpm = (
   }
 ).packageManager;
 
+/** The test's own Node first, so the scripts pnpm runs use it. */
+const searchPath = () => `${dirname(process.execPath)}${delimiter}${hostEnv().PATH ?? ""}`;
+
+let ownPnpmProgram: readonly [string, readonly string[]] | undefined;
+
+/**
+ * The program that runs the project's own pnpm on this machine, and the
+ * arguments before pnpm's own, found once per process.
+ *
+ * A pnpm of another version on the search path, such as a newer one a
+ * version manager installed, switches to the pinned version for a project
+ * that names it, and asks the configured registry for that version even when
+ * it already holds it: pointed at the stand-in, which publishes no pnpm, it
+ * fails with a 404. So the machine's pnpm, with the machine's own
+ * settings, runs a script in a scratch project pinning the same version, and
+ * the script records the pnpm running it. Where pnpm switches, that asks the
+ * machine's own registry, as every pnpm command in this project does there.
+ */
+function ownPnpmCommand() {
+  if (ownPnpmProgram) return ownPnpmProgram;
+  const probe = scratchDir("infinitary-own-pnpm-");
+  writeFileSync(
+    join(probe, "running.cjs"),
+    'const { npm_execpath, npm_config_user_agent } = process.env;\nrequire("node:fs").writeFileSync("running.json", JSON.stringify({ npm_execpath, npm_config_user_agent }));\n',
+  );
+  writeFileSync(
+    join(probe, "package.json"),
+    JSON.stringify({
+      name: "probe",
+      version: "1.0.0",
+      packageManager: ownPnpm,
+      scripts: { running: "node running.cjs" },
+    }),
+  );
+  const run = spawnSync("pnpm", ["run", "running"], {
+    cwd: probe,
+    env: { ...hostEnv(), PATH: searchPath(), pnpm_config_verify_deps_before_run: "false" },
+    encoding: "utf8",
+  });
+  expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+  const running = JSON.parse(readFileSync(join(probe, "running.json"), "utf8")) as {
+    npm_execpath: string;
+    npm_config_user_agent: string;
+  };
+  rmSync(probe, { recursive: true, force: true });
+  // A user agent reads `pnpm/11.1.2 npm/? node/v26.0.0 darwin arm64`.
+  expect(
+    running.npm_config_user_agent.split(" ")[0],
+    `the pnpm this machine runs for ${ownPnpm}, from ${running.npm_execpath}`,
+  ).toBe(ownPnpm.replace(/\+.*$/, "").replace(/^pnpm@/, "pnpm/"));
+  // pnpm's npm package names its script, which runs on Node; a standalone
+  // pnpm names its own executable.
+  ownPnpmProgram = /\.[cm]?js$/.test(running.npm_execpath)
+    ? [process.execPath, [running.npm_execpath]]
+    : [running.npm_execpath, []];
+  return ownPnpmProgram;
+}
+
 /**
  * The project's own pnpm running `args` in `folder`/project, whose
  * package.json is `manifest`, against `registry`, with a store of its own in
@@ -137,14 +196,14 @@ export function pnpmInstall(
     join(project, "package.json"),
     JSON.stringify({ name: "project", version: "1.0.0", packageManager: ownPnpm, ...manifest }),
   );
+  const [program, before] = ownPnpmCommand();
   const outside = Object.entries(hostEnv()).filter(([name]) => !/^(npm|pnpm)_config_/i.test(name));
-  const child = spawn("pnpm", [...args, "--reporter=append-only"], {
+  const child = spawn(program, [...before, ...args, "--reporter=append-only"], {
     cwd: project,
     env: {
       ...Object.fromEntries(outside),
-      PATH: `${dirname(process.execPath)}${delimiter}${hostEnv().PATH ?? ""}`,
-      // The machine's own cache stays, since a version manager such as
-      // Corepack keeps the pinned pnpm there; pnpm's own goes beside the store.
+      PATH: searchPath(),
+      // pnpm's own settings, data and state go beside the store.
       XDG_CONFIG_HOME: join(folder, "config"),
       XDG_DATA_HOME: join(folder, "data"),
       XDG_STATE_HOME: join(folder, "state"),
