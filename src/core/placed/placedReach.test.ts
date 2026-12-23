@@ -101,8 +101,12 @@ describe("a task that runs on a computer that runs work", () => {
   });
 
   it("sends that computer's own audit records with the task's key from the home's open", async () => {
-    // The helper's telemetry reads the Claude sign-in's email under HOME.
-    vi.stubEnv("HOME", scratchDir("placed-audit-home-"));
+    // The helper's telemetry reads the Claude sign-in's email under HOME, or
+    // under USERPROFILE on Windows whatever HOME says (`claudeHome` in
+    // claudeQuota.ts), so both name a scratch folder until the world stops.
+    const profile = scratchDir("placed-audit-home-");
+    vi.stubEnv("HOME", profile);
+    vi.stubEnv("USERPROFILE", profile);
     vi.stubEnv("CLAUDE_CONFIG_DIR", "");
     const org = await collector();
     let telemetry: OrgTelemetry | undefined;
@@ -136,7 +140,6 @@ describe("a task that runs on a computer that runs work", () => {
         "infinitary.computer": "work",
       });
     } finally {
-      vi.unstubAllEnvs();
       telemetry?.stop();
       await telemetry?.spool.running()?.catch(() => undefined);
       await closeCollectors();
@@ -1421,9 +1424,11 @@ describe("a task that runs on a computer that runs work", () => {
     );
     expect(home.tasks.timeline("t-update").some((event) => event.kind === "failed")).toBe(false);
     expect(home.events.some((event) => event.type === "turn_failed")).toBe(false);
-    expect(home.wakes.slice(wakes).map((wake) => wake.facts?.kind)).not.toEqual(
-      expect.arrayContaining(["turn-failed", "outage-failed"]),
-    );
+    expect(
+      home.wakes
+        .slice(wakes)
+        .some((wake) => wake.facts?.kind === "turn-failed" || wake.facts?.kind === "outage-failed"),
+    ).toBe(false);
     expect(JSON.stringify(home.wakes)).not.toContain("quit before this turn finished");
     expect(home.inbox.allFor("t-update")).toEqual([]);
     never.open();
