@@ -18,7 +18,9 @@ const LONGEST_WAIT_MS = 24 * HOUR_MS;
  * (`gitProcess.ts`), at times between making a lock and noting it for removal,
  * and the empty lock left behind fails every later cleanup (INF-14069). Git
  * also starts a failed cleanup over at each fetch. So a fetch the app makes
- * starts none (`git.ts`), and each one that ends well asks here instead.
+ * starts none (`git.ts`), and each one that ends well asks here instead,
+ * unless it passes `--no-auto-maintenance`, as a hand-over's fetch and a
+ * computer's first clone of a project do (`clone.ts`).
  *
  * A project is named by its git folder, which all its working copies share.
  * A cleanup asked for while that project's last still runs, or too soon after

@@ -160,9 +160,9 @@ it("starts none where the repository or the fetch asks for none", async () => {
   expect(cleanups().map(({ project }) => project)).toEqual([join(later, ".git")]);
 });
 
-// A Windows computer's first task in a project failed to start now and then:
-// the cleanup its clone's fetch asked for was still running in the clone's
-// folder when the computer renamed it into place, which Windows refuses.
+// A computer renames its clone into place once it is made, which Windows
+// refuses while a cleanup still runs in the clone, so the clone's fetch asks
+// for none; the later project's cleanup shows the trace saw cleanups at all.
 it("starts none in a computer's clone of a project while the clone is made", async () => {
   const root = realpathSync(scratchDir("infinitary-cleanup-"));
   const origin = join(root, "origin");

@@ -50,12 +50,13 @@ Task-owned native remotes bind prepared task branches independently of the share
 The host's `git worktree` commands and task-remote configuration writes run one at a time per canonical common Git directory, so concurrent starts and pool maintenance never read another command's unfinished administrative files.
 Linked checkouts and aliases share that queue; unrelated repositories and ordinary Git commands do not wait on it, and a failed command releases it without a retry.
 A fetch the app makes starts none of Git's automatic cleanup, because the fetch's time limit would stop it partway and leave a lock file that fails every later one (`git` in `src/core/workspace/git.ts`).
-The app runs that cleanup itself after each fetch that ends well: one at a time per canonical common Git directory, with no time limit, and with nothing waiting on it (`GitCleanups` in `src/core/workspace/gitCleanup.ts`).
+The app runs that cleanup itself after each fetch that ends well, unless the fetch asks for none (below): one at a time per canonical common Git directory, with no time limit, and with nothing waiting on it (`GitCleanups` in `src/core/workspace/gitCleanup.ts`).
 After a cleanup that fails, the next one there waits at least an hour, then twice as long after each further failure in a row, up to a day; a restart of the app forgets the wait.
 A cleanup that fails first removes each lock on a ref or its history that a stopped git left, an empty file at least an hour old at `HEAD.lock` or under `refs/` or `logs/`, in the git folder or a working copy's own, and runs once more when it removed one; only a cleanup that still fails starts that wait (`removeLeftOverLocks` in `src/core/workspace/gitLeftOverLocks.ts`).
 A fetch that failed to write or prune a ref, which git says by exiting 1, removes the same locks and fetches once more when it removed one, so such a lock beside a branch the app fetches does not fail that fetch for good (`git` in `src/core/workspace/git.ts`).
 While a launch names kept work again, no command the app runs starts a cleanup, since one deletes a save no ref names; the project's next fetch, commit or merge does.
-A repository whose `maintenance.auto` is off, and a fetch that passes `--no-auto-maintenance` as a hand-over's does, get no cleanup.
+A repository whose `maintenance.auto` is off, and a fetch that passes `--no-auto-maintenance`, get no cleanup.
+A hand-over's fetch passes it, and so does the fetch of a computer's first clone of a project, which Windows could not rename into place while that cleanup ran in it (`cloneProject` in `src/core/workspace/clone.ts`).
 Outside that time the app's own commits and merges keep Git's own cleanup, and a crewmate's shell always does: neither runs under such a limit.
 A personal-workspace task has no worktree (its directory is the workspace), takes no rigor tier, refuses every settle mode, and closes as "built in place" when its report is committed.
 
