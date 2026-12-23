@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "homebrew-style-cops-non-git-homebrew",
+      "reason": "Repository-only test change: the release contract's Homebrew style check now copies a Homebrew kept outside git, such as one nix-homebrew installs, instead of failing to clone it; nothing in the Infinitary app changes."
+    }
+  ]
+}

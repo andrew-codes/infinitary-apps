@@ -1410,21 +1410,31 @@ describe("the alpha (roadmap 1.2)", () => {
 
   // `brew --repository` answers before Homebrew reads or writes anything of
   // its own; `brew --version` already fills the checkout's git description cache.
+  // Given a tap, it names that tap's folder in the Library the installed brew
+  // runs. That Library's Homebrew folder resolves into the tree holding the
+  // brew's code: the repository itself, or a nix store tree for nix-homebrew,
+  // whose repository is a stand-in folder that is no git checkout.
   const homebrew = (() => {
+    let tap: string;
     try {
-      return execFileSync("brew", ["--repository"], {
+      tap = execFileSync("brew", ["--repository", "homebrew/core"], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
       }).trim();
     } catch {
       return null;
     }
+    const library = dirname(dirname(dirname(tap)));
+    return dirname(dirname(realpathSync(join(library, "Homebrew"))));
   })();
 
   /**
-   * A Homebrew of its own, as tests/cask-consumers.test.ts makes one: a clone
-   * of the installed checkout (its objects borrowed read-only), copies of its
-   * vendored Ruby and gems, and a scratch HOME, cache, logs and temp.
+   * A Homebrew of its own, with a scratch HOME, cache, logs and temp. From a
+   * git checkout it is made as tests/cask-consumers.test.ts makes one: a clone
+   * (its objects borrowed read-only) and copies of its vendored Ruby and gems.
+   * A Homebrew kept outside git is copied instead: its `bin` and `Library`,
+   * all that `bin/brew` runs, without the Cellar and Caskroom a Homebrew that
+   * is its own prefix keeps beside them.
    * `brew style` turns on developer mode, removes the legacy analytics key and
    * installs the style gems in the Homebrew that runs it (#1356), so that
    * Homebrew is never the installed one.
@@ -1450,27 +1460,31 @@ describe("the alpha (roadmap 1.2)", () => {
       HOMEBREW_NO_ANALYTICS: "1",
       HOMEBREW_NO_ENV_HINTS: "1",
     });
-    execFileSync("git", ["clone", "--quiet", "--shared", installed, prefix], {
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    for (const vendored of ["portable-ruby", "bundle"]) {
-      const from = join(installed, "Library", "Homebrew", "vendor", vendored);
-      // Style gems the installed Homebrew already has are reused; Homebrew
-      // fetches missing ones into the copy.
-      if (existsSync(from)) {
-        const to = join(prefix, "Library", "Homebrew", "vendor", vendored);
-        // Without verbatimSymlinks, cpSync rewrites portable Ruby's relative
-        // `current` link to point back into the installed Homebrew.
-        cpSync(from, to, {
-          recursive: true,
-          verbatimSymlinks: true,
-          mode: constants.COPYFILE_FICLONE,
-        });
-        // A read-only installed Homebrew gives read-only copies, which Homebrew's
-        // gem setup could not write and the scratch cleanup could not remove.
-        execFileSync("chmod", ["-R", "u+w", to]);
+    const copy = (from: string, to: string) => {
+      // Without verbatimSymlinks, cpSync rewrites portable Ruby's relative
+      // `current` link to point back into the installed Homebrew.
+      cpSync(from, to, {
+        recursive: true,
+        verbatimSymlinks: true,
+        mode: constants.COPYFILE_FICLONE,
+      });
+      // A read-only installed Homebrew gives read-only copies, which Homebrew's
+      // gem setup could not write and the scratch cleanup could not remove.
+      execFileSync("chmod", ["-R", "u+w", to]);
+    };
+    if (existsSync(join(installed, ".git"))) {
+      execFileSync("git", ["clone", "--quiet", "--shared", installed, prefix], {
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      for (const vendored of ["portable-ruby", "bundle"]) {
+        const from = join(installed, "Library", "Homebrew", "vendor", vendored);
+        // Style gems the installed Homebrew already has are reused; Homebrew
+        // fetches missing ones into the copy.
+        if (existsSync(from)) copy(from, join(prefix, "Library", "Homebrew", "vendor", vendored));
       }
+    } else {
+      for (const part of ["bin", "Library"]) copy(join(installed, part), join(prefix, part));
     }
     return { brew: join(prefix, "bin", "brew"), env };
   }
