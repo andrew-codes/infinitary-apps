@@ -24,10 +24,7 @@ import { PLACED_RELEASE_FILE_REFUSAL } from "../forge";
 import { viewsForOlderHome } from "../forge/storyMap";
 import type { TaskIntegrations } from "../integrations";
 import type { MediaProbe, TypefaceProbe } from "../pi/cardImages";
-import {
-  keepsByteOrderMarkTranscript,
-  verifyKeptValidationEvidenceSync,
-} from "../pi/validationEvidence";
+import { verifyKeptValidationEvidenceSync } from "../pi/validationEvidence";
 import type { SecretsCatalog } from "../secrets/requests";
 import { answersInWords, fieldsOf, forwardedCallbacks } from "../session/toolCrossing";
 import { CardRefusedError, type CrewmateToolDelegate, callWithSignal } from "../session/tools";
@@ -82,7 +79,7 @@ const FOLLOWUP_OFFER = contractChange("followup-offer");
 /** A report's waits on other tasks reach a home only once it keeps them. */
 const REPORT_WAITS_ON = contractChange("report-waits-on");
 const CREW_STOP = contractChange("crew-stop");
-/** A kept transcript with a byte order mark, as Windows PowerShell 5.1 writes one (`transcript-byte-order-marks.md`). */
+/** A kept transcript that starts with a byte order mark reaches a home only once it verifies one (`transcript-byte-order-marks.md`). */
 const TRANSCRIPT_BYTE_ORDER_MARKS = contractChange("transcript-byte-order-marks");
 /** A tasks query's `tag` filter reaches a home only once it reads it. */
 const TASKS_TAG = contractChange("tasks-tag");
@@ -415,17 +412,17 @@ export function toolCallbacks(
               "inf:work:report",
               async (signal) => {
                 if (declared?.validation?.kind === "run") {
-                  verifyKeptValidationEvidenceSync(
+                  const marked = verifyKeptValidationEvidenceSync(
                     declared.validation.evidence,
                     folders.cards,
                     asks.task,
                   );
                   if (
-                    !listsChange(options.homeChanges?.() ?? null, TRANSCRIPT_BYTE_ORDER_MARKS) &&
-                    keepsByteOrderMarkTranscript(declared.validation.evidence, folders.cards)
+                    marked &&
+                    !listsChange(options.homeChanges?.() ?? null, TRANSCRIPT_BYTE_ORDER_MARKS)
                   )
                     // i18n-exempt: served to the crewmate as a tool answer
-                    return `Refused: ${HOME.the} runs an older Infinitary that cannot verify a transcript that starts with a byte order mark, such as Windows PowerShell 5.1 writes. Nothing was reported; update Infinitary on ${HOME.the}, or keep a UTF-8 transcript without one and ${appTool("report")} again.`;
+                    return `Refused: ${HOME.the} runs an older Infinitary that cannot verify a transcript that starts with a byte order mark. Nothing was reported. A transcript without one, UTF-8 as ${HOME.the} already reads it, still goes; a new file written that way is a different file from the original, so say so in the report. Or update Infinitary on ${HOME.the}.`;
                   for (const proof of declared.validation.evidence) {
                     for (const file of [
                       proof.file,

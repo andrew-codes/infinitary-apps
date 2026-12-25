@@ -111,13 +111,12 @@ export async function keepValidationEvidence(
       const sha256 = digest(bytes);
       const name = `${root.taskId}-${sha256}${extension}`;
       await mkdir(root.dir, { recursive: true });
-      await writeFile(join(root.dir, name), bytes, {
-        flag: "wx",
-        mode: 0o600,
-      }).catch(async (error: NodeJS.ErrnoException) => {
-        if (error.code !== "EEXIST" || digest(await readFile(join(root.dir, name))) !== sha256)
-          throw error;
-      });
+      await writeFile(join(root.dir, name), bytes, { flag: "wx", mode: 0o600 }).catch(
+        async (error: NodeJS.ErrnoException) => {
+          if (error.code !== "EEXIST" || digest(await readFile(join(root.dir, name))) !== sha256)
+            throw error;
+        },
+      );
       evidence.push({
         id: source.id,
         description: source.description,
