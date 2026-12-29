@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { setComputerLocale, setCurrentLanguage } from "../i18n/current";
-import { FRAME_COPIED_WORD_ATTRIBUTE, FRAME_COPY_WORD_ATTRIBUTE } from "./bridge";
+import {
+  FRAME_COMPARE_WORDS_ATTRIBUTE,
+  FRAME_COPIED_WORD_ATTRIBUTE,
+  FRAME_COPY_WORD_ATTRIBUTE,
+} from "./bridge";
 import { FRAME_CSP } from "./containment";
 import {
   buildFrameDocument,
@@ -16,6 +20,19 @@ import { FRAME_BRIDGE_SCRIPT } from "./frameScript";
 // The bridge's Copy on a block of text to take out reads its words, the catalog's English
 // Copy and Copied here, from the document's <html> (docs/card-authoring.md, "Text to take out").
 const COPY_WORDS = `${FRAME_COPY_WORD_ATTRIBUTE}="Copy" ${FRAME_COPIED_WORD_ATTRIBUTE}="Copied"`;
+// INF-16998's approved plan: the bridge draws a Before and After pair's words from the catalog in
+// the document's language; the value keeps both shares as placeholders it fills as the line moves.
+const COMPARE_WORDS = `${FRAME_COMPARE_WORDS_ATTRIBUTE}="${JSON.stringify({
+  before: "Before",
+  after: "After",
+  slider: "Slider",
+  side: "Side by side",
+  modes: "Compare as",
+  pair: "Before and After",
+  value: "Before {before}, After {after}",
+  beforeEnds: "Before ends here",
+  afterEnds: "After ends here",
+}).replaceAll('"', "&quot;")}"`;
 
 describe("the frame document", () => {
   it("assembles head, bridge, markup, and an optional template script in order", () => {
@@ -29,7 +46,7 @@ describe("the frame document", () => {
     });
     const order = [
       "<!doctype html>",
-      `<html lang="en" dir="ltr" ${COPY_WORDS} data-theme="light">`,
+      `<html lang="en" dir="ltr" ${COPY_WORDS} ${COMPARE_WORDS} data-theme="light">`,
       '<meta http-equiv="Content-Security-Policy" content="',
       '<meta charset="utf-8">',
       "<title>Observe &quot;dev&quot;</title>",
@@ -52,12 +69,27 @@ describe("the frame document", () => {
   it("marks a card's page held, and no other document (FI3-871)", () => {
     const parts = { csp: FRAME_CSP, theme: "dark" as const, style: "", html: "<p>x</p>" };
     expect(buildFrameDocument({ ...parts, held: true })).toContain(
-      `<html lang="en" dir="ltr" ${COPY_WORDS} data-theme="dark" data-inf-held>`,
+      `<html lang="en" dir="ltr" ${COPY_WORDS} ${COMPARE_WORDS} data-theme="dark" data-inf-held>`,
     );
     expect(buildFrameDocument(parts)).toContain(
-      `<html lang="en" dir="ltr" ${COPY_WORDS} data-theme="dark">`,
+      `<html lang="en" dir="ltr" ${COPY_WORDS} ${COMPARE_WORDS} data-theme="dark">`,
     );
     expect(buildFrameDocument(parts)).not.toMatch(/<html[^>]*data-inf-held/);
+  });
+
+  // INF-16998's approved plan: a Before and After pair's words come from the catalog in the
+  // frame's language, so an Arabic card's switch and spoken value are Arabic.
+  it("carries a Before and After pair's words in the frame's language", () => {
+    const parts = { csp: FRAME_CSP, theme: "dark" as const, style: "", html: "<p>x</p>" };
+    const html = buildFrameDocument({ ...parts, language: "ar" }).match(/<html[^>]*>/)?.[0] ?? "";
+    const quoted = html.match(new RegExp(`${FRAME_COMPARE_WORDS_ATTRIBUTE}="([^"]*)"`))?.[1] ?? "";
+    expect(JSON.parse(quoted.replaceAll("&quot;", '"').replaceAll("&amp;", "&"))).toMatchObject({
+      before: "قبل",
+      after: "بعد",
+      side: "جنبًا إلى جنب",
+      value: "قبل {before}، بعد {after}",
+    });
+    expect(html).toContain('dir="rtl"');
   });
 
   // INF-3674's approved plan: a right-to-left language ships in the first round, so a frame runs the way the window does.
@@ -92,7 +124,7 @@ describe("the frame document", () => {
     setComputerLocale("en-GB");
     try {
       expect(buildFrameDocument(parts)).toContain(
-        `<html lang="en" dir="ltr" ${FRAME_LOCALE_ATTRIBUTE}="en-GB" ${COPY_WORDS} data-theme="dark">`,
+        `<html lang="en" dir="ltr" ${FRAME_LOCALE_ATTRIBUTE}="en-GB" ${COPY_WORDS} ${COMPARE_WORDS} data-theme="dark">`,
       );
       expect(buildFrameDocument({ ...parts, language: "ja" })).toContain(
         `<html lang="ja" dir="ltr" ${FRAME_LOCALE_ATTRIBUTE}="ja"`,

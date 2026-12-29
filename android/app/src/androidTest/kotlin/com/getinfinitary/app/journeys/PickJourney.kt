@@ -31,10 +31,10 @@ class PickJourney : Journey() {
         // Two picks, each of the card not shown, so every pick that lands changes the heading and the pager's place.
         for ((round, title) in listOf(merge, first).withIndex()) {
             val before = place()
-            requireVisible(By.res("card-pager"), "the pager").children.filter { it.isClickable }.last().click()
+            requireVisible(By.res("card-pager"), "the pager").children.filter { it.isClickable }.last().tapWhenStill()
             requireVisible(By.res("card-title").text(title), "pick ${round + 1} showing $title")
             home("seen-wait", body = title)
-            device.waitForIdle()
+            CardNodes.awaitSettled()
             requireVisible(By.res("card-title").text(title), "$title, still shown after its seen mark redrew the row", 2_000)
             val after = place()
             assertTrue("Pick ${round + 1} left the pager at $after, where it was before\n${dump()}", after != null && after != before)

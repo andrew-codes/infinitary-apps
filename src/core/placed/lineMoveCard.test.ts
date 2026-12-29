@@ -70,6 +70,7 @@ it("offers the next card id once the captain answered the line's move card", asy
       snapshot: view,
       notify,
       heard: () => [],
+      now: () => now,
     });
     now += WAIT;
     watch.observe(view());
@@ -94,12 +95,11 @@ it("offers the next card id once the captain answered the line's move card", asy
     await line.forTask("5eed5eed").claim({ pid: 120, demand: big });
     now += WAIT;
     watch.observe(view());
-    await vi.waitFor(() =>
-      expect(notify.mock.calls.map(([wake]) => wake.facts.run.taskId)).toContain("5eed5eed"),
-    );
-    const later = notify.mock.calls.slice(1).map(([wake]) => wake.facts);
-    expect(later.map((facts) => facts.card)).toEqual(later.map(() => "line-move-mac-mini-2"));
-    const next = later.find((facts) => facts.run.taskId === "5eed5eed");
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
+    // INF-16813 part quiet-line-wakes: the answered card's tasks are new to the next card.
+    const next = notify.mock.calls[1]?.[0].facts;
+    expect(next.card).toBe("line-move-mac-mini-2");
+    expect(next.movable.map(({ taskId }: { taskId: string }) => taskId)).toContain("5eed5eed");
     expect(f.supervisor.cards.addFirstmateCard({ id: next.card, ...card })).toBe(
       "card-fm-line-move-mac-mini-2",
     );

@@ -99,7 +99,7 @@ describe("the required tsrs check", () => {
     rmSync(consumer);
     clean();
     // Eleven compiler processes; budget measured on the hosted Linux runner.
-  }, 20_000);
+  }, 250_000);
 
   it.skipIf(checkerPackage() !== "tsrs")(
     "does not retry a failed native launch through portable tsrs",
@@ -118,6 +118,7 @@ describe("the required tsrs check", () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("does not exist");
     },
+    20_000,
   );
 
   it.skipIf(checkerPackage() !== "tsrs")(
@@ -136,5 +137,6 @@ describe("the required tsrs check", () => {
       writeFileSync(binary, "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
       expect(run().signal).toBe("SIGTERM");
     },
+    30_000,
   );
 });

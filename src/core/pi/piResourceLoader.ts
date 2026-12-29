@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
 import {
   createExtensionRuntime,
   type LoadExtensionsResult,
@@ -6,6 +9,7 @@ import {
   type ResourceLoader,
   type Skill,
 } from "@earendil-works/pi-coding-agent";
+import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import {
   PERSONAL_RESOURCE_RULES,
   type PersonalResources,
@@ -13,9 +17,10 @@ import {
   personalPluginsText,
 } from "../session/personalResources";
 import {
-  projectInstructions,
-  projectSkillRoots,
+  type ProjectSkillTree,
+  projectSkillTrees,
   type SkillPlace,
+  skippedProjectFilesText,
 } from "../session/projectResources";
 import { buildCrewmateSystemPrompt } from "./piResources";
 
@@ -43,6 +48,7 @@ export function createCrewmateResourceLoader(
   project?: SkillPlace & {
     personal?: PersonalResources;
     runbookSkills?: { name: string; dir: string }[];
+    projectFilesSkipped?: (files: readonly SkippedProjectFile[]) => void;
   },
 ): ResourceLoader {
   const extensionsResult: LoadExtensionsResult = {
@@ -51,6 +57,7 @@ export function createCrewmateResourceLoader(
     runtime: createExtensionRuntime(),
   };
   let agentsFiles: { path: string; content: string }[] = [];
+  let skippedText: string | undefined;
   let skills: { skills: Skill[]; diagnostics: ResourceDiagnostic[] } = {
     skills: [],
     diagnostics: [],
@@ -69,6 +76,7 @@ export function createCrewmateResourceLoader(
       const plugins = personal ? personalPluginsText(personal.plugins) : undefined;
       return [
         ...(text ? [text] : []),
+        ...(skippedText ? [skippedText] : []),
         ...(personal
           ? [
               personal.instructions
@@ -83,9 +91,11 @@ export function createCrewmateResourceLoader(
     extendResources: () => {},
     reload: async () => {
       if (!project) return;
-      const instructions = projectInstructions(project.cwd);
+      const { instructions, trees, skipped } = await projectSkillTrees(project);
       agentsFiles = instructions ? [instructions] : [];
-      skills = projectSkills(project);
+      skippedText = skippedProjectFilesText(skipped);
+      if (skipped.length > 0) project.projectFilesSkipped?.(skipped);
+      skills = await projectSkills(trees);
       const names = new Set(skills.skills.map((skill) => skill.name));
       // The project's, then the person's skill folders, then their plugins', then the runbooks'.
       for (const folder of [
@@ -105,12 +115,56 @@ export function createCrewmateResourceLoader(
   };
 }
 
+/**
+ * One skill folder as Pi's own loader reads it. That loader follows every
+ * link and reads on the main thread, so it is given a throwaway copy of the
+ * files already read, and what it answers names the working copy's own paths.
+ */
+async function loadTree(tree: ProjectSkillTree): ReturnType<typeof loadCopy> {
+  const copy = await mkdtemp(join(tmpdir(), "infinitary-project-skills-"));
+  try {
+    return await loadCopy(tree, join(copy, basename(tree.root)));
+  } finally {
+    await rm(copy, { recursive: true, force: true });
+  }
+}
+
+async function loadCopy(
+  tree: ProjectSkillTree,
+  copy: string,
+): Promise<{ skills: Skill[]; diagnostics: ResourceDiagnostic[] }> {
+  for (const file of tree.files) {
+    const at = join(copy, file.path);
+    await mkdir(dirname(at), { recursive: true });
+    await writeFile(at, file.text);
+  }
+  const loaded = loadSkillsFromDir({ dir: copy, source: "project" });
+  const own = (path: string) => join(tree.root, relative(copy, path));
+  return {
+    skills: loaded.skills.map((skill) => ({
+      ...skill,
+      filePath: own(skill.filePath),
+      baseDir: own(skill.baseDir),
+      sourceInfo: {
+        ...skill.sourceInfo,
+        path: own(skill.sourceInfo.path),
+        ...(skill.sourceInfo.baseDir ? { baseDir: own(skill.sourceInfo.baseDir) } : {}),
+      },
+    })),
+    diagnostics: loaded.diagnostics.map((each) =>
+      each.path ? { ...each, path: own(each.path) } : each,
+    ),
+  };
+}
+
 /** The working copy's skills, Pi's way, the first folder holding a name winning. */
-function projectSkills(place: SkillPlace): { skills: Skill[]; diagnostics: ResourceDiagnostic[] } {
+async function projectSkills(
+  trees: readonly ProjectSkillTree[],
+): Promise<{ skills: Skill[]; diagnostics: ResourceDiagnostic[] }> {
   const byName = new Map<string, Skill>();
   const diagnostics: ResourceDiagnostic[] = [];
-  for (const dir of projectSkillRoots(place)) {
-    const loaded = loadSkillsFromDir({ dir, source: "project" });
+  for (const tree of trees) {
+    const loaded = await loadTree(tree);
     diagnostics.push(...loaded.diagnostics);
     for (const skill of loaded.skills) {
       const winner = byName.get(skill.name);

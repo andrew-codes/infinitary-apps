@@ -8,8 +8,9 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { startMockProvider } from "./mockProvider";
 import { heroShot, regionShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { showCard, shownCard } from "./stack";
-import { runFromSearch } from "./windowKeys";
+import { runFromSearch, someoneAtWindow } from "./windowKeys";
 
 /**
  * An app open on another computer follows the version of the computer it
@@ -65,10 +66,7 @@ async function viewJoining(
     userDataDir: scratchDir("infinitary-app-follows-view-"),
     env,
   });
-  // Joining starts the window over, so its answer may never return to this page.
-  await view.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(view.page, invite.link);
   await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",
@@ -116,16 +114,6 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
     await page.keyboard.press("Tab");
   }
   throw new Error("Tab never reached the control");
-}
-
-/**
- * Someone came to the app's window there: it is in front, so the app is in
- * use whatever its words, and only a press of Update app starts it again.
- */
-async function inFront(view: LaunchedApp): Promise<void> {
-  await view.app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.emit("focus");
-  });
 }
 
 /** Words typed here and not sent, while the first mate's computer is away. */
@@ -206,7 +194,7 @@ test("an app on another computer gets the first mate's computer's version by its
     await home.close();
     view = await launchApp({ userDataDir: viewDir, env: viewEnv(installs) });
     opened.push(view);
-    await inFront(view);
+    await someoneAtWindow(view.app, view.page);
     await wordsLeft(view.page);
     home = await homeAgain();
     opened.push(home);

@@ -14,6 +14,7 @@ import {
   tick,
   toolsOf,
 } from "../../../tests/helpers/firstmateHarness";
+import { inSeatCommands } from "../axi/appToolWords";
 import { ANSWER_ONLY_REFUSAL } from "./answerDelivery";
 import { ANSWER_MISSING_OPENING } from "./captainWakes";
 import { idleStallWays } from "./holds";
@@ -138,7 +139,7 @@ describe("FirstmateAgent with knowledge", () => {
     const refused = await tools
       .get("record_knowledge")
       ?.execute("k5", { ...call, request_id: "n" });
-    expect(refused?.content[0]?.text).toBe(ANSWER_ONLY_REFUSAL);
+    expect(refused?.content[0]?.text).toBe(inSeatCommands(ANSWER_ONLY_REFUSAL));
   });
 
   it("serves neither the knowledge pair nor a lookup where knowledge is off", async () => {

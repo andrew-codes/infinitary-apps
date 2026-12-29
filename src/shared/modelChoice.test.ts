@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ModelChoice, modelChoiceLine } from "./modelChoice";
+import { otherModelNote } from "./modelWhy";
 
 // INF-9161: a review's Why this model names the model the reviewer
 // placement passed over, and never calls its pick the only model while that
@@ -51,6 +52,27 @@ describe("modelChoiceLine - a review's provider (INF-9161)", () => {
     };
     expect(modelChoiceLine(choice, name)).toBe(
       "GPT-6.1 Sol, the other provider's model at this level, had used up its allowance and would have spent credits, so the review stayed on the builder's provider.",
+    );
+  });
+
+  // The approved plan for Advise: advice avoids "both the reviewer's and the builder's" provider.
+  it("speaks of the reviewer's provider, or of either, for advice on a review's findings", () => {
+    const kept: ModelChoice = {
+      decidedBy: "only-candidate",
+      floorPercent: 10,
+      reviewer: "kept",
+      advice: true,
+      candidates: [
+        { ...claude, picked: true },
+        { ...sol, picked: false, passedOver: true },
+      ],
+    };
+    expect(modelChoiceLine(kept, name)).toBe(
+      "GPT-6.1 Sol, the other provider's model at this level, had 10% or less left, so the advice stayed on the reviewer's provider.",
+    );
+    const leftOut = { ...claude, picked: false, outcome: "reviewer" as const };
+    expect(otherModelNote(leftOut, kept, String)).toBe(
+      "Left out: its provider ran the review or the change",
     );
   });
 

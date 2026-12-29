@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "panels-stop-waits-for-rebuild",
+      "reason": "Stopping the panels service, as the app quits or hands its first mate to another computer, now waits for a panel rebuild already running, so a finished test's folder no longer comes back and fails its run; nothing a person using the app sees changes."
+    }
+  ]
+}

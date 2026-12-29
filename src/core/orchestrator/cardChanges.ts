@@ -1,6 +1,6 @@
 import { cardParts, unmatchedParts } from "@shared/cardParts";
 import { cardMediaUrl, cardPictureUrl } from "@shared/cardPictures";
-import { CARD_CHANGE_MARKS_MAX, type Card, type CardChanges, isPreviewBody } from "@shared/cards";
+import { CARD_CHANGE_MARKS_MAX, type Card, type CardChanges, isPlayableBody } from "@shared/cards";
 import { actionsKey } from "@shared/quietRevision";
 import { appTool } from "../axi/appToolWords";
 
@@ -28,7 +28,7 @@ export { cardParts } from "@shared/cardParts";
  * every picture as the same. A
  * project font's copy needs no such rule: the host names it by its own
  * bytes (`verifyCardImages`), so an unchanged font keeps its name in a
- * preview's style sheet and a changed one is the author's change.
+ * body's style sheet and a changed one is the author's change.
  *
  * The comparison is a multiset match, not a sequence diff: a part that only
  * moved is not new. A part with no unmatched twin in the version last seen
@@ -80,7 +80,7 @@ export function cardChanges(
   }
   const rewritten = added.length * 2 > parts.length;
   const marks =
-    rewritten || isPreviewBody(shown.body)
+    rewritten || isPlayableBody(shown.body)
       ? []
       : added.slice(0, CARD_CHANGE_MARKS_MAX).map((part) => part.start);
   return { at, added: added.length, removed, rewritten, marks };

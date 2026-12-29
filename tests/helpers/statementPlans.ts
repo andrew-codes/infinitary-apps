@@ -84,16 +84,33 @@ export function planDetails(db: AppDatabase, sql: string): string[] | null {
   return runWithNulls(explain, sql).map((row) => row.detail);
 }
 
-function runWithNulls(
+/**
+ * Whether `sql` reads a column from `table`'s own rows on `db`, rather than
+ * from an index that covers it. The compiled program says so where the plan
+ * does not: a read through a view names its index without "COVERING".
+ */
+export function readsRowsOf(db: AppDatabase, table: string, sql: string): boolean {
+  const root = db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = ?").pluck().get(table);
+  const program = runWithNulls<{ opcode: string; p1: number; p2: number }>(
+    db.prepare(`EXPLAIN ${sql}`),
+    sql,
+  );
+  const rows = new Set(
+    program.filter((op) => op.opcode === "OpenRead" && op.p2 === root).map((op) => op.p1),
+  );
+  return program.some((op) => op.opcode === "Column" && rows.has(op.p1));
+}
+
+function runWithNulls<Row = { detail: string }>(
   explain: ReturnType<AppDatabase["prepare"]>,
   sql: string,
-): { detail: string }[] {
+): Row[] {
   const named = Object.fromEntries(namedParameters(sql).map((name) => [name, null]));
   const positional: null[] = [];
   for (;;) {
     try {
       const args: unknown[] = Object.keys(named).length > 0 ? [...positional, named] : positional;
-      const all = explain.all.bind(explain) as (...params: unknown[]) => { detail: string }[];
+      const all = explain.all.bind(explain) as (...params: unknown[]) => Row[];
       return all(...args);
     } catch (error) {
       if (!(error instanceof RangeError) || !/Too few parameter values/.test(error.message))

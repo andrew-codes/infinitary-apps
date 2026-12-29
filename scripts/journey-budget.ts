@@ -398,9 +398,10 @@ export function calibratedPlacement(
 }
 
 /**
- * The most parts a request starts on GitHub's hosted Ubuntu. The Team plan
- * runs 60 standard Linux jobs at once across the organization, so three
- * requests this wide still start together beside a batch and branch checks.
+ * The most parts a request starts on GitHub's hosted Ubuntu. Each part repeats
+ * the checkout, install and build, and takes one of the about 180 hosted jobs
+ * the organization was measured running at once, not the 500 GitHub documents
+ * (docs/testing.md, on `HOSTED_PARTS`).
  */
 export const HOSTED_PARTS = 20;
 

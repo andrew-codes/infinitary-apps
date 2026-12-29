@@ -20,6 +20,7 @@ export type RemovalQuestion = {
   confirm: string;
   keep: string;
   saved: string;
+  secret?: string;
   unchanged: string;
 };
 
@@ -46,6 +47,7 @@ export function removeRule(rule: Rule, name: string): RemovalQuestion {
     confirm: words.removeConfirm,
     keep: words.keep,
     saved: words.saved,
+    secret: name,
     unchanged: words.unchanged,
   };
 }

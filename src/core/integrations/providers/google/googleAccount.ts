@@ -9,12 +9,16 @@ import {
   type IntegrationClientView,
 } from "@shared/integrations";
 import { NO_MCP_POLICY, serverAllowed, toolDenied } from "@shared/mcpPolicy";
-import type {
-  IntegrationAnswer,
-  IntegrationCaller,
-  IntegrationConfirmed,
-  IntegrationConnection,
-  IntegrationLook,
+import { ANSWER_CHANGED, actionWatchEvent, lookAtAction } from "../../answerWatch";
+import {
+  type IntegrationActionSpec,
+  type IntegrationAnswer,
+  type IntegrationCaller,
+  type IntegrationConfirmed,
+  type IntegrationConnection,
+  type IntegrationEventSpec,
+  type IntegrationLook,
+  PlaceError,
 } from "../../binding";
 import { serverBlockedWords, toolDeniedWords } from "../../heldWords";
 import { REDACTED } from "../../secrets";
@@ -462,6 +466,21 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
   /** Whether the sign-in granted Drive's permission (the captain's answer 2a on INF-6447). */
   const hasDrive = (record: { scopes: readonly string[] } | undefined) =>
     record?.scopes.includes(DRIVE_SCOPE) === true;
+  const actionsOf = (record: { scopes: readonly string[] }): IntegrationActionSpec[] => [
+    ...GMAIL_ACTIONS,
+    ...CALENDAR_ACTIONS,
+    ...(hasDrive(record)
+      ? DRIVE_WIDE_ACTIONS
+      : DRIVE_WIDE_ACTIONS.map((spec) => ({ ...spec, unavailable: WITHOUT_DRIVE }))),
+  ];
+  /**
+   * A watch on its reads looks inside the five minutes Google's other events
+   * keep, shared by every turned-on watch (the captain's pick on INF-7264).
+   */
+  const eventsOf = (record: { scopes: readonly string[] }): IntegrationEventSpec[] => {
+    const watch = actionWatchEvent(actionsOf(record), { every: 5, shared: true });
+    return [GMAIL_MESSAGE_EVENT, CALENDAR_CHANGED_EVENT, ...(watch ? [watch] : [])];
+  };
   /**
    * Whether the home's policy allows none of the services a sign-in reaches
    * (all five before one is made, Gmail and Calendar for one without Drive):
@@ -515,12 +534,14 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
       if (response.status === 429)
         // i18n-exempt: a product name
         throw new Error(waits.slowed("gmail", "Gmail", response.headers.get("retry-after"), body));
+      const said = errorOf(body).message;
       // i18n-exempt: words served to the crew, which stay English
-      const said = errorOf(body).message ?? `status ${response.status}`;
+      const why = said ?? `status ${response.status}`;
       // i18n-exempt: words served to the crew, which stay English
       if (response.ok || response.status < 500)
-        throw new GoogleToolRefused(`Gmail refused the file: ${said}`);
-      throw new Error(`Gmail failed (${said}).`);
+        throw new GoogleToolRefused(`Gmail refused the file: ${why}`, said);
+      // i18n-exempt: words served to the crew, which stay English
+      throw new PlaceError(`Gmail failed: ${why}`, said);
     },
   };
 
@@ -653,7 +674,12 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
           confirm: { ...confirm, tool: call.tool, ...(step ? { step: call.tool } : {}) },
         };
       }
-      if (error instanceof GoogleToolRefused) return { text: error.message, refused: "refused" };
+      if (error instanceof GoogleToolRefused)
+        return {
+          text: error.message,
+          refused: "refused",
+          ...(error.said ? { said: error.said } : {}),
+        };
       throw error;
     }
   };
@@ -715,19 +741,29 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
     })();
   };
 
-  const keepClient = async ({ id, secret }: GoogleOwnClient) => {
+  /**
+   * `keepCopy` keeps a secret given from Secrets, always as an entry of its
+   * own, since writing over an entry ends its tie to the kept secret.
+   */
+  const keepClient = async (
+    { id, secret }: GoogleOwnClient,
+    keepCopy?: (label: string) => Promise<string>,
+  ) => {
     if (!id.trim()) throw new Error("A Google client needs its client id.");
     if (!options.keys.shown()) throw new Error(NO_SECRETS);
     const earlier = clients.read();
     // The same client's new secret replaces the old in place, unless another account
     // keeps that entry too; another client gets its own entry.
     const inPlace = earlier?.id === id && !shared.secretKept(earlier.secret, self);
-    const ref = await options.keys.keepHidden({
-      ...(inPlace && earlier ? { ref: earlier.secret } : {}),
-      // i18n-exempt: the Secrets entry's name, kept with the entry, as the sign-in's is
-      label: "Google client",
-      value: secret,
-    });
+    // i18n-exempt: the Secrets entry's name, kept with the entry, as the sign-in's is
+    const label = "Google client";
+    const ref = keepCopy
+      ? await keepCopy(label)
+      : await options.keys.keepHidden({
+          ...(inPlace && earlier ? { ref: earlier.secret } : {}),
+          label,
+          value: secret,
+        });
     if (!ref) throw new Error(SECRETS_LOCKED);
     clients.write({ id, secret: ref });
     if (earlier && earlier.secret !== ref && !shared.secretKept(earlier.secret, self))
@@ -941,14 +977,8 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
         // A sign-in made with Infinitary's retired client has nothing to renew it.
         health: !record.client && !runClient ? "needs_reauth" : record.health,
         ...(everyServiceBlocked(record) ? { blocked: true as const } : {}),
-        actions: [
-          ...GMAIL_ACTIONS,
-          ...CALENDAR_ACTIONS,
-          ...(hasDrive(record)
-            ? DRIVE_WIDE_ACTIONS
-            : DRIVE_WIDE_ACTIONS.map((spec) => ({ ...spec, unavailable: WITHOUT_DRIVE }))),
-        ],
-        events: [GMAIL_MESSAGE_EVENT, CALENDAR_CHANGED_EVENT],
+        actions: actionsOf(record),
+        events: eventsOf(record),
       };
     },
     /**
@@ -1037,6 +1067,13 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
     ): Promise<IntegrationLook> => {
       const record = store.read();
       if (!record) throw new Error(SIGN_IN_AGAIN);
+      if (event === ANSWER_CHANGED)
+        return lookAtAction(
+          eventsOf(record).find((spec) => spec.name === ANSWER_CHANGED),
+          (action, input) => self.call(action, input, { kind: "firstmate" }),
+          cursor,
+          filter,
+        );
       return event === CALENDAR_CHANGED_EVENT.name
         ? lookForCalendar(calendar.tools(), record.account, cursor, options.now, filter)
         : lookForMail(gmail.tools(), record.account, cursor, options.now, filter);

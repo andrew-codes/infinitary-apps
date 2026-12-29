@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merge-reviews-test-split",
+      "reason": "Moves the merge review tests of outside contributors and of merges past the branch rules into their own files, and runs the merge review tests on a change to the code they test, without changing app behavior or coverage."
+    }
+  ]
+}

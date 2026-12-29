@@ -1,0 +1,16 @@
+{
+  "fileAdd": "Přidat soubory",
+  "fileCancel": "Zrušit přípravu souboru {name}",
+  "fileDropHere": "Pusťte sem soubory, které chcete přidat",
+  "filePathsAnnounce": {
+    "plural": "count",
+    "one": "Přidána {count} cesta k souboru jako text",
+    "few": "Přidány {count} cesty k souborům jako text",
+    "many": "Přidáno {count} cesty k souborům jako text",
+    "other": "Přidáno {count} cest k souborům jako text"
+  },
+  "filePreparing": "Připravuje se",
+  "fileReady": "Připraveno",
+  "fileReadyAnnounce": "Soubor {name} je připraven",
+  "fileStaysOnComputer": "Zůstává na tomto počítači"
+}

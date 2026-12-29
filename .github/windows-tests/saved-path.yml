@@ -1,0 +1,8 @@
+# Windows' saved Path read while the app runs (docs/windows.md, "Programs
+# installed while the app runs"): folders the runner account's own Path
+# gains after the test starts, one named in a language a console's code
+# page garbles and one through a variable saved with it, hold Claude
+# Code and Antigravity stand-ins the locators find. It exports the
+# account's Environment key first and imports it back afterwards.
+name: Find programs in folders the saved Path gains while the app runs
+test: src/core/windowsSavedPath.integration.test.ts

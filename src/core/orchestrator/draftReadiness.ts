@@ -1,7 +1,14 @@
+import { type Said, said, saidLine } from "@shared/i18n/said";
 import { acceptedValidation, runWithCarried } from "@shared/liveValidation";
 import { type Forge, type ForgeChange, ForgeError, whichIs } from "../forge";
 import type { ChangeContext, ChangeDeliveryOptions } from "./changeContext";
 import { reviewCoversHead, sameFilesOf } from "./reviewCarry";
+
+/** A timeline note of the app's own words: its English as the text, the fact as `said`. */
+function noteOf(fact: Said) {
+  const line = saidLine(fact);
+  return { kind: "note" as const, text: line.text, data: { said: line.said } };
+}
 
 /**
  * A prerequisite draft's readiness: the draft pull request a task opened for
@@ -69,10 +76,7 @@ export class DraftReadiness {
                 state: "not-applied",
               },
             },
-            {
-              kind: "note",
-              text: "The host still reports a draft; the earlier readiness request did not apply.",
-            },
+            noteOf(said("recordNoteHostDraftStillReported")),
           );
       }
       if (!change.draft) {
@@ -126,10 +130,7 @@ export class DraftReadiness {
         },
         previous?.problem === problem
           ? undefined
-          : {
-              kind: "note",
-              text: `Draft readiness is held: ${problem}`,
-            },
+          : noteOf(said("recordNoteHostDraftReadinessHeld", { problem })),
       );
       return change;
     } finally {

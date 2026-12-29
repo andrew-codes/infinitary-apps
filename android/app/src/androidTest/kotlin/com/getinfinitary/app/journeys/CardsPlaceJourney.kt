@@ -98,6 +98,14 @@ class CardsPlaceJourney : Journey() {
         // budget and fail with "No card action arrived", hiding the fact that missed and the screen it missed on.
         if (!exchanged) facts.requireAll()
         home("card-action-held")
+        // At rest beside the card's pager the box draws no last turn and never grows by it, and the reply's send dropped all
+        // focus. Focused before the release, the box grows by the last turn as the fact below means; Back puts the keyboard
+        // down and leaves the focus, so the card keeps the room it had while the reply was read.
+        focusMessageBox()
+        // The keyboard rises a moment after the focus; a Back read before it rises leaves it up over the card.
+        if (!CardNodes.waitUntil(WAIT_MS) { imeUp() }) fail("The keyboard never rose for the focused box\n${dump()}")
+        device.pressBack()
+        if (!CardNodes.waitUntil(WAIT_MS) { !imeUp() }) fail("Back left the keyboard up\n${dump()}")
         home("release-card-action")
         facts.check("The reply and answer stay in view as the message box grows by the last turn") {
             if (!CardNodes.waitUntil(20_000) { device.findObject(By.res("last-turn-reply"))?.text == answer })

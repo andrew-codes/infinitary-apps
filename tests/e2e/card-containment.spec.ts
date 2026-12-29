@@ -14,12 +14,22 @@ import {
   PROJECT_FONT_PROMPT_MARKER,
 } from "./scenarios/cardContainment";
 import {
+  cardSound,
+  SOUND_ARRIVAL_LINE,
+  SOUND_CARD_PROMPT_MARKER,
+  SOUND_CARD_TITLE,
+  SOUND_PRESS,
+  SOUND_PRESS_LINE,
+  SOUND_PRESS_STARTED,
+  SOUND_REFUSED,
+} from "./scenarios/cardSound";
+import {
   cardWebRtc,
   WEBRTC_CARD_PROMPT_MARKER,
   WEBRTC_CARD_TITLE,
   WEBRTC_REFUSED,
 } from "./scenarios/cardWebRtc";
-import { pager, showCard } from "./stack";
+import { clickInBody, pager, showCard } from "./stack";
 import { type StunStandIn, startStunStandIn } from "./stunStandIn";
 
 /**
@@ -102,7 +112,7 @@ test.beforeAll(async () => {
   stun = await startStunStandIn();
   launched = await launchApp({
     withMockProvider: true,
-    scenarios: [cardContainment, cardWebRtc(stun)],
+    scenarios: [cardContainment, cardWebRtc(stun), cardSound],
   });
   const { page } = launched;
   const input = promptInput(page);
@@ -341,4 +351,52 @@ test("the app's own page sends no WebRTC UDP, reaching a TURN server only over T
   } finally {
     await server.close();
   }
+});
+
+// The ask that a card's script makes no sound until the captain presses
+// something in it: Web Audio, a generated track and speech, tried as the
+// card arrives in its own frame and in a frame its script makes, are each
+// held for a press; a press on the card's own button lets its sound start.
+test("a card's scripts start no sound as it arrives, in its frame or one they make, until a press in the card", async () => {
+  const { page } = launched;
+  const input = promptInput(page);
+  await input.click();
+  await input.fill(`${SPAWN_PROMPT_MARKER} ${SOUND_CARD_PROMPT_MARKER}`);
+  await input.press("Enter");
+  await expect(() => showCard(page, SOUND_CARD_TITLE)).toPass({ timeout: 60_000 });
+  const body = cardBody(page, SOUND_CARD_TITLE);
+  // The line names each way that made sound and what it did, so a failure says which.
+  await expect(body.getByRole("status", { name: SOUND_ARRIVAL_LINE })).toHaveText(SOUND_REFUSED, {
+    timeout: 20_000,
+  });
+  await clickInBody(body.getByRole("button", { name: SOUND_PRESS }));
+  await expect(body.getByRole("status", { name: SOUND_PRESS_LINE })).toHaveText(
+    SOUND_PRESS_STARTED,
+  );
+});
+
+// The app's own sound, ambient music and a call's audio, starts with no
+// press in the window (docs/live-prototype-security.md, "Sound"), so its
+// page holds a press from its first script, which it spent at once: the
+// window's gates never take it for the captain's. A reload is a page no
+// press reached, and the main process reads it with none of its own.
+test("the app's own page may start sound with no press, and holds no press of the captain's", async () => {
+  const { app, page } = launched;
+  await page.reload();
+  const reading = await app.evaluate(
+    ({ BrowserWindow }, address) =>
+      BrowserWindow.getAllWindows()
+        .find((each) => each.webContents.getURL() === address)
+        ?.webContents.executeJavaScript(`(async () => {
+          const pressed = navigator.userActivation.hasBeenActive;
+          const holdsPress = navigator.userActivation.isActive;
+          const context = new AudioContext();
+          await Promise.race([context.resume(), new Promise((wake) => setTimeout(wake, 1500))]);
+          const audio = context.state;
+          await context.close();
+          return { pressed, holdsPress, audio };
+        })()`),
+    page.url(),
+  );
+  expect(reading).toEqual({ pressed: true, holdsPress: false, audio: "running" });
 });

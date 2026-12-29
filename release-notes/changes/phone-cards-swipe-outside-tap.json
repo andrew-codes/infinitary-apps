@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-cards-swipe-outside-tap",
+      "reason": "Test code only: the iPad's cards swipe journey closes the menu with a short drag outside it, which a slow moment on the simulator no longer cancels. Nothing in the app changes."
+    }
+  ]
+}

@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: 組織で Infinitary を管理する
 description: 管理者向け。管理するコンピューターで、乗組員のブラウザ、リモートアクセス、診断、各自の使用量レポートを、Mac のプロファイル、Windows のグループ ポリシー、またはポリシーファイルでオフにし、乗組員のブラウザが開くサイトとサインインするアカウントを制限し、ほかのデバイスがコンピューターを操作する前に許可を求め、乗組員が自分だけで行える範囲を制限し、乗組員の各操作の前に自分のフックを実行し、乗組員が接続する MCP サーバー、読み込むスキル、ランブックとパネルの追加元を制限し、使用量、エラー、監査ログを自分のコレクターに送ります。
 ---
@@ -133,6 +60,7 @@ Windows では、このポリシーを **無効** にしても、行を入れず
 - 別のコンピューターのウインドウ、またはスマートフォンやタブレットが、そこにいる一等航海士を操作する。
 
 本人は、そのコンピューターの Infinitary のウインドウ、**許可** と **今はしない** のあるシステム通知、または画面のないコンピューターではターミナルの `work allow` と `work end` で答えます。
+画面のない一等航海士をウインドウやスマートフォンから操作できるようにするには、一等航海士のコンピューターのターミナルで `infinitary allow` を実行します。
 乗組員が起動したプログラムは答えられません。
 許可には求めたデバイスの名前が示され、本人が設定または `work end` で先に終了しない限り 8 時間続きます。
 アップデートは毎回確認し、そこにあるバージョンとアップデート後のバージョンを示します。
@@ -460,6 +388,10 @@ Windows では `C:\ProgramData\Infinitary` を自分で作成し、標準ユー�
 キーを `false` にした場所が、別の場所がオフにしたものをオンに戻すことはないので、設定を解除するには、それを設定しているすべての場所から削除するしかありません。
 `allowedApprovalModes` では、そのキーを設定しているすべての場所が挙げるモードだけが許可されたままになり、`autoReview` はすべての場所のルールを、`hooks` はすべての場所のフックを結合します。
 
+Mac で、コンピューター全体のプロファイルと 1 つのアカウントのプロファイルの両方が設定するキーだけは例外です。
+macOS はそのアカウントに対して、より緩い値であってもコンピューターの値だけを残し、リストも結合しないので、Infinitary がアカウントの値を目にすることはありません。
+より厳しい値はコンピューターのプロファイルに入れてください。アカウントのプロファイルだけが設定するキーは、引き続きそのアカウントに適用されます。
+
 ポリシーがあるのに全体を読み取れない場所、たとえば正しい JSON ではないファイルや型の違う値は、すべての部分をオフにし、**先に確認** だけを許可したものとして扱われます。
 設定にその場所が表示されるので、どこを直せばよいかがわかります。
 
@@ -526,8 +458,12 @@ printf '{"policy":"%s","signature":"%s"}' "$(base64 < policy.json | tr -d '\n')"
 - リモートアクセスがオフのときは、設定 → **デバイス** に組織がオフにしたことが表示され、ペアリングする方法は表示されません。
   ペアリング済みのデバイスは一覧に残り、ポリシーが解除されると、ペアリングし直さずに再接続します。
   その人の iPhone や iPad では、管理対象のコンピューターは連絡がつかないと表示されます。
+  初回起動では、一等航海士が住む場所として **このコンピューター** だけが表示され、その下に組織からの行が表示されます（[初回起動](/ja/first-launch/#on-a-computer-your-organization-manages)を参照）。
 - 一部の種類のリモート接続だけが許可されているときは、設定 → **デバイス** に組織が許可している種類が表示され、追加できるのはその種類だけになります。
   ペアリング済みのコンピューターの **一等航海士を操作できる** や **作業を引き受けられる** のスイッチは、その種類が外されているとオフと表示され、理由として組織が示されます。
+  初回起動では、その種類で使える選択肢だけが表示されます。
+  **このコンピューター** は常に表示され、**別のコンピューター** と **すでに動いているもの** は `computer-windows` が許可されているときにだけ表示されます。
+  あとで一等航海士を移せることを伝える行は、`work-computers` が許可されているときにだけ表示されます。
 - 診断がオフのときは、設定 → **一般** のその行に、スイッチの代わりに **オフ** と、それを設定した場所が表示されます。
 - 使用量レポートがオフのときは、設定 → **インテリジェンス** のその行に同じように **オフ** と表示され、保存済みの接続には **削除** だけが表示されます。
 - 許可が必須のときは、その行にルールが表示され、有効な許可がそれぞれ一覧になり、横に **すべての許可を終了** が表示されます。

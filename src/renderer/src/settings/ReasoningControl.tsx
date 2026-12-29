@@ -1,10 +1,5 @@
 import * as m from "@shared/i18n/messages.generated";
-import {
-  offeringKey,
-  type ReasoningChoice,
-  type Slot,
-  type SlotModelView,
-} from "@shared/modelSlots";
+import { offeringKey, type ReasoningPick, type Slot, type SlotModelView } from "@shared/modelSlots";
 import { reasoningWord } from "@shared/reasoning";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../design";
@@ -19,7 +14,7 @@ export function ReasoningControl({
 }: {
   model: SlotModelView;
   slot: Slot;
-  onSave?: (key: string, slot: Slot, value: ReasoningChoice | null) => Promise<boolean>;
+  onSave?: (key: string, slot: Slot, value: ReasoningPick | null) => Promise<boolean>;
 }) {
   const [saving, setSaving] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
@@ -39,7 +34,7 @@ export function ReasoningControl({
       }
     }
   }, [saving]);
-  const save = async (value: ReasoningChoice | null) => {
+  const save = async (value: ReasoningPick | null) => {
     if (saving) return;
     restoreFocus.current = root.current?.contains(document.activeElement) ?? false;
     setSaving(true);
@@ -54,8 +49,13 @@ export function ReasoningControl({
   };
   const capabilities = model.reasoningCapabilities;
   const saved = model.reasoning?.[slot];
-  const chosen = saved?.chosen;
-  const offered = capabilities?.levels ?? [];
+  const chosen: ReasoningPick | undefined =
+    saved?.persistent && saved.chosen === "max" ? "persistent" : saved?.chosen;
+  // Persistent follows Max, only where an account's own list offers it (docs/model-lists.md).
+  const offered: ReasoningPick[] = [
+    ...(capabilities?.levels ?? []),
+    ...(capabilities?.persistent ? (["persistent"] as const) : []),
+  ];
   const unavailable = chosen && !offered.includes(chosen);
   return (
     <span ref={root} className="fm-models-reasoning">
@@ -64,19 +64,17 @@ export function ReasoningControl({
           aria-label={reasoningLabel(model, slot)}
           value={chosen ?? ""}
           aria-busy={saving}
-          onChange={(event) =>
-            void save((event.currentTarget.value as ReasoningChoice | "") || null)
-          }
+          onChange={(event) => void save((event.currentTarget.value as ReasoningPick | "") || null)}
         >
           <option value="">{REASONING_WORDS.useLevelDefault}</option>
           {unavailable && (
             <option value={chosen} disabled>
-              {m.settingsReasoningSavedUnavailable({ reasoning: reasoningWord({ level: chosen }) })}
+              {m.settingsReasoningSavedUnavailable({ reasoning: pickWord(chosen) })}
             </option>
           )}
           {offered.map((level) => (
             <option key={level} value={level}>
-              {reasoningWord({ level })}
+              {pickWord(level)}
             </option>
           ))}
         </select>
@@ -99,4 +97,10 @@ export function ReasoningControl({
       )}
     </span>
   );
+}
+
+function pickWord(pick: ReasoningPick): string {
+  return pick === "persistent"
+    ? reasoningWord({ level: "max", persistent: true })
+    : reasoningWord({ level: pick });
 }

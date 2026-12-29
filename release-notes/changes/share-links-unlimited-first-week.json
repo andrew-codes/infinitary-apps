@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "share-links-unlimited-first-week",
+      "reason": "Internal: a first mate whose open links the share service does not count has no first week of sharing either. The service says so only for a first mate its operator set, so everyone else keeps 3 links of up to 7 days in the first week and reads the same words past them, now from the service's own refusal."
+    }
+  ]
+}

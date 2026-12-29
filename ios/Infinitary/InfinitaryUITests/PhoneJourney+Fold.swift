@@ -53,7 +53,7 @@ extension PhoneJourney {
         let toggle = app.switches["phone-fold-split"]
         XCTAssertTrue(toggle.waitForPresence(timeout: 10), "Split at the fold shows once the Duo opened: \(app.debugDescription)")
         XCTAssertEqual(toggle.value as? String, "1", "Split at the fold starts on")
-        tapOnPhone(toggle)
+        toggleOnPhone(toggle)
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "value == '0'"), object: toggle, timeout: 10), .completed,
                        "A tap turns Split at the fold off")
         // INF-4210: a keyboard notice with no height while the Duo closes leaves Settings showing.
@@ -97,7 +97,7 @@ extension PhoneJourney {
         try openFoldAppearance()
         let toggle = app.switches["phone-fold-split"]
         XCTAssertTrue(toggle.waitForPresence(timeout: 10), app.debugDescription)
-        tapOnPhone(toggle)
+        toggleOnPhone(toggle)
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "value == '1'"), object: toggle, timeout: 10), .completed,
                        "A tap turns Split at the fold back on")
         closeFoldSettings()

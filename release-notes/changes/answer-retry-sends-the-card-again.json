@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "answer-retry-sends-the-card-again",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate answers a question about a task whose crewmate has a card up",
+      "body": "When you ask your first mate about a task whose crewmate already has a card open, your first mate now shows its answer on a card of its own. Before, it could leave a comment under the crewmate's card instead, and you then saw a notice that your first mate may have missed your message.",
+      "noPicture": "The answer uses the existing card view; the change is that it comes, rather than the notice.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -22,6 +22,17 @@ export const PANEL_AXI_COMMAND = "infinitary-panel-axi";
 /** The first mate's command for the same tools under the same names (`seatRegistry.ts`). */
 export const APP_AXI_COMMAND = "infinitary-app-axi";
 
+/**
+ * A rule under a call template: the sentence of the tool's description, or of `field`'s, that
+ * opens with these words. `whole` takes everything from there on, for a rule its sentences make
+ * only together, such as a test with its cases.
+ */
+export type AppToolRule = {
+  readonly field?: string;
+  readonly opens: string;
+  readonly whole?: true;
+};
+
 export type AppToolVerbDef = {
   readonly verb: string;
   readonly tool: string;
@@ -43,12 +54,17 @@ export type AppToolVerbDef = {
    */
   readonly describedWhole?: true;
   /**
-   * Sentences of its tool's own text that sit under its call template, each found by its opening
-   * words in the tool's description, or in a field's description when `field` names it. The rule
-   * keeps its one home in the tool; this names it, and a sentence the tool's version lacks is left
-   * out.
+   * The prompt's own sentences name its whole command line, each beside the moment it is for, so
+   * it has no call template there; its help is served as every verb's is.
    */
-  readonly rulesUnder?: readonly { readonly field?: string; readonly opens: string }[];
+  readonly namedInPrompt?: true;
+  /** Its answer is prose with quoted markup, printed as written: an encoded string would escape it. */
+  readonly answersProse?: true;
+  /**
+   * Its tool's own rules that sit under its call template. Each keeps its one home in the tool;
+   * this names it, and one the tool's version lacks is left out.
+   */
+  readonly rulesUnder?: readonly AppToolRule[];
 };
 
 export type AppToolCommandDef = {
@@ -79,14 +95,44 @@ export const APP_TOOL_COMMANDS = [
         shows: ["plan"],
         describedWhole: true,
       },
-      { verb: "followup", tool: "file_followup", does: "file follow-ups", shows: ["short_title"] },
+      {
+        verb: "followup",
+        tool: "file_followup",
+        does: "file follow-ups",
+        shows: ["short_title"],
+        showsWhenNeeded: ["priority"],
+        rulesUnder: [
+          // Nobody weeds repeats among normal filings, so the search is told before the first call.
+          { opens: "Search " },
+          // Its opening sentence alone names no case, so a crewmate reading it would file normal.
+          { field: "priority", opens: "A follow-up is normal unless", whole: true },
+        ],
+      },
       { verb: "program", tool: "start_program", does: "start programs" },
       {
         verb: "tasks",
         tool: "tasks",
         does: "query the task record",
         shows: ["key"],
-        showsWhenNeeded: ["field", "limit"],
+        showsWhenNeeded: ["field", "text", "limit"],
+      },
+      {
+        verb: "conversation",
+        tool: "conversation",
+        does: "read the captain's conversation",
+        shows: ["since"],
+      },
+      {
+        verb: "sql",
+        tool: "sql",
+        does: "count with SQL",
+      },
+      {
+        verb: "guide",
+        tool: "guide",
+        does: "open a guide",
+        namedInPrompt: true,
+        answersProse: true,
       },
     ],
   },
@@ -163,7 +209,7 @@ export const APP_TOOL_COMMANDS = [
         verb: "workflow",
         tool: "read_workflow",
         does: "inspect CI workflow runs and logs",
-        showsWhenNeeded: ["jobId", "limit"],
+        showsWhenNeeded: ["jobId", "save", "limit"],
       },
       {
         verb: "artifact",
@@ -251,6 +297,8 @@ export type AppToolTable = {
   readonly byTool: ReadonlyMap<string, { command: string; verb: string }>;
   /** Whether a flag may name a file: a seat with no file access is offered no such form. */
   readonly files: boolean;
+  /** Its help calls may name one option and get that option's words alone: the first mate's only. */
+  readonly optionHelp?: true;
 };
 
 export function appToolTable(commands: readonly AppToolCommandDef[], files: boolean): AppToolTable {
@@ -279,8 +327,10 @@ const BY_COMMAND_VERB = new Map<string, string>(
  * command refuses as unknown.
  */
 export function appCommandDescription(def: AppToolCommandDef, verbs: readonly string[]): string {
-  const held = def.verbs.filter((entry) => verbs.includes(entry.verb));
-  if (held.length === def.verbs.length) return def.description;
+  const entries: readonly AppToolVerbDef[] = def.verbs;
+  const described = entries.filter((entry) => !entry.namedInPrompt);
+  const held = described.filter((entry) => verbs.includes(entry.verb));
+  if (held.length === described.length) return def.description;
   const clauses = held.map((entry) => entry.does);
   // i18n-exempt: served to the crew in English
   const list =

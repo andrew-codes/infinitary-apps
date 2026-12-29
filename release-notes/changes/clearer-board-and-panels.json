@@ -1,0 +1,61 @@
+{
+  "entries": [
+    {
+      "id": "board-opens-on-tasks",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "The task board opens on your tasks",
+      "body": "The views, your projects and Find share one row, so more tasks show before you scroll. Each task says each thing once: a backlog task that only waits for Start shows its name alone, and a queued one says when it starts. Dropped work has its own view beside Done · 7d.",
+      "picture": {
+        "dark": "board-opens-on-tasks-dark.webp",
+        "light": "board-opens-on-tasks-light.webp",
+        "alt": "The task board with its views and Find in one row above Waiting on you, Backlog, Queued and Working"
+      },
+      "noDocsSite": "The page's words on the board still hold; its picture is retaken.",
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "tasks-names-whole",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Read each task's name whole in Tasks",
+      "body": "A row shows the task's short name in place of a title cut off partway, and a task without one takes a second line. Rest on a row for its full title. A task queued for a set time says when it starts. Your phone shows the same.",
+      "picture": {
+        "dark": "tasks-names-whole-dark.webp",
+        "light": "tasks-names-whole-light.webp",
+        "alt": "The Tasks panel with short names such as Keep last search, and a queued task that says when it starts"
+      },
+      "noDocsSite": "No page describes how a Tasks row shortens a title or words a start time.",
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "activity-says-what-happened",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Activity lines say what happened",
+      "body": "A crewmate's report starts with its own words, without Reported before them, and each line runs onto a second one before it is cut. Your phone shows the same.",
+      "picture": {
+        "dark": "activity-says-what-happened-dark.webp",
+        "light": "activity-says-what-happened-light.webp",
+        "alt": "The Activity panel with reports such as Two layouts are ready to compare, on two lines"
+      },
+      "noDocsSite": "No page describes the words or the length of an Activity line.",
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "knowledge-graph-whole",
+      "kind": "improvement",
+      "area": "other",
+      "title": "See the whole knowledge graph with its controls",
+      "body": "The graph fits a laptop's window, with the buttons that turn it, zoom it and reset it in its corner. Rest on a button for its name and key. The tabs and Find share one row.",
+      "picture": {
+        "dark": "knowledge-graph-whole-dark.webp",
+        "light": "knowledge-graph-whole-light.webp",
+        "alt": "Knowledge's Graph tab: nine named concepts with the camera's buttons in the drawing's bottom corner"
+      },
+      "docsSite": ["knowledge"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -173,7 +173,7 @@ class CardsDraftsJourney : Journey() {
     /** Presses the body's words, a choice's label or a paragraph, once the card shows them. */
     private fun press(words: String) {
         val bounds = CardNodes.reveal(device) { textBounds(words) } ?: run { fail("The card never shows \"$words\"\n${tree()}"); error("unreachable") }
-        device.click(bounds.centerX(), bounds.centerY())
+        device.tapWhenStill(bounds.centerX(), bounds.centerY())
     }
 
     private fun textBounds(words: String): Rect? =

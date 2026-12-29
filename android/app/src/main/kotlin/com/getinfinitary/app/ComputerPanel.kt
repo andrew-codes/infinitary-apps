@@ -154,7 +154,7 @@ internal fun ComputerPanel(home: PhoneHome, session: PhoneSession, onClose: () -
                 Icon(PhoneIcons.computer, contentDescription = null, tint = palette.text, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.size(PhoneTheme.space3))
                 Column(Modifier.weight(1f)) {
-                    Text(mac.name, style = PhoneFonts.headline, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(mac.name, style = PhoneFonts.headline.ownDirectionFromLeading(), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("home-name"))
                     Text(PhoneMessages.`phoneComputerCurrentConnection`(), style = PhoneFonts.caption, color = palette.secondary)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +266,7 @@ private fun KeptRow(
         }
         Spacer(Modifier.size(PhoneTheme.space3))
         Column(Modifier.weight(1f)) {
-            Text(title, style = PhoneFonts.body, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (answers) {
                     Box(Modifier.size(7.dp).background(palette.ok, CircleShape))

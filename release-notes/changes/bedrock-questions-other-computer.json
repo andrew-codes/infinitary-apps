@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "bedrock-questions-other-computer",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Connecting Amazon Bedrock on another computer asks the right questions",
+      "body": "When you add Amazon Bedrock to another of your computers, each step now asks its own question, such as the AWS region or your profile's name, with an example. Before, these steps asked for an API key, even when you had chosen an AWS profile. The steps also name that computer where they said this computer.",
+      "picture": {
+        "dark": "bedrock-questions-other-computer-dark.webp",
+        "light": "bedrock-questions-other-computer-light.webp",
+        "alt": "Settings, Intelligence, on another computer's tab, Mac mini: the Sign in to Amazon Bedrock step asking which AWS region this account should use, with us-west-2 in a readable box"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

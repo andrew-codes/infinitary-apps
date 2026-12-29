@@ -69,6 +69,10 @@ describe("reading a shared link", () => {
     expect(readShareLink(`/c/${id}`, `#${key}`)).toEqual({ id, key });
   });
   it("is incomplete without its key or with a cut one", () => {
+    // A link with a preview of its own carries that preview's code after its id; the page opens the same card.
+    const code = "Mdsu3ivMZ7Y8ByRGfEFT5A";
+    expect(readShareLink(`/c/${id}/${code}`, `#${key}`)).toEqual({ id, key });
+    expect(readShareLink(`/c/${id}/${code}x`, `#${key}`)).toEqual({ incomplete: true });
     expect(readShareLink(`/c/${id}`, "")).toEqual({ incomplete: true });
     expect(readShareLink(`/c/${id}`, `#${key.slice(1)}`)).toEqual({ incomplete: true });
     expect(readShareLink(`/c/${id.slice(2)}`, `#${key}`)).toEqual({ incomplete: true });

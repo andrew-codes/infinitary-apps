@@ -1,11 +1,13 @@
 import { z } from "zod";
 import type { ActionLine } from "./actions";
 import * as m from "./i18n/messages.generated";
+import { said, saidPart } from "./i18n/said";
 import { choosableLanguages } from "./i18n/start";
 import type { KeyReminders } from "./keyReminders";
 import {
   type Appearance,
   type CrewLabels,
+  cardViewSchema,
   crewGroupingSchema,
   crewLabelsOf,
   crewLabelsSchema,
@@ -15,6 +17,7 @@ import {
   washStrengthSchema,
 } from "./preferences";
 import {
+  cardViewValue,
   crewGroupingValue,
   crewLabelsValue,
   crewModelNamesValue,
@@ -107,6 +110,31 @@ export const appearanceLines = {
     readValue: crewModelNamesValue,
     // i18n-exempt: a catalog action's Activity line without doneSaid stays English (docs/i18n.md, "Saved facts")
     done: (v) => `crew labels ${v.visible ? "shown" : "hidden"}`,
+  },
+  "card-view": {
+    fields: ["cardView"],
+    area: "appearance",
+    tier: "asked",
+    change: "inf:settings:appearance:set",
+    current: "inf:settings:appearance:get",
+    value: z.strictObject({ view: cardViewSchema }),
+    // i18n-exempt: served to the first mate, a model, never shown
+    line: "Whether the main screen shows the cards waiting on the captain as a stack, one card at a time (the default), or as a list of one-line rows like an inbox, when asked; the same as the switch left of the pager and ⇧⌘U. In one view, switching shows the chosen view at once and closes the conversation. With fewer than 2 entries the list shows the lone card open. Side by side, the list already stands beside the card unless the conversation occupies its place in two columns. Switching to List then restores that column. Otherwise the choice shows once one view stands. Turn side-by-side-views off only if asked. The card overlay over games always shows the stack. Each computer keeps its own view; use computer for the window the captain is using or names. It changes only how that window shows the cards, never any card.",
+    toRequest: (v, current) => [{ ...(current as Appearance), cardView: v.view }],
+    readValue: cardViewValue,
+    done: (v) =>
+      v.view === "list" ? m.settingsAppearanceCardsList() : m.settingsAppearanceCardsStack(),
+    doneSaid: (v, { who, computer }) =>
+      computer
+        ? said("feedCardView", {
+            who,
+            computer,
+            view:
+              v.view === "list"
+                ? saidPart("settingsAppearanceCardsList")
+                : saidPart("settingsAppearanceCardsStack"),
+          })
+        : undefined,
   },
   "side-by-side-views": {
     fields: ["sideBySideViews"],

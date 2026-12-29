@@ -5,7 +5,7 @@ import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_CLIENT_MISSING_TEXT } from "@shared/claudeClient";
 import { Type } from "typebox";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAUDE_MCP_DEFAULT_OUTPUT_TOKENS } from "../../../tests/helpers/claudeMcpLimit";
 import { type ManualClock, manualClock } from "../../../tests/helpers/manualClock";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -14,6 +14,7 @@ import {
   scriptedClaudeQuery,
 } from "../../../tests/helpers/scriptedClaudeQuery";
 import { type SeatTestSpec, seatSpec } from "../../../tests/helpers/seatSession";
+import { seatCommandsNote } from "../axi/seatCommands";
 import { QUIET_FEED_MS } from "../orchestrator/crewWatch";
 import {
   FIRSTMATE_MAX_MODEL_TURNS,
@@ -260,6 +261,9 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
+/** What the prompt says of commands when a seat holds none, as these seats do. */
+const COMMANDS_NOTE = seatCommandsNote([]);
+
 /** Every store a test made: its sidecar stamps land before the test's directory goes. */
 const stores: SessionRecordStore[] = [];
 
@@ -306,7 +310,7 @@ describe("the Claude seat's options (the contract test)", () => {
     expect(options.settingSources).toEqual([]);
     // The byte-stable prompt is the cached prefix; the captain's words follow the boundary.
     expect(options.systemPrompt).toEqual([
-      buildFirstmateSystemPrompt("claude"),
+      buildFirstmateSystemPrompt("claude", COMMANDS_NOTE),
       SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
       "Say hello first.",
     ]);
@@ -347,7 +351,7 @@ describe("the Claude seat's options (the contract test)", () => {
     const session = await s.factory(spec({ instructions: { text: "", sha: "empty" } }));
     await session.prompt("hello");
     expect(s.harness().options.systemPrompt).toEqual([
-      buildFirstmateSystemPrompt("claude"),
+      buildFirstmateSystemPrompt("claude", COMMANDS_NOTE),
       SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
     ]);
     session.dispose();
@@ -553,7 +557,7 @@ describe("the Claude seat's attachment", () => {
       kind: "contract",
       at: 1,
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha("claude"),
+      prompt_sha: firstmatePromptSha("claude", COMMANDS_NOTE),
       instructions_sha: "sha-1",
       tools_sha: toolsFingerprint([crewStatus]),
     });
@@ -579,7 +583,7 @@ describe("the Claude seat's attachment", () => {
       kind: "contract",
       at: 1,
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha("claude"),
+      prompt_sha: firstmatePromptSha("claude", COMMANDS_NOTE),
       instructions_sha: "sha-1",
       tools_sha: toolsFingerprint([{ ...crewStatus, description: "What the crew was doing." }]),
     });
@@ -607,7 +611,7 @@ describe("the Claude seat's attachment", () => {
       kind: "contract",
       at: 1,
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha("claude"),
+      prompt_sha: firstmatePromptSha("claude", COMMANDS_NOTE),
       instructions_sha: "sha-1",
       tools_sha: toolsFingerprint([crewStatus]),
     });
@@ -645,7 +649,7 @@ describe("the Claude seat's attachment", () => {
       kind: "contract",
       at: 1,
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha("claude"),
+      prompt_sha: firstmatePromptSha("claude", COMMANDS_NOTE),
       instructions_sha: "sha-1",
       tools_sha: toolsFingerprint([crewStatus]),
     });
@@ -681,7 +685,7 @@ describe("the Claude seat's attachment", () => {
         kind: "contract",
         at: expect.any(Number),
         version: FIRSTMATE_CONTRACT_VERSION,
-        prompt_sha: firstmatePromptSha("claude"),
+        prompt_sha: firstmatePromptSha("claude", COMMANDS_NOTE),
         instructions_sha: "sha-1",
         tools_sha: toolsFingerprint([crewStatus]),
         tool_shas: toolFingerprints([crewStatus]),
@@ -930,6 +934,50 @@ describe("the Claude seat's turns", () => {
     }
   });
 
+  // Claude Code OTLP parity: a call's usage names the level the client ran it at, for the usage
+  // report; a subagent's own model may run at another level, so a call with its share names none.
+  it("names its client's level on a call of its own model, and none on one a subagent shared", async () => {
+    const s = seat({
+      onInput: (message, emit) => {
+        emit(say.running);
+        emit(say.ack(message));
+        emit({ ...say.messageStart, event: { type: "message_start", message: { model: MODEL } } });
+        const turn = s.harness().inputs.length;
+        const result = say.result("Aye.", { input: 10 * turn, output: 5 * turn });
+        if (turn === 2)
+          Object.assign(result.modelUsage, {
+            "claude-haiku-4-5": {
+              inputTokens: 4,
+              outputTokens: 2,
+              cacheReadInputTokens: 0,
+              cacheCreationInputTokens: 0,
+            },
+          });
+        emit(result);
+        emit(say.idle);
+      },
+    });
+    const session = await s.factory(spec());
+    const events = recorder(session);
+    try {
+      session.setThinkingLevel("high");
+      await session.prompt("Which project holds the plan?");
+      await session.prompt("Ask a helper to read it.");
+      expect(
+        events.flatMap((event) =>
+          event.type === "turn_end"
+            ? [[event.usage?.models?.map((part) => part.model), event.usage?.effort]]
+            : [],
+        ),
+      ).toEqual([
+        [[MODEL], "high"],
+        [[MODEL, "claude-haiku-4-5"], undefined],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it("raises its effort for a captain turn, per turn, only when it changes", async () => {
     const s = seat({ onInput: answering() });
     const session = await s.factory(spec());
@@ -989,7 +1037,7 @@ describe("the Claude seat's turns", () => {
     expect(s.attachments).toHaveLength(2);
     expect(s.attachments[0]?.closed()).toBe(true);
     expect(s.harness().options.systemPrompt).toEqual([
-      buildFirstmateSystemPrompt("claude"),
+      buildFirstmateSystemPrompt("claude", COMMANDS_NOTE),
       SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
       "New rule.",
     ]);
@@ -1282,6 +1330,45 @@ describe("the Claude seat's served record", () => {
     emit?.(say.idle);
     await second;
     expect(session.servedState?.()?.prompt?.prefix).toEqual(chainOf([root, a0, asked, a1]));
+    session.dispose();
+  });
+
+  it("closes a turn with its ids and no prefix when the copy's lines cannot be read, and has it once they can", async () => {
+    let asked: SDKUserMessage | undefined;
+    const s = seat({
+      onInput: (message, emit) => {
+        asked = message;
+        emit(say.running);
+        emit(say.ack(message));
+        emit(say.result("Aye."));
+        emit(say.idle);
+      },
+    });
+    const session = await s.factory(spec());
+    await session.prompt("hello");
+    const root = { type: "user", uuid: "root", parentUuid: null, message: { content: "old" } };
+    clientWrites(s, session.sessionId, [
+      root,
+      { type: "user", uuid: asked?.uuid as string, parentUuid: "root", message: {} },
+    ]);
+    const unreadable = vi.spyOn(SessionRecordStore.prototype, "json").mockImplementation(() => {
+      throw new Error("EMFILE: too many open files");
+    });
+    try {
+      expect(session.servedState?.()?.prompt).toMatchObject({
+        entryId: asked?.uuid,
+        parentEntryId: "root",
+        prefix: null,
+      });
+    } finally {
+      unreadable.mockRestore();
+    }
+    expect(session.servedState?.()?.prompt?.prefix).toEqual({
+      messageCount: 1,
+      sha256: createHash("sha256")
+        .update(JSON.stringify([root]))
+        .digest("hex"),
+    });
     session.dispose();
   });
 

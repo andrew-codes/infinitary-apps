@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-process-tests-run-on-windows",
+      "reason": "Internal: the Windows check's tests job now runs the Windows process reading and crew launcher tests, and two of the process reading's cases that never ran there are repaired in the tests themselves; nothing a person sees changes."
+    }
+  ]
+}

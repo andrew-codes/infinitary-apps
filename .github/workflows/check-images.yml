@@ -1,0 +1,119 @@
+name: check-images
+
+# Fills what the Linux package checks and the Android emulator journeys install from, once a day and when the files
+# that decide it change (docs/linux-packages.md, "The images"; docs/testing.md, "The check images").
+#
+# A package check used to pull its system's image from a public registry and install from live mirrors, so a slow
+# server held a release's checks: alpha.211's checks met Docker Hub's outage, and two others waited on a mirror or a
+# download. Here each system's image is filled once, with the package lists and every package its check installs
+# already in it, and kept in the Actions cache as android-cache.yml keeps Gradle's. A check restores it, and installs
+# from those lists and files alone, so dependency resolution is still checked and no mirror, retry or registry is
+# asked. The Android SDK packages the emulator installs are kept the same way.
+#
+# It runs on main, where every branch's checks can read the entries (GitHub lets a run restore a cache from its own
+# branch or the default branch alone). A fill that fails keeps the entry it was to replace, since an entry is deleted
+# only after its replacement is saved, and the run fails, which is the report. A run of linux-packages.yml whose
+# packaging files have no entry yet fills its own in each check job, and only a run on main keeps it
+# (.github/actions/linux-check-image).
+#
+# The packages the daily fill reads dependencies from are the newest alpha's, as a release's check would; a run of
+# linux-packages.yml fills from the packages it built. While main's packaging files differ from the newest alpha's, this
+# fills no image, and the next alpha's checks fill theirs (scripts/fetch-published-linux-packages.sh). The matrix names
+# every system and image the checks name in linux-packages.yml, which tests/check-images-workflow.test.ts holds equal.
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "electron-builder.yml"
+      - "electron-builder.linux.yml"
+      - "packaging/linux/**"
+      - "scripts/check-linux-package.sh"
+      - "scripts/linux-store-case.sh"
+      - "scripts/apt-next-mirror.sh"
+      - "scripts/package-check-attempts.sh"
+      - "scripts/linux-recipes.ts"
+      - "scripts/fetch-published-linux-packages.sh"
+      - "scripts/android-sdk-install.ts"
+      - "scripts/android-devices.ts"
+      - ".github/actions/linux-check-image/**"
+      - ".github/actions/android-sdk/**"
+      - ".github/workflows/check-images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest main is the one worth keeping, so a newer run replaces an older one still filling.
+concurrency:
+  group: check-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: ${{ format('{0} · Fill the {1} image for {2}{3}', github.event_name == 'push' && 'Main push' || github.event_name == 'schedule' && 'Daily' || 'Manual request', matrix.image, matrix.system, matrix.chip == 'arm64' && ' (ARM64)' || '') }}
+    runs-on: ${{ matrix.chip == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: x64, system: ubuntu, image: "ubuntu:24.04" }
+          - { chip: x64, system: ubuntu, image: "ubuntu:26.04" }
+          - { chip: x64, system: fedora, image: "fedora:latest" }
+          - { chip: x64, system: opensuse, image: "opensuse/tumbleweed:latest" }
+          - { chip: x64, system: opensuse, image: "opensuse/leap:16.0" }
+          - { chip: x64, system: arch, image: "archlinux:latest" }
+          - { chip: x64, system: appimage, image: "fedora:latest" }
+          - { chip: arm64, system: ubuntu, image: "ubuntu:24.04" }
+          - { chip: arm64, system: ubuntu, image: "ubuntu:26.04" }
+          - { chip: arm64, system: fedora, image: "fedora:latest" }
+          - { chip: arm64, system: opensuse, image: "opensuse/tumbleweed:latest" }
+          - { chip: arm64, system: arch, image: "menci/archlinuxarm:latest" }
+          - { chip: arm64, system: appimage, image: "fedora:latest" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - id: packages
+        name: Fetch the newest alpha's packages
+        env:
+          CHIP: ${{ matrix.chip }}
+        run: |
+          scripts/fetch-published-linux-packages.sh "$CHIP" "$RUNNER_TEMP/linux-packages"
+          if [ -d "$RUNNER_TEMP/linux-packages" ]; then echo "fetched=true" >> "$GITHUB_OUTPUT"; fi
+      # Each run saves under a key of its own, so a push refills the day's image too; the prune then drops the rest.
+      - id: day
+        run: echo "refresh=$(date -u +%F)-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - if: steps.packages.outputs.fetched == 'true'
+        uses: ./.github/actions/linux-check-image
+        with:
+          image: ${{ matrix.image }}
+          system: ${{ matrix.system }}
+          packages: ${{ runner.temp }}/linux-packages
+          refresh: ${{ steps.day.outputs.refresh }}
+          newest-only: true
+          lookup-only: true
+          prune: ${{ github.ref == 'refs/heads/main' }}
+
+  android-sdk:
+    name: ${{ format('{0} · Fill the Android emulator SDK packages', github.event_name == 'push' && 'Main push' || github.event_name == 'schedule' && 'Daily' || 'Manual request') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: ./.github/actions/android-sdk
+        with:
+          fill: true

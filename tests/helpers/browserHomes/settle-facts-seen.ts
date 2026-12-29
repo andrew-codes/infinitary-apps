@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { BatchSendBackFact } from "@shared/batches";
 import { SETTLE_FACTS_OPEN } from "@shared/cards";
 import { CardService } from "../../../src/core/orchestrator/cardService";
 import { CardStore } from "../../../src/core/storage/cardStore";
@@ -20,6 +21,7 @@ type Input = {
   title: string;
   merge: string;
   lines?: { added: number; deleted: number; generated?: { added: number; deleted: number } };
+  sentBack?: BatchSendBackFact[];
 };
 
 /**
@@ -27,9 +29,12 @@ type Input = {
  * put up through the card service as the host puts a card up, so it has the
  * offer and released update a window reports seen. With `lines`, the host
  * has also read what the change adds and deletes, which its fact strip shows
- * as one more cell.
+ * as one more cell. With `sentBack`, the change was sent back from its batch
+ * each of those times and its repaired version, whose checks passed, is not in
+ * line yet.
  */
-export default function seed(userDataDir: string, { title, merge, lines }: Input): void {
+export default function seed(userDataDir: string, { title, merge, lines, sentBack }: Input): void {
+  const head = "b".repeat(40);
   const db = openDatabase(userDataDir);
   try {
     const tasks = new TaskService({ db, strict: true });
@@ -52,10 +57,22 @@ export default function seed(userDataDir: string, { title, merge, lines }: Input
         ? {
             changeLines: {
               base: "a".repeat(40),
-              head: "b".repeat(40),
+              head,
               ...lines,
               at: Date.now(),
             },
+          }
+        : {}),
+      ...(sentBack
+        ? {
+            headSha: head,
+            checks: {
+              headSha: head,
+              items: [{ name: "unit-tests", state: "success" }],
+              complete: true,
+              absenceDeclared: false,
+            },
+            queueStatus: { head, sentBack },
           }
         : {}),
     });

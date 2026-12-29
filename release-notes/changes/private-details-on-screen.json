@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "private-details-on-screen",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Emails, network addresses and keys are hidden on screen",
+      "body": "Infinitary now draws email addresses, network addresses and keys as gray bars, so you can share, record or stream your screen without showing them. Point at a bar to see what it hides, and click it to show it; Esc hides it again. Settings → General → Show personal details, or ⌥⌘S, shows them all. Names, computer names and folders stay as they are, pictures are not changed, and nothing your first mate and crew read changes.",
+      "picture": {
+        "dark": "private-details-on-screen-dark.webp",
+        "light": "private-details-on-screen-light.webp",
+        "alt": "A decision card whose email address, network addresses and key show as gray bars, while the name, computer name and folder stay readable"
+      },
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

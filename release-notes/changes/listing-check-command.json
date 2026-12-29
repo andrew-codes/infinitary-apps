@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "listing-check-command",
+      "reason": "Internal: adds a repository command that checks a panel or runbook with the app's own add checks, and the listing file's schema; what the app accepts, refuses and says is unchanged."
+    }
+  ]
+}

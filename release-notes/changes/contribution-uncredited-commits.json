@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "contribution-uncredited-commits",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A contribution's note says when its commits credit nobody",
+      "body": "When a crewmate opens a pull request to a project you can't push to, Infinitary now reads the commits it carries. If any commit's author or committer address links to no person, such as infinitary@localhost, the contribution's note says how many. The pull request still opens. Before, those commits went out unnoticed and credited nobody on the project's host.",
+      "picture": {
+        "dark": "contribution-uncredited-commits-dark.webp",
+        "light": "contribution-uncredited-commits-light.webp",
+        "alt": "A contribution note under Waiting for the maintainers saying 1 commit credits nobody because its author or committer address belongs to no person"
+      },
+      "noDocsSite": "The docs site's Projects page describes contributing through a fork without the commits' authorship; this fix adds a warning to the note it already shows.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

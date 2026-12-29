@@ -1,36 +1,41 @@
 import type { DropTaskReview } from "@shared/cards";
-import { type Said, said, saidLine } from "@shared/i18n/said";
+import { englishOf, type Said, said, saidLine } from "@shared/i18n/said";
 import type { TASK_CARD_VIA } from "@shared/provenance";
 import type { Reasoning } from "@shared/reasoning";
 import {
   DROP_BEFORE_START,
-  DROP_REVIEW_STALE,
+  DROP_WORDS,
   dropIneligibleRefusal,
   dropMissingRefusal,
   dropReviewKeys,
-  NO_LONGER_WANTED,
   sameDropReview,
 } from "@shared/recordDrop";
 import type { WorkShape } from "@shared/routingPolicy";
 import {
   type BacklogStart,
-  backlogActivity,
-  CAPTAIN_STOP_ACTIVITY,
+  backlogActivitySaid,
+  CAPTAIN_STOP_ACTIVITY_SAID,
   captainStopRefusal,
   crewStopActivity,
-  leftBacklogActivity,
+  leftBacklogActivitySaid,
   QUEUE_POLICY,
-  QUEUED_ACTIVITY,
+  QUEUED_ACTIVITY_SAID,
   queueClosedRefusal,
   queueMissingRefusal,
   queuePartsRefusal,
   queueStartedBacklogRefusal,
   queueStartedRefusal,
   startedOnActivity,
-  UNQUEUED_ACTIVITY,
+  UNQUEUED_ACTIVITY_SAID,
 } from "@shared/taskQueue";
-import { type CrewStop, crewStopSchema, isUnstartedWork } from "@shared/tasks";
-import type { TaskEventActor } from "../storage/taskEventStore";
+import {
+  CAPTAIN_PART_REF,
+  type CaptainPart,
+  type CrewStop,
+  crewStopSchema,
+  isUnstartedWork,
+} from "@shared/tasks";
+import { START_GO_REF, type TaskEventActor } from "../storage/taskEventStore";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
 import {
   noticeWithoutRoom,
@@ -40,8 +45,9 @@ import {
   triedBefore,
 } from "./roomRetry";
 import { START_AGAIN_KEY, TaskGraphRefusal } from "./taskGraph";
+import { runsInAsSaved } from "./taskRunsIn";
 import { TaskService } from "./taskService";
-import { keyOrId, START_GO_REF, type TaskWriter } from "./taskWriter";
+import { keyOrId, type TaskWriter } from "./taskWriter";
 
 /** Who gave a task's first start a go that outlasts a wait (`TaskStarts.recordGo`). */
 export type StartGo = "captain" | "firstmate" | "as-is";
@@ -52,6 +58,9 @@ export const REQUESTED_GO_LINES = {
   captain: saidLine(said("recordGoCaptain")),
   firstmate: saidLine(said("recordGoFirstmate")),
 } as const;
+
+const PROGRAM_STARTED_SAID = said("recordStatusProgramStarted");
+const STARTING_SAID = said("recordStatusStarting");
 
 /** The record's status line when a start whose outcome is unknown goes back to the queue. */
 export const UNCONFIRMED_START_RETURNED = "returned to the queue - the start was not confirmed";
@@ -123,9 +132,9 @@ export class TaskStarts {
     this.releaseUnstartedDispatches();
   }
 
-  /** Whether another task of the project saved this branch, closed ones too (`nameTaskBranch`). */
-  branchSavedByAnother(repoId: string | null, branch: string, taskId: string): boolean {
-    return this.writer.store.holdsBranch(repoId, branch, taskId);
+  /** The project's other task that saved this branch, a closed one too, by id: at most one does (`nameTaskBranch`). */
+  branchSavedByAnother(repoId: string | null, branch: string, taskId: string): string | undefined {
+    return this.writer.store.savedBranch(repoId, branch, taskId);
   }
 
   startAgainRefusal(id: string): string | undefined {
@@ -176,7 +185,7 @@ export class TaskStarts {
       // The link moves the outstanding waits with it (`moveWaits`).
       this.tasks.graph.link(id, fresh.id, "replaced-by", input.actor);
       this.tasks.capture.carryStartAgain(id, fresh.id);
-      this.tasks.note(id, `Started again as ${fresh.key}.`, {
+      this.tasks.note(id, said("recordNoteTaskStartedAgainAs", { key: fresh.key }), {
         actor: input.actor,
         news: true,
         data: {
@@ -215,13 +224,16 @@ export class TaskStarts {
       }
       const effects = this.tasks.dropEffects(id);
       if (!sameDropReview(dropReviewKeys(effects), input.review)) {
-        return { ok: false, text: DROP_REVIEW_STALE };
+        return { ok: false, text: DROP_WORDS.stale };
       }
       this.tasks.close(id, {
         status: "dropped",
         reason: "cancelled",
         actor: input.actor,
-        text: `dropped - ${input.reason ?? NO_LONGER_WANTED}`,
+        said:
+          input.reason !== undefined
+            ? said("recordClosedDroppedWhy", { why: input.reason })
+            : said("recordClosedNoLongerWanted"),
         data: {
           [DROP_BEFORE_START]: true,
           ...(input.via ? { via: input.via } : {}),
@@ -281,20 +293,26 @@ export class TaskStarts {
             recoveryAt: null,
             updatedAt: at,
           });
-          const crewLine = input.stop ? crewStopActivity(input.stop) : input.line;
+          const line = input.stop
+            ? crewStopActivity(input.stop)
+            : (input.line ??
+              saidLine(
+                backlogActivitySaid(
+                  input.actor === "captain" ? "captain" : "firstmate",
+                  input.reason,
+                ),
+              ));
           this.writer.addEvent({
             taskId: id,
             at,
             actor: input.actor,
             kind: "note",
-            text:
-              crewLine?.text ??
-              backlogActivity(input.actor === "captain" ? "captain" : "firstmate", input.reason),
+            text: line.text,
             data: {
               backlog: "entered",
               ...(input.reason ? { reason: input.reason } : {}),
-              ...(input.stop ? { crewStop: input.stop, said: crewLine?.said } : {}),
-              ...(input.line ? { said: input.line.said } : {}),
+              ...(input.stop ? { crewStop: input.stop } : {}),
+              said: line.said,
               ...(input.via ? { via: input.via } : {}),
               ...(input.panel ? { panel: input.panel } : {}),
               news: true,
@@ -319,13 +337,15 @@ export class TaskStarts {
           ...(record.startNotice ? { startNotice: null } : {}),
           updatedAt: at,
         });
+        const line = saidLine(op === "queue-task" ? QUEUED_ACTIVITY_SAID : UNQUEUED_ACTIVITY_SAID);
         this.writer.addEvent({
           taskId: id,
           at,
           actor: input.actor,
           kind: "note",
-          text: op === "queue-task" ? QUEUED_ACTIVITY : UNQUEUED_ACTIVITY,
+          text: line.text,
           data: {
+            said: line.said,
             startPolicy,
             ...(input.via ? { via: input.via } : {}),
             ...(input.panel ? { panel: input.panel } : {}),
@@ -366,23 +386,23 @@ export class TaskStarts {
       // beside the basis a first mate's start rested on.
       const line = basis
         ? startedOnActivity(basis, input.crashHeld)
-        : input.crashHeld
-          ? saidLine(
-              said(
-                actor === "captain"
-                  ? "taskRecordLeftBacklogHeldYou"
-                  : "taskRecordLeftBacklogHeldFirstmate",
-              ),
-            )
-          : undefined;
+        : saidLine(
+            input.crashHeld
+              ? said(
+                  actor === "captain"
+                    ? "taskRecordLeftBacklogHeldYou"
+                    : "taskRecordLeftBacklogHeldFirstmate",
+                )
+              : leftBacklogActivitySaid(actor),
+          );
       this.writer.addEvent({
         taskId: id,
         at,
         actor: input.actor,
         kind: "note",
-        text: line?.text ?? leftBacklogActivity(actor),
+        text: line.text,
         data: {
-          ...(line ? { said: line.said } : {}),
+          said: line.said,
           backlog: "left",
           waited: at - record.backlogSince,
           ...(basis ? { basis } : {}),
@@ -425,13 +445,14 @@ export class TaskStarts {
           startNotice: noticeWithoutRoom(record.startNotice),
           updatedAt: at,
         });
+        const line = saidLine(CAPTAIN_STOP_ACTIVITY_SAID);
         this.writer.addEvent({
           taskId: id,
           at,
           actor,
           kind: "note",
-          text: CAPTAIN_STOP_ACTIVITY,
-          data: { captainStop: true },
+          text: line.text,
+          data: { captainStop: true, said: line.said },
           feed: false,
         });
         return { ok: true, changed: true };
@@ -527,6 +548,39 @@ export class TaskStarts {
   }
 
   /**
+   * The first mate's captain outcome on standing work (INF-15889's plan,
+   * part owner-first, `update_task` `captain_part`): what only the captain
+   * gives - a choice, consent, a sign-in, money or a device - and the card
+   * that asks it, the first mate's own or the task's crewmate card. One line
+   * on its timeline; the card itself holds the part for the captain while
+   * it is up, and its close restarts the next-move check's count. The caller
+   * has read that the card is a decision, up, and about this task.
+   */
+  declareCaptainPart(
+    id: string,
+    part: CaptainPart,
+    actor: TaskEventActor,
+  ): { ok: true } | { ok: false; text: string } {
+    const run = this.writer.write((): { ok: true } | { ok: false; text: string } => {
+      const record = this.writer.store.get(id);
+      if (!record) return { ok: false, text: queueMissingRefusal(id) };
+      const line = saidLine(said("taskCaptainPartActivity"));
+      this.writer.addEvent({
+        taskId: id,
+        at: this.writer.now(),
+        actor,
+        kind: "note",
+        text: line.text,
+        ref: CAPTAIN_PART_REF,
+        data: { captainPart: part, said: line.said },
+        feed: false,
+      });
+      return { ok: true };
+    });
+    return run();
+  }
+
+  /**
    * The crew's stop holding this started task in the backlog (INF-10347's
    * plan, part crew-stop): its current stay began with its crewmate's or its
    * review's stop and no line has moved it since. Undefined for a task the
@@ -551,7 +605,7 @@ export class TaskStarts {
    * Whether moving this unstarted task is the captain's alone: they stopped
    * it, or it is a step only they can do, whose own card asks them and which
    * no start of the first mate's moves (docs/required-actions.md). The idle
-   * ladder and the Heartbeat's standing list read a wait on it as theirs.
+   * ladder reads a wait on it as theirs.
    */
   startIsCaptains(record: TaskRecord): boolean {
     return this.stoppedByCaptain(record) || record.delivery?.captainAction !== undefined;
@@ -636,7 +690,19 @@ export class TaskStarts {
     const run = this.writer.write(() => {
       const record = this.writer.store.get(id);
       if (record?.status !== "open" || record.startPolicy !== "on-request") return;
-      this.writer.patch(id, { startPolicy: "when-ready", updatedAt: this.writer.now() });
+      const at = this.writer.now();
+      this.writer.patch(id, { startPolicy: "when-ready", updatedAt: at });
+      // The clock's wait for Start ends here (`requestHolds`). It says so under
+      // a key of its own, since `triedBefore` reads the newest start policy line.
+      this.writer.addEvent({
+        taskId: id,
+        at,
+        actor: "host",
+        kind: "status",
+        text: englishOf(STARTING_SAID),
+        data: { said: STARTING_SAID, startAsked: true, journal: true },
+        feed: false,
+      });
     });
     run();
   }
@@ -693,6 +759,15 @@ export class TaskStarts {
     return this.writer.startGoAt(id);
   }
 
+  /**
+   * When the task's start was first tried since its last start began work (`dispatch`), or ever
+   * when none did. Each claim writes a go line (`claimForDispatch`), so a start tried again every
+   * minute without beginning anything leaves one a minute; only the first of them began the try.
+   */
+  firstTryAt(id: string, sinceBegan: number | undefined): number | undefined {
+    return this.writer.events.firstStartGoAfter(id, sinceBegan ?? Number.MIN_SAFE_INTEGER);
+  }
+
   /** The attempt is claimed, refused, or no longer the thing the board should preview. */
   clearStartAttempt(id: string): void {
     if (!this.startAttempts.has(id)) return;
@@ -730,8 +805,8 @@ export class TaskStarts {
         at,
         actor: "host",
         kind: "status",
-        text: "program started",
-        data: { programStarted: true, journal: true },
+        text: englishOf(PROGRAM_STARTED_SAID),
+        data: { programStarted: true, journal: true, said: PROGRAM_STARTED_SAID },
       });
     });
     run();
@@ -783,6 +858,16 @@ export class TaskStarts {
             : outcome.kind === "lost" || outcome.kind === "behind"
               ? { gate: null, startNotice: null, startPolicy: "when-ready" as const }
               : {};
+      const backlog = outcome.kind === "failed" || (outcome.kind === "retry" && outcome.backlog);
+      // A start that prepared nothing lets Automatic's choice go with it, so
+      // the task reads as never started: its Runs on can change and the next
+      // start chooses afresh. Once preparation began, that computer may hold
+      // work for this order, so the order stays for the start that tries again.
+      const freesPlacement =
+        backlog &&
+        !!record.placement &&
+        !record.placement.preparationStarted &&
+        !record.sessionFile;
       const keepsWorkspace =
         outcome.kind === "retry" ||
         outcome.kind === "behind" ||
@@ -797,9 +882,8 @@ export class TaskStarts {
           ? {}
           : { repoDir: "", worktreeDir: "", branch: "", workspaceState: "none" as const }),
         ...unclaimed,
-        ...(outcome.kind === "failed" || (outcome.kind === "retry" && outcome.backlog)
-          ? { startPolicy: "on-request" as const }
-          : {}),
+        ...(backlog ? { startPolicy: "on-request" as const } : {}),
+        ...(freesPlacement ? { placement: null, deviceId: null } : {}),
         updatedAt: at,
       });
       this.writer.addEvent({
@@ -916,6 +1000,8 @@ export class TaskStarts {
         status: "active",
         activity: "starting",
         gate: null,
+        // Settled in the write that begins the start: a started task's own answer is read, never its project's.
+        runsIn: runsInAsSaved(record, this.writer.repoOf(record)),
         startedAt: record.startedAt ?? at,
         updatedAt: at,
       });
@@ -928,13 +1014,37 @@ export class TaskStarts {
         at,
         actor: from ? "captain" : "host",
         kind: "status",
-        text: "starting",
+        text: englishOf(STARTING_SAID),
         ref: START_GO_REF,
-        ...(from ? { data: { via: from, ...(panel ? { panel } : {}) } } : {}),
+        data: { said: STARTING_SAID, ...(from ? { via: from, ...(panel ? { panel } : {}) } : {}) },
       });
       return true;
     });
     return run();
+  }
+
+  /**
+   * Begins the task's stay on `deviceId` (null for this computer) when it
+   * is not already there: a task's first start on a computer begins its
+   * stay there, and a start again on the same one, such as a reopen, is the
+   * same stay. A start calls it once its computer is fixed, before any
+   * order of the start reaches that computer, so every order and the
+   * home's place in its events carry the stay from the first
+   * (docs/helper.md, "A task's stay"); `dispatch` calls it again, which
+   * changes nothing then.
+   */
+  beginStay(id: string, deviceId: string | null): void {
+    this.writer.write(() => this.stayOn(id, deviceId))();
+  }
+
+  private stayOn(id: string, on: string | null): void {
+    const execution = this.writer.store.execution;
+    if (!execution.exists()) return;
+    const { stay, stayOn, stayState } = execution.get(id);
+    if (stay === 0 || stayOn !== on) execution.advanceStay(id, on);
+    // A start of a task whose stay ended with its close opens that stay
+    // again where its conversation and copy still are.
+    else if (stayState === "ended") execution.setStayState(id, "open", null);
   }
 
   dispatch(id: string, input: DispatchInput): void {
@@ -959,6 +1069,7 @@ export class TaskStarts {
         startedAt: record.startedAt ?? at,
         updatedAt: at,
       });
+      this.stayOn(id, record.deviceId ?? null);
       this.writer.addEvent({
         taskId: id,
         at,

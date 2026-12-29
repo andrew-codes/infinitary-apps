@@ -14,6 +14,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { type ProcessRow, processTable } from "../tests/helpers/processTable.ts";
 
 /**
  * How long the emulator has to exit after its kill: a passing job's emulator exits within three seconds, and the emulator
@@ -31,25 +32,20 @@ const KILLED_WAIT_MS = 10_000;
 export type EmulatorProgram = { pid: number; program: string };
 
 /**
- * The programs `ps` lists as started from under `folder`, read from each line's command, whose first word is the program's
+ * The programs `ps` lists as started from under `folder`, read from each row's command, whose first word is the program's
  * path: the emulator's `qemu/linux-x86_64/qemu-system-x86_64-headless`, `crashpad_handler` and `netsimd`. A program of
  * the same name elsewhere, such as Electron's own `crashpad_handler`, and an exited program `ps` shows by name in brackets,
  * are not under it.
  */
-export function programsUnder(folder: string, listing: string): EmulatorProgram[] {
+export function programsUnder(folder: string, table: readonly ProcessRow[]): EmulatorProgram[] {
   const prefix = `${folder.replace(/\/+$/, "")}/`;
-  return listing.split("\n").flatMap((line) => {
-    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    const command = match?.[2];
-    if (!command?.startsWith(prefix)) return [];
-    return [{ pid: Number(match![1]), program: prefix + command.slice(prefix.length).split(" ")[0] }];
-  });
+  return table.flatMap(({ pid, command }) =>
+    command.startsWith(prefix) ? [{ pid, program: prefix + command.slice(prefix.length).split(" ")[0] }] : [],
+  );
 }
 
 function running(folder: string): EmulatorProgram[] {
-  // `-ww` keeps each command whole: ps otherwise cuts it at 80 columns, inside the emulator's own path.
-  const listing = spawnSync("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { encoding: "utf8" }).stdout ?? "";
-  return programsUnder(folder, listing);
+  return programsUnder(folder, processTable());
 }
 
 async function goneWithin(folder: string, ms: number): Promise<EmulatorProgram[]> {

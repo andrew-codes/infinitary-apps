@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-10-to-12l-join",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Joining your computer works on Android 10, 11, 12 and 12L",
+      "body": "On a phone or tablet with Android 10, 11, 12 or 12L, the Android app closed as soon as you opened, pasted or scanned a link to join your computer, or joined it by its address. Joining now works there. So does a tap on a card or a task in the home screen widget, and connecting a Google account from the phone.",
+      "noPicture": "Nothing looks different: the app now stays open where it closed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

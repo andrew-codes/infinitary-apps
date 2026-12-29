@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "project-instructions-inside-project",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A project's instructions and skills now come only from inside the project",
+      "body": "Infinitary no longer loads an AGENTS.md, CLAUDE.md or skill for a crewmate when it is a link to a file outside the project. If you share one that way, the task's Activity tab names what was not loaded; put a copy inside the project, or turn on Global instructions and skills in Settings, to use it. Links that stay inside the project, such as CLAUDE.md to AGENTS.md, work as before. A disk that stops answering no longer freezes the app while a crewmate starts.",
+      "picture": {
+        "dark": "project-instructions-inside-project-dark.webp",
+        "light": "project-instructions-inside-project-light.webp",
+        "alt": "A task's Activity tab with a line saying AGENTS.md was not loaded because a link leads outside the project"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

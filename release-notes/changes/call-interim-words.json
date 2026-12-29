@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-interim-words",
+      "reason": "Grok Voice and GPT-Realtime calls now send the person's words to a call's turns while they speak, but no window or phone draws turns yet, so nothing changes on screen until the desktop and phone turn drawings ship with their own notes."
+    }
+  ]
+}

@@ -3,15 +3,8 @@ package com.getinfinitary.app.journeys
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
-import android.view.View
-import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
@@ -95,7 +88,7 @@ abstract class SecretsJourney : Journey() {
         val field = automation.windows.firstNotNullOfOrNull { window ->
             window.root?.let { root -> first(root) { it.className?.toString() == "android.widget.EditText" && it.packageName?.toString() != PACKAGE } }
         }
-        return field?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        return field?.tapWhenStill() == true
     }
 
     /** How many characters the system's field holds: a password field reads as one dot a character, or as its hint when empty. */
@@ -158,34 +151,7 @@ abstract class SecretsJourney : Journey() {
      * accessibility tree holds only what shows, so a node below the fold gives the scroll nothing to place it by; the
      * layout says which way to scroll and how far.
      */
-    private fun laidOut(tag: String): Rect? {
-        var found: Rect? = null
-        instrumentation.runOnMainSync {
-            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() ?: return@runOnMainSync
-            val width = activity.window.decorView.width
-            composeRoots(activity.window.decorView).forEach { root ->
-                val origin = IntArray(2).also { root.view.getLocationOnScreen(it) }
-                semantics(root.semanticsOwner.unmergedRootSemanticsNode)
-                    .filter { it.config.getOrElseNullable(SemanticsProperties.TestTag) { null } == tag }
-                    .map { node ->
-                        val x = origin[0] + node.positionInRoot.x.toInt()
-                        val y = origin[1] + node.positionInRoot.y.toInt()
-                        Rect(x, y, x + node.size.width, y + node.size.height)
-                    }
-                    // The pager composes its neighbours beside the shown card, at its sides.
-                    .firstOrNull { it.centerX() in 0 until width && it.left >= 0 && it.right <= width }
-                    ?.let { found = it }
-            }
-        }
-        return found
-    }
-
-    private fun composeRoots(view: View): List<ViewRootForTest> = buildList {
-        if (view is ViewRootForTest) add(view)
-        if (view is ViewGroup) for (index in 0 until view.childCount) addAll(composeRoots(view.getChildAt(index)))
-    }
-
-    private fun semantics(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::semantics)
+    private fun laidOut(tag: String): Rect? = CardNodes.layout(instrumentation, tag)?.bounds
 
     private fun tagOf(node: UiObject2): String? = node.resourceName?.takeIf { it.isNotEmpty() }
 
@@ -204,34 +170,9 @@ abstract class SecretsJourney : Journey() {
         return reveal(selector, why)
     }
 
-    /**
-     * Brings the card titled `title` to the stage, as [showCard] does, and waits until its body has drawn. A card lays its
-     * foot out under the body's placeholder until the body draws, and the drawn body then pushes the foot down: a choice
-     * found before that move is pressed where it stood, on the body's own words, and its press does nothing. The body's
-     * words can reach the accessibility tree a moment before the body tells the card its height, so the body's laid-out
-     * place must also hold still for a while after they show.
-     */
     protected fun showDrawnCard(title: String) {
         showCard(title)
-        if (laidOut("card-body") == null) return
-        eventually("The card \"$title\" never drew its body") { bodyWords() }
-        var place = laidOut("card-body")
-        var since = SystemClock.uptimeMillis()
-        eventually("The card \"$title\" body never held its place") {
-            val now = laidOut("card-body")
-            if (now != place) {
-                place = now
-                since = SystemClock.uptimeMillis()
-            }
-            SystemClock.uptimeMillis() - since >= STILL_MS
-        }
-    }
-
-    /** Whether the shown card's body publishes any words, which the page holding it shows only once the body mounted. */
-    private fun bodyWords(): Boolean {
-        val page = stagePage() ?: return false
-        val body = first(page) { it.className?.toString() == "android.webkit.WebView" } ?: return false
-        return first(body) { !it.text.isNullOrBlank() } != null
+        waitForShownBodyRevealed()
     }
 
     /**
@@ -270,8 +211,8 @@ abstract class SecretsJourney : Journey() {
             if (before == title) return
             val chevrons = waitFor(By.res("card-pager"), 2_000)?.let { pager -> runCatching { pager.children.filter { it.isClickable } }.getOrNull() }
             val chevron = (if (forward) chevrons?.lastOrNull() else chevrons?.firstOrNull()) ?: return@repeat
-            runCatching { chevron.click() }
-            device.waitForIdle()
+            runCatching { chevron.tapWhenStill() }
+            CardNodes.awaitSettled()
             if (stageTitle() == before) forward = !forward
         }
     }
@@ -282,11 +223,10 @@ abstract class SecretsJourney : Journey() {
      * publishes none of its words; the scroll action moves the card's own scroller with no touch on the body.
      */
     private fun pageThrough(selector: BySelector) {
-        for (action in listOf(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
-            repeat(MOST_PAGES) {
+        for (forward in listOf(true, false)) {
+            for (step in 0 until MOST_PAGES) {
                 val page = stagePage() ?: return
-                if (!page.performAction(action)) return@repeat
-                device.waitForIdle()
+                if (!CardNodes.scroll(page, forward)) break
                 if (shown(selector) != null) return
             }
         }
@@ -347,34 +287,25 @@ abstract class SecretsJourney : Journey() {
         return bounds.height() >= MIN_SHOWN && bounds.bottom <= device.displayHeight
     }
 
-    /**
-     * Waits until the control `selector` finds takes a press while it shows on the shown card, revealing it again on
-     * each try. A card lays its foot out under the body's 48 dp placeholder until the body draws, and the drawn body then
-     * pushes the foot down, past the fold on a long body such as the three-row Secrets card; UiAutomator finds only what
-     * is on the screen, so a control revealed before that move reads as missing after it.
-     */
     protected fun waitUntilEnabled(selector: BySelector, why: String, timeout: Long = 20_000) {
-        eventually("$why never took a press", timeout) {
-            reveal(selector, why)
-            shown(selector)?.isEnabled == true
-        }
+        waitForShownBodyRevealed(timeout)
+        reveal(selector, why)
+        eventually("$why never took a press", timeout) { shown(selector)?.isEnabled == true }
     }
 
     /** The words a control shows, its own or its first child's. */
     protected fun textOf(node: UiObject2): String? =
         node.text?.takeIf { it.isNotEmpty() } ?: node.findObject(By.text(ANY_WORDS))?.text
 
-    protected fun eventually(why: String, timeout: Long = WAIT_MS, check: () -> Boolean) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(check).getOrDefault(false)) return
-            SystemClock.sleep(200)
-        }
-        fail("$why\n${dump()}")
-    }
-
+    /**
+     * Waits for the card titled `title` to leave the row. While the keyboard is up a small phone's card scrolls its title
+     * out of sight, where UiAutomator finds none, so the app's own layout must hold no such title either: a card still
+     * waiting for the computer to finish its Keep has not gone.
+     */
     protected fun cardGone(title: String, timeout: Long = 20_000) {
-        if (!waitForGone(By.res("card-title").text(title), timeout)) fail("The card \"$title\" stayed\n${dump()}")
+        eventually("The card \"$title\" stayed", timeout) {
+            !exists(By.res("card-title").text(title)) && CardNodes.layout(instrumentation, "card-title")?.text != title
+        }
     }
 
     protected fun JSONObject.list(name: String): List<JSONObject> = optJSONArray(name)?.objects().orEmpty()
@@ -386,8 +317,6 @@ abstract class SecretsJourney : Journey() {
     companion object {
         const val PIN = "1234"
         private const val TAG = "SecretsJourney"
-        /** How long a drawn card's body holds its place before a choice on it is pressed. */
-        private const val STILL_MS = 1_000L
         private const val MOST_PAGINGS = 3
         private const val MOST_CARDS = 12
         /** The fewest pixels of a node's height that count as showing it, rather than a sliver the card's edge clips. */

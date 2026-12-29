@@ -1,160 +1,125 @@
 import { createHash } from "node:crypto";
 import type { PrivateDetail, PrivateDetailKind } from "@shared/cardLinks";
-import { KEY_FORMATS } from "../keyFormats";
+import {
+  type FoundDetail,
+  type PrivateDetailFinder,
+  writtenEitherWay,
+} from "@shared/privateDetails";
+import { plainQuotes } from "@shared/searchText";
 
 /**
- * The private details the Share panel finds in a card's words (docs/card-links.md, "The Share panel"): file paths,
- * computer names, email and network addresses, and keys in a format the app knows (`KEY_FORMATS`). An explicit list,
- * never a completeness claim: words in no form here are not found, and text inside a picture never is. Each is hidden
- * in the copy until the author shows it; a key is never shown.
+ * The private details the Share panel finds in a card's words (docs/card-links.md, "The Share panel"), every kind
+ * the one list holds (`@shared/privateDetails`). Each is hidden in the copy until the author shows it; a key in a known
+ * format is never shown, nor is the part of another detail that reads as one.
  */
 
 /** What a hidden detail or word reads as in the copy. */
 export const HIDDEN_MARK = "•••••";
 
-const LETTER = String.raw`\p{L}\p{N}`;
-const SEGMENT = `[${LETTER}_.@+%-]+`;
-// A segment may hold single spaces ("Application Support") only when another segment follows it, so a path at the
-// end of a sentence never takes the words after it.
-const INNER = `/${SEGMENT}(?: ${SEGMENT})*(?=/)`;
-/** A path never ends on the period or comma that ends its sentence. */
-const NO_SENTENCE_END = "(?<![.,;:!?])";
-const PATHS = [
-  // A path from the root, of two segments at least, or from the home folder; never one inside an address.
-  new RegExp(
-    `(?<![${LETTER}_:/.~%-])(?:~(?:${INNER})*/${SEGMENT}|(?:${INNER})+/${SEGMENT})${NO_SENTENCE_END}`,
-    "gu",
-  ),
-  new RegExp(`\\bfile:\\/\\/\\/?[^\\s"'<>]+${NO_SENTENCE_END}`, "gu"),
-  new RegExp(
-    String.raw`\b[A-Za-z]:\\(?:[^\\\s"'<>|:*?]+\\)*[^\\\s"'<>|:*?]*${NO_SENTENCE_END}`,
-    "gu",
-  ),
-];
-const EMAIL = new RegExp(String.raw`[${LETTER}._%+-]+@[${LETTER}.-]+\.\p{L}{2,}`, "gu");
-const OCTET = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`;
-// An IPv6 address stands apart from words: no letter, digit or underscore touches it, so code such as `std::fs` or a
-// style rule's `a::before` is never one.
-const V6_BEFORE = String.raw`(?<![\p{L}\p{N}_:])`;
-const V6_AFTER = String.raw`(?![\p{L}\p{N}_:])`;
-const ADDRESSES = [
-  new RegExp(String.raw`(?<![\d.])${OCTET}(?:\.${OCTET}){3}(?![\d.]*\d)`, "gu"),
-  new RegExp(String.raw`${V6_BEFORE}(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}${V6_AFTER}`, "gu"),
-  new RegExp(
-    String.raw`${V6_BEFORE}[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?${V6_AFTER}`,
-    "gu",
-  ),
-  new RegExp(
-    String.raw`\b[${LETTER}-]+(?:\.[${LETTER}-]+)*\.(?:local|lan|internal|home\.arpa)\b`,
-    "gu",
-  ),
-];
-
-type Found = { kind: PrivateDetailKind; start: number; end: number; text: string };
-
-/** Earlier kinds win where two finds overlap: a key inside a path is a key. */
-const RANK: Record<PrivateDetailKind, number> = {
-  key: 0,
-  path: 1,
-  email: 2,
-  address: 3,
-  computer: 4,
-};
-
-function escaped(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** The finder for one first mate's computers: their names as it knows them, each as a whole word in any case. */
-export class PrivateDetailFinder {
-  private readonly computers: RegExp | undefined;
-
-  constructor(computerNames: readonly string[]) {
-    const names = [
-      ...new Set(computerNames.map((name) => name.trim()).filter((name) => name.length >= 3)),
-    ].sort((a, b) => b.length - a.length);
-    this.computers =
-      names.length > 0
-        ? new RegExp(`(?<![${LETTER}])(?:${names.map(escaped).join("|")})(?![${LETTER}])`, "giu")
-        : undefined;
-  }
-
-  /** Every private detail in `text`, earlier kinds first where two overlap, in the order they appear. */
-  find(text: string): Found[] {
-    const all: Found[] = [];
-    const add = (kind: PrivateDetailKind, pattern: RegExp) => {
-      for (const match of text.matchAll(pattern))
-        all.push({ kind, start: match.index, end: match.index + match[0].length, text: match[0] });
-    };
-    for (const pattern of Object.values(KEY_FORMATS)) add("key", pattern);
-    for (const pattern of PATHS) add("path", pattern);
-    add("email", EMAIL);
-    for (const pattern of ADDRESSES) add("address", pattern);
-    if (this.computers) add("computer", this.computers);
-    all.sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.end - b.start - (a.end - a.start));
-    const kept: Found[] = [];
-    for (const found of all)
-      if (!kept.some((other) => found.start < other.end && other.start < found.end))
-        kept.push(found);
-    return kept.sort((a, b) => a.start - b.start);
-  }
-}
-
-/** A detail's id: its kind and a digest of its words, the same in every preview of them. */
+/**
+ * A detail's id: its kind and a digest of its words, the same in every preview of them. A computer's name is one detail
+ * however its apostrophe is written, or the panel would list it twice in rows that look the same. Its id is that of the
+ * curly writing, macOS's own, which saved links hold for a name their author showed.
+ */
 export function detailId(kind: PrivateDetailKind, text: string): string {
-  return `${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
+  const words = kind === "computer" ? plainQuotes(text).replace(/\\?'/g, "’") : text;
+  return `${kind}-${createHash("sha256").update(words).digest("hex").slice(0, 16)}`;
 }
 
-/** The details found across texts, one entry per kind and words, with how often each appears. */
+/** A detail's words as the panel lists them and the copy shows them again: any key inside stays hidden. */
+function showable(found: FoundDetail): string {
+  let out = "";
+  let at = 0;
+  for (const key of found.keys ?? []) {
+    out += found.text.slice(at, key.start - found.start) + HIDDEN_MARK;
+    at = key.end - found.start;
+  }
+  return out + found.text.slice(at);
+}
+
+/** A key in a known format, which no one shows; one found by its name alone may be ordinary words. */
+const neverShown = (found: FoundDetail) => found.kind === "key" && !found.named;
+
+/**
+ * A `data:` picture inside a longer text, as in a style's `url()`. Its base64 is never text to search or hide: the
+ * finder reads paths inside it, and hiding one breaks the picture.
+ */
+export const DATA_PICTURE = /data:image\/[a-z0-9.+-]+(?:;[^,;"')\s]*)*;base64,[A-Za-z0-9+/=]*/gi;
+
+/** An attribute's words or a style's, which may hold a `data:` picture; a plain string holds none. */
+export type CardText = string | { text: string; style: boolean };
+
+/** What the finder reads in `text`, every letter in its own place: each `data:` picture is blank. */
+function searched(text: CardText): { read: string; style: boolean } {
+  if (typeof text === "string") return { read: text, style: false };
+  const read = text.text.replace(DATA_PICTURE, (picture) => " ".repeat(picture.length));
+  return { read, style: text.style };
+}
+
+/** The details found across texts, one entry per `detailId`, with how often each appears. */
 export function detailsIn(
   finder: PrivateDetailFinder,
-  texts: Iterable<string>,
+  texts: Iterable<CardText>,
   shown: ReadonlySet<string>,
 ): PrivateDetail[] {
   const byId = new Map<string, PrivateDetail>();
-  for (const text of texts)
-    for (const found of finder.find(text)) {
-      const id = detailId(found.kind, found.text);
+  for (const text of texts) {
+    const { read, style } = searched(text);
+    for (const found of finder.find(read, style)) {
+      const words = showable(found);
+      const id = detailId(found.kind, words);
       const known = byId.get(id);
       if (known) known.count += 1;
       else
         byId.set(id, {
           id,
           kind: found.kind,
-          ...(found.kind === "key" ? {} : { text: found.text.slice(0, 400) }),
+          ...(neverShown(found) ? {} : { text: words.slice(0, 400) }),
           count: 1,
-          shown: found.kind !== "key" && shown.has(id),
+          shown: !neverShown(found) && shown.has(id),
         });
     }
+  }
   return [...byId.values()];
 }
 
 /**
  * `text` with every detail found hidden unless the author showed it - a key always - and every word the author chose
- * to hide hidden wherever it appears, in any case.
+ * to hide hidden wherever it appears, in any case and with its apostrophes and quotes written either way.
  */
 export function hideIn(
   finder: PrivateDetailFinder,
-  text: string,
+  text: CardText,
   shown: ReadonlySet<string>,
   words: readonly string[],
 ): string {
+  const { read, style } = searched(text);
+  const written = typeof text === "string" ? text : text.text;
   let out = "";
+  // `out` as the finder reads it, so a word to hide is never found inside a picture.
+  let outRead = "";
   let at = 0;
-  for (const found of finder.find(text)) {
-    if (found.kind !== "key" && shown.has(detailId(found.kind, found.text))) continue;
-    out += text.slice(at, found.start) + HIDDEN_MARK;
+  for (const found of finder.find(read, style)) {
+    const words = showable(found);
+    const show = !neverShown(found) && shown.has(detailId(found.kind, words));
+    const said = show ? words : HIDDEN_MARK;
+    out += written.slice(at, found.start) + said;
+    outRead += read.slice(at, found.start) + said;
     at = found.end;
   }
-  out += text.slice(at);
+  return hideWords(out + written.slice(at), words, outRead + read.slice(at));
+}
+
+/** `text` with only the words the author chose hidden; `read` is `text` as the finder reads it, place for place. */
+export function hideWords(text: string, words: readonly string[], read = text): string {
   const hidden = words.map((word) => word.trim()).filter(Boolean);
-  if (hidden.length === 0) return out;
-  const pattern = new RegExp(
-    [...hidden]
-      .sort((a, b) => b.length - a.length)
-      .map(escaped)
-      .join("|"),
-    "giu",
-  );
-  return out.replace(pattern, HIDDEN_MARK);
+  if (hidden.length === 0) return text;
+  // Found in the plain form and cut from `text` by place, so the words around each keep the card's own apostrophes.
+  let copy = "";
+  let from = 0;
+  for (const match of plainQuotes(read).matchAll(new RegExp(writtenEitherWay(hidden), "giu"))) {
+    copy += text.slice(from, match.index) + HIDDEN_MARK;
+    from = match.index + match[0].length;
+  }
+  return copy + text.slice(from);
 }

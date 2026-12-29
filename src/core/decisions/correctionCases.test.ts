@@ -10,6 +10,7 @@ import {
   setup,
 } from "../../../tests/helpers/crewHarness";
 import { KnowledgeService } from "../knowledge/knowledgeService";
+import { DirectionsUntilTask } from "../orchestrator/directionsUntilTask";
 import { ActivityStore } from "../storage/activityStore";
 import { DecisionStore } from "../storage/decisionStore";
 import { FIRSTMATE_RECIPIENT, INBOX_DEDUPE_WINDOW_MS } from "../storage/inboxStore";
@@ -29,7 +30,9 @@ const cleanup: (() => void)[] = [];
 afterEach(() => {
   for (const close of cleanup.splice(0)) close();
 });
-async function fixture() {
+async function fixture(
+  from: "firstmate-card" | "crewmate-card" | "crewmate-tab" = "firstmate-card",
+) {
   const crewmate = fakeCrewmate();
   const h = setup(crewmate);
   const projects = [{ id: "sample-project", name: "Sample project", path: "/projects/sample" }];
@@ -78,13 +81,19 @@ async function fixture() {
     status: "running",
     repoId: projects[0]?.id,
   });
-  const originalCard = h.supervisor.cards.addFirstmateCard({
-    id: "original-approval",
-    taskId: "original-work",
+  const asked = {
     title: "Review the current work",
     body: "<p>The original work has its own choice.</p>",
     actions: [{ id: "approve", label: "Approve", default: true }],
-  });
+  };
+  const originalCard =
+    from === "crewmate-card"
+      ? h.supervisor.cards.emitCrewmateCard("original-work", { ...asked, id: "approval" }, "")
+      : h.supervisor.cards.addFirstmateCard({
+          id: "original-approval",
+          taskId: "original-work",
+          ...asked,
+        });
   h.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
   const before = h.tasks.get("original-work");
   const text = "For the next 3 reviews, keep the proposed scope unchanged.";
@@ -95,9 +104,9 @@ async function fixture() {
   if (!state) throw new Error("The source fixture must fit.");
   consumer.enqueue(
     {
-      key: "card:source-input",
-      kind: "card",
-      cardId: originalCard,
+      ...(from === "crewmate-tab"
+        ? { key: "crewmate-tab:source-input", kind: "crewmate-tab" as const }
+        : { key: "card:source-input", kind: "card" as const, cardId: originalCard }),
       taskId: "original-work",
       at: 1_000,
     },
@@ -1335,5 +1344,224 @@ describe("where a kept correction applies", () => {
     await expect(
       h.cases.handle({ op: "offer", inputId: h.inputId, reach: "removed-project", text: h.text }),
     ).rejects.toThrow("Name reach");
+  });
+});
+
+// INF-19236's approved plan: the captain asked of two Keep cards "is this
+// standing direction or repo file?" and to tease a task's next step apart from
+// the rule. The card says where the app keeps the rule and who follows it, and
+// names a task writing the same rule into the project's own documents.
+describe("where a kept rule lives, on its card", () => {
+  type Fixture = Awaited<ReturnType<typeof fixture>>;
+  /** The card's words as a reader sees them, one per paragraph or line. */
+  const linesOf = (h: Fixture) => {
+    const body = h.cardStore.get(h.offer.cardId)?.body ?? "";
+    const paragraphs = DomUtils.getElementsByTagName("p", parseDocument(body));
+    return paragraphs.flatMap((p) =>
+      DomUtils.getInnerHTML(p)
+        .split(/<br\s*\/?>/)
+        .map((line) => DomUtils.textContent(parseDocument(line))),
+    );
+  };
+  const offer = (h: Fixture, more: Record<string, unknown>) =>
+    h.cases.handle({
+      op: "offer",
+      inputId: h.inputId,
+      reach: "sample-project",
+      text: h.text,
+      ...more,
+    });
+  const writing = (h: Fixture, title = "Write the scope rule into the review guide") =>
+    seedTask(h.tasks, { id: "write-rule", title, status: "running", repoId: "sample-project" });
+
+  it.each([
+    {
+      reach: "sample-project",
+      place:
+        "The app keeps it as a standing direction, not in the project's own documents. Your first mate and every crewmate on this project's tasks follow it.",
+      reply: "Reply to change the wording, or to put it in the project's own documents instead.",
+    },
+    {
+      reach: "everywhere",
+      place:
+        "The app keeps it as a standing direction, not in any project's own documents. Your first mate and every crewmate in every project follow it.",
+      reply: "Reply to change the wording before keeping it.",
+    },
+    {
+      reach: "captain",
+      place:
+        "The app keeps it as a standing direction, not in any project's own documents. Only your first mate follows it.",
+      reply: "Reply to change the wording before keeping it.",
+    },
+  ])("says a rule kept at $reach is a standing direction and who follows it", async (at) => {
+    const h = await fixture();
+    await offer(h, { reach: at.reach });
+    expect(linesOf(h)).toContain(at.place);
+    expect(linesOf(h)).toContain(at.reply);
+  });
+
+  it.each([
+    ["sample-project", "everywhere"],
+    ["everywhere", "sample-project"],
+  ])("says who follows each of two Keeps, %s first", async (reach, secondReach) => {
+    const h = await fixture();
+    await offer(h, { reach, secondReach });
+    expect(linesOf(h)).toContain(
+      "The app keeps it as a standing direction, not in the project's own documents. Keep for Sample project: your first mate and every crewmate on its tasks follow it. Keep everywhere: every crewmate in every project does too.",
+    );
+  });
+
+  it("says who follows each Keep when one is for the first mate only", async () => {
+    const h = await fixture();
+    await offer(h, { reach: "captain", secondReach: "everywhere" });
+    expect(linesOf(h)).toEqual(
+      expect.arrayContaining([
+        "The app keeps it as a standing direction, not in any project's own documents.",
+        "Keep for your first mate only: only your first mate follows it.",
+        "Keep everywhere: your first mate and every crewmate in every project follow it.",
+      ]),
+    );
+  });
+
+  it("names the task writing the rule into the documents, and that the direction stays", async () => {
+    const h = await fixture();
+    const task = writing(h);
+    await offer(h, { fileTask: task.key });
+    expect(linesOf(h)).toContain(
+      `${task.key} is also writing this rule into the project's own documents. This direction stays after that merges.`,
+    );
+    expect(linesOf(h)).toContain("Reply to change the wording before keeping it.");
+    expect(h.cardStore.get(h.offer.cardId)?.body).toContain(`data-inf-task="${task.key}"`);
+  });
+
+  it("says once that the direction retires when the writing task merges", async () => {
+    const h = await fixture();
+    const task = writing(h);
+    await offer(h, { fileTask: task.key, untilTask: task.key });
+    expect(linesOf(h).filter((line) => line.includes(task.key))).toEqual([
+      `${task.key} is also writing this rule into the project's own documents. The direction applies now, and the app retires it once that task merges.`,
+    ]);
+  });
+
+  it("refuses a writing task that is closed or unknown, and keeps the offer as it was", async () => {
+    const h = await fixture();
+    const before = h.consumer.input(h.inputId)?.offer;
+    const done = seedTask(h.tasks, { id: "done-doc", title: "Done", status: "cancelled" });
+    await expect(offer(h, { fileTask: "NOPE-1" })).rejects.toThrow("No task NOPE-1");
+    await expect(offer(h, { fileTask: done.key })).rejects.toThrow(`${done.key} is closed`);
+    expect(h.consumer.input(h.inputId)?.offer).toEqual(before);
+  });
+
+  it("keeps the writing task on a revised offer until it closes, or the offer drops it", async () => {
+    const h = await fixture();
+    const task = writing(h);
+    const names = () => linesOf(h).some((line) => line.includes(task.key));
+    await offer(h, { fileTask: task.key });
+    await offer(h, { text: "Ask before changing a review's scope." });
+    expect(names()).toBe(true);
+    await offer(h, { fileTask: "" });
+    expect(names()).toBe(false);
+    await offer(h, { fileTask: task.key });
+    h.tasks.close(task.id, { status: "dropped", reason: "cancelled", actor: "host" });
+    await offer(h, { text: "Ask before adding to a review's scope." });
+    expect(names()).toBe(false);
+  });
+
+  it("keeps the retirement on a revised offer that names neither task", async () => {
+    const h = await fixture();
+    const task = writing(h);
+    const about = () => linesOf(h).filter((line) => line.includes(task.key));
+    await offer(h, { fileTask: task.key, untilTask: task.key });
+    await offer(h, { text: "Ask before changing a review's scope." });
+    expect(about()).toEqual([
+      `${task.key} is also writing this rule into the project's own documents. The direction applies now, and the app retires it once that task merges.`,
+    ]);
+    expect(h.consumer.input(h.inputId)?.offer?.until?.key).toBe(task.key);
+    await offer(h, { untilTask: "" });
+    expect(about()).toEqual([
+      `${task.key} is also writing this rule into the project's own documents. This direction stays after that merges.`,
+    ]);
+    expect(h.consumer.input(h.inputId)?.offer?.until).toBeUndefined();
+  });
+
+  it.each(["crewmate-card", "crewmate-tab"] as const)(
+    "says the task's crewmate already has a reply made on its %s",
+    async (from) => {
+      const h = await fixture(from);
+      const key = h.tasks.get("original-work")?.key;
+      expect(linesOf(h).at(-1)).toBe(`${key}'s crewmate already has this whole reply.`);
+    },
+  );
+
+  it("says no crewmate has a reply made on the first mate's own card", async () => {
+    expect(linesOf(await fixture()).join(" ")).not.toContain("already has this whole reply");
+  });
+
+  // Formal verification, bounded check of the rule "the card says a kept rule
+  // retires when the writing task merges exactly when that merge retires the
+  // saved direction": every reach, second reach or none, writing task or none,
+  // and until task (none, the writing one, another), through the real save and
+  // the real retirement at the task's merge.
+  it("promises a retirement at the writing task's merge exactly when that merge retires the rule", async () => {
+    const REACHES = ["sample-project", "everywhere", "captain"] as const;
+    let cases = 0;
+    const check = async (
+      reach: string,
+      second: string | undefined,
+      writes: boolean,
+      until: "none" | "writing" | "other",
+    ) => {
+      const h = await fixture();
+      const task = writing(h);
+      const other = seedTask(h.tasks, { id: "other-build", title: "Build it", status: "running" });
+      const untilTask = until === "writing" ? task : until === "other" ? other : undefined;
+      await offer(h, {
+        reach,
+        ...(second ? { secondReach: second } : {}),
+        ...(writes ? { fileTask: task.key } : {}),
+        ...(untilTask ? { untilTask: untilTask.key } : {}),
+      });
+      const where = `${reach}/${second ?? "-"}, writing ${writes}, until ${until}`;
+      const lines = linesOf(h);
+      const about = lines.filter((line) => line.startsWith(`${task.key} is also writing`));
+      expect(about, where).toHaveLength(writes ? 1 : 0);
+      const kept = h.consumer.input(h.inputId)?.offer;
+      if (!kept) throw new Error("The offer was not kept.");
+      h.knowledge.directions.change({
+        op: "add",
+        id: kept.directionId,
+        text: kept.text,
+        scope: reach,
+        ...(kept.until ? { until: { task: kept.until.taskId, key: kept.until.key } } : {}),
+        reason: "The captain pressed Keep.",
+        heard: { from: "card", card: kept.cardId },
+      });
+      h.tasks.close(task.id, { status: "done", reason: "merged", actor: "host" });
+      new DirectionsUntilTask({
+        directions: h.knowledge.directions,
+        tasks: h.tasks,
+        notify: () => {},
+      }).settle();
+      const read = h.knowledge.directions.read({ id: kept.directionId.replace(/^d:/, "") });
+      if (read.state !== "ready") throw new Error("The direction was not saved.");
+      const retired = !h.knowledge.directions
+        .standing({ kind: "firstmate", origin: "agent", canCreate: false })
+        .some((direction) => direction.id === read.direction.id);
+      expect(retired, where).toBe(until === "writing");
+      if (writes)
+        expect(about[0]?.endsWith("the app retires it once that task merges."), where).toBe(
+          retired,
+        );
+      if (writes)
+        expect(about[0]?.endsWith("This direction stays after that merges."), where).toBe(!retired);
+      cases += 1;
+    };
+    for (const reach of REACHES)
+      for (const second of [undefined, ...REACHES.filter((r) => r !== reach)])
+        for (const writes of [false, true])
+          for (const until of ["none", "writing", "other"] as const)
+            await check(reach, second, writes, until);
+    // 3 reaches x 3 second choices x 2 writing choices x 3 until choices.
+    expect(cases).toBe(54);
   });
 });

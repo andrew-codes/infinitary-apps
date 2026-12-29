@@ -1,47 +1,55 @@
 import { join } from "node:path";
 import { settingFrom } from "@shared/envSettings";
-import { forgeOf } from "@shared/forge";
 import { clearGitRoute, configureGitRoute } from "../../hostEnv";
 import type { ForgeSignIns } from "../signIns";
 import { GitEndpoint, type GitEndpointOptions, type GitSignIn } from "./gitEndpoint";
 import type { KeyOwner } from "./keys";
 
 /**
- * The sign-in that serves this key's owner on this host: the one function
- * the endpoint asks (`docs/forge.md`, "Crew git through the app"). Today a
- * host has one sign-in on each computer, so every owner gets it; a task
- * served by one of several sign-ins on a host changes only this function.
+ * The sign-in that serves this key's owner's request for a repository on
+ * this host: the one function the endpoint asks (`docs/forge.md`, "Crew git
+ * through the app", "Several accounts on one host"). A request a project
+ * makes is sent with that project's account or not sent (`accountFor`
+ * names the project; `signInServingProject` picks its sign-in), never with
+ * another account on the host; one no project makes uses the host's first.
  */
-export function signInServing(
-  signIns: Pick<GitSignInSource, "gitSignIn">,
-  _owner: KeyOwner,
+export async function signInServing(
+  signIns: Pick<GitSignInSource, "gitSignIn" | "keyServing" | "keyOn">,
+  accountFor: AccountFor,
+  owner: KeyOwner,
   host: string,
+  repository: string,
 ): Promise<GitSignIn | undefined> {
-  return signIns.gitSignIn(host);
+  const project = await accountFor(owner, host, repository);
+  const key = project
+    ? signIns.keyServing({ host, account: project.account })
+    : signIns.keyOn(host);
+  if (!key) return undefined;
+  const signIn = await signIns.gitSignIn(key);
+  return signIn ? { ...signIn, key } : undefined;
 }
 
 /**
- * Whether a project's origin is this repository on this host, as the
- * endpoint names it (`owner/name`, with or without `.git`).
+ * The project a request is made for: the owner's task's project, else the
+ * app's project at this repository; `undefined` when no project makes it.
+ * `account` is the host's number for the account it records, absent while
+ * its host held one account.
  */
-export function isRepository(
-  origin: string | undefined,
+export type AccountFor = (
+  owner: KeyOwner,
   host: string,
   repository: string,
-): boolean {
-  const parsed = forgeOf(origin);
-  if (parsed.host !== host.toLowerCase() || !("owner" in parsed)) return false;
-  const named = repository
-    .replace(/\/+$/, "")
-    .replace(/\.git$/, "")
-    .toLowerCase();
-  return `${parsed.owner}/${parsed.name}`.toLowerCase() === named;
-}
+) =>
+  | { account?: string | undefined }
+  | undefined
+  | Promise<{ account?: string | undefined } | undefined>;
+
+export { isRepository } from "@shared/forge";
 
 /** What the endpoint reads of a computer's own sign-ins: the home's `ForgeSignIns`, or a computer's held ones. */
 export type GitSignInSource = Pick<
   ForgeSignIns,
-  "gitSignIn" | "routedGitHosts" | "noteGit" | "rejected"
+  "gitSignIn" | "routedGitHosts" | "noteGit" | "rejected" | "keyServing" | "keyOn"
 >;
 
 export type GitRouteHandle = {
@@ -53,6 +61,8 @@ export type GitRouteHandle = {
       host: string,
       repository: string,
     ) => readonly string[] | Promise<readonly string[]>;
+    /** The project a request is made for (`signInServing`); absent, none is, and the host's first account serves. */
+    accountFor?: AccountFor;
   }) => void;
   /** Closes the endpoint, deleting its keys, and sets its route aside. */
   close: () => void;
@@ -86,7 +96,8 @@ export async function openGitRoute(options: {
     keysDir: join(options.dir, "keys"),
     createdFile: join(options.dir, "created.json"),
     hosts: () => signIns.routedGitHosts(options.resetHosts()),
-    signInFor: (owner, host) => signInServing(signIns, owner, host),
+    signInFor: (owner, host, repository) =>
+      signInServing(signIns, (...asked) => reads.accountFor?.(...asked), owner, host, repository),
     ownedBranches: (taskId) => reads.ownedBranches(taskId),
     workingBranches: (host, repository) => reads.workingBranches?.(host, repository) ?? [],
     log: (line) => signIns.noteGit(line),

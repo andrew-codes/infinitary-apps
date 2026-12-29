@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-chooser-redrawn-edit",
+      "reason": "Internal: a phone check requested after a branch was only brought up to date no longer counts a file as edited because git draws the same added or removed lines from another starting line. Only which of the project's own phone checks run changes; nothing in the app changes."
+    }
+  ]
+}

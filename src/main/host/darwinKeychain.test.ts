@@ -209,8 +209,12 @@ describe("darwin Keychain host: a locked store", () => {
   });
 
   it("INF-2321: locked, unknown and other-service items never reach the Apple reader", async () => {
-    for (const query of [QUERY, { service: "another service", account: "kun" }]) {
-      for (const locked of [true, undefined]) {
+    const other = { service: "another service", account: "kun" };
+    for (const { query, states } of [
+      { query: QUERY, states: [true, undefined] },
+      { query: other, states: [true, undefined, false] },
+    ]) {
+      for (const locked of states) {
         const interaction: boolean[] = [];
         let toolReads = 0;
         const keychain = createDarwinKeychain(

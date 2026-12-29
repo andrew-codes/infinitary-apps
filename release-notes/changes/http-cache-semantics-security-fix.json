@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "http-cache-semantics-security-fix",
+      "reason": "Development tooling upgrade: the Electron download used by the install and the packager moves to http-cache-semantics 4.3.0 to fix its open security alert; the built app is unchanged and nothing a person does in the app changes."
+    }
+  ]
+}

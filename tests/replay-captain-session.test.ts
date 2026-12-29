@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseTurnText } from "../scripts/dispatch-corpus/dispatchTurns.ts";
 import {
@@ -23,10 +24,13 @@ import {
   run,
 } from "../scripts/replay-captain-session.ts";
 import { CardActions } from "../src/core/orchestrator/cardActions.ts";
+import { CardEmits } from "../src/core/orchestrator/cardEmit.ts";
 import { CardService } from "../src/core/orchestrator/cardService.ts";
 import { FirstmateContext } from "../src/core/orchestrator/firstmateContext.ts";
 import { IntakeReviews } from "../src/core/orchestrator/intakeReviews.ts";
 import { CrewStarts } from "../src/core/orchestrator/starts.ts";
+import { TaskMoves } from "../src/core/orchestrator/taskMoves.ts";
+import { InboxStore } from "../src/core/storage/inboxStore.ts";
 import { SessionRecordStore } from "../src/core/storage/sessionRecordStore.ts";
 import { TaskDeliveries } from "../src/core/tasks/taskDeliveries.ts";
 import { TaskService } from "../src/core/tasks/taskService.ts";
@@ -61,6 +65,11 @@ let oct22Program: SessionReport;
 let answerFinding: SessionReport;
 let planNeeds: SessionReport;
 let radarCare: SessionReport;
+let spentAllowance: SessionReport;
+let askedForm: SessionReport;
+let closedChoice: SessionReport;
+let dec23Persistent: SessionReport;
+let afterFold: SessionReport;
 
 function fixture(name: string) {
   const found = discoverFixtures(FIXTURES).find((sources) => sources.name === name);
@@ -91,6 +100,11 @@ beforeAll(async () => {
   answerFinding = await replaySession(fixture("answer-finding"));
   planNeeds = await replaySession(fixture("plan-needs"));
   radarCare = await replaySession(fixture("radar-care"));
+  spentAllowance = await replaySession(fixture("spent-allowance"));
+  askedForm = await replaySession(fixture("asked-form"));
+  closedChoice = await replaySession(fixture("closed-choice"));
+  dec23Persistent = await replaySession(fixture("dec23-persistent"));
+  afterFold = await replaySession(fixture("after-fold"));
 }, 240_000);
 
 describe("the fixtures replay against the current code", () => {
@@ -224,6 +238,11 @@ describe("the fixtures replay against the current code", () => {
         "answer-finding": answerFinding.metrics,
         "plan-needs": planNeeds.metrics,
         "radar-care": radarCare.metrics,
+        "spent-allowance": spentAllowance.metrics,
+        "asked-form": askedForm.metrics,
+        "closed-choice": closedChoice.metrics,
+        "dec23-persistent": dec23Persistent.metrics,
+        "after-fold": afterFold.metrics,
       },
       readBaseline(BASELINE).sessions,
     );
@@ -277,6 +296,31 @@ describe("a program ask the first mate hands to a crewmate", () => {
     expect(oct22Program.details.programs).toEqual([]);
     expect(oct22Program.details.task_shapes.map((shape) => shape.title)).toEqual([
       "Fix the flaky checkout tests until the suite passes",
+    ]);
+  });
+});
+
+/**
+ * INF-16723: only the captain sets Persistent reasoning, in Settings or by
+ * naming it for a task (INF-16713's approved plan, part persistent-level,
+ * the captain's who-sets choice). The recording
+ * (`tests/fixtures/replay/README.md`, `dec23-persistent`) holds the captain
+ * asking for long, hard work twice without naming Persistent, and the first
+ * mate's `spawn_crewmate` and `update_task` naming no effort.
+ */
+describe("long, hard work the captain did not name Persistent for", () => {
+  it("files and updates the task with no effort named", () => {
+    expect(dec23Persistent.fidelity).toMatchObject({
+      recorded_captain_turns: 2,
+      replayed_captain_turns: 2,
+      missing_tools: [],
+      settle_timeouts: 0,
+    });
+    expect(dec23Persistent.details.task_shapes).toEqual([
+      expect.objectContaining({
+        title: "Move the ledger's storage to the new schema",
+        reasoning: null,
+      }),
     ]);
   });
 });
@@ -380,6 +424,136 @@ describe("a plan's part needs", () => {
 });
 
 /**
+ * INF-17284: a by-key read gives a closing card's body as its words, and the
+ * captain's choice and answers must stay beside it (INF-439: a dropped answer
+ * went unnoticed). The authored recording (`tests/fixtures/replay/README.md`,
+ * `closed-choice`) has the captain pick the option the plan did not recommend,
+ * answer its question and add words, on a card that is not the task's newest.
+ */
+describe("a closed task's choice read by key", () => {
+  it("serves the picked action, every answer and the card's words with no markup", () => {
+    expect(closedChoice.fidelity).toMatchObject({
+      recorded_captain_turns: 2,
+      replayed_captain_turns: 2,
+      skipped_card_resolutions: 0,
+      missing_tools: [],
+      settle_timeouts: 0,
+    });
+    expect(closedChoice.details.unplayed_crewmate_turns).toEqual([]);
+    expect(closedChoice.details.choice_reads).toEqual([
+      {
+        task: "c1728401",
+        action: "row",
+        answers: [
+          { name: "start", values: ["spring"], labels: ["In spring"], changed: true },
+          {
+            name: "anything_else",
+            values: [],
+            changed: true,
+            written: "Start with the north field.",
+          },
+        ],
+        offer: expect.stringContaining(
+          "By row is quicker to enter and loses which tree gave what.",
+        ),
+      },
+    ]);
+    expect(closedChoice.details.choice_reads[0]?.offer).not.toMatch(/<|data-inf/);
+  });
+});
+
+/**
+ * INF-16820, from INF-16813's plan ("this is compacting way too fast"): a
+ * fold is followed by one compact context, with no list read first. The
+ * authored recording (`tests/fixtures/replay/README.md`, `after-fold`) folds
+ * the first mate between a crewmate's open question and the captain's next words.
+ */
+describe("a fold in the first mate's conversation", () => {
+  it("serves the waiting task and its card as lines, the task whole once it changes, and lands what the first mate does from them", async () => {
+    const served = vi.spyOn(FirstmateContext.prototype, "forTurn");
+    try {
+      const report = await replaySession(fixture("after-fold"));
+      expect(report.fidelity).toMatchObject({
+        recorded_folds: 1,
+        replayed_folds: 1,
+        recorded_captain_turns: 3,
+        replayed_captain_turns: 3,
+        recorded_crewmate_turns: 3,
+        played_crewmate_turns: 3,
+        missing_tools: [],
+        settle_timeouts: 0,
+      });
+      const contexts = served.mock.results.map(({ value }) => {
+        const text = String(value);
+        return decode(text.slice(text.indexOf("\n") + 1)) as Record<string, unknown>;
+      });
+      const at = contexts.findIndex((context) => context.recovery !== undefined);
+      expect(contexts[at]).not.toHaveProperty("crew");
+      expect(contexts[at]).toMatchObject({
+        crew_lines: [
+          {
+            key: expect.any(String),
+            title: "Draw the December tide chart",
+            waits_on: "its open card",
+          },
+        ],
+        open_card_lines: [{ title: "Which colors for the tide chart?", state: "on_stack" }],
+      });
+      const later = contexts.slice(at + 1).flatMap((context) => {
+        const crew = context.crew as { changed?: Record<string, unknown>[] } | undefined;
+        return crew?.changed ?? [];
+      });
+      expect(later.find((row) => row.task_id === "b1682001")).toMatchObject({
+        title: "Draw the winter tide chart",
+        repo: "harbour-tides",
+        reported_at: expect.any(String),
+      });
+    } finally {
+      served.mockRestore();
+    }
+  }, 60_000);
+});
+
+/**
+ * INF-16652's plan, part cards-take-asked-form: the captain's words, "I can
+ * ask for whatever I want, without us resorting to a few prescribed
+ * primitives". The authored recording (`tests/fixtures/replay/README.md`,
+ * `asked-form`) holds the first mate's card that animates on arrival in a
+ * loop on a canvas with its own style, and a crewmate's answer with its own
+ * style and a slider its script drives, each asked for in the captain's words.
+ */
+describe("cards the captain asks to take a free form", () => {
+  it("shows the first mate's and a crewmate's card with their own style, canvas and script", async () => {
+    const firstmate = vi.spyOn(CardEmits.prototype, "addFirstmateCard");
+    const crewmate = vi.spyOn(CardEmits.prototype, "emitCrewmateCard");
+    try {
+      const report = await replaySession(fixture("asked-form"));
+      expect(report.fidelity).toMatchObject({
+        recorded_captain_turns: 2,
+        replayed_captain_turns: 2,
+        played_crewmate_turns: 1,
+        missing_tools: [],
+        settle_timeouts: 0,
+      });
+      expect(report.details.unplayed_crewmate_turns).toEqual([]);
+      expect(firstmate.mock.calls.map(([input]) => input.title)).toEqual([
+        "The watering schedule visits each bed once an hour",
+      ]);
+      const sweep = firstmate.mock.calls[0]?.[0].body ?? "";
+      expect(sweep).toMatch(/<style>[\s\S]*<canvas[\s\S]*requestAnimationFrame\(draw\)/);
+      expect(firstmate.mock.results[0]).toMatchObject({ type: "return" });
+      const shown = crewmate.mock.calls.map(([, input]) => input);
+      expect(shown.map((input) => input.title)).toEqual(["The soil sensor syncs every 3 hours"]);
+      expect(shown[0]?.body).toMatch(/<style>[\s\S]*type="range"[\s\S]*<script>/);
+      expect(crewmate.mock.results[0]).toMatchObject({ type: "return" });
+    } finally {
+      firstmate.mockRestore();
+      crewmate.mockRestore();
+    }
+  }, 60_000);
+});
+
+/**
  * INF-11293's plan, with the captain's answer "Yes, both ways: a low reading
  * may also drop Careful to Default": a crewmate whose declared risk radar
  * matches a standing direction reports it with needs_firstmate, and the
@@ -428,6 +602,62 @@ describe("standing directions that read the risk radar", () => {
     } finally {
       edits.mockRestore();
       reviews.mockRestore();
+    }
+  }, 60_000);
+});
+
+/**
+ * Outside request #657, INF-17071's part firstmate-carries-on, decided by the
+ * captain: "The first mate decides, weighing the reset against the work". The
+ * authored recording (`tests/fixtures/replay/README.md`, `spent-allowance`)
+ * holds the four answers: a reset 7 days away moves, one 20 minutes away
+ * waits, a standing direction to wait waits, and work no model can take waits.
+ */
+describe("started work a spent allowance pauses", () => {
+  it("names each task's move in the wake and carries on only the one the first mate moves", async () => {
+    const moves = vi.spyOn(TaskMoves.prototype, "requestMove");
+    const wakes = vi.spyOn(InboxStore.prototype, "enqueue");
+    try {
+      const report = await replaySession(fixture("spent-allowance"));
+      expect(report.fidelity).toMatchObject({
+        recorded_captain_turns: 4,
+        replayed_captain_turns: 4,
+        recorded_op_turns: 8,
+        played_op_turns: 8,
+        unrecorded_firstmate_wakes: 0,
+        missing_tools: [],
+        settle_timeouts: 0,
+      });
+      const named = wakes.mock.calls.flatMap(([, wake]) =>
+        typeof wake !== "string" && wake.facts?.kind === "provider-cut-off"
+          ? [
+              {
+                minutes: Math.round((wake.facts.waitMs ?? 0) / 60_000),
+                tasks: wake.facts.tasks.map(({ id, moveTo }) => [id, moveTo]),
+              },
+            ]
+          : [],
+      );
+      expect(named).toEqual([
+        { minutes: 7 * 24 * 60, tasks: [["s5700001", "gpt-6.1-sol"]] },
+        { minutes: 20, tasks: [["s5700002", "glm-5.2"]] },
+        { minutes: 7 * 24 * 60, tasks: [["s5700003", "minimax-m3"]] },
+        {
+          minutes: 7 * 24 * 60,
+          tasks: [
+            ["s5700001", undefined],
+            ["s5700004", undefined],
+          ],
+        },
+      ]);
+      expect(moves.mock.calls.map(([id]) => id)).toEqual(["s5700001"]);
+      await expect(moves.mock.results[0]?.value).resolves.toMatchObject({
+        ok: true,
+        text: expect.stringContaining("gpt-6.1-sol"),
+      });
+    } finally {
+      moves.mockRestore();
+      wakes.mockRestore();
     }
   }, 60_000);
 });
@@ -740,7 +970,23 @@ describe("the nine frustration modes (report.md section 2.2)", () => {
   });
 
   it("F9 noise as work: escalations, guidance wakes, and wakes after a cancel stay down", () => {
-    expect(sep14.metrics.escalations.value).toBeLessThan(10);
+    // The replay's tick runs the idle ladder (INF-15681), which wakes the
+    // first mate twice about an idle crewmate before its stall card
+    // (docs/report-sort.md, "The idle ladder"); sep14 holds no turns for
+    // most of its idle crewmates, so nothing answers their nudges. Those
+    // wakes are capped per task; every other escalation stays under the
+    // bar the evening was held to.
+    const ladder = sep14.details.escalations.filter(
+      (escalation) => escalation.kind === "idle-stall",
+    );
+    const others = sep14.details.escalations.filter(
+      (escalation) => escalation.kind !== "idle-stall",
+    );
+    expect(others.length).toBeLessThan(10);
+    const perTask = new Map<string | null, number>();
+    for (const wake of ladder) perTask.set(wake.task, (perTask.get(wake.task) ?? 0) + 1);
+    expect(perTask.has(null)).toBe(false);
+    expect([...perTask.values()].every((wakes) => wakes <= 2)).toBe(true);
     expect(sep14.metrics.guidance_queued_wakes.value).toBe(0);
     expect(sep14.metrics.wakes_after_cancel.value).toBe(0);
     expect(sep14.metrics.op_wakes_per_captain_turn.value).toBeLessThan(1);
@@ -860,6 +1106,11 @@ describe("the CLI", () => {
       answerFinding,
       planNeeds,
       radarCare,
+      spentAllowance,
+      askedForm,
+      closedChoice,
+      dec23Persistent,
+      afterFold,
     ];
     const unchanged = structuredClone(replayed);
     const replay = vi.fn<Engine["replaySession"]>(async (sources) => {
@@ -875,7 +1126,11 @@ describe("the CLI", () => {
     // beside the reconstructions and are discovered in sorted order; every
     // one has a baseline row.
     expect(report.sessions.map((session) => session.session)).toEqual([
+      "after-fold",
       "answer-finding",
+      "asked-form",
+      "closed-choice",
+      "dec23-persistent",
       "fleet-captain-only",
       "fleet-mixed",
       "handoff-approval",
@@ -886,6 +1141,7 @@ describe("the CLI", () => {
       "sep04",
       "sep14",
       "sep26-claude",
+      "spent-allowance",
     ]);
     const reportedSep14 = report.sessions.find((session) => session.session === "sep14");
     expect(reportedSep14?.scored.lock_refusals).toMatchObject({

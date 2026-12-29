@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "preferred-account-gives-way",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Crew work leaves a nearly spent preferred account for one with more",
+      "body": "When the account set to Prefer for crew work has 10% or less left and another of your crew's accounts with the same provider has more, new crew work now uses that account instead of moving to another provider. Activity says so once, naming both accounts. It never switches to your first mate's own account this way.",
+      "noPicture": "The choice happens as work starts; the only thing to see is one ordinary line in Activity.",
+      "docsSite": [
+        "subscriptions-and-quota"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,7 +1,7 @@
 import type { AbilityChoice, DeviceAbility } from "@shared/deviceAbilities";
-import { deviceJoinedOnlySaid } from "@shared/deviceJoined";
+import { deviceJoinedLine, deviceJoinedSaid } from "@shared/deviceJoined";
 import type { DeviceAddresses, DeviceInvite, DeviceRemoveWhen, DeviceView } from "@shared/devices";
-import { deviceJoinedLine, deviceRunsWork } from "@shared/devices";
+import { deviceRunsWork } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
 import type { Said } from "@shared/i18n/said";
 import type { NearbyMacsView } from "@shared/nearbyMacs";
@@ -122,9 +122,7 @@ export function joinedPanel(
   return {
     state: "joined",
     line: deviceJoinedLine(event),
-    ...(event.can && !event.again
-      ? { said: deviceJoinedOnlySaid({ ...event, can: event.can }) }
-      : {}),
+    said: deviceJoinedSaid(event),
     // One that found this Mac again keeps the projects it ran.
     work: takesWork && !event.again,
     deviceId: event.deviceId,

@@ -124,7 +124,7 @@ function windowFor(there: string, joined: JoinedHome, sockets: WebSocket[]) {
   const view = new ViewBackend({
     joined,
     record,
-    onConnected: connected,
+    onListed: connected,
     broadcast: () => {},
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     onThisMac: () => {},

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "card-libraries",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Cards can bring their own code library and compiled engine",
+      "body": "A card your crew makes can now carry a JavaScript library, a WebAssembly engine and data files such as a model, up to 16 MB each. The card's own code runs them, so a card can hold a game engine, a physics toy or a tracker that finds a face, hands or a body in a picture. Everything runs inside the card, which still reaches no network. It works in the window, in a window on another computer, and on iPhone, iPad and Android.",
+      "noPicture": "No view of the app changes; what a card draws with its library is that card's own.",
+      "noDocsSite": "The cards page says how to read and answer a card; no page describes what the code inside one may load.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -10,12 +10,17 @@ import type { Plugin } from "vite";
  * fraction of the time. Their own dependencies come along, except a package
  * the app itself depends on, which stays one shared copy outside.
  *
+ * The Claude agent SDK is already one file, but it holds letters past ASCII,
+ * which Node keeps at two bytes a letter; bundled, its source goes through
+ * the main build's ASCII escape (scripts/ascii-source.ts) and is held at one.
+ *
  * `@earendil-works/pi-ai` stays outside: it loads its Bedrock and sign-in
  * code through a specifier held in a variable, which a bundle cannot follow.
- * The Claude client package and the TypeScript compiler are already one file
- * each, so bundling them would save nothing.
+ * The TypeScript compiler is already one file, loaded only at the first panel
+ * compile, so bundling it would save nothing.
  */
 export const BUNDLED_PACKAGES = [
+  "@anthropic-ai/claude-agent-sdk",
   "@earendil-works/pi-coding-agent",
   "@modelcontextprotocol/sdk",
   "@modelcontextprotocol/client",
@@ -178,6 +183,13 @@ export function carryPlace(
   PLACE_WORDS.lastIndex = 0;
   if (!names) return null;
   const at = `${JSON.stringify(chain)}, ${JSON.stringify(inside)}`;
+  // A hashbang is valid only as a file's first line, so the added head goes
+  // after it (the Claude agent SDK's sdk.mjs opens with one).
+  const hashbang = /^#![^\n]*\n?/.exec(code)?.[0] ?? "";
+  return hashbang + carryBody(code.slice(hashbang.length), at, commonJs);
+}
+
+function carryBody(code: string, at: string, commonJs: boolean): string {
   if (commonJs) {
     const head =
       `var __infLocated = require(${JSON.stringify(LOCATED_VIRTUAL_ID)});` +

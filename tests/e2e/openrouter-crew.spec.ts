@@ -13,6 +13,7 @@ import { writeMockClaudeClient } from "./mockClaudeClient";
 import { mockProviderOverrideModelsJson } from "./mockModels";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { windowShot } from "./pictures";
+import { openAddProject } from "./projects";
 import { promptInput } from "./prompt";
 import { startedLine, taskKey } from "./rails";
 import {
@@ -82,7 +83,7 @@ test("a crewmate on an install signed in only to OpenRouter runs on an OpenRoute
     await test.step("project: a new project started in Settings", async () => {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("tab", { name: "Projects", exact: true }).click();
-      const add = page.locator("[data-add-project]");
+      const add = await openAddProject(page);
       await add.getByRole("button", { name: "New project", exact: true }).click();
       await add.getByLabel("Name", { exact: true }).fill(PROJECT);
       await add.getByRole("button", { name: "Start project" }).click();

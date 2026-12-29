@@ -1,0 +1,40 @@
+export const METHOD_PATH: string;
+export const INPUT_DIR: string;
+export const ROLES: Record<"reader" | "drafter" | "judge" | "checker", { model: string; tools: string[]; answer?: string; sections: string[] }>;
+export const FORBIDDEN_TOOLS: string[];
+export const AGENT_TIMEOUT_MS: number;
+export function methodSections(markdown: string, titles: string[]): string;
+export function systemPrompt(role: string, options?: { method?: string }): string;
+export function readFence(cwd: string): string[];
+export function settingsFor(role: string | { model: string; tools: readonly string[] }, cwd: string): {
+  permissions: { defaultMode: string; allow: string[]; deny: string[] };
+  switchModelsOnFlag: boolean;
+  disableAllHooks: boolean;
+};
+export function claudeArgs(role: string | { model: string; tools: readonly string[] }, files: { settingsFile: string; promptFile: string; stream?: boolean }): string[];
+export function uncountedAttempt(attempts: { listAttempt?: string; runAttempt?: string }): string | null;
+export function claudeEnv(options: { token?: string; home: string; path?: string }): Record<string, string>;
+export type AgentResult = {
+  refused?: string[];
+  error?: string;
+  limited?: boolean;
+  flagged?: boolean;
+  answer?: unknown;
+  tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  turns?: number | null;
+  costUsd?: number | null;
+  denials?: { count: number; tools: string[] };
+};
+export function noResultReason(stderr: string): string;
+export const UNREADABLE: string;
+export function readAnswer(text: string, key?: string | null): unknown;
+export function readResult(stdout: string, stderr?: string, key?: string | null): AgentResult;
+export function prepareRun(role: string, folders: { cwd: string; home: string }): string[];
+export function runClaude(run: {
+  claude: string;
+  args: string[];
+  env: Record<string, string>;
+  cwd: string;
+  input: string;
+  timeoutMs?: number;
+}): Promise<{ stdout: string; stderr: string; code: number | null }>;

@@ -40,6 +40,14 @@ When a single-project proposal carries no `work` (or comes from a dropped folder
 - The five setting rows show open below the facts, and the primary button reads "Add project" ("Add repository" when joining an existing project).
 
 A fact strip follows (`.inf-facts`): "From" with the clone's address in mono and "On this computer" saying "Cloned into your projects folder"; for a new project "From: A new project" and "Started in your projects folder"; for a folder, "Folder" with its path in mono, "From" with its remote when it has one, and "Linked where it is" when there is nothing to choose.
+A folder on another computer that runs work shows "Folder" with its path there in mono, "Computer" with that computer's name, "From" with its remote when it has one, and "On this computer" saying "Copied into your projects folder", and offers no fresh clone.
+It adds one sentence for a git folder: "Adding it copies the folder from {computer} into your projects folder: every branch and tag, and the files changed since the last commit.
+Files git ignores, such as .env, stay there.
+The folder on {computer} stays as it is and gets none of the crew's work."
+A folder without git takes instead: "Adding it copies the folder from {computer} into your projects folder, its files as the copy's first commit.
+Only files its .gitignore names stay there.
+The folder on {computer} stays as it is and gets none of the crew's work."
+An origin that is a folder on that computer adds: "Its origin, {address}, is a folder on {computer}, so the copy keeps it as the remote {remote} and starts with Local merge."
 When the first mate named the project's task key, the strip ends with "Task key" and the key in mono, such as `INF`; with none it says nothing of keys, and the app derives one from the name.
 A plain folder adds one sentence: "It has no git yet, so adding it starts git in that folder with an empty first commit."
 A project whose folder a removal left in the projects folder reads as that folder, linked where it is, whether its address or its folder was asked for, and adds one sentence: "Its folder is still in your projects folder, so adding it links that folder instead of cloning a second copy."

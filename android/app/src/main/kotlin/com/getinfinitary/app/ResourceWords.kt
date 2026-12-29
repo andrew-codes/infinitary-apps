@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.icu.text.ListFormatter
 import android.icu.text.NumberFormat
+import android.view.View
 import com.getinfinitary.kit.PhoneWords
 import java.util.concurrent.ConcurrentHashMap
 
@@ -13,6 +14,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class ResourceWords(private val resources: Resources, private val packageName: String) : PhoneWords.Source {
     private val ids = ConcurrentHashMap<String, Int>()
+
+    override val rightToLeft get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    override val language: String get() = resources.configuration.locales[0].toLanguageTag()
 
     private fun id(name: String, type: String): Int =
         ids.getOrPut("$type/$name") {

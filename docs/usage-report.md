@@ -42,6 +42,9 @@ The address is reached the way an MCP server's is (`docs/integrations.md`): its 
 Over gRPC each send resolves the name again, holds every answer to the saved class and makes a channel for that send alone that connects only to those addresses, follows no proxy, and still checks the certificate against the address's name and sends it as `:authority`.
 Header names and values follow a custom API's rules (`assertCustomHeaders`).
 Each header value is a hidden Secrets entry marked as the connection's (`consumer` `usage-report`; `docs/secrets.md`, "App sign-ins"), and `userData/usage-connection.json` keeps only the address, its network class, the format, `protocol` `grpc` over gRPC, each header's name and reference, and `words` while prompts and replies are on.
+A secret already kept there can be a header's value instead, given with one Allow (`docs/secrets.md`, "The other places a key goes").
+The collector takes an empty report with it first.
+Such a give may add the connection, with prompts and replies off.
 An edit at the same address keeps a header whose value is left blank; a new address takes every value again.
 A save that names no protocol, as a window built before the choice sends, keeps the protocol saved at the same address and takes OTLP/HTTP at a new one.
 A save that changes the address or the format drops what waits, which was built for the old one, and so does one that turns prompts and replies off, so words already gathered are never sent; an edit of the headers alone keeps it, and it leaves with the new headers.
@@ -52,7 +55,12 @@ Its broker (`usage-report`) declares `signIn`, binds the saved address, its prot
 Over gRPC the broker writes each body as protobuf (`otlpProtobuf`) and makes unary Export calls inside Secrets, the headers going as lowercase gRPC metadata (`grpcCollector`; "Sending" below), with the same ten-second time limit sent as `grpc-timeout`.
 Ten minutes of turns with their words can pass gRPC's usual 4 MiB receive limit, an OpenTelemetry Collector's default among them, so a signal's batch goes as several calls that each stay under it, split between its resource entries (`exportRequests`), all in the one use; a signal's answer is its first refusal, and a call that gets no answer ends the send.
 A connection without headers sends the same way, through the same guarded fetch or gRPC channel, with no use.
-A connection in Claude Code's format also carries Claude's own work, from the ledger rather than Claude's records (`claudeFromLedger`), since nothing passes Claude's records on to it; those rows have no line or commit counts.
+A connection in Claude Code's format also carries Claude's own work,
+from the ledger rather than Claude's records (`claudeFromLedger`),
+since nothing passes Claude's records on to it;
+those rows have no line or commit counts,
+and carry as `effort` the level the app runs Claude's client at for a call on the turn's own model,
+as Claude's own records name it.
 Each record carries the person's Claude Code sign-in email as `user.email`, in either format, when this computer has one, so a tool's per-person view counts their work; the email is read again every minute.
 Prompts and replies go only when the person turns on the connection's switch ("Prompts and replies").
 
@@ -77,10 +85,44 @@ Both are written from the same ledger rows, so every number equals Settings → 
 
 - **Claude Code's format**, for a company whose panels read Claude Code's own reports.
   Claude work is Claude's own records, passed on unchanged; the reporter never repeats a row whose provider is the Claude client (`anthropic-claude`), so nothing is counted twice.
-  Every other provider's calls go under Claude Code's names: `claude_code.cost.usage` in US dollars, `claude_code.token.usage` by `type` (`input`, `output`, `cacheRead`, `cacheCreation`), and a `claude_code.api_request` log event with the model, the four token kinds and `cost_usd`.
-  Each carries a `provider` attribute, so a panel that checks spend against Anthropic's bill filters by it, and `user.email` from the person's own Claude Code login when there is one, as Claude's records do, so a per-person panel counts that person's other work too.
+  Every other provider's calls go under Claude Code's names:
+  `claude_code.cost.usage` in US dollars,
+  `claude_code.token.usage` by `type` (`input`,
+  `output`,
+  `cacheRead`,
+  `cacheCreation`),
+  both as decimal numbers as Claude Code's own client sends them,
+  and a `claude_code.api_request` log event with the model,
+  the four token kinds and `cost_usd`.
+  Each event names its turn as Claude Code does:
+  `session.id`,
+  the task's model session,
+  and `prompt.id`,
+  a fresh UUID for each first mate or crewmate turn that every call in it shares;
+  a call outside a heard turn gets a UUID of its own,
+  and one with no session named,
+  such as a model question,
+  a UUID for its task.
+  Each metric and event carries `effort`,
+  the reasoning level the call was sent (`low`,
+  `medium`,
+  `high`,
+  `xhigh` or `max`),
+  absent when it ran with none,
+  with thinking off,
+  or at the model's own level,
+  as Claude Code leaves it out when a model takes no level.
+  Each carries a `provider` attribute,
+  so a panel that checks spend against Anthropic's bill filters by it:
+  a built-in provider's own id,
+  such as `openai-codex` or `xai`,
+  and for a custom connection's model the provider name stated on its line (`docs/custom-api.md`),
+  else `anthropic` or `openai` from its protocol,
+  never the connection's `fm-custom-` id.
+  Each also carries `user.email` from the person's own Claude Code login when there is one, as Claude's records do, so a per-person panel counts that person's other work too.
 - **The standard format**, OpenTelemetry's conventions for AI calls at version 1.37.0, pinned on every scope's schema address because those names are still marked in development.
   All work, Claude's included: `gen_ai.client.token.usage` as a histogram by `gen_ai.token.type`, provider and model, and `infinitary.cost.usage` in estimated US dollars, since the conventions define no cost.
+  `gen_ai.provider.name` names a custom connection's model by the same provider name as Claude Code's `provider`, never the connection's `fm-custom-` id.
   The conventions name only `input` and `output` token types; cache reads and writes go as `cache_read` and `cache_creation` rather than folding into input, because a provider's input count may or may not include them.
   Traces hold one `invoke_agent` span per first mate or crewmate turn, a `chat {model}` span per ledger row, a child of its turn or a trace of its own for a call outside any turn, such as a reply check, and an `execute_tool {name}` child span per tool run; context shortening and provider retries are not tool runs.
 
@@ -162,5 +204,6 @@ Nothing is retried, so a batch never reaches a collector twice; the ledger and S
 
 Over gRPC (`grpcCollector`, on the `@grpc/grpc-js` package, which Claude's forward uses too), each destination signal keeps one channel to the collector's origin: it disconnects after 30 seconds with nothing to send, never holds the app open, and is made again when the address or a certificate file changes, as the HTTP connections are.
 A secure origin is reached with the same certificate files and trusted list as OTLP/HTTP, and an address with no scheme is secure unless the setup's `OTEL_EXPORTER_OTLP_INSECURE` is `true` (`docs/usage.md`, "Certificates").
+An origin named by an IP address sends no TLS server name, since RFC 6066 forbids one and Node.js 25 and later refuse it, and its certificate is still checked against that address (`patches/@grpc__grpc-js@1.14.7.patch`).
 Headers go as lowercase gRPC metadata; one HTTP/2 forbids or gRPC sets itself (such as `connection`, `host`, `te` or `content-type`), or one gRPC metadata cannot carry, is left out with one log line naming it, never its value.
 The calls name `infinitary` as their user agent and follow the proxy settings gRPC reads from the environment (`grpc_proxy`, `https_proxy`, `no_grpc_proxy` and their kin). grpc-js keeps only a failed connection's message, never its code, so a secure origin's failure is called `secure-connection` when that message names a certificate or the TLS handshake, and `unreachable` otherwise.

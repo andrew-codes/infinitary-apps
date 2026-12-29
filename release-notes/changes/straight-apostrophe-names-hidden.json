@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "straight-apostrophe-names-hidden",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Your computer's name is hidden in shared cards however its apostrophe is typed",
+      "body": "A card you share now hides your computer's name whether its apostrophe is curly, as in Sam’s MacBook Pro, or straight, as in Sam's MacBook Pro. Before, only the way your computer writes it was hidden, so a first name could stay readable. You can still show the name again in the Share panel.",
+      "picture": {
+        "dark": "straight-apostrophe-names-hidden-dark.webp",
+        "light": "straight-apostrophe-names-hidden-light.webp",
+        "alt": "The Share panel's page for a card about a print queue, where a computer's name in two table rows and a question reads only as dots"
+      },
+      "noDocsSite": "The Share a card page already says your computers' names are hidden until you show them; that now holds for this way of writing them too.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

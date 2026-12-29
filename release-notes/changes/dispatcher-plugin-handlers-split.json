@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "dispatcher-plugin-handlers-split",
+      "reason": "Internal: the panel requests the core answers move from the dispatcher into their own file, with every request and answer unchanged; nothing a person sees changes."
+    }
+  ]
+}

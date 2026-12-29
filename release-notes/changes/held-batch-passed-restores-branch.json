@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "held-batch-passed-restores-branch",
+      "reason": "Repairs two batch changes that had not shipped yet where they meet: a held batch declared passed with its fix withdrawn keeps its own version on its branch, as it already did. The rest keeps one test's message inside the window it measures."
+    }
+  ]
+}

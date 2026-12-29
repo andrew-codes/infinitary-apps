@@ -1,0 +1,6 @@
+# A hook's line under the real cmd.exe (docs/hooks.md, "Where it runs"):
+# one whose program is missing stops the call, as sh's exit 127 does,
+# though cmd.exe answers it with exit 1. It writes only throwaway files
+# under the runner account's temporary folder.
+name: Run a hook whose program is missing under cmd.exe
+test: src/core/hooks/hookRunner.integration.test.ts

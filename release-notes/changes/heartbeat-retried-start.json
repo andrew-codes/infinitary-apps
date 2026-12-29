@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heartbeat-retried-start",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Heartbeat now notices a start that keeps retrying",
+      "body": "With Heartbeat on, a task whose start was tried again every minute without ever beginning, such as one whose work computer never confirmed it, was never shown to the first mate, because each try counted as fresh progress. Only the first try now counts, so the task comes up for a look two hours after its last real step, while a start that did begin work still counts as one.",
+      "noPicture": "Nothing on screen changes; the first mate is told about the stuck task on its next heartbeat.",
+      "noDocsSite": "No docs site page describes when Heartbeat looks at a task that stands still.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -142,6 +142,28 @@ class PhoneCardAssetsTest {
         assertTrue(refused { Computer { _, _ -> piece(limit + 1, ByteArray(pieceBytes)) }.assets.load(RECORDING) })
     }
 
+    // INF-17658's plan, section 3: a card's library and engine reach the page a piece at a time, by minted names alone.
+    @Test fun aLibraryIsAskedForByItsMintedNameAPieceAtATime() {
+        val engine = ByteArray(6) { (it + 1).toByte() }
+        val computer = Computer { _, args -> piece(6, engine.copyOfRange(args[1].numeric!!.toInt(), 6)) }
+        val name = "t1-" + "a".repeat(32)
+        for (kind in listOf("js", "bin")) {
+            val answer = runBlocking { computer.assets.library("$name.$kind", 2) }
+            assertEquals(JsonPrimitive(6L), answer["size"])
+            assertEquals(JsonPrimitive(Base64.getEncoder().encodeToString(byteArrayOf(3, 4, 5, 6))), answer["data"])
+            val (asked, args) = computer.asked.last()
+            assertEquals(PhoneCardRequest.`library`, asked)
+            assertEquals(listOf(JsonPrimitive("$name.$kind"), JsonPrimitive(2), JsonPrimitive(PhoneCardAssets.PIECE_BYTES)), args)
+        }
+        val before = computer.asked.size
+        for ((bad, offset) in listOf("$name.json" to 0, "../$name.js" to 0, "$name.bin?x" to 0, "$name.bin" to -1, "$name.bin" to PhoneCardAssets.MEDIA_BYTES + 1)) {
+            assertTrue("$bad at $offset", runBlocking { try { computer.assets.library(bad, offset); false } catch (_: PhoneError.Refused) { true } })
+        }
+        assertEquals("Nothing was asked for a name that is not minted", before, computer.asked.size)
+        val tooLarge = Computer { _, _ -> piece(PhoneCardAssets.MEDIA_BYTES + 1, engine) }
+        assertTrue(runBlocking { try { tooLarge.assets.library("$name.bin", 0); false } catch (_: PhoneError.Refused) { true } })
+    }
+
     @Test fun aPictureOrLogPast8MbIsRefused() {
         val limit = PhoneCardAssets.FILE_BYTES
         val atLimit = Computer { _, _ -> file(ByteArray(limit), "image/png") }

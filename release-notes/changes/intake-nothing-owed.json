@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-nothing-owed",
+      "reason": "Repo rule only: this repository's own intake of outside issues and pull requests leaves out the ones an earlier round owed nothing until something changes on them; nothing in the app changes."
+    }
+  ]
+}

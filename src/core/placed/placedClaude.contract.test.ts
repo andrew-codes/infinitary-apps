@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, cpSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { Type } from "typebox";
 import { afterEach, expect, it, vi } from "vitest";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { PI_CONTRACT_MODEL, piContractWorld } from "../../../tests/helpers/piContractWorld";
 import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
 import {
@@ -35,15 +34,48 @@ import { crewmateSessionsDir } from "../paths";
 import type { SessionEvent } from "../session/session";
 import { boundTool } from "../session/tools";
 import { CrewTranscripts } from "../tasks/crewTranscript";
-
-keepCrewGroupsOff();
+import { RecordCopy } from "./recordCopy";
 
 /**
  * A computer from before #1997, whose copy still sends its staged skills
  * home: the cases about the home's staged copies run against one, since a
  * current computer sends none (`record-copy-leaves-staged.md`).
  */
-const BEFORE_1997 = changesWithout("record-copy-leaves-staged");
+const BEFORE_1997 = [
+  ...(changesWithout("record-copy-leaves-staged") ?? []),
+  // Every open needs a computer that runs the app's commands (PlacedOpens.open).
+  "app-command-tool",
+];
+
+/** The plain files a session's attach stages, under its staging folder: the rest are links to skills. */
+const STAGED_PLAIN = [
+  "project-skills/.claude-plugin/plugin.json",
+  "tools-plugin/.claude-plugin/plugin.json",
+  "tools-plugin/hooks/hooks.json",
+  "tools-plugin/hooks/register.js",
+].map((name) => expect.stringMatching(new RegExp(`^staged/[^/]+/${name.replaceAll(".", "\\.")}$`)));
+
+/** Read once, before any case spies on it: a second spy would wrap the first. */
+const recordCopy = RecordCopy.prototype.copy;
+
+/**
+ * Counts the home's copies of a record from their start to their end. The
+ * home writes each order's files off the calling thread and forgets the
+ * staged sets that computer removed only after its last order, so no order
+ * in flight is not yet a copy's end.
+ */
+function homeCopies() {
+  let running = 0;
+  let ended = 0;
+  vi.spyOn(RecordCopy.prototype, "copy").mockImplementation(function (this: RecordCopy) {
+    running += 1;
+    return recordCopy.call(this).finally(() => {
+      running -= 1;
+      ended += 1;
+    });
+  });
+  return { ended: () => ended, settled: () => running === 0 };
+}
 
 /**
  * The session contract for a crewmate's conversation held on a computer that
@@ -136,12 +168,29 @@ vi.mock("node:fs/promises", async (load) => {
     readFile: fsReads.told("read", actual.readFile, true),
     readlink: fsReads.told("link", actual.readlink),
     realpath: fsReads.told("link", actual.realpath),
+    open: fsReads.told("open", (async (...args: Parameters<typeof actual.open>) =>
+      Object.assign(await actual.open(...args), {
+        sync: async () => {},
+      })) as typeof actual.open),
+  };
+});
+
+// The copy's walk and writer read through plainFs, which loads node:fs past vi.mock.
+vi.mock("../plainFs", async (load) => {
+  const actual = await load<typeof import("../plainFs")>();
+  return {
+    ...actual,
+    readdir: fsReads.told("list", actual.readdir),
+    lstat: fsReads.told("stat", actual.lstat),
+    readFile: fsReads.told("read", actual.readFile, true),
+    readlink: fsReads.told("link", actual.readlink),
     open: fsReads.told("open", actual.open),
   };
 });
 
 afterEach(async () => {
   fsReads.listen = undefined;
+  vi.restoreAllMocks();
   await placedContractCleanup();
   await scriptedClaudeCleanup();
 });
@@ -771,8 +820,9 @@ it("reads a placed Claude record's own files once per check however many calls i
       .toEqual({ ended: CALLS, requests: CALLS + 1 });
     await expect.poll(() => scheduled.size).toBe(1);
     await copyAndCheck();
+    // The staged plugin's own files come home; its skills are links there, which no copy follows.
     expect(readdirSync(stagedDir, { recursive: true, encoding: "utf8" })).toContainEqual(
-      expect.stringMatching(/infinitary-design\/SKILL\.md$/),
+      expect.stringMatching(/\.claude-plugin\/plugin\.json$/),
     );
     expect(events).not.toContain("turn_end");
     // Nothing more happens there, so this copy's check is all the next one reads.
@@ -833,6 +883,7 @@ async function homeReadsOverOneStep(calls: number) {
     { recursive: true },
   );
   const recordDir = crewmateSessionsDir(paths, CREWMATE_TASK);
+  const theirs = placedTaskFolders(join(world.computerDir, "tasks"), CREWMATE_TASK).sessions;
   // The computer runs in this process too, and its reads are its own work:
   // its folders, its client's, and on a Linux runner its crew memory watch's
   // cgroup files, read on a real-time timer that a step can land on.
@@ -856,21 +907,13 @@ async function homeReadsOverOneStep(calls: number) {
     bytesRead += took ?? 0;
   };
   const ask = devices.ask.bind(devices);
-  let copying = 0;
-  let copies = 0;
+  const home = homeCopies();
   const sent = vi.spyOn(devices, "ask").mockImplementation(async (device, channel, args) => {
-    if (channel === "inf:session:copy") copying += 1;
-    try {
-      const answer = await ask(device, channel, args);
-      if (channel === "inf:session:copy") {
-        copies += 1;
-        for (const file of (answer as WorkOrderResponse<"inf:session:copy">).files)
-          if (reads) bytesCopied += Buffer.byteLength(file.data, "base64");
-      }
-      return answer;
-    } finally {
-      if (channel === "inf:session:copy") copying -= 1;
-    }
+    const answer = await ask(device, channel, args);
+    if (channel === "inf:session:copy")
+      for (const file of (answer as WorkOrderResponse<"inf:session:copy">).files)
+        if (reads) bytesCopied += Buffer.byteLength(file.data, "base64");
+    return answer;
   });
   const session = await world.factory.open({
     ...crewmateSessionSpec(
@@ -911,20 +954,23 @@ async function homeReadsOverOneStep(calls: number) {
   };
   /** One live copy and the check after it: done once the check armed or left the next copy. */
   const copyAndCheck = async () => {
-    const before = copies;
+    const before = home.ended();
     fireNext();
-    await expect.poll(() => copies > before && copying === 0, { timeout: 5_000 }).toBe(true);
-    // The check after the copy runs as the copy settles; a tick lets it finish.
+    await expect.poll(() => home.ended() > before && home.settled(), { timeout: 5_000 }).toBe(true);
+    // The check after the copy runs in the copy's settling callbacks, which end within a tick.
     await new Promise((resolve) => setImmediate(resolve));
   };
   inner.answer("loop");
   const asking = session.prompt("Run the footer check on Mac mini, file by file.");
   try {
     await waitingAfter(calls);
+    // An attach rebuilds the staged plugins there; the step starts from a copy of them whole.
+    await expect
+      .poll(() => Object.keys(filesOf(theirs)), { timeout: 5_000 })
+      .toEqual(expect.arrayContaining(STAGED_PLAIN));
     await copyAndCheck();
-    expect(
-      readdirSync(join(recordDir, "staged"), { recursive: true, encoding: "utf8" }),
-    ).toContainEqual(expect.stringMatching(/infinitary-design\/SKILL\.md$/));
+    // The staged plugins' own files come home; their skills are links there, which no copy follows.
+    expect(filesOf(recordDir)).toEqual(filesOf(theirs));
     // One more step, read from its first event to the check after its copy.
     reads = {};
     waiting.shift()?.();
@@ -972,18 +1018,30 @@ it("reads none of the record's staged skills for a step of a placed Claude turn"
   ]);
 });
 
+/** The plain files under `dir`, by path and content, as a copy carries them: no link is followed. */
 function filesOf(dir: string): Record<string, string> {
   return Object.fromEntries(
-    (readdirSync(dir, { recursive: true, encoding: "utf8" }) as string[])
-      .filter((name) => statSync(join(dir, name)).isFile())
-      .sort()
-      .map((name) => [
-        name.split(sep).join("/"),
-        createHash("sha256")
-          .update(readFileSync(join(dir, name)))
-          .digest("hex"),
-      ]),
+    plainNamesOf(dir).map((name) => [
+      name,
+      createHash("sha256")
+        .update(readFileSync(join(dir, name)))
+        .digest("hex"),
+    ]),
   );
+}
+
+/**
+ * The plain files' paths under `dir`, sorted. Node's recursive readdir enters
+ * a linked folder, so this walks one folder at a time and never enters a link.
+ */
+function plainNamesOf(dir: string, under = ""): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(dir, under), { withFileTypes: true })) {
+    const name = under ? `${under}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...plainNamesOf(dir, name));
+    else if (entry.isFile()) found.push(name);
+  }
+  return found.sort();
 }
 
 // INF-4240: the home's copy of a task's record kept the staged skills of
@@ -1029,11 +1087,10 @@ it("keeps a placed record's copy home up to date however many files the home's c
   const stagedDir = join(recordDir, "staged");
   const theirs = placedTaskFolders(join(world.computerDir, "tasks"), CREWMATE_TASK).sessions;
   const ask = devices.ask.bind(devices);
-  let copying = 0;
+  const home = homeCopies();
   const copies: ("answered" | "refused")[] = [];
   const sent = vi.spyOn(devices, "ask").mockImplementation(async (device, channel, args) => {
     if (channel !== "inf:session:copy") return ask(device, channel, args);
-    copying += 1;
     try {
       const answer = await ask(device, channel, args);
       copies.push("answered");
@@ -1041,8 +1098,6 @@ it("keeps a placed record's copy home up to date however many files the home's c
     } catch (caught) {
       copies.push("refused");
       throw caught;
-    } finally {
-      copying -= 1;
     }
   });
   const session = await world.factory.open({
@@ -1081,23 +1136,30 @@ it("keeps a placed record's copy home up to date however many files the home's c
       .toEqual({ ended, requests: ended + 1, waiting: 1 });
     await expect.poll(() => scheduled.size).toBe(1);
   };
-  /** The live copy a step armed, run to its end. */
+  /** The live copy a step armed, run to its end, with every file it brought written. */
   const liveCopy = async () => {
-    const before = copies.length;
+    const before = home.ended();
     fireNext();
-    await expect.poll(() => copies.length > before && copying === 0, { timeout: 5_000 }).toBe(true);
-    await new Promise((resolve) => setImmediate(resolve));
+    await expect.poll(() => home.ended() > before && home.settled(), { timeout: 5_000 }).toBe(true);
   };
   inner.answer("loop");
   const asking = session.prompt("Run the footer check on Mac mini, file by file.");
   try {
     await waitingAfter(1);
+    // An attach rebuilds the staged plugins there; the first copy brings them home whole.
+    await expect
+      .poll(() => Object.keys(filesOf(theirs)), { timeout: 5_000 })
+      .toEqual(expect.arrayContaining(STAGED_PLAIN));
     await liveCopy();
+    expect(filesOf(recordDir)).toEqual(filesOf(theirs));
     const [current] = readdirSync(stagedDir);
     if (!current) throw new Error("The first copy brought no staged skills home.");
     // The staged skills of earlier sessions, which that computer removed as each later one staged its own.
-    while (Object.keys(filesOf(recordDir)).length <= SESSION_COPY_FROM_MAX)
+    // A fixed count, never a loop until the folder holds enough: with nothing in the set to copy, that
+    // loop holds the event loop for good, so no time limit can end it.
+    for (let set = 0; set < SESSION_COPY_FROM_MAX / STAGED_PLAIN.length; set += 1)
       cpSync(join(stagedDir, current), join(stagedDir, randomUUID()), { recursive: true });
+    expect(plainNamesOf(recordDir).length).toBeGreaterThan(SESSION_COPY_FROM_MAX);
     // The next step there, and its copy home.
     waiting.shift()?.();
     await waitingAfter(2);
@@ -1166,18 +1228,13 @@ it("brings a placed record home without the skills its session staged there", as
     { recursive: true },
   );
   const ask = devices.ask.bind(devices);
-  let copying = 0;
+  const home = homeCopies();
   const copied: string[] = [];
   const sent = vi.spyOn(devices, "ask").mockImplementation(async (device, channel, args) => {
     if (channel !== "inf:session:copy") return ask(device, channel, args);
-    copying += 1;
-    try {
-      const answer = (await ask(device, channel, args)) as WorkOrderResponse<"inf:session:copy">;
-      copied.push(...answer.files.map((file) => file.name));
-      return answer;
-    } finally {
-      copying -= 1;
-    }
+    const answer = (await ask(device, channel, args)) as WorkOrderResponse<"inf:session:copy">;
+    copied.push(...answer.files.map((file) => file.name));
+    return answer;
   });
   const session = await world.factory.open({
     ...crewmateSessionSpec(
@@ -1208,17 +1265,18 @@ it("brings a placed record home without the skills its session staged there", as
       .poll(() => ({ ended: count("tool_end"), waiting: waiting.length }), { timeout: 10_000 })
       .toEqual({ ended: 1, waiting: 1 });
     await expect.poll(() => scheduled.size).toBe(1);
+    const before = home.ended();
     fireNext();
-    await expect.poll(() => copied.length > 0 && copying === 0, { timeout: 5_000 }).toBe(true);
-    await new Promise((resolve) => setImmediate(resolve));
+    await expect.poll(() => home.ended() > before && home.settled(), { timeout: 5_000 }).toBe(true);
     const record = (files: Record<string, string>) =>
       Object.fromEntries(
         Object.entries(files).filter(([name]) => !/^(staged|project-skills)\//.test(name)),
       );
-    // The session staged its skills there, and they stayed there.
-    expect(Object.keys(filesOf(theirs))).toContainEqual(
-      expect.stringMatching(/^staged\/.+\/infinitary-design\/SKILL\.md$/),
-    );
+    // The session staged its skills there, as links, and they stayed there.
+    const skill = Object.keys(filesOf(theirs))
+      .find((name) => /^staged\/[^/]+\/project-skills\/\.claude-plugin\/plugin\.json$/.test(name))
+      ?.replace(".claude-plugin/plugin.json", "skills/infinitary-design");
+    expect(skill && lstatSync(join(theirs, skill)).isSymbolicLink()).toBe(true);
     expect(copied.filter((name) => !(name in record(filesOf(theirs))))).toEqual([]);
     // Here the record is whole, and no staged skills are left, earlier versions' included.
     expect(filesOf(recordDir)).toEqual(record(filesOf(theirs)));
@@ -1344,11 +1402,11 @@ it.skipIf(process.getuid?.() === 0)(
         })
         .toBe(true);
       // A file of the record there that computer cannot read, so it refuses each copy.
-      const skill = (
-        readdirSync(join(theirs, "staged"), { recursive: true, encoding: "utf8" }) as string[]
-      ).find((name) => name.endsWith("SKILL.md"));
-      if (!skill) throw new Error("The session staged no skills there.");
-      locked = join(theirs, "staged", skill);
+      const manifest = Object.keys(filesOf(join(theirs, "staged"))).find((name) =>
+        name.endsWith(".claude-plugin/plugin.json"),
+      );
+      if (!manifest) throw new Error("The session staged no plugin there.");
+      locked = join(theirs, "staged", manifest);
       chmodSync(locked, 0o000);
       await expect
         .poll(() => {

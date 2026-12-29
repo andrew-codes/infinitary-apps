@@ -61,8 +61,8 @@ runs:
     # before it kept one e2e-results. INF-2987: since the mac job runs a
     # group of the parallel lanes too, a run keeps e2e-results-mac as well,
     # and needs all three. On GitHub's Macs the parallel journeys are seven
-    # groups, e2e-results-parallel-1 to -7, and the desktop journeys ten,
-    # e2e-results-desktop-1 to -10; runs from before that kept six of each,
+    # groups, e2e-results-parallel-1 to -7, and the desktop journeys thirteen,
+    # e2e-results-desktop-1 to -13; older runs kept ten desktop groups, six of each,
     # five desktop groups or four parallel groups (INF-6330's plan).
     # Run 45707263167: GitHub answered the plain list once with a server
     # error and an empty body, and the request ran no journey. github-script
@@ -75,7 +75,8 @@ runs:
       with:
         retries: 3
         script: |
-          const TIMES = [['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-parallel-7', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-desktop-6', 'e2e-results-desktop-7', 'e2e-results-desktop-8', 'e2e-results-desktop-9', 'e2e-results-desktop-10', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-desktop-6', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop'], ['e2e-results']];
+          const groups = (lane, count) => Array.from({ length: count }, (_, at) => `e2e-results-${lane}-${at + 1}`);
+          const TIMES = [[...groups('parallel', 7), ...groups('desktop', 13), 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-parallel-7', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-desktop-6', 'e2e-results-desktop-7', 'e2e-results-desktop-8', 'e2e-results-desktop-9', 'e2e-results-desktop-10', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-desktop-6', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-desktop-3', 'e2e-results-desktop-4', 'e2e-results-desktop-5', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-parallel-5', 'e2e-results-parallel-6', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel-1', 'e2e-results-parallel-2', 'e2e-results-parallel-3', 'e2e-results-parallel-4', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop-1', 'e2e-results-desktop-2', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop', 'e2e-results-mac'], ['e2e-results-parallel', 'e2e-results-desktop'], ['e2e-results']];
           const pages = github.paginate.iterator(github.rest.actions.listWorkflowRuns, {
             ...context.repo, workflow_id: 'verify.yml', exclude_pull_requests: true, per_page: 100
           });
@@ -107,13 +108,75 @@ runs:
     # Two or more artifacts land each in a folder of its own and a lone one,
     # an older run's e2e-results, straight in the folder; journey-budget.ts
     # reads every e2e-results.json under it either way.
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+    # Run 51685590471: the fetch ended with "Connect Timeout Error (attempted
+    # address: api.github.com:443)", since download-artifact sends a request
+    # once when the connection itself fails, and the branch check ran no
+    # journey. The times only place the parts, so a failed fetch waits for
+    # GitHub's artifact service and tries once more, and a second failure
+    # chooses with no times rather than failing the request
+    # (docs/testing/journey-times-fetch.md).
+    - id: timing-fetch
+      name: Fetch the journey times of the newest passing full verification
       if: steps.timing-run.outputs.id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      continue-on-error: true
       with:
         artifact-ids: ${{ steps.timing-run.outputs.artifacts }}
         run-id: ${{ steps.timing-run.outputs.id }}
         github-token: ${{ github.token }}
         path: ${{ runner.temp }}/journey-times
+    - name: Wait until GitHub's artifact service answers
+      if: ${{ !cancelled() && steps.timing-fetch.outcome == 'failure' }}
+      uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+      with:
+        script: |
+          // Asks the address the fetch reads first, the job's own results
+          // service, which only an action's environment names, every 15
+          // seconds for up to 10 minutes, then lets the fetch try once more.
+          // An answer below 500 means the service reaches this job again:
+          // the fetch's own client tries a server error again, but never a
+          // lost connection.
+          const url = process.env.ACTIONS_RESULTS_URL;
+          const patience = Number(process.env.ARTIFACT_PATIENCE_SECONDS || 600);
+          const pause = Number(process.env.ARTIFACT_PAUSE_SECONDS || 15);
+          const started = Date.now();
+          for (;;) {
+            let answer;
+            try {
+              answer = (await fetch(url, { signal: AbortSignal.timeout(60_000) })).status;
+            } catch (error) {
+              answer = error.cause?.code ?? error.name;
+            }
+            if (typeof answer === "number" && answer < 500) return;
+            const waited = Math.round((Date.now() - started) / 1000);
+            if (waited >= patience) {
+              core.warning(`It answered ${answer} after ${waited}s; the fetch tries once more.`, {
+                title: "GitHub's artifact service still does not answer",
+              });
+              return;
+            }
+            core.info(`GitHub's artifact service answered ${answer} after ${waited}s; asking again in ${pause}s`);
+            await new Promise((done) => setTimeout(done, pause * 1000));
+          }
+    - id: timing-fetch-again
+      name: Fetch the journey times of the newest passing full verification again
+      if: ${{ !cancelled() && steps.timing-fetch.outcome == 'failure' }}
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      continue-on-error: true
+      with:
+        artifact-ids: ${{ steps.timing-run.outputs.artifacts }}
+        run-id: ${{ steps.timing-run.outputs.id }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/journey-times
+    # Some of the run's artifacts may have landed before the connection
+    # failed; the chooser takes the plain no-times placement instead of
+    # placing by part of the lanes' times.
+    - name: Choose with no journey times
+      if: ${{ !cancelled() && steps.timing-fetch-again.outcome == 'failure' }}
+      shell: bash
+      run: |
+        rm -rf "$RUNNER_TEMP/journey-times"
+        echo "GitHub did not serve the journey times twice: every selected file is placed with no times." >> "$GITHUB_STEP_SUMMARY"
     # INF-8593's fix 3, the captain's pick: where every Linux part runs on
     # GitHub's hosted Ubuntu, a request needs no PC place, so the chooser
     # cuts its parts by the times the journeys took there. The newest

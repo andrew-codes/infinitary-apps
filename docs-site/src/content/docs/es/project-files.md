@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: Archivos del proyecto
 description: Guarda las automatizaciones, los manuales, los paneles y algunos ajustes de un repositorio junto a su código, en una carpeta .infinitary, para que todos los que trabajan en él los compartan.
 ---
@@ -175,7 +152,7 @@ Antes de fusionar un cambio en la carpeta, su tarjeta de fusión dice qué hace 
 ## Lo que se queda en Configuración {#what-stays-in-settings}
 
 Un archivo nunca puede activar una automatización, aprobar trabajo ni ampliar lo que alguien puede hacer.
-Las etiquetas, **Adónde van los cambios**, **Preguntar antes de fusionar**, **Tarjetas de decisión**, el límite de coste, los secretos y la computadora en la que se ejecuta un proyecto se quedan en Configuración.
+Las etiquetas, **Adónde van los cambios**, **Preguntar antes de fusionar**, **Mostrar una nota cuando el trabajo se fusiona por su cuenta**, **Tarjetas de decisión**, el límite de coste, los secretos, la computadora en la que se ejecuta un proyecto y **Se ejecuta dentro de** se quedan en Configuración.
 Un archivo que nombra uno de ellos no se usa, y la página del proyecto nombra el ajuste que intentó fijar.
 
 ## Cuando un archivo tiene un problema {#when-a-file-has-a-problem}

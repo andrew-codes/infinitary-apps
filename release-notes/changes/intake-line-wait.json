@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-line-wait",
+      "reason": "Repo rule only: this project's own outside intake now holds only a plan step while a computer's heavy-run line is long. App behavior is unchanged."
+    }
+  ]
+}

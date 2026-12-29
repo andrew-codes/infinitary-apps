@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "lab-record-copy",
+      "reason": "A developer command and a rule for copying a running app's saved record for a measurement, so the copy no longer freezes that app; nothing in the shipped app changes."
+    }
+  ]
+}

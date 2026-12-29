@@ -11,7 +11,6 @@ import {
 } from "@shared/stageGreeting";
 import {
   appBodyOf,
-  isWelcomeFirstmateStarter,
   WELCOME_BODY,
   WELCOME_CHAPTERS,
   WELCOME_FIRSTMATE_STARTER,
@@ -21,6 +20,7 @@ import {
   WELCOME_STARTERS_LEAD,
   WELCOME_TITLE,
   WELCOME_WORDS,
+  welcomeStarter,
   wordedTitle,
 } from "@shared/welcome";
 import { DomUtils, parseDocument } from "htmlparser2";
@@ -178,16 +178,12 @@ describe("the welcome in another language", () => {
     expect(drawn).toContain(m.welcomeStarterFirstmateLead());
     expect(drawn).toContain(m.welcomeStarterFirstmate());
     expect(drawn).not.toContain(WELCOME_WORDS.box);
-    expect(isWelcomeFirstmateStarter(WELCOME_NOTE.body, m.welcomeStarterFirstmateWords())).toBe(
-      true,
-    );
-    expect(isWelcomeFirstmateStarter(WELCOME_NOTE.body, WELCOME_FIRSTMATE_STARTER.words)).toBe(
-      true,
-    );
-    expect(isWelcomeFirstmateStarter("<p>Another card</p>", WELCOME_FIRSTMATE_STARTER.words)).toBe(
-      false,
-    );
-    expect(isWelcomeFirstmateStarter(WELCOME_NOTE.body, "Clone the project at ")).toBe(false);
+    for (const starter of ["firstmate", "folder"] as const) {
+      expect(drawn).toContain(`data-welcome-starter="${starter}"`);
+      expect(welcomeStarter(WELCOME_NOTE.body, starter)).toBe(starter);
+      expect(welcomeStarter("<p>Another card</p>", starter)).toBeUndefined();
+    }
+    expect(welcomeStarter(WELCOME_NOTE.body, undefined)).toBeUndefined();
     expect(wordedTitle(WELCOME_NOTE.title, WELCOME_NOTE.body)).toBe(m.welcomeTitle());
     expect(wordedTitle(WELCOME_NOTE.title, "<p>Another card</p>")).toBe(WELCOME_TITLE);
     expect(appBodyOf("<p>Another card</p>")).toBeUndefined();

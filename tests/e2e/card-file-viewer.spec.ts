@@ -16,7 +16,7 @@ import {
   CARD_FILES_VIEW_TITLE,
   cardFilesView,
 } from "./scenarios/cardFilesView";
-import { shownCard } from "./stack";
+import { crewCardReady, shownCard } from "./stack";
 import { focusOn, pressKey, runFromSearch } from "./windowKeys";
 
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -56,6 +56,7 @@ test("a card's PDF, recording, picture and sound open in the app's own viewer by
     const input = promptInput(page);
     await input.fill(`${SPAWN_PROMPT_MARKER} ${CARD_FILES_VIEW_PROMPT_MARKER}`);
     await input.press("Enter");
+    await crewCardReady(page, CARD_FILES_VIEW_TITLE);
     await expect(cardBody(page, CARD_FILES_VIEW_TITLE).locator("body")).toBeVisible();
     const card = shownCard(page, CARD_FILES_VIEW_TITLE);
     await pressKey(card.getByRole("button", { name: CARD_FILE_WORDS.showAll }), "Enter");

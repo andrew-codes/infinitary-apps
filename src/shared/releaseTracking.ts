@@ -47,7 +47,7 @@ export type UnresolvedRange = z.infer<typeof unresolvedRangeSchema>;
 export const starAskRecordSchema = z.object({
   /** When each note that carried the ask was delivered, oldest first. */
   shownAt: z.array(z.number()),
-  /** When the person opened the project's page from a note; null until then. */
+  /** When the person first opened the project's page from the app; null until then. */
   openedAt: z.number().nullable(),
   /** The last answer the person's github.com sign-in gave, and when it was read; null until one. */
   star: z.object({ starred: z.boolean(), readAt: z.number() }).nullable(),
@@ -58,9 +58,16 @@ export type StarAskRecord = z.infer<typeof starAskRecordSchema>;
 export const STAR_PROJECT = "infinitary-labs/infinitary-apps";
 /** The project's page, where the person stars it themselves. */
 export const STAR_PAGE_URL = `https://github.com/${STAR_PROJECT}`;
+/** The form that reports a listed panel or runbook, with the listing and version filled in (.github/ISSUE_TEMPLATE/listing-report.yml). */
+export function listingReportPage(listing: string, version: string): string {
+  const fields = new URLSearchParams({ template: "listing-report.yml", listing, version });
+  return `${STAR_PAGE_URL}/issues/new?${fields}`;
+}
 /** The project's account on X, which a note that lists changes closes on. */
 export const X_HANDLE = "@getinfinitary";
 export const X_PAGE_URL = "https://x.com/getinfinitary";
+/** The invite to the project's Discord server. */
+export const DISCORD_INVITE_URL = "https://discord.gg/Wsy2NpnZDu";
 export const STAR_ASKS_MAX = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const STAR_ASK_SPACING_MS = 30 * DAY_MS;
@@ -102,10 +109,14 @@ export const UNKNOWN_RELEASE_TRACKING: ReleaseTrackingRecord = {
   unresolved: [],
 };
 
+/** What Settings' Community tab shows of the star: whether the person's github.com sign-in last showed one. */
+export const starViewSchema = z.object({ starred: z.boolean() });
+export type StarView = z.infer<typeof starViewSchema>;
+
 /**
- * "stable 0.1.27", "alpha 0.1.28-alpha.3": one name for each, in a sentence.
- * The core names each note by it, and Settings names the version running
- * by it before the notes are read.
+ * "stable 0.1.27", "alpha 0.1.28-alpha.3": one name for each, in an English
+ * sentence, as the core's release notes write it. Settings names versions in
+ * the reader's language with `versionLabel` (updateWords.ts).
  */
 export function versionName(version: string): string {
   return `${isAlphaVersion(version) ? "alpha" : "stable"} ${version}`;
@@ -118,7 +129,10 @@ export function versionName(version: string): string {
  */
 export const shownReleaseNoteSchema = z.object({
   version: z.string(),
-  /** The version as a sentence names it, with its channel: "stable 0.1.27", "alpha 0.1.28-alpha.3". */
+  /**
+   * The version as an English sentence names it, with its channel: "stable 0.1.27".
+   * Settings names it from `version` in the reader's language; this stays for windows built before.
+   */
   name: z.string(),
   cardId: z.string(),
   /** It listed changes; false for a note that said nothing was new or that the notes could not be read. */
@@ -128,7 +142,7 @@ export const shownReleaseNoteSchema = z.object({
 export type ShownReleaseNote = z.infer<typeof shownReleaseNoteSchema>;
 
 export const releaseNotesViewSchema = z.object({
-  /** The version running now, and its name in a sentence. */
+  /** The version running now, and its English name in a sentence, as `ShownReleaseNote.name`. */
   version: z.string(),
   name: z.string(),
   /** Every note the app showed, newest first. */

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "decisions-every-choice",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "title": "Decisions lists every model you can choose and what each needs",
+      "body": "Settings → Intelligence → Models → Decisions now shows every choice in one list: Auto, a specific model of yours, Jev and Gemini Decision 1 with your own key, and the decision models of OpenRouter and OpenCode Go with how many each offers. A choice you have not connected says what it needs and offers one button to connect it, and the list updates as soon as you sign in. When the model you chose cannot answer yet, the top line says so and which model answers until then. A key that is not kept now leaves its dialog open with what went wrong.",
+      "picture": {
+        "dark": "decisions-every-choice-dark.webp",
+        "light": "decisions-every-choice-light.webp",
+        "alt": "Settings, Decisions: Auto picked, A specific model, Jev and Gemini Decision 1 each with Add a key, and OpenRouter and OpenCode Go not connected with their decision model counts and a Connect button"
+      },
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

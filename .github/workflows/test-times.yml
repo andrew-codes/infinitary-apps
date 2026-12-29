@@ -1,6 +1,6 @@
 name: test-times
 
-# The daily refresh of the measured test times (docs/test-cohorts.md,
+# The daily refresh of the measured test times and of the read ledger (docs/test-cohorts.md,
 # "Balanced groups"; INF-9365's velocity review, the captain's pick "refresh
 # the measured test times daily"). The unit groups and the parts of a wide
 # change's tests are balanced by the seconds each file took
@@ -15,6 +15,12 @@ name: test-times
 # read it. When the rebuilt records differ from main's, it keeps them as the
 # `test-times` artifact and fails, and an Automation rule on "A workflow run
 # fails" starts one task that commits them.
+#
+# The same run rebuilds the read ledger (tests/helpers/readLedger.json, which
+# scripts/read-ledger.ts builds) from the files each unit test read, which the
+# batch's three Unit tests groups kept as vitest-reads-*. The unit test
+# chooser selects a test that read a changed file by it (docs/testing.md,
+# "The read ledger"). A day's drift is committed the same way as the times.
 
 on:
   schedule:
@@ -46,7 +52,7 @@ jobs:
           node-version: 24
       # A batch's Linux test groups (verify.yml) each upload
       # vitest-timing-<group>-<shard>-of-<shards>. A run counts only when the
-      # unit, integration and browser groups kept every shard: a record built
+      # unit, integration, browser and probe groups kept every shard: a record built
       # from part of a group would drop the files the missing shard ran.
       # github-script asks again after a server error, as journeys.yml's
       # chooser does.
@@ -56,7 +62,8 @@ jobs:
         with:
           retries: 3
           script: |
-            const NEEDED = ['Unit tests', 'Integration tests', 'Browser tests'];
+            const NEEDED = ['Unit tests', 'Integration tests', 'Browser tests', 'Environment checks'];
+            const READS = 'Unit tests';
             const { data } = await github.rest.actions.listWorkflowRuns({
               ...context.repo, workflow_id: 'batch-pull-request.yml', status: 'success', per_page: 30
             });
@@ -65,6 +72,7 @@ jobs:
                 ...context.repo, run_id: run.id, per_page: 100
               });
               const groups = new Map();
+              const reads = artifacts.filter(a => !a.expired && a.name.startsWith(`vitest-reads-${READS}-`));
               for (const artifact of artifacts) {
                 const parts = !artifact.expired && /^vitest-timing-(.+)-(\d+)-of-(\d+)$/.exec(artifact.name);
                 if (!parts) continue;
@@ -75,13 +83,13 @@ jobs:
                 groups.set(group, kept);
               }
               const complete = NEEDED.every(group => groups.has(group) && groups.get(group).shards.size === groups.get(group).of);
-              if (!complete) continue;
+              if (!complete || reads.length !== groups.get(READS).of) continue;
               core.setOutput('run', run.id);
-              core.setOutput('artifacts', NEEDED.flatMap(group => groups.get(group).ids).join(','));
+              core.setOutput('artifacts', [...NEEDED.flatMap(group => groups.get(group).ids), ...reads.map(a => a.id)].join(','));
               core.setOutput('url', run.html_url);
               return;
             }
-            core.setFailed('None of the newest 30 passed merge batches kept the times of every unit, integration and browser group.');
+            core.setFailed('None of the newest 30 passed merge batches kept the times of every unit, integration, browser and environment check group and the files every unit group read.');
       # Each artifact lands in a folder of its own, named for the artifact.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -94,25 +102,26 @@ jobs:
           REPORTS: ${{ runner.temp }}/test-times
         run: |
           node scripts/shard-timings.ts "$REPORTS"/vitest-timing-Unit\ tests-*/vitest-timing.json
-          node scripts/shard-timings.ts --reach "$REPORTS"/vitest-timing-Integration\ tests-*/vitest-timing.json "$REPORTS"/vitest-timing-Browser\ tests-*/vitest-timing.json
+          node scripts/shard-timings.ts --reach "$REPORTS"/vitest-timing-Integration\ tests-*/vitest-timing.json "$REPORTS"/vitest-timing-Browser\ tests-*/vitest-timing.json "$REPORTS"/vitest-timing-Environment\ checks-*/vitest-timing.json
+          node scripts/read-ledger.ts "$REPORTS"/vitest-reads-Unit\ tests-*
       - name: Compare them with main's
         id: drift
         env:
           RUN: ${{ steps.source.outputs.run }}
           URL: ${{ steps.source.outputs.url }}
         run: |
-          if git diff --quiet -- tests/helpers/shardTimings.json tests/helpers/reachTimings.json; then
+          if git diff --quiet -- tests/helpers/shardTimings.json tests/helpers/reachTimings.json tests/helpers/readLedger.json; then
             echo "The records already match [batch run $RUN]($URL)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "drifted=true" >> "$GITHUB_OUTPUT"
           {
-            echo "### The measured test times drifted"
+            echo "### The measured test times or the read ledger drifted"
             echo
             echo "Rebuilt from [batch run $RUN]($URL)."
             echo
             echo '```'
-            git diff --stat -- tests/helpers/shardTimings.json tests/helpers/reachTimings.json
+            git diff --stat -- tests/helpers/shardTimings.json tests/helpers/reachTimings.json tests/helpers/readLedger.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the rebuilt records
@@ -123,11 +132,12 @@ jobs:
           path: |
             tests/helpers/shardTimings.json
             tests/helpers/reachTimings.json
+            tests/helpers/readLedger.json
           retention-days: 7
       - name: Ask for the refresh
         if: ${{ steps.drift.outputs.drifted == 'true' }}
         env:
           RUN: ${{ steps.source.outputs.run }}
         run: |
-          echo "::error title=The measured test times drifted::The records rebuilt from batch run $RUN differ from main's. Commit this run's test-times artifact over tests/helpers/shardTimings.json and tests/helpers/reachTimings.json."
+          echo "::error title=The measured test times or the read ledger drifted::The records rebuilt from batch run $RUN differ from main's. Commit this run's test-times artifact over tests/helpers/shardTimings.json, tests/helpers/reachTimings.json and tests/helpers/readLedger.json."
           exit 1

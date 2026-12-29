@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "panel-name-in-activity-language",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Activity names the Batches panel in your language",
+      "body": "When Infinitary speaks a language other than English, the Activity line for a change you make in the Batches panel, such as pausing new batches, names the Batches panel in that language, on every computer's window and in the iPhone, iPad and Android apps. Before, the panel's name in that line was always in English.",
+      "noPicture": "Only the panel's name inside one Activity line changes; the line keeps its place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

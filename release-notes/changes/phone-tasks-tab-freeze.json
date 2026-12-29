@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "phone-tasks-tab-freeze",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Tasks opens on your phone however long your record is",
+      "body": "On your iPhone, iPad and Android phone, Tasks no longer freezes when you have many tasks and long cards put aside. On an iPhone, the freeze could last until iOS closed the app.",
+      "noPicture": "Tasks looks the same; only the freeze before it opened is gone, which a still picture cannot show.",
+      "noDocsSite": "No docs site page describes how fast Tasks opens, and what Tasks shows is unchanged.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

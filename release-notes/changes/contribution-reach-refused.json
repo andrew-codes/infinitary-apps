@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "contribution-reach-refused",
+      "reason": "A crewmate's or the first mate's write on another author's card that names live reads, views or files is now refused in words to that writer instead of being dropped; the card a person sees keeps its author's reads, views and files as before, so nothing they see changes."
+    }
+  ]
+}

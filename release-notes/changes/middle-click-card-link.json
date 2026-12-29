@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "middle-click-card-link",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A middle click on a link in a card opens it in your browser",
+      "body": "A middle click on a web address in a card's body or its thread now opens it in your default browser, as a click does. Before, it did nothing, except for some GitHub addresses in a card's thread.",
+      "noPicture": "No screen changes: the link opens in your browser.",
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

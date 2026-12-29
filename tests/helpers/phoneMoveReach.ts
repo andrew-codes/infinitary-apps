@@ -38,8 +38,8 @@ export function phoneMoveReachControls(home: PhoneMoveReachHome) {
   }, HOME_REACH_LISTEN_MS / 2);
   keepListening.unref();
   let moved = "";
-  // The ports a phone on an emulator can reach only once its runner forwards them (scripts/android-journeys.ts): every
-  // listener's, and the one the home answers at after `reach-another-start`. The runner says which it has forwarded.
+  // The ports a phone on an emulator can reach only once its runner's bridge carries them (scripts/android-journeys.ts):
+  // every listener's, and the one the home answers at after `reach-another-start`. The bridge says which it carries.
   const listens: number[] = [];
   let forwarded: number[] = [];
   let prepared: { to: number; other: number; closed: number; pin: string } | undefined;
@@ -145,7 +145,7 @@ export function phoneMoveReachControls(home: PhoneMoveReachHome) {
         case "GET reach-forwarded":
           return { forwarded };
         default: {
-          // The runner names each port it forwarded in the command, since a control carries no body here.
+          // The bridge names each port it carries in the command, since a control carries no body here.
           const port = /^POST reach-forwarded-(\d+)$/.exec(command)?.[1];
           if (port === undefined) return undefined;
           forwarded = [...new Set([...forwarded, Number(port)])];

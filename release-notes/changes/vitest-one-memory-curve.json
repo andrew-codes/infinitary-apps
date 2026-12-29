@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "vitest-one-memory-curve",
+      "reason": "Repository's own test commands: a local pnpm test or pnpm test:repeats run asks this computer's load line for the memory such runs measure since the test config runs once per start; nothing in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "moved-review-keeps-another-provider",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A review moved to another model still goes to a different provider than the work it reviews",
+      "body": "When a review moves to another model, such as with Move on its sign-in card or a switch to a Difficulty level from its record, it now goes to another provider's model at its level, as it does when it starts. Before, a review moved off its own provider could land on the same provider as the work it reviews, so one model family both wrote and checked the change.",
+      "noPicture": "The views look the same; only which model a moved review gets changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "carry-on-move-at-level",
+      "reason": "Adds a move that carries started work on at its own level, on another account or another provider's model, and waits with the reset named when only a lower level has room; nothing asks for it yet, so nothing people see changes until a later change uses it."
+    }
+  ]
+}

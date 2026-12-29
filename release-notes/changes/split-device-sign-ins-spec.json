@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-device-sign-ins-spec",
+      "reason": "Test-only: the journeys that use a custom API connection on another computer move into their own spec over a shared fixture file, with no change to what any test checks."
+    }
+  ]
+}

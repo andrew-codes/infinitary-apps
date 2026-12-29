@@ -1,0 +1,11 @@
+reviewed ar/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed de/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed es/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed fr/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed ja/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed ko/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed pt-br/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed ru/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed vi/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed zh-hans/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec
+reviewed zh-hant/cards-and-decisions.md #putting-a-card-aside read=30f9850c042d6cab lines=4bc18cec

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "call-pause-presses-nothing",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, a pause or a no presses no card button",
+      "body": "On a call with Gemini 3.8 Live, saying \"Hang on a second\" as a call opened could press the card's main button, and \"No, not yet\" after it read back a button that waits for your click could press Not now. Your first mate now answers words like these in a few words and leaves the card as it is.",
+      "noPicture": "The card looks the same; what changes is which spoken words press a button, and a still picture cannot show what was said on a call.",
+      "noDocsSite": "The first mate page already says your first mate presses a button only when you ask for exactly what it does; this fix keeps the call to that.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

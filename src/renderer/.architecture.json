@@ -43,6 +43,11 @@
       "about": "The spoken call with the first mate: its microphone, its sound and its words"
     },
     {
+      "name": "capture",
+      "path": "src/renderer/src/capture",
+      "about": "A card's camera and microphone: the ask, the open devices and what may leave the card"
+    },
+    {
       "name": "personal",
       "path": "src/renderer/src/personal",
       "about": "The personal workspace's panels as the window draws them"
@@ -66,6 +71,11 @@
       "name": "attachments",
       "path": "src/renderer/src/attachments",
       "about": "Files dropped or pasted into the composer and threads"
+    },
+    {
+      "name": "phone",
+      "path": "src/renderer/src/phone",
+      "about": "The iPhone app's screens as a paired browser draws them on a phone's width"
     }
   ],
   "outside": [
@@ -114,7 +124,7 @@
     {
       "from": "app",
       "to": "devices",
-      "why": "shows remote control and joining another Mac"
+      "why": "shows remote control, joining another Mac and administrator command review"
     },
     {
       "from": "app",
@@ -129,7 +139,7 @@
     {
       "from": "app",
       "to": "settings",
-      "why": "opens the settings screen"
+      "why": "opens settings and uses its keyring password form on the restart card"
     },
     {
       "from": "app",
@@ -164,7 +174,7 @@
     {
       "from": "accounts",
       "to": "devices",
-      "why": "reads where the first mate runs"
+      "why": "reads where the first mate runs and names the installation target"
     },
     {
       "from": "attachments",
@@ -204,7 +214,7 @@
     {
       "from": "cards",
       "to": "devices",
-      "why": "shows remote control on a task's browser"
+      "why": "shows remote control on a task's browser, shows a question macOS asks on any Mac and offers Stop and Screen Sharing"
     },
     {
       "from": "cards",
@@ -269,7 +279,7 @@
     {
       "from": "devices",
       "to": "settings",
-      "why": "shares the devices tab's styles"
+      "why": "shares the devices tab's styles and manual command with Copy"
     },
     {
       "from": "frameRealm",
@@ -359,7 +369,7 @@
     {
       "from": "settings",
       "to": "devices",
-      "why": "lists devices and nearby Macs"
+      "why": "lists devices and nearby Macs, offers Linux setup over SSH and shows the Mac that needs Local Network permission"
     },
     {
       "from": "settings",
@@ -469,7 +479,7 @@
     {
       "from": "devices",
       "to": "preload",
-      "why": "finds and joins nearby Macs"
+      "why": "finds and joins nearby Macs and submits administrator steps to the window program"
     },
     {
       "from": "personal",
@@ -507,6 +517,11 @@
       "why": "opens and ends the call and passes its sound"
     },
     {
+      "from": "call",
+      "to": "design",
+      "why": "draws the chip over other apps"
+    },
+    {
       "from": "plugins",
       "to": "panels",
       "why": "draws the app's own panels in frames"
@@ -525,6 +540,111 @@
       "from": "shared",
       "to": "panels",
       "why": "lists their manifests"
+    },
+    {
+      "from": "app",
+      "to": "capture",
+      "why": "ends a capture as a card leaves the front, and shows it in the top bar"
+    },
+    {
+      "from": "cards",
+      "to": "capture",
+      "why": "draws the ask above the card and offers it to the card's frame"
+    },
+    {
+      "from": "plugins",
+      "to": "capture",
+      "why": "asks which of a frame's messages wait for a press"
+    },
+    {
+      "from": "capture",
+      "to": "voice",
+      "why": "shares the one microphone and its levels"
+    },
+    {
+      "from": "capture",
+      "to": "plugins",
+      "why": "reads the person's presses and hands the frame its port"
+    },
+    {
+      "from": "capture",
+      "to": "app",
+      "why": "asks whether a command's own key presses Allow"
+    },
+    {
+      "from": "capture",
+      "to": "shared",
+      "why": "reads what a card may ask and get"
+    },
+    {
+      "from": "capture",
+      "to": "preload",
+      "why": "tells the app a capture begins or ends"
+    },
+    {
+      "from": "app",
+      "to": "phone",
+      "why": "draws the phone layout in a narrow paired browser"
+    },
+    {
+      "from": "cards",
+      "to": "phone",
+      "why": "shows a card's risk as the phone does"
+    },
+    {
+      "from": "design",
+      "to": "phone",
+      "why": "leaves key caps out on a phone"
+    },
+    {
+      "from": "plugins",
+      "to": "phone",
+      "why": "passes a card body's swipes on"
+    },
+    {
+      "from": "phone",
+      "to": "app",
+      "why": "draws the home's stage, scene and message box and reads the store"
+    },
+    {
+      "from": "phone",
+      "to": "character",
+      "why": "reads the crew board"
+    },
+    {
+      "from": "phone",
+      "to": "design",
+      "why": "draws with the design library"
+    },
+    {
+      "from": "phone",
+      "to": "devices",
+      "why": "words the first mate's computer and its reach"
+    },
+    {
+      "from": "phone",
+      "to": "panels",
+      "why": "reads Activity's rows"
+    },
+    {
+      "from": "phone",
+      "to": "plugins",
+      "why": "mounts panels in its column and reads Settings pages"
+    },
+    {
+      "from": "phone",
+      "to": "settings",
+      "why": "shows the Settings pages the phone apps show"
+    },
+    {
+      "from": "phone",
+      "to": "shared",
+      "why": "reads shapes and words"
+    },
+    {
+      "from": "phone",
+      "to": "preload",
+      "why": "reads and changes settings"
     }
   ],
   "machines": [
@@ -599,7 +719,7 @@
     {
       "name": "a call",
       "in": "call",
-      "about": "One spoken call, as this window holds it",
+      "about": "One spoken call, as the page holding it holds it: the window or the card overlay's panel",
       "states": ["idle", "connecting", "live"],
       "moves": [
         {
@@ -617,14 +737,64 @@
         {
           "from": "connecting",
           "to": "idle",
-          "why": "the person hangs up, or it cannot start",
+          "why": "the person hangs up, it cannot start, or the overlay holding it hides",
           "by": "call"
         },
         {
           "from": "live",
           "to": "idle",
-          "why": "the person hangs up, or the call drops",
+          "why": "the person hangs up, the call drops, or the overlay holding it hides",
           "by": "call"
+        }
+      ]
+    },
+    {
+      "name": "a card's capture",
+      "in": "capture",
+      "about": "One card's use of the camera and microphone, in this window",
+      "states": ["off", "asking", "on", "microphone taken"],
+      "moves": [
+        {
+          "from": "off",
+          "to": "asking",
+          "why": "the card's code asks",
+          "by": "cards"
+        },
+        {
+          "from": "asking",
+          "to": "on",
+          "why": "the person presses Allow",
+          "by": "cards"
+        },
+        {
+          "from": "asking",
+          "to": "off",
+          "why": "the person presses Not now, or leaves the card",
+          "by": "capture"
+        },
+        {
+          "from": "on",
+          "to": "off",
+          "why": "Stop, leaving the card, a hidden window, or the computer locks or sleeps",
+          "by": "capture"
+        },
+        {
+          "from": "on",
+          "to": "microphone taken",
+          "why": "a call or dictation starts",
+          "by": "voice"
+        },
+        {
+          "from": "microphone taken",
+          "to": "on",
+          "why": "the person turns the microphone back on afterwards",
+          "by": "cards"
+        },
+        {
+          "from": "microphone taken",
+          "to": "off",
+          "why": "Stop, leaving the card, a hidden window, or the computer locks or sleeps",
+          "by": "capture"
         }
       ]
     }

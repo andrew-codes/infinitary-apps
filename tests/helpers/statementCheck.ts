@@ -71,6 +71,34 @@ export function outsideCensus<T>(work: () => T): T {
   }
 }
 
+/**
+ * Runs a fixture's bulk seeding on `db` outside the census, compiling each
+ * statement text once. The app's writers compile a statement on every call,
+ * about 120 for each closed task the scale check seeds, and compiling and
+ * then collecting them was most of that file's time on a hosted Linux
+ * runner. A writer may set `pluck`, `raw` or `expand` on a statement it
+ * reads with, so a kept one comes back in the plain row mode a fresh one
+ * has. Prepares outside `work` compile as the app's do.
+ */
+export function seedOutsideCensus<T>(db: Database.Database, work: () => T): T {
+  const own = Object.hasOwn(db, "prepare");
+  const prepare = db.prepare;
+  const compiled = new Map<string, Database.Statement>();
+  db.prepare = function (this: Database.Database, source: string) {
+    const kept = compiled.get(source);
+    if (kept) return kept.reader ? kept.raw(false).pluck(false).expand(false) : kept;
+    const statement = prepare.call(this, source);
+    compiled.set(source, statement);
+    return statement;
+  } as typeof prepare;
+  try {
+    return outsideCensus(work);
+  } finally {
+    if (own) db.prepare = prepare;
+    else delete (db as Partial<Pick<Database.Database, "prepare">>).prepare;
+  }
+}
+
 /** A stack line: its caller, file and line. */
 const FRAME = /^at (?:(\S+) \()?((?:file:\/\/)?\/[^()]+?):(\d+):\d+\)?$/;
 

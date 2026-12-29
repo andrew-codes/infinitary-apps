@@ -12,7 +12,7 @@
  * GitLab forge answered through its own `fetch` in the shape GitLab's merge
  * answers (a merged merge request naming neither a merge commit nor a squash
  * commit, as a public project that merges by fast-forward reads), the facts
- * a settle records for the merge (`appMergeFacts`), the task record's change
+ * a settle records for the merge (`mergeResult`), the task record's change
  * receipts and the real reader of a repository's settings file, as the home
  * wires them. One bounded check: every merge request of one or two commits,
  * each changing the settings file, another file or nothing (an empty commit,
@@ -28,7 +28,6 @@ import { join } from "node:path";
 import type { RepoView } from "@shared/repos";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitLabForge } from "../src/core/forge/providers/gitlab/gitlabForge";
-import { appMergeFacts } from "../src/core/orchestrator/mergeHostState";
 import { Scheduler } from "../src/core/orchestrator/scheduler";
 import { captainMergeCommits } from "../src/core/projectFiles/captainMerges";
 import { ProjectFileRules } from "../src/core/projectFiles/projectFileRules";
@@ -266,7 +265,7 @@ describe("a GitLab fast-forward merge's project file changes", () => {
             status: "done",
             reason: "merged",
             actor: "captain",
-            delivery: { landedMode: "pr", ...appMergeFacts({ head, ...answer }) },
+            delivery: { landedMode: "pr", mergeResult: { head, ...answer } },
           });
           await read();
 

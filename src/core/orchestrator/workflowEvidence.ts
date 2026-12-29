@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
+import { contributesUpstream, contributionOriginMatches } from "@shared/contributions";
 import { HERE } from "@shared/deviceNames";
+import { forgeOf } from "@shared/forge";
+import { said } from "@shared/i18n/said";
 import { cutText } from "@shared/textCut";
 import { appTool } from "../axi/appToolWords";
 import {
@@ -15,23 +18,27 @@ import {
   type WorkflowJobList,
   type WorkflowRun,
 } from "../forge";
-import { WORKFLOW_ARTIFACT_MAX_BYTES } from "../forge/workflows";
+import { type JobLog, KeptJobLogs } from "../forge/jobLogs";
+import { type ForgeWorkflows, WORKFLOW_ARTIFACT_MAX_BYTES } from "../forge/workflows";
 import { zipFile } from "../forge/zipFile";
 import { isUnder, packedBytes, type ZipEntry, zipEntries, zipOf } from "../forge/zipParts";
 import { evidenceDirectory, writeEvidenceFile } from "../tasks/evidenceFile";
+import { sha256OfFile } from "../tasks/handoverFiles";
 import { TaskService } from "../tasks/taskService";
 import { ArtifactFolderError, writeArtifact } from "../workspace/artifacts";
 import type { RepoRegistry } from "../workspace/repoRegistry";
+import { publicationPlace, publicationRepo } from "./publicationRepo";
 import {
   failedRunJobs,
   RUN_WATCH_LIMIT,
-  RUN_WATCH_TICK_MS,
   type RunReading,
   recordRunChecks,
   recordRunFailures,
   runFinished,
   watchReadingOf,
 } from "./runWatch";
+import { ROUND_REST_MS } from "./watchGate";
+import type { WatchedPlace } from "./watchRound";
 
 /**
  * Writes an artifact, or a selection of its files (`part`), into the
@@ -50,6 +57,8 @@ const SHORT_READ_MAX_CHARS = 20_000;
 
 /** Task-scoped, read-only host evidence. It never changes CI state or spends a repair. */
 export class WorkflowEvidenceService {
+  private readonly jobLogs = new KeptJobLogs();
+
   constructor(
     private readonly options: {
       tasks: TaskService;
@@ -78,19 +87,31 @@ export class WorkflowEvidenceService {
    */
   async read(taskId: string, input: ReadWorkflowInput): Promise<string> {
     return this.answer(async () => {
-      const { workflows } = this.context(taskId);
+      const context = this.context(taskId);
       const runId = integer(input.runId, "runId");
+      if (input.save && (!input.jobId || input.offset !== undefined || input.limit !== undefined))
+        throw new ForgeError(
+          "refused",
+          "save takes jobId and saves that job's whole log, without offset or limit.",
+        );
       if (input.jobId === undefined) {
-        const run = await workflows.run(runId);
+        const { run, workflows } = await this.resolveRun(context, runId);
         const list = await workflows.jobs(runId);
         return `${formatShortRunRead(run, list)}\n${this.observe(taskId, { run, list })}`;
       }
       const jobId = integer(input.jobId, "jobId");
       const offset = integer(input.offset ?? 1, "offset");
       const limit = integer(input.limit ?? 200, "limit", 1, 500);
-      const run = await workflows.run(runId);
-      const { job, text } = await workflows.jobLog(runId, jobId);
+      if (input.save) this.refuseUnlessFilesReach(context.deviceId);
+      // Read on every page, kept log or not: it proves this sign-in still
+      // reads the run, and GitHub does not count an unchanged answer.
+      const { run, workflows, logsOf } = await this.resolveRun(context, runId);
+      const { job, text } = await this.jobLog(workflows, logsOf, run, jobId);
       const lines = text.split(/\r?\n/);
+      if (input.save) {
+        const saved = await this.saveLog(taskId, context.deviceId, runId, jobId, text);
+        return JSON.stringify({ run, job, ...saved, totalLines: lines.length }, null, 2);
+      }
       const selected: string[] = [];
       let chars = 0;
       let clipped = false;
@@ -119,10 +140,112 @@ export class WorkflowEvidenceService {
     });
   }
 
+  /** A job's log, from the kept ones where nothing can have changed it since. */
+  private jobLog(
+    workflows: ForgeWorkflows,
+    logsOf: string | undefined,
+    run: WorkflowRun,
+    jobId: number,
+  ): Promise<JobLog> {
+    const download = () => workflows.jobLog(run.id, jobId);
+    if (logsOf === undefined) return download();
+    const job = [logsOf, run.id, jobId];
+    if (workflows.rerunKeepsJobIds) {
+      // The job's number alone would answer a rerun with the log before it, so
+      // the key holds the attempt and its end, and a run still going is not kept.
+      if (run.conclusion === null || run.finishedAt === undefined) return download();
+      job.push(run.attempt, run.finishedAt);
+    }
+    return this.jobLogs.of(job.join("\n"), download);
+  }
+
+  /** Saves a job's whole log into task evidence; the same log saved again answers the file already there. */
+  private async saveLog(
+    taskId: string,
+    deviceId: string | undefined,
+    runId: number,
+    jobId: number,
+    text: string,
+  ): Promise<{ path: string; bytes: number; sha256: string }> {
+    const content = Buffer.from(text);
+    const sha256 = createHash("sha256").update(content).digest("hex");
+    // The digest keeps an unfinished job's later, longer log beside its earlier one.
+    const name = `workflow-${runId}-job-${jobId}-${sha256.slice(0, 12)}.txt`;
+    try {
+      return await this.saveEvidence(
+        taskId,
+        deviceId,
+        name,
+        (async function* () {
+          yield content;
+        })(),
+      );
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code !== "EEXIST" || deviceId) throw caught;
+      const path = join(this.options.evidenceDir?.(taskId) ?? "", name);
+      if ((await sha256OfFile(path)) !== sha256)
+        throw new ForgeError(
+          "refused",
+          `${path} is already there and was changed since it was saved; it was not overwritten. Move it away to save the log again.`,
+        );
+      return { path, bytes: content.byteLength, sha256 };
+    }
+  }
+
+  private refuseUnlessFilesReach(deviceId: string | undefined): void {
+    if (
+      !this.options.evidenceDir ||
+      !this.options.tempDir ||
+      (deviceId && (!this.options.filesElsewhere?.(deviceId) || !this.options.fileElsewhere))
+    )
+      throw new ForgeError(
+        "unsupported",
+        "The computers running this task need an update before saving a file into task evidence. Nothing was downloaded.",
+      );
+  }
+
+  /** Writes one file into the task's evidence folder, on the computer the task runs on. */
+  private async saveEvidence(
+    taskId: string,
+    deviceId: string | undefined,
+    name: string,
+    chunks: AsyncIterable<Uint8Array>,
+  ): Promise<{ path: string; bytes: number; sha256: string }> {
+    const { evidenceDir, tempDir, fileElsewhere } = this.options;
+    if (!evidenceDir || !tempDir) throw new Error("This service was given no evidence folder.");
+    if (!deviceId || !fileElsewhere)
+      return await writeEvidenceFile(evidenceDir(taskId), name, chunks);
+    const temp = tempDir(taskId);
+    await evidenceDirectory(temp);
+    const staging = await mkdtemp(join(temp, "workflow-"));
+    try {
+      const saved = await writeEvidenceFile(staging, name, chunks);
+      const path = await fileElsewhere(taskId, deviceId, basename(saved.path), saved.path);
+      return { ...saved, path };
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+  }
+
   /** The supervisor reads through the same project/sign-in context, without gateway calls or CI facts. */
   async readWatched(taskId: string, runId: number): Promise<RunReading> {
-    const { workflows } = this.context(taskId);
-    return { run: await workflows.run(runId), list: await workflows.jobs(runId) };
+    const { run, workflows } = await this.resolveRun(this.context(taskId), runId);
+    return { run, list: await workflows.jobs(runId) };
+  }
+
+  /** The newer run that took a cancelled run's place, through the same project and sign-in. */
+  async newerRun(taskId: string, runId: number): Promise<WorkflowRun | undefined> {
+    return this.context(taskId).workflows.newerRun(runId);
+  }
+
+  /** Where the task's runs are read (`WatchRound`); undefined when `readWatched` would refuse it. */
+  runPlace(taskId: string): WatchedPlace | undefined {
+    try {
+      const { forge, project, fork } = this.context(taskId);
+      return { forge, project, ...(fork ? { fork } : {}) };
+    } catch {
+      return undefined;
+    }
   }
 
   /** An accepted start has an exact run number; arm before the host queues its new attempt. */
@@ -140,16 +263,19 @@ export class WorkflowEvidenceService {
       name: `Run ${runId}`,
       attempt: 1,
       since: now,
-      nextAt: now + RUN_WATCH_TICK_MS,
+      nextAt: now + ROUND_REST_MS,
       failureSeen: false,
     };
     if (!existing) {
       this.options.tasks.delivery.recordChangeEvidence(taskId, { runWatches: [...watches, watch] });
-      this.options.tasks.note(taskId, `Started watching ${watch.name} (run ${runId}).`, {
-        news: false,
-      });
+      // A new watch's name is its run's number until a reading names it.
+      this.options.tasks.note(
+        taskId,
+        said("recordNoteCrewRunWatchStartedUnnamed", { run: String(runId) }),
+        { news: false },
+      );
     }
-    return `The app watches run ${runId} every minute for up to 3 hours, and wakes you once on its first failed job and once when it ends. End your turn and wait; never sleep or loop on reads.`;
+    return `The app watches run ${runId} for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. End your turn and wait; never sleep or loop on reads.`;
   }
 
   private observe(taskId: string, { run, list }: RunReading): string {
@@ -167,7 +293,7 @@ export class WorkflowEvidenceService {
         });
         this.options.tasks.note(
           taskId,
-          `Stopped watching ${run.name} (run ${run.id}): the crewmate read its outcome.`,
+          said("recordNoteCrewRunWatchStoppedRead", { name: run.name, run: String(run.id) }),
           { news: false },
         );
       }
@@ -183,7 +309,7 @@ export class WorkflowEvidenceService {
       runId: run.id,
       name: run.name,
       attempt: run.attempt,
-      nextAt: now + RUN_WATCH_TICK_MS,
+      nextAt: now + ROUND_REST_MS,
       ...(reading ? { reading } : {}),
       // A crewmate reading the failure itself already knows: suppress that early wake only.
       failureSeen: existing?.failureSeen === true || failedRunJobs(list).length > 0,
@@ -192,15 +318,18 @@ export class WorkflowEvidenceService {
       runWatches: [...watches.filter((w) => w.runId !== run.id), watch],
     });
     if (!existing)
-      this.options.tasks.note(taskId, `Started watching ${run.name} (run ${run.id}).`, {
-        news: false,
-      });
-    return "The app watches this run every minute for up to 3 hours, and wakes you once on its first failed job and once when it ends. A failure you already read sends no early wake. End your turn and wait; never sleep or loop on reads.";
+      this.options.tasks.note(
+        taskId,
+        said("recordNoteCrewRunWatchStarted", { name: run.name, run: String(run.id) }),
+        { news: false },
+      );
+    return "The app watches this run for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. A failure you already read sends no early wake. End your turn and wait; never sleep or loop on reads.";
   }
 
   async download(taskId: string, input: DownloadArtifactInput): Promise<string> {
     return this.answer(async () => {
-      const { workflows, cwd, deviceId } = this.context(taskId);
+      const context = this.context(taskId);
+      const { cwd, deviceId } = context;
       const runId = integer(input.runId, "runId");
       const artifactId = integer(input.artifactId, "artifactId");
       if (input.file !== undefined) {
@@ -214,21 +343,18 @@ export class WorkflowEvidenceService {
             "refused",
             "Use file alone to name one exact file, without list, files or offset.",
           );
-        if (
-          !this.options.evidenceDir ||
-          !this.options.tempDir ||
-          (deviceId && (!this.options.filesElsewhere?.(deviceId) || !this.options.fileElsewhere))
-        )
-          throw new ForgeError(
-            "unsupported",
-            "The computers running this task need an update before saving a file into task evidence. Nothing was downloaded.",
-          );
-        if (!workflows.archive)
+        this.refuseUnlessFilesReach(deviceId);
+        if (!context.workflows.archive)
           throw new ForgeError(
             "unsupported",
             "This project's host cannot read a single file from an artifact.",
           );
-        const run = await workflows.run(runId);
+        const { run, workflows } = await this.resolveRun(context, runId);
+        if (!workflows.archive)
+          throw new ForgeError(
+            "unsupported",
+            "The fork's host cannot read a single file from an artifact.",
+          );
         const { artifact, archive } = await workflows.archive(runId, artifactId);
         const entries = await zipEntries(archive, WORKFLOW_ARTIFACT_MAX_BYTES);
         const matches = entries.filter(
@@ -242,28 +368,12 @@ export class WorkflowEvidenceService {
           );
         const extension = extname(entry.name).slice(1);
         const name = `workflow-${runId}-${artifactId}-${createHash("sha256").update(entry.name).digest("hex").slice(0, 16)}.${/^[a-zA-Z0-9]{1,16}$/.test(extension) ? extension : "bin"}`;
-        let staging: string | undefined;
-        try {
-          let directory = this.options.evidenceDir(taskId);
-          if (deviceId) {
-            const temp = this.options.tempDir(taskId);
-            await evidenceDirectory(temp);
-            staging = await mkdtemp(join(temp, "workflow-"));
-            directory = staging;
-          }
-          const saved = await writeEvidenceFile(directory, name, zipFile(archive, entry));
-          const path =
-            deviceId && this.options.fileElsewhere
-              ? await this.options.fileElsewhere(taskId, deviceId, basename(saved.path), saved.path)
-              : saved.path;
-          return JSON.stringify(
-            { run, artifact, ...saved, path, extracted: true, member: entry.name },
-            null,
-            2,
-          );
-        } finally {
-          if (staging) await rm(staging, { recursive: true, force: true });
-        }
+        const saved = await this.saveEvidence(taskId, deviceId, name, zipFile(archive, entry));
+        return JSON.stringify(
+          { run, artifact, ...saved, extracted: true, member: entry.name },
+          null,
+          2,
+        );
       }
       const paths = input.files === undefined ? undefined : selection(input.files);
       if (input.list || paths) {
@@ -272,12 +382,17 @@ export class WorkflowEvidenceService {
             "unsupported",
             "The computer this task runs on needs an update before it can save selected files. Nothing was downloaded.",
           );
-        if (!workflows.archive)
+        if (!context.workflows.archive)
           throw new ForgeError(
             "unsupported",
             "This project's host cannot list an artifact's files or save selected ones.",
           );
-        const run = await workflows.run(runId);
+        const { run, workflows } = await this.resolveRun(context, runId);
+        if (!workflows.archive)
+          throw new ForgeError(
+            "unsupported",
+            "The fork's host cannot list an artifact's files or save selected ones.",
+          );
         const { artifact, archive } = await workflows.archive(runId, artifactId);
         const entries = await zipEntries(archive, WORKFLOW_ARTIFACT_MAX_BYTES);
         if (input.list) {
@@ -317,7 +432,7 @@ export class WorkflowEvidenceService {
           2,
         );
       }
-      const run = await workflows.run(runId);
+      const { run, workflows } = await this.resolveRun(context, runId);
       const { artifact, bytes } = await workflows.download(runId, artifactId);
       const relativePath = await this.write(taskId, cwd, deviceId, { runId, artifactId, bytes });
       return JSON.stringify(
@@ -360,8 +475,8 @@ export class WorkflowEvidenceService {
   /**
    * The task's forge and where its working copy is: this Mac's folder, or
    * the computer that runs work holding it there, when its record names one
-   * (docs/helper.md, "Its working copies"); the forge is the project's
-   * either way.
+   * (docs/helper.md, "Its working copies"). Both upstream and prepared
+   * fork reads use the project's existing forge host and sign-in.
    */
   private context(taskId: string) {
     const task = this.options.tasks.get(taskId);
@@ -371,13 +486,76 @@ export class WorkflowEvidenceService {
     const deviceId = task.deviceId ?? undefined;
     if (!task.worktreeDir && !deviceId)
       throw new ForgeError("refused", "The task has no working copy for workflow evidence.");
-    const forge = this.options.forgeFor(repo, task.worktreeDir || repo.path);
+    const destination = publicationRepo(task, repo);
+    // A prepared origin may outlive a Settings address change, but the current host's
+    // sign-in must never be used to read the old origin's repository path on another host.
+    if (task.delivery?.publicationOrigin) {
+      const host = destination.host;
+      const where = forgeOf(
+        destination.origin,
+        host?.name ? [{ host: host.name, kind: host.kind }] : [],
+      );
+      if (!host || where.host !== host.name || where.kind !== host.kind)
+        throw new ForgeError(
+          "refused",
+          "The task's saved project address no longer matches the project's host.",
+        );
+    }
+    const dir = task.worktreeDir || repo.path;
+    const forge = this.options.forgeFor(destination, dir);
     if (!forge.workflows)
       throw new ForgeError(
         "unsupported",
         forge.noRunsWords ?? "This project's host has no workflow log or artifact reader.",
       );
-    return { workflows: forge.workflows, cwd: task.worktreeDir, deviceId };
+    const route = task.delivery?.contribution;
+    const fork = route?.fork;
+    // Bitbucket build numbers are local to a repository, not unique across the host.
+    // A missing run is an unambiguous fallback only for GitHub and GitLab run IDs.
+    const forkSource =
+      (forge.kind === "github" || forge.kind === "gitlab") &&
+      route &&
+      fork &&
+      contributesUpstream(route) &&
+      forgeOf(destination.origin).host === forge.host &&
+      contributionOriginMatches(route.upstream, destination.origin, forge.kind) &&
+      contributionOriginMatches(fork, fork.origin, forge.kind) &&
+      forgeOf(fork.origin).host === forge.host
+        ? () =>
+            runSourceOf(
+              this.options.forgeFor(
+                { ...destination, origin: fork.origin, contribution: undefined },
+                dir,
+              ),
+              fork.origin,
+            )
+        : undefined;
+    return {
+      workflows: forge.workflows,
+      logsOf: logsOf(forge, destination.origin),
+      forkSource,
+      cwd: task.worktreeDir,
+      deviceId,
+      forge,
+      project: publicationPlace(task, repo),
+      fork: forkSource ? fork?.origin : undefined,
+    };
+  }
+
+  /** Resolve the run before any dependent read; job/artifact refusals never trigger a repository switch. */
+  private async resolveRun(
+    context: RunSource & { forkSource?: () => RunSource | undefined },
+    runId: number,
+  ): Promise<RunSource & { run: WorkflowRun }> {
+    const { workflows, logsOf, forkSource } = context;
+    try {
+      return { workflows, logsOf, run: await workflows.run(runId) };
+    } catch (error) {
+      if (!(error instanceof ForgeError) || error.failure !== "not-found") throw error;
+      const fork = forkSource?.();
+      if (!fork) throw error;
+      return { ...fork, run: await fork.workflows.run(runId) };
+    }
   }
 
   private elsewhere(
@@ -406,6 +584,22 @@ export class WorkflowEvidenceService {
       return "Cannot read workflow evidence: the working copy or download is unavailable.";
     }
   }
+}
+
+/** One repository's workflow reads, and whose kept job logs they answer from. */
+type RunSource = {
+  workflows: ForgeWorkflows;
+  /** The sign-in and the repository a kept log belongs to; none is kept without both. */
+  logsOf: string | undefined;
+};
+
+function runSourceOf(forge: Forge, origin: string | null | undefined): RunSource | undefined {
+  return forge.workflows && { workflows: forge.workflows, logsOf: logsOf(forge, origin) };
+}
+
+function logsOf(forge: Forge, origin: string | null | undefined): string | undefined {
+  const signIn = forge.signInStamp?.();
+  return signIn && origin ? `${signIn}\n${origin}` : undefined;
 }
 
 function selection(files: unknown): string[] {

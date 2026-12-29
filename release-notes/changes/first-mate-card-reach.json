@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-card-reach",
+      "kind": "feature",
+      "title": "Your first mate's cards can update live and show your crew's pictures and files",
+      "body": "A card from your first mate can now do what a crewmate's card does: it can keep a count, a table or a chart up to date while it stays open, and it can show a picture, a recording, a sound or a file that a crewmate kept for a task the card names. The card stops updating once it ends and keeps what it last showed. A file kept on another of your computers stays there, and that task's crewmate shows it on its own card.",
+      "area": "cards",
+      "noPicture": "A release review takes a first mate card with a live count and a crewmate's picture if this becomes a highlight.",
+      "noDocsSite": "No docs site page says which live data or files a card may carry, or that a first mate card could not.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

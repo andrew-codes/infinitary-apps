@@ -7,12 +7,14 @@ import type { CoreEventSink } from "../events";
 import { cardConsents } from "../orchestrator/automaticChoice";
 import { type AppPaths, crewmateCardPicturesDir } from "../paths";
 import type { ManagedPolicyOwner } from "../policy/managedPolicy";
+import { type CardRowEnding, declaredChoice } from "../storage/cardRowEnding";
 import type { AppDatabase } from "../storage/db";
 import type { TaskService } from "../tasks/taskService";
 import { CardLinkInput } from "./cardLinkInput";
 import { CardLinkInputStore } from "./cardLinkInputStore";
 import { CardLinkStore } from "./cardLinkStore";
 import { CardLinks } from "./cardLinks";
+import type { LinkPreviewDrawer } from "./linkPreview";
 import { SHARE_SERVICE_ADDRESS, ShareServiceClient } from "./shareService";
 
 /** The account name on this computer, which a card's words may hold outside a path; none when the system has none. */
@@ -22,6 +24,21 @@ function accountName(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * What a shared card's link says answered it: the label of the button the
+ * captain or the app chose, none for any other ending, even one whose
+ * reason is spelled like one of its ids; undefined while it is open.
+ */
+export function answeredWithOf(
+  ending: CardRowEnding | undefined,
+  actions: Card["actions"],
+): { said?: string } | undefined {
+  if (ending === undefined) return undefined;
+  const id = declaredChoice(ending, actions, ["captain", "host"]);
+  const said = actions.find((one) => one.id === id)?.label;
+  return said ? { said } : {};
 }
 
 /**
@@ -35,12 +52,16 @@ export function startHomeCardLinks(options: {
   policy: Pick<ManagedPolicyOwner, "current" | "subscribe">;
   tasks: Pick<TaskService, "get">;
   card: (cardId: string) => Card | undefined;
-  /** The id of the button that answered a card, `host:`-prefixed for a host step; undefined while it is open. */
-  chosenAction: (cardId: string) => string | undefined;
+  /** How a card's row ended (`CardStore.ending`); undefined while it is open. */
+  ending: (cardId: string) => CardRowEnding | undefined;
   homeKey: () => string;
   computerNames: () => string[];
   /** The running build's version; an alpha version (`isAlphaVersion`) reads the share service's alpha open. */
   version: string;
+  /** Create link made a new link (`CardLinksDeps.created`). */
+  created: () => void;
+  /** The host's drawer of a link's own preview (`HostCapabilities.linkPreview`). */
+  drawer?: LinkPreviewDrawer;
   /** A stand-in share service's address, read only in an unpackaged build (`standIns.ts`). */
   serviceAddress?: string;
 }): { cardLinks: CardLinks; cardLinkInput: CardLinkInput } {
@@ -59,13 +80,8 @@ export function startHomeCardLinks(options: {
     client,
     channel: isAlphaVersion(options.version) ? "alpha" : "stable",
     card: options.card,
-    answeredWith: (cardId) => {
-      const action = options.chosenAction(cardId);
-      if (action === undefined) return undefined;
-      const id = action.replace(/^host:/, "");
-      const said = options.card(cardId)?.actions.find((one) => one.id === id)?.label;
-      return said ? { said } : {};
-    },
+    answeredWith: (cardId) =>
+      answeredWithOf(options.ending(cardId), options.card(cardId)?.actions ?? []),
     consentOn: (card) => {
       const record = card.taskId ? options.tasks.get(card.taskId) : undefined;
       const { allowance, validationDecision } = cardConsents(record?.delivery, card.id);
@@ -88,12 +104,14 @@ export function startHomeCardLinks(options: {
         return undefined;
       }
     },
+    ...(options.drawer ? { drawer: options.drawer } : {}),
     now: Date.now,
     emit: (view) => {
       options.emit("inf:card-links", view);
       // A link made, ended or forgotten opens or closes its owner connection.
       input.sync();
     },
+    created: options.created,
     shared: (row, copy) => input.shared(row, copy),
     cardsGone: () => input.forgetGoneCards(),
   });

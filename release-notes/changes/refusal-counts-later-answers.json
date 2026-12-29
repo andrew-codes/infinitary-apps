@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "refusal-counts-later-answers",
+      "reason": "Internal repo rule: the weekly reach audit's offline scripts/refusal-counts.ts now also counts a refused app command whose answer reaches a Pi session only in a background job's exit wake, and an earlier verb's refusal that its program kept and the next command printed, and docs/agents-reach.md says so. Nothing a person sees changes."
+    }
+  ]
+}

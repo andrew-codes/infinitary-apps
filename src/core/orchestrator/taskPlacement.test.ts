@@ -10,7 +10,12 @@
  */
 
 import { HERE } from "@shared/deviceNames";
-import { deviceForgeGateRef, deviceForgeWaitLine, updateWaitLine } from "@shared/deviceSetup";
+import {
+  deviceForgeGateRef,
+  deviceForgeWaitLine,
+  deviceSetupCardId,
+  updateWaitLine,
+} from "@shared/deviceSetup";
 import {
   noNewWorkDayLine,
   noNewWorkStartRefusal,
@@ -18,7 +23,13 @@ import {
 } from "@shared/deviceUpdateNudge";
 import type { FmEvent } from "@shared/events";
 import { forgeSignInCardId } from "@shared/forges";
-import { AUTOMATIC_COMPUTER, AUTOMATIC_WORD, UNCOMPARED_WAIT } from "@shared/placement";
+import { inLanguage } from "@shared/i18n/current";
+import {
+  AUTOMATIC_COMPUTER,
+  AUTOMATIC_WORD,
+  placementSnapshotSchema,
+  UNCOMPARED_WAIT,
+} from "@shared/placement";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { type ComputerSignIns, signInPlace } from "@shared/signIns";
 import { RUNS_ON_SOURCE_WORDS } from "@shared/taskPolicies";
@@ -389,6 +400,51 @@ describe("where a task runs", () => {
     });
   });
 
+  // INF-16993: Details' Computer choice named the first mate's own computer
+  // by its placement row's English name, "This computer", whatever language
+  // the person chose.
+  it("says in Details that Automatic chose this computer, in the person's chosen language", () => {
+    const { machines } = oneComputer();
+    const { supervisor, tasks } = setup(fakeCrewmate(), {
+      automatic: { choose: async () => undefined },
+      machines,
+    });
+    seedTask(tasks, {
+      id: "t-home",
+      title: "Fix the ledger footer",
+      status: "queued",
+      repoId: null,
+      shape: { kind: "unclear", runs_on_ask: AUTOMATIC_COMPUTER },
+    });
+    tasks.placement.commitPlacement("t-home", () =>
+      placementSnapshotSchema.parse({
+        version: 1,
+        at: Date.parse("2026-12-14T10:40:00Z"),
+        computerId: null,
+        computerName: HERE.This,
+        physicalComputerId: "a".repeat(64),
+        orderId: "order-1",
+        demand: { cpu: 0.5, memoryBytes: 2 * 1024 ** 3 },
+        model: { provider: "fm-mock", id: "mock-1" },
+        acceptedFallback: false,
+        requirements: { tools: [] },
+        candidateCount: 1,
+        candidates: [],
+      }),
+    );
+    const details = () => {
+      const record = tasks.get("t-home");
+      return record && supervisor.placement.runsOnFact(record)?.reason;
+    };
+
+    expect(details()).toBe(
+      "Automatic chose this computer: it can run this project and had room to start.",
+    );
+    expect(inLanguage("de", details)).toBe(
+      "Automatisch hat die Aufgabe diesem Computer zugewiesen: Dort läuft dieses Projekt, und es gab Platz zum Starten.",
+    );
+  });
+
   it("tells a crewmate and the first mate to hand the captain files on a card only where that computer takes them (INF-3757)", () => {
     // An older computer's emit_card has no files: its crewmate keeps the old way.
     const takes = { now: false };
@@ -662,6 +718,46 @@ describe("where a task runs", () => {
     expect(shown()).toBe(false);
   });
 
+  // #2834: signed in to one GitHub account, a computer still waits for the one a
+  // project uses, and its setup card, up for its other steps, no longer asks for GitHub.
+  it("asks a computer for a project's own account beside a setup card that asks for GitHub no more", async () => {
+    const { machines } = oneComputer();
+    const { supervisor, repos, db, cards } = setup(fakeCrewmate(), { machines });
+    const meter = seedProject(db, {
+      id: "meter",
+      name: "meter",
+      path: "/code/meter",
+      origin: "https://github.com/acme/meter.git",
+      delivery: "queue-pr",
+    });
+    const card = forgeSignInCardId("github.com", MINI);
+    const setupCard = (asks: string[]) =>
+      supervisor.cards.hostCards.raiseHostCard({
+        id: deviceSetupCardId(MINI),
+        title: "Finish setting up Mac mini",
+        meta: "on Mac mini",
+        body: "<p>Mac mini is almost ready.</p>",
+        actions: asks.map((id) => ({
+          id,
+          label: id,
+          effect: { kind: "open", target: "projects" },
+        })),
+      });
+    const needed = async () => {
+      supervisor.placement.projectForgeSignInNeeded(MINI, "github.com", meter);
+      await tick();
+      return cards().find((shown) => shown.id === card);
+    };
+    expect(repos.stampAccount("github.com", "583231")).toBe(1);
+    repos.setRunsOn(meter.id, MINI);
+    setupCard(["sign-in-github"]);
+    expect(await needed()).toBeUndefined();
+    setupCard(["choose-project"]);
+    expect((await needed())?.actions[0]?.effect).toMatchObject({
+      forgeSignInOn: { deviceId: MINI, host: "github.com", account: "583231" },
+    });
+  });
+
   it.each(DEVICE_OPENINGS)(
     "keeps a computer's GitHub card up exactly while a task waits there or a project runs there unsigned, over every order opening %s",
     async (first) => {
@@ -708,8 +804,8 @@ describe("where a task runs", () => {
         broadcastEvent: () => {},
         forgeNeeded: (deviceId, host, repo) =>
           supervisor.placement.projectForgeSignInNeeded(deviceId, host, repo),
-        forgeReady: (deviceId, host) =>
-          void supervisor.placement.resumeDeviceForgeSignInTasks(deviceId, host),
+        forgeReady: (deviceId, host, accounts) =>
+          void supervisor.placement.resumeDeviceForgeSignInTasks(deviceId, host, accounts),
       });
       repos.onRunsOn((repo) => deviceSetup.runsOnChanged(repo));
 
@@ -781,10 +877,126 @@ describe("where a task runs", () => {
     },
   );
 
+  // #2834: "signed in to one GitHub account" is not the account a project
+  // records. The rule: a report of that computer's sign-ins starts a held task
+  // exactly when it names the account its project records, when the project
+  // records none, or when it leaves an account unnamed; and the card is up
+  // exactly while a task still waits, asking for an account one waits for.
+  // Every order of three reports, through `signInsChanged`.
+  it.each([...ACCOUNT_REPORTS.keys()])(
+    "starts only the tasks a computer's reported GitHub accounts serve, and keeps the card for the rest, over every order opening with report %i",
+    async (first) => {
+      const { machines } = oneComputer();
+      const { supervisor, tasks, repos, db, cards } = setup(fakeCrewmate(), { machines });
+      const cardId = forgeSignInCardId("github.com", MINI);
+      repos.knowForgeAccounts(() => ["583231", "7310442"]);
+      for (const [id, account] of ACCOUNT_PROJECTS) {
+        seedProject(db, {
+          id,
+          name: id,
+          path: `/code/${id}`,
+          origin: `https://github.com/acme/${id}.git`,
+          delivery: "queue-pr",
+        });
+        if (account) repos.configure(id, { forgeAccount: account });
+      }
+      let users: readonly (string | undefined)[] = [];
+      const said = (): ComputerSignIns => ({
+        providers: [],
+        accounts: [],
+        quota: null,
+        forges: {
+          hosts: [{ host: "github.com", name: "GitHub" }],
+          signIns: users.map((user) => ({
+            host: "github.com",
+            name: "GitHub",
+            login: null,
+            state: "ok",
+            since: 5,
+            ...(user ? { user } : {}),
+          })),
+        },
+      });
+      const deviceSetup = new DeviceSetup({
+        devices: () => [],
+        repos,
+        signIns: {
+          lastSaid: said,
+          didNotAnswer: () => false,
+          signInsOf: async () => said(),
+        },
+        cards: {
+          raise: (raised) => supervisor.cards.hostCards.raiseHostCard(raised),
+          withdraw: (id, reason) => supervisor.cards.hostCards.withdrawHostCard(id, reason),
+          has: (id) => supervisor.cards.has(id),
+          stored: (id) => supervisor.cards.stored(id),
+          chosenAction: (id) => supervisor.cards.chosenAction(id),
+        },
+        broadcastEvent: () => {},
+        forgeReady: (deviceId, host, accounts) =>
+          void supervisor.placement.resumeDeviceForgeSignInTasks(deviceId, host, accounts),
+      });
+      const isHeld = (id: string) =>
+        tasks.get(id)?.gate?.ref === deviceForgeGateRef("github.com", MINI);
+
+      const orders = ACCOUNT_REPORTS.flatMap((second) =>
+        ACCOUNT_REPORTS.map((third) => [ACCOUNT_REPORTS[first] ?? [], second, third]),
+      );
+      // Whichever task is held first raises the card for its own account.
+      const holds = [ACCOUNT_PROJECTS, [...ACCOUNT_PROJECTS].reverse()];
+      for (const [run, order] of holds
+        .flatMap((held) => orders.map((o) => [held, o] as const))
+        .entries()) {
+        const [held, reports] = order;
+        const waiting = new Map<string, string | undefined>();
+        for (const [repoId, account] of held) {
+          const id = `t-${run}-${repoId}`;
+          seedTask(tasks, { id, title: repoId, prompt: "Fix it.", status: "queued", repoId });
+          supervisor.placement.waitForSetup(id, MINI, { kind: "forge", host: "github.com" });
+          waiting.set(id, account);
+        }
+        await tick();
+        const ids = [...waiting.keys()];
+        for (const report of reports) {
+          users = report;
+          deviceSetup.signInsChanged(MINI);
+          await tick();
+          for (const [id, account] of waiting)
+            if (!account || report.includes(account) || report.includes(undefined))
+              waiting.delete(id);
+          const where = `run ${run}: ${JSON.stringify(reports)} at ${JSON.stringify(report)}`;
+          expect(ids.filter(isHeld), where).toEqual([...waiting.keys()]);
+          const effect = cards().find((one) => one.id === cardId)?.actions[0]?.effect;
+          const asks = effect?.kind === "open" ? effect.forgeSignInOn?.account : undefined;
+          if (waiting.size === 0) expect(effect, where).toBeUndefined();
+          else expect([...waiting.values()], where).toContain(asks);
+        }
+        for (const id of waiting.keys()) supervisor.intake.dropTask(id, { reason: "next order" });
+        await tick();
+        expect(cards().some((one) => one.id === cardId)).toBe(false);
+      }
+    },
+  );
+
   it("walks every order of a computer's sign-in events up to the bound", () => {
     expect(DEVICE_ORDERS).toHaveLength(DEVICE_ORDERS_AT_BOUND);
   });
 });
+
+/** Each project by its id, with the GitHub account it records: octo, octo-work, or none. */
+const ACCOUNT_PROJECTS: (readonly [string, string | undefined])[] = [
+  ["website", "583231"],
+  ["atlas", "7310442"],
+  ["notes", undefined],
+];
+/** What the computer may report: either account, both, one no project uses, or one with no number beside octo. */
+const ACCOUNT_REPORTS: (readonly (string | undefined)[])[] = [
+  ["583231"],
+  ["7310442"],
+  ["583231", "7310442"],
+  ["99"],
+  ["583231", undefined],
+];
 
 // #2089, another computer's GitHub card. The rule as one sentence: that
 // card is up exactly while an open task waits for that computer's own

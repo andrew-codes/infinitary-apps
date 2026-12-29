@@ -1,0 +1,11 @@
+reviewed ar/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed de/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed es/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed fr/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed ja/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed ko/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed pt-br/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed ru/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed vi/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed zh-hans/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a
+reviewed zh-hant/projects.md #how-changes-reach-your-project read=c3a392eb1d17caef lines=54ce3472,5e5dc847,d75856d4,56c31a55,9bfa5e40,e1284bfe,de0221ec,cc7e4e3a

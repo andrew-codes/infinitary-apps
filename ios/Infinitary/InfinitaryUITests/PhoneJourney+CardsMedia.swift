@@ -64,10 +64,21 @@ extension PhoneJourney {
 
         showCard(chart)
         // INF-1062: with no bar under it, scrolling a long card leaves the message box where it is, in the column's width.
+        // On an iPhone reading steps the bottom row aside, and a short drag back brings it again to that place and width
+        // (docs/ios.md, "Reading a card nearly full screen"); the iPad keeps it standing.
         if phoneShownLayout(app) == .column {
             let composer = app.otherElements["phone-composer"].firstMatch
             let before = composer.frame
-            app.scrollViews["card-scroll"].swipeUp()
+            let reading = app.scrollViews["card-scroll"]
+            reading.swipeUp()
+            waitForSteadyTarget(reading)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let from = reading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 80)))
+                waitForSteadyTarget(reading)
+                XCTAssertTrue(app.textFields["message-box"].waitForPresence(timeout: 5), app.debugDescription)
+                waitForSteadyTarget(composer)
+            }
             XCTAssertEqual(composer.frame.minY, before.minY, accuracy: 1, "Scrolling a card does not move the message box")
             XCTAssertEqual(composer.frame.width, before.width, accuracy: 1, "Scrolling a card does not narrow the message box")
             verifyPhoneComposerBounds(app: app)
@@ -116,11 +127,15 @@ extension PhoneJourney {
         XCTAssertTrue(across.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertEqual(across.label, "Horizontal scroll bar, 1 page", "A diagram opens fitted")
         picture("diagram-viewer")
-        viewer.doubleTap()
+        doubleTapOnPhone(viewer)
         XCTAssertTrue(waitForPhonePredicate(NSPredicate { _, _ in across.label != "Horizontal scroll bar, 1 page" }, object: across, timeout: 10) == .completed,
                       "A double-tap enlarges the diagram: \(across.label)")
+        // The scroll bar reads enlarged as the zoom starts, and the scroll view's own animated zoom ignores a touch that
+        // starts during it (CardMediaView.swift): in phone run 50643678206 the second double-tap's first touch fell inside
+        // it and reached the viewer as one tap. So the second waits until the screen inside the viewer holds still.
+        waitForSteadyTarget(viewer)
         picture("diagram-enlarged")
-        viewer.doubleTap()
+        doubleTapOnPhone(viewer)
         XCTAssertTrue(waitForPhonePredicate(NSPredicate { _, _ in across.label == "Horizontal scroll bar, 1 page" }, object: across, timeout: 10) == .completed,
                       "A second double-tap fits it again: \(across.label)")
         viewer.swipeDown()

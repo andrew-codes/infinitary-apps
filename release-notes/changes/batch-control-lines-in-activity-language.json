@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-control-lines-in-activity-language",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Activity says what you did to your batches in your language",
+      "body": "When Infinitary speaks a language other than English, the Activity line for pausing, resuming, starting or stopping a project's batches, trying a held batch again or sending changes back from it reads wholly in that language, whether you pressed it in the Batches panel or the first mate did it for you, on every computer's window and in the iPhone, iPad and Android apps. Before, what was done stayed in English.",
+      "noPicture": "Only the words of one Activity line change; the line keeps its place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

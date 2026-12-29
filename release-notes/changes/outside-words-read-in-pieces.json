@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "outside-words-read-in-pieces",
+      "kind": "fix",
+      "area": "other",
+      "title": "Clearing old Google and X content no longer makes the app's memory jump",
+      "body": "Infinitary clears what it saved from Google and X once its days pass. To find it, the app read each saved conversation whole, and if your first mate was busy it read them all again a minute later, so with a long history the app's memory could jump by gigabytes. It now reads them in small pieces, and a second try skips the ones it already checked. The same content is cleared as before.",
+      "noPicture": "Nothing on screen changes: the app uses less memory while it clears old content.",
+      "noDocsSite": "The docs site says what is cleared and when, which stays the same, not how the app reads saved conversations.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

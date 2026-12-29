@@ -124,6 +124,7 @@ extension PhoneJourney {
             XCTAssertFalse(app.buttons["group-landed"].isHittable, "The shrink case must start away from the list's end")
         }
         taskListRead("\(name)-before", blanks: &blanks)
+        let before = readPhoneTarget(list)?.drawn
         _ = try await home("capture-start")
         if let operation {
             _ = try await home("task-list-op", body: "{\"ids\":[\"task-list-\(name)-c-0\"],\"op\":\"\(operation)\"}")
@@ -137,7 +138,7 @@ extension PhoneJourney {
             tapOnPhone(start)
         }
         // Observe the reported persistent blank after the update, not a transient animation frame.
-        try await Task.sleep(for: .seconds(4))
+        _ = waitForRedraw(list, from: before, timeout: 20)
         taskListRead("\(name)-after", blanks: &blanks)
         if openAfterShrink {
             XCTAssertTrue(header.exists && header.isHittable, "The corrected viewport must show folded Backlog")

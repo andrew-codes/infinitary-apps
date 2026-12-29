@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-limits-ledger",
+      "reason": "Split the limits check's two ledger lists out of scripts/limits.ts into their own files; the check reads the same entries and no app behavior changes."
+    }
+  ]
+}

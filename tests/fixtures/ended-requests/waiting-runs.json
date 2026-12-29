@@ -1,0 +1,176 @@
+[
+  {
+    "run": {
+      "id": 51657503813,
+      "name": "phone \u00b7 affected request",
+      "head_branch": "inf/keep-the-batches-panels-fit-counts-through-a-8251",
+      "head_sha": "091aee431f7ddc3390ceafc384a35b2160951341",
+      "path": ".github/workflows/phone.yml",
+      "event": "workflow_dispatch",
+      "status": "queued",
+      "conclusion": null,
+      "created_at": "2026-12-24T20:00:04Z",
+      "run_attempt": 1
+    },
+    "jobs": [
+      {
+        "name": "Manual request \u00b7 Replace an older request of the same phone check",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "Manual request \u00b7 Check phone check request",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "${{ (inputs.trigger || 'Manual request') }} \u00b7 Export phone pictures",
+        "status": "completed",
+        "conclusion": "skipped",
+        "labels": ["mini-mac-light"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 2 of 4: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 4 of 4: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 1 of 4: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 3 of 4: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      }
+    ]
+  },
+  {
+    "run": {
+      "id": 51759584377,
+      "name": "phone",
+      "head_branch": "tmp/check-reading-parts",
+      "head_sha": "cf3fed9ccac0017f012466ac9b9648cf4518f931",
+      "path": ".github/workflows/phone.yml",
+      "event": "workflow_dispatch",
+      "status": "queued",
+      "created_at": "2026-12-25T09:01:43Z",
+      "run_attempt": 1,
+      "conclusion": null
+    },
+    "jobs": [
+      {
+        "name": "Manual request \u00b7 Check phone check request",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "Manual request \u00b7 Replace an older request of the same phone check",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "${{ (inputs.trigger || 'Manual request') }} \u00b7 Export phone pictures",
+        "status": "completed",
+        "conclusion": "skipped",
+        "labels": ["mini-mac-light"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 5 of 5: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone-urgent"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 2 of 5: iPhone)",
+        "status": "in_progress",
+        "conclusion": null,
+        "labels": ["mini-mac-phone-urgent"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 1 of 5: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone-urgent"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 4 of 5: iPhone)",
+        "status": "in_progress",
+        "conclusion": null,
+        "labels": ["mini-mac-phone-urgent"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 3 of 5: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone-urgent"]
+      }
+    ]
+  },
+  {
+    "run": {
+      "id": 51727147589,
+      "name": "phone \u00b7 affected request",
+      "head_branch": "inf/app-change-one-press-hands-a-kept-secret-to-a-ea51",
+      "head_sha": "d014a43a54041afb39c5e6e196a288628b31c6b7",
+      "path": ".github/workflows/phone.yml",
+      "event": "workflow_dispatch",
+      "status": "queued",
+      "created_at": "2026-12-25T04:49:06Z",
+      "run_attempt": 1,
+      "conclusion": null
+    },
+    "jobs": [
+      {
+        "name": "Manual request \u00b7 Check phone check request",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "Manual request \u00b7 Replace an older request of the same phone check",
+        "status": "completed",
+        "conclusion": "success",
+        "labels": ["ubuntu-24.04"]
+      },
+      {
+        "name": "${{ (inputs.trigger || 'Manual request') }} \u00b7 Export phone pictures",
+        "status": "completed",
+        "conclusion": "skipped",
+        "labels": ["mini-mac-light"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 3 of 3: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 2 of 3: iPhone)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      },
+      {
+        "name": "Manual request \u00b7 Phone checks (job 1 of 3: iPhone, iPad)",
+        "status": "queued",
+        "conclusion": null,
+        "labels": ["mini-mac-phone"]
+      }
+    ]
+  }
+]

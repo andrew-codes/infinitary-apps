@@ -5,7 +5,11 @@
  * any review starts:
  *
  * - it reads every job of that version's runs of WORKFLOWS and keeps the
- *   failed ones;
+ *   failed ones, once a run of them fails, passes, or is cancelled after a
+ *   job failed, as contributor-stop.yml cancels the rest of a failed
+ *   contributors attempt; a run cancelled with no failed job checked
+ *   nothing and writes nothing, so it never clears what an earlier run
+ *   named;
  * - it leaves out a job whose check also failed in main's newest finished
  *   run of main.yml that is not a cancelled run with no failed job, since
  *   the contributor did not break it; such a run, a paused one or one that
@@ -17,7 +21,7 @@
  *   version finishes, so a version never gets two;
  * - a version whose every failed check also fails on main gets a comment
  *   saying so and no label, and its mark says it waits on main, which the
- *   intake round reads to offer a rerun once main passes
+ *   intake round reads while GitHub's own reruns are off
  *   (docs/outside-intake.md, "Once main passes");
  * - it adds a line saying main is failing too whenever main's newest run
  *   has a failed job, since main runs none of ci's or docs-site's own jobs
@@ -26,12 +30,21 @@
  *   request "waiting on author", and its mark records that this note put
  *   the label on;
  * - when a later run of the same version passes, such as a maintainer's
- *   rerun, it reads the version again: once nothing it names is left for
- *   the pull request to fix, it edits the comment to say so and, if this
+ *   rerun, it reads the version again: once every run of it ended and
+ *   nothing it names is left for the pull request to fix, it edits the comment to say so and, if this
  *   note put the label on and both required checks pass, takes the label
  *   off and puts the pull request back in triage, as the author's own push
  *   does (scripts/intake-labels.mjs); a later failure at that version puts
- *   the label back.
+ *   the label back;
+ * - when the maintainer's crew pushed the version as an update
+ *   (`crewUpdatedFrom` in scripts/intake-labels.mjs) and every run of it
+ *   passed, it takes off the label this note put on a version that update
+ *   replaced, while that note still named a check, and puts the pull request
+ *   back in triage, as the author's own passing push does.
+ *
+ * GitHub documents no event for a rerun that a workflow's own token asked
+ * for, so scripts/intake/start-checks.mjs starts this once such a rerun ends,
+ * by the run's id, and it does what the event does.
  *
  * Started by hand with a pull request number it is a dry run: it reads the
  * pull request's newest version, writes what it would say to the job
@@ -46,7 +59,13 @@
 
 import { asCode } from "./check-file-flag.mjs";
 import { splitLevel } from "./ci-job-names.mjs";
-import { NEEDS_TRIAGE, removeLabel, requiredStates, WAITING } from "./intake-labels.mjs";
+import {
+  crewUpdatedFrom,
+  NEEDS_TRIAGE,
+  removeLabel,
+  requiredStates,
+  WAITING,
+} from "./intake-labels.mjs";
 
 /** The workflows whose runs on an outside pull request this reads, by their `name:`. */
 export const WORKFLOWS = Object.freeze(["ci", "contributors", "docs-site"]);
@@ -56,8 +75,9 @@ const FAILED = new Set(["failure", "timed_out"]);
 // The mark records whether this note put the label on, so a passing rerun
 // never takes off a label a maintainer's reply added, and whom the version
 // waits on: "author" while it names a check, "main" while every check that
-// fails also fails on main, "none" once nothing fails. The intake round reads
-// waits=main to bring the pull request back once main passes.
+// fails also fails on main, "none" once nothing fails. While GitHub's own
+// reruns are off, the intake round reads waits=main to bring the pull
+// request back once main passes.
 const markOf = (sha) => `<!-- failed-checks sha=${sha} `;
 const markFor = (sha, labeled, waits) =>
   `${markOf(sha)}labeled=${labeled ? "yes" : "no"} waits=${waits} -->`;
@@ -67,8 +87,21 @@ const waitsOf = (body) =>
   /^<!-- failed-checks sha=[0-9a-f]{40} labeled=(?:yes|no) waits=(author|main|none) -->/.exec(body)?.[1] ??
   (body.includes(CLEARED) ? "none" : "author");
 
+/** What the note's comment on version `sha` says: whom it waits on, and whether it put the label on; null for any other comment. */
+export const readNote = (body, sha) =>
+  body.startsWith(markOf(sha)) ? { waits: waitsOf(body), labeled: labeledBy(body, sha) } : null;
+
 /** Whether a job finished failed. */
 export const failed = (job) => job.status === "completed" && FAILED.has(job.conclusion);
+
+/**
+ * Whether a finished run checked something, from its latest attempt's jobs:
+ * a cancelled run with no failed job, such as a paused one or a rerun stopped
+ * before any job ended, checked nothing, while a run cancelled after a job
+ * failed, so a newer one could start or the rest stopped, did. Main's run
+ * and the pull request's own are read by this one rule.
+ */
+const checkedSomething = (run, jobs) => run.conclusion !== "cancelled" || jobs.some(failed);
 
 /**
  * The check a job runs, with what started it taken off: the innermost level
@@ -129,7 +162,7 @@ export function failedComment({
         ]
       : []),
     "",
-    "Push a fix to this pull request; its checks run again once a maintainer approves the run, and the label comes off once the required checks pass.",
+    "Push a fix to this pull request; its checks run again once a review passes the new version, and the label comes off once the required checks pass.",
   ].join("\n");
 }
 
@@ -157,12 +190,12 @@ export function clearedComment({ sha, onMain = [], labeled = true }) {
     "",
     ...onMain.map((job) => `- ${asCode(job.name)}`),
     "",
-    "They need nothing from you: once `main` passes, a maintainer can run them again on this version.",
+    "They need nothing from you: they run again on this version once `main` passes.",
   ].join("\n");
 }
 
 /** The latest attempt's jobs of each run. */
-async function jobsOf(github, owner, repo, runs) {
+export async function jobsOf(github, owner, repo, runs) {
   const lists = await Promise.all(
     runs.map((run) =>
       github.paginate(github.rest.actions.listJobsForWorkflowRun, {
@@ -177,8 +210,8 @@ async function jobsOf(github, owner, repo, runs) {
   return lists.flat();
 }
 
-/** The failed jobs of one version's runs of WORKFLOWS, newest run of each workflow. */
-async function failedJobsAt(github, owner, repo, sha) {
+/** One version's newest run of each of WORKFLOWS. */
+async function runsAt(github, owner, repo, sha) {
   const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
     owner,
     repo,
@@ -189,7 +222,30 @@ async function failedJobsAt(github, owner, repo, sha) {
   // GitHub lists runs newest first; a rerun keeps its run and adds an attempt.
   const newest = new Map();
   for (const run of runs) if (WORKFLOWS.includes(run.name) && !newest.has(run.name)) newest.set(run.name, run);
-  return (await jobsOf(github, owner, repo, [...newest.values()])).filter(failed);
+  return [...newest.values()];
+}
+
+/**
+ * Whether the label comes off because the maintainer's crew replaced a
+ * version this note labeled: `sha` is the `to` of an update a comment from an
+ * account that can write marks, every one of its `runs` finished passing,
+ * both required checks pass, and a version the crew's updates lead from
+ * carries this note's comment that put the label on and still names a check.
+ * The crew's push is no reply from the author, so unlike the author's push
+ * (scripts/intake-labels.mjs) it waits for every check of the version.
+ */
+async function crewUpdatePassed({ github, owner, repo, sha, runs, comments }) {
+  if (runs.length === 0 || runs.some((run) => run.status !== "completed" || run.conclusion !== "success"))
+    return false;
+  const replaced = await crewUpdatedFrom({ github, owner, repo, comments, head: sha });
+  const labeledThere = (version) =>
+    comments.some((each) => {
+      const body = String(each.body ?? "");
+      return each.user?.login === BOT && labeledBy(body, version) && waitsOf(body) === "author";
+    });
+  if (!replaced.some(labeledThere)) return false;
+  const states = await requiredStates({ github, owner, repo, sha });
+  return states.every((each) => each === "success");
 }
 
 /**
@@ -197,7 +253,7 @@ async function failedJobsAt(github, owner, repo, sha) {
  * run with no failed job; none when main has no such run among its newest
  * twenty.
  */
-async function mainJobs(github, owner, repo) {
+export async function mainJobs(github, owner, repo) {
   const { data } = await github.rest.actions.listWorkflowRuns({
     owner,
     repo,
@@ -209,7 +265,7 @@ async function mainJobs(github, owner, repo) {
   });
   for (const run of data.workflow_runs ?? []) {
     const jobs = await jobsOf(github, owner, repo, [run]);
-    if (run.conclusion !== "cancelled" || jobs.some(failed)) return jobs;
+    if (checkedSomething(run, jobs)) return jobs;
   }
   return [];
 }
@@ -217,12 +273,13 @@ async function mainJobs(github, owner, repo) {
 /**
  * Runs the note for one event, through actions/github-script's `github`
  * client and `context`. A hand-started run names its pull request in
- * `pullNumber` and writes nothing on it.
+ * `pullNumber` and writes nothing on it; one started for an ended run names
+ * that run in `runId`.
  */
-export async function noteFailedChecks({ github, context, core, pullNumber }) {
+export async function noteFailedChecks({ github, context, core, pullNumber, runId }) {
   const { owner, repo } = context.repo;
   const project = `${owner}/${repo}`;
-  const dryRun = context.eventName === "workflow_dispatch";
+  const dryRun = context.eventName === "workflow_dispatch" && !runId;
   let pull;
   let sha;
   if (dryRun) {
@@ -234,12 +291,18 @@ export async function noteFailedChecks({ github, context, core, pullNumber }) {
     pull = (await github.rest.pulls.get({ owner, repo, pull_number: number })).data;
     sha = pull.head.sha;
   } else {
-    const run = context.payload.workflow_run;
+    const run = runId
+      ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: Number(runId) })).data
+      : context.payload.workflow_run;
     if (run?.event !== "pull_request") return "not a pull request";
     if (run.head_repository?.full_name === project) return "own branch";
     // A passing run, such as a maintainer's rerun, may clear what an earlier
-    // run of the version named.
-    if (!FAILED.has(run.conclusion) && run.conclusion !== "success") return run.conclusion ?? "unfinished";
+    // run of the version named; a cancelled one is read only once a job of it
+    // failed.
+    if (!FAILED.has(run.conclusion) && !["success", "cancelled"].includes(run.conclusion))
+      return run.conclusion ?? "unfinished";
+    const stopped = run.conclusion === "cancelled";
+    if (stopped && !checkedSomething(run, await jobsOf(github, owner, repo, [run]))) return "cancelled";
     sha = run.head_sha;
     // GitHub leaves workflow_run.pull_requests empty for a pull request from
     // another copy of the project, so the open pull request at this version
@@ -259,7 +322,8 @@ export async function noteFailedChecks({ github, context, core, pullNumber }) {
     return "no version";
   }
 
-  const jobs = await failedJobsAt(github, owner, repo, sha);
+  const runs = await runsAt(github, owner, repo, sha);
+  const jobs = (await jobsOf(github, owner, repo, runs)).filter(failed);
   const main = await mainJobs(github, owner, repo);
   const { named, onMain } = leaveOutMain(jobs, main);
   const mainFailing = main.some(failed);
@@ -277,14 +341,13 @@ export async function noteFailedChecks({ github, context, core, pullNumber }) {
     if (named.length > 0) return `would name ${named.length}`;
     return onMain.length > 0 ? "would say every failed check also fails on main" : "would name none";
   }
-  const comment = (
-    await github.paginate(github.rest.issues.listComments, {
-      owner,
-      repo,
-      issue_number: pull.number,
-      per_page: 100,
-    })
-  ).find((each) => each.user?.login === BOT && each.body?.startsWith(markOf(sha)));
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: pull.number,
+    per_page: 100,
+  });
+  const comment = comments.find((each) => each.user?.login === BOT && each.body?.startsWith(markOf(sha)));
   const write = async (body) => {
     if (comment?.body === body) return false;
     if (comment)
@@ -295,6 +358,17 @@ export async function noteFailedChecks({ github, context, core, pullNumber }) {
     return true;
   };
   const labels = new Set((pull.labels ?? []).map((label) => label.name));
+  const backInTriage = async () => {
+    await removeLabel({ github, owner, repo, number: pull.number, name: WAITING });
+    if (!labels.has(NEEDS_TRIAGE))
+      await github.rest.issues.addLabels({ owner, repo, issue_number: pull.number, labels: [NEEDS_TRIAGE] });
+  };
+  const crewCleared = async () => {
+    if (!labels.has(WAITING) || !(await crewUpdatePassed({ github, owner, repo, sha, runs, comments })))
+      return false;
+    await backInTriage();
+    return true;
+  };
 
   if (named.length > 0) {
     if (comment) {
@@ -317,19 +391,20 @@ export async function noteFailedChecks({ github, context, core, pullNumber }) {
     return `named ${named.length}`;
   }
   if (!comment) {
-    if (jobs.length === 0) return "no failed checks";
+    if (jobs.length === 0) return (await crewCleared()) ? "cleared after the crew's update" : "no failed checks";
     await write(clearedComment({ sha, onMain, labeled: false }));
     return "every failed check also fails on main";
   }
+  // A run going again shows none of the failures its last attempt had, so it clears nothing yet.
+  if (runs.some((run) => run.status !== "completed")) return "still running";
   const labeled = labeledBy(comment.body, sha);
   const edited = await write(clearedComment({ sha, onMain, labeled }));
   const states = await requiredStates({ github, owner, repo, sha });
   if (labeled && labels.has(WAITING) && states.every((each) => each === "success")) {
-    await removeLabel({ github, owner, repo, number: pull.number, name: WAITING });
-    if (!labels.has(NEEDS_TRIAGE))
-      await github.rest.issues.addLabels({ owner, repo, issue_number: pull.number, labels: [NEEDS_TRIAGE] });
+    await backInTriage();
     return "cleared";
   }
   if (onMain.length > 0) return edited ? "every failed check also fails on main" : "already said";
+  if (await crewCleared()) return "cleared after the crew's update";
   return edited ? "now passing" : "already passing";
 }

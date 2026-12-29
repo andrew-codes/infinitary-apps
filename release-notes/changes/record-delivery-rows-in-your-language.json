@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "record-delivery-rows-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task record's Delivered and Pull requests rows speak your language",
+      "body": "In a language other than English, a task's record now names its Delivered and Pull requests rows in that language, along with how each delivery fact is known, what each pull request's checks say, and which pull request closes the task once merged. Before, these words stayed in English beside translated ones.",
+      "noPicture": "Every view keeps its layout and English stays word for word the same; only the words change in the other languages.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

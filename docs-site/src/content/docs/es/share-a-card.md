@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "e463f02983938130"
-  "#share-a-card":
-    "4e31fa48fac0f0a7"
-  "#after-you-share":
-    "3ddb13ffc16c7402"
-  "#what-people-with-the-link-can-do":
-    "cf608332f2306fd0"
-  "#what-came-in-from-the-link":
-    "684ca5c38af7a9cb"
-  "#free-links":
-    "f0e2ca74a5aec849"
-  "#sealed-so-we-cannot-read-it":
-    "2d608dd67a1b25da"
 title: Compartir una tarjeta como enlace
 description: Envía una tarjeta a quien quieras como una página web que puede leer, en la que puede votar y dejar notas, ve en Infinitary lo que dijeron y termina el enlace cuando acabes.
 ---
@@ -22,8 +7,6 @@ Puedes compartir una tarjeta como enlace.
 Quien tenga el enlace ve la tarjeta en una página web, dibujada como la dibuja Infinitary, en una computadora o un teléfono.
 Puede votar sus opciones y botones y dejar notas sobre sus palabras e imágenes, en vivo con todos los demás que tienen el enlace, y tú ves lo que dijeron en la tarjeta en Infinitary.
 No hay cuentas ni permisos: el enlace es el acceso.
-
-Compartir funciona en las versiones alfa y estables a partir de 0.8.20.
 
 ## Compartir una tarjeta {#share-a-card}
 
@@ -36,7 +19,7 @@ Nada sale de tu computadora hasta que presionas **Crear enlace**.
 El panel muestra la página que verán los demás, y lo que puedes cambiar antes de que salga:
 
 - **Palabras que ocultar**: selecciona palabras en la página y presiona **Ocultar palabras seleccionadas**, o escríbelas. Se ocultan en todos los lugares donde aparecen.
-- **Datos privados encontrados**: las rutas de archivo, los nombres de tus computadoras, las direcciones de correo electrónico y las direcciones de red quedan ocultos hasta que los muestres. Las claves y los tokens nunca se muestran.
+- **Datos privados encontrados**: las rutas de archivo, los nombres de tus computadoras, las direcciones de correo electrónico y las direcciones de red quedan ocultos hasta que los muestres. También queda oculto un valor que sigue a un nombre como `API_KEY=`, `token:` o `--password`: aparece en la lista como **Posible contraseña o clave**, porque puede ser texto normal. Las claves y los tokens en un formato que Infinitary conoce nunca se muestran.
 - **Imágenes**: el texto dentro de una imagen no se detecta, así que excluye una imagen que muestre algo privado. Las imágenes pierden sus metadatos ocultos, como dónde se tomaron.
 - **Tu nombre en la página**: opcional. Nadie lo comprueba.
 - **Duración del enlace**: cuántos días sigue abierto el enlace.
@@ -46,6 +29,17 @@ Los archivos adjuntos se quedan en tu computadora, y la página solo muestra su 
 Una tarjeta que ejecuta scripts propios solo muestra una página de aviso en la web, y el panel lo dice antes de que crees el enlace.
 
 Las tarjetas que inician sesión, pagan, abren un secreto o piden tu consentimiento no se pueden compartir, ni tampoco las tarjetas que plantea el propio Infinitary.
+
+## Vista previa en publicaciones y chats {#preview-in-posts-and-chats}
+
+Cuando publicas un enlace, las apps muestran con él una imagen y un título.
+El panel para compartir muestra exactamente lo que mostrarán: tu nombre, si la tarjeta pide opinión o es para leer, cuántas opciones tiene y hasta cuándo está abierta, nunca una palabra de la tarjeta.
+Quien vea el enlace los ve, las apps pueden conservarlos después de que el enlace termine, y nuestro servicio para compartir puede leerlos mientras responde a una solicitud del enlace.
+
+Desactiva **Vista previa en publicaciones y chats** para mostrar la misma imagen que cualquier otro enlace; el siguiente enlace empieza con tu última elección.
+Una tarjeta que ejecuta scripts siempre muestra esa imagen.
+Para añadir una vista previa a un enlace que ya creaste, presiona **Actualizar enlace** y vuelve a copiar el enlace, porque su dirección cambió.
+El panel ofrece esto solo mientras nuestro servicio para compartir acepta vistas previas.
 
 ## Después de compartir {#after-you-share}
 
@@ -86,6 +80,8 @@ En tu primera semana compartiendo, el límite es de 3 enlaces de hasta 7 días; 
 
 La tarjeta se sella en tu computadora con una clave que forma parte del enlace, después del `#`.
 Los navegadores nunca envían esa parte, así que el servicio para compartir solo guarda lo que no puede abrir.
+La primera vez que un navegador abre un enlace, su página lo indica, y el servicio para compartir cuenta un espectador, sin dirección y sin nada que identifique el enlace ni el navegador.
+La imagen y el título de **Vista previa en publicaciones y chats** son la única parte que puede leer, y solo mientras responde a una solicitud del enlace.
 Consulta [Lo que sale de tu computadora](/es/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Una organización puede desactivar la función de compartir con `disableCardSharing`; consulta [Administrar Infinitary en tu organización](/es/manage-in-your-organization/).

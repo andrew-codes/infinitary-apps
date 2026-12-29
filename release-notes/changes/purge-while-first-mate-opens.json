@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "purge-while-first-mate-opens",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data also clears a first mate that is just starting",
+      "body": "If you pressed Purge task data in the seconds your first mate was starting up, the purge could fail, or the conversation it was meant to clear could carry on. The purge now stops that start first, clears everything, and your first mate begins a new conversation.",
+      "noPicture": "Settings and the first mate look the same; what changed is what a purge clears.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

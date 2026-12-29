@@ -1,6 +1,6 @@
 import { FILE_ORDER_CHANNELS } from "@shared/files";
 import { LEFT_BEHIND_ORDER } from "@shared/leftoverPrograms";
-import { LOAD_ORDER } from "@shared/load";
+import { LOAD_ORDER, STOP_WAITING_ORDER } from "@shared/load";
 import { LOCAL_NOT_NOW_MS, LOCAL_YES_MS, type LocalYesVersions } from "@shared/localYes";
 import { WORK_ORDER_CHANNELS } from "@shared/work";
 import {
@@ -38,7 +38,15 @@ import { gateHomeOrder } from "./localYesOrders";
 
 /** The orders the rule names, typed from its words. */
 const SESSION = ["inf:session:open", "inf:session:prompt", "inf:session:steer"];
-const FILES = ["inf:files:list", "inf:files:snapshot", "inf:files:read"];
+const FILES = [
+  "inf:files:list",
+  "inf:files:snapshot",
+  "inf:files:read",
+  // A folder's facts, its bundle and a search for it by name each read that computer's files too.
+  "inf:files:folder",
+  "inf:files:bundle",
+  "inf:files:find",
+];
 const UPDATES = [
   "fm:firstmate:update",
   "fm:firstmate:update-download",
@@ -59,6 +67,7 @@ const EVERY_ORDER = [
     WORK_PACKAGE_ORDER,
     LOAD_ORDER,
     LEFT_BEHIND_ORDER,
+    STOP_WAITING_ORDER,
     "inf:app:healthcheck",
   ]),
 ];

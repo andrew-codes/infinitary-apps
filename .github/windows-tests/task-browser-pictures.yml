@@ -1,0 +1,8 @@
+# A task browser's pictures in the machine's own Edge, and Chrome where
+# it is installed, taken one after another on a fresh page
+# (docs/task-browser.md, "Google Chrome as a second engine"; #540):
+# Windows' Chrome left every other screenshot unanswered. It starts
+# each browser in a throwaway profile under the runner account's
+# temporary folder and stops it.
+name: Take a task browser's pictures in a row in Chrome and Edge
+test: src/main/host/chrome/chromePictures.windows.integration.test.ts

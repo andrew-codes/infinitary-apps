@@ -34,6 +34,12 @@ function printOf(line: CrewLine): number {
  */
 export class TranscriptTails {
   private readonly kept = new Map<string, Kept[]>();
+  /**
+   * Each line's print by the line itself: the reader keeps an unchanged
+   * line as the same object read after read (`EntryLines`), so a grown
+   * transcript prints only its new lines.
+   */
+  private readonly printed = new WeakMap<CrewLine, number>();
 
   /** Keeps a transcript just built as its task's newest, letting its oldest go past `TAILS_KEPT`. */
   note(transcript: CrewTranscript): void {
@@ -41,7 +47,12 @@ export class TranscriptTails {
     if (kept[0]?.revision === transcript.revision) return;
     const prints = new Float64Array(transcript.lines.length);
     transcript.lines.forEach((line, index) => {
-      prints[index] = printOf(line);
+      let print = this.printed.get(line);
+      if (print === undefined) {
+        print = printOf(line);
+        this.printed.set(line, print);
+      }
+      prints[index] = print;
     });
     kept.unshift({ revision: transcript.revision, earlier: transcript.earlier, prints });
     kept.length = Math.min(kept.length, TAILS_KEPT);

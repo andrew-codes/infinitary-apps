@@ -104,13 +104,8 @@ struct PhoneTaskRecord: View {
             .onChange(of: PhoneMessageContext.RecordShown(task: task.id, tabs: tabs.isEmpty ? ["info"] : tabs.map(\.id), tab: shown),
                       initial: true) { _, record in messageContext.recordShown = record }
             .onDisappear { if messageContext.recordShown?.task == task.id { messageContext.recordShown = nil } }
-            .task(id: "\(session.contact)|\(shown)") {
-                guard session.contact == "in-reach" else { return }
-                // Only the open record polls; the board follows pushes. Transcript writes may follow their event.
-                while !Task.isCancelled {
-                    await refresh(crewmate: shown == "crewmate")
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                }
+            .task(id: shown) {
+                await session.follow(poll: .seconds(1)) { await refresh(crewmate: shown == "crewmate") }
             }
     }
 
@@ -168,7 +163,7 @@ struct PhoneTaskRecord: View {
                         .overlay(alignment: .bottom) { if current { Rectangle().fill(PhoneTheme.accent).frame(height: 2) } }
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(item.label)
-                    .accessibilityValue(item.count.map { "\($0)" } ?? "")
+                    .accessibilityValue(item.count.map { PhoneCardLinks.number($0) } ?? "")
                     .accessibilityAddTraits(current ? .isSelected : []).accessibilityIdentifier("record-tab-\(item.id)")
                     .id(item.id)
             }
@@ -180,13 +175,18 @@ struct PhoneTaskRecord: View {
     @ViewBuilder private func infoContent(now: Double) -> some View {
         let attention = PhoneRecord.attention(task, now: now)
         let facts = PhoneTaskFacts(task, modelName: { model in task.modelLabel ?? PhoneCrewSummary.modelTail(model) })
+        let relations = relations
+        // The board row a record opens on has no goal, Now or Progress: their labels count before the record's read
+        // brings those rows, so it moves none of the others.
+        let labels = relations.map(\.label) + [PhoneMessages.phoneRecordGoal(), PhoneMessages.phoneRecordProject(), PhoneMessages.recordFactTags(),
+                                               PhoneMessages.phoneRecordNow(), PhoneMessages.phoneRecordProgress()]
         VStack(alignment: .leading, spacing: PhoneTheme.space4) {
             if let attention, attention.urgent { attentionBox(attention) }
             if let filing = task.filing, task.status == "open" {
                 VStack(alignment: .leading, spacing: 4) {
                     PhoneFactLabel(text: PhoneMessages.phoneRecordWhy())
                     Text(filing.why.isEmpty ? PhoneMessages.phoneRecordNoReason() : filing.why).foregroundStyle(PhoneTheme.text)
-                    Text(filing.verdict.map { PhoneMessages.phoneRecordFirstMateVerdict(verdict: $0) } ?? PhoneMessages.phoneRecordFirstMatePending()).foregroundStyle(PhoneTheme.muted)
+                    if let verdict = PhoneRecord.filingVerdict(task) { Text(verdict).foregroundStyle(PhoneTheme.muted) }
                 }.accessibilityElement(children: .combine).accessibilityIdentifier("task-record-why")
             }
             if let attention, !attention.urgent { attentionBox(attention) }
@@ -195,28 +195,29 @@ struct PhoneTaskRecord: View {
                     .accessibilityIdentifier("task-record-closed")
             }
             VStack(alignment: .leading, spacing: Self.rowGap) {
-                relations
-                goal(now: now)
+                ForEach(relations, id: \.id) { relation in
+                    row(relation.label, among: labels, id: relation.id) {
+                        if let words = relation.words { Text(words).foregroundStyle(PhoneTheme.text) } else { keys(relation.keys) }
+                    }
+                }
+                goal(among: labels, now: now)
                 if let project = PhoneRecord.projectFact(task, board: session.board) {
-                    row(PhoneMessages.phoneRecordProject(), id: "task-record-project") { Text(project).foregroundStyle(PhoneTheme.text) }
+                    row(PhoneMessages.phoneRecordProject(), among: labels, id: "task-record-project") { Text(project).foregroundStyle(PhoneTheme.text) }
                 }
                 if let tags = PhoneRecord.tagsFact(task, board: session.board) {
                     let none = (task.tags ?? []).isEmpty
-                    row(PhoneMessages.recordFactTags(), id: "task-record-tags-row") {
+                    row(PhoneMessages.recordFactTags(), among: labels, id: "task-record-tags-row") {
                         Text(tags).foregroundStyle(none ? PhoneTheme.muted : PhoneTheme.text).accessibilityIdentifier("task-record-tags")
                     }
                 }
                 if let current = facts.now {
-                    row(PhoneMessages.phoneRecordNow(), id: "task-record-now") {
-                        HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
-                            Text(current.text).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("task-record-now")
-                            PhoneFactAge(words: PhoneTaskFacts.relativeAge(current.at, now: max(now, current.at)))
-                        }
+                    row(PhoneMessages.phoneRecordNow(), among: labels, id: "task-record-now") {
+                        AgedWords(at: current.at, now: now) { Text(current.text).accessibilityIdentifier("task-record-now") }
                     }
                 }
-                if let plan = facts.plan, !plan.items.isEmpty { progress(plan, now: now) }
+                if let plan = facts.plan, !plan.items.isEmpty { progress(plan, among: labels, now: now) }
             }
-            strip(facts, now: now)
+            PhoneRecordFactStrip(task: task, facts: facts, now: now)
             if let more = PhoneRecord.more(task) { moreRow(more) }
         }.font(PhoneFont.summary).foregroundStyle(PhoneTheme.secondary)
     }
@@ -232,16 +233,21 @@ struct PhoneTaskRecord: View {
             .accessibilityElement(children: .combine)
     }
 
-    /// Part of, Waits on, Holds up and Parts; each key opens that task's record in this sheet.
-    @ViewBuilder private var relations: some View {
+    private struct Relation { let label: String, id: String; var keys: [String] = []; var words: String? }
+
+    /// Part of, Waits on, Holds up and Parts, each only when the task has it; each key opens that task's record in this sheet.
+    private var relations: [Relation] {
+        var found: [Relation] = []
         if let parent = task.parentId.flatMap({ id in session.board?.tasks.first { $0.id == id } }) {
-            row(PhoneMessages.phoneRecordPartOf(), id: "task-record-part-of") { keys([parent.key]) }
+            found.append(Relation(label: PhoneMessages.phoneRecordPartOf(), id: "task-record-part-of", keys: [parent.key]))
         }
-        if !task.blockedBy.isEmpty { row(PhoneMessages.phoneRecordWaitsOn(), id: "task-record-waits-on") { keys(task.blockedBy) } }
-        if let blocks = task.blocks, !blocks.isEmpty { row(PhoneMessages.phoneRecordHoldsUp(), id: "task-record-holds-up") { keys(blocks) } }
+        if !task.blockedBy.isEmpty { found.append(Relation(label: PhoneMessages.phoneRecordWaitsOn(), id: "task-record-waits-on", keys: task.blockedBy)) }
+        if let blocks = task.blocks, !blocks.isEmpty { found.append(Relation(label: PhoneMessages.phoneRecordHoldsUp(), id: "task-record-holds-up", keys: blocks)) }
         if let children = task.children, children.total > 0 {
-            row(PhoneMessages.phoneRecordParts(), id: "task-record-parts") { Text(PhoneMessages.phoneRecordPartsClosed(closed: String(children.closed), total: String(children.total))).foregroundStyle(PhoneTheme.text) }
+            found.append(Relation(label: PhoneMessages.phoneRecordParts(), id: "task-record-parts",
+                                  words: PhoneMessages.phoneRecordPartsClosed(closed: PhoneCardLinks.number(children.closed), total: PhoneCardLinks.number(children.total))))
         }
+        return found
     }
 
     private func keys(_ list: [String]) -> some View {
@@ -265,10 +271,10 @@ struct PhoneTaskRecord: View {
     }
 
     /// The goal, with the captain's words folded under it beside why it was filed and why there was no plan.
-    @ViewBuilder private func goal(now: Double) -> some View {
+    @ViewBuilder private func goal(among labels: [String], now: Double) -> some View {
         let fold = PhoneRecord.wordsFoldName(task)
         if task.goal != nil || fold != nil {
-            row(PhoneMessages.phoneRecordGoal(), id: "task-record-goal") {
+            row(PhoneMessages.phoneRecordGoal(), among: labels, id: "task-record-goal") {
                 VStack(alignment: .leading, spacing: PhoneTheme.space2) {
                     if let goal = task.goal { Text(goal).foregroundStyle(PhoneTheme.text).textSelection(.enabled) }
                     if let fold {
@@ -290,7 +296,7 @@ struct PhoneTaskRecord: View {
                 VStack(alignment: .leading, spacing: 4) {
                     PhoneFactLabel(text: PhoneMessages.phoneRecordWhyFiled())
                     Text(filing.why.isEmpty ? PhoneMessages.phoneRecordNoReason() : filing.why)
-                    if !closed { Text(filing.verdict.map { PhoneMessages.phoneRecordFirstMateVerdict(verdict: $0) } ?? PhoneMessages.phoneRecordFirstMatePending()).foregroundStyle(PhoneTheme.muted) }
+                    if !closed, let verdict = PhoneRecord.filingVerdict(task) { Text(verdict).foregroundStyle(PhoneTheme.muted) }
                 }
             }
             if let skipped = task.skippedPlanBecause, !skipped.isEmpty {
@@ -320,24 +326,22 @@ struct PhoneTaskRecord: View {
 
     /// The plan as the record lists it: every item with its mark, a finished one with when it finished; past a few,
     /// the finished ones wait behind Show earlier, as Activity's do.
-    private func progress(_ plan: PhoneTask.Plan, now: Double) -> some View {
+    private func progress(_ plan: PhoneTask.Plan, among labels: [String], now: Double) -> some View {
         let counts = PhoneTaskFacts.planCounts(plan.items)
         let fold = planEarlier ? nil : PhoneTaskFacts.foldPlan(plan.items, state: \.state)
-        return row(PhoneMessages.phoneRecordProgress(), id: "task-record-progress") {
+        return row(PhoneMessages.phoneRecordProgress(), among: labels, id: "task-record-progress") {
             VStack(alignment: .leading, spacing: 6) {
-                Text(PhoneMessages.phoneRecordPlanCount(done: String(counts.done), total: String(counts.total))).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted)
+                Text(PhoneMessages.phoneRecordPlanCount(done: PhoneCardLinks.number(counts.done), total: PhoneCardLinks.number(counts.total))).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted)
                 if let fold {
-                    Button(PhoneMessages.phoneRecordShowEarlier(count: String(fold.folded.count))) { planEarlier = true }.buttonStyle(.plain)
+                    Button(PhoneMessages.phoneRecordShowEarlier(count: PhoneCardLinks.number(fold.folded.count))) { planEarlier = true }.buttonStyle(.plain)
                         .font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).frame(minHeight: 44)
                 }
                 ForEach(Array((fold?.rest ?? plan.items).enumerated()), id: \.offset) { _, item in
                     HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
                         PhonePlanMark(state: item.state).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                        (Text(item.label).foregroundStyle(item.state == "current" ? PhoneTheme.text : PhoneTheme.secondary)
-                         + Text(item.state == "skipped" ? " " + PhoneMessages.phoneRecordPlanSkipped() : "").foregroundStyle(PhoneTheme.muted))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if item.state == "done", let since = item.since {
-                            PhoneFactAge(words: PhoneTaskFacts.relativeAge(since, now: max(now, since)))
+                        AgedWords(at: item.state == "done" ? item.since : nil, now: now) {
+                            Text(item.label).foregroundStyle(item.state == "current" ? PhoneTheme.text : PhoneTheme.secondary)
+                                + Text(item.state == "skipped" ? " " + PhoneMessages.phoneRecordPlanSkipped() : "").foregroundStyle(PhoneTheme.muted)
                         }
                     }
                 }
@@ -345,72 +349,10 @@ struct PhoneTaskRecord: View {
         }
     }
 
-    /// The row of facts under a hairline: the model with its intelligence, Reasoning, the change with its checks, a
-    /// review's verdict, Delivery and Runs on, then the reasoning's footnote.
-    @ViewBuilder private func strip(_ facts: PhoneTaskFacts, now: Double) -> some View {
-        let delivery = PhoneRecord.deliveryWords(task)
-        let change = facts.delivery?.change, checks = facts.delivery?.checks
-        if facts.model != nil || facts.reasoning != nil || change != nil || checks != nil || facts.delivery?.review != nil
-            || !delivery.isEmpty || task.runsOn != nil {
-            VStack(alignment: .leading, spacing: PhoneTheme.space2) {
-                PhoneFlowRow(spacing: PhoneTheme.space3) {
-                    if let model = facts.model {
-                        cell(PhoneMessages.phoneRecordModel()) {
-                            HStack(spacing: PhoneTheme.space2) {
-                                Text(model).lineLimit(1).accessibilityIdentifier("task-record-model")
-                                if let tier = facts.tier { PhoneSlotBadge(slot: tier).fixedSize() }
-                            }
-                        }
-                    }
-                    if let reasoning = facts.reasoning {
-                        cell(PhoneMessages.phoneRecordReasoning()) { Text(reasoning).accessibilityIdentifier("task-record-reasoning") }
-                    }
-                    if change != nil || checks != nil {
-                        cell(change?.noun ?? PhoneMessages.phoneRecordChecks()) {
-                            HStack(spacing: PhoneTheme.space2) {
-                                if let change {
-                                    let words = change.label ?? change.noun
-                                    if let url = change.url.flatMap(URL.init(string:)) {
-                                        Link(words, destination: url).foregroundStyle(PhoneTheme.accent)
-                                    } else { Text(words) }
-                                }
-                                if let checks {
-                                    HStack(spacing: 4) {
-                                        PhoneFactDot(state: checks.dot)
-                                        Text(checks.spanWords(now: now)).accessibilityIdentifier("task-record-checks")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if let review = facts.delivery?.review {
-                        cell(PhoneMessages.phoneRecordReview()) { HStack(spacing: 4) { PhoneFactDot(state: review.dot); Text(review.words) } }
-                    }
-                    if !delivery.isEmpty { cell(PhoneMessages.phoneRecordDelivery()) { Text(delivery).accessibilityIdentifier("task-record-delivery") } }
-                    if let runsOn = task.runsOn { cell(PhoneMessages.phoneRecordRunsOn()) { Text(runsOn.label).accessibilityIdentifier("task-record-runs-on") } }
-                }
-                if let reason = facts.reason { Text(reason).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, PhoneTheme.space3)
-            .overlay(alignment: .top) { Rectangle().fill(PhoneTheme.line).frame(height: 1) }
-        }
-    }
-
     /// The record's one closed More row: who works it, the branch and the task's policies with where each came from.
     private func moreRow(_ more: PhoneRecord.More) -> some View {
         DisclosureGroup(isExpanded: $moreOpen) {
-            VStack(alignment: .leading, spacing: Self.rowGap) {
-                ForEach(more.facts, id: \.id) { fact in
-                    row(fact.term) {
-                        HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
-                            Text(fact.value).foregroundStyle(PhoneTheme.text)
-                            if let source = fact.source { Text(source).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
-                        }
-                    }
-                }
-                if !more.helper.isEmpty { Text(more.helper).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
-            }.fixedSize(horizontal: false, vertical: true).padding(.top, PhoneTheme.space2)
+            PhoneRecordMoreFacts(more: more).padding(.top, PhoneTheme.space2)
         } label: {
             HStack(spacing: PhoneTheme.space2) {
                 Text(PhoneMessages.phoneRecordMore()).foregroundStyle(PhoneTheme.secondary)
@@ -419,23 +361,11 @@ struct PhoneTaskRecord: View {
         }.tint(PhoneTheme.muted).accessibilityIdentifier("task-record-more")
     }
 
-    private func row(_ label: String, id: String? = nil, @ViewBuilder value: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Self.labelGap) {
-            PhoneFactLabel(text: label).frame(width: Self.labelWidth, alignment: .leading)
-            value().frame(maxWidth: .infinity, alignment: .leading)
-        }.accessibilityElement(children: .contain).accessibilityIdentifier(id ?? "task-record-\(label.lowercased())")
+    private func row(_ label: String, among labels: [String], id: String, @ViewBuilder value: () -> some View) -> some View {
+        PhoneFactRow(label: label, among: labels, value: value).accessibilityElement(children: .contain).accessibilityIdentifier(id)
     }
 
-    private func cell(_ label: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            PhoneFactLabel(text: label).fixedSize()
-            value().foregroundStyle(PhoneTheme.text)
-        }
-    }
-
-    private static let labelWidth: CGFloat = 66
-    private static let labelGap: CGFloat = 10
-    private static let rowGap: CGFloat = 6
+    fileprivate static let rowGap: CGFloat = 6
 
     // MARK: Cards and Activity (the record body)
 
@@ -463,6 +393,16 @@ struct PhoneTaskRecord: View {
     }
 
     private func show(_ card: PhoneTask.CardRow) {
+        // A card away for its critique or advice is open but off the stack: the computer brings it forward first.
+        if card.state == "open", session.cards.first(where: { $0.id == card.id })?.comesForward(on: session.board) == true {
+            guard session.canChange else { return }
+            Task {
+                guard (try? await session.bringForward(card.id)) != nil else { return }
+                messageContext.restoring = card.id
+                leave()
+            }
+            return
+        }
         if card.state == "open" {
             if card.minimized == true {
                 guard session.canChange else { return }
@@ -489,7 +429,7 @@ struct PhoneTaskRecord: View {
             let now = clock.date.timeIntervalSince1970 * 1000
             VStack(alignment: .leading, spacing: PhoneTheme.space3) {
                 if earlier > 0 && !activityEarlier {
-                    Button(PhoneMessages.phoneRecordShowEarlier(count: String(earlier))) { activityEarlier = true }.buttonStyle(.plain)
+                    Button(PhoneMessages.phoneRecordShowEarlier(count: PhoneCardLinks.number(earlier))) { activityEarlier = true }.buttonStyle(.plain)
                         .font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).frame(minHeight: 44)
                         .accessibilityIdentifier("record-activity-earlier")
                 }
@@ -841,7 +781,7 @@ struct PhoneTaskRecord: View {
             do {
                 let answer: PhoneAnswer = try await session.request(.run, args: [task.id, "show-card"])
                 guard answer.ok else { problem = answer.text ?? PhoneMessages.phoneRecordShowCardRefused(computer: session.mac.name); return }
-                if let card = try await session.readDetail(task.id).waitingCardId ?? task.waitingCardId {
+                if let card = try await session.readDetail(task.id).waitingCardId ?? task.waitingCardId ?? task.awayCardId {
                     messageContext.restoring = card
                     leave()
                 }
@@ -880,6 +820,151 @@ struct PhoneTaskRecord: View {
 
 private extension PhoneIntent.Kind {
     var isSteer: Bool { if case .steer = self { true } else { false } }
+}
+
+/// A row's words with how long ago at the row's end. Beside labels as wide as the accessibility text sizes make them, a
+/// long age such as German's `20 Min.` leaves the words less than one word's width, so there the age goes under them.
+private struct AgedWords<Words: View>: View {
+    let at: Double?
+    let now: Double
+    @ViewBuilder let words: Words
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: PhoneTheme.space2))
+        layout {
+            words.frame(maxWidth: .infinity, alignment: .leading)
+            if let at { PhoneFactAge(words: PhoneTaskFacts.relativeAge(at, now: max(now, at))) }
+        }
+    }
+}
+
+/// The row of facts under a hairline: the model with its intelligence, Reasoning, the change with its checks, a review's
+/// verdict, Delivery and Runs on, then the reasoning's footnote.
+struct PhoneRecordFactStrip: View {
+    let task: PhoneTask
+    let facts: PhoneTaskFacts
+    let now: Double
+
+    /// A fact wider than the row, its label or its value, wraps inside it: drawn at its own width it ran past the
+    /// screen's edge and took the hairline with it (INF-17318).
+    static let cells = PhoneFlowRow(spacing: PhoneTheme.space3, wrapOversize: true)
+    /// The same for a value of two parts, where the second goes under the first once they do not fit side by side.
+    private static let parts = PhoneFlowRow(spacing: PhoneTheme.space2, wrapOversize: true)
+
+    var body: some View {
+        let delivery = PhoneRecord.deliveryWords(task)
+        let change = facts.delivery?.change, checks = facts.delivery?.checks
+        if facts.model != nil || facts.reasoning != nil || change != nil || checks != nil || facts.delivery?.review != nil
+            || !delivery.isEmpty || task.runsOn != nil {
+            VStack(alignment: .leading, spacing: PhoneTheme.space2) {
+                Self.cells {
+                    if let model = facts.model {
+                        PhoneFactCell(label: PhoneMessages.phoneRecordModel()) {
+                            Self.parts {
+                                Text(model).accessibilityIdentifier("task-record-model").aloneOnceWrapped()
+                                if let tier = facts.tier { PhoneSlotBadge(slot: tier) }
+                            }
+                        }
+                    }
+                    if let reasoning = facts.reasoning {
+                        PhoneFactCell(label: PhoneMessages.phoneRecordReasoning()) { Text(reasoning).accessibilityIdentifier("task-record-reasoning") }
+                    }
+                    if change != nil || checks != nil {
+                        PhoneFactCell(label: change?.noun ?? PhoneMessages.phoneRecordChecks()) {
+                            Self.parts {
+                                if let change {
+                                    let words = Text(change.label ?? change.noun).multilineTextAlignment(.leading)
+                                    if let url = change.url.flatMap(URL.init(string:)) {
+                                        Link(destination: url) { words }.foregroundStyle(PhoneTheme.accent).aloneOnceWrapped()
+                                    } else { words.aloneOnceWrapped() }
+                                }
+                                if let checks {
+                                    DottedWords(state: checks.dot) { Text(checks.spanWords(now: now)).accessibilityIdentifier("task-record-checks") }
+                                        .aloneOnceWrapped()
+                                }
+                            }
+                        }
+                    }
+                    if let review = facts.delivery?.review {
+                        PhoneFactCell(label: PhoneMessages.phoneRecordReview()) { DottedWords(state: review.dot) { Text(review.words) } }
+                    }
+                    if !delivery.isEmpty {
+                        PhoneFactCell(label: PhoneMessages.phoneRecordDelivery()) { Text(delivery).accessibilityIdentifier("task-record-delivery") }
+                    }
+                    if let runsOn = task.runsOn {
+                        PhoneFactCell(label: PhoneMessages.phoneRecordRunsOn()) { Text(runsOn.label).accessibilityIdentifier("task-record-runs-on") }
+                    }
+                }
+                if let reason = facts.reason { Text(reason).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, PhoneTheme.space3)
+            .overlay(alignment: .top) { Rectangle().fill(PhoneTheme.line).frame(height: 1) }
+        }
+    }
+}
+
+/// One of the strip's facts: its small label over its value, each on as many lines as it needs.
+struct PhoneFactCell<Value: View>: View {
+    let label: String
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            PhoneFactLabel(text: label)
+            value.foregroundStyle(PhoneTheme.text)
+        }.fixedSize(horizontal: false, vertical: true).aloneOnceWrapped()
+    }
+}
+
+private extension View {
+    /// Keeps a line of a wrapping `PhoneFlowRow` to itself once it is too wide for one, where the row would centre a
+    /// shorter neighbour on its lines. One that fits keeps its own width, since the row then asks it for no width.
+    func aloneOnceWrapped() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// A state's dot and its words, the dot level with the words' first line.
+private struct DottedWords<Words: View>: View {
+    let state: String
+    @ViewBuilder let words: Words
+    /// How far a line's middle stands over its baseline in `PhoneFont.summary`.
+    @ScaledMetric(relativeTo: .subheadline) private var middle: CGFloat = 5
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            PhoneFactDot(state: state).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
+            words
+        }
+    }
+}
+
+/// The rows of the record's open More. Its labels name choices, not one-word facts, and several languages need nearly
+/// half of the narrowest iPhone's row for the longest, so they may take half where the rows above take a third.
+struct PhoneRecordMoreFacts: View {
+    static let labelShare: CGFloat = 1 / 2
+    let more: PhoneRecord.More
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PhoneTaskRecord.rowGap) {
+            ForEach(more.facts, id: \.id) { fact in
+                PhoneFactRow(label: fact.term, among: more.facts.map(\.term), share: Self.labelShare) {
+                    // Side by side with no room, each breaks inside its words, so the source then goes under the value.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) { valueAndSource(fact) }
+                        VStack(alignment: .leading, spacing: 2) { valueAndSource(fact) }
+                    }
+                }.accessibilityElement(children: .contain).accessibilityIdentifier("task-record-\(fact.term.lowercased())")
+            }
+            if !more.helper.isEmpty { Text(more.helper).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func valueAndSource(_ fact: PhoneRecord.Fact) -> some View {
+        Text(fact.value).foregroundStyle(PhoneTheme.text)
+        if let source = fact.source { Text(source).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted) }
+    }
 }
 
 private struct CrewResult: View {

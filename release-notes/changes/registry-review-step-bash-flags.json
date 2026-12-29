@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-review-step-bash-flags",
+      "reason": "Changes only the project's own test: the registry review step's test starts bash with the flags GitHub uses for a step, so a bash that reads its system settings keeps the search path, and nothing in the app changes."
+    }
+  ]
+}

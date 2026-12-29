@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-chooser-rest-reads-task-facts",
+      "reason": "The phone check's part chooser now runs the rest part when a change edits how a task's facts or saved-fact lines are worded; only which test parts a branch runs changes, nothing in the app."
+    }
+  ]
+}

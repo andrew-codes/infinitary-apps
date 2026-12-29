@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "antigravity-sign-in-own-reason",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "A failed Antigravity sign-in says why",
+      "body": "When Antigravity CLI's own sign-in fails, such as when it cannot reach Google to finish signing in, Add account now ends with the reason Antigravity CLI gave. Before, it said only that the sign-in did not finish and to try again, which failed the same way.",
+      "picture": {
+        "dark": "antigravity-sign-in-own-reason-dark.png",
+        "light": "antigravity-sign-in-own-reason-light.png",
+        "alt": "Settings' Add account after a failed Antigravity sign-in, saying Antigravity CLI could not reach Google to finish signing in, with Try again and Done."
+      },
+      "noDocsSite": "The docs site does not describe Antigravity sign-in failures; the words now explain themselves.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

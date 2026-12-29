@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { rootCertificates } from "node:tls";
+import { OPENAI_VOICE_ADDRESS } from "@shared/liveVoice";
 import { WebSocket } from "ws";
 import { assertCustomApiAddresses } from "./customApiPolicy";
 import { type CustomApiResolver, lookupAll } from "./customApiTransport";
@@ -13,7 +14,7 @@ import { type CustomApiResolver, lookupAll } from "./customApiTransport";
  */
 
 /** OpenAI's own API address, as a connection to it is saved. */
-export const OPENAI_API_URL = "https://api.openai.com/v1";
+export const OPENAI_API_URL = OPENAI_VOICE_ADDRESS;
 
 /** The protocol a voice speaks, which is its address under OpenAI's. */
 export type OpenAiVoice = { protocol: "live" } | { protocol: "realtime"; model: string };

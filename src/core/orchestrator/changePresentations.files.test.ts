@@ -151,6 +151,9 @@ async function arrange(how: { gitDir?: (worktree: string) => string; homeDir?: s
         visibility: "public" as const,
       }),
       upload,
+      download: async () => {
+        throw new Error("No download expected");
+      },
     },
     branchHead: async () => current,
     changeFor: async () => (change ? { ...change, headSha: current } : null),

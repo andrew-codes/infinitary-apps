@@ -201,7 +201,7 @@ describe("the move by itself of work on a spent Claude account on a computer tha
 describe("a resume on a computer that runs work, read by the real Use on reader", () => {
   it("opens on that computer's account whose Use on allows the task's project", async () => {
     const { fresh, taskId, opened } = await idleOnTheMinisSpentAccount(["skill-packs"], "pro");
-    await fresh.sessions.resumeTask(taskId);
+    await fresh.sessions.resumeTask(taskId, "lane-resume");
     expect(opened.at(-1)).toMatchObject({
       machine: "mac-mini",
       binding: { backend: "claude", accountId: "pro" },
@@ -217,7 +217,7 @@ describe("a resume on a computer that runs work, read by the real Use on reader"
       "pro",
       true,
     );
-    await fresh.sessions.resumeTask(taskId);
+    await fresh.sessions.resumeTask(taskId, "lane-resume");
     const openedAfterResume = opened.length;
     await fresh.steer.steerCrewmate(taskId, "carry on");
     await vi.waitFor(() => expect(boot.promptCalls.length).toBeGreaterThan(0));

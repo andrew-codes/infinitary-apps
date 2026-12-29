@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "task-folder-copies-skip-links",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Copying a task between your computers never reaches files outside it through a link",
+      "body": "When a crewmate works on another of your computers, your first mate's computer keeps a copy of its task's folder. A link in that folder to a file elsewhere could let the copy read that file, or write over it. Both computers now skip links, Windows junctions included, when copying a task's folder or handing work over, so files outside the task stay as they were. A computer not yet updated still reads through links on its own side, but your first mate's computer never writes through them.",
+      "noPicture": "No screen changes: only which files a task's copy reads and writes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

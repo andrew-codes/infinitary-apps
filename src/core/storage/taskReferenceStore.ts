@@ -42,6 +42,9 @@ function fromRow(row: Row): TaskReference {
   };
 }
 
+export const REFERENCES_OF_TASKS =
+  "SELECT * FROM task_references WHERE task_id IN (SELECT value FROM json_each(?))";
+
 /** Only TaskService writes this table, through its relationship operations. */
 export class TaskReferenceStore {
   private present = false;
@@ -125,10 +128,7 @@ export class TaskReferenceStore {
   listFor(taskIds: readonly string[]): Map<string, TaskReference[]> {
     const byTask = new Map<string, TaskReference[]>();
     if (taskIds.length === 0 || !this.exists()) return byTask;
-    const rows = prepared(
-      this.db,
-      "SELECT * FROM task_references WHERE task_id IN (SELECT value FROM json_each(?))",
-    ).all(JSON.stringify(taskIds)) as Row[];
+    const rows = prepared(this.db, REFERENCES_OF_TASKS).all(JSON.stringify(taskIds)) as Row[];
     for (const row of rows) {
       const list = byTask.get(row.task_id) ?? [];
       list.push(fromRow(row));

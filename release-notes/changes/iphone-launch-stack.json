@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "iphone-launch-stack",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The iPhone app opens again with a card on Home",
+      "body": "The iPhone and iPad app could close as it opened, as soon as Home drew its first card. Drawing one card needed more memory for unfinished work than a real iPhone gives an app's main thread, though a simulator on a Mac had room to spare. The card now draws in smaller parts, so the app opens on every device.",
+      "noPicture": "Nothing on screen changes: the app stays open where it closed.",
+      "noDocsSite": "It repairs opening the app; no page describes the fault.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

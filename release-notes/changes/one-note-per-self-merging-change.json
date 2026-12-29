@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "one-note-per-self-merging-change",
+      "kind": "fix",
+      "area": "cards",
+      "title": "One change that merges on its own leaves one note",
+      "body": "A change that merges on its own could leave two notes for the same merge when its crewmate offered a newer version. A task with several merges could also show a change's note before that change had merged. Each change now leaves one note, shown after it merges.",
+      "noPicture": "Nothing on screen looks different: the same note shows once, after its merge.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

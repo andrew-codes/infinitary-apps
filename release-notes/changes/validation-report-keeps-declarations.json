@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "validation-report-keeps-declarations",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's report keeps what it waits on when it also records live validation",
+      "body": "When a crewmate records a live validation step in the same report that names other work its task waits on, files it hands on, its result or your words it passes on, Infinitary now keeps all of them, as it does for any other report. Before, only the validation step was kept: the task showed no wait on that work, and the first mate never saw those files or words.",
+      "noPicture": "No screen changes: the task's wait and the first mate's read of the report are the same as for any report that names them.",
+      "noDocsSite": "The docs site does not describe which parts of a crewmate's report are kept; this fix makes every report keep the same parts.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

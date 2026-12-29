@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "use-integration-input-as-action-input",
+      "reason": "The first mate's use-integration command now takes an --input object that names none of its fields as the action's input instead of refusing the line, which saves the first mate a retry; the person sees no change beyond the call running the first time."
+    }
+  ]
+}

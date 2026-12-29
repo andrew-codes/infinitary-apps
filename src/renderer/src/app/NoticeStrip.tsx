@@ -10,7 +10,7 @@ export function NoticeStrip({
   width,
   children,
   ...rest
-}: { width: string; children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+}: { width: string; children: React.ReactNode } & React.ComponentPropsWithRef<"div">) {
   return (
     <div
       {...rest}

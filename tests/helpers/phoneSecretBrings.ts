@@ -4,6 +4,7 @@ import { Outbox } from "@core/connection/outbox";
 import type { Core } from "@core/index";
 import { bringCardId } from "@core/secrets/bringCard";
 import { SECRET_BRING_CARD_WORDS } from "@shared/secretBring";
+import { budgetTimer } from "./budgets";
 
 /** The invented values the stand-in tools hold; none may reach the phone in any frame. */
 const TOKEN = {
@@ -43,10 +44,11 @@ export async function phoneSecretBringCommand(
   return controls[read]();
 }
 
-const ROUTES: Record<string, "bring" | "read" | "key" | "state"> = {
+const ROUTES: Record<string, "bring" | "read" | "key" | "keyEnded" | "state"> = {
   "POST secrets-bring": "bring",
   "POST secrets-bring-read": "read",
   "POST secrets-bring-key": "key",
+  "POST secrets-bring-key-ended": "keyEnded",
   "GET secrets-bring-state": "state",
 };
 const homes = new WeakMap<Core, ReturnType<typeof phoneSecretBringControls>>();
@@ -168,6 +170,35 @@ function phoneSecretBringControls(core: Core, task: string, root: string) {
         title: SECRET_BRING_CARD_WORDS.title(1, "Test vault"),
         ...(await buttons(id)),
       };
+    },
+    /**
+     * Answers once the newest key bring ended on this computer, however the phone decided it, within the test home's
+     * 30 seconds for a phone action. A bring reads waiting until its press has run and kept what it brought, and its
+     * end withdraws its card, so any event may be the one that ends it.
+     */
+    async keyEnded() {
+      if (keyBrings === 0) throw new Error("No key bring was asked; POST secrets-bring-key first.");
+      const id = `phone-key-bring-${keyBrings}`;
+      const ended = async () => {
+        const status = await brings().bringStatus(id);
+        return status !== undefined && status.state !== "waiting";
+      };
+      if (await ended()) return { ended: true };
+      await new Promise<void>((resolve, reject) => {
+        const stop = core.events.subscribe(() => {
+          void ended().then((done) => {
+            if (!done) return;
+            timer.cancel();
+            stop();
+            resolve();
+          });
+        });
+        const timer = budgetTimer(() => {
+          stop();
+          reject(new Error("The key bring did not end on this computer"));
+        }, 30_000);
+      });
+      return { ended: true };
     },
     /** How each bring stands, what Secrets keeps (names, places and versions), the open bring cards, and the tap. */
     async state() {

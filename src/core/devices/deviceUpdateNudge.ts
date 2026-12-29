@@ -29,10 +29,12 @@ import {
 } from "@shared/deviceUpdateNudge";
 import type { FmEvent } from "@shared/events";
 import * as m from "@shared/i18n/messages.generated";
-import type {
-  PackageUpdateAddressQuestion,
-  RemoteLoginConfirmQuestion,
-  RemoteLoginPasswordQuestion,
+import {
+  type PackageUpdateAddressQuestion,
+  type RemoteLoginConfirmQuestion,
+  type RemoteLoginLine,
+  type RemoteLoginPasswordQuestion,
+  remoteLoginLineFacts,
 } from "@shared/remoteLogin";
 import { RemoteLoginRefusedError } from "./remoteLogin";
 
@@ -351,14 +353,11 @@ export class DeviceUpdateNudge {
     this.refusals.delete(deviceId);
     this.raised.delete(deviceId);
     this.options.cards.withdraw(deviceUpdateCardId(deviceId), "it is being updated by itself");
-    const settled = (refusal?: readonly string[]) => {
+    const settled = (refusal?: readonly RemoteLoginLine[]) => {
       this.updating.delete(deviceId);
       // An update over the connection handed its refusal over as it went (`refusedWith`).
       if (refusal && !this.refusals.has(deviceId))
-        this.refusals.set(
-          deviceId,
-          refusal.map((text) => ({ text })),
-        );
+        this.refusals.set(deviceId, refusal.map(remoteLoginLineFacts));
       this.refresh(deviceId, refusal !== undefined);
     };
     this.options.update(deviceId).then(
@@ -366,7 +365,7 @@ export class DeviceUpdateNudge {
       (error: unknown) =>
         settled(
           error instanceof RemoteLoginRefusedError
-            ? error.lines
+            ? error.said
             : [error instanceof Error ? error.message : String(error)],
         ),
     );

@@ -19,6 +19,7 @@ import {
   parseInvokeRequest,
   VIEW_FLOOR,
 } from "./ipc";
+import { setAsideWordsOrders } from "./outsideWordsSetAside";
 import {
   CONTRACT_FILE,
   type PublishedContract,
@@ -81,6 +82,7 @@ const shapes: [string, unknown][] = [
   ...pairsOf("sourceOrders.requests", published.sourceOrders.requests),
   ...pairsOf("browserOrders.requests", published.browserOrders.requests),
   ...pairsOf("resourceOrders.requests", published.resourceOrders.requests),
+  ...pairsOf("setAsideWordsOrders.requests", published.setAsideWordsOrders.requests),
   ...pairsOf("packageCopyOrders.requests", published.packageCopyOrders.requests),
   ...pairsOf("packageOrders.requests", published.packageOrders.requests),
   ["connection.clientFrame", published.connection.clientFrame],
@@ -162,6 +164,7 @@ describe("the published contract", () => {
           2 * BROWSER_ORDER_CHANNELS.length +
           2 * (PACKAGE_ORDER_CHANNELS.length + 1) +
           2 * Object.keys(resourceOrders).length +
+          2 * Object.keys(setAsideWordsOrders).length +
           5,
       );
     });

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "card-list-short-page-rows",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Every card in the list stays reachable on a short window",
+      "body": "On a short window, such as the smallest one at Size 150% or with a long draft in the message box, opening the cards you put aside no longer hides the cards waiting on you or cuts off the last card put aside. Both lists keep at least one row and scroll, so you can reach and press every card.",
+      "picture": {
+        "dark": "card-list-short-page-rows-dark.webp",
+        "light": "card-list-short-page-rows-light.webp",
+        "alt": "The Open cards list on a short window with the cards put aside open: one waiting card stays in view above the 8 put aside line, and two put-aside cards show under it, each list scrolling the rest."
+      },
+      "noDocsSite": "The cards page says cards put aside fold at the foot of the list and names no row counts; this fix keeps every row reachable and adds no control.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

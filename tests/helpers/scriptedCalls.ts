@@ -1,4 +1,7 @@
-import type { SEAT_COMMAND_TOOL_NAME } from "@core/axi/seatCommands";
+import { appCommandForTool } from "@core/axi/appToolRegistry";
+import { APP_COMMAND_TOOL_NAME } from "@core/axi/names";
+import { SEAT_COMMAND_TOOL_NAME } from "@core/axi/seatCommands";
+import { seatCommandWords } from "@core/axi/seatRegistry";
 import type { ClaudeCodingBuiltinCall } from "@core/claude/claudeTaskTools";
 import type { buildFirstmateTools } from "@core/orchestrator/firstmateTools";
 import type { CREWMATE_TOOLS } from "@core/pi/crewmateTaskTools";
@@ -54,7 +57,61 @@ export type CrewmateCardArgs = Extract<CrewmateCall, { name: "emit_card" }>["arg
 
 export type ScriptedCardAction = NonNullable<CrewmateCardArgs["actions"]>[number];
 
+/**
+ * The line that runs a scripted app tool as its command (docs/axi-commands.md),
+ * its arguments whole as `--input`: the one translation of a stand-in model's
+ * script. Undefined for a tool that is no command.
+ */
+export function appCommandLine(
+  call: { name: string; args: unknown },
+  isFirstmate: boolean,
+): string | undefined {
+  const entry = isFirstmate ? undefined : appCommandForTool(call.name);
+  const words = isFirstmate
+    ? seatCommandWords(call.name)
+    : entry && `${entry.command} ${entry.verb}`;
+  return words && `${words} --input '${JSON.stringify(call.args).replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * A scripted call as a seat offered `offered` makes it: whole while the seat
+ * still holds the tool, else as the tool's command, through the shell a
+ * builder holds or the first mate's command tool.
+ */
+export function servedCall(
+  call: { name: string; args: Record<string, unknown> },
+  offered: readonly string[],
+): { name: string; args: Record<string, unknown> } {
+  if (offered.some((name) => name.endsWith(call.name))) return call;
+  const shell = offered.find((name) => /(?:^|__)bash$/i.test(name));
+  const tool = shell ?? offered.find((name) => name.endsWith(APP_COMMAND_TOOL_NAME));
+  const command = appCommandLine(call, shell === undefined);
+  if (!tool || !command) throw new Error(`No command of this seat runs ${call.name}`);
+  return { name: tool, args: { command } };
+}
+
+/**
+ * A scripted call as a crewmate makes it: an app tool's through its command
+ * tool, or through its shell where `offered` holds no command tool.
+ */
+export function throughCommandTool(
+  call: { name: string; args: Record<string, unknown> },
+  offered: readonly string[] = [],
+): {
+  name: string;
+  args: Record<string, unknown>;
+} {
+  const command = appCommandLine(call, false);
+  if (!command) return call;
+  const tool = offered.some((name) => name.endsWith(APP_COMMAND_TOOL_NAME))
+    ? undefined
+    : offered.find((name) => /^bash$/i.test(name));
+  return { name: tool ?? APP_COMMAND_TOOL_NAME, args: { command } };
+}
+
 /** A Firstmate call in Ollama's native wire shape, for a local-model stand-in. */
 export function nativeCall(id: string, call: FirstmateCall) {
-  return { id, function: { name: call.name, arguments: call.args } };
+  const command = appCommandLine(call, true);
+  if (!command) throw new Error(`The first mate runs ${call.name} through no command`);
+  return { id, function: { name: SEAT_COMMAND_TOOL_NAME, arguments: { command } } };
 }

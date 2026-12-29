@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { readMethodTemplates } from "../scripts/intake/draft-check.mjs";
 import { isOutside } from "../scripts/intake/outside.mjs";
 import {
   avatarData,
@@ -174,6 +175,25 @@ describe("who a stable credits", () => {
       );
     })();
     expect(more).toEqual(people);
+  });
+
+  // GitHub's own workflow sends the thank-yous now (docs/outside-intake.md, "Thanked on GitHub"), so the
+  // same thank-yous credit the same people when its account posted them; another bot's credit nobody.
+  it("credits a thank-you the project's workflow posted, and none from another bot", async () => {
+    const sentBy = (login: string) =>
+      recorded("0.8.19", (f) => {
+        for (const [path, comments] of Object.entries(f.reads))
+          if (path.includes("/comments?"))
+            for (const comment of comments as { body?: string; user?: object }[])
+              if (comment.body?.includes("disposition=released"))
+                Object.assign(comment, {
+                  user: { login, type: "Bot" },
+                  body: `${readMethodTemplates().crewmateLine}\n\n${comment.body}`,
+                });
+      })();
+    const people = await recorded("0.8.19")();
+    expect(await sentBy("github-actions[bot]")).toEqual(people);
+    expect(await sentBy("other-app[bot]")).toEqual(people.filter(({ kind }) => kind === "pull"));
   });
 
   it("puts each item of 0.8.18 and 0.8.19 on one card only", async () => {

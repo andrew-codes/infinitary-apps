@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "outside-review-commit-links",
+      "reason": "A rule for this repository's own outside pull request review process; no app behavior changes."
+    }
+  ]
+}

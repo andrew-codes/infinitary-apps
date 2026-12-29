@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import { type BuildIdentity, buildIdentitySchema } from "@shared/buildIdentity";
 import type { HomeSource } from "../connection/connection";
 import { hostEnv } from "../hostEnv";
+import type { SelfSourceLocation } from "../selfSource/resolve";
 import type { StarterSession } from "../update/devStarter";
 
 /**
@@ -14,6 +15,20 @@ import type { StarterSession } from "../update/devStarter";
 export function starterBuild(session: StarterSession): BuildIdentity {
   return buildIdentitySchema.parse({ commit: session.commit, source: true });
 }
+
+/** Where this computer's own source is, with the name and version its stamp carries. */
+export const ownSourceLocation = (
+  app: { packaged: boolean; resourcesDir: string; appDir: string; version: string },
+  computer: string,
+  starter: Pick<StarterSession, "commit" | "edited"> | null,
+): SelfSourceLocation & { computer: string; version: string } => ({
+  isPackaged: app.packaged,
+  resourcesPath: app.resourcesDir,
+  appPath: app.appDir,
+  version: app.version,
+  computer,
+  ...(starter && !starter.edited ? { sourceCommit: starter.commit } : {}),
+});
 
 /**
  * What this Mac sends a computer it asks to build its source

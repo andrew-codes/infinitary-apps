@@ -199,6 +199,26 @@ describe("cardChanges", () => {
     const restepped = card(shown.body.replace("step()", "step(2)"));
     expect(cardChanges(shown, restepped, 2)).toBeUndefined();
   });
+
+  // INF-16969, the captain's pick on INF-16680's review: a card that brings
+  // its own style sheet, or draws a figure on its own canvas, keeps its bars.
+  it("marks a card with its own style sheet and a figure's canvas like any other", () => {
+    const styled = (words: string) =>
+      card(
+        "<style>.sync{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}</style>" +
+          `<p>It syncs 8 times a day.</p><p>${words}</p>` +
+          '<dl class="sync"><dt>Next sync</dt><dd>5:00 PM</dd></dl>' +
+          '<figure aria-label="Syncs today"><canvas width="510" height="40"></canvas><script>draw()</script></figure>',
+      );
+    const seen = styled("A missed sync waits for the next one.");
+    const shown = styled("A missed sync retries in 10 minutes.");
+    const changes = cardChanges(seen, shown, 1);
+    expect(changes).toMatchObject({ added: 1, removed: 1, rewritten: false });
+    expect(changes?.marks).toEqual([shown.body.indexOf("<p>A missed sync retries")]);
+    // A change to the style sheet alone is no part the captain reads.
+    const restyled = card(shown.body.replace("gap:4px 12px", "gap:8px 16px"));
+    expect(cardChanges(shown, restyled, 2)).toBeUndefined();
+  });
 });
 
 describe("revisionNotice", () => {

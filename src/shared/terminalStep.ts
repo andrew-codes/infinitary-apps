@@ -2,11 +2,11 @@ import { z } from "zod";
 import { commitSchema } from "./workIdentity.ts";
 
 /**
- * A step only the captain can do that runs in their own terminal
+ * A command only the captain can start in their terminal or over SSH
  * (docs/required-actions.md, "A step that runs in your terminal"): the exact
  * command, the computers where Run in Terminal may open it, and the folder
- * and version it must run in. The host never runs it: the person reads it in
- * their terminal and presses Return.
+ * and version it must run in. The person confirms in their terminal or in
+ * the paired window's SSH review; the crew cannot start it.
  */
 /** The id of the first mate's own computer, as `computer_versions` and `move_task` name it. */
 export const TERMINAL_HOME_ID = "this-mac";

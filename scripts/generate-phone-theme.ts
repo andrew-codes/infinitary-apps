@@ -1,11 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { openModuleRunner, REPO_ROOT } from "./moduleRunner.ts";
-import { staleGeneratedFile } from "./github-errors.ts";
+import { withoutLookInputs } from "./token-css.ts";
 import { ANDROID_APP, ANDROID_KIT, ANDROID_RES, kt, ktDouble, ktHeader, ktName } from "./phone-android.ts";
 
 /** SwiftUI reads the design skill's colors, spacing and radii, not a parallel theme. */
-const css = readFileSync(join(REPO_ROOT, ".claude/skills/infinitary-design/tokens/colors.css"), "utf8");
+const tokenCss = (file: string) =>
+  withoutLookInputs(readFileSync(join(REPO_ROOT, ".claude/skills/infinitary-design/tokens", file), "utf8"));
+const css = tokenCss("colors.css");
 const [dark, light] = css.split('[data-theme="light"]{');
 function rgba(scope: string, token: string): string {
   const parts = rgbaParts(scope, token);
@@ -26,7 +28,7 @@ const tokens = { background: "bg-0", surface: "bg-2", line: "line-1", text: "fg-
   // INF-1926: the crew summary's brighter hairline, idle marks, quiet bar fill, lit plan dot and intelligence levels.
   lineStrong: "line-2", idle: "idle", raised: "bg-3", accentDim: "accent-dim",
   slotPremium: "slot-premium", slotHigh: "slot-high", slotMedium: "slot-medium", slotLow: "slot-low" };
-const geometry = ["spacing.css", "effects.css"].map((file) => readFileSync(join(REPO_ROOT, ".claude/skills/infinitary-design/tokens", file), "utf8")).join("\n");
+const geometry = ["spacing.css", "effects.css"].map(tokenCss).join("\n");
 const lengths = { space2: "space-2", space3: "space-3", space4: "space-4", space5: "space-5", controlRadius: "radius-m", cardRadius: "radius-l" };
 const metrics = Object.entries(lengths).map(([name, token]) => {
   const value = new RegExp(`--${token}:([\\d.]+)px;`).exec(geometry)?.[1];
@@ -40,13 +42,16 @@ if (!surfaceMs || glide?.length !== 4) throw new Error("Missing --dur-med or --e
 /** INF-3110: a card paging in (--dur-page) and the one fade reduced motion keeps (--dur-fade), as seconds. */
 const pageMs = /--dur-page:([\d.]+)ms;/.exec(geometry)?.[1];
 const fadeMs = /--dur-fade:([\d.]+)ms;/.exec(geometry)?.[1];
-if (!pageMs || !fadeMs) throw new Error("Missing --dur-page or --dur-fade");
+/** Chrome coming back over a card the person reads (--dur-quick), faster than it stepped aside. */
+const quickMs = /--dur-quick:([\d.]+)ms;/.exec(geometry)?.[1];
+if (!pageMs || !fadeMs || !quickMs) throw new Error("Missing --dur-page, --dur-fade or --dur-quick");
 const motion = [
   `    static let surfaceMove = Animation.timingCurve(${glide.join(", ")}, duration: ${Number(surfaceMs) / 1000})`,
   `    static let glide: (Double, Double, Double, Double) = (${glide.join(", ")})`,
   `    static let surfaceSeconds: Double = ${Number(surfaceMs) / 1000}`,
   `    static let pageSeconds: Double = ${Number(pageMs) / 1000}`,
   `    static let fadeSeconds: Double = ${Number(fadeMs) / 1000}`,
+  `    static let quickSeconds: Double = ${Number(quickMs) / 1000}`,
 ].join("\n");
 /** The character's wire and halo multipliers, which the light theme raises where thin lines wash out. */
 function scalar(scope: string, token: string): number {
@@ -60,7 +65,7 @@ const boosts = Object.entries(scalars).map(([name, token]) => `    static func $
  * INF-1524: a card's raised surface is the Mac's solid card material, `--acrylic-shadow` in effects.css: an inset light
  * top edge and soft drop shadows, each read as written for each appearance.
  */
-const [effectsDark, effectsLight] = readFileSync(join(REPO_ROOT, ".claude/skills/infinitary-design/tokens/effects.css"), "utf8").split('[data-theme="light"]{');
+const [effectsDark, effectsLight] = tokenCss("effects.css").split('[data-theme="light"]{');
 function cardShadow(scope: string) {
   const value = /--acrylic-shadow:([^;]+);/.exec(scope)?.[1]?.trim();
   if (!value) throw new Error("Missing acrylic-shadow");
@@ -219,6 +224,7 @@ ${ktMetrics.join("\n")}
     const val surfaceMillis = ${Number(surfaceMs)}
     const val pageMillis = ${Number(pageMs)}
     const val fadeMillis = ${Number(fadeMs)}
+    const val quickMillis = ${Number(quickMs)}
 
 ${Object.entries(scalars).map(([name, token]) => `    fun ${name}(dark: Boolean): Double = if (dark) ${ktDouble(scalar(dark!, token))} else ${ktDouble(scalar(light!, token))}`).join("\n")}
 
@@ -303,10 +309,6 @@ Object.assign(outputs, {
 });
 for (const [file, contents] of Object.entries(outputs)) {
   const path = join(REPO_ROOT, file);
-  if (process.argv.includes("--check")) {
-    if (!existsSync(path) || readFileSync(path, "utf8") !== contents) throw staleGeneratedFile(file, "node scripts/generate-phone-theme.ts");
-  } else {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, contents);
-  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, contents);
 }

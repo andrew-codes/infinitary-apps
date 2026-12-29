@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,7 +55,7 @@ import kotlinx.serialization.json.JsonArray
 
 /**
  * Activity as the Mac's panel draws it, with the Mac's own words: the newest line at the bottom, each line its dot, its
- * key, its words cut with "…" and its age. The list opens at its newest line and follows each new one while the reader
+ * key, its words on two lines at most and its age. The list opens at its newest line and follows each new one while the reader
  * is at the bottom; once they scroll up it stays where they read. A press on a line shows its summary; a press on its
  * key opens the task's record.
  */
@@ -74,6 +75,7 @@ fun ActivityPane(session: PhoneSession, focus: ProjectFocus, frosted: Boolean, o
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = System.currentTimeMillis().toDouble() } }
 
     val state = rememberLazyListState()
+    PhoneMotion.Scroll(state)
     val atBottom by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index == state.layoutInfo.totalItemsCount - 1 } }
     var pinned by remember { mutableStateOf(true) }
     // Only the end of a scroll moves the pin: read at first composition, before the list is laid out at its newest line,
@@ -103,26 +105,28 @@ fun ActivityPane(session: PhoneSession, focus: ProjectFocus, frosted: Boolean, o
             Text(PhoneMessages.`phoneActivityEmpty`(), style = PhoneFonts.callout, color = palette.muted,
                 modifier = Modifier.padding(PhoneTheme.space4).testTag("activity-empty"))
         }
+        val dotLine = with(LocalDensity.current) { 7.dp.roundToPx() }
         LazyColumn(Modifier.fillMaxWidth().widthIn(max = 720.dp), state = state, contentPadding = PaddingValues(PhoneTheme.space4)) {
             itemsIndexed(lines) { index, line ->
                 Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Button) { summary = line }.padding(vertical = 6.dp).testTag("activity-line-$index"),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
+                    horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
                 ) {
-                    Box(Modifier.size(6.dp).background(tone(line.kind), CircleShape))
+                    // The dot has no baseline of its own: its middle sits 4 dp above the first line's, on its small letters.
+                    Box(Modifier.alignBy { dotLine }.size(6.dp).background(feedTone(line.kind), CircleShape))
                     line.taskKey?.let { key ->
                         val opens = taskOf(key) != null || board?.closedLeftOut != null
                         Text(
                             key, style = PhoneFonts.micro.copy(textDecoration = if (opens) TextDecoration.Underline else null),
                             color = palette.muted,
                             modifier = if (opens) Modifier.clickable(role = Role.Button) { openKey(key) }
-                                .semantics { stateDescription = PhoneMessages.`phoneActivityOpenTaskHint`() }.testTag("activity-key") else Modifier,
+                                .semantics { stateDescription = PhoneMessages.`phoneActivityOpenTaskHint`() }.testTag("activity-key").alignByBaseline() else Modifier.alignByBaseline(),
                         )
                     }
-                    Text(line.text, style = PhoneFonts.callout, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("activity-text"))
+                    Text(line.text, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).alignByBaseline().testTag("activity-text"))
                     Text(PhoneFormats.relativeAge(line.at, now), style = PhoneFonts.micro, color = palette.muted,
-                        modifier = Modifier.semantics { contentDescription = PhoneFormats.dateTime(line.at) })
+                        modifier = Modifier.alignByBaseline().semantics { contentDescription = PhoneFormats.dateTime(line.at) })
                 }
             }
         }
@@ -138,11 +142,11 @@ fun ActivityPane(session: PhoneSession, focus: ProjectFocus, frosted: Boolean, o
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
                     line.taskKey?.let { Text(it, style = PhoneFonts.micro, color = palette.muted) }
-                    Box(Modifier.size(6.dp).background(tone(line.kind), CircleShape))
+                    Box(Modifier.size(6.dp).background(feedTone(line.kind), CircleShape))
                     Text(PhoneFormats.dateTime(line.at), style = PhoneFonts.micro, color = palette.muted)
                 }
                 SelectionContainer {
-                    Text(line.text, style = PhoneFonts.body, color = palette.text, modifier = Modifier.testTag("activity-summary-text"))
+                    Text(line.text, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text, modifier = Modifier.testTag("activity-summary-text"))
                 }
                 if (task != null) {
                     Fact(PhoneMessages.`phoneActivityTask`(), task.title)
@@ -159,12 +163,12 @@ private fun Fact(label: String, value: String) {
     Row {
         Text(label.uppercase(), style = PhoneFonts.micro, color = palette.muted, modifier = Modifier.width(64.dp))
         Spacer(Modifier.width(PhoneTheme.space3))
-        Text(value, style = PhoneFonts.callout, color = palette.secondary)
+        Text(value, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.secondary)
     }
 }
 
 @Composable
-private fun tone(kind: String): Color {
+internal fun feedTone(kind: String): Color {
     val palette = LocalPalette.current
     return when (kind) {
         "ok" -> palette.accent

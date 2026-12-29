@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { said, saidLine } from "@shared/i18n/said";
 import type { QuotaProviderView, QuotaSnapshotView } from "@shared/quota";
 import { describe, expect, it } from "vitest";
+import { switchedOn } from "../../../tests/helpers/creditsHeld";
 import { CreditsWatch, stampSnapshot } from "../quota/creditsSwitch";
 import { panelSignInNames, stampPanelAccountLabels } from "../quota/panelAccountLabels";
 import { parseClaudeUsage } from "../quota/providers/claude";
@@ -84,7 +85,7 @@ function spendingLine(email: string, where?: string): string {
   const reading = (used: number): QuotaSnapshotView =>
     stampSnapshot(
       { generatedAt: "", fetchedAt: NOW, providers: [claudeRow("acct", email, used)] },
-      () => true,
+      switchedOn(() => true),
     );
   watch.observe(reading(40), NOW);
   const [line] = watch.observe(reading(100), NOW).lines;

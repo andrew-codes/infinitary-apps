@@ -33,9 +33,8 @@ describe("lintedFiles", () => {
 
   it("keeps the small place for a wide change of docs and images", () => {
     const wide = Array.from({ length: FEW_LINT_FILES * 3 }, (_, i) => `docs/page-${i}.md`);
-    expect(checkChangedNeeds("full", lintedFiles(wide, includes).length)).toEqual({
-      processors: 2,
-      memoryMib: 2048,
-    });
+    expect(checkChangedNeeds("full", lintedFiles(wide, includes).length)).toEqual(
+      checkChangedNeeds("full", 0),
+    );
   });
 });

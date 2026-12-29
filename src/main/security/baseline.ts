@@ -6,6 +6,13 @@ import { isAppRendererSource, type RendererSourceOptions } from "./rendererSourc
  * The non-negotiable BrowserWindow flags (docs/architecture.md section 4).
  * Passed to the window constructor and re-verified by the dev startup
  * assertion so a drive-by config edit cannot silently weaken the baseline.
+ *
+ * `autoplayPolicy`: a frame starts sound only after a press inside it, or
+ * in an ancestor its `autoplay` feature allows. FRAME_ALLOW refuses it to
+ * every card and panel frame; FRAME_ALLOW_WITH_SOUND, for the file viewer and
+ * a panel the captain has pressed in, allows it. The window's own page is
+ * given its press before its first script (src/preload/index.ts), so the
+ * app's own sound starts with no press.
  */
 export const REQUIRED_WEB_PREFERENCES = {
   contextIsolation: true,
@@ -13,15 +20,25 @@ export const REQUIRED_WEB_PREFERENCES = {
   sandbox: true,
   webSecurity: true,
   webviewTag: false,
+  autoplayPolicy: "document-user-activation-required",
 } as const;
+
+/**
+ * What Electron does for a flag a window leaves out, where that falls short
+ * of the baseline: such a flag must be set explicitly. Every other flag's
+ * default matches the baseline.
+ */
+const ELECTRON_DEFAULTS: Partial<WebPreferences> = {
+  sandbox: false,
+  autoplayPolicy: "no-user-gesture-required",
+};
 
 export function verifyWebPreferences(prefs: WebPreferences): string[] {
   const violations: string[] = [];
   for (const [key, expected] of Object.entries(REQUIRED_WEB_PREFERENCES)) {
-    const actual = prefs[key as keyof WebPreferences];
-    // Absent means the Electron default, which matches the baseline for every
-    // flag above except sandbox - sandbox must be explicitly on.
-    const effective = actual === undefined ? (key === "sandbox" ? false : expected) : actual;
+    const name = key as keyof WebPreferences;
+    const actual = prefs[name];
+    const effective = actual ?? (name in ELECTRON_DEFAULTS ? ELECTRON_DEFAULTS[name] : expected);
     if (effective !== expected) {
       violations.push(`webPreferences.${key} must be ${expected}, found ${String(actual)}`);
     }

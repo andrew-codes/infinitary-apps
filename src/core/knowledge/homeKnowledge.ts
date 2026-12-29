@@ -1,10 +1,27 @@
 import type { FmEvent } from "@shared/events";
 import type { AppPaths } from "../paths";
+import { declaredChoice } from "../storage/cardRowEnding";
 import type { CardResolution } from "../storage/cardStore";
 import type { AppDatabase } from "../storage/db";
 import type { TaskService } from "../tasks/taskService";
 import type { RepoRegistry } from "../workspace/repoRegistry";
-import { KnowledgeService } from "./knowledgeService";
+import { type KnowledgeApproval, KnowledgeService } from "./knowledgeService";
+
+/**
+ * The captain's closing resolution on a task as the approval a bulk
+ * retirement stands on: the choice they clicked, none for Got it or Done on
+ * a note, whatever id the card declared (`declaredChoice`).
+ */
+export function knowledgeApprovalOf(key: string, resolution: CardResolution): KnowledgeApproval {
+  const action = declaredChoice(resolution.ending, (resolution.offer ?? resolution.card).actions);
+  return {
+    key,
+    title: resolution.card.title,
+    body: resolution.card.body,
+    ...(action === undefined ? {} : { action }),
+    resolvedAt: resolution.resolvedAt,
+  };
+}
 
 /**
  * Home wiring for the captain's knowledge (docs/knowledge.md, "Where it is
@@ -55,15 +72,7 @@ export function startHomeKnowledge({
       of: (ref) => {
         const record = tasks.resolve(ref);
         const resolution = record && closingResolutionOf(record.id);
-        return record && resolution
-          ? {
-              key: record.key,
-              title: resolution.card.title,
-              body: resolution.card.body,
-              action: resolution.action,
-              resolvedAt: resolution.resolvedAt,
-            }
-          : undefined;
+        return record && resolution ? knowledgeApprovalOf(record.key, resolution) : undefined;
       },
     },
     announce: (text) => broadcastEvent({ type: "firstmate_note", text }),

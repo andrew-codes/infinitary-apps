@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: Tệp của dự án
 description: Giữ các tự động hóa, quy trình, bảng và một số cài đặt của một kho lưu trữ ngay bên cạnh mã của nó, trong thư mục .infinitary, để mọi người làm việc trên đó cùng dùng chung.
 ---
@@ -175,7 +152,7 @@ Trước khi bạn gộp một thay đổi đối với thư mục, thẻ gộp 
 ## Những gì vẫn ở trong Cài đặt {#what-stays-in-settings}
 
 Một tệp không bao giờ có thể bật một tự động hóa, duyệt công việc, hay mở rộng những gì bất kỳ ai được phép làm.
-Nhãn, **Nơi chuyển các thay đổi**, **Hỏi trước khi gộp**, **Thẻ quyết định**, giới hạn chi phí, các bí mật, và máy tính mà một dự án chạy trên đó vẫn nằm trong Cài đặt.
+Nhãn, **Nơi chuyển các thay đổi**, **Hỏi trước khi gộp**, **Hiện ghi chú khi công việc tự động gộp**, **Thẻ quyết định**, giới hạn chi phí, các bí mật, máy tính mà một dự án chạy trên đó, và **Chạy trong** vẫn nằm trong Cài đặt.
 Một tệp nêu một trong những thứ này sẽ không được dùng, và trang của dự án nêu tên cài đặt mà nó đã cố đặt.
 
 ## Khi một tệp có vấn đề {#when-a-file-has-a-problem}

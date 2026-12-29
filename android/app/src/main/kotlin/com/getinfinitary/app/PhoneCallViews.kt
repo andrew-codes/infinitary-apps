@@ -16,18 +16,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.getinfinitary.kit.PhoneCall
 import com.getinfinitary.kit.PhoneCallAudio
-import com.getinfinitary.kit.PhoneCallCaption
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
 import kotlinx.coroutines.CompletableDeferred
@@ -162,7 +157,7 @@ private fun PhoneCallTimer(call: PhoneCall, liveAt: Long?, modifier: Modifier = 
 }
 
 /** The levels as drawn: up fast, down slowly, kept across frames. */
-private class PhoneCallLevels {
+internal class PhoneCallLevels {
     var captain = 0.0; private set
     var mate = 0.0; private set
     fun step(call: PhoneCall) { captain = ease(captain, call.captainLevel); mate = ease(mate, call.mateLevel) }
@@ -171,7 +166,7 @@ private class PhoneCallLevels {
 
 /** The clock each drawn frame reads, 0 and standing while the phone's animations are off. */
 @Composable
-private fun callFrames(step: () -> Unit): () -> Long {
+internal fun callFrames(step: () -> Unit): () -> Long {
     val moves = remember { ValueAnimator.areAnimatorsEnabled() }
     var now by remember { mutableLongStateOf(0L) }
     if (moves) LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { step(); now = it } }
@@ -308,50 +303,12 @@ private fun ChipBars(call: PhoneCall) {
     }
 }
 
-/** The voice mark before words the captain said on a call. */
-@Composable
-internal fun PhoneSpokenMark() {
-    val words = PhoneMessages.`phoneCallSpoken`()
-    Icon(PhoneIcons.spoken, contentDescription = words, tint = LocalPalette.current.muted, modifier = Modifier.size(12.dp).testTag("spoken-mark"))
-}
-
-/**
- * What is being said on the call, drawn as the newest round until the round it became takes its place
- * (`PhoneCallCaptions`).
- */
-@Composable
-internal fun PhoneCallCaptionLines(caption: PhoneCallCaption, working: Boolean) {
-    val palette = LocalPalette.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (caption.you.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Box(Modifier.fillMaxWidth(0.75f), contentAlignment = Alignment.CenterEnd) {
-                Row(
-                    Modifier.background(palette.raised, RoundedCornerShape(16.dp)).padding(horizontal = PhoneTheme.space3, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PhoneSpokenMark()
-                    Text(caption.you, style = PhoneFonts.subheadline, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("call-caption-you"))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(if (working) palette.hot else palette.accent, CircleShape))
-            Spacer(Modifier.width(PhoneTheme.space2))
-            // The newest words stay in sight as the reply grows past the line.
-            Text(caption.mate.ifEmpty { if (working) PhoneMessages.`phoneComposerWorking`() else "" }, style = PhoneFonts.subheadline,
-                color = if (caption.mate.isEmpty()) palette.muted else palette.secondary, maxLines = 1, overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier.testTag("call-caption-mate"))
-        }
-    }
-}
-
 /**
  * The line under the message box after a call that ended without the captain, or could not start, with the one thing to
- * do about it. It stays until they call again or send a message.
+ * do about it. It stays until they dismiss it, call again or send a message.
  */
 @Composable
-internal fun PhoneCallNotice(problem: PhoneCall.Problem, computer: String, again: () -> Unit) {
+internal fun PhoneCallNotice(problem: PhoneCall.Problem, computer: String, again: () -> Unit, dismiss: () -> Unit) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         Text(
@@ -379,5 +336,6 @@ internal fun PhoneCallNotice(problem: PhoneCall.Problem, computer: String, again
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             ) else again()
         }
+        CallControl(PhoneIcons.close, PhoneMessages.`phoneNoticeDismiss`(), "call-problem-dismiss", LocalPalette.current.muted, press = dismiss)
     }
 }

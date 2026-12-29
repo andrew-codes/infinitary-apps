@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-steps-side-by-side",
+      "reason": "A change to how this project's release workflow orders its own checks; the app and its downloads are unchanged."
+    }
+  ]
+}

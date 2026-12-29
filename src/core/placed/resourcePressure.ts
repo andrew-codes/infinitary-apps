@@ -1,4 +1,6 @@
+import { inLanguage } from "@shared/i18n/current";
 import { formatNumber } from "@shared/i18n/format";
+import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import * as m from "@shared/i18n/messages.generated";
 import type { LeftoversReport } from "@shared/leftoverPrograms";
 import { leftoversKept } from "@shared/leftoverPrograms";
@@ -8,7 +10,7 @@ import type {
   MachineShare,
   ProcessResources,
 } from "@shared/resources";
-import { FSEVENTSD_NOTICE_BYTES, taskResourceWords } from "@shared/resources";
+import { FSEVENTSD_NOTICE_BYTES, memoryHeld, taskResourceWords } from "@shared/resources";
 import type { TaskActivity, TaskStatus } from "@shared/tasks";
 import type { WorkPosture } from "@shared/workPosture";
 import type { TypedWake } from "../orchestrator/wakes";
@@ -217,7 +219,7 @@ export class ResourcePressure {
   ): void {
     // A critical reading before its hold opens a warning, never a critical one.
     const pressure = warning.critical ? "critical" : "warning";
-    const processes = observation.processes;
+    const processes = memoryUse(observation.processes);
     const tasks =
       processes?.status === "sampled"
         ? processes.tasks.map((task) => {
@@ -314,6 +316,17 @@ export type PressureTaskFacts = {
 
 type LineRunState = "waiting" | "running";
 
+/** What a memory warning tells of each share: its graphics use says nothing about memory. */
+function memoryUse(processes: ProcessResources | undefined): ProcessResources | undefined {
+  if (processes?.status !== "sampled") return processes;
+  const { graphicsFraction: _graphics, ...other } = processes.other;
+  return {
+    ...processes,
+    tasks: processes.tasks.map(({ graphicsFraction: _share, ...task }) => task),
+    other,
+  };
+}
+
 /** Undefined for a task the record does not know or that has closed: its use is a leftover, not a holding. */
 export function pressureTaskState(
   line: LineRunState | undefined,
@@ -385,18 +398,23 @@ export function pressureLine(
     return `${heading} · Leftovers recorded at close: ${names.join("; ")} · Current use unknown`;
   }
   const top = tasks.reduce<PressureTaskShare | undefined>(
-    (most, task) => (most && most.residentBytes >= task.residentBytes ? most : task),
+    (most, task) => (most && memoryHeld(most) >= memoryHeld(task) ? most : task),
     undefined,
   );
   if (!other) return `${heading} · Task use unavailable`;
-  if (!runaway && other.residentBytes > (top?.residentBytes ?? 0))
-    return `${heading} · Programs not linked to open tasks use the most: ${taskResourceWords(other)}`;
+  if (!runaway && memoryHeld(other) > (top ? memoryHeld(top) : 0))
+    return `${heading} · Programs not linked to open tasks use the most: ${englishUse(other)}`;
   if (!top) return heading;
   const who = tasks.length === 1 ? top.key : `${top.key} uses the most of ${tasks.length} tasks`;
-  return `${heading} · ${who}: ${taskResourceWords(top)}`;
+  return `${heading} · ${who}: ${englishUse(top)}`;
 }
 
 type ProcessShare = Extract<ProcessResources, { status: "sampled" }>["other"];
+
+/** The line around it is saved in English alone, so the use inside it stays English too. */
+function englishUse(share: ProcessShare): string {
+  return inLanguage(SOURCE_LANGUAGE, () => taskResourceWords(share));
+}
 
 export type PressureTaskShare = Extract<
   ProcessResources,

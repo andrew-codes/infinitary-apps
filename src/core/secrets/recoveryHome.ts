@@ -26,7 +26,7 @@ type Envelope = z.infer<typeof envelopeSchema>;
 type Layout = { kind: "legacy"; root: Buffer } | { kind: "recovered"; envelope: Envelope };
 
 /** An exact native-root observation, not authority to change it. It contains no key. */
-export type HomeWitness = { kind: "absent" } | { kind: "value"; digest: string };
+export type HomeWitness = { kind: "absent" } | { kind: "value" | "sealed"; digest: string };
 export type SecretHome = { dir: string; custody: SecretCustody };
 export type HomeRefusal = "locked" | "unavailable" | "lost";
 
@@ -51,6 +51,41 @@ function layout(bytes: Buffer): Layout | undefined {
     return undefined;
   }
 }
+const copySchema = envelopeSchema.omit({ head: true, generation: true }).extend({
+  format: z.literal("infinitary-secrets-copy/1"),
+  generation: z.uuid().optional(),
+});
+
+/** A copy cannot serve as a native home, even to a build predating sealed custody. */
+export function keyringCopy(bytes: Buffer): Buffer | undefined {
+  const found = layout(bytes);
+  if (!found) return undefined;
+  const root = found.kind === "legacy" ? found.root.toString("base64") : found.envelope.root;
+  const generation = found.kind === "recovered" ? found.envelope.generation : undefined;
+  return Buffer.from(canonical({ format: "infinitary-secrets-copy/1", generation, root }));
+}
+
+/** A crash after selecting the seal can leave the original item in the keyring. */
+export function readKeyringCopy(bytes: Buffer): z.infer<typeof copySchema> | undefined {
+  const original = keyringCopy(bytes);
+  try {
+    return copySchema.parse(JSON.parse((original ?? bytes).toString("utf8")));
+  } catch {
+    return undefined;
+  } finally {
+    original?.fill(0);
+  }
+}
+
+export function copiedRoot(base: string, bytes: Buffer): { dir: string; root: Buffer } | undefined {
+  const copy = readKeyringCopy(bytes);
+  if (!copy) return undefined;
+  return {
+    dir: copy.generation ? join(base, "recovered", copy.generation) : base,
+    root: Buffer.from(copy.root, "base64"),
+  };
+}
+
 function identity(found: Layout): string {
   if (found.kind === "legacy") return sha256(found.root);
   const root = Buffer.from(found.envelope.root, "base64");
@@ -61,13 +96,15 @@ function identity(found: Layout): string {
   }
 }
 function witness(read: CustodyRead): HomeWitness | HomeRefusal {
+  if (read.kind === "unavailable" && read.cause === "seal" && read.sealDigest)
+    return { kind: "sealed", digest: read.sealDigest };
   if (read.kind === "value") return { kind: "value", digest: sha256(read.bytes) };
   return read.kind === "absent" ? { kind: "absent" } : read.kind;
 }
 function sameWitness(left: HomeWitness, right: HomeWitness): boolean {
   return (
     left.kind === right.kind &&
-    (left.kind === "absent" || (right.kind === "value" && left.digest === right.digest))
+    (left.kind === "absent" || (right.kind !== "absent" && left.digest === right.digest))
   );
 }
 
@@ -151,6 +188,8 @@ export async function observeSecretHome(
  * home is selected by its native root item alone: root, authority head and
  * generation are committed in one native write, never an agent-writable file.
  * Older apps see a non-root-sized item and refuse rather than misreading it.
+ * The saved task allowances' head stays its own item in both layouts: it
+ * names one home's sealed file, so in any other home it matches nothing.
  */
 export async function openSecretHome(
   base: string,
@@ -192,7 +231,7 @@ export async function openSecretHome(
                 : Buffer.from(current.envelope.root, "base64"),
           };
         }
-        return current.kind === "legacy"
+        return current.kind === "legacy" || slot !== "authority-head"
           ? await native.read(slot)
           : {
               kind: "value",
@@ -221,7 +260,9 @@ export async function openSecretHome(
           if (read.kind !== "value") return "unavailable";
           const current = layout(read.bytes);
           if (!current || !matches(current)) return "unavailable";
-          if (current.kind === "legacy") return await native.write(slot, bytes);
+          // The root item carries the authority head alone; any other slot keeps its own item.
+          if (current.kind === "legacy" || slot !== "authority-head")
+            return await native.write(slot, bytes);
           const head = headSchema.safeParse(JSON.parse(bytes.toString("utf8")));
           if (!head.success) return "unavailable";
           const updated = Buffer.from(canonical({ ...current.envelope, head: head.data }));

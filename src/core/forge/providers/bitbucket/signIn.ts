@@ -40,6 +40,8 @@ export function createBitbucketServer(options: {
     hosts: ["bitbucket.org"],
     gitUser: BITBUCKET_GIT_USER,
     keyPattern: BITBUCKET_KEY,
+    apiBaseFor: (host) =>
+      host === "bitbucket.org" ? options.apiBaseFor(host) : options.dataCenterBaseFor(host),
     signIn: (host) => ({
       host,
       name: host === "bitbucket.org" ? "Bitbucket" : serverHostName(host, BITBUCKET),
@@ -87,7 +89,8 @@ async function dataCenterWhoAmI(
     const named = users.user ? safeDecode(users.user) : await client.signedInUser();
     // i18n-exempt: a reason for the sign-in log, never shown to a person
     if (!named) return { state: "unavailable", reason: "unreadable answer", status: 200 };
-    return { state: "ok", login: named, status: 200, gitUser: named };
+    // A Data Center user name is the account's one lasting name, so it is its number too.
+    return { state: "ok", login: named, status: 200, gitUser: named, user: named };
   } catch (caught) {
     return refusedReading(caught);
   }

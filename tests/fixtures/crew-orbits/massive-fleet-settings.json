@@ -1,0 +1,40 @@
+{
+  "provenance": "Captain clicked Approve and build on INF-16390 (Prototype a neural-network view for crews of 100 or more) and submitted these settings and answers",
+  "captainWords": [
+    "when we have 100+ crewmates, the spiral galaxy animation starts to look too crowded as well. a user created a visualization like this, which i thought would be interesting. it's kind of like a luminous, evolving neural network. let's prototype how we can do something like that for visualizing massive crews (100+)."
+  ],
+  "answers": {
+    "shape": "halo",
+    "node": "light"
+  },
+  "massive_fleet": {
+    "version": 1,
+    "threshold": 96,
+    "web": {
+      "shape": "halo",
+      "ringPx": 190,
+      "spreadPx": 36,
+      "depthPx": 24,
+      "tiltDeg": 40,
+      "degPerS": 4,
+      "arch": { "radiusPx": 196, "spanDeg": 220, "swayDeg": 12, "swayS": 46 }
+    },
+    "nodes": {
+      "look": "light",
+      "workingCorePx": 2.3,
+      "idleCorePx": 1.8,
+      "glowPx": 11,
+      "glow": 1,
+      "solidUnderPointerPx": 25
+    },
+    "links": { "reachPx": 46, "perCrewmate": 4, "betweenProjects": true },
+    "motion": { "driftPx": 6, "signals": true, "programRingPx": 16, "reviewCirclePx": 11 },
+    "moment": {
+      "style": "wire",
+      "durationS": 1.8,
+      "startsWhen": "the crewmate over the threshold lands",
+      "repeat": "every time",
+      "back": "glide 0.6 s, no light"
+    }
+  }
+}

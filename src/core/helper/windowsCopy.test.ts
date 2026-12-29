@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -6,6 +6,7 @@ import { accessLists, WINDOWS_USER, windowsZip, zipTar } from "../../../tests/he
 import type { AccessRun } from "../storage/ownerOnly";
 import {
   isWindowsCopy,
+  startOutsideTask,
   sweepWindowsCopies,
   unpackWindowsCopy,
   WINDOWS_COPY_EXE,
@@ -95,4 +96,19 @@ describe("a Windows PC's own copy", () => {
     expect(existsSync(kept)).toBe(true);
     expect(existsSync(others)).toBe(true);
   });
+});
+
+// Outside request #2404: a run that ends to be started again waits for this launcher once it let
+// the work folder go, so one that hangs would leave the PC with no work.
+describe("a script started outside the task", () => {
+  it.skipIf(process.platform === "win32")(
+    "is given up on when its launcher never answers",
+    async () => {
+      const launcher = join(scratchDir("launcher-"), "powershell");
+      writeFileSync(launcher, "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
+      const began = Date.now();
+      expect(await startOutsideTask(launcher, "", 200)).toBe(false);
+      expect(Date.now() - began).toBeLessThan(10_000);
+    },
+  );
 });

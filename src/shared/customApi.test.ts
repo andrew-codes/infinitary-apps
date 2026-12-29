@@ -69,10 +69,10 @@ describe("custom API model limits", () => {
 // Cache retention field says why an option is off, from the format and the picked
 // profile. The retentions are the shapes a catalog profile's snapshot takes.
 describe("why a cache option is off", () => {
-  it("names a caching profile for both off options on the OpenAI formats with no profile", () => {
-    expect(customCacheReason("openai-completions", undefined)).toEqual({
-      kind: "needs-caching-profile",
-    });
+  it("says what Short does on Chat with no profile, where only Long is off", () => {
+    expect(customCacheReason("openai-completions", undefined)).toEqual({ kind: "short-marks" });
+  });
+  it("names a caching profile for both off options on Responses with no profile", () => {
     expect(customCacheReason("openai-responses", undefined)).toEqual({
       kind: "needs-caching-profile",
     });

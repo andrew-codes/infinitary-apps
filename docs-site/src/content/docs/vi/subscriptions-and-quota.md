@@ -1,66 +1,18 @@
 ---
-source:
-  start:
-    "d12644a3b9a4eb38"
-  "#add-a-subscription":
-    "94df10e72b4de4bf"
-  "#name-your-accounts":
-    "3efac4dd913976b8"
-  "#more-than-one-claude-subscription":
-    "038426480d37ea99"
-  "#your-google-ai-plan-through-antigravity":
-    "a07c13bd659ada50"
-  "#read-your-plans-allowance":
-    "1ec09ec4907e7315"
-  "#claude-code-access-through-a-hub":
-    "d07234a332419e52"
-  "#amazon-bedrock-through-your-organization":
-    "8464fa1f5f52c2cd"
-  "#choose-which-account-does-what":
-    "1a1ef5874691e74d"
-  "#new-models":
-    "90a694ffbd954c35"
-  "#crew-speed":
-    "5ecb43eed8fed359"
-  "#when-an-allowance-runs-out":
-    "16dffff33b0481de"
-  "#saved-codex-resets":
-    "3df18a1eafaf612a"
-  "#sign-in-again":
-    "8db1c0aa66b73938"
-  "#custom-api":
-    "2e1518e1d11daa32"
-  "#your-organizations-certificates":
-    "59b035e615342af2"
-  "#reasoning-on-your-own-server":
-    "84555c2cd7666ab4"
-  "#a-custom-apis-allowance":
-    "cb66cde74bd78cbc"
-  "#a-spending-budget":
-    "1394d738e506ba7f"
-  "#connections-from-a-file":
-    "a9227c279d801e6a"
-  "#on-your-other-computers":
-    "f3ad5a719e688fde"
-  "#usage":
-    "b5ee4ecde9b11381"
-  "#web-search":
-    "10c7499e6c2c21a0"
-  "#image-generation":
-    "64ceed9b489525de"
-  "#long-conversations":
-    "f756a03c1df3f4c5"
 title: Gói đăng ký và hạn mức
 description: Cách thêm các gói đăng ký AI của bạn, xem hạn mức gói của bạn còn lại bao nhiêu, và thủy thủ đoàn làm gì khi hết hạn mức.
 ---
 
 Thuyền phó và thủy thủ đoàn của bạn làm việc thông qua các gói đăng ký AI bạn đã có.
 Bạn quản lý chúng trong Cài đặt, ở mục **Trí tuệ**, trong danh sách **Gói đăng ký AI**.
+Khi có một máy tính chạy công việc cho bạn, danh sách hiển thị từng máy tính một: chọn tên một máy tính ở đầu danh sách để xem các tài khoản của máy đó.
+Dấu chấm sau tên một máy tính nghĩa là một tài khoản ở đó cần bạn đăng nhập, hoặc máy tính đó ngoài tầm với.
 
 ## Thêm một gói đăng ký {#add-a-subscription}
 
 1. Mở Cài đặt và chọn **Trí tuệ**.
 2. Ở cuối **Gói đăng ký AI**, dưới **Thêm tài khoản**, chọn nhà cung cấp của bạn: Codex, Grok, Claude, Kimi Code, Copilot, OpenCode Go, OpenRouter hoặc Amazon Bedrock.
+   Nếu thiếu Claude Code hoặc Codex CLI, hãy chọn **Cài** cạnh nhà cung cấp để bắt đầu tác vụ chạy trình cài đặt của họ trên máy tính được chỉ định mà không cần quyền quản trị.
 3. Đăng nhập theo cách nhà cung cấp yêu cầu.
    Một số nhà cung cấp mở trình duyệt của bạn, một số hiển thị một mã để nhập trên trang của họ, và một số nhận một khóa bạn dán vào.
 4. Khi đăng nhập xong, tài khoản mới xuất hiện trong danh sách.
@@ -91,15 +43,19 @@ Khi bạn chuyển thuyền phó sang nhà cung cấp khác từ một thẻ t�
 Nếu không tài khoản nào mà dự án được phép dùng còn hạn mức, công việc sẽ chờ đến lúc đặt lại.
 Khi thuyền phó của bạn đề nghị trên một thẻ chuyển công việc Claude đang chờ sang tài khoản khác, thẻ đếm riêng các tác vụ dừng lại cho đến khi hạn mức đặt lại và các tác vụ đang rảnh, vốn cũng chuyển theo cùng một cú nhấp.
 
+Khi bạn ngắt kết nối một tài khoản Claude, mỗi tác vụ đã bắt đầu vẫn giữ cuộc trò chuyện nếu trên máy tính đó có tài khoản Claude khác còn hạn mức mà dự án được phép dùng.
+Nếu việc ngắt kết nối làm gián đoạn một lượt, Infinitary tự động thử lại trên tài khoản kia.
+
 ## Nhiều hơn một gói đăng ký Claude {#more-than-one-claude-subscription}
 
 Trên máy tính nơi thuyền phó của bạn sống, hãy thêm một tài khoản Claude cho mỗi gói đăng ký Claude bạn có: mỗi tài khoản đăng nhập vào một thư mục riêng, như ở trên, để thủy thủ đoàn có thể dùng chúng song song.
 
 Một máy tính chạy công việc cho bạn cũng giữ các tài khoản Claude của nó theo cách tương tự.
-Dưới máy tính đó trong **Cài đặt → Trí tuệ**, nhấn **Claude** dưới **Thêm tài khoản**, mở liên kết, đăng nhập Claude trong trình duyệt của bạn, rồi dán mã Claude hiển thị vào ô: mã được gửi đến máy tính đó một lần.
+Trong thẻ của máy tính đó ở **Cài đặt → Trí tuệ**, nhấn **Claude** dưới **Thêm tài khoản**, mở liên kết, đăng nhập Claude trong trình duyệt của bạn, rồi dán mã Claude hiển thị vào ô: mã được gửi đến máy tính đó một lần.
 Mỗi tài khoản giữ đăng nhập của nó trong một thư mục riêng ở đó, nên đăng nhập Claude mà terminal ở đó sử dụng vẫn giữ nguyên.
 Để thêm một gói đăng ký Claude khác ở đó, nhấn **Thêm một tài khoản Claude khác** và đăng nhập theo cách tương tự.
 Công việc chạy trên máy tính đó dùng các tài khoản Claude của chính máy tính đó, trước tiên là tài khoản được đặt **Ưu tiên cho công việc thủy thủ đoàn**, sau đó là tài khoản còn nhiều hạn mức nhất để dùng.
+Ở đó cũng vậy, tài khoản ưu tiên còn 10% hoặc ít hơn sẽ nhường chỗ cho tài khoản còn nhiều hơn.
 Công việc ở đó chỉ dùng những tài khoản ở đó có **Dùng cho** bao gồm dự án của công việc.
 Khi một tài khoản ở đó hết hạn mức giữa chừng một tác vụ, các tác vụ trên tài khoản đó tự chuyển, giữa các lượt, sang một tài khoản Claude khác ở đó còn hạn mức mà dự án của chúng được phép dùng, và công việc vẫn ở trên máy tính đó.
 **Ngắt kết nối** đăng xuất thư mục của tài khoản đó ở đó.
@@ -190,6 +146,13 @@ Mỗi khung cần một `id` và một `left_percent` từ 0 đến 100; `resets
 Các id `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet` và `monthly` giữ ý nghĩa thông thường của chúng, và mọi id khác được tính cho toàn bộ tài khoản.
 Khi lệnh thất bại hoặc in ra bất cứ thứ gì khác, hàng giữ lần đọc gần nhất kèm độ cũ của nó, không bao giờ hiển thị số không.
 
+### Claude Code sau proxy của công ty {#claude-code-behind-a-company-proxy}
+
+Khi tệp cài đặt Claude Code của chính bạn, `~/.claude/settings.json`, đặt một proxy hoặc một cơ quan cấp chứng chỉ trong `env`, công việc mà Infinitary chạy bằng Claude cũng dùng chúng.
+Infinitary đọc `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` và `NODE_EXTRA_CA_CERTS`, và thay đổi có hiệu lực vào lần tiếp theo Claude khởi động.
+Mỗi máy tính chạy công việc dùng tệp cài đặt trên chính máy tính đó.
+Các yêu cầu của chính Infinitary, như một số lần đọc hạn mức, không đi qua proxy này.
+
 ## Amazon Bedrock qua tổ chức của bạn {#amazon-bedrock-through-your-organization}
 
 Khi bạn thêm Amazon Bedrock, Infinitary hỏi các yêu cầu của nó nên đi đâu: **Trực tiếp đến AWS** hay **Địa chỉ của tổ chức tôi**.
@@ -207,6 +170,7 @@ Mở menu của tài khoản, ba dấu chấm trên hàng của nó, để có c
 Các cài đặt của tài khoản nằm đầu tiên, mỗi cài đặt có một công tắc cho biết nó đang bật hay không; chọn một cài đặt sẽ bật hoặc tắt nó và giữ menu mở.
 
 - **Ưu tiên cho công việc thủy thủ đoàn** khiến thủy thủ đoàn dùng tài khoản này trước.
+  Khi tài khoản này còn 10% hoặc ít hơn và một tài khoản khác của thủy thủ đoàn với cùng nhà cung cấp còn nhiều hơn, công việc mới của thủy thủ đoàn dùng tài khoản kia, và Hoạt động báo một lần.
   Một dấu ✱ đánh dấu tài khoản đó.
 - **Đang tạm dừng** dừng mọi công việc trên tài khoản này trong lúc công tắc của nó bật.
 - **Dùng cho** đặt những dự án nào được dùng tài khoản này: **Tất cả dự án**, mặc định, hoặc **Dự án đã chọn**, được đánh dấu trong một danh sách mở ra dưới hàng.
@@ -229,8 +193,13 @@ Một lần kiểm tra không gửi yêu cầu nào, nên không dùng chút h�
 Amazon Bedrock và các kết nối API tùy chỉnh không được kiểm tra theo cách này.
 Để kiểm tra một tài khoản ngay lập tức, mở menu **⋯** của tài khoản và chọn **Kiểm tra mô hình mới**.
 Việc này không dùng hạn mức, và sau đó hàng sẽ ghi **Vừa kiểm tra xong** hoặc lý do lần kiểm tra không chạy được.
+Việc kiểm tra vẫn chạy ngay cả khi thuyền phó hay thủy thủ đoàn của bạn đang làm việc trên tài khoản đó; nó chỉ chờ trong lúc thông tin đăng nhập của tài khoản đang được cập nhật, rồi tự kiểm tra lại.
 Với tài khoản Codex hoặc Grok, hàng còn cho biết ngày của danh sách mô hình Infinitary có thể chạy.
 Với tài khoản Codex, hàng cho biết phiên bản Codex mà Infinitary đã dùng để hỏi, mọi mô hình tài khoản của bạn cung cấp mà Infinitary chưa chạy được, và mọi mô hình không bao giờ chạy được với tài khoản ChatGPT, chẳng hạn GPT-5.5.
+Với tài khoản Claude, hàng cho biết phiên bản Claude Code đã trả lời.
+Với mọi tài khoản, hàng nêu từng mô hình mới trên bảng Mô hình và vị trí của nó, hoặc cho biết không có mô hình mới.
+Một tài khoản đã đăng nhập trên một máy tính khác của bạn chạy công việc cũng có mục đó dưới tên máy tính đó, và việc kiểm tra chạy trên máy tính đó.
+Nếu Infinitary trên máy tính đó cũ hơn, mục này nhắc bạn cập nhật Infinitary ở đó trước.
 
 ## Tốc độ thủy thủ đoàn {#crew-speed}
 
@@ -239,17 +208,45 @@ Trong **Mô hình**, chọn một mô hình Codex hoặc Grok, rồi chọn **T�
 Bạn cũng có thể nhờ thuyền phó đổi tốc độ cho một nhiệm vụ.
 Công việc của thủy thủ đoàn và phần tóm tắt cuộc trò chuyện của họ dùng lựa chọn này; thuyền phó và Quyết định vẫn dùng **Standard**.
 
-- **Codex** có **Fast** và **Ultrafast**. Fast dùng gấp 2,5 lần hạn mức của gói hoặc gấp 2 lần tín dụng đã mua, còn Ultrafast gấp 8 hoặc 6 lần.
+- **Codex** có **Fast** và **Ultrafast**. Fast dùng gấp 2 lần tín dụng đã mua, và gấp 2 lần hạn mức của gói trên GPT-6.3 Astra và GPT-6.2 hoặc gấp 2,5 lần trên các mô hình cũ hơn. Ultrafast dùng gấp 6 lần hạn mức trên GPT-6.2 hoặc gấp 8 lần trên các mô hình cũ hơn, và gấp 6 lần tín dụng, hoặc gấp 3 lần trên GPT-6.2 đến hết ngày 28 tháng 2 năm 2027.
 - **Grok** có **Fast**, yêu cầu Grok phục vụ ưu tiên trên cùng mô hình. Grok tính gấp đôi giá mỗi token, và với gói đăng ký Grok, nó có thể dùng khoảng gấp 6 lần tín dụng hằng tuần của **Standard** trên Grok 4.5 đến 4.7, và gấp 2 lần trên các mô hình khác.
 
 Mỗi câu trả lời của Grok cho biết tốc độ đã phục vụ, và bảng của mô hình cho biết tốc độ Grok phục vụ gần nhất trong một ngày qua.
+Phản hồi của Codex không cho biết đã dùng tốc độ nào, nên Hoạt động của nhiệm vụ chỉ nói rằng tốc độ đã được yêu cầu và gửi đi.
 Khi tốc độ đã chọn không có sẵn, nhiệm vụ dùng **Standard** trên cùng mô hình và tài khoản, và giải thích lý do trong Hoạt động của nó.
+
+## Suy luận Persistent {#persistent-reasoning}
+
+Một số mô hình GPT dùng đăng nhập ChatGPT có **Persistent**, mức suy luận của OpenAI cao hơn **Tối đa** dành cho công việc kéo dài, chẳng hạn GPT-6.3 Astra.
+Trong **Mô hình**, mở menu suy luận của mô hình đó ở một mức và chọn **Persistent**, ngay sau **Tối đa**, hoặc nhờ thuyền phó cho một nhiệm vụ dùng suy luận Persistent.
+Chỉ bạn chọn nó: thuyền phó không bao giờ tự chọn Persistent.
+
+Một nhiệm vụ ở Persistent làm việc tối đa 24 giờ kể từ lượt Persistent đầu tiên, và mỗi lượt cho thủy thủ biết hạn chót và giờ hiện tại.
+Sau hạn chót, nhiệm vụ tiếp tục ở **Tối đa**.
+Mức cẩn thận Nhanh chạy lựa chọn Persistent trong **Mô hình** ở **Tối đa**, còn nhiệm vụ mà bạn đã chỉ định Persistent thì vẫn giữ nó.
+Phần tóm tắt cuộc trò chuyện, thuyền phó và Quyết định vẫn ở mức chúng đang dùng.
+Khi OpenAI từ chối Persistent, hoặc danh sách của tài khoản bạn không còn cung cấp nó, nhiệm vụ dùng **Tối đa** trên cùng mô hình và tài khoản, và giải thích lý do trong Hoạt động của nó.
+Một phiên bản Infinitary cũ hơn, hoặc một máy tính khác chưa cập nhật, chạy lựa chọn này như **Tối đa**.
+
+## Mô hình quyết định {#decision-models}
+
+Trong Cài đặt → **Trí tuệ** → **Quyết định**, bạn chọn mô hình trả lời các câu hỏi quyết định của Infinitary, chẳng hạn một nhiệm vụ là loại công việc gì.
+Ở đó mọi lựa chọn đều hiện ra: **Tự động**, mô hình đã xếp rẻ nhất của bạn; **Một mô hình cụ thể** trong các mô hình đã xếp của bạn; **Jev** của TypeSafe và **Gemini Decision 1** của Google, mỗi cái dùng khóa riêng của bạn; và các mô hình quyết định của **OpenRouter** và **OpenCode Go**, kèm số lượng mỗi bên cung cấp.
+Một lựa chọn bạn chưa dùng được sẽ nói nó cần gì, chẳng hạn một khóa hay một lần đăng nhập, và nút của nó bắt đầu bước đó.
+Khi lựa chọn bạn đã lưu chưa thể trả lời, dòng ở đầu nhóm sẽ nói vậy và mô hình nào trả lời cho đến lúc đó.
+Xem [Những gì rời khỏi máy tính của bạn](/vi/what-leaves-your-computer/#decision-models-you-turn-on) để biết một mô hình bạn bật được gửi những gì.
 
 ## Khi một hạn mức hết {#when-an-allowance-runs-out}
 
 Thủy thủ đoàn của bạn tự tiếp tục.
 Công việc mới được giao cho một mô hình còn hạn mức.
 Nếu không còn mô hình nào ở mức đó, công việc của thủy thủ đoàn chuyển sang một mô hình yếu hơn hoặc chờ đến khi hạn mức được đặt lại.
+
+Công việc đã bắt đầu sẽ chờ đến khi hạn mức của nó được đặt lại, trừ khi thuyền phó cho nó tiếp tục.
+Thuyền phó cân nhắc thời gian còn lại đến lúc đặt lại với chính công việc đó: một tác vụ phải chờ nhiều ngày có thể tiếp tục bằng tài khoản khác hoặc mô hình khác cùng mức, không bao giờ ở mức thấp hơn, còn nếu chỉ vài phút nữa là đặt lại thì thường nên chờ.
+Việc rà soát vẫn tránh nhà cung cấp đã làm công việc đó.
+Tác vụ giữ nguyên nhánh, tệp và hồ sơ, và phần hoạt động của nó nêu hạn mức nào đã hết và khi nào được đặt lại.
+Để tự quyết định, hãy bảo thuyền phó chờ hạn mức được đặt lại, hoặc hỏi bạn trước.
 
 Khi tài khoản riêng của thuyền phó hết hạn mức, thuyền phó trước tiên chuyển sang một tài khoản khác của cùng nhà cung cấp còn hạn mức.
 Nếu không có, một thẻ sẽ báo **Thuyền phó của bạn đã dùng hết hạn mức**.
@@ -258,9 +255,12 @@ Trên thẻ, bạn có thể chọn **Kiểm tra lại hạn mức**, chuyển t
 Nếu lần kiểm tra lại cho thấy không có gì thay đổi, thẻ cũng đề nghị thử lại nhà cung cấp của bạn, chẳng hạn **Thử lại Claude**, cho trường hợp thuyền phó kết nối được nhà cung cấp đó qua một đăng nhập khác; nếu hạn mức vẫn đã hết, thuyền phó lại tạm dừng.
 
 Một số nhà cung cấp có thể tiếp tục trả lời bằng tín dụng bạn thiết lập với họ.
-Với tài khoản Claude hoặc Codex, menu có **Tiếp tục dùng tín dụng**.
+Với tài khoản Claude, Codex hoặc OpenCode Go, menu có **Tiếp tục dùng tín dụng**.
 Khi đó thủy thủ đoàn chỉ dùng tín dụng sau khi đã dùng hết mọi hạn mức có sẵn trong gói.
 Infinitary không bao giờ mua tín dụng hay đặt giới hạn cho tín dụng; việc đó do trang của chính nhà cung cấp đảm nhận.
+OpenCode Go dùng số dư OpenCode của bạn, khi **Use balance** đang bật trên opencode.ai.
+OpenCode không cho biết nó có đang bật hay không, nên Infinitary biết qua câu trả lời: nếu đang tắt, hoặc số dư hay ngân sách của bạn đã hết, OpenCode từ chối và thủy thủ đoàn ngừng dùng tài khoản đó cho đến khi hạn mức đặt lại.
+Sau khi thay đổi trên opencode.ai, nhấn **Làm mới** trong Cài đặt → **Trí tuệ** để thử lại.
 
 ### Lượt đặt lại Codex đã lưu {#saved-codex-resets}
 
@@ -321,7 +321,9 @@ Nếu máy chủ của bạn từ chối các cài đặt mà **Cấu hình suy 
 Nhấn **Tìm khi kiểm tra** ở đó để Lưu tìm một cài đặt mà máy chủ làm theo; khi đó **Lưu giữ bộ nhớ đệm** chuyển sang **Không**, vì yêu cầu được phản hồi không gửi cài đặt bộ nhớ đệm nào.
 
 **Lưu giữ bộ nhớ đệm** chỉ đưa ra những tùy chọn mà giao thức của mô hình và **Cấu hình suy luận** của nó cho phép, và một dòng bên dưới cho biết vì sao các tùy chọn còn lại bị tắt.
-Trên Chat Completions hoặc Responses, **Ngắn** và **Dài** cần một cấu hình có lưu bộ nhớ đệm ở đó, dù máy chủ vẫn có thể tự lưu bộ nhớ đệm; trên Anthropic Messages, **Dài** cần một cấu hình có bộ nhớ đệm một giờ; một cấu hình đã chọn thiếu tùy chọn nào thì sẽ nói rõ.
+Khi một cổng cung cấp các mô hình Claude qua Chat Completions, hãy chọn **Ngắn**: Claude chỉ lưu vào bộ nhớ đệm những gì yêu cầu đánh dấu, và **Ngắn** gửi các dấu đó. Lúc đầu là **Không**.
+**Lưu** kiểm tra xem máy chủ của bạn có chấp nhận các dấu này không; nếu máy chủ từ chối, **Lưu** nói rõ bên dưới **Lưu giữ bộ nhớ đệm**, và **Đặt thành Không** sẽ tắt chúng.
+Trên Responses, **Ngắn** và **Dài** cần một cấu hình có lưu bộ nhớ đệm ở đó, dù máy chủ vẫn có thể tự lưu bộ nhớ đệm; trên Chat Completions và Anthropic Messages, **Dài** cần một cấu hình có bộ nhớ đệm một giờ; một cấu hình đã chọn thiếu tùy chọn nào thì sẽ nói rõ.
 
 ### Hạn mức của một API tùy chỉnh {#a-custom-apis-allowance}
 
@@ -373,7 +375,7 @@ Xem [Các máy tính khác của bạn](/vi/your-other-computers/).
 ## Sử dụng {#usage}
 
 Cài đặt → **Sử dụng** cho thấy thuyền phó và thủy thủ đoàn đã dùng bao nhiêu, trên mọi dự án.
-Mục này mở ở chế độ **$ ước tính**; dưới **Hiển thị sử dụng theo** bạn có thể chuyển sang **Token**.
+Mục này mở ở chế độ **$ ước tính**; các nút bên cạnh **Wrapped** chuyển sang **Token**.
 Chọn một **Khoảng thời gian** và loại **Công việc** cần tính.
 Số đô la ước tính là chỉ dẫn về giá trị, không phải hóa đơn.
 
@@ -416,6 +418,7 @@ Phím Tab đi tới từng công tắc, và Space bật hoặc tắt công tắc
 Dưới danh sách, **Thêm dịch vụ tìm kiếm** có **Brave Search** và **Exa bằng khóa của bạn**, cho một dịch vụ tìm kiếm bạn trả tiền bằng khóa API của riêng bạn.
 Chọn một dịch vụ, dán khóa API của nó rồi chọn **Thêm**; ô nhập không bao giờ hiện khóa, và Escape để hủy.
 Infinitary giữ khóa trong [Bí mật](/vi/secrets/) và chỉ gửi nó tới dịch vụ đó, kèm mỗi lần tìm kiếm.
+Nếu khóa đã có trong Bí mật, hãy nhờ thuyền phó [cấp khóa đó cho dịch vụ](/vi/secrets/#when-another-service-needs-one).
 Dịch vụ khi đó hiện trong danh sách sau các gói của bạn và trước Exa Free, với công tắc riêng.
 Nếu dịch vụ từ chối khóa của bạn, hàng của nó sẽ báo: gỡ bỏ dịch vụ, rồi thêm lại với một khóa dùng được.
 Để gỡ bỏ một dịch vụ, chọn **Gỡ bỏ** trên hàng của nó, rồi **Gỡ bỏ dịch vụ**; Infinitary quên khóa của nó.
@@ -437,12 +440,27 @@ Thủy thủ đoàn chỉ tạo hình ảnh bằng Grok khi đồng hồ Grok c�
 Tắt một công tắc thì thủy thủ đoàn không tạo hình ảnh bằng mục đó nữa.
 Tab tới từng công tắc, và Space bật hoặc tắt nó.
 
+## Tạo video {#video-generation}
+
+Dưới **Trí tuệ**, sau **Tạo hình ảnh**, **Tạo video** cho phép thủy thủ đoàn của bạn tạo video ngắn bằng Grok Imagine của xAI qua gói đăng ký Grok của bạn.
+Mục này hiện khi có một gói đăng ký Grok được kết nối, trên máy tính nơi thuyền phó của bạn sống hoặc trên một máy tính chạy công việc của bạn; một khóa API Grok không bao giờ tạo video.
+
+Ban đầu mục này được bật.
+Thủy thủ chỉ tạo video khi công việc cần, chẳng hạn một clip ra mắt hay một hình nền chuyển động, và lưu nó thành một tệp MP4 mới trong bản sao làm việc hoặc thư mục tác vụ, không bao giờ ghi đè lên một tệp.
+Một video dài từ 1 đến 15 giây: 6 giây ở 720p không có âm thanh, trừ khi công việc cần khác đi.
+**Mô hình** chọn thứ dùng để tạo mọi video, và mỗi lựa chọn hiển thị giá của xAI cho một giây.
+Video tính vào hạn mức Grok của bạn và dùng nhiều hơn hình ảnh rất nhiều.
+Thủy thủ đoàn chỉ bắt đầu một video khi đồng hồ Grok còn hiển thị ít nhất 10%, và mỗi lần chỉ tạo một video trên mỗi gói đăng ký.
+Thủy thủ làm việc trên một máy tính khác của bạn tạo video ở đó, bằng gói đăng ký Grok được kết nối trên máy tính đó.
+Tắt công tắc thì thủy thủ đoàn không tạo video nữa.
+Tab tới công tắc và mô hình, và Space bật hoặc tắt công tắc.
+
 ## Cuộc trò chuyện dài {#long-conversations}
 
 Khi một cuộc trò chuyện trở nên dài, thuyền phó và thủy thủ đoàn tóm tắt nó và tiếp tục từ bản tóm tắt, để mỗi tin nhắn tốn ít chi phí hơn mà vẫn vừa với mô hình.
 Dưới **Trí tuệ**, **Tóm tắt cuộc trò chuyện dài ở mốc** đặt nơi việc này diễn ra.
 
-- **Tự động** tóm tắt ở mốc 300.000 token, hoặc sớm hơn khi một mô hình tính phí cao hơn sau một ngưỡng thấp hơn.
+- **Tự động** tóm tắt cuộc trò chuyện của thủy thủ ở mốc 300.000 token, còn của thuyền phó thì muộn hơn khi thủy thủ đoàn đông, tối đa 500.000. Cả hai tóm tắt sớm hơn khi một mô hình tính phí cao hơn sau một ngưỡng thấp hơn.
 - **150.000 token**, **200.000 token**, **300.000 token** hoặc **500.000 token** tóm tắt ở con số đó, hoặc ở giới hạn riêng của mô hình khi giới hạn đó nhỏ hơn.
 - **Giới hạn của từng mô hình** chỉ tóm tắt khi gần chạm giới hạn riêng của từng mô hình, có thể lên tới một triệu token.
 

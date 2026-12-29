@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "feedback-custom-api-kind",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Feedback reports name a Custom API connection only as custom API",
+      "body": "A report you draft with /feedback now lists a Custom API connection as \"custom API\" in its diagnostics. Before, it carried that connection's own identifier. The draft also refuses words that name your Custom API connection or its identifier, and asks the crew to rewrite them before the card shows it.",
+      "noPicture": "The review card looks the same; only one line of the report's text changes.",
+      "noDocsSite": "What leaves your computer already says a feedback issue holds kinds of provider and leaves out your names; this fix makes that hold for Custom API connections.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

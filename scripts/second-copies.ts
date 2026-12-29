@@ -28,6 +28,8 @@
  *             instead of its shape through the computer port. The ledger names
  *             each area's stores and holds each read that stands for a listed
  *             reason; a read it does not hold fails, and a count only falls.
+ *             Task gates instead have one owner across all folders, including
+ *             adapters, and separate reasons for storage, writes and wording.
  *
  * The data is `scripts/second-copies-ledger.ts`; this file only keeps it and
  * the code in step. Whether a difference rests on a listed reason is a
@@ -43,11 +45,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { holdReadsIn } from "./hold-reads.ts";
 import { baseRef } from "./check-changed.ts";
 
 /** The seven reasons a difference between the home and another computer may stand (docs/principles.md). */
 export const REASONS = ["owns", "one record", "link", "older", "nobody there", "platform", "captain"] as const;
+const HOLD_REASONS = ["hold storage", "hold writer", "hold wording"] as const;
 export type Reason = (typeof REASONS)[number];
+export type CopyReason = Reason | (typeof HOLD_REASONS)[number];
 
 /** The parts of INF-8661's plan that merge what is written twice, by the ids its card gave them. */
 export const PARTS = [
@@ -74,7 +79,7 @@ export const PARTS = [
 ] as const;
 export type Part = (typeof PARTS)[number];
 
-export type Owner = { merges: Part } | { stands: Reason; why: string };
+export type Owner = { merges: Part } | { stands: CopyReason; why: string };
 export type Slice = Owner & { count: number };
 /** A side of a pair: a file, and the declaration there that carries the copy, or its exact text where none does. */
 export type Side = { path: string; name: string };
@@ -90,13 +95,13 @@ export type Ledger = {
   twins?: Record<string, Slice[]>;
   /** `<path>`: a file whose `placed` or `elsewhere` is an ordinary word (a placed picture, code in another project), and what it means there. */
   wordsOnly?: Record<string, string>;
-  /** Per area that has one shape every computer reports, its stores and the direct reads of them that stand. */
+  /** Direct reads outside the computer port or the task hold owner need an area-specific reason. */
   shapes?: Record<string, AreaShape>;
 };
 
-/** An area's one shape (docs/helper.md, "A new feature") and the stores a rule outside the adapters must not read. */
+/** An area’s shape and the stores it owns (docs/helper.md, "A new feature"). */
 export type AreaShape = {
-  /** Where the shape is read: the port side and its builder, for the message that refuses a read. */
+  /** Where a refused reader should get the fact instead. */
   shape: string;
   /** Per store, its name and the regular expression (source text) a line of code reads it by. */
   stores: Record<string, string>;
@@ -322,7 +327,8 @@ export function readTree(root: string): Tree {
 const ownerProblem = (where: string, owner: Owner): string | undefined => {
   if ("merges" in owner)
     return PARTS.includes(owner.merges) ? undefined : `${where} merges with "${owner.merges}", which is not a part: ${PARTS.join(", ")}`;
-  if (!REASONS.includes(owner.stands)) return `${where} stands for "${owner.stands}", which is not a listed reason: ${REASONS.join(", ")}`;
+  const reasons: readonly string[] = where.includes("shapes.holds.reads ") ? HOLD_REASONS : REASONS;
+  if (!reasons.includes(owner.stands)) return `${where} stands for "${owner.stands}", which is not a listed reason: ${reasons.join(", ")}`;
   if (!owner.why?.trim()) return `${where} stands for ${owner.stands} without saying why`;
   return undefined;
 };
@@ -419,20 +425,21 @@ export function storeReadsIn(text: string, stores: Record<string, string>): { li
 }
 
 /**
- * The reads of an area's stores outside the adapter folders that the ledger
- * does not hold: a rule reads the area's shape through the computer port, and
- * a read of the store itself stands only with a listed reason. Like the
- * baseline readings, a file may keep its count or lose some.
+ * Adapters own the computer facts they report but have no special access to
+ * raw task gates. In either case the allowed count per file can only fall.
  */
 function shapeProblems(tree: Tree, ledger: Ledger): string[] {
   const problems: string[] = [];
   for (const [area, { shape, stores, reads }] of Object.entries(ledger.shapes ?? {})) {
-    for (const path of tree.paths.filter(outsideAdapters)) {
-      const found = storeReadsIn(tree.read(path) ?? "", stores);
+    const holds = area === "holds";
+    for (const path of holds ? tree.paths : tree.paths.filter(outsideAdapters)) {
+      if (holds && path === "src/core/tasks/taskHolds.ts") continue;
+      const text = tree.read(path) ?? "";
+      const found = holds ? holdReadsIn(text,path) : storeReadsIn(text, stores);
       const total = (reads[path] ?? []).reduce((sum, slice) => sum + slice.count, 0);
       if (found.length <= total) continue;
       problems.push(
-        `${path}:${found.map((read) => read.line).join(",")}: ${found.length} direct reads of the ${area} stores (${[...new Set(found.map((read) => read.store))].join(", ")}), ${total} in the ledger's shapes.${area}; read the fact from its shape instead (${shape}) so it reaches every computer, or add to shapes.${area}.reads[${JSON.stringify(path)}] in scripts/second-copies-ledger.ts a slice that stands with a listed reason (the file then holds ${found.length}): { stands: "<reason>", why: "<why>", count: ${found.length - total} } ${POINTER}`,
+        `${path}:${found.map((read) => read.line).join(",")}: ${found.length} direct reads of the ${area} stores (${[...new Set(found.map((read) => read.store))].join(", ")}), ${total} in the ledger's shapes.${area}; read the fact from its shape instead (${shape}) ${holds ? "so starts, status and settlement agree on live holds" : "so it reaches every computer"}, or add to shapes.${area}.reads[${JSON.stringify(path)}] in scripts/second-copies-ledger.ts a slice that stands with a listed reason (the file then holds ${found.length}): { stands: "<reason>", why: "<why>", count: ${found.length - total} } ${POINTER}`,
       );
     }
     for (const [path, slices] of Object.entries(reads))

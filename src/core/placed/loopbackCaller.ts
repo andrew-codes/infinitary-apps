@@ -105,7 +105,7 @@ async function procPeers(ends: LoopbackEnds): Promise<number[] | null> {
 }
 
 /**
- * Whether a program is in a crewmate shell's group while its task is open
+ * The crewmate shell whose group a program is in, while its task is open
  * (`shells`). The system numbers a group after the shell that leads it; a
  * living program leading a group with that number is the shell itself, or
  * one that took the number after the shell ended, whose group is another:
@@ -115,19 +115,32 @@ async function procPeers(ends: LoopbackEnds): Promise<number[] | null> {
  * birth the app kept for that job decides instead; a program in a job the app
  * made inside it, as a heavy run's programs are, is in it too.
  */
-export function inCrewShell(
+export function crewShellOf(
   row: ProcessReading,
   byPid: ReadonlyMap<number, ProcessReading>,
   shells: (group: number) => ShellGroup | undefined,
-): boolean {
-  if (row.outerGroups?.some(({ group, started }) => shells(group)?.started === started))
-    return true;
+): ShellGroup | undefined {
+  for (const { group, started } of row.outerGroups ?? []) {
+    const outer = shells(group);
+    if (outer?.started === started) return outer;
+  }
   const shell = shells(row.group);
-  if (!shell) return false;
-  if (row.groupStarted !== undefined) return shell.started === row.groupStarted;
+  if (!shell) return undefined;
   const leader = byPid.get(row.group);
-  if (!leader || leader.exited || leader.group !== row.group) return true;
-  return shell.started !== undefined ? leader.started === shell.started : !shell.shellEnded;
+  const same =
+    row.groupStarted !== undefined
+      ? shell.started === row.groupStarted
+      : !leader || leader.exited || leader.group !== row.group
+        ? true
+        : shell.started !== undefined
+          ? leader.started === shell.started
+          : !shell.shellEnded;
+  return same ? shell : undefined;
+}
+
+/** Whether a program is in a crewmate shell's group (`crewShellOf`). */
+export function inCrewShell(...of: Parameters<typeof crewShellOf>): boolean {
+  return crewShellOf(...of) !== undefined;
 }
 
 /**

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unit-tests-chosen-by-reads",
+      "reason": "Internal: the unit test chooser selects each test that read a changed file from a daily record of what main's unit groups read, instead of hand-written rows, and a split-out owner with one importer reaches what its importer reaches. Nothing a person sees in the app changes."
+    }
+  ]
+}

@@ -104,7 +104,9 @@ describe("ReaderWebService", () => {
   it("opens any public page at once while the reader's project is public", async () => {
     const { service, shown, tasks } = await reader({ visibility: "public" });
     const answer = await service.read("reader", { url: FORUM });
-    expect(answer.startsWith(`web_read ${FORUM}: part 1 of 1, answered 200.`)).toBe(true);
+    expect(
+      answer.startsWith(`infinitary-app-axi web-read ${FORUM}: part 1 of 1, answered 200.`),
+    ).toBe(true);
     expect(fenced(answer)).toBe(`Address: ${FORUM}\n\nSomeone saw the idle after an update.`);
     expect(opened).toEqual(["forum.meter.example/t/idle"]);
     expect(shown).toEqual([]);
@@ -245,7 +247,7 @@ describe("ReaderWebService", () => {
   it("refuses every task that is not an unsafe data reader", async () => {
     const { service } = await reader({ visibility: "public" });
     expect(await service.read("builder", { url: DOCS })).toBe(
-      "Refused: web_read is only for an unsafe data reader. Nothing was read.",
+      "Refused: infinitary-app-axi web-read is only for an unsafe data reader. Nothing was read.",
     );
     expect(opened).toEqual([]);
   });

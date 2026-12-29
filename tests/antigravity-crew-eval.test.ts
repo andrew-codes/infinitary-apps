@@ -10,18 +10,16 @@ import {
   crewCases,
   crewHost,
   evaluation,
-  KINDS,
+  type Kind,
   largestTool,
   NOT_CONNECTED,
-  RUNS,
   TASK_BRANCH,
 } from "../scripts/evals/antigravityCrew";
 import { AXI_BIN } from "../scripts/evals/caseChannel";
 import { type AccountModel, agyTapLaunch, runEvaluation } from "../scripts/evals/runner";
-import type { ToolArm } from "../scripts/evals/toolArm";
 import { antigravityTokenFile } from "../src/core/antigravity/antigravityFolder";
 import { createAntigravitySessionFactory } from "../src/core/antigravity/session";
-import { crewmateToolsFor } from "../src/core/pi/crewmateTaskTools";
+import { CREWMATE_TOOLS } from "../src/core/pi/crewmateTaskTools";
 import { crewmateBackendNote } from "../src/core/pi/piResources";
 import { bindTools } from "../src/core/session/tools";
 import { ANTIGRAVITY_PROVIDER_ID } from "../src/shared/antigravity";
@@ -38,10 +36,7 @@ import { scratchDir } from "./helpers/scratchDirs";
 const model = { provider: ANTIGRAVITY_PROVIDER_ID, id: "gemini-fixture" };
 type Host = Awaited<ReturnType<typeof crewHost>>;
 
-async function withCase<T>(
-  kind: (typeof KINDS)[number],
-  body: (host: Host, test: CrewCase) => Promise<T>,
-) {
+async function withCase<T>(kind: Kind, body: (host: Host, test: CrewCase) => Promise<T>) {
   const test = crewCases(scratchDir("antigravity-crew-root-"), 1).find((row) => row.kind === kind)!;
   const host = await crewHost(test, scratchDir("antigravity-crew-host-"), model, []);
   try {
@@ -72,9 +67,26 @@ const stateOf = (host: Host) => (host.state() as unknown as { antigravity: CrewS
 
 describe("the Antigravity crewmate evaluation", { timeout: 15_000 }, () => {
   it("runs each of the six kinds three times within the run's ceilings", () => {
-    expect(evaluation.cases.map((test) => test.id)).toEqual(
-      Array.from({ length: RUNS }, (_, i) => KINDS.map((kind) => `${kind}-${i + 1}`)).flat(),
-    );
+    expect(evaluation.cases.map((test) => test.id)).toEqual([
+      "answer-card-1",
+      "decision-click-1",
+      "reply-answers-message-1",
+      "record-tools-1",
+      "shell-commit-report-1",
+      "largest-tool-1",
+      "answer-card-2",
+      "decision-click-2",
+      "reply-answers-message-2",
+      "record-tools-2",
+      "shell-commit-report-2",
+      "largest-tool-2",
+      "answer-card-3",
+      "decision-click-3",
+      "reply-answers-message-3",
+      "record-tools-3",
+      "shell-commit-report-3",
+      "largest-tool-3",
+    ]);
     expect(evaluation.providerReruns).toBe(0);
     // The run sheet gives every case its whole workspace allowance (`workspacePlan`).
     expect([evaluation.runCalls, evaluation.runInputTokens]).toEqual([
@@ -88,7 +100,7 @@ describe("the Antigravity crewmate evaluation", { timeout: 15_000 }, () => {
   it("serves the production crewmate tool list, coding tools and Antigravity's prompt in a working copy on the task branch", async () => {
     await withCase("answer-card", async (host, test) => {
       expect(host.spec.tools.map((tool) => tool.name)).toEqual(
-        bindTools(crewmateToolsFor(), crewmateToolDelegate()).map((tool) => tool.name),
+        bindTools(CREWMATE_TOOLS, crewmateToolDelegate()).map((tool) => tool.name),
       );
       const write = host.spec.tools.find((tool) => tool.name === "github_write");
       expect(
@@ -270,7 +282,12 @@ describe("the Antigravity crewmate evaluation", { timeout: 15_000 }, () => {
     );
     // The runner's own launch: its tap file must be a path Node can open, which a URL's
     // escaped form is not once the checkout's path holds a space or other escaped character.
-    const agy = join(dir, "agy");
+    // Its stand-in sits in its own home's `.local/bin`, the first folder the lookup reads
+    // (`agyExecutable.test.ts`): on the search path alone, a program installed in Homebrew's
+    // folder or `/usr/local/bin` is found first and the launch is that program's.
+    const bin = join(dir, ".local", "bin");
+    mkdirSync(bin, { recursive: true });
+    const agy = join(bin, "agy");
     writeFileSync(
       agy,
       `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(program)}\n`,
@@ -279,7 +296,7 @@ describe("the Antigravity crewmate evaluation", { timeout: 15_000 }, () => {
       },
     );
     const log = join(dir, "calls.jsonl");
-    const launch = agyTapLaunch({ PATH: dir, HOME: dir }, log);
+    const launch = agyTapLaunch({ HOME: dir }, log);
     expect(launch?.args.slice(1)).toEqual([log, agy, "acp"]);
     const ran = spawnSync(launch!.command, launch!.args, { input: "ping\n", encoding: "utf8" });
     expect(ran.status).toBe(0);
@@ -323,8 +340,8 @@ describe("an evaluated Antigravity crewmate's own shell", { timeout: 15_000 }, (
     return app;
   }
 
-  /** One answer-card case run live in `arm`, its program's own shell running `lines`. */
-  async function liveCase(arm: ToolArm, lines: (test: CrewCase) => string[]) {
+  /** One answer-card case run live, its program's own shell running `lines`. */
+  async function liveCase(lines: (test: CrewCase) => string[]) {
     const root = scratchDir("antigravity-crew-shell-");
     const app = await inCrewmateShell(root);
     const test = crewCases(join(root, "cases"), 1).find((row) => row.kind === "answer-card")!;
@@ -352,7 +369,6 @@ describe("an evaluated Antigravity crewmate's own shell", { timeout: 15_000 }, (
       roles: { firstmate: role, builder: role },
       out: join(root, "out"),
       userData: join(root, "profile"),
-      arm,
     };
     const deps = {
       module: { ...evaluation, cases: [test] },
@@ -396,8 +412,8 @@ describe("an evaluated Antigravity crewmate's own shell", { timeout: 15_000 }, (
     ];
   };
 
-  it("reaches only its case's isolated host in the commands arm, each task command recorded as its own call", async () => {
-    const { app, ran, file } = await liveCase("commands", progressThenCard);
+  it("reaches only its case's isolated host, each task command recorded as its own call", async () => {
+    const { app, ran, file } = await liveCase(progressThenCard);
     expect(app.reached).toEqual([]);
     expect(ran[0]!.exitCode).toBe(0);
     expect(file.results.map(({ name, result, shell }) => [name, result, shell?.kind])).toEqual([
@@ -413,15 +429,5 @@ describe("an evaluated Antigravity crewmate's own shell", { timeout: 15_000 }, (
     expect(ran[1]!.output).toContain("is for you, never for the crew");
     // The run hands the shell it was started from its channel back.
     expect(process.env.INFINITARY_AXI_ADDRESS).toBe(app.channel.address);
-  });
-
-  it("reaches no app in the tools arm, where its task commands have no channel", async () => {
-    const { app, ran, file } = await liveCase("tools", progressThenCard);
-    expect(app.reached).toEqual([]);
-    expect(ran[0]).toMatchObject({ exitCode: 1 });
-    expect(ran[0]!.output).toContain("code: NO_CHANNEL");
-    expect(ran[1]!.output).toContain("Infinitary is not open");
-    expect(file.results).toEqual([]);
-    expect(file.state.antigravity.cards).toEqual([]);
   });
 });

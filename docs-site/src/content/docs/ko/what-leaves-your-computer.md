@@ -1,43 +1,4 @@
 ---
-source:
-  start:
-    "9562339faafa13f8"
-  "#your-work-goes-to-the-provider-you-chose":
-    "d55dc74bf411fb34"
-  "#web-searches-your-crew-makes":
-    "656d04118487165f"
-  "#pictures-your-crew-makes":
-    "1927d8d00f5b0645"
-  "#your-projects-go-where-they-live":
-    "0b427edae1f8b233"
-  "#your-other-computers-and-your-phone":
-    "e58b76ef31690fec"
-  "#a-card-you-share-as-a-link":
-    "de098abec6976c7a"
-  "#integrations-you-connect":
-    "dd7b886dec3befd4"
-  "#decision-models-you-turn-on":
-    "5207ca13856898d0"
-  "#your-companys-usage-reporting":
-    "d7ded540f0390558"
-  "#your-own-usage-reporting":
-    "20c54be22b1f0804"
-  "#your-organizations-policy-address":
-    "7ce905f7ff0efbf8"
-  "#update-checks":
-    "dc02838934dd39d1"
-  "#dictation":
-    "50cb335e9e7c664b"
-  "#calls-with-your-first-mate":
-    "7148202abd3cf1c4"
-  "#diagnostics-the-one-switch-that-sends-to-us":
-    "d43c69e1be589710"
-  "#feedback-you-send":
-    "76ea584a5bb6d80a"
-  "#a-report-you-send-from-your-phone":
-    "8b92bca7ddb2db0f"
-  "#secrets":
-    "26a4b6c8e6cbe564"
 title: 컴퓨터 밖으로 나가는 것
 description: Infinitary가 무엇을 보내는지, 어디로 가는지, 그리고 저희에게 무언가를 보내는 단 하나의 스위치예요.
 ---
@@ -72,6 +33,13 @@ Codex나 Claude로 하는 검색은 내 요금제를 통해 OpenAI나 Anthropic�
 설정 → **지능**에서 **이미지 생성**을 끄면 아무것도 가지 않아요.
 [이미지 생성](/ko/subscriptions-and-quota/#image-generation)을 보세요.
 
+## 선원이 만드는 동영상 {#videos-your-crew-makes}
+
+선원이 동영상을 만들 때, 그 프롬프트와 선원이 지정한 시작 그림이 있으면 그 그림이 내 Grok 구독을 통해 xAI로 가고, 동영상이 돌아와요.
+프로젝트의 다른 것은 함께 가지 않아요.
+설정 → **지능**에서 **동영상 생성**을 끄면 아무것도 가지 않아요.
+[동영상 생성](/ko/subscriptions-and-quota/#video-generation)을 보세요.
+
 ## 프로젝트는 프로젝트가 있는 곳으로 가요 {#your-projects-go-where-they-live}
 
 선원은 컴퓨터에 있는 프로젝트의 작업 사본에서 일해요.
@@ -86,6 +54,9 @@ Codex나 Claude로 하는 검색은 내 요금제를 통해 OpenAI나 Anthropic�
 설정 → **기기**에서 그 컴퓨터를 어떻게 찾는지 알려 줘요.
 **인터넷으로**에는 "안 해요. Infinitary는 이 컴퓨터를 인터넷에 열지 않아요."라고 적혀 있어요.
 
+페어링한 브라우저에서 알림을 켜면 컴퓨터가 새 카드의 제목과 첫 부분을 그 브라우저의 푸시 서비스로 보내요. 이 서비스는 Google, Mozilla, Microsoft, Apple 가운데 한 곳이 운영해요.
+종단간 암호화되어 그 브라우저만 읽을 수 있어요. 서비스는 알림이 도착했다는 것만 알고 내용은 절대 알 수 없어요.
+
 다른 컴퓨터를 위해 입력한 로그인 정보는 그 컴퓨터로 한 번 가요.
 일등항해사가 있는 컴퓨터는 사본을 남기지 않아요.
 [다른 컴퓨터](/ko/your-other-computers/)를 보세요.
@@ -97,6 +68,7 @@ Codex나 Claude로 하는 검색은 내 요금제를 통해 OpenAI나 Anthropic�
 패널이 보여 준 것만 담겨요.
 가린 것은 계속 가려지고, 스레드, 작업, 첨부 파일은 컴퓨터에 남아요.
 페이지에 남긴 투표와 메모도 같은 방식으로 봉인되고, 컴퓨터가 그것을 다시 읽어 카드에 보여 줘요.
+예외는 패널이 **게시물과 채팅의 미리보기**에 보여 주는 그림과 제목이에요. 링크를 보는 사람은 누구나 보고, 저희 공유 서비스는 링크 요청에 답하는 동안 읽을 수 있어요.
 **링크 종료**는 그 모두를 지워요.
 [카드를 링크로 공유하기](/ko/share-a-card/)를 보세요.
 
@@ -111,7 +83,7 @@ Codex나 Claude로 하는 검색은 내 요금제를 통해 OpenAI나 Anthropic�
 
 ## 직접 켜는 결정 모델 {#decision-models-you-turn-on}
 
-설정 → **지능** → **모델** → **결정**에서, 직접 켠 모델이 Infinitary의 결정 질문에 답하게 할 수 있어요. TypeSafe의 Jev나 Google의 Gemini Decision 1 같은 모델이에요.
+설정 → **지능** → **결정**에서, 직접 켠 모델이 Infinitary의 결정 질문에 답하게 할 수 있어요. TypeSafe의 Jev나 Google의 Gemini Decision 1 같은 모델이에요.
 어느 것이든 자신의 키를 붙여 넣고 승인 화면을 수락하기 전까지는 꺼져 있어요.
 질문에는 작업 세부 사항, 선장님의 답장, 주변 대화와 코드가 들어갈 수 있어요.
 질문은 선장님의 키와 함께 컴퓨터에서 만든 곳의 서비스로 가요. Jev는 TypeSafe로, Gemini Decision 1은 `generativelanguage.googleapis.com`의 Google Gemini API로 가요.
@@ -126,8 +98,9 @@ Google AI Studio 무료 등급 키라면 Google이 보낸 내용을 제품 개�
 
 Claude Code 설정 파일이나 셸에서 Claude Code 안내서대로 회사용 사용량 보고를 설정해 두었다면, Infinitary는 여기서 한 모든 작업의 사용량을 같은 곳으로 보내요.
 Claude의 작업은 Claude Code가 직접 그곳에 보낼 기록 그대로 가요.
-다른 모델의 작업은 같은 이름으로, 모델, 제공자, 토큰, 예상 비용, 일등항해사와 크루원 중 누가 했는지, 작업 종류, Claude Code 로그인 이메일과 함께 가요.
+다른 모델의 작업은 같은 이름으로, 모델, 제공자, 추론 수준, 토큰, 예상 비용, 일등항해사와 크루원 중 누가 했는지, 작업 종류, 한 차례의 요청을 묶는 `session.id`와 `prompt.id`, Claude Code 로그인 이메일과 함께 가요.
 내가 쓴 말, 작업 제목, 프로젝트 이름은 보내지 않아요.
+사용자 지정 API 모델의 제공자는 **이름과 가격**의 **제공자 이름**에 입력한 값이고, 비워 두면 API 프로토콜에 따라 `anthropic` 또는 `openai`예요.
 설정 → **사용량**에서 어디로 가는지 알려 줘요.
 그곳에서 크루의 사용량을 계속 거부하거나 그곳에 닿지 않으면, 그 줄이 대신 그 사실을 알려 줘요.
 회사 관리자가 컴퓨터 전체에 관리하는 설정은 지금처럼 Claude Code에 바로 닿고, Infinitary는 다른 모델의 작업도 같은 방식으로 그곳에 보내요.
@@ -149,6 +122,7 @@ Infinitary는 일등항해사와 크루의 작업에서 실패한 각 단계, �
 
 설정 → **지능**에서 추가한 보고 연결은 저장하는 즉시 Grafana, Datadog, Langfuse 같은 지정한 모니터링·추적 도구로 크루의 사용량을 보내요.
 보내는 기록은 같아요. 시간, 모델, 토큰, 예상 비용, 일등 항해사와 크루원 중 누가 했는지, 작업 종류이고, 작업 제목이나 프로젝트 이름은 보내지 않아요.
+**읽는 도구**가 **Claude Code 자체 보고를 읽는 도구**이면, 각 요청에 추론 수준과 한 차례의 요청을 묶는 `session.id`와 `prompt.id`도 담겨요.
 일등항해사가 있는 컴퓨터에 Claude Code 로그인이 있으면 각 기록에 그 이메일도 담겨, 도구가 사람별로 작업을 집계할 수 있어요.
 내 말은 **프롬프트와 답변도 보내기**를 켰을 때만 함께 가요.
 크루가 받는 프롬프트, 그 답변, 도구에 건네는 내용이며, Infinitary가 알아본 키와 비밀번호는 먼저 가려요.
@@ -175,20 +149,40 @@ Infinitary는 몇 시간마다 릴리스가 게시되는 곳에서 새 버전이
 하루의 첫 확인과 한 달의 첫 확인은 첫 확인이라는 것도 알려서, Infinitary Labs가 Infinitary를 쓰는 컴퓨터 수를 셀 수 있게 해요.
 이것은 **진단** 스위치와 상관없이 일어나며, Homebrew로 설치한 앱은 보내지 않아요.
 새 버전은 업데이트하기로 고를 때만 내려받아요.
+그 다운로드가 느리거나 중간에 끊기면 Infinitary가 같은 파일을 GitHub에서 받을 수 있어요. 그때는 다른 웹사이트와 마찬가지로 GitHub에 요청이 온 인터넷 주소가 보여요.
 **업데이트 확인**을 직접 누를 수도 있어요.
 [Infinitary 업데이트와 제거](/ko/update-and-remove/)를 보세요.
+
+## 공유된 패널과 런북 {#shared-panels-and-runbooks}
+
+Infinitary는 사람들이 공유하는 패널과 런북의 공개 목록인 GitHub의 파일 하나를 하루에 한 번 읽고, 설정의 **커뮤니티**를 열거나 추가해 달라고 할 때 다시 읽어요.
+요청에는 이미 가진 목록의 버전이 담겨서, 바뀌지 않은 목록은 다시 보내지 않아요.
+계정, ID, 횟수가 담기지 않고, 나나 내 작업, 찾은 말에 관한 내용도 전혀 없어요.
+다른 웹사이트와 마찬가지로 GitHub에는 요청이 온 인터넷 주소가 보여요.
+목록에 있는 것을 열거나 추가해 달라고 하면 그 파일은 GitHub에 있는 만든 사람의 공개 저장소에서 와요.
 
 ## 받아쓰기 {#dictation}
 
 받아쓰기는 컴퓨터 안에서 목소리를 글로 바꿔요.
 처음 쓸 때 음성 모델을 한 번 내려받기 전에 물어봐요.
+일등항해사가 다른 컴퓨터에서 실행되더라도 음성은 말하는 컴퓨터 밖으로 나가지 않아요.
+받아쓰기 키와 스위치, 음성 모델은 컴퓨터마다 따로 있어요.
+
+## 카메라나 마이크를 사용하는 카드 {#a-card-that-uses-your-camera-or-microphone}
+
+허용한 카메라나 마이크로 카드가 보거나 들은 내용은 카드 안에서 무언가를 누를 때까지 그 컴퓨터에 머물러요.
+누르면 점수, 움직임, 짧은 소리처럼 그중 일부가 답변과 함께 전송될 수 있어요.
+그 내용은 카드를 쓴 일등항해사나 선원에게 가고, 이어서 그들이 생각할 때 쓰는 제공자에게도 가요.
+[카메라나 마이크를 사용하는 카드](/ko/cards-and-decisions/#a-card-that-uses-your-camera-or-microphone)를 보세요.
 
 ## 일등항해사와의 통화 {#calls-with-your-first-mate}
 
-통화는 선장님의 목소리가 컴퓨터 밖으로 나가는 유일한 때예요.
-선장님이 시작한 통화가 이어지는 동안에는 선장님이 하는 말, 앞에 있는 카드의 제목·내용·선택지, 일등항해사가 말로 한 답이 선장님 자신의 로그인이나 키로 선장님이 고른 실시간 음성 모델에 가요: Grok Voice는 xAI로, Gemini는 Google로, GPT-Live와 GPT-Realtime은 OpenAI로, Nova Sonic은 Amazon으로, 또는 OpenRouter로 가고 OpenRouter는 이를 xAI에 넘겨요.
+통화하는 동안에는 말하는 목소리가 바로 컴퓨터 밖으로 전송돼요.
+선장님이 시작한 통화가 이어지는 동안에는 선장님이 하는 말, 앞에 있는 카드의 제목·내용·선택지, 열려 있는 모든 카드의 제목·작업 제목·작업 키, 일등항해사가 말로 한 답이 선장님 자신의 로그인이나 키로 선장님이 고른 실시간 음성 모델에 가요: Grok Voice는 xAI로, Gemini는 Google로, GPT-Live와 GPT-Realtime은 OpenAI로, Nova Sonic은 Amazon으로, 또는 OpenRouter로 가고 OpenRouter는 이를 xAI에 넘겨요.
+말만 하는 GPT-Live에는 열려 있는 카드 목록이 가지 않아요.
 모델을 고를 때도 짧은 테스트 통화를 한 번 거는데, 이때는 선장님의 목소리가 아니라 정해진 말을 보내요.
-설정 → **지능** → **모델** → **실시간 음성**에서 그 제공자의 승인 화면을 수락하기 전까지는 아무것도 가지 않아요.
+목소리 설정의 **들어 보기**도 선장님의 목소리가 아니라 정해진 말을 보내고, 목소리와 말하는 속도마다 처음 한 번만 보내요.
+설정 → **지능** → **실시간 음성**에서 그 제공자의 승인 화면을 수락하기 전까지는 아무것도 가지 않아요.
 휴대폰이나 태블릿에서 건 통화는 그 기기의 다른 작업과 같은 연결로 선장님의 목소리를 컴퓨터에 보내고([다른 컴퓨터와 휴대폰](#your-other-computers-and-your-phone)), 컴퓨터가 이를 넘겨요.
 Infinitary는 통화에서 듣고 말한 내용을 컴퓨터에 텍스트로 남기고, 소리는 절대 보관하지 않아요.
 통화 첫머리가 잘리는 이유를 찾으려고, 알파 버전에서는 각 통화의 처음 20초에 대한 기록도 일주일 동안 남겨요. 0.1초마다의 소리 크기와 각자 언제 말했는지, 단어 수를 남기고, 말한 내용이나 소리는 남기지 않아요.
@@ -208,6 +202,7 @@ Gemini 키는 컴퓨터의 [비밀 정보](/ko/secrets/)에 남고, Infinitary�
 - 앱이 열림,
 - 일등항해사가 차례를 마치거나 실패함, 실패의 종류만 포함,
 - 처음 설정이 어디까지 진행됐는지,
+- **링크 만들기**로 카드를 공유함, 카드나 링크의 내용은 담지 않음,
 - 그리고 추가한 iPhone, iPad 또는 Android 휴대폰에서는 앱이 열림, 설정됨, 메시지를 보냄, 카드에 답함.
 
 Android 휴대폰은 선원들 장면이 자리 잡은 품질 수준(최고, 가벼움, 절약)도 보내요.
@@ -233,6 +228,16 @@ Android 휴대폰은 선원들 장면이 자리 잡은 품질 수준(최고, 가
 - 클릭 전에 GitHub로 가는 것은 하나뿐이에요: 비슷한 이슈를 찾는 검색이고, 그 검색어도 같은 확인을 거쳐요.
 
 [도움 받기](/ko/get-help/#send-feedback-from-the-app)를 보세요.
+
+## 공유하는 패널이나 런북 {#a-panel-or-runbook-you-share}
+
+공유는 직접 시작해요. 직접 만든 패널이나 런북에서 **공유**를 누르거나 일등항해사에게 부탁하세요.
+카드 한 장에 모든 파일, 등록 내용, GitHub 계정이 나오고, **공개로 공유**를 클릭하면 누구나 읽을 수 있게 게시돼요.
+
+- 파일은 내 공개 GitHub 저장소로 가고, 풀 리퀘스트가 Infinitary의 공개 프로젝트에 등록해요.
+- 내 GitHub 계정에는 그 프로젝트의 사본도 생겨요. GitHub가 풀 리퀘스트에 필요로 하기 때문이에요.
+- 키, 홈 폴더 경로, Infinitary가 아는 개인 정보가 들어 있으면 공유를 멈춰요. 그 정보를 공개해도 된다고 말한 경우는 예외예요.
+- 클릭하기 전에 Infinitary는 GitHub에서 읽기만 해요. 내 계정, 그 이름의 내 저장소, 이미 있는 등록 내용이에요.
 
 ## 휴대폰에서 보내는 신고 {#a-report-you-send-from-your-phone}
 

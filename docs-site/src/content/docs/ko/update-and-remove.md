@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "78e6646d23bafc62"
-  "#when-a-new-version-is-out":
-    "d311cf916f598c83"
-  "#a-mac-copy-from-the-downloads-page":
-    "fd5b2b314d8b1410"
-  "#a-mac-copy-from-homebrew":
-    "c6ad36d0920072a7"
-  "#linux":
-    "e0ce30057f1435ea"
-  "#windows":
-    "87eab9a58ad7fddf"
-  "#stable-or-alpha":
-    "0f0cd436ad84740e"
-  "#your-other-computers-and-your-phone":
-    "e3ab4e6eccfaba41"
-  "#remove-infinitary":
-    "6659f0c5d2ba7679"
-  "#what-deletes-your-saved-work":
-    "349e8a9a01aed78c"
-  "#reset-infinitary":
-    "bf371e77913486ab"
 title: Infinitary 업데이트와 제거
 description: 설치 방식마다 새 안정 버전을 받는 방법과, 저장된 작업을 남겨 둔 채 Infinitary를 제거하는 방법이에요.
 ---

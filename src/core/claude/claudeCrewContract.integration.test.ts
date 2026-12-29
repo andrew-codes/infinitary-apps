@@ -6,6 +6,7 @@ import { sdkBundledClaudeClient, writeMockClaudeClient } from "../../../tests/e2
 import { answerText, type StubApi, startStubApi } from "../../../tests/helpers/anthropicDialect";
 import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { crewmateContractStamp, crewmateSessionSpec } from "../orchestrator/crewSession";
 import { appPathsFor, crewmateSessionsDir } from "../paths";
 import { LOCAL_MACHINE_ID, type SessionResume, type SessionSpec } from "../session/session";
@@ -39,7 +40,7 @@ const MODEL = "claude-haiku-4-5";
 /** Every crewmate prompt opens with it; the client's own housekeeping does not. */
 const CREWMATE = "You are a crewmate";
 const NEW_RULE = "A rule this build added for every crewmate.";
-const REWORDED = "This build reworded the report tool.";
+const REWORDED = "This build reworded the command tool.";
 
 let api: StubApi;
 
@@ -96,6 +97,7 @@ function crewmate() {
         ...delegate,
         machineId: LOCAL_MACHINE_ID,
         taskId: "task-1",
+        appCommandTool: true,
         cwd,
         model: { provider: CLAUDE_MODEL_PROVIDER, id: MODEL },
       },
@@ -132,14 +134,17 @@ function crewmate() {
 }
 
 /** The next build's spec: the crewmate preset's, with words it changed, stamped as the preset stamps it. */
-function upgraded(spec: SessionSpec, change: { prompt?: string; report?: string }): SessionSpec {
+function upgraded(
+  spec: SessionSpec,
+  change: { prompt?: string; commandTool?: string },
+): SessionSpec {
   if (spec.shape.turns !== "rolling") throw new Error("A crewmate's session is rolling.");
   const instructions = change.prompt
     ? `${spec.instructions.base}\n\n${change.prompt}`
     : spec.instructions.base;
   const tools = spec.tools.map((tool) =>
-    tool.name === "report" && change.report
-      ? { ...tool, description: `${tool.description} ${change.report}` }
+    tool.name === APP_COMMAND_TOOL_NAME && change.commandTool
+      ? { ...tool, description: `${tool.description} ${change.commandTool}` }
       : tool,
   );
   return {
@@ -190,25 +195,29 @@ it("starts a new conversation when an upgrade reworded a tool it had, or its tas
   const c = crewmate();
   const build = c.spec();
   const started = await c.turn(build, "Remember the word cobalt.");
-  // The task lost a tool: a reopened conversation would still offer it
-  // (INF-750), so the crewmate moves to a new one that serves the set it
-  // is handed.
+  // The task lost a tool: a reopened conversation would still list its
+  // command (INF-750), so the crewmate moves to a new one that lists the
+  // set it is handed.
   const { onOpenChange: _openChange, calls: _calls, ...fewer } = crewmateToolDelegate();
   const lost = await c.turn(c.spec(fewer), "Which word?", started.id);
-  expect(lost.renewal).toEqual({ from: started.id, changed: ["prompt"], parts: { tools: true } });
+  expect(lost.renewal).toEqual({ from: started.id, changed: ["prompt"], parts: { words: true } });
   expect(lost.id).not.toBe(started.id);
   expect(lost.messages).not.toContain("cobalt");
-  expect(lost.tools).not.toContain("mcp__infinitary__open_change");
-  expect(lost.tools).toContain("mcp__infinitary__report");
-  // The next build reworded the report tool: a reopened conversation would
+  expect(started.system).toContain("infinitary-change-axi open --title");
+  expect(lost.system).not.toContain("infinitary-change-axi open --title");
+  expect(lost.system).toContain("infinitary-task-axi report");
+  // The next build reworded the command tool: a reopened conversation would
   // describe it the old way, so the crewmate moves to a new one.
-  const after = await c.turn(upgraded(build, { report: REWORDED }), "Carry on.", started.id);
+  const after = await c.turn(upgraded(build, { commandTool: REWORDED }), "Carry on.", started.id);
   expect(after.renewal).toEqual({ from: started.id, changed: ["prompt"], parts: { tools: true } });
   expect(after.id).not.toBe(started.id);
   expect(after.raw).toContain(REWORDED);
   evidence("tool-upgrade", {
     client: c.client,
-    lostTool: { renewal: lost.renewal, offered: lost.tools.length },
+    lostTool: {
+      renewal: lost.renewal,
+      listed: lost.system.includes("infinitary-change-axi open --title"),
+    },
     reworded: { renewal: after.renewal, described: after.raw.includes(REWORDED) },
   });
 });

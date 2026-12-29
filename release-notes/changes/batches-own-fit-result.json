@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "batches-own-fit-result",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "Each waiting change shows its result as soon as it is tried",
+      "body": "The Batches panel no longer leaves an approved change at not checked yet until every waiting change was tried. It says which change is being tried now, and as each try ends it says that the change fits, which change or branch it clashes with, or why it can’t join. A change keeps its last result until its next try ends, even when the app restarts in between.",
+      "picture": {
+        "dark": "batches-own-fit-result-dark.webp",
+        "light": "batches-own-fit-result-light.webp",
+        "alt": "The Batches panel with 5 changes waiting and new batches paused, and a line reading 3 fit · 1 clashes with METE-3 · 1 being tried now."
+      },
+      "docsSite": [
+        "projects"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

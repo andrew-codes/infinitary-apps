@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { fixedHoldWords, softHoldWords } from "./holds";
+import * as m from "./i18n/messages.generated";
 import {
   crewProblem,
   isProviderRefusal,
@@ -21,6 +23,24 @@ describe("isRunawayProviderError", () => {
     expect(isRunawayProviderError("Request timed out after 300 seconds")).toBe(true);
     expect(isRunawayProviderError("Connection error.")).toBe(false);
     expect(isRunawayProviderError("upstream 529")).toBe(false);
+  });
+});
+
+// Fix C of the stuck turn's investigation: a turn cut while it waited on the app's own command
+// says so, and is no failure of the model's.
+describe("a turn cut while it waited on an app command", () => {
+  const cut =
+    "Turn timed out after 20 minutes waiting on the app command infinitary-app-axi change project-batch-control";
+
+  it("names the command and never says the model ran out of time", () => {
+    expect(plainProblem(cut)).toBe(
+      "your first mate will try again - the app's command infinitary-app-axi change project-batch-control did not answer in time",
+    );
+  });
+
+  it("is not a model that will not stop, as the same cut without a command is", () => {
+    expect(isRunawayProviderError(cut)).toBe(false);
+    expect(isRunawayProviderError("Turn timed out after 20 minutes")).toBe(true);
   });
 });
 
@@ -66,6 +86,8 @@ describe("plainProblem", () => {
   it("says what a git or GitHub failure means, keyed on the words git and gh print", () => {
     const signIn = "the project's host did not accept the sign-in on this computer";
     const missing = "the project could not be found where it lives";
+    const notApproved =
+      "acme has not approved Infinitary on GitHub - one of its owners can approve it, or choose Use GitHub CLI in Settings, Integrations";
     const conflicts =
       "it conflicts with newer work in the project - its crewmate needs to bring it up to date";
     const unreachable = "could not reach the project's host - try again";
@@ -89,6 +111,19 @@ describe("plainProblem", () => {
         missing,
       ],
       ["GraphQL: Could not resolve to a Repository with the name 'o/r'. (repository)", missing],
+      // Outside issue #679: GitHub names the organization, so the line does too.
+      [
+        "GitHub answered 403 to GET /user/memberships/orgs/acme: Although you appear to have the correct authorization credentials, the `acme` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited.",
+        notApproved,
+      ],
+      [
+        "GitHub answered 404 to PUT /repos/acme/ledger/pulls/7/merge: Not Found. GitHub says the acme organization limits which apps can open its projects, and it has not approved Infinitary.",
+        notApproved,
+      ],
+      [
+        "GitHub says the acme organization needs its single sign-on before Infinitary can open its projects.",
+        "acme needs its single sign-on on GitHub - sign in there, then try again",
+      ],
       [
         "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
         unreachable,
@@ -178,6 +213,10 @@ describe("plainProblem", () => {
         "could not bring it up to date - the work and your project changed the same place",
       ],
       [
+        "Git could not merge fm/task-1 into main, and nothing of the merge is left in /work/app: fatal: chart.chart: smudge filter chart failed",
+        "git could not merge it into your project, which was left as it was - your first mate has git's reason",
+      ],
+      [
         "main is checked out at /work/video-script; switch that folder to another branch first.",
         "the branch it merges into is open in another folder - switch that folder to another branch first",
       ],
@@ -192,6 +231,52 @@ describe("plainProblem", () => {
     expect(plainProblem("request to https://api.x.ai failed: getaddrinfo ENOTFOUND api.x.ai")).toBe(
       "could not reach the provider - try again",
     );
+  });
+
+  // Outside issue #1408: the merge boundary's refusal of a local merge the
+  // app took read "something went wrong - try again" in Activity.
+  it("names the merge boundary's soft hold a local merge was refused by", () => {
+    const decisions = softHoldWords("decisions", "firstmate");
+    const story = softHoldWords("story", "firstmate");
+    const cases: Array<[string, string]> = [
+      [
+        `the crewmate is waiting on the captain: merge the change. ${decisions}`,
+        m.settleHoldCrewmateWaiting(),
+      ],
+      [
+        `the open question "Which meter reads first?" needs an answer. ${decisions}`,
+        m.settleHoldOpenQuestion(),
+      ],
+      [`the newest story is not ready at this version. ${story}`, m.settleHoldStoryNotReady()],
+      [`another commit came after the merge card. ${story}`, m.settleHoldCommitAfterCard()],
+    ];
+    for (const [error, line] of cases) expect(plainProblem(error), error).toBe(line);
+  });
+
+  // The same ask's follow-up: the last look's other refusals of a local merge
+  // still read the fallback. A reader's own names for the tools can reword the
+  // rest of a hold's sentence, never the kind it opens with.
+  it("names every other refusal of the last look, by its opening or by its hold's kind", () => {
+    const decisions = softHoldWords("decisions", "firstmate");
+    const cases: Array<[string, string]> = [
+      [`the task is parked on the captain. ${decisions}`, m.settleHoldDecision()],
+      [`the task is waiting for your plan's allowance. ${decisions}`, m.settleHoldAllowance()],
+      [`the task is waiting for its scheduled continuation. ${decisions}`, m.settleHoldScheduled()],
+      ["the task closed", m.settleHoldClosed()],
+      [
+        "the requested destination does not match its current delivery policy",
+        m.settleHoldSettingsChanged(),
+      ],
+      [
+        `this work has no merge. ${fixedHoldWords("nothing-to-merge")}`,
+        m.settleHoldNothingToMerge(),
+      ],
+      [
+        '"Correct the meter" is not yours to do. Soft hold asks-first: reworded for this seat.',
+        m.settleHoldAsksFirst(),
+      ],
+    ];
+    for (const [error, line] of cases) expect(plainProblem(error), error).toBe(line);
   });
 
   it("falls back to a plain line instead of passing unknown text through", () => {

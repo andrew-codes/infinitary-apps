@@ -1,0 +1,311 @@
+{
+
+  "ar": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "de": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "es": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "fr": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "ja": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "ko": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "pt-br": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "ru": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "vi": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "zh-hans": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  },
+
+  "zh-hant": {
+
+    "start": "92b4fe206b063c18",
+
+    "#what-your-first-mate-does": "445bb8c333154838",
+
+    "#what-it-leaves-to-the-crew": "b5449effe754d86b",
+
+    "#talking-to-your-first-mate": "112ae9108f936249",
+
+    "#take-back-a-message": "582900af3a0f234f",
+
+    "#add-pictures-and-files": "87bff9dba19626ee",
+
+    "#talk-instead-of-typing": "3adc744187b46873",
+
+    "#call-your-first-mate": "b9213d8157b7111b",
+
+    "#answer-it-on-a-card": "677d2fa50dbf1d37",
+
+    "#the-whole-conversation": "4b139bdd46dd4da0",
+
+    "#choosing-its-model": "1c170c380fa1cb10",
+
+    "#keep-its-computer-on": "08c683de7b7b2fe4"
+
+  }
+
+}

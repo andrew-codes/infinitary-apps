@@ -31,6 +31,7 @@ test("a vote and a note from the page reach the author's app within two seconds"
     expiresAt: Date.now() + 86_400_000,
     version: 1,
     showDecision: false,
+    preview: "none",
     decided: null,
     decidePending: false,
   };

@@ -319,7 +319,7 @@ private fun GoogleSetup(google: PhoneGoogle, busy: Boolean, setupProblem: String
 
     PhoneSheet(frosted = false, onClose = google::declineSetup, tall = true) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space5)
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState().also { PhoneMotion.Scroll(it) }).padding(horizontal = PhoneTheme.space5)
                 .padding(bottom = PhoneTheme.space5).testTag("google-setup"),
             verticalArrangement = Arrangement.spacedBy(PhoneTheme.space4),
         ) {
@@ -398,7 +398,7 @@ private fun GoogleNotice(google: PhoneGoogle) {
     val palette = LocalPalette.current
     PhoneSheet(frosted = false, onClose = google::declineNotice, tall = true) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PhoneTheme.space5)
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState().also { PhoneMotion.Scroll(it) }).padding(horizontal = PhoneTheme.space5)
                 .padding(bottom = PhoneTheme.space5).testTag("google-notice"),
             verticalArrangement = Arrangement.spacedBy(PhoneTheme.space4),
         ) {

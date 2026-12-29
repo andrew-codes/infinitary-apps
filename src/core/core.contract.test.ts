@@ -86,7 +86,7 @@ describe("a client that knows only the published contract", () => {
 
   afterAll(async () => {
     await connection?.close();
-    core?.dispose();
+    await core?.dispose();
     await catalogRefreshesSettled();
     delete process.env.INFINITARY_QUOTA_FIXTURE_DIR;
   });

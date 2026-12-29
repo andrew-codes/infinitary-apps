@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "id": "claude-code-report-turns-effort",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "docsSite": ["what-leaves-your-computer"],
+      "title": "Usage reporting in Claude Code's format names each request's prompt and reasoning level",
+      "body": "When your crew's usage goes to a monitoring tool in Claude Code's format, each model request now names the session and prompt it belongs to and the reasoning level it was sent, as Claude Code's own reports do, and token counts go the way Claude Code sends them. A tool that groups Claude Code's reports by prompt or by reasoning level now counts the rest of your crew's work too.",
+      "noPicture": "The change is in what a monitoring tool receives; nothing on screen changes for it.",
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "custom-model-provider-name",
+      "kind": "feature",
+      "area": "subscriptions",
+      "docsSite": ["what-leaves-your-computer"],
+      "title": "Give a custom model the provider name your usage reports use",
+      "body": "Each model on a custom connection has a Provider name in its Name and price part, and a connection file can set it too. Usage reporting names that provider for the model's work, such as the company that hosts it. Left blank, it names anthropic or openai from the connection's protocol, where it used to send a code only Infinitary knew. Changing it saves without checking the model again.",
+      "picture": {
+        "dark": "custom-model-provider-name-dark.webp",
+        "light": "custom-model-provider-name-light.webp",
+        "alt": "A custom model's Name and price part open, with the Provider name field filled in with baseten above its hint"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

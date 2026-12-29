@@ -11,10 +11,10 @@ import {
   keptNote,
   parseRepairAssessment,
   putInFront,
-  retryAfter,
   samePullTarget,
   waitingInLine,
 } from "./mergeAuthorization";
+import { retryAfter } from "./mergeWaits";
 import {
   GUIDANCE_MARK_WORDS,
   renderWake,

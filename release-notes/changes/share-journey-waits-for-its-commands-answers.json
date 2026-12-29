@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "share-journey-waits-for-its-commands-answers",
+      "reason": "Internal: the scripted crewmate in the share journeys now waits for a command the shell moved to the background, so it drafts a share once and reports it live only after its card is up. Only tests changed; the app is the same."
+    }
+  ]
+}

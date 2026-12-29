@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-lab-result-before-first-reply",
+      "reason": "Repo rule only: how this project's maintainers answer an outside bug their own machines reproduced before its first reply; nothing in the app changes."
+    }
+  ]
+}

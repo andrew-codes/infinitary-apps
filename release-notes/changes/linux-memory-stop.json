@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "linux-memory-stop",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "On newer Linux systems, a crewmate's runaway program no longer stops Infinitary",
+      "body": "When a crewmate's program used far more memory than expected on a Linux computer such as one running Ubuntu, the system could stop Infinitary itself, and it stayed closed until you opened it again. On Ubuntu 24.04 and other systems with systemd 250 or later, the system now stops the crewmate's program instead, and the crewmate hears about it. If the system does stop Infinitary because memory ran short, a card says so the next time it opens, and so does the infinitary status command.",
+      "picture": {
+        "dark": "linux-memory-stop-dark.webp",
+        "light": "linux-memory-stop-light.webp",
+        "alt": "The card at the next start: Infinitary was stopped because memory ran short, with when it happened, what stopped it, and what to do about it."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

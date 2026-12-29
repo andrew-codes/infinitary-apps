@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { runsOnDoneSaid } from "./actions";
 import type { FmEvent } from "./events";
 import { changesFeed, FEED_EVENT_TYPES, feedLineFrom, feedRelativeAge, feedRunOf } from "./feed";
+import { setCurrentLanguage } from "./i18n/current";
 import { englishOf, said } from "./i18n/said";
 import { FIRSTMATE_SESSION_ID } from "./observe";
 import type { RepoView } from "./repos";
@@ -18,6 +19,7 @@ const english = (line: ReturnType<typeof feedLineFrom>) => {
 };
 
 describe("feedRelativeAge", () => {
+  afterEach(() => setCurrentLanguage("en"));
   const now = 1_700_000_000_000;
 
   it("prints the same buckets the activity trail uses", () => {
@@ -29,6 +31,17 @@ describe("feedRelativeAge", () => {
     expect(feedRelativeAge(now - 60 * 60_000, now)).toBe("1h");
     expect(feedRelativeAge(now - 5 * 60 * 60_000, now)).toBe("5h");
     expect(feedRelativeAge(now - 24 * 60 * 60_000, now)).toBe("1d");
+  });
+
+  // The ask: the desktop's short ages read in the window's language, as the phones' do.
+  it.each([
+    ["de", ["jetzt", "3 Min.", "2 Std.", "5 Tg."]],
+    ["ja", ["今", "3分", "2時間", "5日"]],
+    ["ar", ["الآن", "3 د", "2 س", "5 ي"]],
+  ])("reads in %s when the window does", (tag, words) => {
+    setCurrentLanguage(tag);
+    const ages = [0, 3 * 60_000, 2 * 3_600_000, 5 * 86_400_000];
+    expect(ages.map((ago) => feedRelativeAge(now - ago, now))).toEqual(words);
   });
 
   it("does not go negative when the clock is behind the line", () => {
@@ -249,9 +262,18 @@ describe("whether an event changes Activity", () => {
     },
     { type: "device_left", deviceId: "air", name: "MacBook Air", kind: "mac" },
     { type: "device_ability", deviceId: "air", name: "MacBook Air", ability: "work", on: false },
+    { type: "device_scheduler", deviceId: "air", name: "MacBook Air", on: true },
     { type: "device_reset_removal", deviceId: "air", name: "MacBook Air", outcome: "stayed" },
     { type: "device_signed_in", deviceId: "air", who: "Sam", provider: "Claude" },
     { type: "device_signed_out", deviceId: "air", who: "Sam", provider: "Claude" },
+    { type: "stop_unasked", held: false },
+    {
+      type: "server_silent",
+      outcome: "woken",
+      silentMs: 95_000,
+      deviceId: "air",
+      name: "MacBook Air",
+    },
     { type: "turn_failed", taskId: FIRSTMATE_SESSION_ID, error: "overloaded" },
   ];
   // The task event kept off Activity, the first mate's paused failure, a

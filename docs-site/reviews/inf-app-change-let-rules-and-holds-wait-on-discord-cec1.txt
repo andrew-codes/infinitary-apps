@@ -1,0 +1,11 @@
+reviewed ar/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed de/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed es/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed fr/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed ja/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed ko/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed pt-br/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed ru/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed vi/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed zh-hans/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83
+reviewed zh-hant/integrations.md #what-an-integration-can-tell read=92851860471ab9f3 lines=e7abd378,d475cfa8,80e161fa,85f81b83

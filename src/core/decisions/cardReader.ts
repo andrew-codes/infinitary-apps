@@ -3,7 +3,7 @@ import type { EventScreenModels } from "./eventScreen";
 
 /**
  * The reader check (docs/card-authoring.md, "The reader check"; INF-4000):
- * two closed readings of a crewmate's card, asked once it is up. The
+ * three closed readings of a crewmate's card, asked once it is up. The
  * answers go back to its author as facts in the same tool answer, never a
  * refusal: a card is never held, and a failed, unclear or switched-off
  * check says nothing.
@@ -29,7 +29,11 @@ function reading(version: string, question: string, passes: string, fails: strin
   } satisfies DecisionQuestion;
 }
 
-/** The two readings, by id; the author is told each by its id's words. */
+/**
+ * The readings, by id; the author is told each by its id's words. `oriented` and `next-step`
+ * read the card rules INF-16227's approved plan merged: orient a captain who has forgotten the
+ * work, and end with what happens next (`CARD_AUTHORING`).
+ */
 export const CARD_READINGS = {
   "clear-sentences": reading(
     "cr1-sentences",
@@ -37,11 +41,19 @@ export const CARD_READINGS = {
     "The sentences are short and each says one thing.",
     "At least one sentence is long, packed with several facts, or hard to follow.",
   ),
-  "effect-stated": reading(
-    "cr1-effect",
-    "Does the card say near its start what it means for the person: what they will notice, or what they are asked to decide?",
-    "The opening says what it means for the person.",
-    "The person has to read on, or guess, to learn what it means for them.",
+  // i18n-exempt: served to a model and to the card's author, never shown to a person
+  oriented: reading(
+    "cr2-oriented",
+    "Would a person who has forgotten this work learn from the card's opening which request or finding it is about, and where that work stands now, before its answer?",
+    "The opening names the request or finding in the person's terms and says where the work stands.",
+    "The opening starts with a result or detail, and the person has to read on, or remember, to learn what it is about or where it stands.",
+  ),
+  // i18n-exempt: served to a model and to the card's author, never shown to a person
+  "next-step": reading(
+    "cr2-next-step",
+    "Does the card say what happens next and who does it, and, when the person has a choice to make, does each choice say what follows from it?",
+    "The card says what happens next and who does it, and any choice says what follows from it.",
+    "The card leaves the next step unsaid, or offers a choice without saying what follows from it.",
   ),
 } as const;
 
@@ -67,7 +79,7 @@ export function openText(html: string): string {
 }
 
 /**
- * Asks the two readings about one card, under its task, and answers the
+ * Asks the readings about one card, under its task, and answers the
  * words its author is told: empty while the use is off, when every reading
  * passed, or when none could be told.
  */

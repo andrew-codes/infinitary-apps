@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-benchmark-joins-once",
+      "reason": "Only the Android frame-timing tool changes: its journeys join the test home once per run and start the app on later rounds, and answer the card alert ask on every round, so the journeys no longer stop at joining. The app itself is unchanged."
+    }
+  ]
+}

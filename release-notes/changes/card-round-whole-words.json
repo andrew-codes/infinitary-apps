@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "card-round-whole-words",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "A card's name above the message box ends on a whole word",
+      "body": "When you answer a card, the line above the message box shows the card's name beside your words. When both are too long for the line, each now ends on a whole word, also while the first mate works and in right-to-left languages. A message that mixes Arabic or Hebrew with English now fills the line instead of stopping after its first words.",
+      "picture": {
+        "dark": "card-round-whole-words-dark.webp",
+        "light": "card-round-whole-words-light.webp",
+        "alt": "The line above the message box: the first mate's mark, the card's name ending on a whole word before its ellipsis, then your words in their bubble."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

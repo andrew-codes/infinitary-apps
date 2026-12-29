@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "open-change-skips-batch-turn",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A crewmate offers a new change without waiting for a busy batch",
+      "body": "In a project that merges in batches, a crewmate confirming the story of a change you had not approved yet could wait minutes while the batch was busy, and then have to send it again. It now gets its answer right away, so its merge card reaches you sooner. A change already in line or in a batch still waits its turn, so nothing you approved is lost.",
+      "noPicture": "Nothing on screen changes: a crewmate's request is answered sooner.",
+      "noDocsSite": "No docs site page describes the order in which a batch takes the work asked of it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

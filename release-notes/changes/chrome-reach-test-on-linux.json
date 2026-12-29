@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "chrome-reach-test-on-linux",
+      "reason": "A test only: the Chrome check of Allow once for a frame of another site also runs on Linux with no display, where it was skipped. Nothing a person sees changes."
+    }
+  ]
+}

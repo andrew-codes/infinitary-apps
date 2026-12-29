@@ -1,9 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CrewResponse, ResponseRequest, SavedCrewResponse } from "@shared/crewResponses";
 import { SERVED_ORIGINS, type ServedOrigin, type ServedWakeOrigin } from "@shared/servedFrame";
-import type { TypedWake, WakeBody, WakeEnvelope } from "../orchestrator/wakes";
+import type { TypedWake, WakeBody, WakeEnvelope, WakeFacts } from "../orchestrator/wakes";
 import { capWithOverflow } from "../overflow";
 import type { AppDatabase } from "./db";
+import { HeartbeatLooks } from "./heartbeatLooks";
+import { LaneRefusals } from "./laneRefusals";
+import { outsideMarkIn, type RowScrub } from "./outsideDataScrub";
 import { presentationRead } from "./presentationReads";
 import { prepared } from "./statements";
 
@@ -104,10 +107,11 @@ export function inboxBackoffMs(failures: number): number {
   return INBOX_BACKOFF_MS[Math.max(failures, 1) - 1] ?? INBOX_BACKOFF_CEILING_MS;
 }
 /**
- * How many provider failures in a row with the same words make a task lane
- * stuck at its provider (INF-3714's direction A, the captain's "after the
- * third identical failure"): the lane stops retrying, keeps its rows, and
- * the first mate is told once (docs/inbox.md, "Stuck at its provider").
+ * How many provider failures in a row with the same words make a lane stuck
+ * at its provider (INF-3714's direction A, the captain's "after the third
+ * identical failure"): the lane stops retrying and keeps its rows. For a
+ * task the first mate is told once; for the first mate its own card asks
+ * the captain (docs/inbox.md, "Stuck at its provider").
  */
 export const STUCK_REFUSAL_LIMIT = 3;
 /**
@@ -143,7 +147,24 @@ export const WAKE_ENVELOPE_VERSION = 1;
  */
 export function wakeIdentity(body: WakeBody, origin: ServedOrigin | null): string {
   if (typeof body === "string") return inboxContentHash(body);
-  return inboxContentHash(canonicalJson({ origin, facts: body.facts }));
+  return inboxContentHash(canonicalJson({ origin, facts: newsOf(body.facts) }));
+}
+
+/**
+ * A report wake's own news, without what it only catches the first mate up
+ * on (#2004): the same report made again must still read as the repeat it
+ * is, or naming the calls before it would send a wake of its own.
+ */
+function newsOf(facts: TypedWake["facts"]): object {
+  if (facts.kind !== "report") return facts;
+  const {
+    reportCall: _call,
+    unheard: _unheard,
+    endedHold: _hold,
+    stopped: _stopped,
+    ...news
+  } = facts;
+  return news;
 }
 
 export function encodeWake(body: WakeBody): string {
@@ -308,6 +329,28 @@ function originOf(value: string | null): ServedOrigin | null {
   return SERVED_ORIGINS.find((origin) => origin === value) ?? null;
 }
 
+/** A row's payload written again through `scrub`, and the identity `revise` gives its body: its facts, or its prose; undefined when nothing in it was due. */
+export function scrubbedWake(
+  row: Pick<Row, "payload" | "origin" | "created_at">,
+  scrub: RowScrub,
+): { payload: string; hash: string; replaced: number } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.payload);
+  } catch {
+    return undefined;
+  }
+  const done = scrub(parsed, row.created_at);
+  if (done.replaced === 0) return undefined;
+  const payload = JSON.stringify(done.value);
+  const read = decodeWake(payload);
+  const body =
+    read.facts !== undefined
+      ? ({ facts: read.facts, ways: read.ways } as WakeBody)
+      : (read.text ?? payload);
+  return { payload, hash: wakeIdentity(body, originOf(row.origin)), replaced: done.replaced };
+}
+
 function fromRow(row: Row): InboxRow {
   return {
     ...decodeWake(row.payload),
@@ -344,11 +387,21 @@ const CUT = "delivered_at = NULL, attempts = MAX(attempts - 1, 0), cuts = cuts +
  * steer, an unstick or a move answers the hold: a turn on it could run what
  * crashed the app again (docs/inbox.md, "A turn the app stops under twice").
  * The rows that held it carry the hold; this keeps the later ones with them.
+ *
+ * It binds the recipient itself, so a read passes the recipient twice: named
+ * from the outer row, the hold was looked up again for every row, each time
+ * through the whole lane, and a lane of 13,000 leftovers held the main thread
+ * for over ten seconds at each idle-client look.
  */
 // i18n-exempt: SQL, never shown
-const NOT_CRASH_HELD = `NOT EXISTS (SELECT 1 FROM inbox held WHERE held.recipient = inbox.recipient
+const NOT_CRASH_HELD = `NOT EXISTS (SELECT 1 FROM inbox held WHERE held.recipient = ?
   AND held.stuck_crashes IS NOT NULL AND held.stuck_at IS NOT NULL
   AND held.delivered_at IS NULL AND held.escalated_at IS NULL)`;
+
+/** The names a wake went out once under about one ref, by their first words (`InboxStore.wokenNames`). */
+export const WOKEN_NAMES =
+  // i18n-exempt: SQL, never shown to a person
+  "SELECT once_key FROM inbox_once WHERE ref = ? AND substr(once_key, 1, length(?)) = ? ORDER BY at, once_key";
 
 export class InboxStore {
   private readonly serviceRecipients = new Set([FIRSTMATE_RECIPIENT, SUPERVISION_RECIPIENT]);
@@ -375,11 +428,29 @@ export class InboxStore {
     return () => this.enqueueListeners.delete(listener);
   }
 
+  private readonly handledListeners = new Set<(rows: readonly InboxRow[]) => void>();
+
+  /**
+   * Observe rows a consuming turn handled (`ack`), once they are gone. A row
+   * acked before any delivery was handed to nobody and is not among them.
+   * A stop between the two leaves the listener untold, never told early.
+   */
+  onHandled(listener: (rows: readonly InboxRow[]) => void): () => void {
+    this.handledListeners.add(listener);
+    return () => this.handledListeners.delete(listener);
+  }
+
   /** Invalidation is coalesced after the enclosing synchronous transaction. */
   private readonly changeListeners = new Set<() => void>();
   private changeQueued = false;
   /** Monotonic counter bumped synchronously on every inbox write, for O(1) cache checks. */
   private seq = 0;
+  /**
+   * `allOfKind`'s last statement rows for each kind, at the `seq` it ran at.
+   * They hold while `seq` stands: every write in this store bumps it, and
+   * nothing outside this store writes the inbox once the migrations ran.
+   */
+  private readonly ofKindReads = new Map<string, { seq: number; rows: Row[] }>();
   changeSeq(): number {
     return this.seq;
   }
@@ -406,12 +477,18 @@ export class InboxStore {
   /** The spacing between delivery attempts: `INBOX_GRACE_MS` unless a development run shortens it. */
   private readonly graceMs: number;
 
+  readonly laneRefusals: LaneRefusals;
+  /** The heartbeat's looks and the first mate's waits, beside the once-names in `inbox_once`. */
+  readonly looks: HeartbeatLooks;
+
   constructor(
     private readonly db: AppDatabase,
     options: { now?: () => number; graceMs?: number } = {},
   ) {
     this.now = options.now ?? (() => Date.now());
     this.graceMs = options.graceMs ?? INBOX_GRACE_MS;
+    this.laneRefusals = new LaneRefusals(db, () => this.changed(), inboxContentHash);
+    this.looks = new HeartbeatLooks(db);
   }
 
   /**
@@ -555,8 +632,7 @@ export class InboxStore {
 
   /**
    * Record a once-name about `ref` with no wake of its own: a delivery that
-   * carries several facts marks each one told (the heartbeat's standing
-   * rows, docs/report-sort.md "The standing list"). False when it already was.
+   * carries several facts marks each one told. False when it already was.
    */
   recordOnce(ref: string, once: string): boolean {
     return (
@@ -582,36 +658,29 @@ export class InboxStore {
     );
   }
 
-  /** A repeatable inspection uses one delivery stamp per cause across restarts, not one row per beat. */
-  noteInspection(ref: string, at: number): void {
-    prepared(
-      this.db,
-      // i18n-exempt: SQL, never displayed
-      "INSERT INTO inbox_once (ref, once_key, at) VALUES (?, 'heartbeat-inspection', ?) ON CONFLICT(ref, once_key) DO UPDATE SET at = max(at, excluded.at)",
-    ).run(ref, at);
-  }
-
-  inspectionAt(ref: string): number | undefined {
-    const row = prepared(
-      this.db,
-      // i18n-exempt: SQL reads an inspection timestamp, never displayed
-      "SELECT at FROM inbox_once WHERE ref = ? AND once_key = 'heartbeat-inspection'",
-    ).get(ref) as { at: number } | undefined;
-    return row?.at;
-  }
-
   /**
    * The names recorded about `ref` that start with `prefix`: the facts a
    * wake already went out once for, for an emitter that must say later
    * that such a fact ended - across a restart, when no memory holds it.
    */
   wokenNames(ref: string, prefix: string): string[] {
+    const rows = this.db.prepare(WOKEN_NAMES).all(ref, prefix, prefix) as { once_key: string }[];
+    return rows.map((row) => row.once_key);
+  }
+
+  /**
+   * The wakes about `ref` named `once` or `once` and a repeat (`once:again:N`),
+   * with when each went, oldest first: what an owner's repeated wake reads
+   * to count the wakes it sent and time the next (`firstmateRepeat`).
+   */
+  wokenTimes(ref: string, once: string): { once: string; at: number }[] {
     const rows = this.db
       .prepare(
-        "SELECT once_key FROM inbox_once WHERE ref = ? AND substr(once_key, 1, length(?)) = ? ORDER BY at, once_key",
+        // i18n-exempt: SQL, never shown to a person
+        "SELECT once_key, at FROM inbox_once WHERE ref = ? AND (once_key = ? OR substr(once_key, 1, length(?)) = ?) ORDER BY at, once_key",
       )
-      .all(ref, prefix, prefix) as { once_key: string }[];
-    return rows.map((row) => row.once_key);
+      .all(ref, once, `${once}:again:`, `${once}:again:`) as { once_key: string; at: number }[];
+    return rows.map((row) => ({ once: row.once_key, at: row.at }));
   }
 
   /**
@@ -657,6 +726,7 @@ export class InboxStore {
       )
       .all(
         recipient,
+        recipient,
         now,
         ...(options.maxAttempts !== undefined ? [options.maxAttempts] : []),
         options.limit ?? INBOX_PENDING_LIMIT,
@@ -701,6 +771,12 @@ export class InboxStore {
     this.changed();
     if (ids.length === 0) return;
     const now = this.now();
+    const handled =
+      this.handledListeners.size === 0
+        ? []
+        : ids
+            .map((id) => this.get(id))
+            .filter((row): row is InboxRow => row !== undefined && row.deliveredAt !== null);
     this.transaction(() => {
       for (const id of ids)
         this.db
@@ -723,6 +799,7 @@ export class InboxStore {
         .prepare("DELETE FROM inbox_acks WHERE acked_at < ?")
         .run(now - INBOX_DEDUPE_WINDOW_MS);
     });
+    if (handled.length > 0) for (const listener of this.handledListeners) listener(handled);
   }
 
   /**
@@ -960,6 +1037,25 @@ export class InboxStore {
   }
 
   /**
+   * The provider answered on the lane's computer, though not on this lane
+   * yet (docs/inbox.md, "A computer that cannot reach the provider"): every
+   * row still backing off is due now. Its failures stay, so the lane's own
+   * turn that goes through still ends its outage and says so on its
+   * timeline. A lane stuck or held stays as it is.
+   */
+  retryNow(recipient: string): void {
+    const changed = this.db
+      .prepare(
+        // i18n-exempt: SQL, never shown
+        `UPDATE inbox SET next_attempt_at = NULL
+         WHERE recipient = ? AND failures > 0 AND next_attempt_at IS NOT NULL
+           AND delivered_at IS NULL AND escalated_at IS NULL AND stuck_at IS NULL`,
+      )
+      .run(recipient).changes;
+    if (changed > 0) this.changed();
+  }
+
+  /**
    * The lane's task moved to another provider (INF-849): what waits on it
    * is due now, with the attempts and failures the provider it left spent
    * given back, so the new provider gets the whole budget, and a lane stuck
@@ -1008,7 +1104,7 @@ export class InboxStore {
              WHERE recipient = ? AND delivered_at IS NULL AND escalated_at IS NULL AND stuck_at IS NULL
                AND ${NOT_CRASH_HELD} AND attempts < ?
              ORDER BY id`,
-          ).all(recipient, maxAttempts)
+          ).all(recipient, recipient, maxAttempts)
         : prepared(
             this.db,
             // i18n-exempt: SQL, never shown
@@ -1017,12 +1113,30 @@ export class InboxStore {
                AND ${NOT_CRASH_HELD} AND attempts < ?
                AND MAX(created_at, COALESCE(last_attempt_at, 0), COALESCE(next_attempt_at, 0)) > ?
              ORDER BY id`,
-          ).all(recipient, maxAttempts, since);
+          ).all(recipient, recipient, maxAttempts, since);
     if (!rows.length && since !== undefined) {
       empty.since = since;
       empty.maxAttempts = maxAttempts;
     }
     return (rows as Row[]).map(fromRow);
+  }
+
+  /**
+   * Whether the lane holds any guidance `deliverable` lists, without reading
+   * the rows: the idle-client look asks it of every waiting crewmate at each
+   * look, and a lane can hold thousands.
+   */
+  hasDeliverable(recipient: string, maxAttempts: number): boolean {
+    return (
+      prepared(
+        this.db,
+        // i18n-exempt: SQL, never shown
+        `SELECT 1 FROM inbox
+         WHERE recipient = ? AND delivered_at IS NULL AND escalated_at IS NULL AND stuck_at IS NULL
+           AND ${NOT_CRASH_HELD} AND attempts < ?
+         LIMIT 1`,
+      ).get(recipient, recipient, maxAttempts) !== undefined
+    );
   }
 
   /**
@@ -1253,6 +1367,23 @@ export class InboxStore {
   }
 
   /**
+   * The conversation a turn runs in took the row's words in: a row in
+   * flight carries `body`, the same words with that fact beside them. False
+   * when no turn holds the row, which changes nothing.
+   */
+  noteRead(id: number, body: WakeBody): boolean {
+    this.changed();
+    return (
+      this.db
+        .prepare(
+          // i18n-exempt: SQL, never shown to a person
+          "UPDATE inbox SET payload = ? WHERE id = ? AND delivered_at IS NOT NULL",
+        )
+        .run(encodeWake(body), id).changes > 0
+    );
+  }
+
+  /**
    * A row the lane set aside goes back on it, carrying `body` from now on,
    * with a fresh ladder in its own place, ahead of anything queued after it.
    * False when the row is gone, in flight or was never set aside.
@@ -1284,40 +1415,28 @@ export class InboxStore {
    * replaced (INF-952; docs/task-retention.md, "Words from outside"): a
    * rule's delivery waiting when the captain deletes them carries the note
    * instead. Each row keeps its id, place, attempts and backoff, as
-   * `revise` keeps them. Answers how many it replaced.
+   * `revise` keeps them. Answers whose messages it changed.
    */
-  rewritePending(scrub: (payload: unknown) => { value: unknown; replaced: number }): number {
+  rewritePending(scrub: RowScrub): Set<string> {
     return this.transaction(() => {
       const rows = this.db
         .prepare(
-          "SELECT id, payload, origin FROM inbox WHERE delivered_at IS NULL AND instr(payload, '[[') > 0",
+          `SELECT id, recipient, payload, origin, created_at FROM inbox
+           WHERE delivered_at IS NULL AND ${outsideMarkIn("payload")}`,
         )
-        .all() as { id: number; payload: string; origin: string | null }[];
+        .all() as Pick<Row, "id" | "recipient" | "payload" | "origin" | "created_at">[];
       const update = this.db.prepare(
         "UPDATE inbox SET payload = ?, content_hash = ? WHERE id = ? AND delivered_at IS NULL",
       );
-      let replaced = 0;
+      const changed = new Set<string>();
       for (const row of rows) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(row.payload);
-        } catch {
-          continue;
-        }
-        const done = scrub(parsed);
-        if (done.replaced === 0) continue;
-        const payload = JSON.stringify(done.value);
-        const read = decodeWake(payload);
-        // The same identity `revise` gives a body: its facts, or its prose.
-        const body =
-          read.facts !== undefined
-            ? ({ facts: read.facts, ways: read.ways } as WakeBody)
-            : (read.text ?? payload);
-        update.run(payload, wakeIdentity(body, originOf(row.origin)), row.id);
-        replaced += done.replaced;
+        const done = scrubbedWake(row, scrub);
+        if (!done) continue;
+        update.run(done.payload, done.hash, row.id);
+        changed.add(row.recipient);
       }
-      if (replaced > 0) this.changed();
-      return replaced;
+      if (changed.size > 0) this.changed();
+      return changed;
     });
   }
 
@@ -1327,6 +1446,14 @@ export class InboxStore {
     this.db.prepare("UPDATE inbox SET escalated_at = ? WHERE id = ?").run(this.now(), id);
   }
 
+  /** Set aside for the captain's own go (`putBack`), carrying `body` and with its attempt given back. */
+  holdBack(id: number, body: WakeBody): void {
+    this.reparkUndelivered([id]);
+    // i18n-exempt: SQL, never shown to a person
+    this.db.prepare("UPDATE inbox SET payload = ? WHERE id = ?").run(encodeWake(body), id);
+    this.markEscalated(id);
+  }
+
   /** Every not-in-flight row for a recipient (pending + escalated), oldest first. */
   allFor(recipient: string): InboxRow[] {
     const rows = prepared(
@@ -1334,6 +1461,40 @@ export class InboxStore {
       "SELECT * FROM inbox WHERE recipient = ? AND delivered_at IS NULL ORDER BY id",
     ).all(recipient) as Row[];
     return rows.map(fromRow);
+  }
+
+  /**
+   * Every not-in-flight row whose typed facts are of this kind, on every
+   * lane, by lane and then oldest first, read in one statement that decodes
+   * no row of another kind. The statement still reads every waiting
+   * payload, so its rows are kept until the next inbox write: a read
+   * repeated after each turn's task writes, such as an update's Resuming work
+   * (`CrewUpdates.resumingByComputer`), then decodes only its few rows.
+   */
+  allOfKind<K extends WakeFacts["kind"]>(
+    kind: K,
+  ): (InboxRow & { facts: Extract<WakeFacts, { kind: K }> })[] {
+    let read = this.ofKindReads.get(kind);
+    if (read?.seq !== this.seq) {
+      // Every typed payload is written by JSON.stringify (`encodeWake`), which
+      // never escapes a kind's letters or hyphens, so a row of this kind holds
+      // its name as written; `instr` keeps a superset, such as prose naming
+      // the kind, which the decode below narrows to the rows of the kind.
+      const rows = prepared(
+        this.db,
+        // i18n-exempt: SQL, never shown to a person
+        "SELECT * FROM inbox WHERE delivered_at IS NULL AND instr(payload, ?) > 0 ORDER BY recipient, id",
+      ).all(kind) as Row[];
+      read = { seq: this.seq, rows };
+      this.ofKindReads.set(kind, read);
+    }
+    // Decoded on each read, so no caller shares a row object another may change.
+    return read.rows
+      .map(fromRow)
+      .filter(
+        (row): row is InboxRow & { facts: Extract<WakeFacts, { kind: K }> } =>
+          row.facts?.kind === kind,
+      );
   }
 
   /** The rows a live session holds for a recipient, awaiting their ack, oldest first. */

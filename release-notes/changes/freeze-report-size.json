@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-report-size",
+      "reason": "Alpha-only freeze recorder: a version's freeze report lists the 200 call locations with the most time and gives totals for the rest, and the local tally is saved in pieces instead of one text. Nothing on screen changes, and no other build runs the recorder."
+    }
+  ]
+}

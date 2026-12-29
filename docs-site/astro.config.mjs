@@ -202,6 +202,7 @@ export default defineConfig({
       customCss: ["./src/styles/infinitary.css"],
       components: {
         Head: "./src/components/Head.astro",
+        PageTitle: "./src/components/PageTitle.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         FallbackContentNotice: "./src/components/FallbackContentNotice.astro",
       },
@@ -235,6 +236,7 @@ export default defineConfig({
             { slug: "share-a-card" },
             { slug: "projects" },
             { slug: "project-files" },
+            { slug: "when-your-ci-takes-few-runs-at-once" },
             { slug: "integrations" },
             { slug: "subscriptions-and-quota" },
             { slug: "keyboard" },

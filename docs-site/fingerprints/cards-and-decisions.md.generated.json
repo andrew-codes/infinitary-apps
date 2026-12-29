@@ -1,0 +1,575 @@
+{
+
+  "ar": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "de": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "es": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "fr": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "ja": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "ko": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "pt-br": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "ru": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "vi": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "zh-hans": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  },
+
+  "zh-hant": {
+
+    "start": "9d7e569be61670c2",
+
+    "#the-stack": "82d05670c5b68780",
+
+    "#which-project-a-card-is-about": "18593b55bd1241fb",
+
+    "#the-list": "6996f6c16f6be832",
+
+    "#side-by-side-on-a-wide-window": "2de24cc20d9b6468",
+
+    "#notes-and-decisions": "bf6b3aee1900440d",
+
+    "#answering-a-decision": "27659f570cb7b6b8",
+
+    "#old-and-new-wording": "c05bed1b00287465",
+
+    "#the-reply-field-and-the-thread": "a8600d58f1b37688",
+
+    "#pointing-at-part-of-a-card": "17ae29046cff3be6",
+
+    "#pointing-at-a-picture": "fcd6ef23f15f740f",
+
+    "#putting-a-card-aside": "30f9850c042d6cab",
+
+    "#maximizing-a-card": "85b900b8ab9b6012",
+
+    "#when-a-card-no-longer-fits": "2a9d4b6117d1c840",
+
+    "#finding-words-in-a-card": "e60b2c150ee7b36d",
+
+    "#links-in-a-card": "ea62972ca5ed68a9",
+
+    "#copying-text-from-a-card": "5d35743894a1d425",
+
+    "#a-card-that-uses-your-camera-or-microphone": "ecd8e933983b3493",
+
+    "#sharing-a-card": "763d878c61598082",
+
+    "#merge-cards": "616beda93d712467",
+
+    "#critique-a-plan": "b4a0c2624e64cadf",
+
+    "#get-advice-on-a-reviews-findings": "f594ec27070a449f",
+
+    "#things-only-you-can-do": "257cc73a6f13b1cc",
+
+    "#past-cards": "db44c21a731ab8a2"
+
+  }
+
+}

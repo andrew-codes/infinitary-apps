@@ -1,14 +1,10 @@
 import { type HoldOverride, type OverridableHold, overridePasses } from "@shared/holds";
-import type { CommittedPlacement } from "@shared/placement";
 import type { WorkShape } from "@shared/routingPolicy";
-import type { SpawnIntent } from "../orchestrator/intentBrief";
 import { presentationRead } from "./presentationReads";
 import type {
   PartCounts,
-  PendingSettleIntent,
   TaskCoverageFields,
   TaskDelivery,
-  TaskGate,
   TaskKind,
   TaskRecord,
   TaskRetentionFields,
@@ -17,37 +13,26 @@ import type {
 } from "./taskRecordTypes";
 
 export type * from "./taskRecordTypes";
+export type { TaskPatch } from "./taskRecordWrites";
 
 import { isHostRaisedShape } from "./changeProjection";
 import { ChangeStore } from "./changeStore";
 import type { AppDatabase } from "./db";
 import { indexedBy } from "./indexReadiness";
 import { KeptTaskRecords } from "./keptTaskRecords";
+import type { MergeEvent } from "./mergeReceipt";
+import { type HeldRecords, ProjectedRecords } from "./projectedRecords";
 import { retentionHolds } from "./retentionHolds";
 import { prepared } from "./statements";
-import {
-  deliverySaveMoves,
-  splitDelivery,
-  TaskDeliveryStore,
-  UNFILED_CHAIN,
-} from "./taskDeliveryStore";
-import {
-  EXECUTION_COLUMNS,
-  NO_EXECUTION,
-  splitTurn,
-  type TaskExecution,
-  TaskExecutionStore,
-} from "./taskExecutionStore";
+import { TaskDeliveryStore, UNFILED_CHAIN } from "./taskDeliveryStore";
+import { NO_EXECUTION, TaskExecutionStore } from "./taskExecutionStore";
 import { EVERY_STATUS } from "./taskInvariants";
+import { TaskMarkerStore } from "./taskMarkerStore";
 import { TaskOwnedShapeStore } from "./taskOwnedShapeStore";
-import { splitPolicies, TaskPolicyStore } from "./taskPolicyStore";
+import { TaskPolicyStore } from "./taskPolicyStore";
 import { composed, fromRow, parseJson, type Row } from "./taskRecordRows";
-import {
-  REFERENCE_SHAPE_FIELDS,
-  TASK_REFERENCE_KINDS,
-  type TaskReference,
-  TaskReferenceStore,
-} from "./taskReferenceStore";
+import { type TaskPatch, TaskRecordWrites } from "./taskRecordWrites";
+import { type TaskReference, TaskReferenceStore } from "./taskReferenceStore";
 import { TaskSpecificationStore } from "./taskSpecificationStore";
 import { TaskTagStore } from "./taskTagStore";
 import { TaskTimeStore } from "./taskTimeStore";
@@ -76,29 +61,6 @@ import {
  */
 
 /**
- * The shape as the record stores it. The basis verdict is derived at every
- * read (`TaskService.graph.basisHolds`) and never stored: a stamp goes stale the
- * moment the basis answers. The relationships a shape is read with live in
- * `task_references` (INF-1296 piece 2), so they never reach the column.
- */
-function shapeJson(shape: WorkShape | null | undefined): string | null {
-  if (!shape) return null;
-  const {
-    basis_verified: _derived,
-    basis: _basis,
-    branch_from: _branch,
-    escalate_from: _retry,
-    ...recorded
-  } = shape;
-  return JSON.stringify(recorded);
-}
-
-/** The app update an `at-time` hold also ends on, as its column keeps it (`TaskGate.update`). */
-function updateJson(gate: TaskGate | null | undefined): string | null {
-  return gate?.update ? JSON.stringify(gate.update) : null;
-}
-
-/**
  * Oldest first: created, then key number (a missing one first). Sorted here,
  * never by an ORDER BY over these rows: SQLite's sorter copies every column
  * of every row, and once that copy outgrows its cache it writes it to a
@@ -109,72 +71,7 @@ export function oldestFirst(records: TaskRecord[]): TaskRecord[] {
   return records.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq);
 }
 
-const PATCH_COLUMNS = {
-  key: "key",
-  seq: "seq",
-  projectId: "project_id",
-  parentId: "parent_id",
-  title: "title",
-  shortTitle: "short_title",
-  goal: "goal",
-  prompt: "prompt",
-  repoId: "repo_id",
-  repoDir: "repo_dir",
-  worktreeDir: "worktree_dir",
-  branch: "branch",
-  sessionFile: "session_file",
-  accountId: "account_id",
-  deviceId: "device_id",
-  status: "status",
-  activity: "activity",
-  closedReason: "closed_reason",
-  priority: "priority",
-  startPolicy: "start_policy",
-  workspaceState: "workspace_state",
-  outcome: "outcome",
-  outcomeSummary: "outcome_summary",
-  assignee: "assignee",
-  model: "model",
-  difficulty: "difficulty",
-  idleSince: "idle_since",
-  recoveryRung: "recovery_rung",
-  recoveryCount: "recovery_count",
-  recoveryAt: "recovery_at",
-  updatedAt: "updated_at",
-  startedAt: "started_at",
-  closedAt: "closed_at",
-  testPath: "test_path",
-  captainOpenedAt: "captain_opened_at",
-  verdict: "verdict",
-  startNotice: "start_notice",
-  pinnedAt: "pinned_at",
-  backlogSince: "backlog_since",
-} as const;
-
-type PatchField = keyof typeof PATCH_COLUMNS;
-
-export type TaskPatch = Partial<Pick<TaskRecord, PatchField>> & {
-  placement?: CommittedPlacement | null;
-  intent?: SpawnIntent | null;
-  /** The work shape (S3): written as JSON, like the other structured columns. */
-  shape?: WorkShape | null;
-  gate?: TaskGate | null;
-  delivery?: TaskDelivery | null;
-  pendingSettle?: PendingSettleIntent | null;
-};
-
-/** The patch fields that can move the change a task carries (INF-1868 piece 1). */
-const CHANGE_PATCH_FIELDS: readonly (keyof TaskPatch)[] = [
-  "delivery",
-  "status",
-  "closedReason",
-  "closedAt",
-  "branch",
-  "repoId",
-  "shape",
-];
-
-type CoverageRow = Pick<
+export type CoverageRow = Pick<
   Row,
   "id" | "key" | "title" | "status" | "closed_reason" | "created_at" | "started_at"
 >;
@@ -197,17 +94,28 @@ function childOrder(rows: Pick<Row, "id" | "created_at" | "seq">[]): string[] {
     .map((row) => row.id);
 }
 
+/** These tasks' rows, from the `task_records` view or, on an older schema, `tasks`. */
+export const recordsOfTasks = (table: "task_records" | "tasks") =>
+  // i18n-exempt: SQL, never shown to a person
+  `SELECT * FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`;
+
+/** The live tasks and those closed since a time, unordered (`TaskStore.liveOrClosedSinceIds`). */
+export const LIVE_OR_CLOSED_SINCE =
+  // i18n-exempt: SQL, never shown to a person
+  "SELECT id, created_at, seq FROM tasks WHERE status IN ('open', 'active') OR closed_at >= ?";
+
 export class TaskStore {
-  private taskColumns: Set<string> | undefined;
   /**
    * Each status list's task ids, oldest first, as `listByStatus` last read
    * them with the kept copy at `stamp`: a write that moves a task in or out
    * drops that task's kept record, which moves the stamp.
    */
   private readonly keptLists = new Map<string, { stamp: number; ids: string[] }>();
+  /** Each answer `keptUntilWrite` kept, at the kept copy's stamp before it was read. */
+  private readonly keptAnswers = new Map<string, { stamp: number; answer: unknown }>();
   private projection:
     | {
-        records: Map<string, TaskRecord | undefined>;
+        records: ProjectedRecords;
         lists: Map<string, TaskRecord[]>;
         coverage: Map<string, TaskCoverageFields | undefined>;
         /** `hostRaised` of tasks read ahead (`primeHostRaised`). */
@@ -220,10 +128,10 @@ export class TaskStore {
     | undefined;
 
   /** A synchronous derived view composes each task once, including nested readers. */
-  readProjection<T>(read: () => T, known: readonly TaskRecord[] = []): T {
+  readProjection<T>(read: () => T, known: readonly TaskRecord[] | HeldRecords = []): T {
     const outer = this.projection;
     this.projection ??= {
-      records: new Map(),
+      records: new ProjectedRecords(),
       lists: new Map(),
       coverage: new Map(),
       raised: new Map(),
@@ -232,8 +140,11 @@ export class TaskStore {
     try {
       // The board's row-cache owner already has these current records.
       // Prefer a row this projection read itself when one is present.
-      for (const record of known)
-        if (!this.projection.records.has(record.id)) this.projection.records.set(record.id, record);
+      if ("get" in known) this.projection.records.hold(known);
+      else
+        for (const record of known)
+          if (!this.projection.records.has(record.id))
+            this.projection.records.set(record.id, record);
       return read();
     } finally {
       if (!outer) this.projection = undefined;
@@ -270,8 +181,12 @@ export class TaskStore {
   readonly shapes: TaskOwnedShapeStore;
   /** The tags a task carries (docs/task-tags.md); written only by TaskService. */
   readonly tags: TaskTagStore;
+  /** The markers a task carries (docs/task-record.md, "A task's markers"); written only by TaskService. */
+  readonly markers: TaskMarkerStore;
   /** Each finished task's time totals (docs/task-record.md); written only by TaskService. */
   readonly times: TaskTimeStore;
+  /** Saves a record and its patches across the stores above. */
+  private readonly writes: TaskRecordWrites;
 
   /**
    * This connection's built records kept between reads (keptTaskRecords.ts).
@@ -291,6 +206,7 @@ export class TaskStore {
     this.serves = options.keep ?? false;
     this.freeze = options.freeze ?? false;
     this.tags = new TaskTagStore(db);
+    this.markers = new TaskMarkerStore(db);
     this.times = new TaskTimeStore(db);
     this.specifications = new TaskSpecificationStore(db);
     this.shapes = new TaskOwnedShapeStore(db);
@@ -299,6 +215,15 @@ export class TaskStore {
     this.policies = new TaskPolicyStore(db);
     this.delivery = new TaskDeliveryStore(db);
     this.changes = new ChangeStore(db);
+    this.writes = new TaskRecordWrites(db, {
+      references: this.references,
+      execution: this.execution,
+      policies: this.policies,
+      delivery: this.delivery,
+      specifications: this.specifications,
+      shapes: this.shapes,
+      projectChange: (id, events, importing) => this.projectChange(id, events, importing),
+    });
   }
 
   /**
@@ -319,6 +244,24 @@ export class TaskStore {
     return this.kept.keep(record, this.freeze);
   }
 
+  /**
+   * What `read` answers, kept under `key` until any task's write or another
+   * connection's commit (`KeptTaskRecords.stamp`), and read afresh inside a
+   * transaction. Only for an answer drawn from task records and
+   * stays (`TaskExecutionStore.setStayState`), since no other change moves the stamp.
+   */
+  keptUntilWrite<T>(key: string, read: () => T): T {
+    const kept = this.keeping();
+    if (!kept) return read();
+    const stamp = kept.stamp();
+    const held = this.keptAnswers.get(key);
+    if (held?.stamp === stamp) return held.answer as T;
+    const answer = read();
+    // At the stamp before the read: a commit seen during it leaves this answer already old.
+    this.keptAnswers.set(key, { stamp, answer });
+    return answer;
+  }
+
   /** Drops these tasks' kept records: a committed write named them. */
   forget(ids: Iterable<string>): void {
     this.kept.forget(ids);
@@ -330,14 +273,14 @@ export class TaskStore {
   }
 
   /** Writes the change this task's record now describes, once its saved row says so. */
-  private projectChange(id: string): void {
+  private projectChange(id: string, events?: readonly MergeEvent[], importing = false): void {
     if (!this.changes.exists()) return;
     const saved = this.get(id);
-    if (saved) this.changes.project(saved);
+    if (saved) this.changes.project(saved, events, importing);
   }
 
   /** Older migration fixtures still read the schema they were written against. */
-  private readTable(): string {
+  private readTable(): "task_records" | "tasks" {
     return this.specifications.exists() ? "task_records" : "tasks";
   }
 
@@ -363,6 +306,8 @@ export class TaskStore {
           }
         : undefined,
     );
+    const receipt = this.changes.receiptsFor([row.id]).get(row.id);
+    if (receipt) result.changeReceipt = receipt;
     const shared = kept ? this.keep(result) : result;
     this.projection?.records.set(row.id, shared);
     return shared;
@@ -402,11 +347,9 @@ export class TaskStore {
       else missing.push(id);
     }
     if (missing.length > 0) {
-      const rows = prepared(
-        this.db,
-        // i18n-exempt: SQL, never shown to a person
-        `SELECT * FROM ${this.readTable()} WHERE id IN (SELECT value FROM json_each(?))`,
-      ).all(JSON.stringify(missing)) as Row[];
+      const rows = prepared(this.db, recordsOfTasks(this.readTable())).all(
+        JSON.stringify(missing),
+      ) as Row[];
       for (const record of this.build(rows, kept)) held.set(record.id, record);
     }
     return ids.flatMap((id) => held.get(id) ?? []);
@@ -421,6 +364,7 @@ export class TaskStore {
     const execution = this.execution.listFor(executing ? records.map((record) => record.id) : []);
     const delivering = this.delivery.exists();
     const delivery = this.delivery.listFor(delivering ? records.map((record) => record.id) : []);
+    const receipts = this.changes.receiptsFor(records.map((record) => record.id));
     const composedRecords = records.map((record) => {
       const result = composed(
         record,
@@ -434,6 +378,8 @@ export class TaskStore {
             }
           : undefined,
       );
+      const receipt = receipts.get(record.id);
+      if (receipt) result.changeReceipt = receipt;
       return kept ? this.keep(result) : result;
     });
     if (!this.projection) return composedRecords;
@@ -445,36 +391,6 @@ export class TaskStore {
   }
 
   /**
-   * A shape write never changes a relationship (INF-1296 piece 2): those go
-   * through TaskService's checked relationship operations. A shape that names
-   * one other than the record's is a writer's mistake, refused before it
-   * writes; one that leaves it out leaves the relationship standing.
-   */
-  private assertReferencesKept(id: string, shape: WorkShape | null | undefined): void {
-    if (!shape) return;
-    const stored = new Map(
-      this.references.list(id).map((reference) => [reference.kind, reference.ref]),
-    );
-    for (const kind of TASK_REFERENCE_KINDS) {
-      const named = shape[REFERENCE_SHAPE_FIELDS[kind]];
-      if (typeof named !== "string" || !named.trim() || named === stored.get(kind)) continue;
-      throw new Error(
-        `${REFERENCE_SHAPE_FIELDS[kind]} is the task's ${kind} relationship; set it through TaskService, not the shape.`,
-      );
-    }
-  }
-
-  /** Column names as this database has them. Migration tests seed on an older schema. */
-  private columns(): Set<string> {
-    this.taskColumns ??= new Set(
-      (this.db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[]).map(
-        (column) => column.name,
-      ),
-    );
-    return this.taskColumns;
-  }
-
-  /**
    * Tasks left mid-turn by a previous process are interrupted, not silently
    * resurrected. Open rows are untouched: waiting survives a restart. A turn
    * on a computer that runs work went on without this process, so its row
@@ -483,7 +399,7 @@ export class TaskStore {
   interruptLeftRunning(now: number): void {
     const here = this.execution.exists()
       ? " AND id NOT IN (SELECT task_id FROM task_execution WHERE device_id IS NOT NULL)"
-      : this.columns().has("device_id")
+      : this.writes.columns().has("device_id")
         ? " AND device_id IS NULL"
         : "";
     this.db
@@ -495,177 +411,7 @@ export class TaskStore {
   }
 
   insert(record: TaskRecord): void {
-    this.db.transaction(() => this.insertRows(record))();
-  }
-
-  private insertRows(record: TaskRecord): void {
-    this.assertReferencesKept(record.id, record.shape);
-    const filing = this.columns().has("test_path");
-    // The running work and the policy inputs have rows of their own once
-    // their tables exist (INF-1296 piece 3); before, the row holds them.
-    const executing = this.execution.exists();
-    const { shape, row: policies } = this.policies.exists()
-      ? splitPolicies(record.shape)
-      : { shape: record.shape, row: null };
-    const { delivery, turn } = executing
-      ? splitTurn(record.delivery)
-      : { delivery: record.delivery, turn: null };
-    const kept = executing ? NO_EXECUTION : record;
-    // The change evidence and permissions have rows of their own once their
-    // tables exist (INF-1296 piece 4); the column keeps the history.
-    const delivering = this.delivery.exists();
-    const history = delivering && delivery ? splitDelivery(delivery).history : delivery;
-    if (this.specifications.exists()) {
-      const values = {
-        id: record.id,
-        key: record.key,
-        seq: record.seq,
-        project_id: record.projectId,
-        parent_id: record.parentId,
-        kind: record.kind,
-        title: record.title,
-        repo_id: record.repoId,
-        repo_dir: record.repoDir,
-        worktree_dir: record.worktreeDir,
-        branch: record.branch,
-        difficulty: record.difficulty,
-        gate_kind: record.gate?.kind ?? null,
-        gate_ref: record.gate?.ref ?? null,
-        gate_until: record.gate?.until ?? null,
-        gate_reason: record.gate?.reason ?? null,
-        status: record.status,
-        activity: record.activity,
-        closed_reason: record.closedReason,
-        priority: record.priority,
-        start_policy: record.startPolicy,
-        workspace_state: record.workspaceState,
-        outcome: record.outcome,
-        outcome_summary: record.outcomeSummary,
-        assignee: record.assignee,
-        model: record.model,
-        created_at: record.createdAt,
-        updated_at: record.updatedAt,
-        started_at: record.startedAt,
-        closed_at: record.closedAt,
-        test_path: record.testPath ?? null,
-        captain_opened_at: record.captainOpenedAt ?? null,
-        verdict: record.verdict ?? null,
-        // The pin rides an imported task's line (INF-3127); a record from
-        // before its column keeps the row unpinned.
-        ...(this.columns().has("pinned_at") ? { pinned_at: record.pinnedAt ?? null } : {}),
-        ...(this.columns().has("short_title") ? { short_title: record.shortTitle ?? null } : {}),
-        ...(this.columns().has("gate_cause") ? { gate_cause: record.gate?.cause ?? null } : {}),
-        ...(this.columns().has("gate_update_json")
-          ? { gate_update_json: updateJson(record.gate) }
-          : {}),
-      };
-      const fields = Object.keys(values);
-      this.db
-        .prepare(
-          `INSERT INTO tasks (${fields.join(",")}) VALUES (${fields.map(() => "?").join(",")})`,
-        )
-        .run(...Object.values(values));
-      this.specifications.revise(record.id, {
-        goal: record.goal,
-        prompt: record.prompt,
-        intent: record.intent,
-      });
-      this.shapes.replace(record.id, shape ? JSON.parse(shapeJson(shape)!) : null);
-      this.db
-        .prepare("INSERT INTO task_record_history (task_id, delivery_json) VALUES (?, ?)")
-        .run(record.id, history ? JSON.stringify(history) : null);
-    } else {
-      this.db
-        .prepare(
-          `INSERT INTO tasks (
-           id, key, seq, project_id, parent_id, kind, title, goal, intent_json, prompt,
-           repo_id, repo_dir, worktree_dir, branch, session_file, account_id, difficulty, shape_json,
-           gate_kind, gate_ref, gate_until, gate_reason, status, activity, closed_reason,
-           priority, start_policy, workspace_state, outcome, outcome_summary, delivery_json,
-           pending_settle_json, assignee, model, created_at, updated_at, started_at, closed_at,
-           idle_since, recovery_rung, recovery_count, recovery_at${filing ? ",\n           test_path, captain_opened_at, verdict" : ""}
-         ) VALUES (
-           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-           ?, ?, ?, ?, ?, ?, ?, ?,
-           ?, ?, ?, ?, ?, ?, ?,
-           ?, ?, ?, ?, ?, ?,
-           ?, ?, ?, ?, ?, ?, ?,
-           ?, ?, ?, ?${filing ? ",\n           ?, ?, ?" : ""}
-         )`,
-        )
-        .run(
-          record.id,
-          record.key,
-          record.seq,
-          record.projectId,
-          record.parentId,
-          record.kind,
-          record.title,
-          record.goal,
-          record.intent ? JSON.stringify(record.intent) : null,
-          record.prompt,
-          record.repoId,
-          record.repoDir,
-          record.worktreeDir,
-          record.branch,
-          kept.sessionFile,
-          kept.accountId,
-          record.difficulty,
-          shapeJson(shape),
-          record.gate?.kind ?? null,
-          record.gate?.ref ?? null,
-          record.gate?.until ?? null,
-          record.gate?.reason ?? null,
-          record.status,
-          record.activity,
-          record.closedReason,
-          record.priority,
-          record.startPolicy,
-          record.workspaceState,
-          record.outcome,
-          record.outcomeSummary,
-          history ? JSON.stringify(history) : null,
-          !delivering && record.pendingSettle ? JSON.stringify(record.pendingSettle) : null,
-          record.assignee,
-          record.model,
-          record.createdAt,
-          record.updatedAt,
-          record.startedAt,
-          record.closedAt,
-          kept.idleSince ?? null,
-          kept.recoveryRung ?? 0,
-          kept.recoveryCount ?? 0,
-          kept.recoveryAt ?? null,
-          ...(filing
-            ? [record.testPath ?? null, record.captainOpenedAt ?? null, record.verdict ?? null]
-            : []),
-        );
-    }
-    if (policies) this.policies.set(record.id, policies);
-    if (delivering) {
-      this.delivery.setDelivery(record.id, delivery);
-      if (record.pendingSettle) this.delivery.setPendingSettle(record.id, record.pendingSettle);
-    }
-    if (executing) {
-      const running: Partial<TaskExecution> = {
-        ...(record.sessionFile ? { sessionFile: record.sessionFile } : {}),
-        ...(record.accountId ? { accountId: record.accountId } : {}),
-        ...(record.idleSince != null ? { idleSince: record.idleSince } : {}),
-        ...(record.recoveryRung ? { recoveryRung: record.recoveryRung } : {}),
-        ...(record.recoveryCount ? { recoveryCount: record.recoveryCount } : {}),
-        ...(record.recoveryAt != null ? { recoveryAt: record.recoveryAt } : {}),
-        ...(record.placement
-          ? { placement: record.placement, deviceId: record.placement.snapshot.computerId }
-          : {}),
-        ...(turn ? { turn } : {}),
-      };
-      this.execution.update(record.id, running);
-    } else if (record.placement && this.columns().has("placement_json"))
-      this.update(record.id, {
-        placement: record.placement,
-        deviceId: record.placement.snapshot.computerId,
-      });
-    this.projectChange(record.id);
+    this.writes.insert(record);
   }
 
   openByTestPath(testPath: string): TaskRecord | undefined {
@@ -679,144 +425,11 @@ export class TaskStore {
 
   /** Apply a patch; only the named fields change, the task's own records with its row. */
   update(id: string, patch: TaskPatch): void {
-    this.db.transaction(() => this.updateRows(id, patch))();
+    this.writes.update(id, patch);
   }
 
-  private updateRows(id: string, patch: TaskPatch): void {
-    const sets: string[] = [];
-    const values: unknown[] = [];
-    // The running work goes to its own row once the table exists (INF-1296 piece 3).
-    const executing = this.execution.exists();
-    const running: Partial<TaskExecution> = {};
-    for (const [field, column] of Object.entries(PATCH_COLUMNS) as [PatchField, string][]) {
-      if (!(field in patch)) continue;
-      if (this.specifications.exists() && (field === "goal" || field === "prompt")) continue;
-      if (executing && field in EXECUTION_COLUMNS) {
-        (running as Record<string, unknown>)[field] = patch[field] ?? null;
-        continue;
-      }
-      sets.push(`${column} = ?`);
-      values.push(patch[field] ?? null);
-    }
-    if (
-      this.specifications.exists() &&
-      ("goal" in patch || "prompt" in patch || "intent" in patch)
-    ) {
-      this.specifications.revise(id, {
-        ...("goal" in patch ? { goal: patch.goal ?? null } : {}),
-        ...("prompt" in patch ? { prompt: patch.prompt ?? "" } : {}),
-        ...("intent" in patch ? { intent: patch.intent ?? null } : {}),
-      });
-    }
-    if ("intent" in patch && !this.specifications.exists()) {
-      sets.push("intent_json = ?");
-      values.push(patch.intent ? JSON.stringify(patch.intent) : null);
-    }
-    if ("shape" in patch) {
-      this.assertReferencesKept(id, patch.shape);
-      // A shape names the policy inputs it is read with, so its write replaces them.
-      const split = this.policies.exists()
-        ? splitPolicies(patch.shape)
-        : { shape: patch.shape ?? null, row: undefined };
-      if (split.row !== undefined) this.policies.set(id, split.row);
-      if (this.shapes.exists())
-        this.shapes.replace(id, split.shape ? JSON.parse(shapeJson(split.shape)!) : null);
-      else {
-        sets.push("shape_json = ?");
-        values.push(shapeJson(split.shape));
-      }
-    }
-    if ("gate" in patch) {
-      const gate = patch.gate ?? null;
-      sets.push("gate_kind = ?", "gate_ref = ?", "gate_until = ?", "gate_reason = ?");
-      values.push(gate?.kind ?? null, gate?.ref ?? null, gate?.until ?? null, gate?.reason ?? null);
-      if (this.columns().has("gate_cause")) {
-        sets.push("gate_cause = ?");
-        values.push(gate?.cause ?? null);
-      }
-      if (this.columns().has("gate_update_json")) {
-        sets.push("gate_update_json = ?");
-        values.push(updateJson(gate));
-      }
-    }
-    if ("delivery" in patch) {
-      // A delivery names the current turn's declarations it is read with, so its write replaces them.
-      // Each record is written again only when its saved value moves (INF-2220).
-      const split = executing
-        ? splitTurn(patch.delivery)
-        : { delivery: patch.delivery ?? null, turn: undefined };
-      if (split.turn !== undefined && this.turnMoves(id, split.turn)) running.turn = split.turn;
-      // Its change evidence and permissions go to their own rows (INF-1296 piece 4).
-      const history = this.delivery.exists()
-        ? this.delivery.setDelivery(id, split.delivery)
-        : split.delivery;
-      const historyJson = history ? JSON.stringify(history) : null;
-      if (this.specifications.exists()) {
-        if (this.savedHistory(id) !== historyJson)
-          prepared(
-            this.db,
-            `INSERT INTO task_record_history (task_id, delivery_json) VALUES (?, ?)
-             ON CONFLICT(task_id) DO UPDATE SET delivery_json = excluded.delivery_json`,
-          ).run(id, historyJson);
-      } else {
-        sets.push("delivery_json = ?");
-        values.push(historyJson);
-      }
-    }
-    if ("placement" in patch) {
-      if (executing) running.placement = patch.placement ?? null;
-      else {
-        sets.push("placement_json = ?");
-        values.push(patch.placement ? JSON.stringify(patch.placement) : null);
-      }
-    }
-    if ("pendingSettle" in patch && this.delivery.exists()) {
-      this.delivery.setPendingSettle(id, patch.pendingSettle ?? null);
-    } else if ("pendingSettle" in patch) {
-      sets.push("pending_settle_json = ?");
-      values.push(patch.pendingSettle ? JSON.stringify(patch.pendingSettle) : null);
-    }
-    if (Object.keys(running).length > 0) this.execution.update(id, running);
-    if (sets.length > 0) {
-      values.push(id);
-      this.db.prepare(`UPDATE tasks SET ${sets.join(", ")} WHERE id = ?`).run(...values);
-    }
-    // The change a task carries follows the facts that can move it (INF-1868 piece 1).
-    if (CHANGE_PATCH_FIELDS.some((field) => field in patch)) this.projectChange(id);
-  }
-
-  /**
-   * Whether saving this delivery would change any row it is saved in
-   * (INF-2220): the turn's declarations, the history its column keeps, its
-   * change evidence or its permissions. A write that moves none of them is
-   * an exact no-op. A database from before those records is written whole,
-   * as before.
-   */
   deliveryMoves(id: string, delivery: TaskDelivery | null): boolean {
-    if (!this.execution.exists() || !this.delivery.exists() || !this.specifications.exists())
-      return true;
-    const split = splitTurn(delivery);
-    if (this.turnMoves(id, split.turn)) return true;
-    const save = this.delivery.planDelivery(id, split.delivery);
-    return (
-      deliverySaveMoves(save) ||
-      this.savedHistory(id) !== (save.history ? JSON.stringify(save.history) : null)
-    );
-  }
-
-  /** Whether these declarations differ from the turn's saved ones, or the task has no execution row. */
-  private turnMoves(id: string, turn: Record<string, unknown> | null): boolean {
-    const saved = this.execution.turnJson(id);
-    return saved === undefined || saved !== (turn ? JSON.stringify(turn) : null);
-  }
-
-  /** The history the delivery column keeps, exactly as saved; undefined with no history row. */
-  private savedHistory(id: string): string | null | undefined {
-    const row = prepared(
-      this.db,
-      "SELECT delivery_json FROM task_record_history WHERE task_id = ?",
-    ).get(id) as { delivery_json: string | null } | undefined;
-    return row ? row.delivery_json : undefined;
+    return this.writes.deliveryMoves(id, delivery);
   }
 
   pendingPlacements(): TaskRecord[] {
@@ -900,6 +513,12 @@ export class TaskStore {
     const fields = row ? coverageOf(row) : undefined;
     this.projection?.coverage.set(id, fields);
     return fields;
+  }
+
+  primeCoverageRow(row: CoverageRow): void {
+    const projection = this.projection;
+    if (projection && !projection.records.has(row.id) && !projection.coverage.has(row.id))
+      projection.coverage.set(row.id, coverageOf(row));
   }
 
   /**
@@ -1026,10 +645,10 @@ export class TaskStore {
    * too much for one turn of the main thread.
    */
   liveOrClosedSinceIds(since: number): string[] {
-    const rows = prepared(
-      this.db,
-      "SELECT id, created_at, seq FROM tasks WHERE status IN ('open', 'active') OR closed_at >= ?",
-    ).all(since) as Pick<Row, "id" | "created_at" | "seq">[];
+    const rows = prepared(this.db, LIVE_OR_CLOSED_SINCE).all(since) as Pick<
+      Row,
+      "id" | "created_at" | "seq"
+    >[];
     return rows
       .sort((a, b) => a.created_at - b.created_at || (a.seq ?? 0) - (b.seq ?? 0))
       .map((row) => row.id);
@@ -1122,6 +741,28 @@ export class TaskStore {
     const ids = prepared(
       this.db,
       "SELECT task_id FROM task_placement_requests WHERE json_type(value_json, '$.computer_move') = 'object'",
+    )
+      .pluck()
+      .all() as string[];
+    return this.getMany(ids);
+  }
+
+  /**
+   * The active rows holding a heavy run's place a move left (`line_places`),
+   * oldest first, sought through `task_placement_requests_line_places`
+   * without reading the rows that hold none: the two-second load round asks
+   * it for every computer, and composing every active row there grew each
+   * round with the record (`placesDueOn`).
+   */
+  listActiveWithLinePlaces(): TaskRecord[] {
+    if (!this.shapes.exists())
+      return this.listByStatus("active").filter((record) => record.shape?.line_places?.length);
+    const ids = prepared(
+      this.db,
+      // i18n-exempt: SQL, never shown to a person
+      `SELECT p.task_id FROM task_placement_requests AS p
+       JOIN tasks AS t ON t.id = p.task_id
+       WHERE json_type(p.value_json, '$.line_places') = 'array' AND t.status = 'active'`,
     )
       .pluck()
       .all() as string[];
@@ -1265,7 +906,7 @@ export class TaskStore {
   /**
    * How many active rows each computer that runs work holds, by its device
    * id, read from `task_execution` without composing a record: Settings ->
-   * Devices counts them again after every task write (`Computers.list`).
+   * Devices counts them again after each turn that wrote a task (`Computers`).
    * CROSS JOIN keeps the status index first, never a walk of execution rows.
    */
   countActiveByDevice(): Map<string, number> {
@@ -1320,16 +961,16 @@ export class TaskStore {
   }
 
   /**
-   * Whether a task of the project other than `exceptId` has saved this
-   * branch, closed ones included, answered without composing a row.
+   * The id of the project's task other than `exceptId` that saved this
+   * branch, a closed one included, answered without composing a row.
    */
-  holdsBranch(repoId: string | null, branch: string, exceptId: string): boolean {
-    return (
-      prepared(
-        this.db,
-        "SELECT 1 FROM tasks WHERE branch = ? AND repo_id IS ? AND id <> ? LIMIT 1",
-      ).get(branch, repoId, exceptId) !== undefined
-    );
+  savedBranch(repoId: string | null, branch: string, exceptId: string): string | undefined {
+    return prepared(
+      this.db,
+      "SELECT id FROM tasks WHERE branch = ? AND repo_id IS ? AND id <> ? LIMIT 1",
+    )
+      .pluck()
+      .get(branch, repoId, exceptId) as string | undefined;
   }
 
   /** Whether any row is of this kind, answered without reading or composing one. */
@@ -1384,10 +1025,9 @@ export class TaskStore {
     if (ids.length === 0) return [];
     const kept = this.keeping();
     if (kept) return oldestFirst(this.readIds([...new Set(ids)], kept));
-    const rows = prepared(
-      this.db,
-      `SELECT * FROM ${this.readTable()} WHERE id IN (SELECT value FROM json_each(?))`,
-    ).all(JSON.stringify(ids)) as Row[];
+    const rows = prepared(this.db, recordsOfTasks(this.readTable())).all(
+      JSON.stringify(ids),
+    ) as Row[];
     return oldestFirst(this.read(rows));
   }
 

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "shorter-first-mate-reads",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate uses less of your allowance reading tasks and cards",
+      "body": "When your first mate looks up a task or a card, it now reads each fact once, without layout markup, empty fields or repeats. On one busy day's lookups, task reads took about 40% fewer tokens and card reads about 55% fewer. Your choices, answers and the card's words still come whole, and it can still open everything left out.",
+      "noPicture": "Nothing on screen changes: only what the first mate reads is shorter.",
+      "noDocsSite": "No docs site page describes what the first mate reads of a task or a card.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

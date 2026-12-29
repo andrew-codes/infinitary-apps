@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "job-logs-once",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates use far fewer of your GitHub calls to read check logs",
+      "body": "Your home now downloads a finished check's log once and answers every later page of it, and every other task, from that copy. A crewmate can also save the whole log into its task's folder and search it there. Before, each page a crewmate read downloaded the whole log again, which could use up the calls GitHub allows an hour. GitLab and Bitbucket logs work the same way.",
+      "noPicture": "No screen changes: crewmates read the same logs with fewer calls.",
+      "noDocsSite": "The docs site does not describe how crewmates read check logs or how many calls they use.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

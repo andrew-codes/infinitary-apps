@@ -324,6 +324,7 @@ describe("the change a task carries after the upgrade", () => {
     // (INF-15113).
     expect(change?.receipt).toEqual({
       outcome: "merged",
+      origin: "found",
       reason: "merged",
       head: second,
       sha: BASE,

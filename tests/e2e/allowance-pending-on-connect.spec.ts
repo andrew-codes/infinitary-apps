@@ -105,7 +105,12 @@ test("OpenRouter still uses the no-reader sentence (unsensed lock)", async () =>
   });
   try {
     await openIntelligence(app);
-    await app.page.getByRole("button", { name: "Connect OpenRouter" }).click();
+    // The live voice list's OpenRouter step shares this name; this journey presses the
+    // add-account chip itself.
+    await app.page
+      .getByRole("button", { name: "Connect OpenRouter" })
+      .and(app.page.locator("[data-connect-provider]"))
+      .click();
     const choice = app.page.locator("[data-connect-method]");
     // OpenRouter is usually key-only; some catalogs still offer a choice.
     if (await choice.isVisible().catch(() => false)) {

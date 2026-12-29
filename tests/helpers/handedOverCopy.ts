@@ -67,11 +67,21 @@ export const WORK = {
  * `commits` commits, a work service's bare clone of it, and a task's working
  * copy of that clone.
  */
-export async function serviceCopy(root: string, commits: number) {
+export async function serviceCopy(
+  root: string,
+  commits: number,
+  format: "sha1" | "sha256" = "sha1",
+) {
   const project = join(root, "project");
   const clone = join(root, "work", "repos", "clone");
   const copy = join(root, "work", "worktrees", "t1");
-  await git(root, ["init", "--quiet", "--initial-branch=main", project]);
+  await git(root, [
+    "init",
+    "--quiet",
+    "--initial-branch=main",
+    `--object-format=${format}`,
+    project,
+  ]);
   for (let n = 0; n < commits; n++) {
     writeFileSync(join(project, "page.html"), `start ${n}\n`);
     await git(project, ["add", "-A"]);

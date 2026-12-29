@@ -1,3 +1,5 @@
+import { inLanguage } from "@shared/i18n/current";
+import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { describe, expect, it } from "vitest";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { openInMemoryDatabase } from "../storage/db";
@@ -44,13 +46,47 @@ describe("approved desktop task wait projection", () => {
       });
       expect(waits.map((wait) => [wait.kind, wait.next?.kind, wait.next?.at])).toEqual([
         ["dependency", undefined, undefined],
-        ["checks", "next-read", 1060000],
-        ["run", "next-read", 1120000],
+        // The pace moves a watch's next read, so neither names one (review of INF-18530).
+        ["checks", undefined, undefined],
+        ["run", undefined, undefined],
         ["job", "check-back", 1300000],
         ["allowance", "reset", 1600000],
       ]);
       expect(waits[0]).toMatchObject({ taskKeys: [owner.key], since: 960000 });
       expect(waits.find((wait) => wait.kind === "job")?.label).toBe("Website build");
+    } finally {
+      db.close();
+    }
+  });
+
+  // Review of INF-18530: at a slow pace, or held until the host's reset, a watch rests past its
+  // saved soonest read, which the task then showed as overdue.
+  it.each([
+    ["at a round every 5 minutes", 4 * 60_000],
+    ["held until the hour's reset", 50 * 60_000],
+  ])("names no overdue read for watches %s", (_, late) => {
+    const db = openInMemoryDatabase();
+    try {
+      const now = 10_000_000;
+      const tasks = new TaskService({ db, strict: true, now: () => now });
+      seedTask(tasks, { id: "work", title: "Publish the website", status: "completed" });
+      seedDelivery(tasks, "work", {
+        headSha: "website-head",
+        ciWatch: { head: "website-head", since: 900000, nextAt: now - late, tries: 1 },
+        runWatches: [
+          { runId: 42, attempt: 1, name: "Website checks", since: 950000, nextAt: now - late },
+        ],
+      });
+      const waits = taskWaitsOf({
+        record: mustTask(tasks, "work"),
+        holding: [],
+        since: {},
+        decision: false,
+      });
+      expect(waits).toEqual([
+        { id: "checks:website-head", kind: "checks", label: "Checks", since: 900000 },
+        { id: "run:42:1", kind: "run", label: "Website checks", since: 950000 },
+      ]);
     } finally {
       db.close();
     }
@@ -185,15 +221,105 @@ it("names a level gate's wait by the level's word, never its saved value", () =>
       taskWaitsOf({ record: mustTask(tasks, "map"), holding: [], since: {}, decision: false }).find(
         (wait) => wait.kind === "allowance",
       )?.label;
-    expect(label()).toBe("on demand model allowance");
+    expect(label()).toBe("On demand model allowance");
     tasks.placement.setGate("map", {
       kind: "quota-reset",
       ref: "bucket:premium",
       cause: "pictures",
     });
-    expect(label()).toBe("on demand model that reads pictures");
+    expect(label()).toBe("On demand model that reads pictures");
     tasks.placement.setGate("map", { kind: "quota-reset", ref: "bucket:high", cause: "empty" });
-    expect(label()).toBe("hard model");
+    expect(label()).toBe("Hard model");
+  } finally {
+    db.close();
+  }
+});
+
+// INF-19229: every allowance wait reads in the reader's language, the level by its own label.
+it("words each allowance wait in the language the core speaks", () => {
+  const db = openInMemoryDatabase();
+  try {
+    const tasks = new TaskService({ db, strict: true });
+    seedTask(tasks, {
+      id: "chart",
+      title: "Chart the harbour",
+      status: "queued",
+      gate: { kind: "quota-reset", ref: "bucket:high" },
+    });
+    seedTask(tasks, { id: "rig", title: "Rig the mast", status: "queued" });
+    const allowance = (
+      id: string,
+      language: string,
+      facts?: Parameters<typeof taskWaitsOf>[0]["facts"],
+    ) =>
+      inLanguage(
+        language,
+        () =>
+          taskWaitsOf({
+            record: mustTask(tasks, id),
+            holding: [],
+            since: {},
+            decision: false,
+            ...(facts ? { facts } : {}),
+          }).find((wait) => wait.kind === "allowance")?.label,
+      );
+    const shapes = (language: string) => {
+      const read: (string | undefined)[] = [];
+      tasks.placement.setGate("chart", { kind: "quota-reset", ref: "bucket:high" });
+      read.push(allowance("chart", language));
+      tasks.placement.setGate("chart", {
+        kind: "quota-reset",
+        ref: "bucket:medium",
+        cause: "pictures",
+      });
+      read.push(allowance("chart", language));
+      tasks.placement.setGate("chart", { kind: "quota-reset", ref: "bucket:low", cause: "empty" });
+      read.push(allowance("chart", language));
+      tasks.placement.setGate("chart", { kind: "quota-reset", ref: CLAUDE_PROVIDER_ID });
+      read.push(allowance("chart", language));
+      tasks.placement.setGate("chart", { kind: "quota-reset" });
+      read.push(allowance("chart", language));
+      read.push(
+        allowance("rig", language, {
+          job: false,
+          timerOwned: false,
+          hold: { class: "no_headroom", provider: "Claude" },
+        }),
+      );
+      return read;
+    };
+    expect(shapes("en")).toEqual([
+      "Hard model allowance",
+      "Normal model that reads pictures",
+      "Simple model",
+      "Claude allowance",
+      "Plan allowance",
+      "Claude allowance",
+    ]);
+    expect(shapes("de")).toEqual([
+      "Kontingent eines Modells der Stufe Schwer",
+      "Modell der Stufe Normal, das Bilder liest",
+      "Modell der Stufe Einfach",
+      "Kontingent von Claude",
+      "Kontingent des Tarifs",
+      "Kontingent von Claude",
+    ]);
+    expect(shapes("ja")).toEqual([
+      "難しい のモデルの利用枠",
+      "画像を読める 普通 のモデル",
+      "簡単 のモデル",
+      "Claude の利用枠",
+      "プランの利用枠",
+      "Claude の利用枠",
+    ]);
+    expect(shapes("ar")).toEqual([
+      "رصيد نموذج من مستوى صعبة",
+      "نموذج من مستوى عادية يقرأ الصور",
+      "نموذج من مستوى بسيطة",
+      "رصيد Claude",
+      "رصيد الباقة",
+      "رصيد Claude",
+    ]);
   } finally {
     db.close();
   }
@@ -305,6 +431,57 @@ describe("a job wait with no check-back", () => {
   });
 });
 
+// The approved plan for outside request #1840: a step only the person can do
+// has no Start, so its record never says it waits for one.
+it("never says a step only the person can do waits for Start", () => {
+  const db = openInMemoryDatabase();
+  try {
+    const tasks = new TaskService({ db, strict: true, now: () => 1_000_000 });
+    seedTask(tasks, { id: "office", title: "Plan the chart", status: "completed" });
+    seedTask(tasks, { id: "pier", title: "Survey the pier", status: "queued" });
+    seedTask(tasks, {
+      id: "chart",
+      title: "Chart the pier",
+      status: "queued",
+      startPolicy: "on-request",
+    });
+    tasks.delivery.declareRequiredActions(
+      "office",
+      {
+        cardId: "card-sign",
+        offerId: "offer-sign",
+        actions: [
+          {
+            id: "sign",
+            target: "the harbour office",
+            title: "Sign the pier's chart",
+            consequence: "Until then the chart stays unpublished.",
+            instructions: ["Sign it at the harbour office."],
+            criterion: "The office has the signed chart.",
+            prerequisites: ["pier"],
+            completion: { kind: "manual", label: "I signed it" },
+          },
+        ],
+      },
+      true,
+    );
+    const step = tasks.listOpen().find((task) => task.delivery?.captainAction);
+    if (!step) throw new Error("the step was not filed");
+    const kinds = (id: string) =>
+      taskWaitsOf({
+        record: mustTask(tasks, id),
+        holding: tasks.graph.waitingOn(id),
+        since: {},
+        decision: false,
+      }).map((wait) => wait.kind);
+    expect(step.startPolicy).toBe("on-request");
+    expect(kinds(step.id)).toEqual(["dependency"]);
+    expect(kinds("chart")).toEqual(["backlog"]);
+  } finally {
+    db.close();
+  }
+});
+
 function mustTask(tasks: TaskService, id: string) {
   const record = tasks.get(id);
   if (!record) throw new Error(`Missing task ${id}`);
@@ -344,6 +521,8 @@ it("names a crew stop on the backlog wait the board's tile shows", () => {
       "Stopped by its crewmate · CONTRIBUTING.md says a release workflow change waits for a maintainer",
     );
     expect(backlog("plain")).toBe("Waiting for Start");
+    // INF-18136: the label reads in the language the core speaks.
+    expect(inLanguage("de", () => backlog("plain"))).toBe("Wartet auf Starten");
   } finally {
     protocol.dispose();
     db.close();

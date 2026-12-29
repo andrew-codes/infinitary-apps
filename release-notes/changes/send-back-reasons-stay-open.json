@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "send-back-reasons-stay-open",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card's send-back reasons stay open while you read them",
+      "body": "Open Sent back from its batch on a merge card and its reasons now stay open while the card updates its times and checks, and when another send-back joins them. Before, the next update closed them, often within a minute.",
+      "noPicture": "The card looks the same; the opened reasons no longer close at the next update, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

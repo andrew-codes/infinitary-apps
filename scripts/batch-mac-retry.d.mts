@@ -7,7 +7,7 @@ type RetryOptions = {
 
 export function planMacRetry(options: RetryOptions): Promise<void>;
 
-export function planCutMacRetry(options: RetryOptions & { trigger: string }): Promise<void>;
+export function planCutMacRetry(options: RetryOptions & { trigger: string; secondTries?: boolean }): Promise<void>;
 
 export function recordMacRecovery(options: {
   github: unknown;

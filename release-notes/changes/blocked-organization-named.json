@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "blocked-organization-named",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "Infinitary names the GitHub organization that keeps it from a project",
+      "body": "When a GitHub organization has not approved Infinitary, or asks for its single sign-on, Add project and your first mate now name the organization instead of saying the project could not be found. A task that cannot start waits on a card with GitHub's page to approve Infinitary and the way to Use GitHub CLI, and starts by itself once GitHub opens the project.",
+      "picture": {
+        "dark": "blocked-organization-named-dark.webp",
+        "light": "blocked-organization-named-light.webp",
+        "alt": "A card titled acme has not approved Infinitary on GitHub, with a link to GitHub's page for Infinitary and an Open Integrations button"
+      },
+      "docsSite": ["projects", "integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

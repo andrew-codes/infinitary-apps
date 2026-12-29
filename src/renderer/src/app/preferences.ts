@@ -1,5 +1,6 @@
 import { DEFAULT_SHELL_PREFERENCES, type ShellPreferences, type Theme } from "@shared/preferences";
 import { setInstalledKeymap } from "../design/core/installedKeys";
+import { followPhoneLayout } from "../phone/phoneLayout";
 import { createPanelSlot } from "../plugins/createPanelSlotStore";
 import { railStore } from "../plugins/railStore";
 import { useShellStore } from "./store";
@@ -52,6 +53,7 @@ export async function hydratePreferences(): Promise<void> {
     // No core to ask, or an older one: the defaults above are the answer,
     // and this never rejects, because the first render waits on it.
   }
+  followPhoneLayout(useShellStore.getState().setStackOnly);
   applyPreferences(preferences);
   try {
     window.infinitary.settings.onPreferences(applyPreferences);

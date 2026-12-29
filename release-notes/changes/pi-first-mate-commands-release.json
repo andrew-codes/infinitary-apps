@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "pi-first-mate-commands-release",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "A first mate on Codex, Grok and other subscriptions uses less of your allowance on the app's tools",
+      "body": "A first mate on a subscription other than Claude, such as Codex or Grok, now reaches the app's own tools, such as cards, tasks and crew, as short commands instead of full tool definitions, as alpha builds already do. Each request sends the model fewer tokens, and its conversations carry on where they were after the update.",
+      "noPicture": "Nothing on screen changes: the first mate shows the same cards, tasks and answers.",
+      "noDocsSite": "No docs site page describes how the first mate calls the app's tools; the first mate's page shows the same cards and conversation.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

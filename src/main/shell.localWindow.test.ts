@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { type HomeConnection, startConnection } from "@core/connection/connection";
 import { JoinedHome } from "@core/devices/joinedHome";
 import { DevicePairing } from "@core/devices/pairing";
+import { SaveUnconfirmed } from "@core/dispatcher/onceOnDisk";
 import { describe, expect, it, vi } from "vitest";
 import {
   answerInOwnWords,
@@ -173,6 +174,20 @@ describe("the window on the first mate's own computer", () => {
     });
     at.own.core.events.emit("inf:models:changed", { ok: true });
     expect(pushed(at.pushes, "inf:models:changed")).toBe(1);
+  });
+
+  // INF-19703's review: a change made while the disk refuses reached the window as a refusal,
+  // so a sent message went back in the box.
+  it("answers a change the disk did not confirm as made, and tells the window, over the door and directly", async () => {
+    for (const direct of [false, true]) {
+      const at = homeShell(direct ? { link: standInLink().link, readyMs: 20 } : {});
+      at.own.dispatch.mockImplementation(async () => {
+        throw new SaveUnconfirmed({ text: "" }, new Error("EIO: i/o error, fsync"));
+      });
+      await at.shell.start();
+      expect(await at.shell.dispatch("inf:converse", ["Keep Friday free."])).toEqual({ text: "" });
+      expect(pushed(at.pushes, "inf:save:unconfirmed")).toBe(1);
+    }
   });
 
   it("asks directly, and reads everything again, once the door refuses the window", async () => {

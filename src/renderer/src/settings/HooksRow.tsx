@@ -12,6 +12,7 @@ import {
 } from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
 import { useCallback, useEffect, useId, useState } from "react";
+import { followPolicyChanges } from "../app/followPolicy";
 import { Badge, type BadgeTone, Button, Input, Switch } from "../design";
 import { FIRSTMATE_SELECT_STYLE } from "./GeneralTab";
 import {
@@ -22,6 +23,7 @@ import {
   hookWhenWords,
   organizationProblemWords,
 } from "./hooksWords";
+import { InfoMark } from "./InfoMark";
 import { PolicyLockedValue, PolicySourcesLine } from "./policyLock";
 import { SETTINGS_QUIET_TEXT, SettingRow } from "./settingRows";
 
@@ -52,7 +54,7 @@ export function HooksRow() {
         .catch(() => {});
     read();
     // The organization's hooks and its lock come from the policy, so a changed policy redraws the list.
-    const stop = window.infinitary.policy.onChange(read);
+    const stop = followPolicyChanges(read);
     return () => {
       live = false;
       stop();
@@ -84,6 +86,7 @@ export function HooksRow() {
       id="hooks"
       error={error}
       title={m.settingsHooks()}
+      titleTag={managedOnly ? undefined : <InfoMark words={m.settingsHooksNote()} />}
       description={managedOnly ? m.settingsHooksManagedOnly() : m.settingsHooksDescription()}
       detail={
         managedOnly ? (

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "service-frame.schema.json",
+  "title": "Carried service frame",
+  "description": "One line, in either direction, on the exec stream that carries an orchestrator's service. The relay inside opens; each side sends data and one end.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["conn"],
+  "minProperties": 2,
+  "maxProperties": 2,
+  "properties": {
+    "conn": {
+      "description": "One connection, numbered by the relay.",
+      "type": "string",
+      "pattern": "^[0-9]{1,18}$"
+    },
+    "open": {
+      "description": "The service's name.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$"
+    },
+    "data": {
+      "description": "Bytes, as base64 on one line.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+    },
+    "end": {
+      "const": true
+    }
+  }
+}

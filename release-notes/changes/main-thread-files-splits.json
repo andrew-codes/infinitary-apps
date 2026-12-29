@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "main-thread-files-splits",
+      "reason": "The repository's check on blocking file calls counts a change's rise as a total from its base's code, so a file split and a held batch's list fix pass. Nothing in the app changes."
+    }
+  ]
+}

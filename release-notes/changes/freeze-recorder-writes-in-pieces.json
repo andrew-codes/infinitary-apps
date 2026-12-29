@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-recorder-writes-in-pieces",
+      "reason": "Alpha-only freeze recorder: it adds each minute pass to the end of its file and writes a stall's record without joining it into one text, so it no longer asks for tens of megabytes of memory at once, which could end an alpha app that was short of memory. Nothing on screen changes, and a stable build never runs the recorder."
+    }
+  ]
+}

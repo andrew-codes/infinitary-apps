@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "first-launch-remote-off-this-computer",
+      "kind": "fix",
+      "area": "devices",
+      "title": "With remote access off, the first launch offers only This computer",
+      "body": "On a computer whose organization turned remote access off, the first launch now offers only This computer, with your organization's line in place of Another computer, One already running and the line about moving your first mate later. Before, those choices were still offered and led to a setup or a join that was then refused. When your organization allows only some kinds of connection, the first launch offers the choices those kinds allow.",
+      "picture": {
+        "dark": "first-launch-remote-off-this-computer-dark.webp",
+        "light": "first-launch-remote-off-this-computer-light.webp",
+        "alt": "The first launch on a managed computer: the first mate, its welcome words and the question of where it should live, over one choice, This computer, with the line Set by your organization · Connections from other devices: Off under it."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

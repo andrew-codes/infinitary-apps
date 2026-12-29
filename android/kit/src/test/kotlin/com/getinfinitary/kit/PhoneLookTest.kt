@@ -54,7 +54,7 @@ class PhoneLookTest {
         assertEquals(PhoneLook.Theme(PhoneColorTheme.`tokyoNight`), PhoneLook.saved(saved))
     }
 
-    /** The plan trial's old green terminal, as the computer's own-themes read answers it, cut to three tokens. */
+    /** The plan trial's old green terminal, as the computer's own-themes read answers it, cut to three tokens, with a look. */
     @Test fun keepsAnOwnThemePickAndTheLastListAcrossLaunches() {
         val values = mutableMapOf<String, String>()
         PhoneLook.Own("own-old-terminal").save(Saved(values))
@@ -62,16 +62,26 @@ class PhoneLookTest {
         assertEquals(PhoneLook.Own("own-old-terminal"), PhoneLook.saved(Saved(values)))
         assertTrue(PhoneOwnThemes.saved(Saved(values)).isEmpty())
         val answer = PhoneJson.parse(
-            """{"themes":[{"id":"own-old-terminal","name":"Old terminal","base":"dark","tokens":{"--bg-0":"#020a03","--accent":"#8dff9c","--line-1":"rgba(131, 202, 141, 0.2)"}}]}""",
+            """{"themes":[{"id":"own-old-terminal","name":"Old terminal","base":"dark","tokens":{"--bg-0":"#020a03","--accent":"#8dff9c","--line-1":"rgba(131, 202, 141, 0.2)"},"look":{"--corners":"0"}}]}""",
         )
         PhoneOwnThemes.save(mapOf("home-a" to PhoneOwnThemes.answer(answer)), Saved(values))
         assertEquals(
             mapOf("home-a" to listOf(PhoneOwnTheme(
                 "own-old-terminal", "Old terminal", "dark",
                 mapOf("--bg-0" to "#020a03", "--accent" to "#8dff9c", "--line-1" to "rgba(131, 202, 141, 0.2)"),
+                mapOf("--corners" to "0"),
             ))),
             PhoneOwnThemes.saved(Saved(values)),
         )
+    }
+
+    /** The approved plan's look on the phone: a card's page takes it over the colors, and the app's own colors stay apart. */
+    @Test fun aThemesLookReachesACardsPageOverItsColors() {
+        val read = PhoneOwnThemes.answer(PhoneJson.parse(
+            """{"themes":[{"id":"own-old-terminal","name":"Old terminal","base":"dark","tokens":{"--fg-1":"#3ddc5a","--fg-2":"#209a39"},"look":{"--corners":"0","--fg-2":"#3ddc5a"}}]}""",
+        )).single()
+        assertEquals(mapOf("--fg-1" to "#3ddc5a", "--corners" to "0", "--fg-2" to "#3ddc5a"), read.frameTokens)
+        assertEquals("#209a39", read.tokens["--fg-2"])
     }
 
     /** Yours lists every kept computer's themes, the computer heard last first, and a theme whose id an earlier list gave once. */

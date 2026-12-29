@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "desktop-fact-labels-whole",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Row labels show whole beside their values in every language",
+      "body": "In a crewmate's summary and a task's record, the labels down the side, such as FORTSCHRITT in German or AVANCEMENT in French, now show whole with a clear gap before the value. The column is as wide as the longest word it holds, a label of several words takes more lines, and every value starts at one edge. Before, the column was sized for English, so longer labels ran into the text beside them.",
+      "picture": {
+        "dark": "desktop-fact-labels-whole-dark.webp",
+        "light": "desktop-fact-labels-whole-light.webp",
+        "alt": "A crewmate's summary in German. The labels show whole in a side column, FORTSCHRITT the longest among them, and the values beside them start at one edge."
+      },
+      "noDocsSite": "The docs site does not describe how a crewmate's summary or a task's record lays out its labels; only the width of that column changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

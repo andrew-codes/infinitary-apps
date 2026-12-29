@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ipad-pencil-box-take-back-minute",
+      "reason": "Test-only repair of the iPad Pencil journey: it reads the message box's place at the top once the newest message's take-back minute is over, since the revert icon leaving then moved the box by itself and the journey counted that move against the card leaving. No app behavior change."
+    }
+  ]
+}

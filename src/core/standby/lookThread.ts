@@ -6,12 +6,14 @@ import {
   CLAUDE_FOLDERS,
   CLAUDE_PREFIX,
   DATABASE_SIDECARS,
+  MOVE_ONLY_ROOTS,
   RECORD_ROOTS,
+  SIGN_IN_PLACES,
   SKIPPED_IN_TASK,
 } from "../homeMove/record";
 import { hostEnv } from "../hostEnv";
 
-/** Where the record lies, as the thread walks it: `listRecord`'s own roots, passed in so they are written once. */
+/** Where the record lies, as the thread walks it: `listRecord`'s own roots but what only a move carries, passed in so they are written once. */
 export type RecordPlaces = {
   userData: string;
   roots: readonly string[];
@@ -19,12 +21,14 @@ export type RecordPlaces = {
   claude: readonly { dir: string; path: string }[];
   skippedInTask: readonly string[];
   sidecars: readonly string[];
+  /** `signInStays`'s own expression. */
+  signIns: RegExp;
 };
 
 export function recordPlaces(userData: string, claudeDir: string | null): RecordPlaces {
   return {
     userData,
-    roots: RECORD_ROOTS,
+    roots: RECORD_ROOTS.filter((root) => !MOVE_ONLY_ROOTS.includes(root)),
     claude: claudeDir
       ? CLAUDE_FOLDERS.map((folder, index) => ({
           dir: path.join(
@@ -37,6 +41,7 @@ export function recordPlaces(userData: string, claudeDir: string | null): Record
       : [],
     skippedInTask: [...SKIPPED_IN_TASK],
     sidecars: DATABASE_SIDECARS,
+    signIns: SIGN_IN_PLACES,
   };
 }
 
@@ -79,7 +84,7 @@ function recordLooks(fs, path, places) {
         return;
       }
       if (facts.isDirectory()) return walk(abs, at);
-      if (!facts.isFile()) return;
+      if (!facts.isFile() || places.signIns.test(at)) return;
       if (places.sidecars.some((suffix) => at.endsWith(suffix))) {
         const base = at.slice(0, at.lastIndexOf("-"));
         if (fs.existsSync(path.join(path.dirname(abs), base.slice(base.lastIndexOf("/") + 1)))) return;
@@ -211,8 +216,6 @@ export class LookThread {
       workerData: places,
       env: hostEnv(),
     });
-    // The stream's timer and watch keep the process's work; the thread holds nothing open.
-    this.thread.unref();
     this.thread.on(
       "message",
       (message: { id: number; changed?: string[]; files?: number; bytes?: number }) => {
@@ -223,6 +226,7 @@ export class LookThread {
           return;
         }
         this.waiting.delete(message.id);
+        if (this.waiting.size === 0) this.thread.unref();
         waiting.resolve(message);
       },
     );
@@ -238,6 +242,10 @@ export class LookThread {
     this.thread.on("error", (error) => end(`the record's thread failed: ${String(error)}`));
     // i18n-exempt: a developer log line.
     this.thread.on("exit", (code) => end(`the record's thread ended (${code})`));
+    // An order waiting keeps the process alive until it is answered, and an
+    // idle thread keeps none alive. After the listeners: adding a worker's
+    // first "message" listener refs it again in Node.
+    this.thread.unref();
   }
 
   private ask(
@@ -249,6 +257,7 @@ export class LookThread {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject, ...(changed ? { changed } : {}) });
+      if (this.waiting.size === 1) this.thread.ref();
       this.thread.postMessage({ ...order, id });
     });
   }

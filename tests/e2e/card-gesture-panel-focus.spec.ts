@@ -29,7 +29,7 @@ import { commandSearch, pressWindowKey } from "./windowKeys";
  * move; the captain's next click moves Chromium's focus straight into the
  * card's frame while the window's page goes on naming the panel's. A card's
  * gesture reads where Chromium keeps focus then, as a panel's does
- * (`frameHoldsFocus`; batch-panel.spec.ts holds the mirror case).
+ * (`frameHoldsFocus`; batch-panel-controls.spec.ts holds the mirror case).
  *
  * Every press is Chromium's own routed pointer (`pressPointer`), in a window
  * wide enough that the Tasks panel sits beside the card.

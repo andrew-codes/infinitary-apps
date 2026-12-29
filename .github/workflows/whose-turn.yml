@@ -1,0 +1,83 @@
+name: whose-turn
+
+# Whose turn each open outside issue and pull request is (scripts/turn-labels.mjs;
+# docs/outside-intake.md, "Whose turn it is"): every 30 minutes it reads every
+# open one, decides from what happened on it whether it waits on the
+# maintainers, its author or anyone, and corrects the labels that say so where a
+# failed, late or overlapping run left them wrong or missing. It comments on
+# nothing, and closes, approves and merges nothing.
+#
+# It checks out only its scripts and the page that holds the crew's opening
+# line, runs no pull request's code, uses no secret beyond its own token, and
+# runs on GitHub's own machines. Started by hand it writes nothing unless
+# dry_run is turned off.
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Show what it would correct and change no label
+        type: boolean
+        default: true
+
+# A read of the project; the job names the writes it needs.
+permissions:
+  contents: read
+
+concurrency:
+  group: whose-turn
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Every 30 minutes' }} · Whose turn it is
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # GitHub refuses a label on a pull request to a token without pull request
+    # writes, even with issue writes.
+    permissions:
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/outside-intake.md
+            scripts/check-file-flag.mjs
+            scripts/ci-job-names.mjs
+            scripts/failed-checks.mjs
+            scripts/intake-labels.mjs
+            scripts/intake/draft-check.mjs
+            scripts/intake/outside.mjs
+            scripts/intake/turn-facts.mjs
+            scripts/intake/whose-turn.mjs
+            scripts/triage-mark.mjs
+            scripts/turn-labels.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        with:
+          # GitHub answers a large query with a server error now and then.
+          retries: 3
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {recheckTurns} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/turn-labels.mjs`).href);
+            await recheckTurns({
+              github, context, core,
+              dryRun: process.env.DRY_RUN === 'true',
+              indexPath: `${process.env.RUNNER_TEMP}/turns.json`,
+            });
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: whose-turn
+          path: ${{ runner.temp }}/turns.json
+          if-no-files-found: ignore
+          retention-days: 1

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "record-activity-checks-lines-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's checks lines in Activity read in your language",
+      "body": "On a task's Activity tab, the lines about its checks now read in the app's language: that the checks are running, failed or passed on a pull request or branch, and how many checks passed, failed or were skipped. The iPhone and Android apps show them in their language too. Before, they always read in English.",
+      "picture": {
+        "dark": "record-activity-checks-lines-language-dark.webp",
+        "light": "record-activity-checks-lines-language-light.webp",
+        "alt": "A task's Activité tab in a French window, where checks lines read Vérifications de la demande de tirage #612 : 5 réussies · 1 échouée · 2 ignorées, Les vérifications de la demande de tirage #612 ont échoué, tour 1 enregistré and Les vérifications de la demande de tirage #612 ont réussi"
+      },
+      "noDocsSite": "The docs site says a task's Activity lists every line the task wrote, and does not describe those lines' language; only their language changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

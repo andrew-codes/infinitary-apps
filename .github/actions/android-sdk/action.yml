@@ -1,0 +1,50 @@
+name: The Android emulator's SDK packages
+description: >-
+  Put the SDK packages the emulator action installs - build tools, platform
+  tools, the platform, the emulator and the system image - on the runner from
+  the Actions cache, so no journey job downloads them from Google (and the
+  emulator action's own install then finds each one current). With fill, a
+  cache with none for these package versions installs them, trying each failed
+  install again (scripts/android-sdk-install.ts), and saves them.
+inputs:
+  fill:
+    description: Install and save the packages when the cache holds none for these versions
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: sdk
+      shell: bash
+      run: |
+        [ -n "${ANDROID_HOME:-}" ] || { echo "::error::ANDROID_HOME names no Android SDK"; exit 1; }
+        # Only the folders the packages install: the hosted image's own tools stay as they are.
+        {
+          echo "root=$ANDROID_HOME"
+          echo "paths<<PATHS"
+          for folder in build-tools/37.0.0 platform-tools platforms/android-36 emulator system-images/android-36 licenses; do
+            echo "$ANDROID_HOME/$folder"
+          done
+          echo PATHS
+        } >> "$GITHUB_OUTPUT"
+        # The hosted image's SDK belongs to root, and the cache's tar, run as this user, cannot set the modes and times
+        # of folders it does not own, which fails the restore even on a hit (run 51205859448). The folders the packages
+        # install become this user's, as the packages' own install would leave them.
+        for folder in build-tools/37.0.0 platform-tools platforms/android-36 emulator system-images/android-36 licenses; do
+          if [ -e "$ANDROID_HOME/$folder" ]; then sudo chown -R "$(id -u):$(id -g)" "$ANDROID_HOME/$folder"; fi
+        done
+    - id: cached
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ steps.sdk.outputs.paths }}
+        key: android-sdk-v1-${{ runner.os }}-${{ hashFiles('scripts/android-sdk-install.ts', 'scripts/android-devices.ts') }}
+        lookup-only: ${{ inputs.fill }}
+        fail-on-cache-miss: ${{ inputs.fill != 'true' }}
+    - id: install
+      if: inputs.fill == 'true' && steps.cached.outputs.cache-hit != 'true'
+      shell: bash
+      run: node scripts/android-sdk-install.ts
+    - if: steps.install.outcome == 'success'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ steps.sdk.outputs.paths }}
+        key: ${{ steps.cached.outputs.cache-primary-key }}

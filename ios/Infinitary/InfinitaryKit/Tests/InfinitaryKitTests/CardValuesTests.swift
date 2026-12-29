@@ -109,6 +109,32 @@ struct CardValuesTests {
         #expect(!approval.working(firstmateBusy: false, taskActivity: "running"))
     }
 
+    /// INF-16612, the captain: "the card shows nothing, uh, that tells me the crewmate is working. Um, because I haven't
+    /// replied to the card, so there's no thread where we show that spinner." A crewmate's card with no message under it
+    /// shows its working row while its crewmate's turn starts or runs, and never once a line is written, on a first mate
+    /// card or an app card the first mate answers, or on a past card.
+    @Test func crewmateCardWithNoThreadShowsItsRunningTurn() throws {
+        func card(_ extra: [String: PhoneJSON]) throws -> PhoneCard {
+            try PhoneCard(.object([
+                "id": .string("card-62ff5265-plan"), "title": .string("Plan: a bigger preview"), "author": .string("crewmate"),
+                "taskId": .string("62ff5265"), "body": .string("<p>Draw the preview at 1280 px.</p>"), "actions": .array([])
+            ].merging(extra) { $1 }))
+        }
+        let plan = try card([:])
+        #expect(plan.workingBeforeThread(taskActivity: "running", messages: 0))
+        #expect(plan.workingBeforeThread(taskActivity: "starting", messages: 0))
+        #expect(!plan.workingBeforeThread(taskActivity: "idle", messages: 0))
+        #expect(!plan.workingBeforeThread(taskActivity: nil, messages: 0))
+        #expect(!plan.workingBeforeThread(taskActivity: "running", messages: 1))
+        #expect(!(try card(["author": .string("firstmate")])).workingBeforeThread(taskActivity: "running", messages: 0))
+        #expect(!(try card(["author": .string("host"), "answeredBy": .string("firstmate")]))
+            .workingBeforeThread(taskActivity: "running", messages: 0))
+        #expect(try card(["author": .string("host"), "answeredBy": .string("crewmate")])
+            .workingBeforeThread(taskActivity: "running", messages: 0))
+        #expect(!(try card(["replies": .bool(false)])).workingBeforeThread(taskActivity: "running", messages: 0))
+        #expect(!(try card(["ending": .object(["how": .string("closed")])])).workingBeforeThread(taskActivity: "running", messages: 0))
+    }
+
     /// INF-6265 piece 1: the Mac's own card for a crewmate's ask takes a reply on the phone as on the Mac, answered by
     /// the crewmate that asked; without its task nobody can answer it.
     @Test func appAskTakesAReplyForItsCrewmate() throws {

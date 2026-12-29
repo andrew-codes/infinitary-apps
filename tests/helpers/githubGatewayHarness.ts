@@ -8,9 +8,11 @@ import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { hostOfSignInKey } from "@shared/forgeAccounts";
 import type { ValidationForgeWrite } from "@shared/liveValidation";
 import type { ForgeWriteAsk } from "@shared/writeAsk";
 import { vi } from "vitest";
+import { HostCalls } from "../../src/core/forge/hostCalls";
 import { GitHubForge } from "../../src/core/forge/providers/github/githubForge";
 import type { StandingDirections } from "../../src/core/knowledge/directions";
 import { GithubGatewayService } from "../../src/core/orchestrator/githubGateway";
@@ -419,9 +421,13 @@ export async function fixture(
     oversize?: boolean;
     signedOut?: boolean;
     dispatchStatus?: number;
+    /** GitHub's hourly count, named on every answer and shared as the home's forges share it; no limit is named without it. */
+    count?: { used: number; limit: number };
     /** Someone else dispatches the same workflow on the same ref with each dispatch. */
     raceDispatch?: boolean;
     watchRun?: (taskId: string, runId: number) => string;
+    /** The host's number for the account each sign-in key holds (`accountOfSignIn`). */
+    accountOfSignIn?: (key: string) => string | undefined;
     /** The project directions a named yes is checked against (`keptYeses`). */
     directions?: Pick<StandingDirections, "standing">;
     beforeValidationWrite?: (
@@ -434,6 +440,11 @@ export async function fixture(
   const seen: Seen[] = [];
   const types: (string | undefined)[] = [];
   let base = "";
+  const { count } = options;
+  const resetAt = Math.floor(Date.now() / 1000) + 3000;
+  const hostCalls = new HostCalls({ log: () => {} });
+  const signIn = () => "github.com";
+  const counted = () => ({ fetch: hostCalls.hearing("github", signIn, base) });
   // verify.yml's dispatched runs, newest first: an earlier one on main, then
   // one per dispatch GitHub took, each with the next run number.
   const dispatchedRuns = [{ ...workflowRun(7), event: "workflow_dispatch", head_branch: "main" }];
@@ -458,12 +469,22 @@ export async function fixture(
       body,
     });
     types.push(req.headers["content-type"]);
+    if (count) count.used += 1;
     const url = new URL(req.url ?? "/", base);
     const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => {
       res.writeHead(status, {
         "Content-Type": "application/json",
         "x-github-request-id": "REQ-1",
         "x-ratelimit-remaining": "4999",
+        ...(count
+          ? {
+              "x-ratelimit-limit": String(count.limit),
+              "x-ratelimit-used": String(count.used),
+              "x-ratelimit-remaining": String(count.limit - count.used),
+              "x-ratelimit-reset": String(resetAt),
+              "x-ratelimit-resource": "core",
+            }
+          : {}),
         ...headers,
       });
       res.end(JSON.stringify(value));
@@ -560,7 +581,10 @@ export async function fixture(
     } else if (url.pathname === "/repos/octo/meter/actions/workflows/verify.yml/runs") {
       const event = url.searchParams.get("event");
       json(RUN_LISTING(dispatchedRuns.filter((run) => !event || run.event === event)));
-    } else if (url.pathname === "/repos/octo/meter" && req.method === "GET") {
+    } else if (
+      (url.pathname === "/repos/octo/meter" || url.pathname === "/repositories/1296269") &&
+      req.method === "GET"
+    ) {
       json(repository("meter", "private"));
     } else if (url.pathname === "/repos/octo/lamp" && req.method === "GET") {
       json(repository("lamp", "public"));
@@ -632,10 +656,12 @@ export async function fixture(
     },
     {
       apiBaseUrl: base,
+      ...counted(),
       onSignInRejected,
       token: async () => (options.signedOut ? undefined : "gho_fixture_owned_by_app"),
     },
   );
+  forge.api.calls = hostCalls.share(signIn);
   const dir = scratchDir("fm-gateway-");
   const db = freshDatabase();
   cleanup.push(() => {
@@ -711,6 +737,27 @@ export async function fixture(
     branch: "fm/task-operation",
     shape: { kind: "unclear", deliverable: "operation" },
   });
+  // The two kinds of task whose crewmate has no github_read or github_write (`holdsGithubPair`).
+  seedTask(tasks, {
+    id: "task-folder-repair",
+    title: "Bring the project's folder up to date",
+    status: "idle",
+    repoId: "repo-1",
+    shape: { kind: "unclear", in_place: { cause: "fetch-failed" } },
+  });
+  seedProject(db, {
+    id: "repo-personal",
+    name: "workspace",
+    path: join(dir, "workspace"),
+    kind: "personal",
+    addedAt: 2,
+  });
+  seedTask(tasks, {
+    id: "task-personal",
+    title: "Tidy the notes",
+    status: "idle",
+    repoId: "repo-personal",
+  });
   // The check reading arms the watch only once the rerun reads as running.
   let readings = 0;
   const readChecks = vi.fn(async () => {
@@ -726,17 +773,24 @@ export async function fixture(
     tasks,
     repos,
     forgeFor: () => forge,
-    accountForge: (host = "github.com") =>
-      new GitHubForge(
-        { kind: "github", host, dir: "" },
+    accountForge: (signIn = "github.com") => {
+      const account = new GitHubForge(
+        { kind: "github", host: hostOfSignInKey(signIn), dir: "" },
         {
           apiBaseUrl: base,
+          ...counted(),
           token: async () => "gho_fixture_owned_by_app",
         },
-      ),
+      );
+      // As the home's forges name the account that sends (`createHomeForges`).
+      Object.assign(account, { signInKey: () => signIn });
+      account.api.calls = hostCalls.share(() => "github.com");
+      return account;
+    },
     readChecks,
     beforeValidationWrite: options.beforeValidationWrite,
     ...(options.watchRun ? { watchRun: options.watchRun } : {}),
+    ...(options.accountOfSignIn ? { accountOfSignIn: options.accountOfSignIn } : {}),
     ...(options.directions ? { directions: options.directions } : {}),
     now: () => 1234,
     sleep: async () => {},

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "../workspace/git";
+import { lacking, NO_LAZY_FETCH } from "../workspace/localFetch";
 
 /**
  * The objects a handed-over working copy names beside its commit and its
@@ -10,9 +11,6 @@ import { git } from "../workspace/git";
  * stops the cleanup with "unable to read", which then starts over at the next
  * commit or fetch and leaves a partial pack each time.
  */
-
-/** Reads what a repository holds itself: a partial clone asks its remote for nothing. */
-const NO_LAZY_FETCH = { GIT_NO_LAZY_FETCH: "1" };
 
 /**
  * What the copy's index names past its commit's own files, as git's cleanup
@@ -62,21 +60,11 @@ export async function namedObjects(
   return { index, all: [...index, ...historyObjects(admin)] };
 }
 
-/** Those of `objects` the repository does not hold. */
-export async function lacking(repo: string, objects: readonly string[]): Promise<string[]> {
-  if (!objects.length) return [];
-  const told = await git(repo, ["cat-file", "--batch-check=%(objecttype)"], {
-    env: NO_LAZY_FETCH,
-    input: objects.map((object) => `${object}\n`).join(""),
-  });
-  return told.split("\n").flatMap((line) => /^([0-9a-f]+) missing$/.exec(line)?.[1] ?? []);
-}
-
 /**
  * Fetches into `project` those of `objects` it lacks and `from` holds, each
  * with all it reaches, and answers those it still lacks. No ref is written:
  * the copy's index and log are what keep them. Protocol v2 is asked for as
- * in `fetchInto`, since most of them are on no ref of `from` either.
+ * in `localFetch`, since most of them are on no ref of `from` either.
  */
 export async function bringObjects(
   project: string,

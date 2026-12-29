@@ -12,6 +12,7 @@ import {
 import { pastedFilesSchema } from "../composer";
 import { conversationPageRequestSchema, conversationPageSchema } from "../conversation";
 import { crewSendResultSchema } from "../crewTranscript";
+import { saidSchema } from "../i18n/said";
 import { lastTurnSchema } from "../lastTurn";
 import { slotSchema } from "../modelSlots";
 import { switchOptionsSchema } from "../modelSwitch";
@@ -29,7 +30,7 @@ import {
   repoViewSchema,
 } from "../repos";
 import { takeBackRequestSchema, takeBackResultSchema } from "../takeBack";
-import { moveOptionsSchema } from "../tasks";
+import { moveAnswerSchema, moveOptionsSchema } from "../tasks";
 import { commitSchema } from "../workIdentity";
 import { type ChannelDeclaration, okSchema } from "./common";
 
@@ -220,13 +221,18 @@ export const talkChannels = {
   // The task record's Close as done (INF-3169's plan, piece 3;
   // docs/task-record.md, "One close as done"): the captain's own word that
   // started work is done. The answer is the close's own words, or a refusal
-  // at a real limit as text, which writes nothing.
+  // at a real limit as text, which writes nothing, with the fact that text
+  // was worded from.
   "inf:task:close-done": {
     effect: "change",
     surface: "core",
     reach: "views",
     request: z.tuple([z.string().min(1).max(64)]),
-    response: z.object({ ok: z.boolean(), text: z.string().min(1) }),
+    response: z.object({
+      ok: z.boolean(),
+      text: z.string().min(1),
+      said: saidSchema.optional(),
+    }),
   },
   // Pin a task to the top of Tasks, or unpin it (INF-3127): the Tasks
   // panel's row button, the task board's tile menu and the task record, on
@@ -279,10 +285,7 @@ export const talkChannels = {
       z.string().min(1).max(128).nullable(),
       z.object({ leaveBehind: z.literal(true).optional() }).optional(),
     ]),
-    response: z.discriminatedUnion("ok", [
-      z.object({ ok: z.literal(true), text: z.string() }),
-      z.object({ ok: z.literal(false), text: z.string().min(1) }),
-    ]),
+    response: moveAnswerSchema,
   },
   // What the task record's model menu lists (docs/task-record.md, "The
   // model menu"): each Difficulty level with the app's pick there and the

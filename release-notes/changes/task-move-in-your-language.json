@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "task-move-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Moving a task to another computer speaks your language",
+      "body": "In a language other than English, a task's Move to a computer button, the computers it offers, Cancel move and Move without it now read in that language, along with the lines that say where a move stands, which computer is out of reach and what stays behind. Before, they stayed in English. A window that controls your first mate from another computer now names that computer in these lines instead of saying this computer.",
+      "noPicture": "Every view keeps its layout; only words change, in the other languages and in the computer's name a controlling window shows.",
+      "noDocsSite": "Your other computers already describes these buttons in English, and its text stays true; only its German and Spanish pages and the glossaries changed, to use the app's words.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

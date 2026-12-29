@@ -2,6 +2,7 @@ import type { RiskDeclaration } from "@shared/cards";
 import type { DecisionAnswer, DecisionState } from "@shared/decisions";
 import { expect, it } from "vitest";
 import { fakeCrewmate, setup } from "../../../tests/helpers/crewHarness";
+import { wordsRead } from "../../../tests/helpers/mergeReadings";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { ComputerCopiesSide } from "../computers/copies";
 import { nativeServing } from "../decisions/decisionModel";
@@ -78,6 +79,8 @@ it("serves the declared risk radar to the merge question, says none declared wit
         allowsUse: () => true,
         switchMark: () => 0,
         decide: async (_caller, state, questions) => {
+          const words = wordsRead(questions, "permits");
+          if (words) return words;
           const serving = nativeServing(questions, "meter-decision-model");
           if (!questions.merge)
             return Object.fromEntries(
@@ -206,6 +209,8 @@ it("asks again at the same version when the direction's reading failed", async (
         allowsUse: () => true,
         switchMark: () => 0,
         decide: async (_caller, _state, questions): Promise<Record<string, DecisionAnswer>> => {
+          const words = wordsRead(questions);
+          if (words) return words;
           const serving = nativeServing(questions, "meter-decision-model");
           if (questions.merge)
             return {

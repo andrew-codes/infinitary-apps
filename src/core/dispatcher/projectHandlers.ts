@@ -16,7 +16,7 @@ export function projectHandlers(
   >,
 ): ProjectHandlers {
   return {
-    "inf:projects:list": () => services.taskProtocol.projects(),
+    "inf:projects:list": () => services.taskProtocol.projectsRead(),
     "inf:projects:rename": (projectId, name) => renameProject(services, projectId, name),
     "inf:projects:tags": (change) => services.tasks.changeProjectTags(change),
     // Automatic tagging starts after the record opens; until then no check has counts.

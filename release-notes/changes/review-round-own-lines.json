@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-round-own-lines",
+      "reason": "A review round of a change built on a waiting batch's version now counts only that change's own lines, as the merge card already did; the count is read by the first mate and reviewers in their briefs, and no view a person sees changes."
+    }
+  ]
+}

@@ -10,9 +10,12 @@ import {
   type SessionSpec,
 } from "../session/session";
 import { SessionRecordStore } from "../storage/sessionRecordStore";
-import { assertClaudeWorkSettings } from "./claudeAccess";
+import { cloneGitEnvironment } from "../workspace/git";
+import { accessForClient, assertClaudeWorkSettings } from "./claudeAccess";
+import { claudeEnvFor } from "./claudeCli";
 import { ClaudeCostReports } from "./claudeCostReports";
 import { withCrewShell } from "./claudeCrewShell";
+import { withClaudeNetwork } from "./claudeNetwork";
 import { ClaudeOneShotSession } from "./claudeOneShotSession";
 import {
   CLAUDE_CONTROL_PROFILE,
@@ -35,11 +38,12 @@ import { ClaudeTranscriptLookup, carryTranscript } from "./claudeTranscript";
  *
  * Every Claude session runs its account's own login, or the token
  * command an organization or the person set up for Claude Code with its
- * address (`claudeAccess.ts`, as flag settings), and nothing ambient
+ * address (`carriedAccess`, in the client's environment), and nothing ambient
  * (`claudeEnvFor`), nothing else of the person's own Claude setup
  * (`settingSources: []`, `strictMcpConfig: true`, and the client's auto
  * memory off: `CLAUDE_SESSION_ENV`) but a gateway's custom headers beside
- * the address and a company's usage reporting, which the app's receiver
+ * the address, the proxy and certificate authority (`claudeNetwork.ts`)
+ * and a company's usage reporting, which the app's receiver
  * passes on (`claudeReporting.ts`), no built-in tool unless the spec asks
  * for the coding set - which also brings its working copy's own instruction
  * file and skills (`claudeProjectResources.ts`) and turns the client's
@@ -187,12 +191,19 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
     // The client resumes what it has recorded. An id it has no transcript
     // for (a crash before its first turn, or the client's own sweep) cannot
     // resume, so the session starts fresh under a new id rather than failing
-    // every attach on a stale one; the app's copy of the old one stays.
+    // every attach on a stale one when neither the client nor the app kept it.
     const requested = record.resume?.backend === "claude" ? record.resume.sessionId : undefined;
     const transcripts = new ClaudeTranscriptLookup(configDirFor(deps, accountId), spec.cwd);
+    const store = records(record.dir);
     const recorded =
       requested !== undefined &&
-      (await carryTranscript(transcripts, deps.loginFolders?.() ?? [], spec.cwd, requested));
+      (await carryTranscript(
+        transcripts,
+        deps.loginFolders?.() ?? [],
+        spec.cwd,
+        requested,
+        spec.builtins === "coding" ? store.transcriptPath(requested) : undefined,
+      ));
     if (requested !== undefined && !recorded) {
       noteTo(deps)(`the client has no transcript for session ${requested}; starting fresh`);
     }
@@ -206,7 +217,7 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
       {
         accountId,
         env,
-        store: records(record.dir),
+        store,
         stamp: record.stamp,
         clock,
       },
@@ -249,25 +260,29 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
       // The session's own shell (its task's commands) rides the client's
       // environment, so every command the client runs carries it, through
       // the program that names each command's shell to the task channel.
-      const env = withCrewShell(
-        withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell),
-        spec.shell,
-      );
+      const env = {
+        ...withCrewShell(withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell), spec.shell),
+        // The client reads the folder it starts in with git, on this computer.
+        ...(spec.shell?.enter ? await cloneGitEnvironment(spec.cwd) : {}),
+      };
       // The machine's own client (F14): a session whose client is gone or too
       // old fails its open with the client's sentence, as any attach does.
       await refuseMissingClient(deps, env);
-      await assertClaudeWorkSettings(
-        deps.resolveWorkSettings,
-        configDirFor(deps, binding.accountId),
-      );
+      const configDir = configDirFor(deps, binding.accountId);
+      await assertClaudeWorkSettings(deps.resolveWorkSettings, configDir);
       if (spec.shape.turns === "rolling" && clock) {
         return openRolling(spec, spec.shape.record, binding.accountId, clock, env);
       }
       // Held for the session's life: the client refreshes its own login
       // inside the run, and the refresh token behind it is single use.
-      const release = await acquireSessionLease(configDirFor(deps, binding.accountId));
-      const access = await deps.accessSettings?.().catch(() => undefined);
-      return new ClaudeOneShotSession(spec, binding.accountId, env, deps, release, access);
+      const release = await acquireSessionLease(configDir);
+      const access = await accessForClient(
+        await deps.accessSettings?.().catch(() => undefined),
+        claudeEnvFor(env, configDir),
+      );
+      const network = await deps.network?.().catch(() => undefined);
+      const clientEnv = network ? withClaudeNetwork(env, network) : env;
+      return new ClaudeOneShotSession(spec, binding.accountId, clientEnv, deps, release, access);
     },
   };
 }

@@ -1,13 +1,4 @@
 ---
-source:
-  start:
-    "dd5e4d499e16b2ff"
-  "#how-a-task-goes":
-    "d7909d8012fdfc1e"
-  "#your-own":
-    "f3732e6db15a8581"
-  "#next":
-    "f5989e32022b6bee"
 title: Infinitary とは
 description: Infinitary は自分専用の AI スタジオです。一人の一等航海士と AI の乗組員たちが、あなた自身のコンピューターで作業するデスクトップアプリです。
 ---

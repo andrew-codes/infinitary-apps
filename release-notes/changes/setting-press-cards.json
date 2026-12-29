@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "setting-press-cards",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Change four settings by pressing the first mate's card",
+      "body": "Ask the first mate to turn a computer's System resource scheduler on or off, change whether a computer can control your first mate or take work, keep a copy of your first mate on a computer, or forget a kept job, and the card's button now makes the change. Three of these cards used to send you to Settings to press again, and the scheduler had none. The card says what Settings asks first, such as whether runs are waiting. If that has changed when you press, nothing is done and the card shows what is true now. Any window or phone can answer; a window on an older version says where to.",
+      "picture": {
+        "dark": "setting-press-cards-dark.webp",
+        "light": "setting-press-cards-light.webp",
+        "alt": "The first mate's card asking whether to turn off the System resource scheduler on MacBook Pro, saying the crew's heavy runs there then start at once, with the buttons Not now and Turn off."
+      },
+      "noDocsSite": "The page on your other computers describes each switch in Settings, which works as before, and no page describes the first mate's cards for them.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

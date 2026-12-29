@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "undone-move-leaves-no-project-files",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A first mate move that is undone takes back every project it copied",
+      "body": "When your first mate could not start on the computer you moved it to, taking the move back could stop part way: the message gave \"Directory not empty\" as the reason, or part of a copied project stayed on that computer. Git was still tidying the project just copied there. Infinitary now leaves that tidying to the project's next fetch, so the move is taken back whole and the message says what went wrong.",
+      "noPicture": "Only the reason a stopped move gives and the files left on the other computer change, and both showed only when git's timing went wrong.",
+      "noDocsSite": "The docs site does not describe how a move that stops is taken back.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

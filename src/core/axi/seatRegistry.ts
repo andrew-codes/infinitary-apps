@@ -2,13 +2,14 @@ import {
   APP_AXI_COMMAND,
   APP_TOOL_COMMANDS,
   type AppToolCommandDef,
+  type AppToolTable,
   type AppToolVerbDef,
   appCommandForTool,
   appToolTable,
   CARD_AXI_COMMAND,
   KNOWLEDGE_AXI_COMMAND,
   TASK_AXI_COMMAND,
-} from "./appToolRegistry";
+} from "./appToolRegistry.ts";
 
 /**
  * The first mate's commands (docs/axi-commands.md, "The first mate's
@@ -24,8 +25,9 @@ export const PROJECT_AXI_COMMAND = "infinitary-project-axi";
 
 /**
  * A verb's tool, alone or with the optional fields its call template shows
- * (`AppToolVerbDef`'s `shows` and `showsWhenNeeded`) and the field rules under it
- * (`rulesUnder`): field names and a rule's opening words, never words of its own.
+ * (`AppToolVerbDef`'s `shows` and `showsWhenNeeded`, where `shape.review_of` names a JSON
+ * object's own field) and the field rules under it (`rulesUnder`): field names and a rule's
+ * opening words, never words of its own.
  */
 type SeatVerb =
   | string
@@ -74,9 +76,8 @@ function seatVerb<T extends string>(command: string, verb: string, given: SeatVe
 /**
  * A command and the tool each of its verbs runs. A verb has no words of its
  * own: what a tool is for, and when and how to call it, is said once, in the
- * tool's own description and fields, which the typed tool, the prompt's list
- * and the command's help all serve (`seatCommands.ts`). A second wording here
- * would be heard only by a first mate on commands.
+ * tool's own description and fields, which the prompt's list and the command's
+ * help both serve (`seatCommands.ts`).
  */
 function seatCommand<const V extends Readonly<Record<string, SeatVerb>>>(
   command: string,
@@ -118,6 +119,14 @@ const BRIEF_RULES: readonly SeatRule[] = [
 ];
 const BLOCKED_BY_RULE: SeatRule = { field: "blocked_by", opens: "Required for when-ready" };
 
+/**
+ * A work call's source fields, which the host refuses a call without when its turn read several
+ * sources: on a day of the first mate on commands, 30 of 106 refusals were origin or ask_id left
+ * out. Their rule stays in the first mate's core and in the refusal that states it
+ * (`withAskAttribution`).
+ */
+const SOURCE_FIELDS = ["origin", "ask_id"] as const;
+
 export const SEAT_COMMANDS = [
   seatCommand(CARD_AXI_COMMAND, {
     emit: {
@@ -141,11 +150,11 @@ export const SEAT_COMMANDS = [
   seatCommand(CREW_AXI_COMMAND, {
     spawn: {
       tool: "spawn_crewmate",
-      shows: ["short_title", "user_words", "constraints", "shape"],
-      showsWhenNeeded: ["repo_id", "personal_ui"],
+      shows: ["short_title", "constraints", "shape.runs_on_ask", "shape.review_of"],
+      showsWhenNeeded: ["user_words", "repo_id", "personal_ui", ...SOURCE_FIELDS],
       rulesUnder: BRIEF_RULES,
     },
-    steer: "steer_crewmate",
+    steer: { tool: "steer_crewmate", showsWhenNeeded: SOURCE_FIELDS },
     interrupt: "interrupt_crewmate",
     status: { tool: "crew_status", showsWhenNeeded: ["task_id"] },
     log: "supervision_log",
@@ -155,19 +164,43 @@ export const SEAT_COMMANDS = [
     tasks: "tasks",
     create: {
       tool: "create_task",
-      shows: ["short_title", "user_words", "start_policy"],
-      showsWhenNeeded: ["parent", "basis", "kind", "blocked_by", "constraints", "captain_stop"],
+      shows: ["short_title", "start_policy"],
+      showsWhenNeeded: [
+        "user_words",
+        "repo_id",
+        "parent",
+        "basis",
+        "kind",
+        "blocked_by",
+        "constraints",
+        "captain_stop",
+        ...SOURCE_FIELDS,
+      ],
       rulesUnder: [...BRIEF_RULES, BLOCKED_BY_RULE],
     },
     update: {
       tool: "update_task",
-      showsWhenNeeded: ["start_now", "start_plan", "title", "short_title"],
+      showsWhenNeeded: [
+        "start_now",
+        "start_plan",
+        "title",
+        "short_title",
+        "project",
+        "repository",
+        ...SOURCE_FIELDS,
+      ],
       rulesUnder: TITLE_RULES,
     },
     link: "link_tasks",
     move: "move_task",
-    settle: { tool: "settle_task", shows: ["why"], showsWhenNeeded: ["closing_sentence"] },
+    settle: {
+      tool: "settle_task",
+      shows: ["why"],
+      showsWhenNeeded: ["closing_sentence", ...SOURCE_FIELDS],
+    },
     "open-work": { tool: "open_work", showsWhenNeeded: ["index"] },
+    "let-wait": "let_wait",
+    sql: { tool: "sql", showsWhenNeeded: ["param"] },
   }),
   seatCommand(KNOWLEDGE_AXI_COMMAND, {
     search: "knowledge",
@@ -177,30 +210,39 @@ export const SEAT_COMMANDS = [
     state: "app_state",
     change: "app_change",
     personalize: "personalize",
-    "install-plugin": "install_plugin",
+    "install-plugin": { tool: "install_plugin", shows: ["from"] },
     locate: "locate_project",
     schedule: "schedule_prompt",
     "cancel-schedule": "cancel_schedule",
     integrations: "integrations",
     "use-integration": "use_integration",
     "ask-secret": "ask_secret",
+    "give-secret": "give_secret",
     "say-on-call": "say_on_call",
     correction: "correction_case",
   }),
-  // Reads of a project's folder, which only a first mate on commands holds (`projectReadTools.ts`).
+  // Reads of a project's folder (`projectReadTools.ts`).
   seatCommand(PROJECT_AXI_COMMAND, {
     read: "read_project_file",
-    search: "search_project",
+    search: { tool: "search_project", showsWhenNeeded: ["text", "names", "under"] },
   }),
 ] as const;
 
 export type SeatToolName = (typeof SEAT_COMMANDS)[number]["verbs"][number]["tool"];
 
-export const SEAT_COMMAND_TABLE = appToolTable(SEAT_COMMANDS, false);
+export const SEAT_COMMAND_TABLE: AppToolTable = {
+  ...appToolTable(SEAT_COMMANDS, false),
+  optionHelp: true,
+};
 
 export const SEAT_TOOL_NAMES: readonly SeatToolName[] = SEAT_COMMANDS.flatMap((entry) =>
   entry.verbs.map(({ tool }) => tool),
 );
+
+/** The seat tool a command and its verb run; `undefined` for words that are no seat command. */
+export function seatToolOf(words: string): SeatToolName | undefined {
+  return SEAT_TOOL_NAMES.find((tool) => seatCommandWords(tool) === words);
+}
 
 /** A seat tool as its command writes it, or `undefined` for a tool the seat lacks. */
 export function seatCommandWords(tool: string): string | undefined {

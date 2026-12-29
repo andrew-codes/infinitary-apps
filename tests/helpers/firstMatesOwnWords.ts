@@ -16,6 +16,13 @@ import {
   deviceUpdateTitle,
 } from "@shared/deviceUpdateNudge";
 import { type FeedLine, feedLineFrom } from "@shared/feed";
+import {
+  PLACEMENT_DEMANDS,
+  type PlacementSnapshot,
+  placementCandidateLines,
+  placementReason,
+  placementSnapshotSchema,
+} from "@shared/placement";
 import { plainProblem } from "@shared/plainProblem";
 import { runsOnSaid } from "@shared/repos";
 import type { TaskDetail, TaskEventView } from "@shared/tasks";
@@ -118,7 +125,7 @@ export function pastUpdateCard(): PastCard {
 /** A task's record as the first mate's core reads it: its own words, a crewmate's and the captain's. */
 export function ownRecord(): Pick<
   TaskDetail,
-  "activityLog" | "timeline" | "problem" | "startNotice"
+  "activityLog" | "timeline" | "problem" | "startNotice" | "runsOn"
 > {
   let id = 0;
   const event = (
@@ -153,6 +160,72 @@ export function ownRecord(): Pick<
     timeline: ownTimeline(),
     problem: plainProblem("spawn git ENOENT"),
     startNotice: ownStartNotice(),
+    runsOn: ownRunsOn(),
+  };
+}
+
+const GIB = 1024 ** 3;
+
+/**
+ * Automatic's choice of the first mate's own computer over Mac Studio, as it
+ * commits it (`TaskService.placement.commitPlacement`): the first mate's
+ * computer is the candidate with no `computerId`, by its row's name, this
+ * computer, and each candidate keeps the room it had left after pending work.
+ */
+export function homeChoice(): PlacementSnapshot {
+  const compared = {
+    rejections: [],
+    missingTools: [],
+    reading: { status: "unknown", reason: "stale" },
+    factsAgeMs: null,
+    capacity: null,
+    reserved: { cpu: 0, memoryBytes: 0 },
+    model: { provider: "fm-mock", id: "mock-1" },
+    preferenceRank: 0,
+  } as const;
+  return placementSnapshotSchema.parse({
+    version: 1,
+    at: Date.now() - 60 * 60_000,
+    computerId: null,
+    computerName: HERE.This,
+    physicalComputerId: "a".repeat(64),
+    orderId: "prepare:harbour",
+    demand: PLACEMENT_DEMANDS.standard,
+    model: { provider: "fm-mock", id: "mock-1" },
+    acceptedFallback: false,
+    requirements: { tools: ["git"], systems: ["macos"], profile: "standard" },
+    candidateCount: 2,
+    candidates: [
+      {
+        ...compared,
+        computerId: null,
+        name: HERE.This,
+        physicalComputerId: "a".repeat(64),
+        remaining: { cpu: 6, memoryBytes: 12 * GIB },
+      },
+      {
+        ...compared,
+        computerId: "studio",
+        name: "Mac Studio",
+        physicalComputerId: "b".repeat(64),
+        remaining: { cpu: 2, memoryBytes: 4 * GIB },
+      },
+    ],
+  });
+}
+
+/**
+ * Details' Runs on and Computer choice of a task Automatic placed on the
+ * first mate's own computer, as `TaskPlacement.runsOnFact` reads its saved
+ * choice: it runs on this computer, by the project's setting.
+ */
+function ownRunsOn(): TaskDetail["runsOn"] {
+  const choice = homeChoice();
+  return {
+    label: HERE.This,
+    source: "project",
+    reason: placementReason(choice),
+    candidates: placementCandidateLines(choice),
   };
 }
 

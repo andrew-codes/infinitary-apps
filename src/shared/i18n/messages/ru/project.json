@@ -7,6 +7,13 @@
   "projectFilesFaultEmptyPrompt": "Файл {path} пуст.",
   "projectFilesFaultGrant": "Файл {path} указывает {key}, а это может предоставить только приложение.",
   "projectFilesFaultInvalid": "В файле {path} недопустимое значение в поле {field}.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "one": "Имя {path} длиннее {limit} символа; более короткое имя подойдёт.",
+    "few": "Имя {path} длиннее {limit} символов; более короткое имя подойдёт.",
+    "many": "Имя {path} длиннее {limit} символов; более короткое имя подойдёт.",
+    "other": "Имя {path} длиннее {limit} символа; более короткое имя подойдёт."
+  },
   "projectFilesFaultNotJson": "Файл {path} не является допустимым JSON.",
   "projectFilesFaultNotText": "Файл {path} не является текстовым.",
   "projectFilesFaultPassed": "Файл {path} указывает момент, который уже прошёл.",

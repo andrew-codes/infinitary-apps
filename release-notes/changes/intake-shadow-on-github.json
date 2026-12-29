@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-on-github",
+      "reason": "Internal: this repository's own outside intake gains a GitHub workflow that reads, drafts and checks replies in shadow and posts nothing; the app and its users see no change."
+    }
+  ]
+}

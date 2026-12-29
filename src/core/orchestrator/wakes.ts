@@ -19,8 +19,8 @@
  *
  * Each family of wakes keeps its facts, builders and words in a file of its
  * own (idleWakes.ts, outageWakes.ts, jobWakes.ts, reportWakes.ts,
- * deliveryWakes.ts, captainWakes.ts, turnWakes.ts, startWakes.ts and
- * noticeWakes.ts); this file keeps the envelope, the carriers, the drain
+ * deliveryWakes.ts, captainWakes.ts, turnWakes.ts, startWakes.ts,
+ * noticeWakes.ts and namedTaskWakes.ts); this file keeps the envelope, the carriers, the drain
  * and `WAKE_WORDS`, the one map of every kind's words.
  */
 
@@ -30,7 +30,7 @@ import { isFeedbackRequest } from "@shared/feedback";
 import { ridingAndMore } from "@shared/pictureSets";
 import { SERVED_WORDS_MARK, type ServedOrigin, typedWords } from "@shared/servedFrame";
 import type { Through } from "@shared/through";
-import { type AppToolWordsMode, appTool, seatTool } from "../axi/appToolWords";
+import { appTool, seatTool } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { FROM_THE_COMMAND } from "../integrations/commandWords";
 import type { MessageFile } from "../overflow";
@@ -43,7 +43,9 @@ import {
   type ReplyFilesCrossing,
   threadReplyLead,
 } from "./captainWakes";
+import { COMMAND_WORDS, type CommandAnsweredFacts } from "./commandWakes";
 import { DELIVERY_WORDS, type DeliveryFacts } from "./deliveryWakes";
+import type { InterruptedRun } from "./firstmateInterrupt";
 import {
   briefedFilesLine,
   briefedPicturesLine,
@@ -62,24 +64,23 @@ import type { HoldWay } from "./holds";
 import { IDLE_WORDS, type IdleFacts } from "./idleWakes";
 import { JOB_WORDS, type JobFacts } from "./jobWakes";
 import { approvalOwner, type MergeIssuer } from "./mergeIssuerWords";
+import { NAMED_TASK_WORDS, type NamedTaskFacts } from "./namedTaskWakes";
 import { NOTICE_WORDS, type NoticeFacts } from "./noticeWakes";
 import { OUTAGE_WORDS, type OutageFacts } from "./outageWakes";
+import { PRIORITY_NOTICE_WORDS, type PriorityNoticeFacts } from "./priorityNotice";
 import { QUIET_LOOK_WORDS, type QuietLookFactsKind } from "./quietLook";
 import { REPORT_WORDS, type ReportFacts } from "./reportWakes";
 import { START_WORDS, type StartFacts } from "./startWakes";
 import { type TagSuggestionFacts, tagSuggestionNote } from "./tagSuggestionNote";
 import { TURN_WORDS, type TurnFacts } from "./turnWakes";
+import { type UnaskedStopFacts, unaskedStopWords } from "./unaskedStopNotice";
 
 /**
  * The words that name a guidance mark on the captain's steer while his kept
  * merge approval stands (FI3-662), followed by the mark; a scripted stand-in
  * reads the mark after them.
  */
-export function guidanceMarkWords(mode?: AppToolWordsMode): string {
-  return `${appTool("check_change", mode)} captainGuidance with mark`;
-}
-
-export const GUIDANCE_MARK_WORDS = guidanceMarkWords("tools");
+export const GUIDANCE_MARK_WORDS = `${appTool("check_change")} captainGuidance with mark`;
 
 /** The line under the captain's words his own command sent (INF-3898 piece 2). */
 export const CAPTAIN_WORDS_FROM_THE_COMMAND = `Sent ${FROM_THE_COMMAND}.`;
@@ -104,7 +105,7 @@ export const FEEDBACK_REQUEST_NOTE =
 
 function guidanceMarkNote(mark: number, issuer: MergeIssuer | undefined): string {
   // i18n-exempt: guidance attached to a crewmate’s wake
-  return `[kept merge] ${approvalOwner(issuer, true)} merge approval on this task stands, so ${issuer === "captain" ? "these words of theirs" : "the captain's words"} hold its merge until you declare their impact: ${guidanceMarkWords()} ${mark} - none if they leave the approved work as it was, changed-work if they change it (then put up a new merge card when the work is ready).`;
+  return `[kept merge] ${approvalOwner(issuer, true)} merge approval on this task stands, so ${issuer === "captain" ? "these words of theirs" : "the captain's words"} hold its merge until you declare their impact: ${GUIDANCE_MARK_WORDS} ${mark} - none if they leave the approved work as it was, changed-work if they change it (then put up a new merge card when the work is ready).`;
 }
 
 /** The task a hold-shaped wake is about, as its ways block names it. */
@@ -154,6 +155,8 @@ type CarrierFacts =
       place?: CaptainInputPlace;
       /** Spoken on a call with the first mate (docs/live-voice.md). */
       spoken?: true;
+      /** The captain interrupted the turn it was in, so its set-aside row waits for their Try again. */
+      interrupted?: InterruptedRun;
     }
   | {
       /** Guidance whose pictures a legacy durable copy could not keep, and says so. */
@@ -231,13 +234,17 @@ export type WakeFacts =
   | IdleFacts
   | OutageFacts
   | JobFacts
+  | CommandAnsweredFacts
   | ReportFacts
   | DeliveryFacts
   | CaptainFacts
   | TurnFacts
   | StartFacts
   | NoticeFacts
-  | QuietLookFactsKind;
+  | UnaskedStopFacts
+  | NamedTaskFacts
+  | QuietLookFactsKind
+  | PriorityNoticeFacts;
 
 /**
  * A wake whose facts are typed, with the ways out when it is a hold. `once`
@@ -427,13 +434,17 @@ const WAKE_WORDS: KindWords<WakeFacts> = {
   ...IDLE_WORDS,
   ...OUTAGE_WORDS,
   ...JOB_WORDS,
+  ...COMMAND_WORDS,
   ...REPORT_WORDS,
   ...DELIVERY_WORDS,
   ...CAPTAIN_WORDS,
   ...TURN_WORDS,
   ...START_WORDS,
   ...NOTICE_WORDS,
+  ...NAMED_TASK_WORDS,
   ...QUIET_LOOK_WORDS,
+  ...PRIORITY_NOTICE_WORDS,
+  "unasked-stop": unaskedStopWords,
 };
 
 /** Every wake kind, read off the map the compiler holds complete (`WAKE_WORDS`). */
@@ -896,7 +907,8 @@ export function rowAttachments(rows: readonly InboxRow[]): AttachmentRef[] {
     // crewmate's steer keeps its copies on the `attachments-kept` wrapper above.
     if (facts?.kind === "card-choice" && facts.to === "firstmate")
       return ridingAndMore(facts.choice.carried?.pictures ?? []).riding;
-    if (facts?.kind === "answer-closed") return ridingAndMore(facts.carried?.pictures ?? []).riding;
+    if (facts?.kind === "answer-closed" || facts?.kind === "answer-chosen")
+      return ridingAndMore(facts.carried?.pictures ?? []).riding;
     return [];
   });
 }

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { planCutMacRetry, planMacRetry } from "../scripts/batch-mac-retry.mjs";
+import { SECOND_TRIES } from "../scripts/batch-stop.mjs";
 import { judge, NEVER_PLACED, neverPlaced } from "../scripts/unplaced-jobs.mjs";
 import {
   githubScript,
@@ -362,7 +363,7 @@ describe("a batch run's jobs GitHub never placed on a runner", () => {
   });
 
   // The cut's own retry, after alpha run 107 held on a lane GitHub never placed.
-  async function planCut(recording: Fixture) {
+  async function planCut(recording: Fixture, secondTries = false) {
     const { github } = gitHub(recording);
     const outputs = new Map<string, unknown>();
     await planCutMacRetry({
@@ -370,6 +371,7 @@ describe("a batch run's jobs GitHub never placed on a runner", () => {
       context: { repo: project, runId: recording.run.id },
       attempt: recording.run.run_attempt,
       trigger: "Automatic alpha",
+      secondTries,
       core: { ...core(), setOutput: (name, value) => outputs.set(name, JSON.parse(value)) },
     });
     return Object.fromEntries(outputs);
@@ -391,14 +393,19 @@ describe("a batch run's jobs GitHub never placed on a runner", () => {
       "Parallel journeys (Mac; group 3/4)": "parallel-3",
       "Parallel journeys (Mac; group 4/4)": "parallel-4",
     };
+    const FIRST_TRIES = Object.values(SECOND_TRIES)
+      .flat()
+      .map(({ name }) => name);
     const checks = "Automatic alpha · Desktop checks / ";
     const unplacedWords = alpha107.annotations["143502618323"] ?? [];
     type Recorded = Job & { labels: string[] };
-    const expected = ({ jobs, annotations }: Fixture) => {
+    const expected = ({ jobs, annotations }: Fixture, secondTries: boolean) => {
       const all = jobs as Recorded[];
       const failed = all.some(
         (each) =>
           !each.name.endsWith(" · Watch for a stop") &&
+          // An alpha's check waiting for its second try has not failed.
+          !(secondTries && FIRST_TRIES.some((name) => each.name.endsWith(` · ${name}`))) &&
           (each.conclusion === "failure" || each.conclusion === "timed_out"),
       );
       const unpassed = all.filter(
@@ -467,9 +474,12 @@ describe("a batch run's jobs GitHub never placed on a runner", () => {
         return { ...each, conclusion: "cancelled", runner_id: 0, runner_name: "", steps: [] };
       });
       const recording = { ...alpha107, jobs, annotations };
-      const want = expected(recording);
-      seen[want.lanes.length === 0 ? "none" : want.lanes.length === 1 ? "one" : "several"] += 1;
-      await expect(planCut(recording), JSON.stringify(want)).resolves.toEqual(want);
+      // A stable's plan, then an alpha's.
+      for (const secondTries of [false, true]) {
+        const want = expected(recording, secondTries);
+        seen[want.lanes.length === 0 ? "none" : want.lanes.length === 1 ? "one" : "several"] += 1;
+        await expect(planCut(recording, secondTries), JSON.stringify(want)).resolves.toEqual(want);
+      }
     }
     // The generated cuts reach each kind of answer, so the rule is checked on all of them.
     expect(seen.none).toBeGreaterThan(0);

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-ideas-that-fit",
+      "reason": "Internal: this repository's own intake method now welcomes a pull request for an outside idea only when it is purely corrective or clearly fits STRATEGY.md. It reads each idea for its fit with the vision, then for its priority, recommends which to start, welcome or consider rejecting, and asks a rejected idea's author what the answer missed. The app and its users see no change."
+    }
+  ]
+}

@@ -671,7 +671,7 @@ describe("Automatic's reading of a fresh Windows 11 PC", () => {
  * move back home is read the same way.
  */
 describe("AutomaticPlacement's word on a computer a started task cannot move to", () => {
-  const record = { shape: { kind: "fix" } as WorkShape };
+  const record = { shape: { kind: "fix" } as WorkShape, startedAt: null };
   /** The Mac mini's own sign-ins where projects live, as its facts answer names them. */
   const signedInTo = (...hosts: { host: string; state: "ok" | "needs_reauth" }[]) => ({
     providers: [],
@@ -705,18 +705,39 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
         ask: async () => answer,
       } as unknown as WorkDevices,
     });
-  const notSignedIn = "Mac mini is not signed in to github.com, where ledger lives.";
+  /** A refusal's words and the fact a window words in its own language (INF-17558). */
+  const refusalOf = (text: string, m: string, a: Record<string, string>) => ({
+    text,
+    said: { m, a },
+  });
+  const notSignedIn = refusalOf(
+    "Mac mini is not signed in to github.com, where ledger lives.",
+    "crewmateMoveNotSignedIn",
+    { computer: "Mac mini", host: "github.com", project: "ledger" },
+  );
 
   it("takes a computer that runs the project, and names what stops one that cannot", async () => {
     for (const [answer, refusal] of [
       [mini, undefined],
       [
         { ...mini, chip: "x64" },
-        `Mac mini has ${chipWords("x64", "macos")}, and this task runs on ${chipWords("arm64", "macos")}.`,
+        refusalOf(
+          `Mac mini has ${chipWords("x64", "macos")}, and this task runs on ${chipWords("arm64", "macos")}.`,
+          "crewmateMoveOtherChip",
+          {
+            computer: "Mac mini",
+            chip: chipWords("x64", "macos"),
+            needs: chipWords("arm64", "macos"),
+          },
+        ),
       ],
       [
         { ...mini, tools: { git: "unavailable" } },
-        "Mac mini does not have git, which this task needs.",
+        refusalOf(
+          "Mac mini does not have git, which this task needs.",
+          "crewmateMoveMissingPrograms",
+          { computer: "Mac mini", programs: "git" },
+        ),
       ],
       [{ ...mini, signIns: signedInTo() }, notSignedIn],
       [
@@ -725,13 +746,17 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
       ],
       [
         { ...mini, signIns: null },
-        "Infinitary could not read whether Mac mini is signed in to github.com.",
+        refusalOf(
+          "Infinitary could not read whether Mac mini is signed in to github.com.",
+          "crewmateMoveSignInUnread",
+          { computer: "Mac mini", host: "github.com" },
+        ),
       ],
     ] as const) {
       const w = answering(answer);
       try {
         expect(await w.placement.moveRefusal(record, ledger, macMini.id, "Mac mini")).toEqual(
-          refusal === undefined ? undefined : { text: refusal },
+          refusal,
         );
       } finally {
         w.dispose();
@@ -744,9 +769,9 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
   it("refuses a computer that reaches a public project but is not signed in to its forge", async () => {
     const w = answering({ ...mini, projectAccess: "available", signIns: signedInTo() });
     try {
-      expect(await w.placement.moveRefusal(record, ledger, macMini.id, "Mac mini")).toEqual({
-        text: notSignedIn,
-      });
+      expect(await w.placement.moveRefusal(record, ledger, macMini.id, "Mac mini")).toEqual(
+        notSignedIn,
+      );
     } finally {
       w.dispose();
     }
@@ -767,18 +792,27 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
   // Review INF-1772 round 3 R6: a move back home reads this computer's own
   // sign-ins and their health, as a move to another computer reads that one's.
   it("reads this computer's own sign-ins and their health for a move back home", async () => {
-    const notHere = `${HERE.This} is not signed in to github.com, where ledger lives.`;
+    const notHere = refusalOf(
+      `${HERE.this} is not signed in to github.com, where ledger lives.`,
+      "crewmateMoveNotSignedInHere",
+      { host: "github.com", project: "ledger" },
+    );
     for (const [listed, refusal] of [
       [signedInTo().forges.signIns, notHere],
       [signedInTo({ host: "github.com", state: "needs_reauth" }).forges.signIns, notHere],
       [signedInTo({ host: "github.com", state: "ok" }).forges.signIns, undefined],
-      [undefined, `Infinitary could not read whether ${HERE.This} is signed in to github.com.`],
+      [
+        undefined,
+        refusalOf(
+          `Infinitary could not read whether ${HERE.this} is signed in to github.com.`,
+          "crewmateMoveSignInUnreadHere",
+          { host: "github.com" },
+        ),
+      ],
     ] as const) {
       const w = world(undefined, listed ? { forgeSignIns: () => [...listed] } : {});
       try {
-        expect(await w.placement.moveRefusal(record, ledger, null, HERE.This)).toEqual(
-          refusal === undefined ? undefined : { text: refusal },
-        );
+        expect(await w.placement.moveRefusal(record, ledger, null, HERE.this)).toEqual(refusal);
       } finally {
         w.dispose();
       }
@@ -819,7 +853,7 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
       const there = answering({ ...mini, signIns: { ...signedInTo(), forges: owner.view() } });
       try {
         return [
-          (await home.placement.moveRefusal(record, ledger, null, HERE.This))?.text,
+          (await home.placement.moveRefusal(record, ledger, null, HERE.this))?.text,
           (await there.placement.moveRefusal(record, ledger, macMini.id, "Mac mini"))?.text,
         ];
       } finally {
@@ -831,26 +865,30 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
     writeFileSync(join(root, "github.com", "sign-in.json"), "{broken");
     await owner.checkHealth();
     expect(owner.view().signIns.map((each) => each.host)).toEqual(["github.com"]);
-    expect(await read()).toEqual([unread(HERE.This), unread("Mac mini")]);
+    expect(await read()).toEqual([unread(HERE.this), unread("Mac mini")]);
     store.write("github.com", {
       token: "gho_x",
       scopes: ["repo"],
       login: "kunchenguid",
       createdAt: 1,
     });
-    expect(await read()).toEqual([unread(HERE.This), unread("Mac mini")]);
+    expect(await read()).toEqual([unread(HERE.this), unread("Mac mini")]);
     await owner.checkHealth();
     expect(await read()).toEqual([undefined, undefined]);
     answer = "rejected";
     await owner.checkHealth();
-    expect(await read()).toEqual([lapsed(HERE.This), lapsed("Mac mini")]);
+    expect(await read()).toEqual([lapsed(HERE.this), lapsed("Mac mini")]);
   });
 
   // INF-7295's plan, the captain's "why do we have tasks that can't be read?":
   // a computer that stops answering while it is read says so as a fact, so
   // the home move's Ready list names that computer, never the task.
   it("says the computer did not answer when its facts ask is lost or its connection is gone, never for a computer on an older version", async () => {
-    const unread = "Infinitary could not read what Mac mini runs.";
+    const unread = refusalOf(
+      "Infinitary could not read what Mac mini runs.",
+      "crewmateMoveUnread",
+      { computer: "Mac mini" },
+    );
     const asked = (version: { contract: string } | undefined) =>
       world(undefined, {
         work: {
@@ -861,9 +899,9 @@ describe("AutomaticPlacement's word on a computer a started task cannot move to"
         } as unknown as WorkDevices,
       });
     for (const [version, refusal] of [
-      [{ contract: PLACEMENT_FACTS_SINCE }, { text: unread, unanswered: true }],
-      [undefined, { text: unread, unanswered: true }],
-      [{ contract: "1.0.0" }, { text: unread }],
+      [{ contract: PLACEMENT_FACTS_SINCE }, { ...unread, unanswered: true }],
+      [undefined, { ...unread, unanswered: true }],
+      [{ contract: "1.0.0" }, unread],
     ] as const) {
       const w = asked(version);
       try {
@@ -1682,5 +1720,53 @@ describe("Automatic asks the decision model which computer starts a new task", (
         w.dispose();
       }
     });
+  });
+});
+
+/**
+ * docs/forge.md, "Several accounts on one host": a task in a signed-out
+ * account's project waits for that account, and its sign-in starts it.
+ * A sign-in that comes back within moments of the refusal must not meet the
+ * project's access as read while it was signed out.
+ */
+describe("AutomaticPlacement's read of a project after a sign-in comes back", () => {
+  it("reads the project again when this computer's sign-ins changed, however soon", async () => {
+    const octo = {
+      host: "github.com",
+      key: "github.com",
+      user: "583231",
+      name: "GitHub",
+      login: "octo",
+      state: "ok" as const,
+      since: 1,
+    };
+    const work = {
+      ...octo,
+      key: "github.com+ad7a3515f6bf7c08",
+      user: "7310442",
+      login: "octo-work",
+    };
+    let signIns = [octo];
+    let reads = 0;
+    const w = world(() => 1_000, {
+      forgeSignIns: () => signIns,
+      // git's refusal for the project's own account while octo-work is signed out.
+      localFacts: async () => {
+        reads++;
+        return signIns.length === 1
+          ? { ...facts, projectAccess: "unavailable", projectSignIn: "github.com" }
+          : facts;
+      },
+    });
+    try {
+      const atlas = w.task("atlas", "Fix the atlas legend");
+      expect(await w.start(atlas)).toMatchObject({ signIn: { host: "github.com" } });
+      // octo-work signs in again on the same clock reading, well inside a read's reuse.
+      signIns = [octo, work];
+      expect(await w.start(atlas)).toMatchObject({ computerId: null });
+      expect(reads).toBe(2);
+    } finally {
+      w.dispose();
+    }
   });
 });

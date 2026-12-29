@@ -41,3 +41,24 @@ export function setCustomCacheRetention(
 export function customCacheRetention(provider: string, model: string): CacheRetention | undefined {
   return retentions.get(provider)?.get(model);
 }
+
+/**
+ * The provider name the usage report gives each custom connection's models,
+ * by provider and model id, with the same one writer: the name the person
+ * stated, else the protocol's own (`reportedProviderName`). A session puts
+ * it on each turn's usage, so it reaches the home with the turn.
+ */
+const reported = new Map<string, Map<string, string>>();
+
+export function setCustomReportedProvider(
+  provider: string,
+  models: Iterable<[string, string]>,
+): void {
+  const kept = new Map(models);
+  if (kept.size) reported.set(provider, kept);
+  else reported.delete(provider);
+}
+
+export function customReportedProvider(provider: string, model: string): string | undefined {
+  return reported.get(provider)?.get(model);
+}

@@ -71,7 +71,7 @@ export type PassTiming = { at: string; steps: StepTiming[]; tallied?: TalliedTim
  */
 export type RunEnded = { name: string; selfMs: number; cpuSelfMs: number; triggers?: string[] };
 
-/** One line of the pass record (`AppPaths.passRecordPath`), as the watchdog writes it. */
+/** One line of the pass record (`AppPaths.passRecordPath`), as the record's thread writes it (./recordWriter.ts). */
 export const passLineSchema = z.object({
   at: z.string(),
   build: sourceIdentitySchema.optional(),

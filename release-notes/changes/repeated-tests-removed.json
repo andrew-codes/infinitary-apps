@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "repeated-tests-removed",
+      "reason": "Tests only: six tests that repeated another are removed, and their unique checks move to the tests that stay. The app is unchanged."
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import {
   focusOn,
   keyboardSettings,
   pressWindowKey,
+  removeKeys,
   startRecording,
 } from "./windowKeys";
 
@@ -87,10 +88,7 @@ test("a control's label names the key its command has now, as Keyboard settings 
     });
 
     await test.step("removes the key, and the tab names none again", async () => {
-      await keyboard
-        .row("settings.automation")
-        .getByRole("button", { name: /^Remove / })
-        .click();
+      await removeKeys(page, "settings.automation");
       await expect(keyboard.keys("settings.automation").locator("kbd")).toHaveCount(0);
       await expect(tab).not.toHaveAttribute("aria-keyshortcuts");
       await restOnTab();
@@ -145,7 +143,7 @@ test("the task board's own controls name the keys the Tasks panel's commands hav
     const find = board.locator("[data-board-find]");
     const backlog = boardViewTab(page, "backlog");
     const done = boardViewTab(page, "landed");
-    const dropped = board.locator("[data-board-dropped-toggle]");
+    const dropped = boardViewTab(page, "dropped");
     const more = boardMore(page, key);
     // The ⋯'s label, in the board's own page, as the keyboard resting on it shows it.
     const label = boardPage(page).locator("[data-icon-label]");
@@ -190,10 +188,7 @@ test("the task board's own controls name the keys the Tasks panel's commands hav
     await test.step("a key changed in Keyboard settings reaches the board, and one removed leaves", async () => {
       await openKeyboardSettings(app, page);
       await recordKey(app, page, "panel:now/board-backlog", "F3");
-      await keyboardSettings(page)
-        .row("panel:now/board-dropped")
-        .getByRole("button", { name: /^Remove / })
-        .click();
+      await removeKeys(page, "panel:now/board-dropped");
       await expect(
         keyboardSettings(page).keys("panel:now/board-dropped").locator("kbd"),
       ).toHaveCount(0);

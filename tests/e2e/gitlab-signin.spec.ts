@@ -25,6 +25,7 @@ import { redirectGitClone } from "./homeFixtures";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { heroShot, regionShot } from "./pictures";
+import { openAddProject } from "./projects";
 import { pressKey } from "./windowKeys";
 
 /** The captain signs in and clones through real Settings, HTTP and git, using throwaway state. */
@@ -61,7 +62,7 @@ for (const host of ["gitlab.com", "gitlab.example.com"]) {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       if (host === "gitlab.com") {
         await pressKey(page.getByRole("tab", { name: "Projects", exact: true }), "Enter");
-        const add = page.locator("[data-add-project]");
+        const add = await openAddProject(page);
         await pressKey(add.getByRole("button", { name: "GitLab repo", exact: true }), "Enter");
         await pressKey(
           add.getByRole("button", { name: projectSignInWords(GITLAB.name), exact: true }),
@@ -132,7 +133,7 @@ for (const host of ["gitlab.com", "gitlab.example.com"]) {
       const projects = page.locator('[data-settings-section="projects"]');
       await expect(projects).toBeVisible();
       await expect(projects.locator("[data-forge-row], [data-forge-chip]")).toHaveCount(0);
-      const add = page.locator("[data-add-project]");
+      const add = await openAddProject(page);
       const name = host === "gitlab.com" ? "GitLab" : host;
       const choose = add.getByRole("button", { name: `${name} repo`, exact: true });
       if ((await choose.getAttribute("aria-expanded")) !== "true") await pressKey(choose, "Enter");
@@ -185,7 +186,7 @@ test("browser sign-in to gitlab.com names the setting GitLab refused and then sh
     await resizeWindow(launched.app, page, { width: 1280, height: 800 });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await pressKey(page.getByRole("tab", { name: "Projects", exact: true }), "Enter");
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     await pressKey(add.getByRole("button", { name: "GitLab repo", exact: true }), "Enter");
     await pressKey(
       add.getByRole("button", { name: projectSignInWords(GITLAB.name), exact: true }),

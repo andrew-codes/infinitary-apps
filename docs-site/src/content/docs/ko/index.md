@@ -1,13 +1,4 @@
 ---
-source:
-  start:
-    "dd5e4d499e16b2ff"
-  "#how-a-task-goes":
-    "d7909d8012fdfc1e"
-  "#your-own":
-    "f3732e6db15a8581"
-  "#next":
-    "f5989e32022b6bee"
 title: Infinitary란
 description: Infinitary는 나만의 AI 스튜디오예요. 일등항해사 한 명과 AI 선원들이 내 컴퓨터에서 일하는 데스크톱 앱이에요.
 ---

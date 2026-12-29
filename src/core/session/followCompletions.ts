@@ -1,4 +1,4 @@
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { SessionCompletionStore } from "../storage/sessionCompletionStore";
 import { type SessionFileLook, sessionCompleteOffset } from "../storage/sessionReader";
 import { sqliteThread } from "../storage/sqliteThread";
@@ -16,10 +16,28 @@ const notFollowing = (unsubscribe: () => void): Following =>
   Object.assign(async () => unsubscribe(), { caughtUp: async () => {} });
 
 /**
+ * What a stuck conversation's log line says of its failure. A parser's
+ * message quotes the line it could not read, and other errors JavaScript
+ * itself makes can quote a value, so only their names are given. A plain
+ * `Error` is one the journal or its database thread made, whose words are
+ * its own or the system's.
+ */
+function withoutConversation(error: unknown): string {
+  // i18n-exempt: a line in the app's own log, for a developer
+  if (!(error instanceof Error)) return "unknown failure";
+  if (error.name === "Error") return error.message;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? `${error.name} ${code}` : error.name;
+}
+
+/**
  * Observe the complete durable source on the computer running the session,
  * never the display events or a remote copy. Pi persists after its display
  * notification, so one microtask reads that appended suffix. Claude refreshes
  * its incremental copy before reading. A failed delivery stays in the outbox.
+ * A conversation that cannot be read on holds up none of the task's others:
+ * each pass tries it again, and its place is logged once
+ * (docs/tool-repetition.md, "A stuck conversation").
  */
 export async function followCompletions(
   session: ModelSession,
@@ -35,22 +53,49 @@ export async function followCompletions(
   // slow disk holds that thread, never the app.
   const thread = sqliteThread();
   const look: SessionFileLook = (file, from, max) => thread.read(file, from, max);
-  const waitsForRecovery = (error: unknown) =>
+  // The last failure that was no one conversation's, until a pass goes without one.
+  let lastFailure: string | undefined;
+  const waitsForRecovery = (error: unknown) => {
+    if (lastFailure === String(error)) return;
+    lastFailure = String(error);
     console.error("[session] completion observation waits for recovery", error);
+  };
   // A thread that cannot read leaves the first activation to measure the
-  // record when it can; meanwhile no pass reads it either.
-  const baseline = await sessionCompleteOffset(look, initial).catch((error: unknown) => {
-    waitsForRecovery(error);
-    return undefined;
-  });
+  // record when it can. The first pass, scheduled below, meets the same
+  // failure and logs it with its place.
+  const baseline = await sessionCompleteOffset(look, initial).catch(() => undefined);
   const journal = journalPath ?? join(dirname(initial), "completions.sqlite");
   let store: SessionCompletionStore | undefined;
-  let recovering = true;
+  const logged = new Map<string, string>();
   let scheduled = false;
   let requested = false;
   let stopped = false;
   let running = Promise.resolve();
   let closing: Promise<void> | undefined;
+  const logStuck = (stuck: SessionCompletionStore["stuck"]) => {
+    for (const stream of logged.keys()) if (!stuck.has(stream)) logged.delete(stream);
+    for (const [stream, { offset, error }] of stuck) {
+      // i18n-exempt: a line in the app's own log, for a developer
+      const place = `${stream} is read up to byte ${offset} (${withoutConversation(error)})`;
+      if (logged.get(stream) === place) continue;
+      logged.set(stream, place);
+      console.error(`[session] completion observation waits for recovery: ${place}`);
+    }
+  };
+  /** Runs a pass's step; a failure the store keeps as a stuck conversation's ends only that conversation's reading. */
+  const pastStuck = async (from: SessionCompletionStore, step: Promise<void>) => {
+    try {
+      await step;
+    } catch (error) {
+      if (![...from.stuck.values()].some((one) => one.error === error)) throw error;
+    }
+  };
+  // A record that is there but cannot be read holds up only its own reading.
+  const exists = (file: string) =>
+    look(file, 0, 0).then(
+      (found) => found !== undefined,
+      () => true,
+    );
   const scan = async () => {
     const refreshing = session.recordPath({ refresh: true });
     const path = refreshing instanceof Promise ? await refreshing : refreshing;
@@ -58,19 +103,22 @@ export async function followCompletions(
     // Pi allocates a record's name before creating its file. Do not create
     // directories or indexes for a session that has not written anything.
     if (!store) {
-      if (!(await look(path, 0, 0)) && !(await look(journal, 0, 0))) return;
+      if (!(await exists(path)) && !(await exists(journal))) return;
       store = await SessionCompletionStore.open(journal, now, thread);
       await store.activate(initial, baseline);
     }
-    if (recovering) {
-      await store.recover(listener, dirname(path));
-      recovering = false;
+    try {
+      await pastStuck(store, store.recover(listener, dirname(path)));
+      // One stuck now was tried by the recovery just above.
+      if (!store.stuck.has(basename(path))) await pastStuck(store, store.scan(path, listener));
+    } finally {
+      logStuck(store.stuck);
     }
-    await store.scan(path, listener);
   };
   const safelyScan = async () => {
     try {
       await scan();
+      lastFailure = undefined;
     } catch (error) {
       waitsForRecovery(error);
     }

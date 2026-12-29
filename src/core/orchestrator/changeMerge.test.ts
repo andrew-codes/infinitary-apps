@@ -17,10 +17,10 @@ import {
   type ForgeChange,
   type ForgeCheckState,
   ForgeError,
-  ForgeMergeUnconfirmed,
   type ForgePull,
   type ForgeReadiness,
   ForgeWriteError,
+  unconfirmedMerge,
 } from "../forge";
 import type { MergeAuthorization } from "../storage/taskRecords";
 import type { TaskSeed } from "../tasks/seedTask";
@@ -154,6 +154,7 @@ describe("a merge under the captain's kept approval stops, sending nothing", () 
     ).toEqual({
       ok: false,
       text: "Cannot merge yet: the captain's newer words wait for the crewmate's declaration.",
+      plainSaid: { m: "settleHoldGuidance" },
       stop: "guidance",
     });
     expect(putIns()).toEqual([]);
@@ -214,6 +215,7 @@ describe("a merge request whose answer never came is read back before anything i
       ok: false,
       text: "Cannot merge: #23 was closed without merging.",
       plain: "its pull request was closed without merging",
+      plainSaid: { m: "settleHoldPullClosed" },
       stop: "closed",
     });
     expect(putIns()).toHaveLength(1);
@@ -252,13 +254,13 @@ describe("a merge request whose answer never came is read back before anything i
 // first mate's own merge, while the pull request still reads open there.
 describe("a merge GitHub took and could not confirm (#1941)", () => {
   const unconfirmed = () =>
-    new ForgeMergeUnconfirmed(
+    unconfirmedMerge(
       "GitHub took the merge and its result could not be read: GitHub answered 502 to GET /repos/x/y/pulls/23/merge-async/0b9f7d3a-52c1-4e8b-9a6d-1f4c2e7b8a90: Server Error",
     );
 
   it("waits on the outcome under a kept approval, sending it once", async () => {
     const { service, forge, guard, putIns } = await approved();
-    forge.fail.putIn = unconfirmed();
+    forge.mergeAnswer = unconfirmed();
     expect(await service.merges.merge("ab12cd34", guard())).toMatchObject({
       ok: false,
       stop: "outcome",
@@ -268,7 +270,7 @@ describe("a merge GitHub took and could not confirm (#1941)", () => {
 
   it("sends it once on a merge with no kept approval", async () => {
     const { service, forge, putIns } = await approved();
-    forge.fail.putIn = unconfirmed();
+    forge.mergeAnswer = unconfirmed();
     expect(await service.merges.merge("ab12cd34")).toMatchObject({ ok: false });
     expect(putIns()).toHaveLength(1);
   });
@@ -312,6 +314,13 @@ describe("ChangeMerge", () => {
     await expect(service.merges.merge("ab12cd34")).resolves.toEqual({
       ok: true,
       text: "Merged #23 on GitHub. https://github.com/x/y/pull/23",
+      textSaid: {
+        m: "recordClosedMergeLineAt",
+        a: {
+          line: { m: "mergedChangeOn", a: { change: "#23", place: "GitHub" } },
+          url: "https://github.com/x/y/pull/23",
+        },
+      },
       line: "Merged #23 on GitHub",
       // The line as a fact, worded where it is shown (INF-3674, piece 3).
       lineSaid: { m: "mergedChangeOn", a: { change: "#23", place: "GitHub" } },
@@ -461,6 +470,13 @@ describe("ChangeMerge", () => {
     expect(result).toEqual({
       ok: true,
       text: "Merged #23 on GitHub. https://github.com/x/y/pull/23",
+      textSaid: {
+        m: "recordClosedMergeLineAt",
+        a: {
+          line: { m: "mergedChangeOn", a: { change: "#23", place: "GitHub" } },
+          url: "https://github.com/x/y/pull/23",
+        },
+      },
       line: "Merged #23 on GitHub",
       // The line as a fact, worded where it is shown (INF-3674, piece 3).
       lineSaid: { m: "mergedChangeOn", a: { change: "#23", place: "GitHub" } },
@@ -532,6 +548,10 @@ describe("ChangeMerge", () => {
       await expect(service.merges.merge("ab12cd34")).resolves.toEqual({
         ok: true,
         text: 'Merged "Ship it" on git.example.com.',
+        textSaid: {
+          m: "recordClosedMergeTitleOn",
+          a: { title: "Ship it", place: "git.example.com" },
+        },
         line: "Merged on git.example.com",
         lineSaid: { m: "mergedOn", a: { place: "git.example.com" } },
         receipt: { head: "5e0b" },
@@ -585,6 +605,7 @@ describe("ChangeMerge", () => {
       await expect(service.merges.close("ab12cd34")).resolves.toEqual({
         ok: true,
         text: "Deleted the pushed branch on git.example.com.",
+        textSaid: { m: "recordNoteMergeDeletedPushedBranchOn", a: { place: "git.example.com" } },
       });
       expect(forge.calls.at(-1)).toBe("close fm/task-ab12cd34");
     });
@@ -599,6 +620,10 @@ describe("ChangeMerge", () => {
       await expect(service.merges.close("ab12cd34")).resolves.toEqual({
         ok: true,
         text: "Closed PR #23 on GitHub. https://github.com/x/y/pull/23",
+        textSaid: {
+          m: "recordNoteMergeClosedPrOnAt",
+          a: { changes: "#23", place: "GitHub", url: "https://github.com/x/y/pull/23" },
+        },
       });
       expect(forge.calls.at(-1)).toBe("close fm/task-ab12cd34");
       expect(forge.calls.some((call) => call.startsWith("putIn"))).toBe(false);

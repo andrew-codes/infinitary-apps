@@ -140,6 +140,7 @@ Nothing answers a waiting computer while no first mate runs on this computer.
 Only a run on the person's own folder of a flavor reaches any of these, each by this flavor's own names (`src/main/reset/outside.ts`):
 
 - **The password store**: every slot of the flavor's Secrets, its standby lock (with the key a computer that runs work seals its code-host sign-ins with) and, on a Mac, its approval key, removed through the same native custody that keeps them (`SecretCustody.remove`).
+  On Linux this includes the flavor’s TPM credential files outside the data folder, the pending selection and any keyring copy, even one superseded while the keyring was locked.
   Left there, Secrets beside the fresh folder would open as tampered ("Starting over", `docs/secrets.md`).
   A locked or unreachable store is left for the next start.
 - **Start entries**: the command's starter, let go for good; the start-at-boot entry, as `start-at-boot --off` removes it; the start-at-login item; and the background agent of work this computer runs for another home.
@@ -149,6 +150,7 @@ Only a run on the person's own folder of a flavor reaches any of these, each by 
 - **The app's own files**, cleared at the next start, once the old app no longer writes them: on a Mac its preferences, caches, the updater's downloads, its saved window state and the logs of its run and its work.
   Other systems keep these inside the data folder.
 - **The window's saved-data key**, cleared at the next start before the window opens: the key Chromium keeps in the password store to encrypt the window's cookies, on a Mac the keychain item `<name> Safe Storage` and on Linux the item of Chromium's own schema, each under the app's name.
+  GNOME Keyring loads a keyring that is locked at its start, as after an automatic login, without each item's schema, so on Linux an item under the app's name in a locked keyring reads as the key still there, never as gone, and is left like any locked item (`removeSafeStorage`, `src/main/host/linuxSecretCustody.ts`).
   Windows keeps it inside the data folder.
 
 Every flavor shares some of these: the window's saved-data key, phone keys and the agent skill.

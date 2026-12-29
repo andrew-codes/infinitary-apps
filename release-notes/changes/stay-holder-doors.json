@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stay-holder-doors",
+      "reason": "A task's stay now has one holder that every action on the task checks, replacing scattered guards against acting on a task while it moves between computers; moves land, stay or are called off as before and people see nothing new."
+    }
+  ]
+}

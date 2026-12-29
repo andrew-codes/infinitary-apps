@@ -174,7 +174,7 @@ Sticky header:
 - For a crewmate, how the work was routed (intelligence-bucket routing S5): the policy rule that chose the slot (`rule R5`), the tier it asked for (`tier high`), the tier the ladder actually served when that differs (`served medium`), and the kind with the stamp that established it (`fix (classifier:xai/grok-4.6)`).
   The tier is COMPUTED from the work's shape, so the model alone never says why a session is running where it is.
   Absent facts are simply not rendered - Observe invents no tier - and the main session carries none, because it is not routed by the policy.
-  Beside them what the task DELIVERS (`delivers answer`, Task B of the crew-posture rationalization - an answer task ships nothing and its card is the deliverable) and the delivery rigor (delivery rigor phase 3): the tier the host derived (`rigor reviewed`), a builder's latest review verdict with its risk (`review pass · risk low`), and on a review task the builder it reads (`reviews Fix the meter test`; its rule is `R9`, the reviewer placement).
+  Beside them what the task DELIVERS (`delivers answer`, Task B of the crew-posture rationalization - an answer task ships nothing and its card is the deliverable) and the delivery rigor (delivery rigor phase 3): the tier the host derived (`rigor reviewed`), a builder's latest review verdict with its risk (`review pass · risk low`), and on a review task the builder it reads (`reviews Fix the meter test`; its rule is `R9`, the reviewer placement, or `R0` when it started on a named model).
   This is the only surface in the app that renders a rule, a classifier, a deliverable, or a rigor as recorded; the one user-facing echo is the crewmate summary's readout, which shows the served level and says the routing decision in the captain's words (`docs/routing.md` "Why this model").
 
 The list's **Review** group (delivery rigor phase 4): a review task is a crewmate session, but it reads a change instead of making one and its row answers a different question, so the reviewers sit together with each row carrying its verdict and the change it read (`findings · risk medium · reviews Ship the meter fix`), or `awaiting verdict` while none is back - never a blank, which would read as a row that failed to load.
@@ -260,6 +260,24 @@ Do render:
 
 - User text, `[fm-op]` context, tool names, assistant text, usage, errors
 - Repo names and task titles (local-dev, already on disk)
+
+A value under a sensitive name (`SENSITIVE_NAMES`, `src/shared/namedValues.ts`, which shared cards read too) is hidden after `:` or `=` together with its name.
+A value that follows its name as a word of its own is hidden and the name stays readable: after a flag such as `--api-key`, as the next entry of a quoted or YAML list, and after `setenv NAME`.
+A connection address's password is hidden the same way.
+Another flag, a stand-in such as `$TOKEN` or `<token>` and a sentence's common words are no value, and `--session`, `--session-id`, `--auth` and `--authentication` hide none after a space.
+Some forms stay readable because hiding them would take ordinary text with them:
+`-p VALUE`,
+a table row,
+a name with no dash before it,
+a value that starts with a dash,
+and a value alone on the next line outside a list.
+
+`hideObserveText` (`src/core/observe/redact.ts`) does the hiding and keeps each hidden piece beside its mark;
+`redactObserveText` returns its text alone,
+the only words Observe,
+logs,
+stored reports and models get.
+The Crewmate tab and a task's saved reports show one value on a person's press (`docs/private-details.md`, "Hidden secrets"); Observe never does.
 
 Redaction runs in main before IPC.
 The renderer must not be handed raw key material "to be careful with".

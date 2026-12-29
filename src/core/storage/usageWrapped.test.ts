@@ -12,7 +12,7 @@ import { seedProject } from "../workspace/seedProject";
 import { CardStore } from "./cardStore";
 import { type AppDatabase, openInMemoryDatabase } from "./db";
 import { type UsageNames, UsageStore } from "./usageStore";
-import { usageWrapped } from "./usageWrapped";
+import { readWrappedStep, usageWrapped, WRAPPED_STEP_SIZES } from "./usageWrapped";
 
 // INF-8916's approved plan, part wrapped-numbers: Usage's Wrapped numbers,
 // whose rules the plan asks to be checked across generated records.
@@ -39,8 +39,16 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function read(db: AppDatabase, query: UsageWrappedQuery, now: number): UsageWrapped {
-  return usageWrappedSchema.parse(usageWrapped(new UsageStore(db), query, { now, names: NAMES }));
+async function read(
+  db: AppDatabase,
+  query: UsageWrappedQuery,
+  now: number,
+  sizes = WRAPPED_STEP_SIZES,
+): Promise<UsageWrapped> {
+  const usage = new UsageStore(db);
+  return usageWrappedSchema.parse(
+    await usageWrapped((step) => readWrappedStep(usage, step), query, { now, names: NAMES, sizes }),
+  );
 }
 
 /**
@@ -131,7 +139,9 @@ function generatedHome(seed: number) {
       ...(fate === "operation" ? { kind: "operation" as const } : {}),
     });
     if (fate === "running") continue;
-    clock = moment();
+    // Some finish in one moment, as a merged batch's tasks do, so a step may end inside a tie.
+    const tied = finishedAt[finishedAt.length - 1];
+    clock = tied !== undefined && random() < 0.3 ? tied : moment();
     if (fate === "dropped") {
       tasks.close(id, { status: "dropped", reason: "cancelled", actor: "host" });
       continue;
@@ -181,7 +191,9 @@ function generatedHome(seed: number) {
       { id: "drop", label: "Drop", declines: true },
     ] as Card["actions"];
     const id = `card-${index}`;
-    const at = moment();
+    // Some are answered in one moment, as a click that closes several is, so a step may end inside a tie.
+    const tied = answered[answered.length - 1];
+    const at = tied && random() < 0.3 ? tied.at : moment();
     const how = pick([
       "recommended",
       "other",
@@ -248,13 +260,13 @@ describe("Usage's Wrapped numbers across generated homes", () => {
   const CASES = Number(process.env.WRAPPED_CASES ?? 25);
   const SEED = 8916;
 
-  it("agree with Usage's own totals, and their parts add up, in every period", () => {
+  it("agree with Usage's own totals, and their parts add up, in every period", async () => {
     for (let index = 0; index < CASES; index++) {
       const home = generatedHome(SEED + index);
       for (const period of PERIODS) {
         const at = `case ${index}, ${period}`;
         const from = periodStart(period, home.now);
-        const wrapped = read(home.db, { period }, home.now);
+        const wrapped = await read(home.db, { period }, home.now);
 
         // Kept plus changed is every decision counted, and the counts are the generator's.
         const decided = home.answered.filter((answer) => answer.at >= from);
@@ -306,6 +318,9 @@ describe("Usage's Wrapped numbers across generated homes", () => {
             at,
           ).toBe(100);
 
+        // Crew time is each task's gaps between its responses, five minutes at most each.
+        expect(wrapped.crewMs ?? 0, at).toBe(crewMsOf(home.records, from));
+
         // Peak crew never counts more tasks than had a response in the period.
         const active = new Set(
           home.records.filter((r) => r.at >= from && r.taskId.startsWith("t")).map((r) => r.taskId),
@@ -316,6 +331,59 @@ describe("Usage's Wrapped numbers across generated homes", () => {
     }
   });
 });
+
+// INF-20929's approved plan, part wrapped-steps: "The numbers stay exactly
+// those of one whole read", whatever a step's size cuts through.
+describe("Usage's Wrapped numbers read in steps", () => {
+  const CASES = Number(process.env.WRAPPED_CASES ?? 25);
+  const SEED = 20929;
+  const WHOLE = { tasks: 1_000_000, records: 1_000_000, cards: 1_000_000 };
+
+  it("are those of one whole read, in every period and at every small step size", async () => {
+    let taskSlices = 0;
+    let crewSlices = 0;
+    let cardSlices = 0;
+    for (let index = 0; index < CASES; index++) {
+      const home = generatedHome(SEED + index);
+      const usage = new UsageStore(home.db);
+      for (const period of PERIODS) {
+        const whole = await read(home.db, { period }, home.now, WHOLE);
+        for (const size of [1, 2, 3, 7]) {
+          const stepped = await usageWrapped(
+            (step) => {
+              if (step.part === "closes" && step.after) taskSlices++;
+              if (step.part === "crew" && step.after) crewSlices++;
+              if (step.part === "decisions" && step.after) cardSlices++;
+              return readWrappedStep(usage, step);
+            },
+            { period },
+            { now: home.now, names: NAMES, sizes: { tasks: size, records: size, cards: size } },
+          );
+          expect(stepped, `case ${index}, ${period}, steps of ${size}`).toEqual(whole);
+        }
+      }
+      home.db.close();
+    }
+    // The steps did cut the homes' finished tasks, ledgers and answered cards into pieces.
+    expect(taskSlices).toBeGreaterThan(CASES);
+    expect(crewSlices).toBeGreaterThan(CASES);
+    expect(cardSlices).toBeGreaterThan(CASES);
+  });
+});
+
+/** Crew time worked out from the generator's own records, apart from the read. */
+function crewMsOf(records: readonly { taskId: string; at: number }[], from: number): number {
+  const byTask = new Map<string, number[]>();
+  for (const { taskId, at } of records)
+    if (at >= from) byTask.set(taskId, [...(byTask.get(taskId) ?? []), at]);
+  let ms = 0;
+  for (const moments of byTask.values()) {
+    moments.sort((a, b) => a - b);
+    for (let index = 1; index < moments.length; index++)
+      ms += Math.min((moments[index] ?? 0) - (moments[index - 1] ?? 0), 5 * MINUTE);
+  }
+  return ms;
+}
 
 /** A moment's local calendar date, as YYYY-MM-DD. */
 function dateOf(at: number): string {
@@ -332,7 +400,7 @@ function dayOf(at: number): number {
 }
 
 describe("Usage's Wrapped numbers on a known record", () => {
-  it("reads the weekday, the run, crew time, peak crew and merges a person can check by hand", () => {
+  it("reads the weekday, the run, crew time, peak crew and merges a person can check by hand", async () => {
     const db = openInMemoryDatabase();
     // Friday, 20 November 2026, mid-afternoon.
     const now = new Date(2026, 10, 20, 15).getTime();
@@ -393,7 +461,7 @@ describe("Usage's Wrapped numbers on a known record", () => {
     });
     tasks.close("merged", { status: "done", reason: "merged", actor: "captain" });
 
-    const wrapped = read(db, { period: "30d" }, now);
+    const wrapped = await read(db, { period: "30d" }, now);
     expect(wrapped.finished).toBe(5);
     expect(wrapped.merged).toBe(1);
     // Tuesday and Wednesday each hold two finishes, the merge closing on the Wednesday; the earlier weekday wins the tie.
@@ -420,12 +488,12 @@ describe("Usage's Wrapped numbers on a known record", () => {
     db.close();
   });
 
-  it("answers an empty home with no numbers at all, never zeros", () => {
+  it("answers an empty home with no numbers at all, never zeros", async () => {
     const db = openInMemoryDatabase();
     const now = new Date(2026, 10, 20, 15).getTime();
-    const all = read(db, { period: "all" }, now);
+    const all = await read(db, { period: "all" }, now);
     expect(all).toEqual({ query: { period: "all" }, since: null, at: now, models: [], days: [] });
-    const year = read(db, { period: "year" }, now);
+    const year = await read(db, { period: "year" }, now);
     expect(Object.keys(year).sort()).toEqual(["at", "days", "models", "query", "since"]);
     expect(year.since).toBe(new Date(2026, 0, 1).getTime());
     expect(year.days.every((day) => day.finished === 0)).toBe(true);

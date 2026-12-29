@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "persistent-reasoning",
+      "kind": "feature",
+      "title": "Persistent reasoning for GPT crewmates",
+      "body": "When your ChatGPT sign-in's model list offers Persistent on a GPT model, such as GPT-6.3 Astra, its reasoning menu in Models shows Persistent after Max, and you can name it for one task. A crewmate at Persistent works for up to 24 hours from its first Persistent turn, told the deadline each turn, then carries on at Max. When OpenAI refuses Persistent or the list stops offering it, the task runs Max on the same model and account and its Activity says why. Only you choose Persistent; your first mate never picks it on its own.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "persistent-reasoning-dark.webp",
+        "light": "persistent-reasoning-light.webp",
+        "alt": "The Models board with Persistent chosen as the reasoning for GPT-6.3 Astra on the on-demand level"
+      },
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

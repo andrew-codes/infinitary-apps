@@ -11,7 +11,9 @@ import type { PersonalRemoval } from "./personalExtensions";
  * The one removal behind every door (the captain's report that a panel
  * could not be removed by hand): Settings → Panels, the main window's
  * remove zone and the first mate's `personalize remove` take away the same
- * things and leave the same feed line, and a panel a live turn is building
+ * things, the captain's press in the panel among them (its sound waits for a
+ * new press, docs/live-prototype-security.md "Sound"), and leave the same
+ * feed line, and a panel a live turn is building
  * stays, its refusal naming that task by its key.
  */
 
@@ -69,6 +71,9 @@ function setup(extensions: PersonalExtensionView[], answer: PersonalRemoval) {
       return { removed: true };
     },
     clearPanel: (id: string) => preferences.clearPanel(id),
+    forgetPress: (source: string, id: string) => {
+      asked.push(`forget press:${source}:${id}`);
+    },
     broadcastEvent: (event: FmEvent) => events.push(event),
     task: (id: string) => (id === "t-7" ? { key: "INF-7", title: "Build the clock" } : undefined),
   };
@@ -87,7 +92,7 @@ describe("removePanel", () => {
       title: "Tokyo clock",
       committed: true,
     });
-    expect(asked).toEqual(["personal:tokyo-clock"]);
+    expect(asked).toEqual(["personal:tokyo-clock", "forget press:yours:tokyo-clock"]);
     expect(settings.getLayout().placements).toEqual({});
     expect(feed()).toEqual(["Tokyo clock removed"]);
   });
@@ -102,7 +107,7 @@ describe("removePanel", () => {
       title: "Open PRs",
       committed: false,
     });
-    expect(asked).toEqual(["installed:open-prs"]);
+    expect(asked).toEqual(["installed:open-prs", "forget press:installed:open-prs"]);
     expect(settings.getLayout().placements).toEqual({});
     expect(feed()).toEqual(['removed "Open PRs", a panel by Acme Tools']);
   });

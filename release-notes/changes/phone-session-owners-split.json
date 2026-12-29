@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-session-owners-split",
+      "reason": "Internal: the phone session's update asks, page reads, record reads, waits and Activity rule move beside their owners to keep the session file well under the size warning line; nothing a person sees changes."
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { appTool, seatWords } from "../axi/appToolWords";
+import { appTool, inSeatCommands } from "../axi/appToolWords";
 import type { KnowledgeService, SavedCounts } from "./knowledgeService";
 
 /**
@@ -58,7 +58,7 @@ export function contextSavedKnowledge(saved: SavedKnowledge): string | undefined
   if (saved.state === "unavailable")
     return `The captain's saved knowledge cannot be read: ${saved.reason}.`;
   // i18n-exempt: served to the first mate in English
-  return `The captain's collection holds ${holdings(saved.counts)}. None of it is in this context: search it with ${seatWords("the knowledge tool")} when a message may depend on the captain's situation or a source they saved.`;
+  return `The captain's collection holds ${holdings(saved.counts)}. None of it is in this context: search it with ${inSeatCommands("the knowledge tool")} when a message may depend on the captain's situation or a source they saved.`;
 }
 
 export function renderBriefKnowledge(saved: SavedKnowledge): string | undefined {

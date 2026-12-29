@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "task-use-every-four-seconds",
+      "kind": "improvement",
+      "area": "other",
+      "title": "An open task's Info uses less processor time at rest",
+      "body": "While a task's Info is open and no crew work is going on, its Use figure now refreshes every four seconds instead of every two, so the app checks your computer's processes half as often. As soon as crew work starts or anything else shows live readings, updates come every two seconds again.",
+      "noPicture": "The Use figure looks the same and stays in the same place; only how often it refreshes while nothing else is going on changes.",
+      "noDocsSite": "No docs site page describes how often a task's Use figure refreshes.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "this-computer-waits-lowercase",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task waiting for your first mate's computer says this computer in your language",
+      "body": "When a standing direction or Automatic holds a task for the computer where your first mate lives, the task's wait now says this computer in lowercase and in your app's language, in the form its sentence needs, instead of the English This computer in the middle of the sentence. Another computer's window still names it by that computer's name.",
+      "picture": {
+        "dark": "this-computer-waits-lowercase-dark.webp",
+        "light": "this-computer-waits-lowercase-light.webp",
+        "alt": "A task's record: under its header and again in the box below its tabs, the wait reads Waiting until your standing direction lets this computer take it, quoting the direction, with this computer in lowercase."
+      },
+      "noDocsSite": "No page quotes the words a task shows while it waits for a computer, so none needs to change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

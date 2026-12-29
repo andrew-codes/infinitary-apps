@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import { type PlacedEventRecord, type PlacedSpec, workRequests } from "@shared/work";
 import { WORK_SAVE_ORDER } from "@shared/workUpdate";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { AgyScenario } from "../../../tests/helpers/agyStandIn";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { startComputerAccounts } from "../helper/accounts";
@@ -12,6 +12,10 @@ import { PlacedTasks } from "../helper/placedTasks";
 import { SessionHost } from "../helper/sessionHost";
 import { antigravityAvailableModels } from "./antigravityModels";
 import { ANTIGRAVITY_ON_COMPUTERS } from "./placedContract";
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.6 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
 
 it("admits a new Antigravity session only with a compatible home and serving own sign-in; reattaches and defers replay across downgrade (approved work-computer plan)", async () => {
   const root = scratchDir("infinitary-placed-agy-admission-");
@@ -93,6 +97,7 @@ it("admits a new Antigravity session only with a compatible home and serving own
     thinking: { level: "medium" },
     instructions: "Check the print alignment.",
     tools: [],
+    appCommandTool: true,
   };
   const open = (orderId: string, reattach = false) =>
     host.answer("inf:session:open", [

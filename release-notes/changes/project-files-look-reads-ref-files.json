@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "project-files-look-reads-ref-files",
+      "reason": "The project-files look reads each project's default-branch ref files with no git while they stay, so a minute's look starts no git process where it started one per project; the commit it reads is unchanged, and no effect a person notices at the look's once-a-minute pace is established."
+    }
+  ]
+}

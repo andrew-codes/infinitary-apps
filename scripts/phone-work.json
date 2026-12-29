@@ -47,7 +47,7 @@
   },
   "cards-media": {
     "iphone": {
-      "reads": 1409,
+      "reads": 1643,
       "launches": 1
     }
   },
@@ -113,13 +113,13 @@
   },
   "cards-top-bar": {
     "iphone": {
-      "reads": 400,
+      "reads": 1000,
       "launches": 1
     }
   },
   "cards-revised-scroll": {
     "iphone": {
-      "reads": 700,
+      "reads": 1134,
       "launches": 1
     }
   },
@@ -255,11 +255,11 @@
   },
   "settings-pages": {
     "iphone": {
-      "reads": 578,
+      "reads": 955,
       "launches": 1
     },
     "ipad": {
-      "reads": 573,
+      "reads": 892,
       "launches": 1
     }
   },
@@ -333,21 +333,21 @@
   },
   "cards-share": {
     "iphone": {
-      "reads": 305,
+      "reads": 419,
       "launches": 1
     },
     "ipad": {
-      "reads": 309,
+      "reads": 437,
       "launches": 1
     }
   },
   "tasks-rest": {
     "ipad": {
-      "reads": 120,
+      "reads": 212,
       "launches": 1
     },
     "iphone": {
-      "reads": 120,
+      "reads": 152,
       "launches": 1
     }
   },
@@ -405,19 +405,19 @@
   },
   "task-updates-finish": {
     "iphone": {
-      "reads": 174,
+      "reads": 253,
       "launches": 1
     }
   },
   "task-updates-start": {
     "iphone": {
-      "reads": 134,
+      "reads": 258,
       "launches": 1
     }
   },
   "task-updates-finish-middle": {
     "iphone": {
-      "reads": 280,
+      "reads": 809,
       "launches": 1
     }
   },
@@ -435,7 +435,7 @@
   },
   "task-updates-finish-short": {
     "iphone": {
-      "reads": 105,
+      "reads": 426,
       "launches": 1
     }
   },
@@ -447,22 +447,42 @@
   },
   "cards-swipe": {
     "iphone": {
-      "reads": 955,
+      "reads": 968,
       "launches": 2
     },
     "ipad": {
-      "reads": 855,
+      "reads": 988,
       "launches": 2
     }
   },
   "call": {
     "iphone": {
-      "reads": 253,
-      "launches": 2
+      "reads": 659,
+      "launches": 4
     },
     "ipad": {
-      "reads": 268,
-      "launches": 2
+      "reads": 573,
+      "launches": 4
+    }
+  },
+  "big-home": {
+    "iphone": {
+      "reads": 159,
+      "launches": 1
+    },
+    "ipad": {
+      "reads": 161,
+      "launches": 1
+    }
+  },
+  "panels-folded": {
+    "iphone": {
+      "reads": 452,
+      "launches": 4
+    },
+    "ipad": {
+      "reads": 499,
+      "launches": 4
     }
   }
 }

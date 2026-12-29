@@ -12,6 +12,7 @@ import {
   KEY_TEXT_PATTERN,
 } from "@shared/devices";
 import { remoteLoginAddressSchema } from "@shared/remoteLogin";
+import { workHoursSchema } from "@shared/workHours";
 import { z } from "zod";
 
 /** A saved file in `dir` read through its schema; undefined when it is not there, and throws when it cannot be read. */
@@ -199,6 +200,21 @@ export const namesFileSchema = z.strictObject({
   own: deviceNameSchema.optional(),
 });
 export type NamesFile = z.infer<typeof namesFileSchema>;
+
+/**
+ * The hours each computer takes work the app places on its own
+ * (docs/devices.md, "Work hours"): one entry per device id, and `own` for
+ * the first mate's own computer, which has no entry on its own list. No
+ * entry is any time. A file of its own beside the list, so a list or the
+ * switches an older app reads are still the ones it knows.
+ */
+export const WORK_HOURS_FILE = "work-hours.json";
+export const workHoursFileSchema = z.strictObject({
+  version: z.literal(1),
+  devices: z.record(z.string().min(1).max(64), workHoursSchema),
+  own: workHoursSchema.optional(),
+});
+export type WorkHoursFile = z.infer<typeof workHoursFileSchema>;
 
 /**
  * What the captain allows each device (docs/devices.md, "What a computer can

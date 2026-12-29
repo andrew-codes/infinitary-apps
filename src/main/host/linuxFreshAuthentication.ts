@@ -24,7 +24,7 @@ import { changeable } from "../../core/secrets/recipient";
  */
 export const POLKIT_ACTION = "app.infinitary.secrets.approve";
 
-/** Where distributions install polkit's commands: most in /usr/bin, NixOS in its system profile. */
+/** Where distributions install system commands: most in /usr/bin, NixOS in its system profile. */
 const SYSTEM_FOLDERS = ["/usr/bin", "/run/current-system/sw/bin"];
 /** No search path of the person's and no bus address: pkcheck finds the system bus itself. */
 const POLKIT_ENV: NodeJS.ProcessEnv = {
@@ -111,15 +111,18 @@ async function trustedPolkit(): Promise<PolkitPrograms | undefined> {
   for (const folder of SYSTEM_FOLDERS) {
     const pkcheck = await trustedProgram(join(folder, "pkcheck"));
     const pkaction = await trustedProgram(join(folder, "pkaction"));
-    if (pkcheck && pkaction) return { pkcheck, pkaction, busctl: await trustedBusctl() };
+    if (pkcheck && pkaction)
+      return { pkcheck, pkaction, busctl: await trustedSystemProgram("busctl") };
   }
   return undefined;
 }
 
-async function trustedBusctl(): Promise<string | undefined> {
+export async function trustedSystemProgram(
+  program: "busctl" | "systemd-creds" | "systemd-detect-virt",
+): Promise<string | undefined> {
   for (const folder of SYSTEM_FOLDERS) {
-    const busctl = await trustedProgram(join(folder, "busctl"));
-    if (busctl) return busctl;
+    const path = await trustedProgram(join(folder, program));
+    if (path) return path;
   }
   return undefined;
 }
@@ -189,7 +192,7 @@ const LOGIND = "org.freedesktop.login1";
 export function linuxDesktop(busctl?: string): () => Promise<SecretsDesktop | undefined> {
   let resolved: Promise<string | undefined> | undefined;
   return async () => {
-    resolved ??= busctl ? Promise.resolve(busctl) : trustedBusctl();
+    resolved ??= busctl ? Promise.resolve(busctl) : trustedSystemProgram("busctl");
     const program = await resolved;
     if (!program) return undefined;
     const listed = await run(program, [

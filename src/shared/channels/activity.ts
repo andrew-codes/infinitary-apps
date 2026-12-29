@@ -8,6 +8,8 @@ import {
   automationRunSchema,
   automationSaveSchema,
   automationSpecSchema,
+  automationWatchPreviewOptionsSchema,
+  automationWatchPreviewSchema,
 } from "../automation";
 import { keptJobsViewSchema, keptJobViewSchema, keptRemoveResultSchema } from "../keptJobs";
 import {
@@ -24,7 +26,11 @@ import {
   usageTasksQuerySchema,
   usageTasksSchema,
 } from "../usage";
-import { usageWrappedQuerySchema, usageWrappedSchema } from "../usageWrapped";
+import {
+  usageWrappedQuerySchema,
+  usageWrappedRefusalSchema,
+  usageWrappedSchema,
+} from "../usageWrapped";
 import { commitSchema } from "../workIdentity";
 import type { ChannelDeclaration } from "./common";
 
@@ -81,6 +87,14 @@ export const activityChannels = {
     reach: "views",
     request: z.tuple([automationSpecSchema, automationPreviewOptionsSchema.optional()]),
     response: automationPreviewSchema,
+  },
+  // A watch's read made once from Setup's Preview, its first lines; it changes nothing.
+  "inf:automation:watch-preview": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([automationSpecSchema, automationWatchPreviewOptionsSchema.optional()]),
+    response: automationWatchPreviewSchema,
   },
   "inf:automation:save": {
     effect: "change",
@@ -204,6 +218,14 @@ export const activityChannels = {
     reach: "views",
     request: z.tuple([usageWrappedQuerySchema]),
     response: usageWrappedSchema,
+  },
+  // Why the last Wrapped read of a period failed, for the view that shows it.
+  "inf:usage:wrapped-refusal": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([usageWrappedQuerySchema]),
+    response: usageWrappedRefusalSchema,
   },
   // Usage's reporting line: the host the usage report sends every model's work to, or where only Claude's own records go.
   "inf:usage:reporting": {

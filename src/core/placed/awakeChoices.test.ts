@@ -113,7 +113,7 @@ class Port implements AwakePort {
   onPower = () => () => {};
 }
 
-function harness(answers: Record<string, string>, use = { on: true }) {
+function harness(answers: Record<string, string>, use = { on: true }, hears = { on: true }) {
   const clock = { now: Date.parse("2026-12-17T06:05:00Z") };
   const timers: { at: number; run: () => void }[] = [];
   const asked: { name: string; facts: Record<string, string> }[] = [];
@@ -134,9 +134,9 @@ function harness(answers: Record<string, string>, use = { on: true }) {
     directions: () => [NIGHTS],
     here,
     nameOf: (id) => (id === null ? "Kun's MacBook Pro" : "Kun's Mac mini"),
-    tell: async (computerId, rule): Promise<AwakeReading> => {
+    tell: async (computerId, rule): Promise<AwakeReading | undefined> => {
       told.push({ computerId, rule });
-      return { power: "battery", can: true };
+      return hears.on ? { power: "battery", can: true } : undefined;
     },
     now: () => clock.now,
     localTime: () => "10:05 PM",
@@ -255,6 +255,24 @@ describe("asking for each working computer", () => {
     });
     expect(run.changes()).toBe(1);
     expect(run.port.holds).toBe(0);
+  });
+
+  // INF-17219: the devices list no longer reads this line again on the next
+  // task write, so a line that moved is told even when the computer is silent.
+  it("tells a line a new answer moved when that computer gives no reading back", async () => {
+    const hears = { on: true };
+    const answers = { plugged: "usual", battery: "keep", clock: "yes", which: "da" };
+    const run = harness(answers, { on: true }, hears);
+    const mini = "875ece86-3e09-4c54-a108-15fafad9b31b";
+    run.choices.setWorking(mini, true);
+    await run.settle();
+    expect(run.choices.line(mini)).toMatchObject({ keeps: true, power: "battery" });
+    expect(run.changes()).toBe(1);
+    answers.battery = "sleep";
+    hears.on = false;
+    await run.tick();
+    expect(run.choices.line(mini)).toMatchObject({ keeps: false, power: "battery" });
+    expect(run.changes()).toBe(2);
   });
 
   it("lets this computer's hold go when the home stops", async () => {

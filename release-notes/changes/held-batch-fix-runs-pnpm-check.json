@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "held-batch-fix-runs-pnpm-check",
+      "reason": "Internal: a branch built on a held batch's version now runs pnpm check in its branch check, measured from that version, so a fix that breaks a ledger check fails before the batch is rebuilt; nothing in the app changes."
+    }
+  ]
+}

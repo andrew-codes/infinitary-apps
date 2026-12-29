@@ -8,15 +8,14 @@ import { type HandoffHost, heartbeatInventory } from "./heartbeatHandoffs";
 /**
  * The heartbeat (INF-6664 piece 2; docs/automation.md, "The heartbeat"): the
  * rule the Heartbeat runbook brings asks here on each tick whether a beat is
- * due, and a beat carries due handoffs and their standing details. A beat goes out
- * only when one of two reasons holds, the captain's choice on the plan: the
- * audit has a changed or overdue cause, or the first mate's prompt cache is about to
- * end after a quiet spell.
+ * due, and a beat carries the work that stands still and what work can run on. A beat goes
+ * out only when one of two reasons holds, the captain's choice on the plan: a row is due its
+ * look, or the first mate's prompt cache is about to end after a quiet spell.
  */
 
 const MINUTE_MS = 60_000;
 
-/** The rule's interval, and the least time between two beats. */
+/** The least time between two beats, the interval the Heartbeat runbook's rule file gives. */
 export const HEARTBEAT_MINUTES = 55;
 
 /**
@@ -25,11 +24,6 @@ export const HEARTBEAT_MINUTES = 55;
  * beats cost about one cold read (the plan's measure).
  */
 export const REST_AFTER_BEATS = 12;
-
-/** The fixed line a beat opens with, before the standing list. */
-// i18n-exempt: sent to the first mate in English; History and the phone's automation page show it as sent
-export const HEARTBEAT_LINE =
-  'Heartbeat: a scheduled turn with no news in it. Read the standing list below as the Heartbeat runbook says, and end with one line that starts "Found:".';
 
 /** What decides a quiet beat once one could go: whether the heartbeat rests. */
 export type QuietFacts = {
@@ -44,7 +38,7 @@ export type HeartbeatFacts = {
   lastBeatAt?: number;
   /** When the first mate's newest request ended, as the usage ledger recorded it. */
   lastRequestEndedAt?: number;
-  /** Whether a changed or due cause needs inspection. */
+  /** Whether a standing row is due its look. */
   newRow: boolean;
   /** Whether the provider that served the first mate's last request is known to keep its cache for an hour. */
   hourCache: boolean;
@@ -60,7 +54,7 @@ export type HeartbeatFacts = {
 export type HeartbeatAnswer = "deliver" | "wait" | "rest";
 
 /**
- * Whether a beat is due now. A new row delivers once 55 minutes passed since
+ * Whether a beat is due now. A due row delivers once 55 minutes passed since
  * the last beat, resting or not, since it is news. A quiet beat needs a seat
  * whose cache is known to last an hour and from 50 to 58 minutes since the
  * first mate's last request ended, inside that hour, and answers `rest`
@@ -86,10 +80,10 @@ export function heartbeatDue(facts: HeartbeatFacts, now: number): HeartbeatAnswe
 
 export type HeartbeatHost = HandoffHost & {
   schedules: Pick<ScheduleStore, "runs">;
-  usage: Pick<UsageStore, "readingsSince" | "lastReading">;
+  usage: Pick<UsageStore, "readingsSince" | "lastReading" | "firstReadingAt">;
 };
 
-/** A beat ready to go: its prompt, and the step that marks its new rows told. */
+/** A beat ready to go: its prompt, and the step that saves its rows as looked at. */
 export type HeartbeatBeat = { prompt: string; seen: () => void };
 
 /** The facts `heartbeatDue` reads, from the rule's runs and the first mate's usage ledger. */
@@ -147,13 +141,23 @@ function quietFacts(host: Pick<HeartbeatHost, "usage">, beats: RecordedRun[]): Q
   return { quietBeats, ...(share !== undefined ? { lastBeatCacheShare: share } : {}) };
 }
 
-/** The beat due now, or undefined when none is. */
-export function heartbeatBeat(host: HeartbeatHost, now: number): HeartbeatBeat | undefined {
+/**
+ * The beat due now, opening with `line`, the rule's own prompt from the
+ * Heartbeat runbook's rule file, or undefined when none is.
+ */
+export function heartbeatBeat(
+  host: HeartbeatHost,
+  now: number,
+  line: string,
+): HeartbeatBeat | undefined {
+  // The scheduler asks every minute, and reading every task's clock costs the main process tens
+  // of milliseconds, so the rows are read only once they could send a beat.
+  if (heartbeatDue(heartbeatFacts(host, true), now) === "wait") return undefined;
   const audit = heartbeatInventory(host, now);
   const facts = heartbeatFacts(host, audit.due);
   if (heartbeatDue(facts, now) !== "deliver") return undefined;
   return {
-    prompt: `${HEARTBEAT_LINE}\n\n${audit.text()}`,
+    prompt: `${line}\n\n${audit.text()}`,
     seen: audit.seen,
   };
 }

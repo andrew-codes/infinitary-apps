@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "comparison-pinned-client-advisor-off",
+      "reason": "Repo rule only: this repository's paired Claude Code comparison in scripts/evals now runs every seat on the one Claude Code client its manifest names, refusing a sheet, run or seat whose client is gone or reports another version, and turns the client's advisor tool off in every seat; it changes scripts/evals, their test and developer docs, not the app."
+    }
+  ]
+}

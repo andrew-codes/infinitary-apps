@@ -12,6 +12,11 @@ data class SceneOrbit(
      * turn, radians, and screen points per scene px.
      */
     var galaxy: Double = 0.0, var along: Double = 0.5, var spiral: Double = 0.0, var reach: Double = 0.0,
+    /**
+     * The massive fleet's crew web (PhoneCrewWeb): how far this place has come into it, eased, its light's place on the
+     * halo's plane in scene px, drifting, and the halo's turn, radians.
+     */
+    var web: Double = 0.0, var webPlace: PhoneCrewWeb.Place? = null, var webTurn: Double = 0.0,
 )
 
 /**
@@ -52,6 +57,9 @@ class SceneGlyph(
     /** A fixed star's eased blend, 0 when it is not pinned, and its glint's twinkle, 0 on a settled frame. */
     var star = 0.0; var twinkle = 0.0
 
+    /** How far its formation has come into the massive fleet's crew web, 0 outside it, and the light a link wiring up left on it. */
+    var web = 0.0; var webFlash = 0.0
+
     /**
      * Its glyph before the depth cue, as the desktop draws it: home's crowded planes, a smaller one in another computer's
      * cluster, and smaller again once that cluster is crowded (orbit.ts, computers.ts).
@@ -65,7 +73,7 @@ class SceneGlyph(
         it.depth = depth; it.spin = spin; it.alpha = alpha; it.unfold = unfold; it.work = work; it.flicker = flicker; it.nudge = nudge
         it.unknown = unknown; it.programPart = programPart; it.wait = wait; it.job = job; it.batch = batch; it.batchRunning = batchRunning
         it.captain = captain; it.captainSince = captainSince; it.scale = scale; it.streak = streak; it.flash = flash
-        it.star = star; it.twinkle = twinkle; it.px = px
+        it.star = star; it.twinkle = twinkle; it.px = px; it.web = web; it.webFlash = webFlash
     }
 
     companion object {

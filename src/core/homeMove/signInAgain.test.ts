@@ -6,7 +6,12 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { CoreServices } from "../coreServices";
 import type { CoreEventSink } from "../events";
 import type { CardService } from "../orchestrator/cardService";
-import { keepSignInsToAsk, SIGN_IN_AGAIN_CARD, SIGN_IN_AGAIN_FILE } from "./signInAgain";
+import {
+  forgeAccountId,
+  keepSignInsToAsk,
+  SIGN_IN_AGAIN_CARD,
+  SIGN_IN_AGAIN_FILE,
+} from "./signInAgain";
 import { askSignInsAgainAt } from "./wiring";
 
 /**
@@ -128,5 +133,69 @@ describe("a moved first mate's sign-in cards", () => {
     expect(cards.get(GITLAB)?.actions.map((action) => action.id)).toEqual(["sign-in", "not-now"]);
     expect(cards.get(GITLAB)?.createdAt).toBe(raised.createdAt);
     expect(existsSync(join(home.userData, SIGN_IN_AGAIN_FILE))).toBe(true);
+  });
+  // Several accounts on one host (docs/forge.md): a further account's key has a random part each
+  // computer picks, so the old home's accounts are matched here by host and number.
+  describe("for several accounts on one host", () => {
+    const OCTO = { host: "github.com", name: "GitHub (octo)", user: "583231" };
+    const WORK = {
+      host: "github.com+a1b2c3d4e5f60718",
+      name: "GitHub (octo-work)",
+      user: "7310442",
+    };
+    const asking = (here: { held: string[]; projects: { forgeAccount?: string }[] }) => {
+      const userData = scratchDir("infinitary-sign-in-again-");
+      keepSignInsToAsk(userData, "MacBook Pro", { providers: [], forges: [OCTO, WORK] });
+      const asked: string[] = [];
+      const cleared: string[] = [];
+      askSignInsAgainAt(
+        {
+          paths: { userData },
+          supervisor: {
+            cards: {
+              hostCards: {
+                addSignInAgainCard: (id: string) => asked.push(id),
+                clearAuthDecisionCard: (id: string) => cleared.push(id),
+              },
+            },
+          },
+          vault: { list: () => [] },
+          forges: {
+            view: () => ({
+              signIns: here.held.map((entry) => {
+                const [key, user] = entry.split(" ");
+                return { host: "github.com", key, user, state: "ok" };
+              }),
+            }),
+          },
+          repos: {
+            list: () =>
+              here.projects.map((project) => ({ host: { name: "github.com" }, ...project })),
+          },
+          scheduler: { listeners: () => 0 },
+        } as unknown as CoreServices,
+        () => () => {},
+      );
+      return { asked, cleared };
+    };
+
+    it("take down a further account's card once that account is here under this computer's own key", () => {
+      const { asked, cleared } = asking({
+        // Here: octo-work under another key, and a third account under the host's own name.
+        held: ["github.com+0f1e2d3c4b5a6978 7310442", "github.com 1000001"],
+        projects: [{ forgeAccount: OCTO.user }, { forgeAccount: WORK.user }],
+      });
+      expect(cleared).toEqual([`${SIGN_IN_AGAIN_CARD}forge-${WORK.host}`]);
+      // The host's own key holds another account here: octo is still asked for.
+      expect(asked).toEqual([`${SIGN_IN_AGAIN_CARD}forge-${OCTO.host}`]);
+    });
+
+    it("ask for an account only while a project here records it, or records none for the first", () => {
+      const { asked, cleared } = asking({ held: [], projects: [{ forgeAccount: WORK.user }] });
+      expect(cleared).toEqual([`${SIGN_IN_AGAIN_CARD}forge-${OCTO.host}`]);
+      expect(asked).toEqual([`${SIGN_IN_AGAIN_CARD}forge-${WORK.host}`]);
+      const first = asking({ held: [], projects: [{}] });
+      expect(first.asked).toEqual([`${SIGN_IN_AGAIN_CARD}forge-${OCTO.host}`]);
+    });
   });
 });

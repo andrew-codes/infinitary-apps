@@ -36,22 +36,44 @@ export class CaptureDeadline {
   constructor(
     private readonly waitMs = CAPTURE_WAIT_MS,
     private readonly now: () => number = Date.now,
+    /** The caller's stop, such as the crewmate's turn being stopped: it ends the step waiting then. */
+    private readonly signal?: AbortSignal,
   ) {
     this.ends = now() + waitMs;
   }
 
-  /** `work`'s answer, or a refusal naming `step` once the picture's deadline passes. */
+  /**
+   * `work`'s answer, or a refusal naming `step` once the picture's deadline
+   * passes, or the stop's reason once the caller stops.
+   */
   step<T>(step: CaptureStep, work: Promise<T>): Promise<T> {
     const left = Math.max(0, this.ends - this.now());
+    const signal = this.signal;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(captureStopped(step, this.waitMs))), left);
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      const stopped = () => {
+        clearTimeout(timer);
+        reject(signal?.reason);
+      };
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", stopped);
+      };
+      const timer = setTimeout(() => {
+        settle();
+        reject(new Error(captureStopped(step, this.waitMs)));
+      }, left);
+      signal?.addEventListener("abort", stopped, { once: true });
       work.then(
         (value) => {
-          clearTimeout(timer);
+          settle();
           resolve(value);
         },
         (error: unknown) => {
-          clearTimeout(timer);
+          settle();
           reject(error);
         },
       );

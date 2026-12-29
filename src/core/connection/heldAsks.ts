@@ -1,4 +1,4 @@
-import { WINDOW_ANSWER_WAIT_MS } from "@shared/windowAsks";
+import { WINDOW_ANSWER_WAIT_MS, windowAnswerWait } from "@shared/windowAsks";
 
 /** `liveToView`'s arguments: a window's device, the channel, the payload, then `change` and `one`. */
 export type LiveToViewArgs = [
@@ -32,9 +32,9 @@ export function heldAsks<Client extends Window>() {
     clearTimeout(ask.timer);
     held.delete(id);
   };
-  const hold = (id: string, client: Client) => {
+  const hold = (id: string, client: Client, waitMs = WINDOW_ANSWER_WAIT_MS) => {
     forget(id);
-    const timer = setTimeout(() => forget(id), WINDOW_ANSWER_WAIT_MS);
+    const timer = setTimeout(() => forget(id), waitMs);
     timer.unref?.();
     held.set(id, { client, timer });
   };
@@ -67,7 +67,7 @@ export function heldAsks<Client extends Window>() {
       if (!one) return eligible;
       const windows = eligible.slice(-1);
       const id = (payload as { id?: unknown } | null)?.id;
-      if (typeof id === "string" && windows[0]) hold(id, windows[0]);
+      if (typeof id === "string" && windows[0]) hold(id, windows[0], windowAnswerWait(payload));
       return windows;
     },
     /**

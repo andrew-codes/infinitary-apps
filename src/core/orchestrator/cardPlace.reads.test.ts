@@ -70,16 +70,17 @@ async function runWithOneRow() {
     owed: (id) => h.supervisor.cards.owed(id),
     place: (id) => h.supervisor.cards.place(id),
     thread: (id) => h.supervisor.cards.thread(id),
+    searchCards: (words, limit, before) => h.supervisor.cards.search(words, limit, before),
     served: h.supervisor.cards.threads,
   };
   /** Every agent's read of one card's place, as each serves it. */
-  const reads = (id: string) => {
-    const index = readOpenWork(host, { index: true })
-      .text.split("\n")
+  const reads = async (id: string) => {
+    const index = (await readOpenWork(host, { index: true })).text
+      .split("\n")
       .find((line) => line.includes(`"card_id":"${id}"`));
     return {
       cardRead: h.supervisor.cards.cardRead(id)?.place,
-      openWorkCard: JSON.parse(afterReadAt(readOpenWork(host, { card: id }).text)).place,
+      openWorkCard: JSON.parse(afterReadAt((await readOpenWork(host, { card: id })).text)).place,
       openWorkIndex: JSON.parse(index ?? "{}").place,
       places: h.supervisor.cards.places().places.find((entry) => entry.id === id)?.place,
     };
@@ -101,7 +102,7 @@ describe("a row's place in every agent's read", () => {
     expect(words).toBe(
       `inside ${RUN_CARD}: a row of that automation card, shown only inside it, and that card is put aside by the captain, so it is off their stack until they bring it back or its author answers on it`,
     );
-    expect(reads(cardId)).toEqual({
+    expect(await reads(cardId)).toEqual({
       cardRead: words,
       openWorkCard: words,
       openWorkIndex: words,
@@ -122,7 +123,7 @@ describe("a row's place in every agent's read", () => {
     expect(h.supervisor.cards.place(cardId)).toEqual(onStack);
     expect(h.supervisor.cards.place(RUN_CARD)).toEqual({ place: "on_stack" });
     const shownWords = cardPlaceWords(onStack, (id) => id);
-    expect(reads(cardId)).toEqual({
+    expect(await reads(cardId)).toEqual({
       cardRead: shownWords,
       openWorkCard: shownWords,
       openWorkIndex: shownWords,

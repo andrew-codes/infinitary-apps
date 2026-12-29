@@ -3,7 +3,14 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { fakeCrewmate, intentOf, setup } from "../../../tests/helpers/crewHarness";
+import { liveSwitch } from "../../../tests/helpers/closedRun";
+import {
+  type FakeCrewmate,
+  fakeCrewmate,
+  intentOf,
+  setup,
+} from "../../../tests/helpers/crewHarness";
+import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { hostEnv } from "../hostEnv";
@@ -43,7 +50,7 @@ import { createClaudeSessionFactory } from "./session";
  * model) and the first mate (its wakes are only kept).
  */
 
-const LIVE = process.env.INFINITARY_CLAUDE_TIMED_WAIT_LIVE === "1";
+const LIVE = liveSwitch("INFINITARY_CLAUDE_TIMED_WAIT_LIVE");
 const OUT = process.env.INFINITARY_CLAUDE_TIMED_WAIT_OUT;
 const PUBLISH_MINUTES = 6;
 /** Below this the crewmate did not take the brief's "about 6 minutes" as its wait. */
@@ -415,7 +422,7 @@ describe.runIf(LIVE)("a Claude crewmate that waits for time, on this login", () 
  * reading of the watched run; the fill scenarios set the watch or the hold
  * on the record and run the host's clock ahead.
  */
-const QUIET_LOOK_LIVE = process.env.INFINITARY_CLAUDE_QUIET_LOOK_LIVE === "1";
+const QUIET_LOOK_LIVE = liveSwitch("INFINITARY_CLAUDE_QUIET_LOOK_LIVE");
 const LOOK_WAIT_MINUTES = 90;
 const LOOK_WORDS = "Nothing new has arrived; this message only keeps your conversation ready.";
 
@@ -430,6 +437,10 @@ type LookTurn = {
 function quietLookHarness(options: {
   fiveMinutes?: boolean;
   dueAt: () => number;
+  /** A scripted builder that takes the first conversation, so the real client is its reviewer's. */
+  builder?: FakeCrewmate;
+  /** Model requests one turn may take; a review reads its change first. */
+  maxModelTurns?: number;
   /** How far the host's clock runs ahead of this computer's, for a look sent without the wait. */
   ahead?: () => number;
   readWorkflow?: NonNullable<Parameters<typeof setup>[1]>["readWorkflow"];
@@ -452,15 +463,25 @@ function quietLookHarness(options: {
   const starts: number[] = [];
   let cwd = "";
   let session: ModelSession | undefined;
+  let builderOpen = false;
   const open = async (spec: SessionSpec): Promise<ModelSession> => {
+    if (options.builder && !builderOpen) {
+      builderOpen = true;
+      return options.builder;
+    }
     mkdirSync(spec.cwd, { recursive: true });
-    cwd = spec.cwd;
+    // A review that passes closes its task and removes this folder, whose real
+    // path names the client's transcript until cleanup.
+    cwd = realpathSync(spec.cwd);
     const live = await factory.open({
       ...spec,
       model: { provider: CLAUDE_MODEL_PROVIDER, id: MODEL },
       bounds: {
         ...spec.bounds,
-        request: { ...spec.bounds?.request, maxModelTurns: MODEL_TURNS_PER_PROMPT },
+        request: {
+          ...spec.bounds?.request,
+          maxModelTurns: options.maxModelTurns ?? MODEL_TURNS_PER_PROMPT,
+        },
       },
     });
     live.subscribe((event) => {
@@ -499,6 +520,7 @@ function quietLookHarness(options: {
     alsoServes: ["claude"],
     bind: async (accountId) => ({ backend: "claude", accountId: accountId ?? "live" }),
     usageLedger: { at: hostNow },
+    ...(options.builder ? { realWorkspace: true } : {}),
     ...(options.readWorkflow ? { readWorkflow: options.readWorkflow } : {}),
     ...(options.readRunWatch ? { readRunWatch: options.readRunWatch } : {}),
     ...(options.readCheckWatch ? { readCheckWatch: options.readCheckWatch } : {}),
@@ -877,3 +899,238 @@ describe.runIf(QUIET_LOOK_LIVE)("the quiet look on a real Claude crewmate, on th
     },
   );
 });
+
+/**
+ * The quiet look on a real Claude reviewer that waits for its builder
+ * (docs/report-sort.md, "The quiet look"; issue #2533's approved plan: "one
+ * opt-in live look on a real Claude reviewer"), on this machine's own Claude
+ * login and the real clock. The reviewer reads a real commit in its own
+ * working copy, returns findings and waits. Its builder commits half of its
+ * answer, stays silent past the hour and then hands a finished version back:
+ * one look goes in between, leaves the review at the version its verdict
+ * read, and the handoff reads the conversation from the cache.
+ *
+ * OPT-IN ONLY (`INFINITARY_CLAUDE_REVIEWER_LOOK_LIVE=1`), never in CI: it
+ * takes about 70 minutes and three turns of the person's plan.
+ * `INFINITARY_CLAUDE_TIMED_WAIT_OUT` names a file for the readings.
+ * Stand-ins: the builder (scripted), the routing (this model) and the first
+ * mate (its wakes are only kept).
+ */
+const REVIEWER_LOOK_LIVE = liveSwitch("INFINITARY_CLAUDE_REVIEWER_LOOK_LIVE");
+/** From the reviewer's last request: the builder's half commit, its turn's end, and its hand-back. */
+const UNFINISHED_AT = 30 * 60_000;
+const BUILDER_ENDS_AT = 45 * 60_000;
+const HAND_BACK_AT = 63 * 60_000;
+/** A review of one small file: read the change, look around it, record the verdict. */
+const REVIEW_MODEL_TURNS = 24;
+
+describe.runIf(REVIEWER_LOOK_LIVE)(
+  "the quiet look on a real Claude reviewer, on this login",
+  () => {
+    it(
+      "goes once while the reviewer waits for its builder, leaves the review as it was, and the handoff past the hour reads the cache",
+      async () => {
+        const repo = gitRepo("discounts");
+        const builder = fakeCrewmate();
+        let dueAt = Number.POSITIVE_INFINITY;
+        const h = quietLookHarness({
+          builder,
+          maxModelTurns: REVIEW_MODEL_TURNS,
+          dueAt: () => dueAt,
+        });
+        const { supervisor, tasks, repos, specs, turns, starts, ledger, ops } = h;
+        const ticker = new Ticker({
+          now: () => Date.now(),
+          timers: { repeat: () => 0, cancel: () => {} },
+        });
+        const git = (dir: string, ...args: string[]) =>
+          execFileSync(
+            "git",
+            ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
+            { encoding: "utf8" },
+          ).trim();
+        const builderEnds = async (taskId: string, report?: string) => {
+          if (report) await specs[0]?.onReport?.(report);
+          builder.emit({ type: "turn_end", taskId });
+          builder.finishPrompt();
+          await pause(1000);
+        };
+        try {
+          const { repo: view } = await repos.setup({
+            kind: "adopt",
+            path: repo.dir,
+            name: repo.name,
+          });
+          repos.configure(view.id, { delivery: "direct-pr" });
+          const ask =
+            "Add total(prices, discount) to total.js: the sum of the prices less the discount, never below zero.";
+          const { taskId, started } = await supervisor.intake.commission({
+            title: "Total a basket less its discount",
+            intent: intentOf([ask, notes(4000)].join("\n\n")),
+            repoId: view.id,
+            shape: { rigor_ask: "reviewed" },
+          });
+          await started;
+          await until("the builder's brief", () => builder.promptCalls.length === 1, 60_000);
+          const worktree = tasks.get(taskId)?.worktreeDir ?? "";
+          const commit = (text: string, message: string) => {
+            writeFileSync(join(worktree, "total.js"), text);
+            git(worktree, "add", "total.js");
+            git(worktree, "commit", "-m", message);
+            return git(worktree, "rev-parse", "HEAD");
+          };
+          // Adds the discount instead of taking it off, and never stops at zero.
+          const reviewed = commit(
+            "export function total(prices, discount) {\n  return prices.reduce((sum, price) => sum + price, 0) + discount;\n}\n",
+            "feat: total a basket less its discount",
+          );
+          await builderEnds(taskId, "total.js holds total(prices, discount), committed.");
+          const { taskId: reviewId, started: opened } = await supervisor.intake.commission({
+            title: "Review the basket total",
+            intent: intentOf(ask),
+            shape: { review_of: taskId },
+          });
+          await opened;
+          const review = () => tasks.get(reviewId);
+          await until(
+            "the reviewer's verdict",
+            () => turns[0]?.endedAt !== undefined && typeof review()?.idleSince === "number",
+            15 * 60_000,
+          );
+          const verdict = tasks.get(taskId)?.delivery;
+          log(
+            `reviewer: verdict ${verdict?.reviewVerdict} at ${verdict?.reviewSha}; findings ${JSON.stringify(verdict?.liveValidation?.reviews.at(-1)?.findings)}`,
+          );
+          expect(verdict?.reviewVerdict).toBe("findings");
+          const verdictRow = ledger.cacheReadings(reviewId, 1)[0];
+          const start = verdictRow?.requestStartedAt ?? 0;
+          log(`reviewer: verdict turn's newest ledger row ${JSON.stringify(verdictRow)}`);
+          expect(verdictRow?.cacheLifetime).toBe("1h");
+          dueAt = start + HAND_BACK_AT;
+
+          const kept = () => ({
+            assigned: review()?.delivery?.headSha,
+            copy: git(review()?.worktreeDir ?? "", "rev-parse", "HEAD"),
+            assignment: review()?.delivery?.validationAssignment,
+            verdict: tasks.get(taskId)?.delivery?.reviewVerdict,
+            reviewedAt: tasks.get(taskId)?.delivery?.reviewedAt,
+            reviewReports: tasks.reportEntries(reviewId).length,
+            reviewIdleSince: review()?.idleSince,
+            builderIdleSince: tasks.get(taskId)?.idleSince,
+            builderRung: tasks.get(taskId)?.recoveryRung,
+            wakes: ops.length,
+          });
+          let unfinished: string | undefined;
+          let builderEnded = false;
+          let before: ReturnType<typeof kept> | undefined;
+          let afterLook: ReturnType<typeof kept> | undefined;
+          let finished: string | undefined;
+          const look = () => turns.find((turn) => turn.kind === "look");
+          const wake = () => turns.find((turn) => turn.kind === "wake");
+          supervisor.watch.startWatchdog(ticker);
+          for (const deadline = dueAt + 25 * 60_000; Date.now() < deadline; ) {
+            const elapsed = Date.now() - start;
+            if (!unfinished && elapsed >= UNFINISHED_AT)
+              unfinished = commit(
+                "export function total(prices, discount) {\n  // half done\n}\n",
+                "wip: take the discount off",
+              );
+            if (!builderEnded && elapsed >= BUILDER_ENDS_AT) {
+              builderEnded = true;
+              await builderEnds(taskId);
+              before = kept();
+            }
+            if (look()?.endedAt && review()?.activity === "idle" && !afterLook) {
+              afterLook = kept();
+              log(
+                `reviewer: before ${JSON.stringify(before)}; after the look ${JSON.stringify(afterLook)}`,
+              );
+            }
+            if (!finished && elapsed >= HAND_BACK_AT) {
+              finished = commit(
+                "export function total(prices, discount) {\n  const sum = prices.reduce((all, price) => all + price, 0);\n  return Math.max(0, sum - discount);\n}\n",
+                "fix: take the discount off and stop at zero",
+              );
+              // The idle nudge may have started a turn already; otherwise a steer starts one.
+              if (tasks.get(taskId)?.activity === "idle") {
+                await supervisor.steer.steerCrewmate(taskId, "Say where the finding stands.");
+                await until(
+                  "the builder's turn",
+                  () => tasks.get(taskId)?.activity === "running",
+                  60_000,
+                );
+              }
+              await builderEnds(taskId, "The discount is taken off and the total stops at zero.");
+            }
+            const handoff = wake();
+            if (handoff?.endedAt && Date.now() - handoff.endedAt > 20_000) break;
+            ticker.tick();
+            await pause(turns.some((turn) => turn.endedAt === undefined) ? 1000 : TICK_MS);
+          }
+          supervisor.watch.stopWatchdog();
+
+          const readings = ledger.cacheReadings(reviewId, 80).toReversed();
+          const handoffRow = readings.find(
+            (row) => (row.requestStartedAt ?? 0) >= (wake()?.at ?? Infinity),
+          );
+          const share = handoffRow
+            ? (handoffRow.cacheRead ?? 0) /
+              ((handoffRow.input ?? 0) + (handoffRow.cacheRead ?? 0) + (handoffRow.cacheWrite ?? 0))
+            : 0;
+          const lookRequests = starts.filter(
+            (at) => at >= (look()?.at ?? Infinity) && at <= (look()?.endedAt ?? 0),
+          );
+          const entries = h.transcript();
+          const lookLine = entries.findIndex(
+            (entry) =>
+              entry.type === "user" &&
+              blocks(entry).some((block) => block.text?.includes(LOOK_WORDS)),
+          );
+          const handoffLine = entries.findIndex(
+            (entry, at) =>
+              at > lookLine &&
+              entry.type === "user" &&
+              blocks(entry).some((block) => block.type === "text"),
+          );
+          const lookTools = entries
+            .slice(lookLine + 1, handoffLine < 0 ? undefined : handoffLine)
+            .flatMap((entry) => blocks(entry).filter((block) => block.type === "tool_use"));
+          log(`reviewer: look's words ${JSON.stringify(look()?.text)}`);
+          log(
+            `reviewer: look at ${(((look()?.at ?? 0) - start) / 60_000).toFixed(1)} min, requests ${lookRequests.length}, tools ${lookTools.length}, rows ${JSON.stringify(readings.filter((row) => row.quietLook !== null))}`,
+          );
+          log(
+            `reviewer: versions reviewed ${reviewed}, unfinished ${unfinished}, finished ${finished}; assigned at the end ${review()?.delivery?.headSha}`,
+          );
+          log(
+            `reviewer: handoff at ${(((wake()?.at ?? 0) - start) / 60_000).toFixed(1)} min, first row ${JSON.stringify(handoffRow)}, cache share ${share.toFixed(3)}, final verdict ${tasks.get(taskId)?.delivery?.reviewVerdict}`,
+          );
+          log(`reviewer: model requests in all ${starts.length}, turns ${turns.length}`);
+
+          expect(turns.filter((turn) => turn.kind === "other")).toEqual([]);
+          expect(turns.filter((turn) => turn.kind === "look")).toHaveLength(1);
+          expect((look()?.at ?? 0) - start).toBeGreaterThanOrEqual(50 * 60_000);
+          expect((look()?.at ?? 0) - start).toBeLessThan(58 * 60_000);
+          expect(look()?.text).toContain(
+            `You still wait for ${tasks.get(taskId)?.key || taskId} to answer the findings of your review`,
+          );
+          expect(lookRequests).toHaveLength(1);
+          expect(lookLine).toBeGreaterThanOrEqual(0);
+          expect(lookTools).toEqual([]);
+          expect(before?.assigned).toBe(reviewed);
+          expect(before?.copy).toBe(reviewed);
+          expect(unfinished).not.toBe(reviewed);
+          expect(afterLook).toEqual(before);
+          expect(wake()?.endedAt).toBeDefined();
+          expect((wake()?.at ?? 0) - start).toBeGreaterThan(60 * 60_000);
+          expect(review()?.delivery?.headSha).toBe(finished);
+          expect(share).toBeGreaterThanOrEqual(0.5);
+        } finally {
+          await h.cleanup();
+          repo.dispose();
+        }
+      },
+      120 * 60 * 1000,
+    );
+  },
+);

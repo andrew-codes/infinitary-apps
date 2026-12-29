@@ -1,0 +1,17 @@
+{
+  "draftOnlyAsks": "Kliknutím požádáte o posouzení: {who}.",
+  "draftOnlyButton": "Odeslat jen k posouzení",
+  "draftOnlyDenied": "Hostitel projektu odepřel oprávnění odeslat tento koncept k posouzení.",
+  "draftOnlyEligible": "Žádné automatické žádosti. Schválit může: {who}.",
+  "draftOnlyMergeHold": "Odesláním konceptu k posouzení se sloučení neschvaluje. O sloučení je potřeba rozhodnout zvlášť.",
+  "draftOnlyMissing": "Hostitel projektu koncept nenašel.",
+  "draftOnlyMoved": "Během žádosti o označení konceptu jako připraveného se změnila verze. Posuzovatelé možná uvidí novější verzi. Žádné sloučení nebylo schváleno.",
+  "draftOnlyNotSent": "Koncept se změnil nebo ho nebylo možné zkontrolovat. Žádost o označení jako připravený nebyla odeslána.",
+  "draftOnlyOfferEnded": "Tato nabídka už neodpovídá neodeslanému konceptu. Posádka může po ověření aktuální žádosti ukázat novou kartu.",
+  "draftOnlyRecipientsUnknown": "Hostitel projektu neuvedl, kdo by byl požádán o posouzení.",
+  "draftOnlyRefused": "Hostitel projektu odmítl žádost o odeslání konceptu k posouzení.",
+  "draftOnlySignIn": "Hostitel projektu nepřijal přihlášení. Koncept nebyl odeslán k posouzení.",
+  "draftOnlyUnavailable": "Dočasná chyba hostitele projektu zabránila odeslání konceptu k posouzení.",
+  "draftOnlyUnknown": "Aplikace nemohla potvrdit, že je koncept připravený. Žádost znovu neodešle.",
+  "draftOnlyUnsupported": "Hostitel projektu nepodporuje odeslání tohoto konceptu k posouzení."
+}

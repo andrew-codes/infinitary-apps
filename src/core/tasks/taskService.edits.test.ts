@@ -244,6 +244,32 @@ describe("editing a started task's shape", () => {
     expect(tasks.get("build")?.shape?.override_reasoning).toBeUndefined();
   });
 
+  // INF-16713's approved plan, part persistent-level, items 2-3: update_task reasoning takes
+  // Persistent, saved as Max with its mark so an older version runs Max.
+  it("names Persistent on started work as Max with its mark, and any other effort clears the mark and its time budget", () => {
+    const { tasks } = setup();
+    started(tasks);
+
+    expect(tasks.updateFields("build", { reasoning: "persistent" }, "firstmate")).toEqual([
+      "reasoning persistent",
+    ]);
+    expect(tasks.get("build")?.shape).toMatchObject({
+      override_reasoning: "max",
+      override_persistent: true,
+    });
+    const since = tasks.placement.persistentSince("build", 5_000);
+    expect(since).toBe(5_000);
+    expect(tasks.placement.persistentSince("build", 9_000)).toBe(5_000);
+    expect(tasks.updateFields("build", { reasoning: "persistent" }, "firstmate")).toEqual([]);
+    expect(tasks.get("build")?.shape?.persistent_since).toBe(5_000);
+    expect(tasks.updateFields("build", { reasoning: "max" }, "firstmate")).toEqual([
+      "reasoning max",
+    ]);
+    expect(tasks.get("build")?.shape?.override_reasoning).toBe("max");
+    expect(tasks.get("build")?.shape?.override_persistent).toBeUndefined();
+    expect(tasks.get("build")?.shape?.persistent_since).toBeUndefined();
+  });
+
   it.each([
     [
       "finished work",

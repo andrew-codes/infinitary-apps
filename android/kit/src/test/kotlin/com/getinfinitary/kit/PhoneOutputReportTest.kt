@@ -1,6 +1,7 @@
 package com.getinfinitary.kit
 
 import com.getinfinitary.kit.StandInComputer.Companion.json
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -110,13 +111,25 @@ class PhoneOutputReportTest {
     }
 
     @Test fun theSampleSendsNothingAndSaysSo() = runTest {
-        val session = PhoneSession.sample(backgroundScope)
-        assertNull(session.reportWaits)
-        assertEquals(
-            PhoneOutputReport.Preview("crewmate", PhoneOutputReport.Model.Unknown, "yes"),
-            session.reportPreview(PhoneOutputReport.Target.Card("sample-swap", "crewmate")),
+        val home = PhoneSampleHome()
+        val session = PhoneSession(
+            home.mac, { throw PhoneError.Unavailable }, backgroundScope,
+            now = { testScheduler.currentTime }, decoding = StandardTestDispatcher(testScheduler), sampleHome = home,
         )
-        assertEquals(PhoneOutputReport.Line.Sample, session.report(PhoneOutputReport.Target.Reply, PhoneOutputReport.Reason.Other, PhoneDiagnosticDevice.`android_phone`))
+        // Out of reach a request fails before it is sent, so only a sample in reach could send one.
+        session.start(); runCurrent()
+        assertEquals(PhoneReach.InReach, session.reach.value)
+        assertNull(session.reportWaits)
+
+        // A request waits for its answer, which arrives only as the scheduler runs on: done at once, neither sent one.
+        val preview = async(start = CoroutineStart.UNDISPATCHED) { session.reportPreview(PhoneOutputReport.Target.Card("sample-swap", "crewmate")) }
+        assertTrue("the preview asked the sample", preview.isCompleted)
+        assertEquals(PhoneOutputReport.Preview("crewmate", PhoneOutputReport.Model.Unknown, "yes"), preview.await())
+        val report = async(start = CoroutineStart.UNDISPATCHED) {
+            session.report(PhoneOutputReport.Target.Reply, PhoneOutputReport.Reason.Other, PhoneDiagnosticDevice.`android_phone`)
+        }
+        assertTrue("the report was sent", report.isCompleted)
+        assertEquals(PhoneOutputReport.Line.Sample, report.await())
     }
 
     @Test fun sendWaitsWithItsReasonAndWorksAgainOnlyAfterAFailedSend() {

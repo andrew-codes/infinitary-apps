@@ -113,6 +113,7 @@ iPhone 및 iPad용 Infinitary는 [App Store](https://apps.apple.com/app/infinita
 - [Discord](https://discord.gg/Wsy2NpnZDu) — 질문과 커뮤니티가 만든 것들.
 - [X](https://x.com/getinfinitary) — 소식과 새 릴리스.
 - [릴리스](https://github.com/infinitary-labs/infinitary-apps/releases) — 버전별 변경 사항.
+- [패널·런북 레지스트리](https://github.com/infinitary-labs/infinitary-apps/tree/registry) — 사람들이 공유한 패널과 런북, 그리고 내 것을 등록하는 방법.
 
 ## 소스에서 빌드
 

@@ -361,7 +361,7 @@ describe("a task that runs on a computer that runs work", () => {
     const artifact = readFileSync("tests/fixtures/forge/phone-logs-sample.zip");
     // Protected Secrets keeps selected artifact transport after its minor name retires.
     const at = await world(() => project.forge(artifact), {
-      changes: ["placed-project-address"],
+      changes: ["placed-project-address", "app-command-tool"],
     });
     const home = at.home();
     const { repo } = await adoptHere(home.repos, project.home);
@@ -474,7 +474,7 @@ describe("a task that runs on a computer that runs work", () => {
     const main = await git(elsewhere, ["rev-parse", "HEAD"]);
 
     const at = await world(() => project.forge(Buffer.alloc(0)), {
-      changes: ["placed-project-address"],
+      changes: ["placed-project-address", "app-command-tool"],
     });
     const home = at.home();
     const { repo } = await adoptHere(home.repos, project.home);
@@ -538,7 +538,7 @@ describe("a task that runs on a computer that runs work", () => {
     await git(project.home, ["checkout", "--quiet", "main"]);
 
     const at = await world(() => project.forge(Buffer.alloc(0)), {
-      changes: ["placed-project-address"],
+      changes: ["placed-project-address", "app-command-tool"],
     });
     const home = at.home();
     const { repo } = await adoptHere(home.repos, project.home);
@@ -558,6 +558,40 @@ describe("a task that runs on a computer that runs work", () => {
     expect(await git(project.home, ["rev-parse", "release/1.2"])).toBe(tip);
   });
 
+  it("sends the commit a start found though its branch goes while that computer is asked what it holds", async () => {
+    const project = await gitProject();
+    await git(project.home, ["checkout", "--quiet", "-b", "inf/blue-footer"]);
+    writeFileSync(join(project.home, "footer.html"), "<footer>blue</footer>\n");
+    const tip = await commit(project.home, "feat: a blue footer");
+    await git(project.home, ["checkout", "--quiet", "main"]);
+
+    const at = await world(() => project.forge(Buffer.alloc(0)), {
+      changes: ["placed-project-address", "app-command-tool"],
+    });
+    const home = at.home();
+    const { repo } = await adoptHere(home.repos, project.home);
+    model([{ text: "Started on the footer." }]);
+    await at.start("t-footer", "Finish the footer.", repo.id);
+    // The turn's end copies the branch home, asking for this same status; the case is about the transfer's.
+    const started = await git(at.folders("t-footer").work, ["rev-parse", "HEAD"]);
+    await expect.poll(() => home.tasks.get("t-footer")?.shape?.home_copy?.sha).toBe(started);
+
+    const ask = home.devices.ask.bind(home.devices);
+    let gone = false;
+    vi.spyOn(home.devices, "ask").mockImplementation(async (deviceId, channel, args, options) => {
+      if (channel === "inf:working-copy:status" && !gone) {
+        gone = true;
+        await git(project.home, ["branch", "-D", "inf/blue-footer"]);
+      }
+      return ask(deviceId, channel, args, options);
+    });
+    const to = await home.placed.sourceRef(at.deviceId, "t-footer", repo.id, "t-old", tip);
+
+    expect(await git(project.home, ["branch", "--list", "inf/blue-footer"])).toBe("");
+    expect(await git(at.folders("t-footer").work, ["rev-parse", to])).toBe(tip);
+    expect(await git(project.home, ["for-each-ref", "refs/infinitary/kept/"])).toBe("");
+  });
+
   // INF-13480: a move of the home left closed tasks' kept refs behind, and
   // every start built on one failed saying only that the starting ref could
   // not be bundled. The error names the ref, whose work it is and that the
@@ -565,7 +599,7 @@ describe("a task that runs on a computer that runs work", () => {
   it("refuses starting work whose kept ref the home lacks, naming the ref and whose work it is", async () => {
     const project = await gitProject();
     const at = await world(() => project.forge(Buffer.alloc(0)), {
-      changes: ["placed-project-address"],
+      changes: ["placed-project-address", "app-command-tool"],
     });
     const home = at.home();
     const { repo } = await adoptHere(home.repos, project.home);
@@ -1254,8 +1288,8 @@ describe("a task that runs on a computer that runs work", () => {
 
     const read = said(api.requests.at(-1));
     expect(read).toContain("state: in_progress");
-    expect(read).toContain("116807634269 verify / linux-checks — in_progress");
-    expect(read).toContain("The app watches this run every minute");
+    expect(read).toContain("116807634269,verify / linux-checks,in_progress");
+    expect(read).toContain("The app watches this run for up to 3 hours");
     expect(home.tasks.get("t-run")?.delivery?.runWatches).toEqual([
       expect.objectContaining({ runId, name: "release", failureSeen: false }),
     ]);

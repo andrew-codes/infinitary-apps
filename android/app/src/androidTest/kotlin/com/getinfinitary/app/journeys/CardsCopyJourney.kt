@@ -35,7 +35,7 @@ class CardsCopyJourney : Journey() {
         val bounds = CardNodes.reveal(device) { copy()?.bounds }
             ?: run { fail("The block to take out drew no Copy\n${CardNodes.tree(instrumentation)}"); error("unreachable") }
         picture("card-block-copy")
-        device.click(bounds.centerX(), bounds.centerY())
+        device.tapWhenStill(bounds.centerX(), bounds.centerY())
 
         // The page copies through the web view, or hands the text to the app, which writes the clipboard on its next turn.
         // SystemUI's copied-text preview can open over the app meanwhile, so the read waits past the preview's own stay.

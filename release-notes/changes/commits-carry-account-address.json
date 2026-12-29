@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "commits-carry-account-address",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "Task commits link to your GitHub or GitLab account when no name is set",
+      "body": "When neither Commits as nor Git's settings name anyone, new task commits now carry the private commit address GitHub, GitHub Enterprise or GitLab gives your signed-in account, so they link to you without showing your email, instead of going out as Infinitary. The Commits as row in Settings → Integrations shows that address. On a GitHub Enterprise Server the address may not link to your account. Bitbucket and GitHub CLI sign-ins keep the Infinitary name.",
+      "noPicture": "What changes is the address on commits, read where the project lives; the Settings row only gains one line of text naming it.",
+      "docsSite": ["projects"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

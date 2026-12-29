@@ -5,7 +5,7 @@ import { TaskEventStore } from "@core/storage/taskEventStore";
 import type Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { freshDatabase } from "./helpers/database";
-import { recordedStatements } from "./helpers/statementCheck";
+import { recordedStatements, seedOutsideCensus } from "./helpers/statementCheck";
 import {
   plannerFor,
   planners,
@@ -139,5 +139,25 @@ describe("the statement census", () => {
       db.close();
     }
     expect(recordedStatements().get(sql)).toBe(`${file}:${line}`);
+  });
+});
+
+describe("the seeding's statements", () => {
+  it("compiles each statement text once while seeding, handing a reading one back in its row mode", () => {
+    const db = freshDatabase();
+    try {
+      const sql = "SELECT 1 AS one";
+      const seeded = seedOutsideCensus(db, () => {
+        const plucked = db.prepare(sql).pluck().get();
+        const again = db.prepare(sql);
+        return { plucked, row: again.get(), once: again === db.prepare(sql) };
+      });
+      expect(seeded).toEqual({ plucked: 1, row: { one: 1 }, once: true });
+      expect(db.prepare(sql), "a prepare after the seeding compiles again").not.toBe(
+        db.prepare(sql),
+      );
+    } finally {
+      db.close();
+    }
   });
 });

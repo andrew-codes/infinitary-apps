@@ -389,7 +389,7 @@ describe("INF-11899 part G: one gap is asked on one card at a time", () => {
     expect(second).toThrow(
       `Already asked on a card still up, where the captain answers: ${GAP_IDS.map((id) => `${id} on ${cardId}`).join(", ")}.`,
     );
-    expect(second).not.toThrow("records an inconclusive run");
+    expect(second).not.toThrow("No gap request can be asked now");
     expect(JSON.stringify(h.permissions())).toBe(before);
     h.supervisor.cardActions.act(cardId, ACCEPT.id, "chrome", tickedClick([GAP_IDS[0] as string]));
     await tick();

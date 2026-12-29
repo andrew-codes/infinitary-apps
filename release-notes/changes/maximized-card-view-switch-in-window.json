@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "maximized-card-view-switch-in-window",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A maximized card keeps the view switch inside the window",
+      "body": "When only one card was waiting and you maximized it, the switch under it between the card and the conversation could sit partly below the window, cut off and hard to press. A maximized card now leaves room for the switch, so it stays whole and in reach.",
+      "picture": {
+        "dark": "maximized-card-view-switch-in-window-dark.webp",
+        "light": "maximized-card-view-switch-in-window-light.webp",
+        "alt": "The foot of a maximized plan card with its Save and defer and Approve and build buttons, and the view switch whole under it inside the window"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

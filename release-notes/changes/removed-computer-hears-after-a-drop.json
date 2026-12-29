@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "removed-computer-hears-after-a-drop",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A computer you remove always learns it was removed",
+      "body": "When you removed the last computer in Settings → Devices just as its connection dropped, that computer never heard it. It kept running in the background with what Infinitary set up there, sign-ins included. It now hears it the next time it connects, and removes what Infinitary set up there.",
+      "noPicture": "This changes what a removed computer hears after a lost connection, not the layout or words of a screen.",
+      "noDocsSite": "The Devices page says Remove cuts a computer off, which still holds; no page covers a connection lost during a removal.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -26,6 +26,7 @@ import type { CrewmateSpec } from "./crewSession";
 import { IDLE_NUDGE_TEXT } from "./idleWakes";
 import { REVIEW_NEW_HEAD_NEXT, REVIEWER_IDLE_NEXT, reviewFindingsNext } from "./reportWakes";
 import { renderReviewHistory } from "./reviewHistory";
+import { mayWait } from "./routineWakes";
 import { renderWake } from "./wakes";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -165,6 +166,62 @@ describe("the reviewed tier (delivery rigor phase 2)", () => {
       });
       expect(ops.slice(b2)).toEqual([]);
       expect(received(builder)).toContain("The review passed. Follow your brief's delivery");
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  // Outside request #1748, the approved plan of INF-18611, part 1.
+  it("a reviewer's note waits once its verdict on the version it was given is in, and not before or on a newer one", async () => {
+    const repo = gitRepo();
+    try {
+      const builder = fakeCrewmate();
+      const reviewer = fakeCrewmate();
+      const { supervisor, tasks, repos, workspace, specs, opWakes } = setup(builder, {
+        crewmates: [reviewer],
+      });
+      const noteWaits = () => {
+        const facts = opWakes.at(-1)?.wake.facts;
+        expect(facts?.kind).toBe("review-unstated");
+        return mayWait(facts);
+      };
+      const { repo: view } = await repos.setup({ kind: "adopt", path: repo.dir, name: repo.name });
+      repos.configure(view.id, { delivery: "direct-pr" });
+      const { taskId: builderId } = await supervisor.intake.commission({
+        title: "Fix the meter test",
+        intent: intentOf("fix it"),
+        repoId: view.id,
+        shape: { rigor_ask: "reviewed" },
+      });
+      await tick();
+      await reportTurn(builder, builderId, BUILDER_REPORT);
+      vi.mocked(workspace.branchHead).mockResolvedValue(HEAD);
+      const { taskId: reviewId } = await supervisor.intake.commission({
+        title: "Review",
+        intent: intentOf("fix it"),
+        shape: { review_of: builderId },
+      });
+      await tick();
+      await reportTurn(reviewer, reviewId, "Reading the change.");
+      expect(noteWaits()).toBe(false);
+
+      await supervisor.steer.steerCrewmate(reviewId, "review it");
+      await tick();
+      await reviewTurn({ tasks, specs }, reviewer, 1, reviewId, "The test is racy.", {
+        code: "findings",
+        findings: [RACY],
+        risk: { level: "medium", why: "one line moves." },
+      });
+      await supervisor.steer.steerCrewmate(reviewId, "thanks");
+      await tick();
+      await reportTurn(reviewer, reviewId, "Standing by for the new head.");
+      expect(noteWaits()).toBe(true);
+
+      await supervisor.steer.steerCrewmate(reviewId, "read the new head");
+      await tick();
+      seedDelivery(tasks, reviewId, { headSha: HEAD.replace("0123", "4567") });
+      await reportTurn(reviewer, reviewId, "Reading the new head.");
+      expect(noteWaits()).toBe(false);
     } finally {
       repo.dispose();
     }

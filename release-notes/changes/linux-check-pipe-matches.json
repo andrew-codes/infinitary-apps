@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-check-pipe-matches",
+      "reason": "Release work: the Linux package check and the branch check's base step no longer read a match in long text as no match when the machine is busy. The app itself does not change."
+    }
+  ]
+}

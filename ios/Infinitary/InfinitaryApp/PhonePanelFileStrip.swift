@@ -39,7 +39,7 @@ struct PhonePanelFileStrip: View {
                     // Only the name gives way, so a long name never eats the separator or the size.
                     HStack(spacing: 0) {
                         Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text).lineLimit(1).truncationMode(.middle)
-                        Text(" · \(size)").font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).lineLimit(1).fixedSize()
+                        Text(PhoneWords.following(size)).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).lineLimit(1).fixedSize()
                     }
                     .accessibilityElement(children: .ignore).accessibilityLabel("\(file.name) · \(size)")
                     .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("panel-file-line")

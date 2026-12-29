@@ -1,0 +1,11 @@
+reviewed ar/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed de/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed es/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed fr/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed ja/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed ko/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed pt-br/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed ru/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed vi/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed zh-hans/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa
+reviewed zh-hant/first-launch.md #on-a-computer-your-organization-manages read=4db40f59d4f931af lines=3f29d8ea,f8c974b0,f6daab69,7ecd3a28,d2d2dfa8,52037522,66353950,d608339b,32db943a,e1030035,1beb8957,b7adf8ce,54af82fa

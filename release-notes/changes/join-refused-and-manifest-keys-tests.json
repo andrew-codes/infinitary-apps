@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "join-refused-and-manifest-keys-tests",
+      "reason": "Tests that a refused join keeps the typed address and port, and that a panel manifest takes only the keys its public type names; test-only, with no app behavior change."
+    }
+  ]
+}

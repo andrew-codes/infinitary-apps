@@ -1,0 +1,7 @@
+# The app's own Windows PowerShell calls with the module path PowerShell
+# 7 hands the programs it starts (docs/windows.md, "Windows
+# PowerShell"): each loads the modules it needs, as from the Start
+# menu. It reads that path from this job's own PowerShell 7 and writes
+# only throwaway files under the runner account's temporary folder.
+name: Run the app's Windows PowerShell calls from PowerShell 7
+test: src/main/windowsPowerShell.integration.test.ts

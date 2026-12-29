@@ -2,6 +2,16 @@ import type { MoveKey } from "@shared/keyboard";
 import { available } from "../../app/focusRecovery";
 import { hearOut } from "../../app/presses";
 import type { FrameController } from "./frameController";
+import {
+  ANSWER_LIMIT_MS,
+  admitFrame,
+  admittedFrame,
+  askPresses,
+  frameAdmitted,
+  holdsAdmittedFocus,
+  keepTabMove,
+  provesFocus,
+} from "./framePress";
 import { GESTURE_FOCUS_FRAMES } from "./gestureFocusFrames";
 
 export { GESTURE_FOCUS_FRAMES } from "./gestureFocusFrames";
@@ -20,9 +30,11 @@ export { GESTURE_FOCUS_FRAMES } from "./gestureFocusFrames";
  * - Counting a gesture: a frame's message that would open something over
  *   the window or in the browser, or move the captain's focus (a picture, a
  *   task, a link, leaving the body), counts only while that frame holds the
- *   window's focus, which the captain's own click or key gives it and its
- *   own script cannot take (FRAME_ALLOW). A message a script sends while
- *   focus is elsewhere opens nothing.
+ *   window's focus, which the captain's own click or key gives it. In the
+ *   app its own script cannot take it (FRAME_ALLOW, ./frameActivation.ts);
+ *   in a paired browser the window counts it only with proof
+ *   (./framePress.ts). A message a script sends while focus is elsewhere
+ *   opens nothing.
  */
 
 type Tracked = { frame: React.RefObject<HTMLIFrameElement | null>; controller: FrameController };
@@ -115,6 +127,10 @@ export function giveFocusBack(target: Element | null): boolean {
  */
 function giveClickedFocusBack(frame: HTMLIFrameElement): boolean {
   if (!available(frame)) return false;
+  // A page that names another frame would go on naming it, so it lets go of that one first.
+  const named = document.activeElement;
+  if (named instanceof HTMLIFrameElement && named !== frame) named.blur();
+  admitFrame(frame);
   frame.contentWindow?.focus();
   if (document.activeElement !== frame) return false;
   controllerOf(frame)?.returnFocus();
@@ -133,6 +149,23 @@ export function focusFrame(frame: HTMLIFrameElement | null): void {
   if (!frame) return;
   if (document.activeElement === frame) frame.blur();
   frame.focus({ preventScroll: true });
+}
+
+/**
+ * Takes focus off `frame`, whose own script took it, back to what had it:
+ * a frame the captain's press had put it in, an element of the shell, or
+ * nothing.
+ */
+export function giveBackFrom(frame: HTMLIFrameElement, holder: HTMLElement | null): void {
+  if (
+    holder instanceof HTMLIFrameElement
+      ? keepTabMove(() => giveClickedFocusBack(holder))
+      : giveFocusBack(holder)
+  )
+    return;
+  // The page may still name the frame it last put focus on itself, and only that one lets go.
+  const named = document.activeElement;
+  (named instanceof HTMLIFrameElement ? named : frame).blur();
 }
 
 function restsOnNothing(): boolean {
@@ -182,6 +215,11 @@ export function giveHandedFocusBack(): boolean {
  * A click in the page itself is the captain's: it clears the focus off the
  * frame first, or it is a press in the page, so focus stays where the
  * click put it.
+ *
+ * A frame whose own script took focus is not given it back: in a paired
+ * browser only the frame the captain's or the window's act put focus in is.
+ * `guardFrameEntry` lets go of that frame as the page takes focus, so this
+ * guard starts before it and hears that first.
  */
 export function guardFrameFocus(): () => void {
   let pageHolds = false;
@@ -216,11 +254,14 @@ export function guardFrameFocus(): () => void {
   const focus = () => {
     pageHolds = true;
     const frame = document.activeElement;
-    const from = heldBy;
+    const from = provesFocus() ? admittedFrame() : heldBy;
     heldBy = null;
-    if (!(frame instanceof HTMLIFrameElement)) {
-      if (pressing || from === null || !restsOnNothing()) return;
-      handedFrom = from;
+    // A frame the page names though no act of the captain's or the window's holds focus in it.
+    const misnamed = frame instanceof HTMLIFrameElement && !frameAdmitted(frame) ? frame : null;
+    if (misnamed || !(frame instanceof HTMLIFrameElement)) {
+      const owed = from !== null && frameAdmitted(from);
+      if (pressing || (!misnamed && !(owed && restsOnNothing()))) return;
+      handedFrom = owed ? from : null;
     }
     if (pending !== null) return;
     // A shell's move, or the next control Tab reaches, takes focus a moment
@@ -228,8 +269,9 @@ export function guardFrameFocus(): () => void {
     // the next animation frame.
     pending = requestAnimationFrame(() => {
       pending = null;
-      if (!pageHolds || giveHandedFocusBack()) return;
-      if (!(frame instanceof HTMLIFrameElement)) return;
+      if (!pageHolds) return;
+      if (document.activeElement === misnamed) misnamed?.blur();
+      if (giveHandedFocusBack() || misnamed || !(frame instanceof HTMLIFrameElement)) return;
       if (document.activeElement !== frame || !available(frame)) return;
       // The frame element already holds the page's focus, so focusing it
       // again moves nothing: it lets go first.
@@ -267,7 +309,7 @@ function whenFrameHoldsFocus(
   otherwise?: () => void,
 ): void {
   const element = frame();
-  if (element && document.activeElement === element) {
+  if (holdsAdmittedFocus(element)) {
     then();
     return;
   }
@@ -283,7 +325,7 @@ function whenFrameHoldsFocus(
  * page goes on naming that frame when the captain's click moves focus
  * straight into another one (`focusFrame`, `giveFocusBack`), so a page that never names
  * this frame asks where Chromium itself has focus (`inf:frames:focused`),
- * which only his click or key moves into a frame (FRAME_ALLOW).
+ * which only his click or key moves into a frame in the app.
  */
 export function frameHoldsFocus(frame: () => HTMLIFrameElement | null): Promise<boolean> {
   return new Promise((resolve) =>
@@ -291,7 +333,7 @@ export function frameHoldsFocus(frame: () => HTMLIFrameElement | null): Promise<
       frame,
       () => resolve(true),
       GESTURE_FOCUS_FRAMES,
-      () => resolve(chromiumFocusIn(frame())),
+      () => resolve(provesFocus() ? provedFocusIn(frame()) : chromiumFocusIn(frame())),
     ),
   );
 }
@@ -307,6 +349,12 @@ export function whenFrameHeld(
   otherwise?: () => void,
 ): void {
   void frameHoldsFocus(frame).then((held) => (held ? then() : otherwise?.()));
+}
+
+/** A frame's word of a press comes by another way than its messages: a gesture can overtake its own proof. */
+async function provedFocusIn(frame: HTMLIFrameElement | null): Promise<boolean> {
+  if (frame) await askPresses(frame, ANSWER_LIMIT_MS).soon;
+  return holdsAdmittedFocus(frame);
 }
 
 async function chromiumFocusIn(frame: HTMLIFrameElement | null): Promise<boolean> {

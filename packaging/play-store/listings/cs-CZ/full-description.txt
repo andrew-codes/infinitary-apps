@@ -1,0 +1,15 @@
+Infinitary pro Android vás udržuje ve spojení s aplikací Infinitary na vašem počítači, kde první důstojník a posádka agentů AI pracují na vašich projektech s vašimi vlastními předplatnými modelů.
+
+Z telefonu můžete:
+- Odpovídat na karty, které vám první důstojník předloží: volbu, plán ke schválení, změnu ke sloučení.
+- Posílat prvnímu důstojníkovi zprávy a fotky a úkoly spouštět, nasměrovávat, zastavovat nebo v nich pokračovat.
+- Vidět každý úkol a to, na čem pracuje každý člen posádky, a sledovat aktivitu svého počítače v reálném čase.
+- Mít několik počítačů, třeba jeden doma a jeden v práci, a přepínat mezi nimi.
+
+Widget na ploše ukáže, co na vás čeká. Podržením ikony aplikace můžete poslat zprávu, zjistit, co čeká, nebo otevřít kartu. Na tabletech a skládacích telefonech můžete mít úkoly a Domů vedle sebe, když je dost místa. Na podporovaných skládacích telefonech se rozložení může rozdělit v místě ohybu.
+
+Vaše práce zůstává vaše. Vaše zprávy a odpovědi jdou jen do vašeho vlastního počítače, přes šifrované spojení, které důvěřuje jen klíči vašeho počítače. Aby k vám karty z počítače docházely i při zavřené aplikaci, telefon se také zaregistruje u přenosové služby Infinitary pro upozornění, která předává zapečetěné karty, aniž by je mohla přečíst. Aplikace nic neposílá poskytovatelům AI, nepotřebuje žádný účet a nezobrazuje reklamy.
+
+Jak začít: nainstalujte Infinitary z webu getinfinitary.com na svůj počítač Mac, s Windows nebo s Linuxem, pak otevřete Nastavení, Zařízení, „Telefon“ a naskenujte kód touto aplikací.
+
+Ještě nemáte počítač? Klepněte na „Prohlédnout si ukázku“ a vyzkoušejte aplikaci na smyšlené práci.

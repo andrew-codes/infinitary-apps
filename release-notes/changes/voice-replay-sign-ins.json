@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "voice-replay-sign-ins",
+      "reason": "The developer call replay can now hold Grok Voice on a Grok subscription sign-in and both Nova Sonic voices on an Amazon Bedrock account, reaching only the account its command line names, read-only; it runs by hand and changes nothing in the app."
+    }
+  ]
+}

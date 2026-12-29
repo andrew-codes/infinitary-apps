@@ -8,7 +8,13 @@ type Project = {
   web_url: string;
   last_activity_at: string | null;
   visibility: string;
+  permissions?: {
+    project_access?: { access_level?: number } | null;
+    group_access?: { access_level?: number } | null;
+  };
 };
+/** GitLab's Developer role, the least that pushes a branch. */
+const DEVELOPER_ACCESS = 30;
 const MAX_PAGES = 10;
 
 /** Account listing and exact lookup, independent of merge-request delivery. */
@@ -61,5 +67,14 @@ function projectView(project: Project): ForgeProject {
     url: project.web_url,
     updatedAt: project.last_activity_at ?? null,
     private: project.visibility !== "public",
+    ...(project.permissions
+      ? {
+          canPush:
+            Math.max(
+              project.permissions.project_access?.access_level ?? 0,
+              project.permissions.group_access?.access_level ?? 0,
+            ) >= DEVELOPER_ACCESS,
+        }
+      : {}),
   };
 }

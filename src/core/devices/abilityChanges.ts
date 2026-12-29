@@ -2,6 +2,7 @@ import type { AbilityAnswer, DeviceAbility } from "@shared/deviceAbilities";
 import type { DeviceView } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
 import { englishOf } from "@shared/i18n/said";
+import type { SchedulerAnswer } from "@shared/loadScheduler";
 import { type RepoView, runsOnSaid } from "@shared/repos";
 import { moveProjectsHome } from "./computers";
 
@@ -72,5 +73,47 @@ export function setDeviceAbility(
       said: fact,
     });
   }
+  return answer;
+}
+
+/**
+ * The captain turning a computer's System resource scheduler on or off
+ * (docs/heavy-runs.md, "When the scheduler is off"), answered on the first
+ * mate's computer: `null` is that computer. Activity says what changed and,
+ * when the captain turned it from another computer's window, where.
+ */
+export async function setDeviceScheduler(
+  options: {
+    loadScheduler: {
+      isOn(computerId: string | null): boolean;
+      set(computerId: string | null, on: boolean, startWaiting?: boolean): Promise<SchedulerAnswer>;
+    };
+    devices: { list(): DeviceView[]; names: { own(): string | undefined } };
+    ownComputerName: string;
+    broadcastEvent: (event: FmEvent) => void;
+  },
+  computerId: string | null,
+  on: boolean,
+  startWaiting: boolean,
+  /** The device id of the window that turned it, or undefined for this computer's own. */
+  view: string | undefined,
+): Promise<SchedulerAnswer> {
+  const was = options.loadScheduler.isOn(computerId);
+  const answer = await options.loadScheduler.set(computerId, on, startWaiting);
+  if (!answer.ok || was === on) return answer;
+  const list = options.devices.list();
+  const name =
+    computerId === null
+      ? (options.devices.names.own() ?? options.ownComputerName)
+      : list.find((device) => device.id === computerId)?.name;
+  if (name === undefined) return answer;
+  const changedOn = view ? list.find((device) => device.id === view)?.name : undefined;
+  options.broadcastEvent({
+    type: "device_scheduler",
+    ...(computerId === null ? {} : { deviceId: computerId }),
+    name,
+    on,
+    ...(changedOn ? { changedOn } : {}),
+  });
   return answer;
 }

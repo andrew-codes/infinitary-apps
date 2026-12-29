@@ -314,6 +314,7 @@ describe("a held batch's fix whose batch was combined again (INF-10603)", () => 
         changes: [axis, fix],
         fixTasks: new Set(["task-fix"]),
         held: [held.head],
+        versions: [{ head: held.head, members: held.members }],
         at: AT + 60_000,
         ...(regenerates ? { regenerates } : {}),
       });

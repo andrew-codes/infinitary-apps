@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "watched-runs-asked-together",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Watching many checks no longer uses up GitHub's hourly limit",
+      "body": "Infinitary now asks GitHub about all the workflow runs and pushed changes your crewmates wait on in one or two requests a minute, instead of two or three for each. A crewmate waiting on checks for over two hours also keeps waiting when GitHub asks the app to slow down, where before it was told the checks could not be read.",
+      "noPicture": "This changes how often the app asks GitHub in the background, with no new screen or control.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

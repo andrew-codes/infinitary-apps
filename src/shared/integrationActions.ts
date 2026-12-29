@@ -5,6 +5,7 @@ import { commitIdentitySchema, FORGE_HOST_NAME, type ForgesView } from "./forges
 import { inLanguage } from "./i18n/current.ts";
 import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
+import { integrationActionNameSchema } from "./integrationActionName";
 import {
   INBOX_WORDS,
   INTEGRATION_KIND_NAMES,
@@ -13,7 +14,6 @@ import {
   type IntegrationKind,
   type IntegrationRule,
   type IntegrationsView,
-  integrationActionNameSchema,
   integrationConfigureSchema,
   integrationEffectSchema,
   integrationIdSchema,
@@ -177,7 +177,7 @@ export const integrationLines = {
       runs: integrationMcpAddSchema.shape.runs.optional(),
     }),
     waitsOnPerson: true,
-    line: "Connect an integration when asked (kind: github, gitlab, github-enterprise, google for Gmail, Calendar, Drive, Docs and Sheets, inbox for the Infinitary command, or mcp with name and runs for a server that asks for a sign-in, Slack's being https://mcp.slack.com/mcp and X's https://api.x.com/mcp; optional host): app_change puts up the captain's card, and their click opens Settings → Integrations with the sign-in started, at the command's switch, at Slack's or X's setup, or at the MCP form filled in. The sign-in is always theirs.",
+    line: "Connect an integration when asked (kind: github, gitlab, github-enterprise, google for Gmail, Calendar, Drive, Docs and Sheets, discord for a bot of the captain's own, inbox for the Infinitary command, or mcp with name and runs for a server that asks for a sign-in, Slack's being https://mcp.slack.com/mcp and X's https://api.x.com/mcp; optional host): app_change puts up the captain's card, and their click opens Settings → Integrations with the sign-in started, at the command's switch, at Slack's, X's or Discord's setup, or at the MCP form filled in. The sign-in and a bot's token are always theirs.",
     alwaysTrail: true,
     offer: (v, current) => {
       const kind = v.kind as keyof typeof INTEGRATION_KIND_NAMES;
@@ -203,6 +203,20 @@ export const integrationLines = {
           label: "Open Integrations",
           decline: "Not now",
           arrival: { section: "integrations", item: "inbox" },
+        };
+      }
+      // Discord connects a bot the captain makes: its card opens the setup, and the token is pasted there.
+      if (kind === "discord") {
+        if (v.host) throw new Error(`${name} takes no host.`);
+        if (!view.addable.some((entry) => entry.kind === kind))
+          throw new Error(`${name} cannot be connected in this version of the app.`);
+        return {
+          cardId: "app-integration-add-discord",
+          title: m.integrationsConnectOfferTitle({ name }),
+          paragraphs: [m.integrationsDiscordOfferBody({ name }), m.integrationsDiscordOfferOpen()],
+          label: m.integrationsConnectOfferButton(),
+          decline: m.integrationsConnectOfferNotNow(),
+          arrival: { section: "integrations", item: "discord" },
         };
       }
       if (v.host && !isServerIntegration(kind))

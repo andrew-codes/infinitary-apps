@@ -1,0 +1,22 @@
+{
+  "bedrockAddressInvalid": "Tuto adresu nelze použít: napište ji celou, začínající https://, bez přihlašovacích údajů, dotazu a znaku #.",
+  "bedrockAddressMoved": "Adresa {host} teď vede jinam než v době, kdy byla schválena. Pro schválení se znovu přihlaste k Amazon Bedrock.",
+  "bedrockAddressNotFound": "Adresu {host} se nepodařilo najít.",
+  "bedrockAddressPlainHttp": "Prosté http je jen pro adresu na tomto počítači: použijte adresu https vaší organizace.",
+  "bedrockAddressRefused": "Adresa {host} vede tam, kam se aplikace Infinitary nepřipojuje.",
+  "bedrockSecureConnectionFailed": "Připojení k adrese {host} se nepodařilo zabezpečit. Zkontrolujte, že tento počítač důvěřuje jejímu certifikátu.",
+  "bedrockSignInAddress": "Zadejte adresu Amazon Bedrock vaší organizace.",
+  "bedrockSignInApproveLocal": "Požadavky půjdou na adresu {host}, na tomto počítači.",
+  "bedrockSignInApprovePrivate": "Požadavky půjdou na adresu {host}, v síti vaší organizace.",
+  "bedrockSignInApprovePublic": "Požadavky půjdou na adresu {host}, na veřejném internetu.",
+  "bedrockSignInChooseWhere": "Vyberte, kam mají jít požadavky pro Amazon Bedrock.",
+  "bedrockSignInFromClaudeSettings": "Vyplněno z vašeho nastavení Claude Code.",
+  "bedrockSignInFromOrganization": "Vyplněno z nastavení Claude Code vaší organizace.",
+  "bedrockSignInNoKey": "Bez klíče: požadavky podepisuje adresa mé organizace",
+  "bedrockSignInOrganization": "Adresa mé organizace",
+  "bedrockSignInSend": "Posílat požadavky tam",
+  "bedrockSignInSettingsNoKey": "Toto nastavení Claude Code posílá požadavky pro Amazon Bedrock bez klíče.",
+  "bedrockSignInStraightToAws": "Přímo do AWS",
+  "bedrockSignInWhere": "Kam mají jít požadavky pro Amazon Bedrock?",
+  "bedrockUnreachable": "K adrese {host} se nepodařilo připojit. Zkontrolujte svou síť a adresu."
+}

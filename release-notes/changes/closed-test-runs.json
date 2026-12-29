@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "closed-test-runs",
+      "reason": "Test runs now start closed to the network and to the computer's own settings through one owner, and the app settings that only pointed tests at a closed port are gone; nothing a person sees changes."
+    }
+  ]
+}

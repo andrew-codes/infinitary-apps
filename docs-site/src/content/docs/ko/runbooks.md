@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "363a59988a0fbe60"
-  "#where-runbooks-live":
-    "7581826fda5a4a25"
-  "#turn-a-runbook-on-or-off":
-    "4a743c64bda75e82"
-  "#the-built-in-runbooks":
-    "c2a98d4013104fb3"
-  "#read-a-runbook":
-    "24bd42779c54ae45"
-  "#make-your-own":
-    "e8f69a71c316a9d6"
-  "#make-a-built-in-runbook-yours":
-    "33383ed4e56637b8"
-  "#add-a-runbook-someone-shared":
-    "6959af2be494a9d1"
-  "#a-runbook-from-a-project":
-    "ce40ee6e52aa7420"
-  "#from-another-computer":
-    "c3b48cdcab31fb00"
-  "#use-the-keyboard":
-    "5a468dbc69944e02"
 title: 런북
 description: 일등항해사와 선원들이 일의 종류마다 따르는 글로 된 안내와, 그것을 켜고 끄고, 읽고, 직접 만들거나 추가하는 방법이에요.
 ---
@@ -30,8 +7,8 @@ description: 일등항해사와 선원들이 일의 종류마다 따르는 글�
 글, 예시, 그림을 담고 있으며, 컴퓨터에서 아무것도 실행하지 않아요.
 Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어요.
 
-<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="설정의 런북 항목: 기본 제공 목록에 Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Programs, Casual projects가 있고, 각각 짧은 설명, 보기 버튼, 켜진 스위치가 있어요." width="1168" height="618" />
-<img class="picture-light" src="/pictures/runbooks-light.webp" alt="설정의 런북 항목: 기본 제공 목록에 Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Programs, Casual projects가 있고, 각각 짧은 설명, 보기 버튼, 켜진 스위치가 있어요." width="1168" height="618" />
+<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="설정의 런북 항목: 기본 제공 목록에 Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Clean UI, Programs가 있고, 각각 짧은 설명, 보기 버튼, 켜진 스위치가 있어요." width="1264" height="642" />
+<img class="picture-light" src="/pictures/runbooks-light.webp" alt="설정의 런북 항목: 기본 제공 목록에 Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Clean UI, Programs가 있고, 각각 짧은 설명, 보기 버튼, 켜진 스위치가 있어요." width="1264" height="642" />
 
 ## 런북이 있는 곳 {#where-runbooks-live}
 
@@ -60,7 +37,7 @@ Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어�
 ## 기본 제공 런북 {#the-built-in-runbooks}
 
 대부분의 기본 제공 런북은 켜진 채로 시작해요.
-여섯 가지는 켜기 전까지 꺼져 있어요: **Batched pull requests**, **Pull request comments**, **Heartbeat**, **Computer cleanup**, **Advanced architecture**, **Formal verification**이에요.
+일곱 가지는 켜기 전까지 꺼져 있어요: **Batched pull requests**, **Pull request comments**, **Heartbeat**, **Self-improvement**, **Computer cleanup**, **Advanced architecture**, **Formal verification**이에요.
 **Computer cleanup**은 새로 설치했을 때만 꺼진 채로 시작하고, 전에 Infinitary를 쓰고 있었다면 쓰던 설정 그대로예요.
 
 - **Common workflows**: 일등항해사가 계획, 만들기, 고치기, 조사에 접근하는 방식이에요.
@@ -70,6 +47,9 @@ Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어�
   [주의 수준](/ko/tasks-and-crewmates/#rigor)을 보세요.
 - **Commit and PR naming**: 커밋, 끌어오기 요청, 작업 분기의 이름을 짓는 방식이에요.
   승무원은 프로젝트 지침과 해당하는 상시 지시를 먼저 따라요. 런북은 기본값을 제시하며, 이전 런북의 패턴 때문에 이름을 거부하지 않아요.
+- **깔끔한 UI**: 같은 사실은 한 번만 보여 주고 한 화면에 주요 버튼은 하나만 두는 것처럼, 화면을 깔끔하게 유지하는 방법이에요.
+  선원은 사람들이 보는 것을 바꾸는 일을 할 때 읽어요. 그런 변경의 검토도 같은 문제를 찾고, 작은 문제는 고치도록 돌려보내요.
+  화면을 만드는 파일이 있는 프로젝트와 파일이 10개 이하인 새 프로젝트에만 적용되므로, 다른 프로젝트에는 아무 부담이 없어요.
 - **Programs**: 스크립트로 나눌 수 있는 일이라면, 선원이 각 부분을 별도의 작업으로 등록하는 짧은 스크립트를 써요.
 - **Casual projects**: 일등항해사가 재미나 개인적인 용도의 작은 프로젝트를 설정하는 방식이에요.
   [요청할 수 있는 일](/ko/what-you-can-ask-for/#a-small-project-for-fun)을 보세요.
@@ -85,8 +65,12 @@ Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어�
   답장과 닫기는 선장님이 허용하지 않았다면 선장님의 클릭을 기다려요.
   이슈를 읽는 선원이 무엇을 제안할 수 있는지와 그 카드가 주는 선택지도 정해요. 예를 들어 아이디어에는 **끌어오기 요청 환영**이 있어요: 아무것도 등록되지 않고, 선원이 프로젝트의 방식대로 끌어오기 요청을 환영한다고 답해도 되는지 물어요.
   [일을 기다리는 단계](/ko/tasks-and-crewmates/#a-step-that-waits-on-work)를 보세요.
-- **Heartbeat**: 알려 줄 것 없이 일이 기다리기 시작하거나 오래 조용하면, 일등항해사가 기다리는 일을 살펴보고 진행하거나 선장님께 한 번 물어요.
+- **Heartbeat**: 시작한 일이 2시간 동안 실제로 나아가지 않거나 오래 조용하면, 일등항해사가 무엇이 막고 있는지 살펴보고 진행하거나 선장님께 한 번 물어요.
+  그 기다린 시간이 두 배가 될 때마다 다시 살펴보고, 선장님이 미뤄 둔 일은 달라진 점이 없으면 꺼내지 않아요.
   설정 → **자동화**에서 일시 중지할 수 있는 자동화를 가져오고, 런북을 끄면 그 자동화도 사라져요.
+- **Self-improvement**: 일이 어떻게 진행됐는지 돌아보고 설정 변경을 제안하는 검토예요. 검토마다 카드 한 장에서 각 발견을 어떻게 할지 골라요.
+  매주 월요일 아침의 선원 검토와, 일등항해사가 코드 프로젝트마다 개발 검토, 아키텍처 검토, 백로그 정리를 제안하는 계획 카드를 가져오고, 각각 다른 평일에 실행돼요.
+  검토는 읽기만 하고 선장님이 고르기 전에는 아무것도 바꾸지 않아요. 런북을 끄면 그 자동화도 사라져요.
 - **Computer cleanup**: 동의한 뒤 읽기만 하는 살펴보기와, 남은 것 중 무엇을 멈출지 고르는 카드예요.
   [요청할 수 있는 일](/ko/what-you-can-ask-for/#a-look-at-a-computer-under-strain)을 보세요.
   켜져 있는 동안에는 Infinitary가 각 Mac의 macOS 파일 변경 서비스도 지켜보고, 메모리를 너무 많이 쓰면 **재시작하고 자동으로 관리**를 제안하는 카드를 보여줘요. 꺼져 있는 동안에는 이 서비스를 전혀 확인하지 않아요.
@@ -98,6 +82,8 @@ Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어�
   [kunchenguid/firstmate에서 옮겨 오기](/ko/from-firstmate/)를 보세요.
 - **Feedback**: 아무 메시지 상자에나 `/feedback`과 몇 마디를 입력하면, 선원이 Infinitary 제작자를 위한 이슈 초안을 쓰고 직접 읽고 게시해요.
   앱과 시스템에 대한 사실만 담고, 이름이나 경로, 프로젝트는 담지 않아요.
+- **공유**: 직접 만든 패널이나 런북에서 **공유**를 누르거나 일등항해사에게 부탁하면, 누구나 추가할 수 있도록 선원이 준비해요.
+  카드 한 장에 모든 파일과 등록 내용이 공개될 모습 그대로 나오고, **공개로 공유**를 누르기 전에는 아무것도 보내지 않아요.
 - **Advanced architecture**: 프로젝트의 부분들과 그 연결을 지도로 그리고, 변경이 그 지도에서 무엇을 움직이는지 보여 줘요.
   실험 기능이에요.
 - **Formal verification**: 변경이 누가 무엇을 할 수 있는지나 일이 어떤 순서로 일어날 수 있는지처럼 모든 경우에 지켜져야 하는 규칙을 만들거나 바꾸면, 크루원이 알맞은 방법 중 가장 강한 것으로, 즉 증명, 한도까지의 모든 사건 순서나 모든 경우 확인, 그것도 안 되면 생성한 많은 경우로 그 규칙을 프로젝트의 실제 코드로 확인하고, 병합 카드에 규칙, 확인한 방법, 확인하지 않은 부분을 적어요.
@@ -128,6 +114,12 @@ Infinitary에는 기본 런북이 있고, 더 만들거나 추가할 수 있어�
 **폴더 열기**는 컴퓨터에서 **내 런북 폴더**를 열어요.
 그곳의 런북을 바꾸면 스위치를 바꿀 때와 같은 방식으로 일등항해사와 선원들에게 닿아요.
 
+내 런북은 "매주 월요일 아침에 내 한 주를 돌아보는 런북을 만들어 줘."처럼 자동화를 가져올 수 있어요.
+런북이 켜져 있는 동안 각 자동화는 설정 → **자동화**에 런북과 함께 제공된 것으로 나타나고, 거기서 일시 중지할 수 있어요.
+런북을 끄면 자동화가 사라지고, 다시 켜면 기록과 함께 돌아와요.
+
+한 종류의 파일에 관한 런북은 그 파일이 있는 프로젝트에만 적용되게 할 수 있어요. 예를 들면 "우리 데이터베이스 규칙을 담은 런북을 SQL 파일이 있는 프로젝트에만 적용되게 만들고, 변경이 SQL 파일을 건드리면 검토에서도 확인하게 해 줘."라고 부탁하세요.
+
 런북은 병합 카드에 자기만의 섹션을 추가할 수도 있습니다.
 크루가 주는 내용의 스키마와, 카드용과 풀 리퀘스트용 템플릿을 자기 폴더에 둡니다.
 "소리 내어 읽은 각 페이지를 나열하는 화면 낭독기 섹션을 병합 카드에 추가하는 런북을 만들어 줘"처럼 일등 항해사에게 요청하세요.
@@ -154,6 +146,10 @@ Checked 아래의 확인 목록과 접힌 How it was checked도 다시 그릴 �
 
 "누군가 공유한 웹 주소나 폴더의 런북을 추가해 줘"처럼 일등항해사에게 웹 주소나 폴더에서 런북을 추가해 달라고 하세요.
 
+"스탠드업 메모용 런북을 찾아 줘"처럼 사람들이 공유하는 런북의 공개 목록에서 찾아 달라고 할 수도 있어요.
+일등항해사가 찾은 것을 제안하고, 카드에는 만든 사람의 GitHub 계정과 목록에 있는 버전이 적혀 있어요.
+설정 → **커뮤니티**에도 같은 목록이 있고, 항목마다 옆에 **추가**가 있어요.
+
 "Release notes을(를) 추가할까요?"처럼 런북 이름이 제목인 카드에 답하기 전에는 아무것도 추가되지 않아요.
 카드에는 런북의 출처, 만든 사람, 닿는 범위, 그리고 그 런북이 끄는 기본 제공 런북이 적혀 있어요.
 
@@ -161,10 +157,12 @@ Checked 아래의 확인 목록과 접힌 How it was checked도 다시 그릴 �
 - **추가 안 함**은 거절하고 가져온 것을 지워요.
 
 치워 둔 카드는 제안을 계속 기다리게 해요.
-추가한 런북이 업데이트되면 같은 종류의 카드로 다시 물어봐요.
+추가한 런북을 업데이트할 때는 다시 물어봐요. 새 버전을 알게 되는 방법은 [추가한 것을 업데이트하거나 제거하기](/ko/panels/#update-or-remove-what-you-added)에 있어요.
 
-추가한 런북을 제거하려면 일등항해사에게 이름으로 제거해 달라고 하세요.
+추가한 런북을 제거하려면 **설정**의 **런북**에 있는 그 줄에서 **제거**를 누르거나, 일등항해사에게 이름으로 제거해 달라고 하세요.
 그 런북이 껐던 기본 제공 런북은 다시 켤 때까지 꺼진 채로 있어요.
+
+자동화를 가져올 수 있는 건 기본 제공 런북이나 내 런북뿐이라서, 자동화를 담은 추가한 런북이나 프로젝트에서 온 런북은 스위치 없이 이유를 보여 주고 아무도 안내하지 않아요.
 
 Infinitary가 읽을 수 없는 **내 런북**의 런북은 스위치 없이 이유를 보여 주고, 고쳐질 때까지 아무도 안내하지 않아요.
 

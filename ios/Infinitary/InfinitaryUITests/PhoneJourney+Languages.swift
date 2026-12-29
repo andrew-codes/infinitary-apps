@@ -4,15 +4,21 @@ import XCTest
 extension PhoneJourney {
     /// The approved plan for the phone's languages (INF-3675, piece 4): the phone speaks a catalog language iOS picks
     /// for it, right to left in Arabic, and Settings → Appearance's Language row names it and opens iOS Settings.
-    /// INF-4241 keeps Arabic (right to left) and Japanese (another script) of the nine catalog languages: that every
+    /// INF-4241 keeps Arabic (right to left) and Japanese (another script) of the catalog languages: that every
     /// catalog language ships its string files, word for word with the catalog and listed in Info.plist, is
     /// `generate-messages.ts --check`'s and tests/generate-messages.test.ts's ("write every catalog language's string files").
     /// INF-5005, the captain's answer to its review ("Translate the move card"): a move card the home saved in English
     /// reads its title, body and both buttons in the phone's language, live and after it was answered.
-    /// Data: the disposable home's join note and a move card its real projects wrote, the phone's own catalog words and
-    /// iOS's own language names.
+    /// INF-16933's goal: a panel's own words, and those of the cards its code draws, read in the phone's language, as
+    /// card bodies do. INF-16922's goal: the app's own panel is named by its title in the phone's language. INF-16928's
+    /// goal: the button in that panel's header is named, and the card it puts up titled, in that language too.
+    /// Data: the disposable home's join note, a move card its real projects wrote, a batched project whose change waits
+    /// in line, which opens the app's own Batches panel (`panel-batches-seed`), the catalog's title and words for that panel, the
+    /// phone's own catalog words and iOS's own language names.
     /// Completion: each language's views pictured, the move card's title, opening sentence and buttons in that
-    /// language's words as the home words them, live and, answered, opened again, the row naming that language, Arabic's back arrow at the right,
+    /// language's words as the home words them, live and, answered, opened again, the Batches panel's title, its Start now and
+    /// Pause, its Show button's name, and the title and Change column of the card that button puts up in that language's
+    /// catalog words, the row naming that language, Arabic's back arrow at the right,
     /// every word on Appearance marked under Apple's surrounding pseudo-language and inside the screen when doubled,
     /// and the row's keys (down from Theme, then Return) bringing iOS Settings forward.
     func testLanguages() async throws {
@@ -20,6 +26,8 @@ extension PhoneJourney {
         try await join()
         let moveCard = try await home("move-card")
         let english = try XCTUnwrap((moveCard["en"] as? [String: Any])?["title"] as? String)
+        _ = try await home("panel-batches-seed")
+        let batchesWords = try await home("panel-batches-words", method: "GET")
         for tag in ["ar", "ja"] {
             try await relaunch(["-AppleLanguages", "(\(tag))", "-AppleLocale", tag.replacingOccurrences(of: "-", with: "_")])
             XCTAssertTrue(app.staticTexts["card-title"].waitForPresence(timeout: 20), app.debugDescription)
@@ -77,6 +85,7 @@ extension PhoneJourney {
             }
             tab("tasks"); picture("language-\(tag)-tasks")
             tab("activity"); picture("language-\(tag)-activity")
+            try await verifyBatchesPanel(in: tag, words: try XCTUnwrap(batchesWords[tag] as? [String: String]))
             let language = try openAppearance()
             let name = Locale(identifier: tag).localizedString(forIdentifier: tag) ?? tag
             XCTAssertTrue(language.label.localizedCaseInsensitiveContains(name), "The Language row names \(name): \(language.label)")
@@ -90,6 +99,7 @@ extension PhoneJourney {
                 try await appearances("language-ar-appearance", showing: app.staticTexts["phone-theme-scope"])
             } else { picture("language-\(tag)-appearance") }
         }
+        _ = try await home("panel-batches-remove")
 
         // Apple's pseudo-languages: every word the phone's own Swift writes comes from its string files, so each is
         // marked; doubled, every line still sits inside the screen.
@@ -136,10 +146,51 @@ extension PhoneJourney {
         picture("language-ar-plan-chart")
     }
 
-    private func relaunch(_ arguments: [String]) async throws {
+    /// The Batches panel on the Panels tab and the card its Show button puts up on Home, each pictured once its words are
+    /// read: the card's page is in the accessibility tree before it paints, and its picture waits for the table it
+    /// draws last. Each word is read before any is held, so a page still in English leaves both pictures. Arabic's panel
+    /// is pictured in light and dark, which the release note's hero picture pair is cut from.
+    private func verifyBatchesPanel(in tag: String, words: [String: String]) async throws {
+        tab("panels")
+        let header = app.buttons["panel-header-batches-panel"]
+        XCTAssertTrue(header.waitForPresence(timeout: 30), app.debugDescription)
+        let panel = app.webViews["panel-body-batches-panel"]
+        XCTAssertTrue(panel.buttons.firstMatch.waitForPresence(timeout: 60), "The Batches panel draws its controls: \(app.debugDescription)")
+        let controls = try [("startNow", "Start now"), ("pause", "Pause")].map { (id, what) -> (what: String, expected: String, shown: Bool) in
+            let expected = try XCTUnwrap(words[id])
+            return (what: what, expected: expected, shown: panel.buttons[expected].waitForPresence(timeout: 10))
+        }
+        let panelWords = panel.buttons.allElementsBoundByIndex.map(\.label)
+        let title = header.label
+        if tag == "ar" { try await appearances("language-ar-panels", showing: header) } else { picture("language-\(tag)-panels") }
+        let show = app.buttons["panel-button-batches-panel-open"]
+        let showName = show.label
+        tapOnPhone(show, repeatDiscarded: false)
+        let card = app.otherElements["panel-card-batches-panel-details"]
+        XCTAssertTrue(card.waitForPresence(timeout: 20), app.debugDescription)
+        let cardTitle = app.staticTexts["panel-card-title"].label
+        let body = app.webViews["panel-card-body-batches-panel-details"]
+        XCTAssertTrue(body.staticTexts.firstMatch.waitForPresence(timeout: 30), "The Batches card draws: \(app.debugDescription)")
+        let change = try XCTUnwrap(words["change"])
+        let column = body.descendants(matching: .any).matching(NSPredicate(format: "label == %@", change)).firstMatch.waitForPresence(timeout: 10)
+        let cardWords = body.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label)
+        picture("language-\(tag)-batches-card")
+        tapOnPhone(app.buttons["panel-card-hide"], repeatDiscarded: false)
+        XCTAssertTrue(card.waitForAbsence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(title, try XCTUnwrap(words["title"]).uppercased(), "The Batches panel's title in \(tag)")
+        for control in controls {
+            XCTAssertTrue(control.shown, "The Batches panel's \(control.what) in \(tag) is \(control.expected); its buttons read \(panelWords)")
+        }
+        XCTAssertEqual(showName, try XCTUnwrap(words["show"]), "The Batches panel's Show button's name in \(tag)")
+        XCTAssertEqual(cardTitle, try XCTUnwrap(words["title"]), "The title of the card the Show button puts up in \(tag)")
+        XCTAssertTrue(column, "The Batches card's Change column in \(tag) is \(change); its words read \(cardWords)")
+    }
+
+    func relaunch(_ arguments: [String]) async throws {
         app.terminate()
-        // Each language setting is a key and its value; the earlier launch's go before this one's.
-        let keys: Set = ["-AppleLanguages", "-AppleLocale", "-NSSurroundLocalizedStrings", "-NSDoubleLocalizedStrings"]
+        // Each language or text size setting is a key and its value; the earlier launch's go before this one's.
+        let keys: Set = ["-AppleLanguages", "-AppleLocale", "-NSSurroundLocalizedStrings", "-NSDoubleLocalizedStrings",
+                         "-UIPreferredContentSizeCategoryName"]
         var kept: [String] = [], index = 0
         while index < app.launchArguments.count {
             if keys.contains(app.launchArguments[index]) { index += 2; continue }

@@ -1,0 +1,7 @@
+# The administrator policy reader against Windows' own registry, reg.exe
+# and PowerShell (docs/managed-policy.md, "Sources"), here because this
+# is the one job that runs the project on Windows whenever a batch
+# touches the reader; it writes only throwaway keys under the runner
+# account's own hive and deletes them.
+name: Read a policy from the real registry
+test: src/core/policy/readPolicy.registry.integration.test.ts

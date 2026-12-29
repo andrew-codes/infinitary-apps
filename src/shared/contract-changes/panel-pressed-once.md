@@ -1,0 +1,3 @@
+A panel on the personal snapshot (`inf:plugins:personal`) gains the optional `pressed`: the captain has pressed in its page before, so the window hands its pages sound and they may start it with no press of their own (docs/live-prototype-security.md, "Sound").
+A new request, `inf:plugins:pressed`, is the captain's first press in a panel's page, answering false for a panel not served now or one pressed in before.
+A view without this change ignores `pressed` and never sends the request, so its panels' pages wait for a press on every load; a home without it sends no `pressed` and answers no such request, so every page waits for a press.

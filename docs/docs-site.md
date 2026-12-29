@@ -44,6 +44,29 @@ Two pages are written from the app's own data, so neither tells a person somethi
 
 `tests/docs-site-pages.test.ts` holds both: each Keyboard tab shows, first, the key the app's own hint shows for each command, and What's new lists only what a stable added over the one before it, filed under its area, each title shown with its detail folded, and every stable with changes on a page of its own listed under "Every release".
 
+### The line on a change no stable holds
+
+The site publishes from `main`, so a page can describe a change that only an alpha has, or that no release has yet.
+Such a page says so in a line under its title, naming each change by its release note's title and the first alpha that holds it, and leading to Update and remove, "Stable or alpha".
+Several changes take a row each under that line.
+Nobody writes that line or a version into a page by hand.
+
+- **Which pages.**
+  A page shows the line for each `feature` and `improvement` entry that names it in `docsSite` (`docs/release-notes.md`,
+  "The docs site declaration") while no stable release holds that entry,
+  newest first.
+  The first stable that holds the entry publishes the site again ("Publish"), and the line goes.
+- **Where the facts come from.**
+  `scripts/docs-site-whats-new.ts` writes `docs-site/src/not-in-stable.json` at each build (`notInStable`),
+  from the same tags and records What's new reads and the alphas outside the newest stable's history (`alphasOutsideStable`).
+  The file is not committed.
+- **Its words.**
+  The `notInStable.*` words in each shipped language's `docs-site/words/<tag>.json` make the line (`docs-site/not-in-stable.ts`), and `docs-site/src/components/PageTitle.astro` draws it.
+  The change's title stays English, marked so, as on What's new.
+  An alpha publishes nothing, so for a change no release holds the line says how it stood when the page was published, which a later alpha never makes untrue.
+
+`tests/docs-site-pages.test.ts` holds the rule for every way a few releases can hold two changes, and the site's check compares each built page's line with it.
+
 ### Pictures
 
 A page's pictures are dark and light pairs under `docs-site/public/pictures/`, taken through the hermetic launcher with `heroShot` (`tests/e2e/pictures.ts`), the way release-note hero pictures are, with made-up projects and tasks.
@@ -81,7 +104,10 @@ The language menu and the theme menu show each name whole in every language, nev
 
 ### Words
 
-`docs-site/words/<tag>.json` holds the site's own words in each language: the sidebar's group names and its home link for every catalog language, and the share image alt text and the Keyboard page's own sentences for each shipped one.
+`docs-site/words/<tag>.json` holds the site's own words in each language:
+the sidebar's group names and its home link for every catalog language,
+and the share image alt text,
+the Keyboard page's own sentences and the line on a change no stable holds for each shipped one.
 Starlight brings its menus', search's and notices' words for most languages; `docs-site/src/content/i18n/` adds them for the ones it lacks (`zh-Hans`, `zh-Hant`) and the words it leaves in English for a language, such as a heading link's label in Arabic and Japanese.
 The search window's own words (its result count, clear button and the rest, Starlight's `pagefind.*` words) come from that folder too: Starlight brings none, and Pagefind's search window does not pick its own by the page's language, so a shipped language adds them there.
 Text in Chinese, Japanese, Korean, Arabic and Russian takes the visitor's own typeface for its script from the design skill's `tokens/typography.css`, imported in Starlight's lowest layer so only its custom properties reach the site, with tracking at zero except in Russian; no font file is added and nothing loads from another host.
@@ -90,25 +116,51 @@ Text in Chinese, Japanese, Korean, Arabic and Russian takes the visitor's own ty
 
 A translated page has the English page's file name in its language's folder.
 Its headings end with the English heading's id (`## المتطلبات {#requirements}`), so a link to a heading works the same in every language, and its links to the site's pages carry its language's segment (`/ar/install/`).
-Its frontmatter's `source` records the English page it was written from, part by part: a fingerprint of the page's start (its frontmatter and the lines before its first heading) and one of each heading's section, keyed by the heading's id, each on a line of its own beneath its key.
-Two changes that edit different parts of one English page then rewrite different lines of `source` and combine in a batch without a clash, where one fingerprint of the whole page would be rewritten by both.
+The English page's file under `docs-site/fingerprints/`,
+generated and never edited by hand,
+records the English each translated page was written from,
+part by part:
+a fingerprint of the page's start (its frontmatter and the lines before its first heading) and one of each heading's section,
+keyed by the heading's id.
 Write a translation from the language's glossary (`.claude/skills/infinitary-design/copy/glossary/<tag>.md`), one sentence per line, keeping "Infinitary", key names and code as written, and the app's own words for what it shows on screen; add a term the glossary lacks to it.
 A browser draws a line break inside a paragraph as a space, which Chinese and Japanese never put between sentences or after full-width punctuation, so the site's Markdown step (`docs-site/sentence-lines.mjs`) drops a line break between two Chinese or Japanese characters, or beside full-width punctuation such as 。 or 」, leaving nothing in its place.
 A quotation mark that closes a Chinese or Japanese sentence, as in 看不到。”, counts as full-width punctuation; Korean, which puts spaces between words, and every other language keep their space.
 In a right-to-left language, a key written in prose sits in `<bdi dir="ltr">⇧⌘]</bdi>`, so it keeps its order and its brackets; `<kbd>` is isolated the same way by the site's stylesheet.
-Then record the fingerprint:
+Then record that you re-read it:
 
 ```sh
 node scripts/docs-site-languages.ts --stamp docs-site/src/content/docs/ar/install.md
 ```
 
 Whoever changes an English page writes every shipped language's version in the same pull request, and stamps each once it is re-read.
+A stamp adds to the change's own file under `docs-site/reviews/` and writes the fingerprints,
+and both are committed;
+a batch computes a fingerprint two changes both moved from those records (`docs/testing/review-fingerprints.md`).
 Keyboard is generated in each shipped language (`node scripts/docs-site-keyboard.ts`), and What's new and each stable's own page stay English in every language under Starlight's notice that the page is not translated yet, since release notes are written in English only; the notes are marked English and the notice, through `src/components/FallbackContentNotice.astro`, the reader's language and direction.
 
 ### The languages check
 
 `node scripts/docs-site-languages.ts --check` runs in `pnpm check`, and a pushed branch's check runs it again on the branch merged onto `main`'s current version (`docs/testing.md`, "A pushed branch"), so a language added after the branch left `main` refuses its out-of-step pages before its batch.
-It never judges the prose; it refuses a shipped language that lacks a page English has, folders included, or holds one English lacks, a translated page whose `source` does not name the English page's current fingerprint of every part, naming each part that moved, a translated page whose links (its language's segment aside), pictures and videos (a video's file and poster), code, keys, frontmatter, line for line with nested values included (title and description aside) or headings' levels and ids differ from the English page's, a translated page's link to an English page, however it is written (a link to a file the site serves, such as a sample, keeps its one address), and a catalog language whose words file is missing, lacks a word the site reads in it (the sidebar's for every language, and the share image and Keyboard words for each shipped one), has a blank one or one the site does not use.
+It never judges the prose;
+it refuses a shipped language that lacks a page English has,
+folders included,
+or holds one English lacks,
+a translated page whose recorded fingerprints do not match every part of the English page,
+naming each part that moved,
+a translated page whose links (its language's segment aside),
+pictures and videos (a video's file and poster),
+code,
+keys,
+frontmatter,
+line for line with nested values included (title and description aside) or headings' levels and ids differ from the English page's,
+a translated page's link to an English page,
+however it is written (a link to a file the site serves,
+such as a sample,
+keeps its one address),
+and a catalog language whose words file is missing,
+lacks a word the site reads in it (the sidebar's for every language,
+and the share image, Keyboard and not-in-stable words for each shipped one),
+has a blank one or one the site does not use.
 `tests/docs-site-languages.test.ts` holds it to the site's own pages.
 
 ### Adding a language
@@ -133,7 +185,33 @@ The build writes plain files to `docs-site/dist/`, search index included.
 ### The check
 
 `docs-site/scripts/check-site.mjs` serves `dist/` on this computer and opens every built page in Chromium through Playwright, in a browser that may reach only that server.
-It opens pages side by side, and fails on a page that does not answer or draws no title, a page that does not name its language, direction, canonical address and alternates or labels its heading links in another language's words ("Languages"), a shipped language's home page whose language menu cuts its name short or whose theme menu cuts any of its choices short, a request to any other host, a cookie, a link between pages or to a heading that leads nowhere, a picture that does not draw, a video whose file does not answer as an MP4 or whose poster does not draw, a space drawn after a full-width full stop (。), an unknown address that does not draw the site's own not-found page, search that draws no search box on a shipped language's home page, or finds nothing in English or, from each shipped language's home page, for a word of its Install page's title, finding that language's pages, or whose result count or clear button reads as English's on a translated home page, a sitemap entry whose alternates differ from its page's, a translated What's new that does not show the English notes, marked English, under Starlight's notice in its language and marked so, and a wordmark drawn in anything but the text color at weight 500, or leading anywhere but `getinfinitary.com`'s landing page in the page's language.
+It opens pages side by side,
+and fails on a page that does not answer or draws no title,
+a page whose line on a change no stable holds is missing,
+stale or in another language's words,
+a page that does not name its language,
+direction,
+canonical address and alternates or labels its heading links in another language's words ("Languages"),
+a shipped language's home page whose language menu cuts its name short or whose theme menu cuts any of its choices short,
+a request to any other host,
+a cookie,
+a link between pages or to a heading that leads nowhere,
+a picture that does not draw,
+a video whose file does not answer as an MP4 or whose poster does not draw,
+a space drawn after a full-width full stop (。),
+an unknown address that does not draw the site's own not-found page,
+search that draws no search box on a shipped language's home page,
+or finds nothing in English or,
+from each shipped language's home page,
+for a word of its Install page's title,
+finding that language's pages,
+or whose result count or clear button reads as English's on a translated home page,
+a sitemap entry whose alternates differ from its page's,
+a translated What's new that does not show the English notes,
+marked English,
+under Starlight's notice in its language and marked so,
+and a wordmark drawn in anything but the text color at weight 500,
+or leading anywhere but `getinfinitary.com`'s landing page in the page's language.
 Starlight builds the search box only when the browser next has idle time, and headless Chromium on a busy computer can stop drawing without ever having it, so the check waits for the box while asking the page for animation frames, as a visitor's pointer would.
 Each search opens in a fresh tab, because a tab that walked page after page keeps those pages in its browser's memory, and on a busy computer such a tab sometimes never gets that idle time.
 It also opens the home page with the system asking for dark and then for light, and fails unless the site follows.
@@ -141,8 +219,17 @@ It also opens the home page with the system asking for dark and then for light, 
 
 `--origin <address>` opens the pages at that address instead of serving `dist/`, and fails on anything the site's security policy blocks.
 
-`.github/workflows/docs-site.yml` runs the build, the check, the site's tests (`pnpm --dir docs-site test`: the publish checks' and the Markdown step's) and a publish rehearsal on each pushed task branch and pull request that touches `docs-site/`, the token and font files it reads, the app icon, the What's new script, the language list, the release-notes ledger or the workflow itself (a catalog message edit starts nothing: the site reads only the catalog's folder names, and a new language adds its words file under `docs-site/`), with the full history the What's new page reads.
-A pushed branch's run, and the publish, fetch only `main`'s history, every release tag (`v*`, stable and alpha) and the commit they check, with plain `git fetch` as the branch check does (`docs/testing.md`, "A pushed branch"), and leave out the repository's other branches; a pull request's run checks out its merge commit with every branch and tag.
+`.github/workflows/docs-site.yml` runs the build, the check, the site's tests and a publish rehearsal.
+The tests are `pnpm --dir docs-site test`: the publish checks' and the Markdown step's.
+It runs, with the full history the What's new page reads, on each pushed task branch and pull request whose own changes are on the workflow's list.
+`docs/testing/own-files-checks.md` says how.
+The list holds `docs-site/`, the token and font files the site reads, the app icon, the What's new script and every file it loads, the language list, the release-notes ledger and the workflow itself.
+A test walks the script's imports and fails when one is missing from the list, so a change to `scripts/release-notes.ts` alone still runs the check.
+The publish's merge list matches it.
+A catalog message edit starts nothing: the site reads only the catalog's folder names, and a new language adds its words file under `docs-site/`.
+Every run, and the publish, fetch only `main`'s history, every release tag (`v*`) and the commit they check.
+For a pull request, that commit is its merge commit.
+They use plain `git fetch`, as the branch check does (`docs/testing.md`, "A pushed branch"), and leave out the repository's other branches.
 It holds no secret and publishes nothing.
 
 The app's own checks leave the site alone: `docs-site/` is one of `scripts/pr-paths.ts`'s light paths, so a change to the site alone skips the app's build and the critical path, and it is in `main.yml`'s `paths-ignore`, so it starts no desktop release check.
@@ -166,7 +253,11 @@ The built site's `favicon.svg` is the skill's `assets/app-icon.svg`, copied at b
 - Write for someone who has never opened a terminal, in the project's vocabulary (`docs/vocabulary.md` and the design skill's `copy/Vocabulary.prompt.md`), one sentence per line.
 - Check every claim against the app and the project page that owns the subject.
 - Link to the [public downloads page](https://getinfinitary.com/downloads/) for stable desktop releases, not directly to versioned files or to the private alpha page.
-- Link to the App Store listing for Infinitary on iPhone and iPad (`APP_STORE_PAGE` in `src/shared/sitePages.ts`), offer TestFlight's early versions only by email to `help@getinfinitary.com`, and keep Discord for support, not installation.
+- Link to the App Store listing for Infinitary on iPhone and iPad (`APP_STORE_PAGE` in `src/shared/sitePages.ts`),
+  offer the public no way to join TestFlight,
+  which is kept for internal development,
+  and keep Discord for support,
+  not installation.
 - Link to [infinitary-apps](https://github.com/infinitary-labs/infinitary-apps) when referring to the source; it is the development and release repository.
 - Make no promise the privacy policy and terms do not make.
 - The site loads nothing from another host: no analytics, no web fonts from a service, no embeds.
@@ -241,7 +332,22 @@ pnpm --dir docs-site build
 node docs-site/scripts/check-live.mjs --origin https://docs.getinfinitary.com
 ```
 
-It fails unless the home page and an inner page, in English and in each shipped language, answer 200 over https as the site's own pages, each catalog language not shipped yet moves its home and inner addresses to the same English page on the same site, an unknown address answers 404 with the site's own not-found page, plain http moves to https, every answer carries the security headers, no-transform and no cookie, each of those three pages arrives exactly as `dist/` holds it when asked for as a browser asks, and the browser check (`check-site.mjs --origin`) passes at that address, so no page asks another host for anything.
+It fails unless the home page and an inner page,
+in English and in each shipped language,
+answer 200 over https as the site's own pages,
+each catalog language not shipped yet moves its home and inner addresses to the same English page on the same site,
+an unknown address answers 404 with the site's own not-found page,
+plain http moves to https,
+every answer carries the security headers,
+no-transform and no cookie,
+each of those three pages arrives exactly as `dist/` holds it,
+its line on a change no stable holds aside,
+when asked for as a browser asks,
+and the browser check (`check-site.mjs --origin`) passes at that address,
+so no page asks another host for anything.
+An alpha published after the page gives a new build of the same commit other release words in that line,
+so at `--origin` the browser check compares each line's changes and link,
+not the releases it names.
 The browser check also reads each page's share metadata, loads the localized JPEGs, and follows the sitemap directive in the served `robots.txt`.
 A publish that adds the address, the first one or one after the site was withdrawn, gets its DNS record a few seconds after the upload ends, and a resolver asked before then keeps its "no such name" for the zone's negative time, 30 minutes for `getinfinitary.com`.
 So before the live check's first lookup, the run waits up to ten minutes until none of the zone's own name servers still says the address is missing (`docs-site/scripts/wait-for-address.mjs`), asking each of their addresses directly and never the machine's own resolver; an address that already answers passes at once.

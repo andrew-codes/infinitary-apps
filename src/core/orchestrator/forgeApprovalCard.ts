@@ -19,31 +19,26 @@ import {
   type WebReadAsk,
   type WriteAsk,
 } from "@shared/writeAsk";
+import { inputLines } from "./callInput";
 import { escapeCardText } from "./cardText";
 import { HOST_CARD_PRIORITY } from "./hostCards";
-import { APPROVAL_CARD_META, inputLines, moreWaitingFold } from "./integrationApprovalCard";
+import { APPROVAL_CARD_META, askKey, moreWaitingFold, rowTag } from "./integrationApprovalCard";
 
 /**
  * The asks an approval card drew, by the row marks it carries, each with
- * the revision of its words (`askKey`); undefined on a card of one ask,
- * whose action names it.
+ * the revision of its words (`askKey`); undefined on a card of one ask its
+ * asker never changed, whose action names it.
  */
 export function offeredAsks(body: string): string[] | undefined {
-  const keys = [...body.matchAll(/data-inf-(?:ask|build)-row="([^"]*)"/g)].map((match) =>
-    (match[1] ?? "")
-      .replace(/&quot;/g, '"')
-      .replace(/&gt;/g, ">")
-      .replace(/&lt;/g, "<")
-      .replace(/&amp;/g, "&"),
+  const keys = [...body.matchAll(/data-inf-(?:(?:ask|build)-row|ask-drawn)="([^"]*)"/g)].map(
+    (match) =>
+      (match[1] ?? "")
+        .replace(/&quot;/g, '"')
+        .replace(/&gt;/g, ">")
+        .replace(/&lt;/g, "<")
+        .replace(/&amp;/g, "&"),
   );
   return keys.length > 0 ? keys : undefined;
-}
-
-/** An ask as a card's row mark names it: its id, and a reword's revision after a `#`. */
-export function askKey(ask: WriteAsk): string {
-  return ask.kind !== "integration" && ask.kind !== "web" && ask.kind !== "build" && ask.revision
-    ? `${ask.id}#${ask.revision}`
-    : ask.id;
 }
 
 /**
@@ -88,6 +83,8 @@ export function readerApprovalCard(
     (ask): ask is Exclude<WriteAsk, BuildRowAsk> => ask.kind !== "build",
   );
   const builds = listed.filter((ask): ask is BuildRowAsk => ask.kind === "build");
+  // A card of one call shows it whole.
+  const fold = (ask: WriteAsk) => (listed.length > 1 ? askKey(ask) : undefined);
   const rows = writes.map((ask, index) =>
     [
       `<li class="inf-ask" data-inf-ask-row="${text(askKey(ask))}">`,
@@ -96,16 +93,14 @@ export function readerApprovalCard(
       ask.kind !== "integration"
         ? `<span class="inf-ask-name inf-ask-call inf-mono">${text(readerAskCall(ask))}</span>`
         : `<span class="inf-ask-name">${text(`${ask.place}: ${ask.label ?? ask.action}`)}</span>`,
-      options.joined?.has(ask.id)
-        ? `<span class="inf-ask-joined">${ASK_ROW_WORDS.joined}</span>`
-        : "",
+      rowTag(ask, options.joined),
       `<label class="inf-ask-out"><input type="checkbox" name="${text(allowFieldOf(ask.id))}" value="${ALLOW_VALUE}" checked> ${ASK_ROW_WORDS.allow}</label>`,
       "</div>",
       ask.kind === "integration" ? `<p class="inf-ask-why">${text(callEffect(ask))}</p>` : "",
       ask.kind === "integration"
-        ? inputLines(ask.input)
+        ? inputLines(ask.input, fold(ask))
         : ask.kind !== "web" && ask.body !== undefined
-          ? inputLines(ask.body)
+          ? inputLines(ask.body, fold(ask))
           : "",
       // The reason comes from a model reading strangers' words, so it is named as the crewmate's.
       ask.kind === "integration" && ask.reason
@@ -269,7 +264,7 @@ function buildRowLines(
     '<div class="inf-ask-head">',
     `<span class="inf-ask-n">${n}</span>`,
     `<span class="inf-ask-name inf-ask-call">${text(ask.title)}</span>`,
-    joined ? `<span class="inf-ask-joined">${ASK_ROW_WORDS.joined}</span>` : "",
+    joined ? `<span class="inf-ask-joined">${text(m.secretsRowsJoined())}</span>` : "",
     "</div>",
     '<p class="inf-build-facts">',
     `<a class="inf-mono" href="${text(ask.issueUrl)}">${text(m.cardReaderOfferIssue({ number: String(ask.issue) }))}</a>`,

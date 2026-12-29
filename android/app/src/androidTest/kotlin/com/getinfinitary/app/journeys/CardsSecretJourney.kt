@@ -51,7 +51,7 @@ class CardsSecretJourney : SecretsJourney() {
         val place = asked.getString("place")
         val named = CardNodes.read(instrumentation).filter { it.bounds == field }.map { it.description }
         assertTrue("$named", named.any { it.startsWith("Stripe test key") && it.contains(place) })
-        reveal("card-chat", "Chat").click()
+        reveal("card-chat", "Chat").tapWhenStill()
         requireVisible(By.res("card-back"), "the card's back, which Chat turns to")
         requireVisible(By.res("card-reply"), "the back's field")
         eventually("Chat left the back's field without the caret") { device.findObject(By.res("card-reply"))?.isFocused == true }
@@ -60,7 +60,7 @@ class CardsSecretJourney : SecretsJourney() {
         eventually("The back's field never held the reply") { device.findObject(By.res("card-reply"))?.text == question }
         // Send takes a press only once the card's draft holds the words, a recomposition after the field shows them.
         waitUntilEnabled(By.res("card-send"), "Send")
-        requireVisible(By.res("card-send"), "Send").click()
+        requireVisible(By.res("card-send"), "Send").tapWhenStill()
         requireVisible(By.res("card-thread").hasDescendant(By.text(question)), "the reply in the back's thread")
         // The reply goes to the crewmate that asked, as a reply on this card, never into the masked field.
         eventually("The reply never reached the computer as this card's reply", 20_000) {
@@ -75,7 +75,7 @@ class CardsSecretJourney : SecretsJourney() {
         assertFalse("Save secret sits under the back's field\n${dump()}", exists(By.res("card-back").hasDescendant(By.res("card-action-$save"))))
         requireVisible(By.res("card-back").hasDescendant(By.res("card-action-${asked.getString("dontSave")}")), "Don't save on the back")
         picture("1-secret-ask-thread")
-        requireVisible(By.res("thread-return"), "Card, which turns the card back to its face").click()
+        requireVisible(By.res("thread-return"), "Card, which turns the card back to its face").tapWhenStill()
         if (!device.wait(Until.gone(By.res("card-back")), WAIT_MS)) fail("The card stayed on its back\n${dump()}")
 
         type(title, "secret-ask-s1", "sk_test_invented_phone_value", enter = false)
@@ -96,7 +96,7 @@ class CardsSecretJourney : SecretsJourney() {
      * as the join screen's link does, since a password keyboard can repeat what `input text` types.
      */
     private fun type(card: String, tag: String, words: String, enter: Boolean = true) {
-        onCard(card, tag, "the masked field $tag").click()
+        onCard(card, tag, "the masked field $tag").tapWhenStill()
         eventually("The masked field never took the caret") { device.findObject(By.res(tag))?.isFocused == true }
         device.findObject(By.res(tag)).text = words
         eventually("The masked field never held the typed words") { device.findObject(By.res(tag))?.text?.length == words.length }

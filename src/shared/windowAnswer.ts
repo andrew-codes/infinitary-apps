@@ -42,6 +42,12 @@ export function isLocalTailscaleWindowChannel(channel: WindowChannel): boolean {
   );
 }
 
+/** A background view may answer only requests for its own built-in Tailscale. */
+export function asksLocalTailscale(payload: unknown): boolean {
+  const asked = windowAskSchema.safeParse(payload);
+  return asked.success && isLocalTailscaleWindowChannel(asked.data.channel);
+}
+
 /** Built-in Tailscale requests answered by this window's own Tailscale controller. */
 export async function answerLocalTailscale(
   tailscale: WindowLocalTailscale | null | undefined,

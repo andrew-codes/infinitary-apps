@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "chrome-lost-clicks",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's click in your installed browser no longer gets lost or stuck",
+      "body": "When a crewmate used your installed browser, a click on a button that closes its own window, such as the last step of a payment check, could leave the crewmate waiting 30 seconds and told the click had failed. A click inside a part of the page that comes from another site could also do nothing if that part had only just appeared. Both clicks now land, and the crewmate goes straight on.",
+      "noPicture": "Nothing on screen looks different: the same click now lands, and the crewmate stops waiting on it.",
+      "noDocsSite": "No page describes how a crewmate's click reaches a page or what happens when its window closes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

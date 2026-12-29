@@ -74,6 +74,9 @@ extension PhoneJourney {
             XCTAssertTrue(waitForInThread(latest, thread), "Answer \(exchange) is not in view\n\(app.debugDescription)")
             XCTAssertTrue(waitForPhonePress(latest), "Answer \(exchange) is not in view\n\(app.debugDescription)")
             XCTAssertFalse(jump.exists, "Answer \(exchange) was counted, not shown\n\(app.debugDescription)")
+            // Beside the card the last turn shows only in a focused box, so the box takes focus before the held read is
+            // let go, and the growth the step reads still comes after the answer is drawn.
+            focusBoxForLastTurn()
             _ = try await home("card-action-held")
             _ = try await home("release-card-action")
             let lastReply = app.descendants(matching: .any).matching(identifier: "last-turn-reply").firstMatch

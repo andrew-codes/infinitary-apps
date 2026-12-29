@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: Quản lý Infinitary trong tổ chức của bạn
 description: Dành cho quản trị viên. Tắt trình duyệt của thủy thủ đoàn, quyền truy cập từ xa, Chẩn đoán và báo cáo mức sử dụng của riêng một người, giới hạn các trang web mà trình duyệt của thủy thủ đoàn mở và các tài khoản nó đăng nhập vào, yêu cầu sự đồng ý trước khi thiết bị khác điều khiển một máy tính, giới hạn mức thủy thủ đoàn tự làm và chạy hook của riêng bạn trước mỗi thao tác của thủy thủ đoàn, giới hạn các máy chủ MCP mà thủy thủ đoàn kết nối tới, các kỹ năng mà nó đọc và nơi lấy quy trình và bảng của nó, trên các máy tính bạn quản lý, bằng hồ sơ cấu hình Mac, Chính sách Nhóm của Windows hoặc một tệp chính sách, và gửi mức sử dụng, lỗi và nhật ký kiểm tra tới bộ thu thập của riêng bạn.
 ---
@@ -132,6 +59,7 @@ Trên máy tính mà chính sách của chính nó đặt công tắc này thàn
 - một cửa sổ trên máy tính khác, hoặc điện thoại hay máy tính bảng, điều khiển thuyền phó sống ở đó.
 
 Người đó trả lời trong cửa sổ Infinitary trên máy tính đó, trong thông báo hệ thống có **Cho phép** và **Để sau**, hoặc, trên máy tính không có màn hình, bằng `work allow` và `work end` trong cửa sổ dòng lệnh.
+Để cho phép một cửa sổ hoặc điện thoại điều khiển thuyền phó không có màn hình, hãy chạy `infinitary allow` trong cửa sổ dòng lệnh trên máy tính của thuyền phó.
 Chương trình do thủy thủ đoàn khởi chạy không thể trả lời.
 Một sự đồng ý ghi rõ thiết bị đã hỏi và kéo dài 8 giờ, trừ khi người đó kết thúc sớm hơn trong Cài đặt hoặc bằng `work end`.
 Bản cập nhật lần nào cũng hỏi, ghi rõ phiên bản hiện có ở đó và phiên bản sẽ được cập nhật lên.
@@ -457,6 +385,10 @@ Khi có nhiều nơi cùng đặt một khóa, giá trị nghiêm ngặt nhất 
 Một nơi đặt khóa thành `false` không bao giờ bật lại những gì nơi khác đã tắt, nên cách duy nhất để gỡ một cài đặt là xóa nó khỏi mọi nơi đặt nó.
 Với `allowedApprovalModes`, một chế độ chỉ còn được phép khi mọi nơi đặt khóa này đều liệt kê nó, `autoReview` kết hợp quy tắc của mọi nơi, và `hooks` kết hợp hook của mọi nơi.
 
+Trên máy Mac, ngoại lệ duy nhất là một khóa được cả hồ sơ cho toàn máy tính lẫn hồ sơ cho một tài khoản cùng đặt.
+macOS chỉ giữ giá trị của máy tính cho tài khoản đó, kể cả khi nó lỏng hơn, và không kết hợp danh sách nào, nên Infinitary không bao giờ thấy giá trị của tài khoản.
+Hãy đặt giá trị nghiêm ngặt hơn trong hồ sơ của máy tính; một khóa chỉ hồ sơ của tài khoản đặt vẫn áp dụng cho tài khoản đó.
+
 Một nơi có chứa chính sách nhưng không đọc được trọn vẹn, chẳng hạn một tệp không phải JSON hợp lệ hay một giá trị sai kiểu, được tính là tắt mọi phần và chỉ cho phép **Hỏi trước**.
 Cài đặt nêu tên nơi đó, để bạn thấy cần sửa ở đâu.
 
@@ -523,8 +455,11 @@ Khi một hồ sơ hoặc khóa registry đã đọc được một lần không
 - Khi quyền truy cập từ xa bị tắt, Cài đặt → **Thiết bị** cho biết tổ chức của bạn đã tắt nó, và không có cách nào để ghép nối.
   Các thiết bị đã ghép nối vẫn được liệt kê, và kết nối lại khi chính sách được gỡ, không cần ghép nối lại.
   iPhone hoặc iPad của người dùng hiển thị máy tính được quản lý là ngoài tầm với.
+  Lần mở đầu tiên chỉ đưa ra **Máy tính này** làm nơi thuyền phó hoạt động, với dòng của tổ chức bạn bên dưới (xem [Lần mở đầu tiên](/vi/first-launch/#on-a-computer-your-organization-manages)).
 - Khi chỉ một số loại kết nối từ xa được cho phép, Cài đặt → **Thiết bị** nêu tên các loại mà tổ chức của bạn cho phép và chỉ cho thêm những loại đó.
   Công tắc **Có thể điều khiển thuyền phó của bạn** hoặc **Có thể nhận công việc** của máy tính đã ghép nối hiển thị là tắt khi loại của nó bị bỏ ra ngoài, với lý do là tổ chức của bạn.
+  Lần mở đầu tiên chỉ đưa ra những lựa chọn mà các loại đó cho phép: **Máy tính này** luôn có, còn **Máy tính khác** và **Máy đang chạy sẵn** chỉ có khi `computer-windows` được cho phép.
+  Dòng nói về việc chuyển thuyền phó sau này chỉ hiện khi `work-computers` được cho phép.
 - Khi Chẩn đoán bị tắt, hàng của nó trong Cài đặt → **Chung** hiển thị **Tắt**, cùng nơi đặt nó, thay cho công tắc.
 - Khi báo cáo mức sử dụng bị tắt, hàng của nó trong Cài đặt → **Trí tuệ** cũng hiển thị **Tắt** như vậy, và chỉ còn **Gỡ bỏ** cho kết nối đã lưu.
 - Khi bắt buộc phải có sự đồng ý, hàng của nó nêu quy tắc, và mỗi sự đồng ý còn hiệu lực được liệt kê với **Kết thúc mọi sự đồng ý** bên cạnh.

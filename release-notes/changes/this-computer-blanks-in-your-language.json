@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "this-computer-blanks-in-your-language",
+      "kind": "fix",
+      "area": "settings",
+      "title": "More lines say this computer in your language",
+      "body": "With Infinitary in a language other than English, lines in Settings, the task browser, custom connections and Antigravity messages now say this computer in that language. Before, they showed the English words mid-sentence, such as Deine Worte werden auf this computer transkribiert. German, Czech, Polish, Russian and Brazilian Portuguese lines that name this computer are also reworded where the form did not fit the sentence. The iPhone, iPad and Android apps show the same lines.",
+      "noPicture": "Each line keeps its place and look; only its words change.",
+      "noDocsSite": "No docs site page quotes these lines.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

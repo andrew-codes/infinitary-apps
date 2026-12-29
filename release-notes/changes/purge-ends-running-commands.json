@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "purge-ends-running-commands",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data stops the commands crewmates were running",
+      "body": "A command a crewmate had just started, such as a test run, kept running after Purge task data deleted its task and folder. The purge now stops it with the task.",
+      "noPicture": "Nothing on screen changed; only the programs the purge stops did.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

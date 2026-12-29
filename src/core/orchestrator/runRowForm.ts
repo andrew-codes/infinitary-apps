@@ -75,6 +75,7 @@ type Node = {
   attribs?: Record<string, string>;
   children?: Node[];
   startIndex?: number | null;
+  endIndex?: number | null;
 };
 
 /** The attributes that name a field or point at one; the aria ones hold a list of ids. */
@@ -101,12 +102,15 @@ const wordsOf = (node: Node): string => textOf(node).replace(/\s+/g, " ").trim()
  * a naming attribute holds becomes `rowAlias`, the start tags that hold one
  * written again from their parsed attributes and the rest of the body kept
  * as written. A control the frame never reads - disabled by its own
- * attribute, inside a template, or one it never sends - asks nothing.
+ * attribute, inside a template, or one it never sends - asks nothing. The
+ * card's own style sheets are left out: in the run card's one frame a sheet
+ * would restyle every row and the run card's own words (INF-16969).
  */
 export function rowForm(card: Identity & { body: string }): RowForm {
   const document = parseDocument(card.body, {
     decodeEntities: true,
     withStartIndices: true,
+    withEndIndices: true,
   }) as unknown as Node;
   const aliases = new Map<string, string>();
   const aliasOf = (original: string) => {
@@ -142,6 +146,11 @@ export function rowForm(card: Identity & { body: string }): RowForm {
     const attribs = node.attribs;
     if (!attribs || !node.name) {
       for (const child of live(node)) visit(child, around);
+      return;
+    }
+    if (node.name === "style" && typeof node.startIndex === "number") {
+      const end = typeof node.endIndex === "number" ? node.endIndex + 1 : card.body.length;
+      splices.push({ start: node.startIndex, end, tag: "" });
       return;
     }
     if (NAMING.some((attr) => attr in attribs) && typeof node.startIndex === "number")

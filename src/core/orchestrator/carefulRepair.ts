@@ -6,6 +6,7 @@ import {
   latestValidationRun,
   observationEvidence,
   runWithCarried,
+  validationEffectActsAt,
 } from "@shared/liveValidation";
 import {
   LIVE_VALIDATION_RESULT_WORDS,
@@ -334,7 +335,9 @@ export function routineRepairReviewDeferred(record: TaskRecord, head: string): b
   if (
     live?.permissions.some(
       (item) =>
-        item.request.kind === "effect" && item.request.head === head && item.state === "requested",
+        item.request.kind === "effect" &&
+        validationEffectActsAt(item, head) &&
+        item.state === "requested",
     )
   )
     return false;

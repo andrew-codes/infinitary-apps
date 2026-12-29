@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "phone-request-keeps-passes-after-failure",
+      "reason": "A phone check requested after a failed one skips the passes that failed check already passed on parts the change's edits since then do not reach. Only the project's own phone check changes; nothing in the app changes."
+    }
+  ]
+}

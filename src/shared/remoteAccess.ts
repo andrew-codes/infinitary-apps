@@ -10,7 +10,8 @@ import { z } from "zod";
  * - `phones`: a phone's link, door and connection, built-in Tailscale for a
  *   phone away, and the phone push relay.
  * - `computer-windows`: another computer's window controlling this first
- *   mate, and this app as a view of another.
+ *   mate, a paired browser on this computer or over Tailscale with its
+ *   browser door, and this app as a view of another.
  * - `work-computers`: another computer that runs work, paired by a link, a
  *   command or its address, with its work connection, Bonjour, Tailscale,
  *   standby copies, take-over and moving the home.

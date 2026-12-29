@@ -4,6 +4,7 @@ import { type LoadRun, loadRunWords } from "@shared/load";
 import { RESOURCE_MAX_AGE_MS, type ResourceObservation } from "@shared/resources";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ComputerLoads } from "./computerLoads";
 import {
@@ -11,7 +12,6 @@ import {
   JOURNAL_MAX_BYTES,
   type LoadClaimAnswer,
   type LoadJobs,
-  type LoadJournalEntry,
   LoadLine,
   MOVED_PLACE_MS,
   workLoadLine,
@@ -79,7 +79,10 @@ function setup() {
   const receipt = async (hold: string, index = 0) => {
     const leader = rowAt(rows, index);
     // Recorded child metadata, placed under the admitted leader for this fixture.
-    const child = rowAt(processesFromPs("1 0 1 2:01.03 23008 Tue Oct 27 11:03:29 2026") ?? [], 0);
+    const child = rowAt(
+      processesFromPs("121 1 121 2:01.03 23008 Tue Oct 27 11:03:29 2026") ?? [],
+      0,
+    );
     rows.push({ ...child, group: leader.pid, parent: leader.pid });
     const input = { hold, pid: leader.pid, payload: child.pid, started: child.started };
     await line.forTask("same-task").receipt(input);
@@ -118,6 +121,33 @@ it("reads declared task ids without checking capacity or sampling resources", as
   } finally {
     capacity.mockRestore();
   }
+});
+
+// INF-18976's goal: a container's size is counted "once, at its start", and its line entry then
+// lasts as long as the container. Read as a running command, it would keep its task from ever
+// moving, resting or closing.
+it("counts an open container's room, and reads only a waiting one as its task's command", async () => {
+  const f = setup();
+  const open = () =>
+    held(
+      f.line.forTask("in-a-container").claim({
+        pid: rowAt(f.rows, 0).pid,
+        demand: { cpu: 4, memoryBytes: 1024 ** 3 },
+        container: true,
+      }),
+    );
+  expect(await open()).toMatchObject({ state: "waiting", container: true });
+  expect(f.line.taskIds()).toEqual(["in-a-container"]);
+  f.sample(0, 2000);
+  expect(await open()).toMatchObject({
+    state: "running",
+    demand: { cpu: 4, memoryBytes: 1024 ** 3 },
+    container: true,
+  });
+  expect(f.line.taskIds()).toEqual([]);
+  // A command of the same task still counts beside its container.
+  await f.claim(1);
+  expect(f.line.taskIds()).toEqual(["same-task"]);
 });
 
 // INF-1978: an unavailable OS reading is not evidence that a waiting group ended.
@@ -495,10 +525,14 @@ describe("verified processor startup coverage", () => {
     const saved = readFileSync(stateFile, "utf8");
     expect(JSON.parse(saved)[0].launch).toEqual({ pid: child.pid, started: child.started });
     line.dispose();
+    await line.written();
     now = 0; // deliberately a different monotonic origin
     line = new LoadLine(options);
     lines.push(line);
-    const nextRow = rowAt(processesFromPs("1 0 1 2:01.03 23008 Tue Oct 27 11:03:29 2026") ?? [], 0);
+    const nextRow = rowAt(
+      processesFromPs("121 1 121 2:01.03 23008 Tue Oct 27 11:03:29 2026") ?? [],
+      0,
+    );
     rows.push(nextRow);
     const next = { pid: nextRow.pid, demand: { cpu: 4, memoryBytes: 1024 ** 3 } };
     line.observe({ ...reading, cpu: { ...reading.cpu, idleFraction: 9.5 / 14 } }, rows);
@@ -513,6 +547,7 @@ describe("verified processor startup coverage", () => {
     );
     expect(line.snapshot().runs[1]?.state).toBe("running");
     line.dispose();
+    await line.written();
     // Older saved shape deliberately has no launch field: never infer it from running state.
     const legacy = JSON.parse(saved);
     delete legacy[0].launch;
@@ -668,6 +703,7 @@ describe("verified processor startup coverage", () => {
     const beside = { pid: 4384, caller: 8804, demand: demand(12) };
     expect((await line.forTask("beside").claim(beside)).state).toBe("waiting");
     sample();
+    await line.written();
     expect(saved().find((row) => row.pid === 4160)?.launch).toEqual({
       pid: 6620,
       started: "win:134421042137890112",
@@ -716,6 +752,7 @@ describe("verified processor startup coverage", () => {
       start: 1_000,
       end: 3_000,
     });
+    await line.written();
     const [saved] = JSON.parse(readFileSync(join(dir, "holds.json"), "utf8")) as Held[];
     expect(saved?.launch).toEqual({ pid: 6620, started: "win:134421042137890112" });
   });
@@ -814,11 +851,7 @@ describe("reservations that nothing uses", () => {
       ...(jobs ? { jobs } : {}),
     });
     lines.push(created);
-    const journal = (): LoadJournalEntry[] =>
-      readFileSync(join(folder, JOURNAL_FILE), "utf8")
-        .trim()
-        .split("\n")
-        .map((text) => JSON.parse(text));
+    const journal = () => readLoadJournal(folder);
     return { line: created, journal, folder };
   }
   const gib = 1024 ** 3;
@@ -848,7 +881,7 @@ describe("reservations that nothing uses", () => {
     const runs = f.line.snapshot().runs;
     expect(runs.find((run) => run.id === first.id)?.state).toBe("running");
     expect(runs.find((run) => run.taskId === "INF-2225")?.state).toBe("running");
-    const journal = f.journal();
+    const journal = await f.journal();
     expect(journal.find((entry) => entry.event === "exited")).toMatchObject({
       hold: first.id,
       taskId: "INF-2413",
@@ -860,7 +893,7 @@ describe("reservations that nothing uses", () => {
     rows = rows.filter((row) => row.pid !== 19260);
     f.line.observe(busy, rows);
     expect(f.line.snapshot().runs.map((run) => run.taskId)).toEqual(["INF-2225"]);
-    expect(f.journal().filter((entry) => entry.event === "release")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.event === "release")).toMatchObject([
       { hold: first.id, why: "its process group ended" },
     ]);
   });
@@ -898,7 +931,7 @@ describe("reservations that nothing uses", () => {
     ]);
     await expect(f.line.forTask("INF-2225").claim(orphan)).rejects.toThrow("caller has ended");
     expect(f.line.snapshot().runs.map((run) => run.taskId)).toEqual(["running", "behind"]);
-    const journal = f.journal();
+    const journal = await f.journal();
     expect(journal.filter((entry) => entry.taskId === "INF-2225")).toMatchObject([
       { event: "wait", ahead: 0 },
       { event: "blocked", running: 1 },
@@ -953,7 +986,7 @@ describe("reservations that nothing uses", () => {
     rows = rows.filter((row) => row.pid !== 16388);
     f.line.observe(busy, rows);
     expect(f.line.snapshot().runs.map((run) => run.taskId)).toEqual(["running"]);
-    expect(f.journal().filter((entry) => entry.taskId === "INF-4253")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.taskId === "INF-4253")).toMatchObject([
       { event: "wait" },
       { event: "blocked" },
       { event: "release", why: "it left the line: its caller ended" },
@@ -993,7 +1026,7 @@ describe("reservations that nothing uses", () => {
     f.line.observe(busy, shell, began);
     expect(f.line.snapshot().runs).toMatchObject([{ id: outer.id, state: "running" }]);
     expect(
-      f.journal().filter((entry) => entry.event === "release" || entry.event === "exited"),
+      (await f.journal()).filter((entry) => entry.event === "release" || entry.event === "exited"),
     ).toEqual([]);
 
     // The build ends and the nested journey setup asks inside the same group.
@@ -1013,7 +1046,7 @@ describe("reservations that nothing uses", () => {
     clock.now = 40_000;
     f.line.observe(busy, rows, 39_000);
     expect(f.line.snapshot().runs).toEqual([]);
-    expect(f.journal().filter((entry) => entry.event === "release")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.event === "release")).toMatchObject([
       { hold: outer.id, why: "its process group ended" },
     ]);
   });
@@ -1035,7 +1068,7 @@ describe("reservations that nothing uses", () => {
     f.line.observe(busy, rows);
     await f.line.forTask("next").claim(next);
     f.line.observe({ ...busy, memory: { ...busy.memory, memoryPressure: "warning" } }, rows);
-    const journal = f.journal();
+    const journal = await f.journal();
     expect(journal.every((entry) => entry.at === new Date(wall).toISOString())).toBe(true);
     expect(journal.map((entry) => [entry.event, entry.taskId])).toEqual([
       ["wait", "front"],
@@ -1063,14 +1096,15 @@ describe("reservations that nothing uses", () => {
       old.repeat(Math.ceil(JOURNAL_MAX_BYTES / old.length)),
     );
     await f.line.forTask("new").claim({ pid: 4302, demand: { cpu: 2, memoryBytes: gib } });
+    await f.line.journalLog.written();
     const text = readFileSync(join(f.folder, JOURNAL_FILE), "utf8");
     expect(text.length).toBeLessThan(JOURNAL_MAX_BYTES);
     // With no reading yet, the new run is journaled waiting and blocked on an unread capacity.
-    expect(f.journal().filter((entry) => entry.taskId === "new")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.taskId === "new")).toMatchObject([
       { event: "wait" },
       { event: "blocked", capacity: null },
     ]);
-    expect(f.journal()[0]).toMatchObject({ taskId: "old" });
+    expect((await f.journal())[0]).toMatchObject({ taskId: "old" });
   });
 
   // INF-6381 and INF-9271, the captain's answers: a run too big for its computer is
@@ -1108,7 +1142,7 @@ describe("how long a run has waited", () => {
     if (!later) throw new Error("The waiting run left the line");
     expect(later.ageMs).toBe(76 * minute + 30_000);
     expect(loadRunWords(later, "Mac mini")).toBe(
-      "Waiting in line to run on Mac mini · waited 76 minutes · readings unavailable · 4 processors · 1.00 GB declared",
+      "Waiting in line to run on \u2068Mac mini\u2069 · waited 76 minutes · readings unavailable · 4 processors · 1.00 GB declared",
     );
     expect(loadRunWords({ ...later, ageMs: 59_999 }, "Mac mini")).toContain(
       "waited under a minute",
@@ -1151,6 +1185,7 @@ describe("how long a run has waited", () => {
     await first.forTask("INF-7904").claim(input);
     expect(JSON.parse(readFileSync(stateFile, "utf8"))[0].joined).toBe(joinedAt);
     first.dispose();
+    await first.written();
     wall.now = joinedAt + 76 * minute;
     const restarted = waiting(stateFile, wall);
     expect(restarted.snapshot().runs[0]?.ageMs).toBe(76 * minute);
@@ -1167,6 +1202,7 @@ describe("how long a run has waited", () => {
     const first = waiting(stateFile, wall);
     await first.forTask("INF-7904").claim(input);
     first.dispose();
+    await first.written();
     // The shape older code saved: no join time.
     const legacy = JSON.parse(readFileSync(stateFile, "utf8"));
     delete legacy[0].joined;
@@ -1177,6 +1213,7 @@ describe("how long a run has waited", () => {
     expect(upgraded.snapshot().runs[0]?.ageMs).toBe(0);
     expect(JSON.parse(readFileSync(stateFile, "utf8"))[0].joined).toBe(readAt);
     upgraded.dispose();
+    await upgraded.written();
     wall.now = readAt + 5 * minute;
     const again = waiting(stateFile, wall);
     expect(again.snapshot().runs[0]?.ageMs).toBe(5 * minute);
@@ -1189,6 +1226,7 @@ describe("how long a run has waited", () => {
     const first = waiting(stateFile, wall);
     await first.forTask("INF-7904").claim(input);
     first.dispose();
+    await first.written();
     const legacy = JSON.parse(readFileSync(stateFile, "utf8"));
     delete legacy[0].joined;
     writeFileSync(stateFile, JSON.stringify(legacy));
@@ -1246,15 +1284,11 @@ describe("a task that moves", () => {
         return table.rows;
       },
       groupExists: () => true,
-      moving: (taskId) => moving.has(taskId),
+      moving: () => moving,
     });
     lines.push(line);
     if (observed) line.observe(busy, rows);
-    const journal = (): LoadJournalEntry[] =>
-      readFileSync(join(folder, JOURNAL_FILE), "utf8")
-        .trim()
-        .split("\n")
-        .map((text) => JSON.parse(text));
+    const journal = () => readLoadJournal(folder);
     return { line, moving, journal, table, folder };
   }
 
@@ -1274,7 +1308,7 @@ describe("a task that moves", () => {
     expect(f.line.taskIds()).not.toContain("moving");
     await expect(f.line.forTask("moving").claim(waits)).rejects.toThrow(words);
     expect(f.line.taskIds()).toEqual(["front", "behind"]);
-    expect(f.journal().filter((entry) => entry.taskId === "moving")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.taskId === "moving")).toMatchObject([
       { event: "wait" },
       { event: "blocked" },
       { event: "release", why: "it left the line: its task is moving to another computer" },
@@ -1353,6 +1387,7 @@ describe("a task that moves", () => {
     const f = movingLine();
     const front = await held(f.line.forTask("moving").claim(run));
     f.line.dispose();
+    await f.line.written();
     const again = movingLine(f.folder);
     again.moving.add("moving");
     again.line.reconsider();
@@ -1477,7 +1512,7 @@ describe("a moved run's place", () => {
       wallClock: () => f.clock.now,
       processes: async () => rows,
       groupExists: () => true,
-      moving: (taskId) => moving.has(taskId),
+      moving: () => moving,
     });
     lines.push(line);
     line.observe(busy, rows);
@@ -1687,6 +1722,7 @@ describe("a group left holding only exited processes (#1139)", () => {
     expect(run.state).toBe(state);
     table = [...caller, ...leaders[leader], ...living.slice(0, kept), ...exited.slice(0, zombies)];
     line.observe(now, table);
+    await line.journalLog.written();
     const journal = readFileSync(join(folder, JOURNAL_FILE), "utf8");
     return { run, runs: line.snapshot().runs, journal };
   }
@@ -1717,10 +1753,10 @@ describe("a group left holding only exited processes (#1139)", () => {
     const one = await observed("exited", [1, 1], "running");
     const two = await observed("absent", [2, 0], "running");
     expect(loadRunWords(one.runs[0] as LoadRun, "Mac mini")).toBe(
-      "Program ended on Mac mini · 1 process left · 3 processors · 3.91 GB declared",
+      "Program ended on \u2068Mac mini\u2069 · 1 process left · 3 processors · 3.91 GB declared",
     );
     expect(loadRunWords(two.runs[0] as LoadRun, "Mac mini")).toBe(
-      "Program ended on Mac mini · 2 processes left · 3 processors · 3.91 GB declared",
+      "Program ended on \u2068Mac mini\u2069 · 2 processes left · 3 processors · 3.91 GB declared",
     );
   });
 });

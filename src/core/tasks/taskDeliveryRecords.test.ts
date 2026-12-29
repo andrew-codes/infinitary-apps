@@ -244,7 +244,18 @@ describe("the migration of an older release's delivery facts", () => {
 
     const upgraded = openDatabase(dir);
     const { tasks } = setup(upgraded);
-    expect(readDelivery(tasks)).toEqual(readBefore);
+    // The merge receipt upgrade preserves the facts and records the missing attribution explicitly.
+    const upgradedFacts = {
+      ...readBefore,
+      landed: {
+        ...readBefore.landed,
+        delivery: {
+          ...readBefore.landed?.delivery,
+          standaloneReceipt: { outcome: "merged", approved: false, origin: "unknown", at: 5_300 },
+        },
+      },
+    };
+    expect(readDelivery(tasks)).toEqual(upgradedFacts);
     expect(
       upgraded
         .prepare("SELECT task_id, delivery FROM v_tasks_v1 WHERE task_id <> 'odd' ORDER BY task_id")
@@ -323,7 +334,7 @@ describe("the migration of an older release's delivery facts", () => {
 
     // A restart reads the same, and migrates nothing twice.
     const again = openDatabase(dir);
-    expect(readDelivery(setup(again).tasks)).toEqual(readBefore);
+    expect(readDelivery(setup(again).tasks)).toEqual(upgradedFacts);
     expect(again.prepare("SELECT COUNT(*) AS n FROM task_permissions").get()).toEqual({ n: 2 });
     again.close();
   });

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "set-aside-first-mate-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Google content is deleted from a moved first mate's old record too",
+      "body": "When your first mate moves to another computer, its old conversations, automation history and unread messages are set aside on the computer it left. Google and X content in them stayed past its 30 days, and Delete Google content missed it. Both now reach that old record, and the copies of those conversations Claude keeps on that computer.",
+      "noPicture": "Nothing on screen changes; the words go from files on disk, and the Delete Google content row looks as it did.",
+      "noDocsSite": "The integrations page already says what your first mate and crew read is replaced by a note after 30 days, or at once when you delete it, and this makes that true of the record a move leaves behind.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

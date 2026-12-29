@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-ended-versions-repair-base",
+      "reason": "The batch record keeps each version of a batch's branch for 14 days after that batch ends, so the check of a crewmate's rebuild still reads the approved change from the version it sat on. Nothing on a screen changes; a pure rebuild keeps its approval without an extra assessment run."
+    }
+  ]
+}

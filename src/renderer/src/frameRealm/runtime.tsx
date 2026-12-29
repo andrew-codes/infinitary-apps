@@ -69,6 +69,9 @@ export async function bootPanel(
   let why = "its module has no default export to draw";
   try {
     config = readPanelConfig(doc);
+    // The window presses its page ahead of the first state it pushes, so the
+    // module's own first lines may start sound, however busy the window is.
+    if (config.sound) await firstState(bridge);
     Panel = ((await load(config.module)) as { default?: unknown } | null)?.default;
   } catch (error) {
     console.warn("panel module did not load:", error);

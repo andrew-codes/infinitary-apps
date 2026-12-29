@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-card-read-comments",
+      "reason": "Two source comments in the iPhone and Android apps now say a card's live reads come from its author, the crewmate or the first mate; no code changes, so nothing anyone sees changes."
+    }
+  ]
+}

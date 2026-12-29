@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "join-by-address-slow-command-wait",
+      "reason": "Test-only repair: the join by address journey now waits out the window starting over when the command it started is slow to welcome it, through one shared helper that five journeys and the key preset helper read a replaced page with; no app behavior changes."
+    }
+  ]
+}

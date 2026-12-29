@@ -115,16 +115,17 @@ const copyOf = (there: Computer) => join(there.dataDir, STANDBY_DIR, STANDBY_COP
 /** The home's own Settings keeps the secret, as the captain enters it. */
 async function keepSecret(home: LaunchedApp, value: string): Promise<void> {
   await home.app.evaluate(
-    async (_electron, { secret, value }) => {
-      const settings = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets;
-      const current = (await settings.view()).entries.find((entry) => entry.ref === secret.ref);
-      await settings.put({
-        ...secret,
-        value,
-        expectedVersion: current?.version ?? 0,
-        expectedRevision: current?.revision ?? null,
-      });
-    },
+    (_electron, { secret, value }) =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const settings = core.services.secrets;
+        const current = (await settings.view()).entries.find((entry) => entry.ref === secret.ref);
+        await settings.put({
+          ...secret,
+          value,
+          expectedVersion: current?.version ?? 0,
+          expectedRevision: current?.revision ?? null,
+        });
+      }),
     { secret: SECRET, value },
   );
 }
@@ -217,58 +218,64 @@ test("Secrets kept with a copy: confirmed once there, sealed with each change, a
 
   await test.step("the first mate started from the copy runs an approved use with the changed value", async () => {
     const { app, page } = newHome;
-    await app.evaluate(async (_electron, ref) => {
-      const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-      fixture.readProbe = { deliveries: 0, credentialMatched: true };
-      fixture.core.services.secrets.registerBroker(
-        fixture.httpBroker({
-          id: "calendar-after-takeover",
-          label: "Planning calendar",
-          resolve: () => ({
-            url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-            method: "GET",
-            credentials: {
-              access: {
-                ref,
-                delivery: { kind: "header", name: "authorization", prefix: "Bearer " },
+    await app.evaluate(
+      (_electron, ref) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+          fixture.readProbe = { deliveries: 0, credentialMatched: true };
+          core.services.secrets.registerBroker(
+            fixture.httpBroker({
+              id: "calendar-after-takeover",
+              label: "Planning calendar",
+              resolve: () => ({
+                url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                method: "GET",
+                credentials: {
+                  access: {
+                    ref,
+                    delivery: { kind: "header", name: "authorization", prefix: "Bearer " },
+                  },
+                },
+                operation: "Read planning meetings",
+                read: true,
+                result: "Calendar response to the trusted owner only",
+              }),
+              send: async (_url, options) => {
+                const probe = fixture.readProbe;
+                if (!probe) throw new Error("No calendar proof was prepared.");
+                probe.deliveries += 1;
+                probe.credentialMatched &&=
+                  new Headers(options?.headers).get("authorization") ===
+                  "Bearer ya29.invented-standby-calendar-changed";
+                return new Response(JSON.stringify({ items: [] }));
               },
-            },
-            operation: "Read planning meetings",
-            read: true,
-            result: "Calendar response to the trusted owner only",
-          }),
-          send: async (_url, options) => {
-            const probe = fixture.readProbe;
-            if (!probe) throw new Error("No calendar proof was prepared.");
-            probe.deliveries += 1;
-            probe.credentialMatched &&=
-              new Headers(options?.headers).get("authorization") ===
-              "Bearer ya29.invented-standby-calendar-changed";
-            return new Response(JSON.stringify({ items: [] }));
-          },
+            }),
+          );
         }),
-      );
-    }, SECRET.ref);
+      SECRET.ref,
+    );
     // The values came over, and no saved decision with them.
     await expect
       .poll(() =>
-        app.evaluate(async () => {
-          const view = await (
-            globalThis as SecretsJourneyGlobal
-          ).secretsJourney.core.services.secrets.view();
-          return { refs: view.entries.map((entry) => entry.ref), rules: view.rules.length };
-        }),
+        app.evaluate(() =>
+          (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+            const view = await core.services.secrets.view();
+            return { refs: view.entries.map((entry) => entry.ref), rules: view.rules.length };
+          }),
+        ),
       )
       .toEqual({ refs: [SECRET.ref], rules: 0 });
-    const receipt = await app.evaluate(async () =>
-      (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.broker(
-        {
-          id: "after-takeover",
-          reason: "Read the next planning meeting",
-          broker: "calendar-after-takeover",
-          input: { calendar: "primary" },
-        },
-        "",
+    const receipt = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) =>
+        core.services.secrets.broker(
+          {
+            id: "after-takeover",
+            reason: "Read the next planning meeting",
+            broker: "calendar-after-takeover",
+            input: { calendar: "primary" },
+          },
+          "",
+        ),
       ),
     );
     expect(receipt.state).toBe("waiting");
@@ -288,11 +295,14 @@ test("Secrets kept with a copy: confirmed once there, sealed with each change, a
     await pressKey(card.getByRole("button", { name: SECRETS_WORDS.once, exact: true }), "Enter");
     await expect
       .poll(() =>
-        app.evaluate(async (_electron, request) => {
-          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-          const view = await fixture.core.services.secrets.view();
-          return view.uses.find((use) => use.request === request)?.state;
-        }, receipt.request),
+        app.evaluate(
+          (_electron, request) =>
+            (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+              const view = await core.services.secrets.view();
+              return view.uses.find((use) => use.request === request)?.state;
+            }),
+          receipt.request,
+        ),
       )
       .toBe("completed");
     expect(

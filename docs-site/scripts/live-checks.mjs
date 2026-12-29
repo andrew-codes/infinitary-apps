@@ -3,6 +3,8 @@
 // publish, then opens every page in a browser; a publish whose checks fail is
 // not a published site, whatever the upload said.
 
+import { withoutStableLine } from "../not-in-stable.ts";
+
 /** Headers every answer carries, from the build's dist/_headers, each with what its value must say. */
 export const REQUIRED_HEADERS = Object.freeze({
   "content-security-policy": /default-src 'none'.*frame-ancestors 'none'/,
@@ -58,8 +60,11 @@ export async function checkLive(origin, { built, fetchImpl = fetch, languages = 
   const base = new URL(origin).origin;
   // Browsers name text/html, and Cloudflare's edge changes a page only for a request that does.
   const get = (url) => fetchImpl(url, { redirect: "manual", headers: { accept: "text/html" } });
-  const asBuilt = (label, html, key) =>
-    check(`${label}: exactly as built`, html === built[key], html === built[key] ? "" : difference(html, built[key]));
+  // A later alpha rewords the not-in-stable line in a new build of the same commit; the browser check reads it instead.
+  const asBuilt = (label, html, key) => {
+    const [served, wanted] = [html, built[key]].map(withoutStableLine);
+    return check(`${label}: exactly as built`, served === wanted, served === wanted ? "" : difference(served, wanted));
+  };
   const results = [];
 
   for (const [label, path, key] of [

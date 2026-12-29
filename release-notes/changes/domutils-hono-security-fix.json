@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "domutils-hono-security-fix",
+      "reason": "Library upgrade: domutils in the app and on the docs site, and hono under the MCP library, move to releases that fix their open security alerts; nothing a person does in the app or reads on the docs site changes."
+    }
+  ]
+}

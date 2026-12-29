@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "phone-pressed-panels-sound",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "A panel you have tapped in can play sound on your phone or tablet",
+      "body": "On your iPhone, iPad or Android device, a panel waited for your tap each time it opened before it could play sound, so a timer's alarm stayed silent. Now a panel you have tapped in once may play sound on its own each time it opens after that, as it does on your computer. A panel's cards on Home still wait for your tap each time they appear.",
+      "noPicture": "Nothing on screen changes; a panel you have tapped in once can now start sound as it opens on a phone or tablet.",
+      "noDocsSite": "The docs site does not describe when a panel's own code may start sound; this change lets a panel you tapped in once do so on a phone or tablet too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

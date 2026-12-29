@@ -1,0 +1,11 @@
+// On a Mac a folder watched with fs.watch can freeze the app (docs/fseventsd.md, "The app's own folder watches").
+engine biome(1.0)
+language js(typescript, jsx)
+
+JsImport() as $import where {
+  $filename <: r".*src/.*",
+  not { $filename <: r".*src/core/folderWatch\.ts" },
+  not { $filename <: r".*\.test\.ts" },
+  $import <: r"(?s).*[{,]\s*(?:type\s+)?watch\s*[,}].*from\s+\"(?:node:)?fs\".*",
+  register_diagnostic(span=$import, message="Watch a folder through watchFolder (src/core/folderWatch.ts): fs.watch can hold a Mac's main thread while its file change service restarts.", severity="error")
+}

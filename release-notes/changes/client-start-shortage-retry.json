@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "client-start-shortage-retry",
+      "kind": "fix",
+      "title": "A crewmate the computer briefly cannot start waits and tries again",
+      "body": "When a computer has no room to start one more program for a moment, a Claude crewmate's task no longer closes as failed. Its words wait unread, Activity says the computer had no room to start the crewmate's program, and the app tries again on its own after a pause that grows each time.",
+      "area": "crewmates",
+      "noPicture": "Only a line on the task's Activity changes, and it shows only while a computer has no room for another program.",
+      "noDocsSite": "Troubleshooting already says a short problem shows in Activity and the app tries again on its own; this is one more such problem.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

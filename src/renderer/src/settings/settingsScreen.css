@@ -44,15 +44,20 @@
   color: var(--fg-1);
   background: var(--bg-2);
 }
+/* The bar stops where the tab's corners begin, so it stays straight with
+   square ends (design skill readme, "Accent edges"). */
 [data-settings-tab][aria-selected="true"]::before {
   content: "";
   position: absolute;
-  top: 6px;
-  bottom: 6px;
+  inset-block: var(--radius-s);
   inset-inline-start: 0;
   width: 2px;
-  border-radius: 1px;
   background: var(--accent);
+}
+/* Three groups by room alone: the window, the work, what it connects to. */
+[data-settings-tabs] [data-settings-tab="projects"],
+[data-settings-tabs] [data-settings-tab="integrations"] {
+  margin-block-start: var(--space-4);
 }
 [data-settings-tab-label] {
   min-width: 0;
@@ -70,8 +75,24 @@
 [data-panels-group] {
   border: 1px solid var(--line-1);
 }
-[data-panels-row] + [data-panels-row] {
+[data-panels-row] + [data-panels-row],
+[data-panels-share] + [data-panels-row] {
   border-top: 1px solid var(--line-1);
+}
+/* An open projects picker's accent edge is a bar that stops where the group's
+   corners begin, so it stays straight when the picker ends the group (design
+   skill readme, "Accent edges"). */
+[data-panels-picker] {
+  position: relative;
+}
+[data-panels-picker]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--radius-m);
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 /* A Settings row (settingRows.tsx's SettingRow): its own box, a --bg-1 fill
@@ -82,21 +103,50 @@
   border-radius: var(--radius-m);
 }
 
+/* A row's title that opens its item's page (settingRows.tsx's onTitle). */
+.fm-setting-title {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.fm-setting-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* The row a card, show-settings or a panel landed on (settingsLanding.ts):
-   the accent tint and a 2px accent edge on its leading side, as a sign-in
+   the accent tint and a 2px accent bar on its leading side, as a sign-in
    card's account row is marked (subscriptions.css), until focus or a press
-   leaves it. It leaves over --dur-quick, which reduced motion makes a cut. */
+   leaves it. It leaves over --dur-quick, which reduced motion makes a cut.
+   The bar stops a corner's radius short of each end, so a rounded row never
+   bends it (design skill readme, "Accent edges"). */
+[data-setting][data-setting-landed] {
+  position: relative;
+}
+[data-setting][data-setting-landed]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--radius-m);
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
 [data-setting][data-setting-landed="on"] {
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-[dir="rtl"] [data-setting][data-setting-landed="on"] {
-  box-shadow: inset -2px 0 0 var(--accent);
 }
 [data-setting][data-setting-landed="leaving"] {
-  transition:
-    background-color var(--dur-quick) var(--ease-out),
-    box-shadow var(--dur-quick) var(--ease-out);
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+[data-setting][data-setting-landed="leaving"]::before {
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out);
 }
 
 /* The line a landing shows when this window draws no such row. */

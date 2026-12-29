@@ -142,7 +142,7 @@ describe("a task moving off a computer that runs work", () => {
       const { home, tip, said, atCrossing } = await movingHome(step);
 
       expect(atCrossing).toEqual([true]);
-      expect(said).toEqual([expect.stringContaining("is moving off that computer")]);
+      expect(said).toEqual([expect.stringContaining("move to another computer holds its stay")]);
       expect(home.tasks.get("t-let-go")?.deviceId ?? null).toBeNull();
       const here = home.tasks.get("t-let-go")?.worktreeDir ?? "";
       expect(await git(here, ["rev-parse", "HEAD"])).toBe(tip);

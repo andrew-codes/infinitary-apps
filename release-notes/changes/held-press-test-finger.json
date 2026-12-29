@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "held-press-test-finger",
+      "reason": "Internal: a browser test of a held press on a card keeps its finger down until it has read what it checks, instead of for a fixed time a slow computer could outlast; nothing in the app changes."
+    }
+  ]
+}

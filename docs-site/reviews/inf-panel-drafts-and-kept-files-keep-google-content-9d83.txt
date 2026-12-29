@@ -1,0 +1,11 @@
+reviewed ar/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed de/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed es/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed fr/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed ja/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed ko/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed pt-br/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed ru/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed vi/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed zh-hans/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a
+reviewed zh-hant/panels.md #files-a-panel-shows read=b361f7f40f8d2df1 lines=5f78160a

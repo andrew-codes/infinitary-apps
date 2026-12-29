@@ -197,6 +197,9 @@ it("accepts the copies a failed alpha's publication gate kept", () => {
     },
     needs: {
       resolve: { result: "success", outputs: { installer_source: alphaPlan.sourceHead } },
+      // The release notes and the phone check the publication gate starts after.
+      notes: { result: "success" },
+      phone: { result: "success" },
       // windows.yml's build, whose output lists the rounds its check runs.
       build: { result: "success", outputs: { rounds: "[1]", round_count: "1", checks: "[]" } },
     },

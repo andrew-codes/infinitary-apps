@@ -1,0 +1,8 @@
+# The Windows reading of programs (docs/heavy-runs.md, "Tests"): the real
+# process table, connection table, working folders and jobs, programs a
+# Git Bash or Pi shell left running, a heavy run through the real launcher
+# under Git Bash, and the crew commands' .cmd launchers run from
+# PowerShell. It writes only throwaway folders under the runner account's
+# temporary folder and ends every program it starts.
+name: Read and stop programs on Windows
+test: src/core/placed/windowsProcesses.integration.test.ts

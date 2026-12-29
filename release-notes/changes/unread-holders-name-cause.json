@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unread-holders-name-cause",
+      "reason": "Internal: a run of the project's own tests that cannot list the programs holding its temporary folder says which listing failed and why, and the project's own test of that folder reads the next run's sweep instead. The app is unchanged."
+    }
+  ]
+}

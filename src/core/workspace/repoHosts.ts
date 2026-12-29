@@ -8,6 +8,7 @@ export type HostRow = {
   origin: string | null;
   forge_kind: ForgeKind | null;
   forge_host: string | null;
+  forge_account: string | null;
 };
 
 // All registries and saveNewRepo share a connection. Its writers drop the copy;
@@ -28,7 +29,8 @@ export function hostOf(row: HostRow): RepoHost {
 
 export function hostRows(db: AppDatabase): HostRow[] {
   // i18n-exempt: a database statement, read by no person
-  const all = "SELECT id, origin, forge_kind, forge_host FROM repos ORDER BY added_at";
+  const all =
+    "SELECT id, origin, forge_kind, forge_host, forge_account FROM repos ORDER BY added_at";
   return prepared(db, all).all() as HostRow[];
 }
 

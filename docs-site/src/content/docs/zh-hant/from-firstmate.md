@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: 從 kunchenguid/firstmate 移轉
 description: 在不動到原資料夾的前提下，將 kunchenguid/firstmate 資料夾中的專案、排隊中的任務、長期偏好與機密檔案移入 Infinitary。
 ---

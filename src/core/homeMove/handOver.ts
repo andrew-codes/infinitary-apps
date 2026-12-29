@@ -13,17 +13,23 @@ import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { placedEventRecordSchema } from "@shared/work";
 import { writePrivate } from "../devices/identity";
 import { DevicePairing } from "../devices/pairing";
-import { isDisplayKeyPart } from "../displayKey";
 import { readInstalled, writeInstalled } from "../helper/background";
+import { FIRSTMATE_READER, ledgerArrivedOn, outsideReadsFile } from "../integrations/outsideReads";
+import { appPathsFor } from "../paths";
 import { STANDBY_DIR } from "../standby/keeper";
 import { STANDBYS_FILE, standbysSchema } from "../standby/named";
-import { HOME_REACH, TAKE_OVER_ANSWER, TAKE_OVER_ASK } from "../standby/takeOver";
+import { HOME_REACH, readTakeOver, TAKE_OVER_ANSWER, TAKE_OVER_ASK } from "../standby/takeOver";
 import { openDatabase } from "../storage/db";
+import { bringKeptFiles, KEPT_FILES_DIR } from "../tasks/keptFilesFolder";
+import { keptJobsFile, keptJobsText, readKeptJobs, withComputer } from "../tasks/keptJobs";
 import { TaskPlacement } from "../tasks/taskPlacement";
 import { TaskService } from "../tasks/taskService";
+import { holdsStops, joinedStops, readStops, stopsFile, stopsText } from "../tasks/taskStops";
 import { TaskWriter } from "../tasks/taskWriter";
-import { git } from "../workspace/git";
-import { bringTaskFolders, type CopyHandOver, handOverCopy, worktreeAdmin } from "./handOverCopies";
+import { repositoryAt } from "../workspace/taskClone";
+import { taskCloneAt } from "../workspace/taskCloneFile";
+import { worktreeAdmin } from "../workspace/worktreeLink";
+import { bringTaskFolders, type CopyHandOver, handOverCopy } from "./handOverCopies";
 import type { HandOverJournal } from "./handOverJournal";
 import { handOverAccounts, handOverForges, handOverWebSignIns } from "./handOverSignIns";
 import { MOVED_AWAY_DIR } from "./record";
@@ -50,15 +56,22 @@ const KEPT_IN_WORK = new Set([
   "home-arriving",
   // Every handed-over working copy stays at its path.
   "worktrees",
-  // The running service's own: its lock, its note, its logs and its Chromium folder.
+  // Each kept job runs in its kept folder, which the record of kept jobs and
+  // the task's keeps name by its path (docs/leftover-programs.md, "A first mate's move").
+  "kept",
+  // The containers the service opened, which the first mate destroys by this record (`endJoinedContainers`).
+  "environments",
+  // The running service's own: its lock, its note, its logs, its guard's record and its Chromium folder.
   "running.lock",
   "run-note.json",
+  "last-run.json",
   "work.log",
   "service.log",
+  "guard.log",
+  "silence-guard.json",
   "chromium",
   // On Linux, its display's key: that display reads it, and the service's
-  // later children find the display by it (`XAUTHORITY`). Here the files
-  // command refuses it; under `moved-away/` it would read it.
+  // later children find the display by it (`XAUTHORITY`).
   "display.auth",
   // Its grant, which keeps its background start running, goes once the first mate started (`finishHandOver`).
   "home.json",
@@ -147,6 +160,7 @@ export async function handOverWork(
   const db = openDatabase(homeData);
   try {
     const writer = new TaskWriter({ db });
+    handOverOutsideReads(input, () => writer.store.liveOrClosedSinceIds(Number.POSITIVE_INFINITY));
     const placement = new TaskPlacement(writer);
     const ids =
       // i18n-exempt: SQL
@@ -161,7 +175,8 @@ export async function handOverWork(
       const folder = join(workDir, "tasks", id);
       const own = join(homeData, "crewmates", id);
       const account = accountOf(folder);
-      bringTaskFolders(folder, own, join(aside, "crewmates", id), journal);
+      await bringTaskFolders(folder, own, join(aside, "crewmates", id), journal);
+      await bringStops(folder, own, join(aside, "crewmates", id), journal);
       carryOutbox(folder, join(own, "placed"), journal);
       // A conversation that keeps no git worktree works in its task folder's own `work`.
       let copy = join(workDir, "worktrees", id);
@@ -170,7 +185,7 @@ export async function handOverWork(
       let how: CopyHandOver | "none" = "none";
       if (existsSync(copy)) {
         how = "clone";
-        if (worktreeAdmin(copy) && record.repoDir && existsSync(record.repoDir))
+        if ((await worktreeAdmin(copy)) && record.repoDir && existsSync(record.repoDir))
           how = await handOverCopy(
             {
               copy,
@@ -224,9 +239,74 @@ export async function handOverWork(
   } finally {
     db.close();
   }
+  handOverKeptJobs(homeData, deviceId, journal);
+  bringKeptFiles(
+    join(workDir, KEPT_FILES_DIR),
+    join(homeData, KEPT_FILES_DIR),
+    join(aside, KEPT_FILES_DIR),
+    journal,
+  );
   forgetDevice(homeData, deviceId);
   setWorkAside(workDir, homeData, move, clones, journal);
   return { accounts, forges, web, tasks, clones: [...clones] };
+}
+
+/**
+ * The task's stops and keeps the service holds, registered on this computer,
+ * which its close here runs or decides now (`LeftoverPrograms`): they become
+ * the first mate's for the task, after any it holds itself, and the
+ * service's file goes aside.
+ */
+async function bringStops(
+  folder: string,
+  own: string,
+  aside: string,
+  journal: HandOverJournal,
+): Promise<void> {
+  if (!(await holdsStops(folder))) return;
+  const from = stopsFile(folder);
+  const to = stopsFile(own);
+  if (!(await holdsStops(own))) {
+    journal.rename(from, to);
+    return;
+  }
+  journal.write(to, stopsText(joinedStops(readStops(own), readStops(folder))));
+  journal.rename(from, stopsFile(aside));
+}
+
+/**
+ * The jobs the record names on the service's device run on this computer,
+ * which the record names as none from now on, so Kept running lists them
+ * here and runs them in place (docs/leftover-programs.md, "A first mate's move").
+ */
+export function handOverKeptJobs(
+  homeData: string,
+  deviceId: string,
+  journal: HandOverJournal,
+): void {
+  const file = keptJobsFile(join(homeData, "crewmates"));
+  const jobs = readKeptJobs(file);
+  const here = withComputer(jobs, deviceId, null);
+  if (here !== jobs) journal.write(file, keptJobsText(here));
+}
+
+/**
+ * The ledger of words from outside, which came with the first mate, once
+ * this computer's tasks are its own (`ledgerArrivedOn`). Only a takeover
+ * starts from a copy, which may be older than what its tasks read since.
+ */
+function handOverOutsideReads(
+  { homeData, deviceId, move, journal }: HandOverInput,
+  openTasks: () => string[],
+): void {
+  const file = outsideReadsFile(appPathsFor(homeData).integrationsDir);
+  const takeOver = readTakeOver(homeData);
+  const tookOver =
+    takeOver?.id === move
+      ? { at: takeOver.at, readers: [FIRSTMATE_READER, ...openTasks()] }
+      : undefined;
+  const arrived = ledgerArrivedOn(file, deviceId, tookOver);
+  if (arrived) journal.write(file, arrived);
 }
 
 /** The events a task's conversation here made that its home never kept for good, carried into its record (`carryOutbox`). */
@@ -265,13 +345,11 @@ function carryOutbox(folder: string, ledger: string, journal: HandOverJournal): 
   if (lines.length) journal.write(join(ledger, HANDED_OVER_OUTBOX), `${lines.join("\n")}\n`);
 }
 
-/** The clone in the work folder a worktree belongs to, by its path there, or null. */
+/** The clone in the work folder a working copy belongs to, by its path there, or null. */
 async function cloneOf(copy: string): Promise<string | null> {
-  const admin = worktreeAdmin(copy);
-  if (!admin) return null;
   try {
-    const common = await git(copy, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-    return realpathSync(basename(common) === ".git" ? dirname(common) : common);
+    if (!taskCloneAt(copy) && !(await worktreeAdmin(copy))) return null;
+    return realpathSync(await repositoryAt(copy));
   } catch {
     return null;
   }
@@ -304,8 +382,7 @@ function forgetDevice(homeData: string, deviceId: string): void {
 /**
  * What else the work folder holds goes aside under `moved-away/<move>/work/`,
  * deleting nothing: what the running service and the first mate's start
- * still need stays (`KEPT_IN_WORK`), so does any part file a display's start
- * left beside its key (`isDisplayKeyPart`), and so does each clone a working
+ * still need stays (`KEPT_IN_WORK`), as does each clone a working
  * copy still belongs to.
  */
 function setWorkAside(
@@ -329,11 +406,6 @@ function setWorkAside(
   }
   for (const name of readdirSync(workDir)) {
     if (KEPT_IN_WORK.has(name)) continue;
-    // A part file holds a whole key, the live one when its start linked it
-    // into place and ended before removing it. The files command refuses one
-    // by its name only beside a display key, so under `moved-away/` it could
-    // copy it (docs/files.md, "What is refused").
-    if (isDisplayKeyPart(name)) continue;
     const kept = keepUnder.get(name);
     if (!kept) {
       journal.rename(join(workDir, name), join(to, name));

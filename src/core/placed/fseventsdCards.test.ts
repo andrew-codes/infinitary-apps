@@ -1,6 +1,7 @@
 import type { ComputerResourcesView, FseventsdReading } from "@shared/resources";
 import { describe, expect, it } from "vitest";
 import { FseventsdCards } from "./fseventsdCards";
+import { fseventsdRestartCommand } from "./fseventsdRestart";
 
 // INF-8106's read-only incident: top reported 75 GB, including 63 GB compressed.
 const before: FseventsdReading = {
@@ -47,6 +48,46 @@ function view(fseventsd: FseventsdReading): ComputerResourcesView {
 }
 
 describe("file change service restart card", () => {
+  // docs/fseventsd.md: the SSH choice is for the current home process only.
+  it("binds a one-time remote restart to the measured home process and retires it on replacement", () => {
+    const offers: string[] = [];
+    const bodies = new Map<string, string>();
+    const pending: (string | undefined)[] = [];
+    const cards = new FseventsdCards({
+      raise: (card) => {
+        offers.push(card.id);
+        bodies.set(card.id, card.body);
+      },
+      chosen: () => undefined,
+      inFrontOf: () => false,
+      keepPending: (_computer, id) => pending.push(id),
+      restart: () => {
+        throw new Error("A remote restart cannot use the local prompt.");
+      },
+    });
+    const observe = (reading: FseventsdReading) => {
+      cards.observe({
+        computers: view(reading).computers.map((computer) => ({ ...computer, computerId: null })),
+      });
+    };
+    cards.observe(view(before));
+    expect(cards.remote(offers[0]!)).toBeUndefined();
+    observe(before);
+    // Losing the work Mac's reading also refreshes its card in this observation.
+    const id = offers.find((offer) => offer.startsWith("file-events:home:"))!;
+    const restart = cards.remote(id);
+    expect(restart?.command).toBe(`/usr/bin/sudo ${fseventsdRestartCommand(before)}`);
+    const finish = restart!.start();
+    expect(pending).toEqual([id]);
+    expect(bodies.get(id)).toContain("Running over SSH");
+    expect(bodies.get(id)).not.toMatch(/macOS prompt|macOS asks/);
+    expect(cards.remote(id)).toBeUndefined();
+    finish(0);
+    observe(after);
+    expect(cards.remote(id)).toBeUndefined();
+    expect(pending.at(-1)).toBeUndefined();
+  });
+
   it("shows the measured footprint once and only reports reclaimed memory when a different copy is observed", async () => {
     const cards: Parameters<ConstructorParameters<typeof FseventsdCards>[0]["raise"]>[0][] = [];
     const requested: string[] = [];

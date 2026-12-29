@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "wide-reader-rounds-to-branch-check",
+      "reason": "Changes only how the project checks itself: a local test:repeats round of 46 or more unedited readers leaves the ones the branch check's Linux round runs to it."
+    }
+  ]
+}

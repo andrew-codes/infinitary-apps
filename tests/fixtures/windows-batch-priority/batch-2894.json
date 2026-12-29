@@ -1,0 +1,52 @@
+{
+  "run": {
+    "id": 51915010804,
+    "path": ".github/workflows/batch-pull-request.yml",
+    "event": "pull_request",
+    "head_branch": "infinitary-batch/5ae68e90",
+    "head_repository": { "full_name": "infinitary-labs/infinitary-apps" },
+    "repository": { "full_name": "infinitary-labs/infinitary-apps" }
+  },
+  "jobs": [
+    {
+      "id": 160509807812,
+      "name": "Merge batch · Batch checks / Merge batch · Read the Windows-relevant files",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_id": 1000219207,
+      "started_at": "2026-12-26T07:26:08Z",
+      "completed_at": "2026-12-26T07:26:44Z"
+    },
+    {
+      "id": 160510037506,
+      "name": "Merge batch · Batch checks / Merge batch · Windows installer / Merge batch · Build the Windows installer",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_id": 1000219220,
+      "started_at": "2026-12-26T07:26:48Z",
+      "completed_at": "2026-12-26T07:39:33Z"
+    },
+    {
+      "id": 160514257191,
+      "name": "Merge batch · Batch checks / Merge batch · Windows installer / Merge batch · Show the card overlay over a game (fresh Windows 11)",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_id": 13030,
+      "started_at": "2026-12-26T07:43:32Z",
+      "completed_at": "2026-12-26T08:00:22Z"
+    },
+    {
+      "id": 160514257385,
+      "name": "Merge batch · Batch checks / Merge batch · Windows installer / Merge batch · Install and run the Windows app (fresh Windows 11)",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_id": 13040,
+      "started_at": "2026-12-26T08:01:34Z",
+      "completed_at": "2026-12-26T08:32:25Z"
+    }
+  ]
+}

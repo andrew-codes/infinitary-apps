@@ -8,11 +8,11 @@ import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ComputerMoveEligibility } from "../orchestrator/computerMoveEligibility";
 import type { CrewSupervisorOptions } from "../orchestrator/crewSupervisorOptions";
-import { movingOffLine } from "../tasks/movingOffLine";
+import { homeLineLeaves, movingOffLine } from "../tasks/movingOffLine";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads } from "./computerLoads";
-import { workLoadLine } from "./loadLine";
+import { LoadLine, workLoadLine } from "./loadLine";
 import { processesFromPs } from "./processResources";
 
 // The captain's approved plan for long heavy-run line waits, part 3, which takes over
@@ -107,6 +107,7 @@ async function world() {
       machines: { ready: () => true },
     } as unknown as CrewSupervisorOptions,
     {
+      computerSaid: () => "MacBook Air",
       now: () => 0,
       runtime: () => undefined,
       isPersonalTask: () => false,
@@ -115,7 +116,7 @@ async function world() {
       modelName: () => "",
       beingUpdated: () => false,
       waitsOnAwaySource: () => false,
-      isCrossing: () => false,
+      moveHoldsStay: () => false,
       laneHeld: () => false,
       switchingModel: () => false,
     },
@@ -294,3 +295,49 @@ it("keeps a moving task's runs in the line while its own review is open", async 
   await w.loads.resend("air");
   await expect(w.line.forTask("leaving").claim(waiting)).rejects.toThrow("moving");
 });
+
+// The code review's finding on the line-claim door: a closing or closed task's waiting run was told
+// its task is moving, that it keeps its place and that its crewmate would be woken.
+it.each(["move", "close", "discard", "closed"] as const)(
+  "tells a waiting run on the home's own line why it leaves: %s",
+  async (why) => {
+    const db = freshDatabase();
+    const tasks = new TaskService({ db });
+    seedTask(tasks, { id: "front", title: "Run the journey suite", status: "running" });
+    seedTask(tasks, { id: "leaving", title: "Run the journey suite", status: "queued" });
+    tasks.starts.dispatch("leaving", {
+      workspace: { repoDir: "/work/gauge", worktreeDir: "", branch: "inf/gauge-scale" },
+      accountId: null,
+      assignee: "crewmate",
+    });
+    const line = new LoadLine({
+      stateFile: join(scratchDir("home-line-leaves-"), "holds.json"),
+      now: () => 0,
+      processes: async () => rows,
+      groupExists: () => true,
+      ...homeLineLeaves(tasks),
+    });
+    cleanups.push(() => {
+      line.dispose();
+      db.close();
+    });
+    line.observe(busy, rows);
+    await line.forTask("front").claim(running);
+    expect((await line.forTask("leaving").claim(waiting)).state).toBe("waiting");
+    if (why === "closed")
+      tasks.close("leaving", { status: "done", reason: "answered", actor: "captain" });
+    else expect(tasks.stays.take("leaving", why)).toBe(true);
+    line.reconsider();
+    expect(line.taskIds()).toEqual(["front"]);
+    const words = await line
+      .forTask("leaving")
+      .claim(waiting)
+      .then(
+        () => "",
+        (error: Error) => error.message,
+      );
+    expect(words.includes("moving to another computer")).toBe(why === "move");
+    expect(words.includes("keeps no place")).toBe(why !== "move");
+    expect(line.endedRuns().map((run) => run.place !== undefined)).toEqual([why === "move"]);
+  },
+);

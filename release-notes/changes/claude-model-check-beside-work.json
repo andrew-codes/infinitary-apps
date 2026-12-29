@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "claude-model-check-beside-work",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Check for new models works while your crew uses a Claude account",
+      "body": "Check for new models now reads a Claude account's models even while your first mate or crew are working on it, so a newly released model shows up without stopping any work. Your other computers check their Claude accounts on the same schedule as this one, and a check waits only while that account's sign-in is being updated.",
+      "noPicture": "The row shows the same Checked just now line it already had; only when it can show it changed.",
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -9,10 +9,9 @@ import {
   POINT_AT,
   queuedNotesWords,
 } from "../../src/shared/cardNotes";
-import { COMPUTER } from "../../src/shared/deviceNames";
 import { scratchDir } from "../helpers/scratchDirs";
-import { chooseWhereFirstMateLives } from "./firstLaunch";
 import { cardBody, cardBodyElement } from "./frames";
+import { joinAsView } from "./joinView";
 import { type LaunchedApp, launchApp } from "./launch";
 import { startMockProvider } from "./mockProvider";
 import { readSavedData } from "./savedData";
@@ -75,21 +74,6 @@ const harbour = (page: Page, name: string) =>
 const tide = (page: Page) =>
   cardBody(page, TITLE).getByRole("checkbox", { name: "Keep the tide table", exact: true });
 
-/** The second app joins the first with the link its Devices tab makes. */
-async function join(home: LaunchedApp): Promise<LaunchedApp> {
-  const invite = await home.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
-  const view = await launchApp({ env: AIR_ENV });
-  const { page } = view;
-  await expect(page.locator('[data-first-run-gate="open"]')).toBeVisible();
-  await chooseWhereFirstMateLives(page, "running");
-  await page.locator("[data-join-chip]").click();
-  await page.getByLabel(`The link from your other ${COMPUTER.one}`).fill(invite.link);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Control it from here" }).click();
-  await expect(page.locator("[data-remote-control]")).toHaveAttribute("data-freshness", "live");
-  return view;
-}
-
 test("a card's unsent picks and words follow the captain between windows and across restarts", async () => {
   // Five launches: the first mate's computer twice and the Mac that controls it three times.
   test.setTimeout(240_000);
@@ -99,7 +83,7 @@ test("a card's unsent picks and words follow the captain between windows and acr
   let pro = await launchApp({ userDataDir: homeDir, reuseMockProvider: provider, env: PRO_ENV });
   let air: LaunchedApp | undefined;
   try {
-    air = await join(pro);
+    air = await joinAsView(pro, AIR_ENV);
     const view = air.page;
     await showCard(view, TITLE);
     await showCard(pro.page, TITLE);

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "load-run-refused-start",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's waiting build keeps its place when the computer cannot start new programs",
+      "body": "When a computer had too many programs open to start another, a crewmate's build or check that only waited its turn there ended with an error and lost its place in line. It now says what is wrong, keeps its place and starts when its turn comes. This covers Mac and Linux computers; on Windows such a wait can still end, and says so plainly.",
+      "noPicture": "No screen changes: what changes is that a crewmate's waiting run goes on, and the line it prints meanwhile.",
+      "noDocsSite": "No page covers how a crewmate's waiting run gets through a shortage on its computer.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -3,7 +3,7 @@ package com.getinfinitary.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
-import android.webkit.WebView
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -21,10 +21,49 @@ import androidx.compose.ui.input.InputModeManager
  * scroll ends in a cancel, not a lift, so it leaves focus where it is. WebView performs its own clicks and accessibility
  * actions.
  */
-open class PressWebView(context: Context) : WebView(context) {
+@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
+open class PressWebView(context: Context, ownLayer: Boolean = false, scrollsInside: Boolean = false) : ClippedWebView(context) {
+    /**
+     * Hears the captain's finger lift on the page, which no script in the page can make: a panel's page sends its first
+     * one as the panel's press (docs/live-prototype-security.md, "Sound"). A scroll ends in a cancel, so it never calls it.
+     */
+    var onLift: (() -> Unit)? = null
+
+    init {
+        settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            setSupportZoom(false)
+            builtInZoomControls = false
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture = true
+            setSupportMultipleWindows(false)
+            // The page already applies the device's font scale.
+            textZoom = 100
+            // The client serves or refuses every request locally; a warning page would replace the host.
+            safeBrowsingEnabled = false
+        }
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        if (!scrollsInside) {
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
+        overScrollMode = OVER_SCROLL_NEVER
+        // For a page the frost should copy rather than draw again. Never for a body, which has no limit on its height:
+        // one taller than the GPU's largest texture fits no layer (PhoneGpu).
+        if (ownLayer) setLayerType(LAYER_TYPE_HARDWARE, null)
+        // Before loading, so Chromium invalidates cached leaf answers for nodes reused from a closed page.
+        if (context.getSystemService(AccessibilityManager::class.java)?.isEnabled == true) getAccessibilityNodeProvider()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP && !isFocused) requestFocus()
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            if (!isFocused) requestFocus()
+            onLift?.invoke()
+        }
         return super.onTouchEvent(event)
     }
 }

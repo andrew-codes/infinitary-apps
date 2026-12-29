@@ -1,5 +1,6 @@
 import { NOTE_DONE_ACTION_ID, wordedNoteDone } from "@shared/cardLeave";
 import { queuedNotesWords } from "@shared/cardNotes";
+import { openCardGrant } from "@shared/cardReads";
 import {
   CARD_FILES_FIRST,
   type Card,
@@ -12,19 +13,23 @@ import {
   cardTakesReplies,
   firstmateOwnCard,
   MERGE_CLOSES_MARK,
+  mergeEffectOf,
   splitMergeClosesLine,
 } from "@shared/cards";
 import { carriedWithChoiceWords } from "@shared/choiceCarried";
+import { FSEVENTSD_RESTART_OP } from "@shared/hostOps";
 import * as m from "@shared/i18n/messages.generated";
 import { wordedCardText } from "@shared/i18n/said";
 import { CARD_CHOICE_COMMANDS } from "@shared/keyboard";
 import type { FrameAnswers } from "@shared/plugins/bridge";
 import type { Theme } from "@shared/preferences";
+import { hasModelMenu } from "@shared/reviewModels";
 import { secretBringRows } from "@shared/secretBring";
 import { secretKeepFields } from "@shared/secrets";
-import { isWelcomeFirstmateStarter, isWelcomeFolderStarter, wordedTitle } from "@shared/welcome";
+import { welcomeStarter, wordedTitle } from "@shared/welcome";
 import {
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -33,7 +38,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useCallStore } from "../../call/callController";
+import { useArmedAction } from "../../call/callController";
 import { PointAtButton } from "../../cards/AnnotationControls";
 import { AskedLine } from "../../cards/AskedLine";
 import { afterMergeParts } from "../../cards/afterMergeStrip";
@@ -41,6 +46,7 @@ import { pressQueuedNote } from "../../cards/annotationBridge";
 import { answersLine } from "../../cards/answersLine";
 import { bridgeActionIds } from "../../cards/bridgeActions";
 import { CardAttachment } from "../../cards/CardAttachment";
+import { CardCapture, useCardCaptureShown } from "../../cards/CardCapture";
 import { CardFiles } from "../../cards/CardFiles";
 import { CardRefusedLink } from "../../cards/CardRefusedLink";
 import { CardSound } from "../../cards/CardSound";
@@ -65,6 +71,7 @@ import { playCardSound, stopCardSound, useCardSound } from "../../cards/playingS
 import { QuestionStepper } from "../../cards/QuestionStepper";
 import { QUESTION_EVENT } from "../../cards/questionEvent";
 import { noteAsking, sendFromQuestion } from "../../cards/questionSend";
+import { ReviewModelSplit } from "../../cards/ReviewModelSplit";
 import { revisedLine } from "../../cards/revisedLine";
 import { SecretAskFields } from "../../cards/SecretAskFields";
 import { SecretBringPicks } from "../../cards/SecretBringPicks";
@@ -75,9 +82,14 @@ import { useChoiceAttachmentsHome } from "../../cards/useAnnotationHome";
 import { Button, ResponseCard } from "../../design";
 import { RiskChart, riskBodyInset, riskChartBox } from "../../design/cards/RiskChart";
 import { RISK_CHART_GAP } from "../../design/cards/riskRadar";
+import { thisDesktop } from "../../design/core/desktop";
 import { focusWithRing } from "../../design/focus";
+import { AdminStep, terminalSource } from "../../devices/AdminStep";
 import { useConnectionNoticeCovers } from "../../devices/RemoteControl";
 import { changesOff, changesOffWords, doneThereWords, isView } from "../../devices/viewWords";
+import { isCardOverlayPage } from "../../overlay/overlayPage";
+import { PhoneRisk } from "../../phone/PhoneRisk";
+import { usePhoneLayout } from "../../phone/phoneLayout";
 import type { CardKindContribution } from "../../plugins/contributions";
 import { startFirstmateMove } from "../../settings/firstmateMove";
 import { settingsPlaceWords } from "../../settings/placeWords";
@@ -91,6 +103,7 @@ import {
   sayFolderAdded,
   useFolderPickStore,
 } from "../projectFolder";
+import { homeTakesReviewModels } from "../reviewModelPicks";
 import { withoutKey } from "../stack";
 import { useShellStore } from "../store";
 import { factStripOf } from "./entryView";
@@ -155,6 +168,8 @@ export type StackedCardProps = {
   chatOpens?: () => void;
   /** The in-place rung: the body becomes the thread behind a segmented control. */
   inPlaceThread?: boolean;
+  /** The phone layout: the thread follows the body in the one scrolling column. */
+  threadBelow?: boolean;
   /**
    * Whether its head draws Point at: wherever the card's field is drawn, under
    * it or at its thread's foot (the captain's ask, INF-9039).
@@ -199,6 +214,7 @@ export function StackedCard({
   reply,
   chatOpens,
   inPlaceThread = false,
+  threadBelow = false,
   pointAt = false,
   corner = true,
   threadWorking = false,
@@ -232,7 +248,7 @@ export function StackedCard({
   );
   // The button a call's voice got ready here, lit while it waits for the
   // captain's yes to its read-back (docs/live-voice.md, "Buttons held for the click").
-  const armed = useCallStore((s) => (s.armed?.cardId === card.id ? s.armed.actionId : null));
+  const armed = useArmedAction(card.id);
   // A button done only on that Mac - one that opens one of its Settings
   // sections, or hands the captain a task's browser - says so on rest,
   // before the click; the click sends nothing (`actOnCard`).
@@ -287,6 +303,7 @@ export function StackedCard({
     if (!active) stopCardSound(card.id);
     return () => stopCardSound(card.id);
   }, [active, card.id]);
+  const capturing = useCardCaptureShown(card.id);
   // Initial thread history decides the width the body is born at.
   const threadLoaded = useShellStore((s) => s.threadsLoaded[card.id] === true);
   const bodyPending = cardTakesReplies(card) && !threadLoaded;
@@ -311,6 +328,16 @@ export function StackedCard({
     readCount.current = messages.length;
     if (inPlaceThread && before !== null && messages.length > before) setShowing("thread");
   }, [threadLoaded, messages.length, inPlaceThread]);
+  // Under the body the arriving line comes into view in the card's own scroll.
+  const belowRef = useRef<HTMLDivElement>(null);
+  const belowCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (!threadLoaded) return;
+    const before = belowCount.current;
+    belowCount.current = messages.length;
+    if (threadBelow && before !== null && messages.length > before)
+      belowRef.current?.scrollIntoView({ block: "end" });
+  }, [threadLoaded, messages.length, threadBelow]);
   useLayoutEffect(() => {
     if (!bodyPending && showThread) {
       bodyEntrance.onDrawn();
@@ -323,20 +350,24 @@ export function StackedCard({
   // draw key names the same body (`drawnBody`).
   const split = useMemo(() => factStripOf(card), [card]);
   const body = split?.body ?? card.body;
-  // The strip's merge line stands at the start of the buttons row, beside
-  // the buttons it describes; the strip's frame draws the rest, the card's
-  // full width above them.
+  // The strip's merge line is the window's to say, with the buttons it
+  // describes; the strip's frame draws the rest.
   const foot = useMemo(
     () => (split && card.actions.length > 0 ? splitMergeClosesLine(split.facts) : undefined),
     [split, card.actions.length],
   );
   const strip = foot ? foot.strip : split?.facts;
+  const [factsLine, setFactsLine] = useState<number>();
+  // That the merge closes the task, the usual end, waits on the merge
+  // button's rest; only a merge that leaves it open says so in the open.
+  const closesWords = foot?.closes ? foot.words : undefined;
   // A card the app wrote itself is titled in the window's language (docs/i18n.md).
   const shownTitle = wordedTitle(card.title, card.body);
   // A merge card's risk chart is chrome at its top right (docs/card-authoring.md
   // "The risk chart"); the body keeps clear of the box it holds.
   const asideRef = useRef<HTMLDivElement>(null);
   const risk = card.risk;
+  const phone = usePhoneLayout();
   const marks = split
     ? card.changes?.marks?.map((mark) => (mark > split.at ? mark - split.facts.length : mark))
     : card.changes?.marks;
@@ -415,8 +446,24 @@ export function StackedCard({
   useLayoutEffect(() => {
     if (!discard && discardOffer !== null) askDiscard(null);
   }, [discard, discardOffer]);
+  const admin = active && !bare && isView(thisMac) && thisMac.adminSteps;
+  const terminal = admin && terminalSource(card);
+  // Review carefully on someone else's pull request whose author's own
+  // Infinitary record already covers this version asks first (INF-16705),
+  // the same way Discard does: its press shows the question in the footer.
+  const [carefulOffer, askCareful] = useState<string | null>(null);
+  const confirmsCareful = (action: CardAction) =>
+    action.care === "reviewed" && card.theirs?.careful === true;
+  const careful = active && carefulOffer === offer ? card.actions.find(confirmsCareful) : undefined;
+  useLayoutEffect(() => {
+    if (!careful && carefulOffer !== null) askCareful(null);
+  }, [careful, carefulOffer]);
+  const confirming = discard ?? careful;
   // Beside the card's own field, never under an open thread's (`useFooterLift`).
-  const lift = useFooterLift(bodyElement, reply !== undefined && !choicesIn && !bare && !discard);
+  const lift = useFooterLift(
+    bodyElement,
+    reply !== undefined && !choicesIn && !bare && !confirming,
+  );
   // Every live note's one button sits where a decision's default does, on ⌘1
   // (INF-2794); a core from before it still sends only an answer's Done.
   const noteDone = !bare && card.actions.length === 0 ? card.noteDone : undefined;
@@ -495,6 +542,12 @@ export function StackedCard({
       data-card-footer-group={group.key}
       style={{ ...FOOTER_GROUP_ROW, display: choicesIn ? "contents" : "flex" }}
     >
+      {group.key === "choices" && terminal && (
+        <AdminStep
+          source={terminal}
+          button={{ variant: "primary", disabled: !!pending || filesFirst || !!offWords }}
+        />
+      )}
       {withChat(index === all.length - 1, [
         ...group.actions.map((action) => {
           const at = choiceIndex.get(action.id);
@@ -505,7 +558,10 @@ export function StackedCard({
             card.awaiting === "answer";
           const actionOff = answering ? m.shellCardMateAnswering() : offWords;
           const lit = armed === action.id;
-          return (
+          const words = action.confirmDiscard
+            ? m.cardMergeDiscard()
+            : wordedCardText(action.label, card.body, action.labelSaid);
+          const button = (half?: { words: ReactNode; style: CSSProperties }) => (
             <Button
               key={action.id}
               data-voice-armed={lit ? "" : undefined}
@@ -533,6 +589,7 @@ export function StackedCard({
                     }
                   : {}),
                 ...(lit ? { boxShadow: "0 0 0 2px var(--accent), var(--glow-accent)" } : {}),
+                ...half?.style,
               }}
               pending={pending?.actionId === action.id}
               disabled={Boolean(pending)}
@@ -543,6 +600,7 @@ export function StackedCard({
                   : (actionOff ??
                     (lit ? m.uiCallArmed() : undefined) ??
                     (filesFirst ? pendingReplyWords : thereWords(action)) ??
+                    (mergeEffectOf(action) ? closesWords : undefined) ??
                     // Where in Settings it opens, named before the press.
                     settingsPlaceWords(action))
               }
@@ -562,17 +620,54 @@ export function StackedCard({
                   askDiscard(offer);
                   return;
                 }
+                if (confirmsCareful(action)) {
+                  askCareful(offer);
+                  return;
+                }
                 // What pressed it rides the click, read now (./pressInput).
                 const input = pressInputOf(event.nativeEvent, event.currentTarget);
                 void onAction(action.id, "chrome", undefined, collect, card, input);
               }}
             >
-              {action.confirmDiscard
-                ? m.cardMergeDiscard()
-                : wordedCardText(action.label, card.body)}
+              {half?.words ?? words}
               <LinkButtonVotes cardId={card.id} actionId={action.id} />
             </Button>
           );
+          // Critique, Advise and Review carefully carry their model menu where the
+          // first mate's computer offers it (docs/delivery-rigor.md,
+          // "Choosing the model that reviews").
+          if (hasModelMenu(action) && homeTakesReviewModels(thisMac))
+            return (
+              <ReviewModelSplit
+                key={action.id}
+                cardId={card.id}
+                action={action}
+                label={words}
+                variant={footerVariant(action)}
+                busy={Boolean(pending)}
+              >
+                {button}
+              </ReviewModelSplit>
+            );
+          const choice = button();
+          if (
+            admin &&
+            card.id.startsWith("file-events:home:") &&
+            action.effect?.kind === "host" &&
+            action.effect.op === FSEVENTSD_RESTART_OP
+          )
+            return (
+              <AdminStep
+                key={action.id}
+                source={{ kind: "restart", card: card.id }}
+                button={{
+                  ...choice.props,
+                  note: actionOff || lit || filesFirst ? choice.props.note : undefined,
+                }}
+                fallback={choice}
+              />
+            );
+          return choice;
         }),
         ...(noteDone
           ? [
@@ -598,7 +693,8 @@ export function StackedCard({
                 note={
                   noticeCovers
                     ? undefined
-                    : (offWords ?? (filesFirst ? pendingReplyWords : noteWords?.restWords))
+                    : (offWords ??
+                      (filesFirst ? pendingReplyWords : noteWords?.restWords || undefined))
                 }
                 aria-description={offWords ?? undefined}
                 onClick={(event) => {
@@ -677,11 +773,54 @@ export function StackedCard({
         </Button>
       </div>
     </>
+  ) : careful && card.theirs ? (
+    <>
+      <span
+        role="status"
+        data-card-careful-confirm=""
+        style={{
+          fontSize: "var(--text-sm)",
+          color: "var(--fg-2)",
+          marginInlineEnd: "auto",
+          alignSelf: "center",
+        }}
+      >
+        {m.cardCarefulConfirm({ handle: card.theirs.handle })}
+      </span>
+      <div style={FOOTER_GROUP_ROW}>
+        <Button key="cancel-careful" variant="secondary" autoFocus onClick={() => askCareful(null)}>
+          {m.recordDropCancel()}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={Boolean(pending)}
+          off={offWords !== null || filesFirst}
+          note={offWords ?? (filesFirst ? pendingReplyWords : undefined)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+          onClick={(event) => {
+            askCareful(null);
+            if (pressQueuedNote()) return;
+            void onAction(
+              careful.id,
+              "chrome",
+              undefined,
+              collect,
+              card,
+              pressInputOf(event.nativeEvent, event.currentTarget),
+            );
+          }}
+        >
+          {m.cardCarefulConfirmYes()}
+        </Button>
+      </div>
+    </>
   ) : undefined;
   const footer =
     card.actions.length > 0 || chat || noteDone || notesFirst ? (
       <>
-        {!discard && foot?.words && (
+        {!confirming && foot?.words && !foot.closes && (
           <span
             {...{ [MERGE_CLOSES_MARK]: "" }}
             style={{
@@ -701,7 +840,7 @@ export function StackedCard({
             {queuedNotesWords(noteCount)}
           </span>
         )}
-        {!discard && !lift && queueNode}
+        {!confirming && !lift && queueNode}
         {filesFirst && (card.actions.length > 0 || noteDone) && (
           <span
             data-card-files-first=""
@@ -770,6 +909,7 @@ export function StackedCard({
         meta={firstmate && card.model ? { author: meta } : meta}
         reviewFinding={Boolean(card.reviewTaskId)}
         quick={card.quick}
+        theirs={card.theirs}
         place={card.place}
         model={cardModelWords(card)}
         revised={card.changes ? revisedLine(card.changes) : undefined}
@@ -799,6 +939,8 @@ export function StackedCard({
         headExtra={
           inPlaceThread ? (
             <ThreadSegments showing={showing} count={messages.length} onShow={setShowing} />
+          ) : phone && risk && !bare ? (
+            <PhoneRisk risk={risk} />
           ) : undefined
         }
         closeRef={closeRef}
@@ -816,10 +958,11 @@ export function StackedCard({
         comment={reply}
         commentEnd={lifted}
         aside={
-          risk && !showThread
+          risk && !showThread && !phone
             ? { node: <RiskChart risk={risk} />, width: riskChartBox().width, ref: asideRef }
             : undefined
         }
+        capture={capturing ? <CardCapture cardId={card.id} /> : undefined}
         attachment={
           !bare &&
           (error ||
@@ -868,10 +1011,12 @@ export function StackedCard({
             </>
           ) : undefined
         }
+        factsLine={factsLine}
         facts={
           strip && !bare ? (
             <CardFactsFrame
               facts={strip}
+              onLine={setFactsLine}
               theme={theme}
               title={card.title}
               width={size}
@@ -919,16 +1064,20 @@ export function StackedCard({
             // never declared to the body's frame (`bridgeActionIds`): a card
             // script must not be able to merge its own PR at mount.
             declaredActionIds={bridgeActionIds(card.actions)}
-            // Live only while the card is open: one its author ended stays
-            // drawn as it last was and stops updating.
-            {...(card.ended ? {} : { reads: card.reads, sql: card.sql })}
+            {...openCardGrant(card)}
+            // Offered to a prepared body from its birth, since it is promoted in place and keeps
+            // its frame's controller; until then `active` keeps it from asking.
+            capture={{
+              cardId: card.id,
+              asks: !card.ended && !isCardOverlayPage() && !thisDesktop().inBrowser,
+            }}
             width={size}
             maximized={maximized}
             marks={marks}
             revisionStart={(start) =>
               split && start > split.at ? start - split.facts.length : start
             }
-            {...(risk
+            {...(risk && !phone
               ? { inset: { from: asideRef, until: riskBodyInset(), gap: RISK_CHART_GAP } }
               : {})}
             onAction={(actionId, value) => onAction(actionId, "frame", value, undefined, card)}
@@ -939,12 +1088,12 @@ export function StackedCard({
             // A starter's words go to the main message box without sending;
             // the welcome's folder and kunchenguid/firstmate starters open
             // the system's folder picker instead on the first mate's own computer.
-            onDraft={(text) => {
+            onDraft={(text, starter) => {
+              const route = welcomeStarter(card.body, starter);
               const shell = useShellStore.getState();
               if (mainMessageRefusal(shell) !== null) return;
-              if (isWelcomeFolderStarter(card.body, text) && !isView(shell.thisMac))
-                void addPickedFolder(card.id);
-              else if (isWelcomeFirstmateStarter(card.body, text) && !isView(shell.thisMac))
+              if (route === "folder" && !isView(shell.thisMac)) void addPickedFolder(card.id);
+              else if (route === "firstmate" && !isView(shell.thisMac))
                 void draftPickedFirstmateFolder(card.id);
               else shell.beginDraft(text);
             }}
@@ -967,6 +1116,11 @@ export function StackedCard({
             questionRef={questionRef}
             onQuestionEnd={toButtons}
           />
+        )}
+        {threadBelow && !bodyPending && !bare && (
+          <div ref={belowRef} data-card-thread-below="">
+            <LiveMessageList card={card} messages={messages} working={threadWorking} />
+          </div>
         )}
       </ResponseCard>
     </>
@@ -1047,7 +1201,7 @@ function AnswerDone({ done }: { done: NonNullable<Card["answerDone"]> }) {
         pending={busy}
         data-answer-done-control=""
         {...doneKeys}
-        note={done.restWords}
+        note={done.restWords || undefined}
         onClick={() => {
           setBusy(true);
           void window.infinitary.task

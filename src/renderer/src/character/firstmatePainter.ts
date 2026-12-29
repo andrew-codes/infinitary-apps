@@ -647,7 +647,9 @@ export function drawFrame(
     sim.hot = (cs.getPropertyValue("--wire-hot") || sim.hot).trim();
     sim.bg = (cs.getPropertyValue("--bg-0") || sim.bg).trim();
     sim.boost = Number.parseFloat(cs.getPropertyValue("--wire-boost")) || 1;
-    sim.haloBoost = Number.parseFloat(cs.getPropertyValue("--halo-boost")) || 1;
+    const halo = Number.parseFloat(cs.getPropertyValue("--halo-boost"));
+    // 0 is a look with no glow, so only an unreadable value falls back.
+    sim.haloBoost = Number.isFinite(halo) ? halo : 1;
     sim.accRgb = fmRgb(sim.accent);
     sim.dimRgb = fmRgb(sim.dim);
     sim.hotRgb = fmRgb(sim.hot);

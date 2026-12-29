@@ -49,7 +49,7 @@ describe("the feed's rows", () => {
       {
         at: 3,
         kind: "info",
-        text: "Reported: Opened the pricing page change",
+        text: "Opened the pricing page change",
         taskKey: "WEB-7",
         event: "report",
       },
@@ -59,7 +59,7 @@ describe("the feed's rows", () => {
       {
         at: 6,
         kind: "info",
-        text: "Reported: Fixed the close button",
+        text: "Fixed the close button",
         taskKey: "INF-409",
         event: "report",
       },

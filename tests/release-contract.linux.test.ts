@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { publishedAssetName } from "../src/core/devices/publishedBuilds";
 import { PUBLIC_RELEASE_NAMES } from "../src/core/update/releaseSource";
@@ -364,5 +364,84 @@ describe("the Linux packages", () => {
     );
     const newResult = runCap(newSha);
     expect(newResult.status, newResult.stderr).toBe(0);
+  });
+});
+
+describe("the menu icon check (scripts/check-linux-package.sh)", () => {
+  // The check the script runs inside each system's container, reading that
+  // system's /usr/share from a scratch folder instead.
+  const menuIcon = /^MENU_ICON='([^']*)'$/m.exec(read("scripts/check-linux-package.sh"))?.[1];
+  // A pipe holds 64 KiB; text longer than that leaves its writer still writing
+  // when a search that stops at its first match has ended.
+  const pipeHolds = 64 * 1024;
+
+  /** Installs the pictures given under a scratch hicolor theme whose index lists the folders given, then runs the check. */
+  function checkIcon({ pictures, listed }: { pictures: string[]; listed: string[] }) {
+    const system = scratchDir("infinitary-menu-icon-");
+    const share = join(system, "usr/share");
+    mkdirSync(join(share, "applications"), { recursive: true });
+    writeFileSync(
+      join(share, "applications/infinitary.desktop"),
+      "[Desktop Entry]\nIcon=infinitary\n",
+    );
+    const hicolor = join(share, "icons/hicolor");
+    mkdirSync(hicolor, { recursive: true });
+    writeFileSync(join(hicolor, "index.theme"), `[Icon Theme]\nDirectories=${listed.join(",")}\n`);
+    for (const picture of pictures) {
+      mkdirSync(dirname(join(hicolor, picture)), { recursive: true });
+      writeFileSync(join(hicolor, picture), "");
+    }
+    return spawnSync(
+      "bash",
+      // A Mac's bash reads /etc/bashrc when its input is a socket, as Node's is.
+      [
+        "--noprofile",
+        "--norc",
+        "-euo",
+        "pipefail",
+        "-c",
+        (menuIcon ?? "false").replaceAll("/usr/share/", '"$ROOT"/usr/share/'),
+      ],
+      { encoding: "utf8", env: { PATH: process.env.PATH, ROOT: system } },
+    );
+  }
+
+  // Pictures in deep folders sorted after 48x48, each folder listed after
+  // 48x48/apps, so the 48px picture and its folder each come first in text
+  // three pipes long. A Mac's paths stop at 1,024 bytes, which bounds a
+  // folder's depth here.
+  const segment = "s".repeat(190);
+  const deep = Array.from({ length: Math.ceil((3 * pipeHolds) / 800) }, (_, at) =>
+    [`z${at}`, segment, segment, segment, segment, "apps"].join("/"),
+  );
+
+  it("finds a listed 48px picture first in a long index and a long list of pictures", () => {
+    const result = checkIcon({
+      pictures: ["48x48/apps/infinitary.png", ...deep.map((folder) => `${folder}/infinitary.png`)],
+      listed: ["48x48/apps", ...deep],
+    });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("icon: infinitary\n");
+  });
+
+  it("refuses a picture in a folder the index does not list", () => {
+    const result = checkIcon({
+      pictures: ["48x48/apps/infinitary.png", "1024x1024/apps/infinitary.png"],
+      listed: ["48x48/apps", ...deep],
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(
+      "1024x1024/apps/infinitary.png sits in a folder the hicolor index does not list\n",
+    );
+  });
+
+  it("refuses a theme with no 48px picture", () => {
+    const result = checkIcon({
+      pictures: deep.map((folder) => `${folder}/infinitary.png`),
+      listed: ["48x48/apps", ...deep],
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("the package installed no 48x48 picture of infinitary\n");
   });
 });

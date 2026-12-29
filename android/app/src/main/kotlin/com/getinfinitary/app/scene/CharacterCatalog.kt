@@ -55,6 +55,40 @@ class CharacterCatalog private constructor(json: JsonElement) {
         val dust = Dust(json["dust"]!!)
     }
 
+    /** The massive fleet's crew web (orbitalPlanes.ts, MASSIVE_FLEET); PhoneCrewWeb places, links and switches it. */
+    class MassiveFleet(json: JsonElement) {
+        class Web(json: JsonElement) {
+            val ringPx = json.d("ringPx"); val spreadPx = json.d("spreadPx"); val depthPx = json.d("depthPx")
+            val smallShare = json.d("smallShare"); val fullCrew = json.i("fullCrew"); val clearPx = json.d("clearPx"); val outerPx = json.d("outerPx")
+            val tiltDeg = json.d("tiltDeg"); val node = json.d("node"); val degPerSec = json.d("degPerSec")
+            val startRad = json.d("startRad"); val gapRad = json.d("gapRad"); val knotShare = json.d("knotShare"); val knotCrew = json.d("knotCrew")
+            val knotSpread = json.d("knotSpread"); val knotDepth = json.d("knotDepth"); val settleMs = json.d("settleMs")
+        }
+        class Nodes(json: JsonElement) {
+            val workingCorePx = json.d("workingCorePx"); val captainCorePx = json.d("captainCorePx"); val idleCorePx = json.d("idleCorePx")
+            val workingGlowPx = json.d("workingGlowPx"); val captainGlowPx = json.d("captainGlowPx"); val idleGlowPx = json.d("idleGlowPx")
+            val glow = json.d("glow"); val captainRingPx = json.d("captainRingPx"); val waitRingPx = json.d("waitRingPx")
+            val solidUnderPointerPx = json.d("solidUnderPointerPx"); val hitPx = json.d("hitPx")
+        }
+        class Links(json: JsonElement) {
+            val reachPx = json.d("reachPx"); val perCrewmate = json.i("perCrewmate"); val betweenProjects = json["betweenProjects"].bool!!
+            val bridges = json.i("bridges"); val bridgeReach = json.d("bridgeReach"); val fadeFrom = json.d("fadeFrom"); val fadeTo = json.d("fadeTo")
+        }
+        class Motion(json: JsonElement) {
+            val driftPx = json.d("driftPx"); val signals = json["signals"].bool!!; val pulseMs = json.d("pulseMs")
+            val programRingPx = json.d("programRingPx"); val reviewCirclePx = json.d("reviewCirclePx")
+        }
+        class Moment(json: JsonElement) {
+            /** "wire": links light outward from the newcomer; "glide": a quiet blend. */
+            val style: String = json["style"].text!!
+            val durationMs = json.d("durationMs"); val foldShare = json.d("foldShare"); val wireFrom = json.d("wireFrom")
+            val wireReachPx = json.d("wireReachPx"); val backMs = json.d("backMs")
+        }
+        val threshold = json.i("threshold")
+        val web = Web(json["web"]!!); val nodes = Nodes(json["nodes"]!!); val links = Links(json["links"]!!)
+        val motion = Motion(json["motion"]!!); val moment = Moment(json["moment"]!!)
+    }
+
     val orbit = json["orbit"].doubleMap()
     val remoteTrip = json["remoteTrip"].doubleMap()
     val program = json["program"].doubleMap()
@@ -119,6 +153,7 @@ class CharacterCatalog private constructor(json: JsonElement) {
     val meteors = CharacterMeteors.Data(json["meteors"]!!)
     val fixedStars = FixedStars(json["fixedStars"]!!)
     val largeFleet = LargeFleet(json["largeFleet"]!!)
+    val massiveFleet = MassiveFleet(json["massiveFleet"]!!)
 
     companion object {
         @Volatile private var source: (() -> String)? = null

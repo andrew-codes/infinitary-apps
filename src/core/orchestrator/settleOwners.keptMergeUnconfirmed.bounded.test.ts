@@ -6,7 +6,7 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { APPROVED, approved, cleanFacts, REPAIRED } from "../../../tests/helpers/crewHarnessGit";
-import { ForgeMergeUnconfirmed } from "../forge";
+import { unconfirmedMerge } from "../forge";
 import { TaskService } from "../tasks/taskService";
 import { createChangeDelivery } from "./changeDelivery";
 
@@ -24,7 +24,7 @@ fakeCrewTimersEachTest();
 
 // Intent: outside issue #1941's follow-up for one change's merge, outside a batch. GitHub took
 // the background merge (202) and every read of its result failed with its 502, so the merge it
-// took may still land; the GitHub forge answers that as `ForgeMergeUnconfirmed`. The rule, in
+// took may still land; the GitHub forge answers that as `unconfirmedMerge`. The rule, in
 // one sentence: a merge of one change under the captain's kept approval that the host took and
 // did not confirm is never sent again at that version, whatever happens before each later run
 // of the approval, until its pull request reads merged or closed.
@@ -32,7 +32,7 @@ fakeCrewTimersEachTest();
 // Bounded check: every sequence of two events below, for the task's own pull request and for
 // one named by its number, run on the real settle owners over the GitHub stand-in.
 //
-// With GitHub's own id for the merge it took kept (`ForgeMergeUnconfirmed.mergeTask`), its
+// With GitHub's own id for the merge it took kept (`MergeAnswer.unconfirmed.mergeTask`), its
 // result, read later, may say that merge failed. The rule then reads: such a merge is
 // never sent again at its version until GitHub says the merge it took failed, and once GitHub
 // says so while the pull request reads open at that version, it is sent again once. A result
@@ -115,7 +115,7 @@ async function sentVersions(
       if (h.forge.sends > before) sent.push(head);
     }
   };
-  h.forge.refuse = new ForgeMergeUnconfirmed(UNREAD, reference);
+  h.forge.refuse = unconfirmedMerge(UNREAD, reference);
   h.supervisor.cardActions.act(h.card.id, "merge");
   await vi.waitFor(() => expect(h.authorization()?.waiting?.on).toBe("outcome"));
   // A merge sent again from here on would go through.

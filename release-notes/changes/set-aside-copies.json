@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "set-aside-copies",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Free the space a finished move left behind",
+      "body": "When your first mate moves to another computer or takes over the work on one, what was there before is set aside, not deleted. Settings, General now lists each old copy with its computer, date and size, and Remove deletes it for good once the move no longer needs it.",
+      "picture": {
+        "dark": "set-aside-copies-dark.webp",
+        "light": "set-aside-copies-light.webp",
+        "alt": "Settings, General, with a row named Old copies from a move that lists two copies on a Studio Mac, each with its date, its size and a Remove button"
+      },
+      "docsSite": [
+        "settings"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

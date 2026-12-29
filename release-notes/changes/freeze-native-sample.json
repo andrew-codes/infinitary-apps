@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-native-sample",
+      "reason": "Alpha-only freeze recorder: on a Mac, a main thread stall that goes a second with no JavaScript frame read, and lasts long enough to be sampled, now also keeps the main thread's native stack in the local freeze record, and the version summary a developer of Infinitary gets carries it. Nothing on screen changes, and no other build runs the recorder."
+    }
+  ]
+}

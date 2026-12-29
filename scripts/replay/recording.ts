@@ -16,7 +16,7 @@ import {
   extractTurnsFromJsonl,
   parseContextBlock,
 } from "../dispatch-corpus/dispatchTurns.ts";
-import { type ReplayWindow, windowEntries, windowJsonlText } from "./window.ts";
+import { inWindow, type ReplayWindow, windowEntries, windowJsonlText } from "./window.ts";
 
 export type JsonRecord = Record<string, unknown>;
 
@@ -123,7 +123,7 @@ export function wakeRef(payload: string): string {
   if (payload.startsWith("[fm-op] {")) {
     try {
       const receipt = JSON.parse(payload.slice("[fm-op] ".length));
-      if (receipt.event === "answer_task_closed" && typeof receipt.task?.id === "string" && typeof receipt.choice?.id === "string")
+      if ((receipt.event === "answer_task_closed" || receipt.event === "answer_task_chosen") && typeof receipt.task?.id === "string" && typeof receipt.choice?.id === "string")
         return `answer-closed:${receipt.task.id}:${receipt.choice.id}`;
     } catch {}
   }
@@ -143,6 +143,8 @@ export function wakeRef(payload: string): string {
   if (/^\[fm-op\] task \S+ ".*" failed:/s.test(payload)) {
     return `task-failed:${task(/^\[fm-op\] task (\S+)/)}`;
   }
+  const spent = /^\[fm-op\] (.+?) has used up this plan's allowance/.exec(payload)?.[1];
+  if (spent) return `spent:${spent}`;
   if (/the user chose/.test(payload)) return `chose:${task(/card "([^"]*)"/)}`;
   if (/dismissed the card/.test(payload)) return `dismissed:${task(/card "([^"]*)"/)}`;
   if (/deferred your card/.test(payload)) return `deferred:${task(/card "([^"]*)"/)}`;
@@ -185,6 +187,7 @@ export function factsWakeRef(
 ): string | null {
   switch (facts.kind) {
     case "answer-closed":
+    case "answer-chosen":
       return `answer-closed:${name(facts.handoff.task.id)}:${facts.handoff.choice.id}`;
     case "report":
       return `reported:${name(facts.task.id)}`;
@@ -199,6 +202,8 @@ export function factsWakeRef(
       return `guidance:${name(facts.task.id)}`;
     case "card-choice":
       return `chose:${name(facts.card.title)}`;
+    case "provider-cut-off":
+      return facts.class === "no_headroom" && !facts.model ? `spent:${facts.provider}` : null;
     default:
       return null;
   }
@@ -281,16 +286,24 @@ function textOf(content: unknown): string {
  * The Firstmate's recorded turns across its session files, in recorded
  * order: the captain's turns and the operational drains. Every file is read
  * through the one session reader, so a Claude-served session
- * replays exactly as a Pi one holding the same turns.
+ * replays exactly as a Pi one holding the same turns. `folds` holds the
+ * recorded times its older turns were folded into a summary.
  */
 export function readFirstmateRecording(
   files: string[],
   window: ReplayWindow | null = null,
-): { captain: RecordedFirstmateTurn[]; op: RecordedFirstmateTurn[] } {
+): { captain: RecordedFirstmateTurn[]; op: RecordedFirstmateTurn[]; folds: number[] } {
   const captain: RecordedFirstmateTurn[] = [];
+  const folds: number[] = [];
   const op: RecordedFirstmateTurn[] = [];
   for (const file of [...files].sort()) {
     const text = windowJsonlText(readSession(file).text, window);
+    for (const { entry } of windowEntries(text, null)) {
+      if (entry.type !== "compaction") continue;
+      const at = timestampOf(entry);
+      // A window trims only a recording's messages, so its folds are bounded here.
+      if (!window || inWindow(at, window)) folds.push(at);
+    }
     for (const turn of extractTurnsFromJsonl(text, file)) {
       const recorded = firstmateTurnFrom(turn);
       if (!recorded) continue;
@@ -299,7 +312,7 @@ export function readFirstmateRecording(
   }
   captain.sort((a, b) => a.at - b.at);
   op.sort((a, b) => a.at - b.at);
-  return { captain, op };
+  return { captain, op, folds: folds.sort((a, b) => a - b) };
 }
 
 export function readCrewRecording(

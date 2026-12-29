@@ -64,6 +64,23 @@ export type AccountStoreOptions = Omit<
   rail: { protectedIds: (providerId: string) => readonly string[] } | "home";
   /** After every settled read, so the lists and the news can follow it. */
   onSettled?: (account: CatalogAccount) => void;
+  /**
+   * Check for new models' first stop (`AntigravityHome.checkModels`): an
+   * Antigravity account's list is what its program offers, so its check is
+   * the offer check, and every other account comes back to `read`, this
+   * store's model-list read. Absent: every account is read here.
+   */
+  routeCheck?: (
+    accountId: string,
+    read: (accountId: string) => Promise<ModelCheck>,
+  ) => Promise<ModelCheck>;
+  /**
+   * After a check's read, once the board's lists and news have taken it in:
+   * each model of the provider that carries the board's "new" mark, with its
+   * levels (`ModelSlots.newModels`). Absent where no board is kept, such as
+   * a computer that runs work.
+   */
+  newModels?: (providerId: string) => Promise<NonNullable<ModelCheckList["newModels"]>>;
   /** A failed read, once per account until its reason changes. */
   log?: (line: string) => void;
   /** A successful read, once per account until what it served changes. */
@@ -98,12 +115,11 @@ export type AccountStore = {
    * The catalog pass: a model a connected account's provider published
    * while the app stays open reaches its lists, with no restart. It asks
    * pi.dev again for every Pi account, then reads again each account's own
-   * list that narrows Pi's catalog (Codex, Grok). With `clientLists`, as on
-   * this Mac, it reads each Claude account's client list too; a computer
-   * that runs work keeps those on its own schedule. Resolves once all have
+   * list that narrows Pi's catalog (Codex, Grok), and each Claude account's
+   * client list, beside any work on that account. Resolves once all have
    * settled; never rejects.
    */
-  refreshCatalogs: (options?: { clientLists?: boolean }) => Promise<void>;
+  refreshCatalogs: () => Promise<void>;
   /**
    * One account's read now, as the catalog pass reads it: a Pi account's
    * catalog (inside Pi's own window) and then its own list, any other
@@ -116,8 +132,10 @@ export type AccountStore = {
    * `readAccount` starts, except that a Pi account's catalog is asked of
    * pi.dev even inside Pi's window, and failing it fails the check. Bedrock
    * and custom connections, and an account that is gone or paused, have
-   * nothing to check. A Pi account's answer also says what the read found
-   * about a missing model (`ModelCheck.list`). Never rejects.
+   * nothing to check. A checked answer also says what the read found
+   * (`ModelCheck.list`): the program version that decides a Codex or Claude
+   * list, what a Pi account's catalog holds, and the models the board marks
+   * new. Never rejects.
    */
   checkAccount: (accountId: string) => Promise<ModelCheck>;
   /**
@@ -126,6 +144,23 @@ export type AccountStore = {
    */
   readStale: (gapMs: number) => Promise<void>;
 };
+
+/**
+ * A checked answer with the models the board marks new for its account's
+ * provider (`AccountStoreOptions.newModels`), on whichever computer the
+ * account is: a computer that runs work keeps no board, so the home adds
+ * them to its answer. Any other answer, or one with no board or provider
+ * to ask, is left as it is.
+ */
+export async function withNewModels(
+  check: ModelCheck,
+  providerId: string | undefined,
+  newModels: ((providerId: string) => Promise<ModelCheckList["newModels"]>) | undefined,
+): Promise<ModelCheck> {
+  if (check.outcome !== "checked" || !newModels || !providerId) return check;
+  const found = await newModels(providerId).catch(() => undefined);
+  return found ? { ...check, list: { ...check.list, newModels: found } } : check;
+}
 
 export function createAccountStore(
   paths: Pick<AppPaths, "accountsDir">,
@@ -139,6 +174,8 @@ export function createAccountStore(
     http,
     rail,
     onSettled,
+    routeCheck,
+    newModels,
     log,
     info,
     ...vaultOptions
@@ -206,7 +243,7 @@ export function createAccountStore(
         offline,
         ...devEndpoint("CODEX_MODELS_URL"),
       }),
-      xai: grokListReader({ resolveAuth, http, offline, ...devEndpoint("GROK_MODELS_URL") }),
+      xai: grokListReader({ resolveAuth, http, offline }),
     },
     accounts: () =>
       vault
@@ -242,14 +279,12 @@ export function createAccountStore(
   // tries are the served reads' own (`ServedModels.lastTried`).
   const piTried = new Map<string, number>();
   const isPi = (providerId: string) => backendForProvider(providerId) === "pi";
-  const refreshCatalogs = async (passOptions?: { clientLists?: boolean }): Promise<void> => {
+  const refreshCatalogs = async (): Promise<void> => {
     const enabled = vault.list().filter((account) => account.enabled);
     for (const account of enabled) if (isPi(account.providerId)) piTried.set(account.id, now());
-    const clients = passOptions?.clientLists
-      ? enabled
-          .filter((account) => account.providerId === CLAUDE_PROVIDER_ID)
-          .map((account) => ownLists.refresh(account.id))
-      : [];
+    const clients = enabled
+      .filter((account) => account.providerId === CLAUDE_PROVIDER_ID)
+      .map((account) => ownLists.refresh(account.id));
     await Promise.all([
       vault.refreshPiCatalogs().then(() =>
         Promise.all(
@@ -303,20 +338,30 @@ export function createAccountStore(
     const failsWithChatGpt = offered?.filter((model) => CODEX_CHATGPT_UNSUPPORTED.has(model.id));
     const cannotRun = offered?.filter((model) => !CODEX_CHATGPT_UNSUPPORTED.has(model.id));
     return {
+      client: "codex",
       clientVersion: codexClientVersion(),
       ...(catalogAt !== undefined ? { catalogAt } : {}),
       ...(cannotRun ? { cannotRun } : {}),
       ...(failsWithChatGpt?.length ? { failsWithChatGpt } : {}),
     };
   };
-  const checkAccount = async (accountId: string): Promise<ModelCheck> => {
+  // How this store's own read of one account ended, and what a Pi or Claude
+  // account's read found: the version of the program whose list it is, and
+  // for a Pi account what its catalog holds.
+  const readCheck = async (accountId: string): Promise<ModelCheck> => {
     const account = vault.list().find((entry) => entry.id === accountId && entry.enabled);
     if (!account || !checksModelsFree(account.providerId)) return { outcome: "none" };
     const settled = await readAccount(accountId, true).catch(() => "failed" as const);
     if (settled === "deferred") return { outcome: "busy" };
     if (settled !== "failed") {
-      return isPi(account.providerId)
-        ? { outcome: "checked", list: await checkedList(accountId, account.providerId) }
+      if (isPi(account.providerId))
+        return { outcome: "checked", list: await checkedList(accountId, account.providerId) };
+      const clientVersion =
+        account.providerId === CLAUDE_PROVIDER_ID
+          ? ownLists.read(accountId)?.clientVersion
+          : undefined;
+      return clientVersion
+        ? { outcome: "checked", list: { client: "claude-code", clientVersion } }
         : { outcome: "checked" };
     }
     const why = ownLists.lastFailure(accountId);
@@ -330,6 +375,14 @@ export function createAccountStore(
               ? "missing"
               : "failed",
     };
+  };
+  // Every provider's checked answer ends the same way: the models the board
+  // marks new, read only after the news has taken the read in, so the
+  // answer names what the board shows.
+  const checkAccount = async (accountId: string): Promise<ModelCheck> => {
+    const check = await (routeCheck ? routeCheck(accountId, readCheck) : readCheck(accountId));
+    const providerId = vault.list().find((entry) => entry.id === accountId)?.providerId;
+    return withNewModels(check, providerId, newModels);
   };
   const readStale = async (gapMs: number): Promise<void> => {
     const at = now();

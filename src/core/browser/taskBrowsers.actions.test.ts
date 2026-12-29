@@ -206,7 +206,7 @@ describe('a frame on the page (docs/task-browser.md, "Frames")', () => {
       { action: "drag", ref: "g1:e1", to: "g1:e4" },
     ] as const) {
       expect((await browser.act(input)).text).toBe(
-        'checkbox "Verify you are human" [g1:e4] is in a human check from challenges.cloudflare.com, which only the captain answers. On a search engine\'s page, ask no one: find pages with your web search tool instead, or, with none, with another search engine or from addresses you know. On a page your task needs, ask the captain on a card with emit_card browser_handoff.',
+        'checkbox "Verify you are human" [g1:e4] is in a human check from challenges.cloudflare.com, which only the captain answers. On a search engine\'s page, ask no one: find pages with your web search tool instead, or, with none, with another search engine or from addresses you know. On a page your task needs, ask the captain on a card with infinitary-card-axi emit browser_handoff.',
       );
     }
     expect(page.effects).toEqual(before);
@@ -432,13 +432,14 @@ describe('a page downloads a file (docs/task-browser.md, "A download")', () => {
     await browser.navigate({ url: "http://localhost:5173/" });
     const handle = { session: h.browsers.session, generation: 1 };
     await h.browsers.takeControl("t1", handle);
-    const path = hostSaves(
+    hostSaves(
       h.pages[0] as FakePage,
       "https://bank.example/statement",
       "statement-october.pdf",
       "%PDF-1.4 statement",
     );
     await h.browsers.returnControl("t1", handle);
+    const path = join(h.evidence, "t1", "downloads", "statement-october.pdf");
     expect((await browser.inspect({})).text).toContain(`- ${path} (`);
   });
 

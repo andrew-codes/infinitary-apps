@@ -1,27 +1,46 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { inLanguage } from "@shared/i18n/current";
 import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import type { LiveValidation } from "@shared/liveValidation";
 import type { PlanPart } from "@shared/planParts";
-import type { CaptainAction } from "@shared/requiredActions";
+import { type CaptainAction, stepWayBackWords } from "@shared/requiredActions";
 import { foldForSearch } from "@shared/searchText";
 import { tagExpressionRefusal } from "@shared/tagExpression";
 import { taskChangeOf } from "@shared/taskFacts";
+import type { TaskListRowKey } from "@shared/taskListRow";
 import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
-import type { TaskTime } from "@shared/taskTime";
+import type { TaskTime, TaskTimeSpan } from "@shared/taskTime";
 import { attachmentPath } from "../attachments";
-import { readerResolvedEvent, readerTimeline, servedTaskTitle } from "../orchestrator/readerData";
+import { readerSavedAnswer, servedTaskTitle } from "../orchestrator/readerData";
 import type { CardResolution } from "../storage/cardStore";
-import type { TaskEventActor } from "../storage/taskEventStore";
-import type { TaskDelivery, TaskRecord, TaskStatus } from "../storage/taskRecords";
+import { currentReceipt } from "../storage/changeProjection";
+import type { TaskEvent, TaskEventActor } from "../storage/taskEventStore";
+import type { MarkerMatch } from "../storage/taskMarkerStore";
+import type { TaskDelivery, TaskGate, TaskRecord, TaskStatus } from "../storage/taskRecords";
+import type { TaskMatch } from "../storage/taskSearch";
 import type { TaskSelection, TaskSelectionInput } from "../storage/taskSelection";
+import type { WindowUsage, WindowUsageInput } from "../storage/windowUsage";
+import { atOneMoment, inTurns, type TurnOptions } from "../turnParts";
 import type { TagReader } from "../workspace/tagReader";
+import { type AgentTimelineReader, agentTimeline, agentTimelineParts } from "./agentTimeline";
 import { alreadyAllowed } from "./alreadyAllowed";
 import { crewFilingStateOf, queueWaitOf } from "./queueWait";
-import { servedLinkLines } from "./readerLinkLines";
+import { askHoldsReaderWords } from "./readerAskLines";
 import type { ReportEntry } from "./reportEntry";
 import { servedHoldWords } from "./servedHold";
+import { stepWayBack } from "./stepWaits";
+import { askingDecision, gateFacts, liveGate } from "./taskHolds";
 import { TaskService } from "./taskService";
-import type { TaskTimeline } from "./taskTimeline";
+import type { TimelineSourceRead } from "./taskTimeline";
+import {
+  servedDecision,
+  type TaskWindowFields,
+  type TaskWindowSummary,
+  windowDecisions,
+  windowRuleOf,
+  windowSummary,
+  windowUsageByTask,
+} from "./taskWindow";
 
 /**
  * The `tasks` query (task-system P2, design section 7): the full query
@@ -42,7 +61,11 @@ export type TaskQueryInput = {
   key?: string;
   /** The explicitly requested field; only timeline reads load its retained source bodies. */
   field?: string;
-  /** Case-insensitive substring over title and goal. */
+  /**
+   * Today's case-insensitive substring over title and goal first, then the
+   * tasks the record's word index finds across every part of their record,
+   * each list row with its `match`.
+   */
   text?: string;
   /** Children of this task (key or id). */
   parent?: string;
@@ -52,6 +75,14 @@ export type TaskQueryInput = {
    * finds every waiting task without a text search over long goals (INF-9156).
    */
   side_effect?: boolean;
+  /**
+   * Only tasks a whole marker finds (docs/task-record.md, "A task's
+   * markers"): tasks carrying it, and tasks a closed task carrying it was
+   * replaced by, through chains. Each row names the markers that found it.
+   */
+  marker?: string;
+  /** As `marker`, for every marker that starts with this prefix. */
+  marker_prefix?: string;
   limit?: number;
   /** Row pagination for a crewmate collecting a complete task list. */
   skip?: number;
@@ -74,6 +105,16 @@ export type TaskQueryInput = {
    * names under, such as one product's tags in a project tagging several.
    */
   tag?: string;
+  /**
+   * A review window (docs/axi-commands.md, "Reading a review window"): only
+   * tasks updated from `since` to `until`, newest first (with `text`, a
+   * typed key first, then title and goal finds newest first, then word finds
+   * by rank), each row carrying its decisions, rule and token use inside the
+   * window (`taskWindow.ts`), and a list's first page the window's summary.
+   * Milliseconds.
+   */
+  since?: number;
+  until?: number;
 };
 
 /** One repository of a project of several, with its folder where it has one. */
@@ -94,11 +135,22 @@ export type TaskQueryProject = {
  */
 export type TaskQueryPlace = { computer: string; evidence_folder?: string };
 
+/** What a key read has read off the main thread before it builds its row (`TaskQueryReach.ahead`). */
+export type TaskReadAhead = {
+  /** The crewmate's turns, from its kept sessions. */
+  turns: readonly TaskTimeSpan[];
+};
+
+/** What a key read already holds when it asks where its task's time went. */
+export type TaskTimeRead = { events: readonly TaskEvent[] } & Partial<TaskReadAhead>;
+
 /** What the core's composition supplies beyond the record; each absent says nothing. */
 export type TaskQueryReach = {
   select?: (input: TaskSelectionInput) => Promise<TaskSelection>;
+  /** Where a later page of a kept text search's rows matched, read off the main thread. */
+  matches?: (input: { ids: string[]; text: string }) => Promise<Record<string, TaskMatch>>;
   pendingResponses?: (taskId: string) => import("@shared/crewResponses").ResponseRequest[];
-  timeline?: Pick<TaskTimeline, "sources">;
+  timeline?: AgentTimelineReader;
   /** A project's folder on the computer where the first mate lives. */
   projectFolder?: (repoId: string) => string | undefined;
   /** The tag waits' reader of the project's tags, which a merged task's `first_tag` shares. */
@@ -110,19 +162,32 @@ export type TaskQueryReach = {
   /** The words of a task's newest card, served as its body is (`servedNewestWords`). */
   cardWords?: (taskId: string) => string | undefined;
   /** Where a task's time went, as its record's Timeline tab reads it (`taskTimeFrom`). */
-  time?: (record: TaskRecord) => TaskTime;
+  time?: (record: TaskRecord, read?: TaskTimeRead) => TaskTime;
+  /**
+   * Reads off the main thread what a key read awaits before it builds its
+   * row: a long session parsed inside the row, or rows it waits for the disk
+   * for, would hold that thread for as long as they take.
+   */
+  ahead?: (record: TaskRecord) => Promise<TaskReadAhead>;
   /**
    * Runs each synchronous part of the read on the main thread as a step of
-   * the freeze recorder: the start, and a list's rows built once the
-   * record's thread answers its page (docs/freeze-recorder.md, "Work outside
-   * the pass").
+   * the freeze recorder: the start, and the rows built once the record's
+   * thread answers a list's page or reads a task ahead, a review window's
+   * one row a step (docs/freeze-recorder.md, "Work outside the pass").
    */
   step?: <T>(run: () => T) => T;
+  /** A review window's token use from the usage ledger (`windowUsage.ts`). */
+  windowUsage?: (input: WindowUsageInput) => Promise<WindowUsage>;
 };
 
 /** Closing metadata keeps distinct bodies; a body equal to the newest card is not repeated. */
 type ClosingBody<T extends { body: string }> = Omit<T, "body"> & { body?: string };
-export type TaskQueryResolution = Omit<CardResolution, "card" | "offer"> & {
+/**
+ * The served resolution goes without its row's typed `ending`: every
+ * resolution served here is the captain's own, and its card's actions say
+ * whether its `action` is a choice of one.
+ */
+export type TaskQueryResolution = Omit<CardResolution, "card" | "offer" | "ending"> & {
   card: ClosingBody<CardResolution["card"]>;
   offer?: ClosingBody<NonNullable<CardResolution["offer"]>>;
 };
@@ -139,16 +204,19 @@ function queryResolution(resolved: CardResolution, newestBody?: string): TaskQue
     const { body: _body, ...rest } = value;
     return rest;
   };
+  const { ending: _ending, ...served } = resolved;
   return {
-    ...resolved,
+    ...served,
     card: withoutRepeatedBody(resolved.card),
     ...(resolved.offer ? { offer: withoutRepeatedBody(resolved.offer) } : {}),
   };
 }
 
 export type TaskQueryRow = {
+  /** On a text search's list row: where the words matched, its reference and a snippet. */
+  match?: ServedTaskMatch;
   /** Retained entries and exact sources, shared with Activity. Explicit timeline field reads only. */
-  timeline?: ReturnType<TaskTimeline["sources"]>;
+  timeline?: TimelineSourceRead[];
   /** Every conversation on this task; earlier attempts keep their own lists. By-key only. */
   sessions?: ReturnType<TaskService["archive"]["sessions"]>;
   earlier_attempt?: string;
@@ -189,6 +257,14 @@ export type TaskQueryRow = {
   project: string;
   /** Its project's tags it carries (docs/task-tags.md), by name. */
   tags?: string[];
+  /** Its own markers (docs/task-record.md, "A task's markers"). By-key only. */
+  markers?: string[];
+  /**
+   * On a list by marker or prefix, the markers that found it, each naming
+   * the key of the task it came from when a closed task's replaced-by link
+   * carried it here.
+   */
+  matching_markers?: { marker: string; from?: string }[];
   priority: number;
   start_policy?: string;
   parent?: string;
@@ -226,7 +302,7 @@ export type TaskQueryRow = {
   /** Explicit task override; absent inherits the selected model’s default. */
   crew_speed?: import("@shared/crewSpeed").CrewSpeed;
   /** The captain's named effort for this task; absent inherits Settings → Models. */
-  reasoning?: import("@shared/modelSlots").ReasoningChoice;
+  reasoning?: import("@shared/modelSlots").ReasoningPick;
   /**
    * The row's latest report. Only a fetch BY KEY carries it (Task B): a
    * builder that names an investigation as its basis reads the answer back
@@ -256,12 +332,18 @@ export type TaskQueryRow = {
    */
   decisions?: {
     event_id: number;
+    /** When it was decided, on a review window's row. */
+    at?: string;
     text: string;
     by: TaskEventActor;
     data: Record<string, unknown> | null;
   }[];
   /** Explicitly named source, never guessed from the prose. */
   basis?: string;
+  /** On a review window's row: the automation rule its work came from. */
+  rule?: TaskWindowFields["rule"];
+  /** On a review window's row: its token use inside the window, by model. */
+  usage?: TaskWindowFields["usage"];
   /**
    * Every task that names this one as its basis, open or closed, with its
    * status, closing reason, short outcome and change (INF-976): the work
@@ -368,10 +450,7 @@ export function builtOnRows(tasks: TaskService, id: string): TaskQueryBuiltOn[] 
  * 15-row list and dropped the middle rows, so a search for every waiting
  * task missed most of them (INF-9156). Everything else is one by-key read away.
  */
-export type TaskListRow = Pick<
-  TaskQueryRow,
-  "key" | "status" | "title" | "waiting" | "hold" | "closed_reason"
->;
+export type TaskListRow = Pick<TaskQueryRow, TaskListRowKey>;
 
 export function taskListRow(row: TaskQueryRow): TaskListRow {
   return {
@@ -381,7 +460,66 @@ export function taskListRow(row: TaskQueryRow): TaskListRow {
     ...(row.waiting ? { waiting: row.waiting } : {}),
     ...(row.hold ? { hold: row.hold } : {}),
     ...(row.closed_reason ? { closed_reason: row.closed_reason } : {}),
+    ...(row.matching_markers ? { matching_markers: row.matching_markers } : {}),
+    ...(row.match ? { match: row.match } : {}),
   };
+}
+
+/** A list row's match as an agent reads it (`TaskMatch`). */
+export type ServedTaskMatch = Omit<TaskMatch, "marked">;
+
+/**
+ * A match as the list serves it: a snippet of an unsafe data reader's words
+ * keeps their fence, marked the same on every read, as the by-key read marks
+ * them (docs/agents-reach.md, "An unsafe data reader"). A reader task's words
+ * are its own except the captain's messages attached to it: one is marked by
+ * the timeline's rule on whichever task it reached (`askHoldsReaderWords`).
+ */
+function servedMatch(
+  tasks: TaskService,
+  record: TaskRecord,
+  match: TaskMatch | undefined,
+  timeline: TaskQueryReach["timeline"],
+): ServedTaskMatch | undefined {
+  if (!match) return undefined;
+  const { marked, snippet, ...rest } = match;
+  if (snippet === undefined) return rest;
+  const reader =
+    marked === true ||
+    (match.in === "captain's message"
+      ? match.ref !== undefined && askHoldsReaderWords(match.ref, tasks, timeline)
+      : record.shape?.unsafe_data_reader === true);
+  return {
+    ...rest,
+    snippet: reader
+      ? readerSavedAnswer(`search:${record.id}:${match.in}:${match.ref ?? ""}`, snippet)
+      : snippet,
+  };
+}
+
+/** The marker find a list asks for, when it asks for one. */
+function markerMatchOf(input: TaskQueryInput): MarkerMatch | undefined {
+  if (input.marker !== undefined) return { marker: input.marker };
+  if (input.marker_prefix !== undefined) return { prefix: input.marker_prefix };
+  return undefined;
+}
+
+/** A list's rows with the markers that found each, when the list is a marker find. */
+function withMatchingMarkers(
+  tasks: TaskService,
+  input: TaskQueryInput,
+  rows: TaskQueryRow[],
+): TaskQueryRow[] {
+  const match = markerMatchOf(input);
+  if (!match || input.key) return rows;
+  const found = tasks.markersFinding(
+    rows.map((row) => row.task_id),
+    match,
+  );
+  return rows.map((row) => {
+    const matching = found.get(row.task_id);
+    return matching ? { ...row, matching_markers: matching } : row;
+  });
 }
 
 export const TASK_QUERY_DEFAULT_LIMIT = 30;
@@ -403,7 +541,9 @@ function matchesStatus(record: TaskRecord, status: TaskQueryInput["status"]): bo
 export async function queryTasksAsync(
   ...args: Parameters<typeof queryTasks>
 ): Promise<ReturnType<typeof queryTasks>> {
-  const [tasks, input, , , , reach] = args;
+  const [tasks, input, repoName, , , reach] = args;
+  const window = windowOf(input);
+  if (window) return windowPage(tasks, input, window, repoName, reach);
   const result = await (reach?.step
     ? reach.step(() => selectAndQuery(...args))
     : selectAndQuery(...args));
@@ -414,6 +554,85 @@ export async function queryTasksAsync(
     ...result,
     rows: [await withFirstTag(tasks, row, reach.projectFolder, reach.tags, input.tag)],
   };
+}
+
+function windowOf(input: TaskQueryInput): { since: number; until: number } | undefined {
+  return input.since !== undefined && !input.key && !input.projects
+    ? { since: input.since, until: input.until ?? Number.MAX_SAFE_INTEGER }
+    : undefined;
+}
+
+/**
+ * A review window's page (docs/axi-commands.md, "Reading a review window"):
+ * its rows with their token use there, and a list's first page with the
+ * window's summary. Each row is built in a turn of its own, since a row
+ * reads its task's graph and history and a page of 100 in one turn held the
+ * main thread for 461 ms on a long record; whatever grows with the window,
+ * its selection and its token use, is the record process's to read.
+ */
+async function windowPage(
+  tasks: TaskService,
+  input: TaskQueryInput,
+  window: { since: number; until: number },
+  repoName: ((repoId: string) => string | undefined) | undefined,
+  reach: TaskQueryReach = {},
+): Promise<TaskQueryResult> {
+  const step = reach.step ?? (<T>(run: () => T) => run());
+  const asked = input.ids ? undefined : step(() => listSelection(tasks, input));
+  if (!input.ids && !asked) return { rows: [], total: 0 };
+  const selected = asked
+    ? await step(() => (reach.select ? reach.select(asked) : tasks.select(asked)))
+    : undefined;
+  const ids = selected?.ids ?? input.ids?.slice(0, TASK_QUERY_MAX_LIMIT) ?? [];
+  const text = input.text?.trim();
+  const matches =
+    selected || !text
+      ? (selected?.matches ?? {})
+      : await step(() => (reach.matches ?? tasks.matches.bind(tasks))({ ids, text }));
+  const [usage, rows] = await Promise.all([
+    reach.windowUsage?.({ ...window, taskIds: ids, totals: selected !== undefined }),
+    windowRows(tasks, input, ids, matches, repoName ?? (() => undefined), reach, step),
+  ]);
+  const total = selected?.total ?? rows.length;
+  const byTask = usage && windowUsageByTask(usage.rows);
+  return {
+    rows: rows.map((row) => {
+      const own = byTask?.get(row.task_id);
+      return own ? { ...row, usage: own } : row;
+    }),
+    total,
+    ...(selected?.order ? { order: selected.order } : {}),
+    ...(usage?.totals ? { summary: windowSummary(window, total, usage.totals) } : {}),
+  };
+}
+
+async function windowRows(
+  tasks: TaskService,
+  input: TaskQueryInput,
+  ids: readonly string[],
+  matches: Record<string, TaskMatch>,
+  repoName: (repoId: string) => string | undefined,
+  reach: TaskQueryReach,
+  step: <T>(run: () => T) => T,
+): Promise<TaskQueryRow[]> {
+  const projectKeys = step(
+    () => new Map(tasks.projects.list().map((entry) => [entry.id, entry.key])),
+  );
+  const rows: TaskQueryRow[] = [];
+  for (const id of ids) {
+    await nextTurn();
+    const row = step(() => {
+      const record = tasks.get(id);
+      if (!record) return undefined;
+      return tasks.readProjection(() => {
+        const match = servedMatch(tasks, record, matches[id], reach.timeline);
+        const row = windowRow(tasks, record, toRow(tasks, record, projectKeys, repoName), input);
+        return { ...row, ...(match ? { match } : {}) };
+      }, [record]);
+    });
+    if (row) rows.push(row);
+  }
+  return step(() => withMatchingMarkers(tasks, input, rows));
 }
 
 async function withFirstTag(
@@ -439,29 +658,90 @@ function isMergedOrLanded(record: TaskRecord): boolean {
   return record.closedReason === "merged" || record.closedReason === "landed";
 }
 
-async function selectAndQuery(
-  ...args: Parameters<typeof queryTasks>
-): Promise<ReturnType<typeof queryTasks>> {
-  const [tasks, input, , , , reach] = args;
-  if (!reach?.select || input.key || input.ids || input.projects) return queryTasks(...args);
+/** What a list asks the record for; nothing where its project or parent names none. */
+function listSelection(tasks: TaskService, input: TaskQueryInput): TaskSelectionInput | undefined {
   const project = input.project?.trim()
     ? (tasks.projects.byKey(input.project) ?? tasks.projects.get(input.project))
     : undefined;
   const parent = input.parent?.trim() ? tasks.resolve(input.parent) : undefined;
-  if ((input.project?.trim() && !project) || (input.parent?.trim() && !parent))
-    return { rows: [], total: 0 };
-  const selection = await reach.select({
+  if ((input.project?.trim() && !project) || (input.parent?.trim() && !parent)) return undefined;
+  return {
     ...(project ? { projectId: project.id } : {}),
     ...(parent ? { parentId: parent.id } : {}),
     status: input.status,
     text: input.text,
     ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
+    ...windowSelection(input),
+    ...(input.marker !== undefined ? { marker: input.marker } : {}),
+    ...(input.marker_prefix !== undefined ? { marker_prefix: input.marker_prefix } : {}),
     snapshot: input.snapshot,
     limit: Math.max(1, Math.min(input.limit ?? TASK_QUERY_DEFAULT_LIMIT, TASK_QUERY_MAX_LIMIT)),
     skip: Math.max(0, Math.floor(input.skip ?? 0)),
-  });
+  };
+}
+
+async function selectAndQuery(
+  ...args: Parameters<typeof queryTasks>
+): Promise<ReturnType<typeof queryTasks>> {
+  const [tasks, input, , , , reach] = args;
+  const one = input.key?.trim() && !input.projects ? tasks.resolve(input.key) : undefined;
+  if (one && input.field === "timeline" && reach?.timeline)
+    return timelineRead(args, one.id, reach, reach.timeline);
+  if (one && reach?.ahead) {
+    const ahead = await reach.ahead(one);
+    const build = () =>
+      queryTasks(tasks, input, args[2], args[3], args[4], reach, undefined, ahead);
+    return reach.step ? reach.step(build) : build();
+  }
+  const text = input.text?.trim();
+  if (input.ids && text && reach?.matches && !input.key && !input.projects) {
+    const ids = input.ids.slice(0, TASK_QUERY_MAX_LIMIT);
+    const matches = await reach.matches({ ids, text });
+    const build = () =>
+      queryTasks(tasks, input, args[2], args[3], args[4], reach, {
+        ids,
+        total: ids.length,
+        matches,
+      });
+    return reach.step ? reach.step(build) : build();
+  }
+  if (!reach?.select || input.key || input.ids || input.projects) return queryTasks(...args);
+  const asked = listSelection(tasks, input);
+  if (!asked) return { rows: [], total: 0 };
+  const selection = await reach.select(asked);
   const build = () => queryTasks(tasks, input, args[2], args[3], args[4], reach, selection);
   return reach.step ? reach.step(build) : build();
+}
+
+/**
+ * A key read of the `timeline` field, over the main thread's turns: a task
+ * weeks old has thousands of entries, and reading them in one go held that
+ * thread for as long as all of them took. What the read waits longest for,
+ * the crewmate's sessions, is read first, once; then the timeline and its
+ * row, as of one moment.
+ */
+async function timelineRead(
+  args: Parameters<typeof queryTasks>,
+  id: string,
+  reach: TaskQueryReach,
+  timeline: AgentTimelineReader,
+): Promise<TaskQueryResult> {
+  const [tasks, input, repoName, cardBody, resolution] = args;
+  const { step = (run) => run() } = reach;
+  // One projection a turn: the tasks a turn's lines name are each read once.
+  const turns: TurnOptions = { turn: (run) => step(() => tasks.readProjection(run)) };
+  const record = tasks.get(id);
+  // Only the rows `reach.ahead` leaves in memory matter here: its turns are for the time, which this row leaves out.
+  await Promise.all([record && reach.ahead?.(record), inTurns(timeline.ahead(id), turns)]);
+  function* row() {
+    const read = tasks.get(id);
+    const entries = read ? yield* agentTimelineParts(tasks, read, timeline) : undefined;
+    yield;
+    return queryTasks(tasks, input, repoName, cardBody, resolution, reach, undefined, {
+      ...(entries ? { timeline: entries } : {}),
+    });
+  }
+  return atOneMoment(row, () => timeline.moment(id), turns);
 }
 
 export function queryTasks(
@@ -477,17 +757,24 @@ export function queryTasks(
   resolution: (taskId: string) => CardResolution | undefined = () => undefined,
   reach: TaskQueryReach = {},
   selection?: TaskSelection,
-): { rows: TaskQueryRow[]; total: number; projects?: TaskQueryProject[]; order?: string[] } {
+  /** What was read of the key's task before this (`TaskQueryReach.ahead`, `timelineRead`). */
+  { timeline, ...ahead }: Partial<TaskReadAhead> & Pick<TaskQueryRow, "timeline"> = {},
+): TaskQueryResult {
   if (input.projects) return { rows: [], total: 0, projects: projectRows(tasks, reach) };
   if (input.ids) {
     const projectKeys = new Map(tasks.projects.list().map((entry) => [entry.id, entry.key]));
     const wanted = input.ids.slice(0, TASK_QUERY_MAX_LIMIT);
     const found = new Map(tasks.getMany(wanted).map((record) => [record.id, record]));
+    const text = input.text?.trim();
+    const matches = text ? (selection?.matches ?? tasks.matches({ ids: wanted, text })) : {};
     const rows = wanted.flatMap((id) => {
       const record = found.get(id);
-      return record ? [toRow(tasks, record, projectKeys, repoName)] : [];
+      if (!record) return [];
+      const match = servedMatch(tasks, record, matches[id], reach.timeline);
+      const row = windowRow(tasks, record, toRow(tasks, record, projectKeys, repoName), input);
+      return [{ ...row, ...(match ? { match } : {}) }];
     });
-    return { rows, total: rows.length };
+    return { rows: withMatchingMarkers(tasks, input, rows), total: rows.length };
   }
   const limit = Math.max(
     1,
@@ -512,6 +799,9 @@ export function queryTasks(
         status: input.status,
         text: input.text,
         ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
+        ...windowSelection(input),
+        ...(input.marker !== undefined ? { marker: input.marker } : {}),
+        ...(input.marker_prefix !== undefined ? { marker_prefix: input.marker_prefix } : {}),
         snapshot: input.snapshot,
         limit,
         skip: Math.max(0, Math.floor(input.skip ?? 0)),
@@ -541,6 +831,9 @@ export function queryTasks(
         });
       })();
   const projectKeys = new Map(tasks.projects.list().map((entry) => [entry.id, entry.key]));
+  // A timeline read serves that field alone, and the card's words and the time
+  // take tens of milliseconds of one turn to work out on a long record.
+  const timelineOnly = one && input.field === "timeline" ? reach.timeline : undefined;
   // One projection composes each task once for the whole page: a row and
   // the parents, blockers and follow-ups its neighbours share (INF-3412).
   const rows = tasks.readProjection(
@@ -550,19 +843,29 @@ export function queryTasks(
         // compact index and never carries bodies in bulk.
         .map((record) => {
           const resolved = one ? resolution(record.id) : undefined;
-          const row = toRow(tasks, record, projectKeys, repoName, one ? cardBody : undefined);
+          // A long history takes tens of milliseconds to decode, so the
+          // whole row reads it once.
+          const events = one ? tasks.timeline(record.id) : [];
+          const row = windowRow(
+            tasks,
+            record,
+            toRow(tasks, record, projectKeys, repoName, one ? { cardBody, events } : undefined),
+            input,
+          );
           return {
             ...row,
             ...(one
               ? {
-                  ...(input.field === "timeline" && reach.timeline
-                    ? { timeline: agentTimeline(tasks, record, reach.timeline) }
+                  ...(timelineOnly
+                    ? { timeline: timeline ?? agentTimeline(tasks, record, timelineOnly) }
                     : {}),
                   ...(reach.pendingResponses
                     ? { response_requests: reach.pendingResponses(record.id) }
                     : {}),
-                  ...cardWordsOf(row.card, reach.cardWords?.(record.id)),
-                  ...(reach.time ? { time: reach.time(record) } : {}),
+                  ...(timelineOnly ? {} : cardWordsOf(row.card, reach.cardWords?.(record.id))),
+                  ...(reach.time && !timelineOnly
+                    ? { time: reach.time(record, { events, ...ahead }) }
+                    : {}),
                   sessions: tasks.archive.sessions(record.id, reach.sessionFolderOf?.(record)),
                   ...(record.shape?.escalate_from
                     ? {
@@ -589,24 +892,66 @@ export function queryTasks(
               ? { validation_assignment: record.delivery.validationAssignment }
               : {}),
             ...(one ? (reach.placeOf?.(record) ?? {}) : {}),
+            ...(() => {
+              const match = one
+                ? undefined
+                : servedMatch(tasks, record, selected?.matches?.[record.id], reach.timeline);
+              return match ? { match } : {};
+            })(),
           };
         }),
     matched,
   );
   return {
-    rows,
+    rows: withMatchingMarkers(tasks, input, rows),
     total: selected?.total ?? matched.length,
     ...(selected?.order ? { order: selected.order } : {}),
   };
 }
 
-function agentTimeline(
+/** What `tasks` answers: rows, the matching total, and what the input asked beyond them. */
+export type TaskQueryResult = {
+  rows: TaskQueryRow[];
+  total: number;
+  projects?: TaskQueryProject[];
+  order?: string[];
+  /** A review window's first page (`TaskQueryInput.since`). */
+  summary?: TaskWindowSummary;
+};
+
+function windowSelection(input: TaskQueryInput): Pick<TaskSelectionInput, "since" | "until"> {
+  if (input.since === undefined || input.key) return {};
+  return { since: input.since, ...(input.until !== undefined ? { until: input.until } : {}) };
+}
+
+/**
+ * A row in a review window: the list row (`taskListRow`), what kind of task
+ * it is and where, when it was last updated, how it closed, its change, and
+ * its decisions and rule there (`taskWindow.ts`). Its goal, policies and the
+ * rest stay one by-key read away, as a list row's do, so a week's pages stay
+ * few.
+ */
+function windowRow(
   tasks: TaskService,
   record: TaskRecord,
-  timeline: Pick<TaskTimeline, "sources">,
-): ReturnType<TaskTimeline["sources"]> {
-  const sources = servedLinkLines(record.id, timeline.sources(record.id), tasks);
-  return record.shape?.unsafe_data_reader ? readerTimeline(record.id, sources) : sources;
+  row: TaskQueryRow,
+  input: TaskQueryInput,
+): TaskQueryRow {
+  const window = windowOf(input);
+  if (!window) return row;
+  const rule = windowRuleOf(tasks, record.id);
+  return {
+    task_id: row.task_id,
+    kind: row.kind,
+    project: row.project,
+    priority: row.priority,
+    updated_at: row.updated_at,
+    ...taskListRow(row),
+    ...(record.outcomeSummary ? { outcome_summary: record.outcomeSummary } : {}),
+    ...(row.change ? { change: row.change } : {}),
+    decisions: windowDecisions(tasks, record, window),
+    ...(rule ? { rule } : {}),
+  };
 }
 
 function reportRead(entry: ReportEntry): NonNullable<TaskQueryRow["reports"]>[number] {
@@ -622,28 +967,40 @@ function reportRead(entry: ReportEntry): NonNullable<TaskQueryRow["reports"]>[nu
   };
 }
 
+/**
+ * A live captain gate's words in a task read: what it asks the captain, or,
+ * on a step whose card is still held on its waits (`askingDecision`), what
+ * brings that card up, since the step asks nothing until then.
+ */
+function decisionGateWords(tasks: TaskService, record: TaskRecord, gate: TaskGate): string {
+  if (askingDecision(record) !== null) return gate.reason ?? "waiting on you";
+  return (
+    inLanguage(SOURCE_LANGUAGE, () => stepWayBackWords(stepWayBack(tasks.graph, record))) ??
+    // i18n-exempt: served to a model reading the task, not shown to a person
+    "its card comes up once its waits clear"
+  );
+}
+
 function toRow(
   tasks: TaskService,
   record: TaskRecord,
   projectKeys: Map<string, string>,
   repoName: (repoId: string) => string | undefined,
-  cardBody?: (taskId: string) => string | undefined,
+  /** On a by-key read, the newest card's reader and the task's events. */
+  whole?: {
+    cardBody: (taskId: string) => string | undefined;
+    events: readonly TaskEvent[];
+  },
 ): TaskQueryRow {
-  const history = cardBody ? tasks.timeline(record.id) : [];
-  const reports = cardBody ? tasks.reportEntries(record.id).map(reportRead) : [];
+  const { cardBody, events: history = [] } = whole ?? {};
+  const mergeCommit = isMergedOrLanded(record) ? currentReceipt(record)?.sha : undefined;
+  const reports = cardBody ? tasks.reportEntries(record.id, history).map(reportRead) : [];
   const result = cardBody ? tasks.latestResult(record.id) : undefined;
   const briefed = history.filter((event) => event.kind === "briefed").at(-1);
   const brief = briefed ? tasks.servedBrief(briefed) : undefined;
-  const reader = record.shape?.unsafe_data_reader === true;
   const decisions = history
     .filter((event) => event.kind === "card_resolved")
-    .map((event) => (reader ? readerResolvedEvent(record.id, event) : event))
-    .map((event) => ({
-      event_id: event.id,
-      text: event.text,
-      by: event.actor,
-      data: decisionData(event.data),
-    }));
+    .map((event) => servedDecision(record, event));
   const flags = tasks.graph.flagsOf(record);
   const parent = record.parentId ? tasks.get(record.parentId) : undefined;
   // An active row names what holds it now, by the board's own rule
@@ -665,43 +1022,43 @@ function toRow(
   const openFollowUps = followUps.filter((followUp) => !TaskService.isClosed(followUp));
   const repo = record.repoId ? repoName(record.repoId) : undefined;
   const change = record.delivery ? taskChangeOf(record.delivery) : null;
+  const gate = liveGate(record);
   const waiting =
     (record.status === "open" && record.kind === "work" && !tasks.starts.startAttemptOf(record.id)
       ? inLanguage(SOURCE_LANGUAGE, () =>
           queueWaitOf(
             record,
-            tasks.graph.blockers(record.id),
+            tasks.graph.requestedStartHolds(record, "tool").queueWaits,
             tasks.graph.linksTo(record.id),
             children,
             tasks.graph.awaitsFirstmateGo(record),
             tasks.graph.awaitingTag(record),
-            crewFilingStateOf(record, tasks.crewFilingOrigin(record.id) !== undefined, () =>
+            crewFilingStateOf(record, tasks.crewFilingOrigin(record.id), () =>
               tasks.starts.stoppedByCaptain(record),
             ),
           ),
         )?.line
       : undefined) ??
-    (record.gate
-      ? record.gate.kind === "captain"
-        ? (record.gate.reason ?? "waiting on you")
-        : record.gate.kind === "quota-reset"
-          ? `quota (${record.gate.ref ?? "unknown scope"})`
+    (gate
+      ? gateFacts(gate).decision !== null
+        ? decisionGateWords(tasks, record, gate)
+        : gateFacts(gate).allowance !== null
+          ? `quota (${gate.ref ?? "unknown scope"})`
           : "a set time"
       : flags.blocked && blockedBy.length > 0
         ? `blocked by ${blockedBy.join(", ")}${flags.deadBlocker ? " (dropped - cannot clear)" : ""}`
         : undefined);
   const hold = servedHoldWords(record);
   const policies = tasks.policiesOf(record);
-  const pictures = cardBody ? picturesOf(tasks, record.id) : [];
+  const pictures = cardBody ? picturesOf(tasks, record.id, history) : [];
   const builtOnBy = cardBody ? builtOnRows(tasks, record.id) : [];
   const allowed = cardBody ? alreadyAllowed(tasks, record).allowances : [];
   const tags = tasks.tagsOf(record.id).map((tag) => tag.name);
+  const markers = cardBody ? tasks.markersOf(record.id) : [];
   return {
     key: record.key || record.id,
     task_id: record.id,
-    ...(isMergedOrLanded(record) && record.delivery?.mergedSha
-      ? { merge_commit: record.delivery.mergedSha }
-      : {}),
+    ...(mergeCommit ? { merge_commit: mergeCommit } : {}),
     ...(record.delivery?.captainAction ? { required_action: record.delivery.captainAction } : {}),
     ...(cardBody && record.delivery?.requiredActionOffer?.chain
       ? { plan_parts: record.delivery.requiredActionOffer.chain.parts }
@@ -730,6 +1087,7 @@ function toRow(
       : {}),
     project: projectKeys.get(record.projectId) ?? record.projectId,
     ...(tags.length > 0 ? { tags } : {}),
+    ...(markers.length > 0 ? { markers } : {}),
     priority: record.priority,
     ...(record.status === "open" && record.kind === "work"
       ? { start_policy: record.startPolicy }
@@ -763,7 +1121,14 @@ function toRow(
     ...(record.closedReason ? { closed_reason: record.closedReason } : {}),
     ...(record.goal ? { goal: record.goal } : {}),
     ...(record.shape?.override_speed ? { crew_speed: record.shape.override_speed } : {}),
-    ...(record.shape?.override_reasoning ? { reasoning: record.shape.override_reasoning } : {}),
+    ...(record.shape?.override_reasoning
+      ? {
+          reasoning:
+            record.shape.override_persistent && record.shape.override_reasoning === "max"
+              ? ("persistent" as const)
+              : record.shape.override_reasoning,
+        }
+      : {}),
     ...(record.shape?.basis ? { basis: record.shape.basis } : {}),
     ...(builtOnBy.length > 0 ? { built_on_by: builtOnBy } : {}),
     ...(record.shape?.branch_from ? { branch_from: record.shape.branch_from } : {}),
@@ -818,8 +1183,12 @@ function projectRows(tasks: TaskService, reach: TaskQueryReach): TaskQueryProjec
 }
 
 /** The task's pictures by name and copy; a saved reference that points nowhere is left out. */
-function picturesOf(tasks: TaskService, taskId: string): { name: string; path: string }[] {
-  return tasks.capture.pictures(taskId).flatMap((ref) => {
+function picturesOf(
+  tasks: TaskService,
+  taskId: string,
+  events: readonly TaskEvent[],
+): { name: string; path: string }[] {
+  return tasks.capture.pictures(taskId, events).flatMap((ref) => {
     try {
       return [{ name: ref.name, path: attachmentPath(ref) }];
     } catch {
@@ -838,15 +1207,4 @@ function body(
 ): { card: string } | undefined {
   const card = cardBody(taskId);
   return card ? { card } : undefined;
-}
-
-/**
- * A decision's data as the by-key read has always shown it: the card
- * evidence alias a newer event carries (`observation`) is the unified
- * timeline's, not the reader's.
- */
-function decisionData(data: Record<string, unknown> | null): Record<string, unknown> | null {
-  if (!data || !("observation" in data)) return data;
-  const { observation: _alias, ...rest } = data;
-  return rest;
 }

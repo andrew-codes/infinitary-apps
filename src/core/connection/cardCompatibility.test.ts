@@ -2,17 +2,22 @@ import { cardFileSchema } from "@shared/cardFiles";
 import { type CardNote, noteText } from "@shared/cardNotes";
 import { cardNavigationParts } from "@shared/cardParts";
 import {
+  type Card,
   type CardAnswer,
   cardAnswerSchema,
   cardMessageSchema,
+  cardRevisionSchema,
   cardSchema,
   cardThreadSchema,
   pastCardSchema,
+  revisionShownSchema,
+  revisionTargetSchema,
 } from "@shared/cards";
 import { CHOICE_ATTACHMENTS } from "@shared/choiceCarried";
 import { OWN_SPELLING } from "@shared/codeNames";
+import { setCurrentLanguage } from "@shared/i18n/current";
 import { THROUGH_THE_COMMAND } from "@shared/through";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   ANNOTATION_BODY,
@@ -21,12 +26,17 @@ import {
   ANNOTATION_DRAWING_CAPTION,
   ANNOTATION_WORDS,
 } from "../../../tests/fixtures/cardAnnotations";
+import { revisionLinks } from "../orchestrator/cardNavigation";
+import { revisionLine } from "../orchestrator/revisionLine";
 import {
+  type CardReads,
   cardPushFor,
   legacyCardSnapshot,
   pastCardFor,
   SENT_FILES,
   SENT_PICTURES,
+  THREAD_CHANNELS,
+  threadAnswerFor,
   threadLinesFor,
   withoutFileKinds,
 } from "./cardCompatibility";
@@ -469,6 +479,35 @@ describe("a past card's task key", () => {
 });
 
 /**
+ * Turning off notes for work that merges on its own (`quiet-merge-notes.md`): a note closed
+ * unshown says so on its past card; an older desktop reads a card's ending strictly, so it
+ * gets the ending without the mark when its hello does not list the change.
+ */
+describe("a past card of a merge note never shown", () => {
+  const past = pastCardSchema.parse({
+    id: "meter-story",
+    taskId: "t1",
+    author: "crewmate",
+    title: "The upload survives restart",
+    meta: "crewmate",
+    body: "<p>Merged on its own at 9:30 AM</p>",
+    actions: [],
+    ending: { how: "host-withdrawal", at: 1, quietMerge: true },
+    answers: [],
+    messages: [],
+  });
+
+  it("says so to a reader that lists the change, and to an older one only that the app took it down", () => {
+    expect(pastCardFor("inf:cards:past", past, ["quiet-merge-notes"])).toEqual(past);
+    for (const channel of ["inf:cards:show", "inf:cards:past", "inf:cards:show-past"])
+      expect(pastCardFor(channel, past, ["past-card-files"])).toEqual({
+        ...past,
+        ending: { how: "host-withdrawal", at: 1 },
+      });
+  });
+});
+
+/**
  * INF-9315 part 1 (`past-card-files.md`): a past card carries its latest version's files for the
  * captain; an older desktop reads past cards strictly, so it gets the card without `files` when
  * its hello does not list `past-card-files`.
@@ -727,6 +766,221 @@ describe("sent files compatibility", () => {
   });
 });
 
+// INF-16972 (`thread-line-said.md`): a revision's thread line is saved in
+// English beside the fact it was worded from, which an older desktop's strict
+// decoder cannot read and a phone does not word, so a view that does not list
+// the change gets the line worded in the home's language, as it was saved.
+describe("thread line fact compatibility", () => {
+  afterEach(() => setCurrentLanguage("en"));
+  const body = "<h2>Sign-in</h2><p>Use your connected account.</p>";
+  const line = revisionLine(
+    { title: "Earlier project checks", body, actions: [{ id: "wait", label: "Keep waiting" }] },
+    {
+      title: "Review the project checks",
+      body,
+      actions: [
+        { id: "wait", label: "Keep waiting" },
+        { id: "leave", label: "Leave it" },
+      ],
+    },
+  );
+  const revised = cardThreadSchema.parse({
+    cardId: "card-checks",
+    messages: [{ id: 7, cardId: "card-checks", who: "host", ...line, at: 2 }],
+  });
+  const strictLine = cardMessageSchema.omit({ said: true }).strict();
+  const lineReads = {
+    sharing: true,
+    annotations: true,
+    through: true,
+    throughVoice: true,
+    skipped: true,
+    places: true,
+    sent: true,
+    sentFiles: true,
+  };
+
+  it("gives a view without the change the line in the home's language and no fact", () => {
+    setCurrentLanguage("de");
+    const older = threadLinesFor(revised, { ...lineReads, said: false }) as typeof revised;
+    expect(strictLine.parse(older.messages[0])).toEqual(older.messages[0]);
+    expect(older.messages[0]?.text).toBe("Titel und Auswahl geändert");
+    expect(threadLinesFor(revised, { ...lineReads, said: true })).toEqual(revised);
+    expect(revised.messages[0]?.text).toBe("Changed the title and the choices");
+  });
+
+  it("does the same to a pushed thread", () => {
+    setCurrentLanguage("de");
+    const channel = "inf:cards:thread";
+    const entry = {
+      seq: 1,
+      channel,
+      frame: JSON.stringify({ t: "push", seq: 1, channel, payload: revised }),
+    };
+    const reads = {
+      updates: true,
+      ended: true,
+      annotations: true,
+      files: true,
+      fileOrigins: true,
+      through: true,
+      throughVoice: true,
+      skipped: true,
+      places: true,
+      liveReads: true,
+      answeredByCrewmate: true,
+      sent: true,
+      sentFiles: true,
+      revisionSaid: true,
+    };
+    const pushed = (lineSaid: boolean) =>
+      JSON.parse(cardPushFor(entry, OWN_SPELLING, { ...reads, lineSaid })).payload;
+    expect(pushed(false).messages[0]).not.toHaveProperty("said");
+    expect(pushed(false).messages[0]?.text).toBe("Titel und Auswahl geändert");
+    expect(pushed(true)).toEqual(revised);
+  });
+});
+
+// INF-10468 (`revision-link-said.md`): a change link the app named carries the
+// fact its English label was worded from, which an older desktop's strict
+// decoder cannot read, so a view that does not list the change gets each
+// link as it was, its English label alone.
+describe("change link fact compatibility", () => {
+  const card = (body: string): Card => ({
+    id: "revision-demo",
+    lifecycleId: "life",
+    offerId: body.length.toString(),
+    title: "Review the project checks",
+    body,
+    actions: [],
+    author: "firstmate",
+    status: "ready",
+    meta: "",
+    priority: 1,
+    createdAt: 1,
+  });
+  const before = "<p>Review the project.</p><p>Use another account.</p>";
+  const revision = revisionLinks(card(before), card(before.replace("another", "your connected")));
+  if (!revision) throw new Error("missing revision links");
+  const changed = revisionLine(card(before), card(before.replace("another", "your connected")));
+  const value = cardThreadSchema.parse({
+    cardId: "revision-demo",
+    messages: [
+      {
+        id: 2,
+        cardId: "revision-demo",
+        who: "host",
+        ...changed,
+        at: 2,
+        revision: { ...revision, released: true },
+        revisionShown: { offerId: revision.offerId, targets: revision.targets },
+      },
+    ],
+  });
+  const olderTarget = revisionTargetSchema.omit({ said: true }).strict();
+  const olderLine = cardMessageSchema.extend({
+    revision: cardRevisionSchema.extend({ targets: z.array(olderTarget) }).optional(),
+    revisionShown: revisionShownSchema.extend({ targets: z.array(olderTarget) }).optional(),
+  });
+  const lineReads = {
+    sharing: true,
+    annotations: true,
+    through: true,
+    skipped: true,
+    places: true,
+    sent: true,
+    sentFiles: true,
+    said: true,
+  };
+
+  it("gives a view without the change each link's English label alone", () => {
+    expect(value.messages[0]?.revision?.targets[0]?.said).toBeDefined();
+    const older = threadLinesFor(value, { ...lineReads, revisionSaid: false }) as typeof value;
+    const line = olderLine.parse(older.messages[0]);
+    expect(line.revision?.targets.map((target) => [target.label, target.region])).toEqual([
+      ["Change 1", "body"],
+    ]);
+    expect(line.revisionShown?.targets).toEqual(line.revision?.targets);
+    expect(threadLinesFor(value, { ...lineReads, revisionSaid: true })).toEqual(value);
+  });
+
+  // The rule: a window that does not list the change never hears a link's
+  // fact, and reads the rest of the line as saved. One unknown field makes a
+  // strict window refuse the whole thread, so this tries every line holding up
+  // to two links of each kind the core writes, in every answer that carries lines.
+  it("keeps every link's fact, and nothing else, from a window without the change", () => {
+    const kinds = [
+      { plain: { label: "Title", region: "title" } },
+      { plain: { label: "Checks", region: "body", start: 3 } },
+      {
+        plain: { label: "Change", region: "body", start: 0 },
+        fact: { said: { m: "cardRevisionLinkBlankHeading" } },
+      },
+      {
+        plain: { label: "Change 1", region: "body", start: 1 },
+        fact: { said: { m: "cardRevisionLinkChange", a: { number: 1 } } },
+      },
+      {
+        plain: { label: "Checks 2", region: "body", start: 7 },
+        fact: { said: { m: "cardRevisionLinkNumbered", a: { name: "Checks", number: 2 } } },
+      },
+    ];
+    const lists = [
+      undefined,
+      [],
+      ...kinds.map((one) => [one]),
+      ...kinds.flatMap((one) => kinds.map((other) => [one, other])),
+    ];
+    const line = (id: number, links: typeof lists, facts: boolean) => {
+      const [kept, shown] = links.map((list) =>
+        list?.map(({ plain, fact }, at) => ({ id: at, ...plain, ...(facts ? fact : {}) })),
+      );
+      return {
+        id,
+        cardId: "revision-demo",
+        who: "host",
+        ...changed,
+        at: id,
+        ...(kept ? { revision: { ...revision, released: true, targets: kept } } : {}),
+        ...(shown ? { revisionShown: { offerId: revision.offerId, targets: shown } } : {}),
+      };
+    };
+    const pairs = lists.flatMap((kept) => lists.map((shown) => [kept, shown]));
+    const saved = pairs.map((links, id) => cardMessageSchema.parse(line(id, links, true)));
+    const older = pairs.map((links, id) => olderLine.parse(line(id, links, false)));
+    expect(saved).toHaveLength(1024);
+
+    const reads: CardReads = {
+      updates: true,
+      ended: true,
+      annotations: true,
+      files: true,
+      through: true,
+      throughVoice: true,
+      fileOrigins: true,
+      skipped: true,
+      places: true,
+      liveReads: true,
+      answeredByCrewmate: true,
+      sent: true,
+      sentFiles: true,
+      lineSaid: true,
+    };
+    for (const channel of THREAD_CHANNELS) {
+      for (const answer of [
+        (messages: unknown[]) => ({ cardId: "revision-demo", messages }),
+        (messages: unknown[]) => ({ cards: [{ cardId: "revision-demo", messages }] }),
+        (messages: unknown[]) => [{ cardId: "revision-demo", messages }],
+      ]) {
+        const heard = (revisionSaid: boolean) =>
+          threadAnswerFor(channel, answer(saved), { ...reads, revisionSaid }, true);
+        expect(heard(false)).toEqual(answer(older));
+        expect(heard(true)).toEqual(answer(saved));
+      }
+    }
+  });
+});
+
 // INF-7986's approved plan moves a plan card's steps for the captain into its
 // body, beside its chart (`plan-steps-in-body.md`); an older desktop or phone
 // still draws them above the body itself, so it must read them only once.
@@ -940,5 +1194,117 @@ describe("what a card file's bytes said it is", () => {
   it("touches nothing else named kind, and hands back a value with no card file as it was", () => {
     const thread = { notes: [{ kind: "paragraph", excerpt: "The gauge reads 1.2 bar." }] };
     expect(withoutFileKinds(thread)).toBe(thread);
+  });
+});
+
+// #656 (`card-app-note.md`): Infinitary's own notes carry `appNote` so no
+// notifier shows their arrival, and an older desktop view reads a card strictly, so a
+// home sends it such a note without the mark rather than a card it refuses.
+describe("app note compatibility", () => {
+  const note = cardSchema.parse({
+    id: "firstmate-card-12-4f9a2c",
+    author: "firstmate",
+    priority: 31,
+    title: "What’s new in stable 9.9.9",
+    meta: "now",
+    body: "<p>Stable 9.9.8 → Stable 9.9.9</p>",
+    actions: [{ id: "done", label: "Got it", variant: "primary", default: true }],
+    status: "ready",
+    createdAt: 1,
+    appNote: true,
+  });
+  const reads = {
+    updates: true,
+    ended: true,
+    annotations: true,
+    files: true,
+    fileOrigins: true,
+    through: true,
+    skipped: true,
+    places: true,
+    liveReads: true,
+    answeredByCrewmate: true,
+    sent: true,
+    planSteps: true,
+  };
+
+  it("#656 leaves the mark out of a listed or pushed card for a view without the change, and keeps it for one with it", () => {
+    const { appNote: _mark, ...unmarked } = note;
+    const [listed] = legacyCardSnapshot([note], { ...reads, appNote: false }) as unknown[];
+    expect(cardSchema.omit({ appNote: true }).parse(listed)).toEqual(unmarked);
+    expect(legacyCardSnapshot([note], { ...reads, appNote: true })).toEqual([note]);
+    const entry = {
+      seq: 1,
+      channel: "inf:cards",
+      frame: JSON.stringify({ t: "push", seq: 1, channel: "inf:cards", payload: [note] }),
+    };
+    const pushed = (appNote: boolean) =>
+      JSON.parse(cardPushFor(entry, OWN_SPELLING, { ...reads, appNote })).payload;
+    expect(pushed(false)).toEqual([unmarked]);
+    expect(pushed(true)).toEqual([note]);
+  });
+});
+
+// A question its task's close took down (`card-ended-by-app.md`) is ended by
+// the app, `host`, which an older desktop's closed set of enders refuses, and
+// a refused card would take the whole stack down with it.
+describe("a card the app ended", () => {
+  const card = cardSchema.parse({
+    id: "card-t1-public",
+    taskId: "t1",
+    author: "crewmate",
+    priority: 30,
+    title: "Make the charts repository public?",
+    meta: "now",
+    body: "<p>The charts are ready to share.</p>",
+    actions: [],
+    status: "ready",
+    createdAt: 1,
+    seen: true,
+    ended: {
+      by: "host",
+      at: 2,
+      note: true,
+      line: "INF-12 failed before you answered, so nothing here was done.",
+      said: { m: "cardEndedTaskFailed", a: { task: "INF-12" } },
+    },
+  });
+  const reads = {
+    updates: true,
+    ended: true,
+    annotations: true,
+    files: true,
+    fileOrigins: true,
+    through: true,
+    skipped: true,
+    places: true,
+    liveReads: true,
+    answeredByCrewmate: true,
+    sent: true,
+    planSteps: true,
+  };
+
+  it("reaches a view without the change as one the first mate ended, its line whole, and one with it as it is", () => {
+    // Who can end a card, as a desktop from before the change reads it.
+    const olderEnder = z.enum(["crewmate", "firstmate"]);
+    const entry = {
+      seq: 1,
+      channel: "inf:cards",
+      frame: JSON.stringify({ t: "push", seq: 1, channel: "inf:cards", payload: [card] }),
+    };
+    const pushed = (endedByApp: boolean) =>
+      cardSchema.parse(
+        JSON.parse(cardPushFor(entry, OWN_SPELLING, { ...reads, endedByApp })).payload[0],
+      );
+    const [listed] = legacyCardSnapshot([card], { ...reads, endedByApp: false }) as Card[];
+    for (const older of [listed, pushed(false)]) {
+      expect(olderEnder.parse(older?.ended?.by)).toBe("firstmate");
+      expect(older?.ended).not.toHaveProperty("note");
+      expect(older?.ended?.line).toBe(
+        "INF-12 failed before you answered, so nothing here was done.",
+      );
+    }
+    expect(legacyCardSnapshot([card], { ...reads, endedByApp: true })).toEqual([card]);
+    expect(pushed(true)).toEqual(card);
   });
 });

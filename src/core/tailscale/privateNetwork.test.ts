@@ -3,9 +3,15 @@
 // "Who is on Tailscale").
 import type { NetworkInterfaceInfo } from "node:os";
 import { COMPUTER_PRIVATE_NETWORK_CHANGE, type TailscaleStatus } from "@shared/tailscale";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RestClock } from "../restClock";
 import { readStandIns } from "../standIns";
-import { holdsPrivateNetwork, standInPrivateNetwork, tailscaleReport } from "./privateNetwork";
+import {
+  followPrivateNetwork,
+  holdsPrivateNetwork,
+  standInPrivateNetwork,
+  tailscaleReport,
+} from "./privateNetwork";
 
 function v4(address: string, internal = false): NetworkInterfaceInfo {
   return {
@@ -54,5 +60,34 @@ describe("standInPrivateNetwork", () => {
     expect(
       standInPrivateNetwork(readStandIns(true, { INFINITARY_CONNECTION_LOOPBACK_PORT: "50123" })),
     ).toBeUndefined();
+  });
+});
+
+// Intent: the work helper's look at its private network rides the shared rest clock
+// instead of waking the process on a timer of its own (docs/architecture.md, "The rest clock").
+describe("followPrivateNetwork", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("says each change once, looking every fifteen seconds on the clock it is given", () => {
+    vi.useFakeTimers();
+    const clock = new RestClock(5_000);
+    let onApp = false;
+    const changed = vi.fn();
+    const stopSampler = clock.every(5_000, () => {});
+    const stop = followPrivateNetwork(() => onApp, changed, clock.every);
+    expect(vi.getTimerCount()).toBe(1);
+    onApp = true;
+    vi.advanceTimersByTime(10_000);
+    expect(changed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(5_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(15_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    onApp = false;
+    stop();
+    stopSampler();
+    vi.advanceTimersByTime(30_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

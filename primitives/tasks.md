@@ -12,6 +12,7 @@ A task is a record, never a handle (`docs/task-record.md`): code reads and write
 ## When to use it, and when not
 
 Use a task whenever work is to be owned, waited on, handed on, or shown to the captain as something under way or done.
+To let later work find a task by something outside the app, such as an issue it answers, give it a marker the instructions that file it name, never a word in its title or goal for a reader to parse.
 Do not build a workflow engine, a step runner, a stage column or a feature-named stamp to move work through steps.
 A guided way of working is a parent task with child tasks on the task graph the app already has, not its own runner, stamp, or card effect, and the host never learns the feature's name ([principles](../docs/principles.md), "Reuse the primitives you already have").
 Sequences are guidance, never a runner; never add a host rule that knows the word "sequence" (`docs/sequences.md`).
@@ -23,15 +24,39 @@ When a script should decide the steps (a loop, a fan-out, retries), use a progra
 ## Owner and entry points
 
 One writer each: `TaskService` over the task tables (`docs/task-record.md`).
-`TaskService` ([`../src/core/tasks/taskService.ts`](../src/core/tasks/taskService.ts)) is the one writer over `tasks`, `task_events`, `task_links`, `task_references`, `task_sessions`, `task_session_observations`, `task_execution`, `task_policies`, `task_delivery_evidence`, `task_permissions`, `changes`, `change_versions` and `captain_asks`, the immutable specifications and typed shape records described in the task-record manual, and every change commits with the timeline event that explains it.
+`TaskService` ([`../src/core/tasks/taskService.ts`](../src/core/tasks/taskService.ts)) is the one writer over `tasks`,
+`task_events`,
+`task_links`,
+`task_references`,
+`task_sessions`,
+`task_session_observations`,
+`task_execution`,
+`task_policies`,
+`task_delivery_evidence`,
+`task_permissions`,
+`task_markers`,
+`changes`,
+`change_versions` and `captain_asks`,
+the immutable specifications and typed shape records described in the task-record manual,
+and every change commits with the timeline event that explains it.
 Every write goes through one `TaskWriter` ([`../src/core/tasks/taskWriter.ts`](../src/core/tasks/taskWriter.ts)), whose outermost transaction moves the board's seq and tells listeners after the commit; the timeline's fold of old events is [`../src/core/tasks/timelineCompaction.ts`](../src/core/tasks/timelineCompaction.ts).
 Beside its own record writes, the service reaches seven parts over that writer, each in its own file: `tasks.graph` (links, waits and derived reads, `taskGraph.ts`, with the link writes behind it in `taskLinkWrites.ts`), `tasks.capture` (asks, cards and origins, `taskCapture.ts`), `tasks.starts` (dispatch, start attempts and the backlog, `taskStarts.ts`), `tasks.placement` (where work runs, its gate and moves, `taskPlacement.ts`), `tasks.delivery` (change evidence, required actions and write asks, `taskDeliveries.ts`, with the after-merge steps behind it in `afterMergeSteps.ts`), `tasks.turns` (reports, steers and idle, `taskTurns.ts`) and `tasks.archive` (conversations, recorded references, import and purge, `taskArchive.ts`).
 Two more parts sit behind the service's own methods of the same names: `close`, `dropWithChildren` and `dropEffects` in [`../src/core/tasks/recordCloses.ts`](../src/core/tasks/recordCloses.ts), and a crewmate's `noteProgress`, `fileFollowup`, `crewFilingOrigin` and `markOpened` in [`../src/core/tasks/crewFilings.ts`](../src/core/tasks/crewFilings.ts); `taskCardClicksSince` reads the captain's task card clicks in [`../src/core/tasks/taskCardClicks.ts`](../src/core/tasks/taskCardClicks.ts).
-`TaskStore` ([`../src/core/storage/taskRecords.ts`](../src/core/storage/taskRecords.ts)) sits beneath it; `TaskStore.listReady` is the ready query.
+`TaskStore` ([`../src/core/storage/taskRecords.ts`](../src/core/storage/taskRecords.ts)) sits beneath it and saves a record through [`../src/core/storage/taskRecordWrites.ts`](../src/core/storage/taskRecordWrites.ts);
+`TaskStore.listReady` is the ready query.
 Conversation associations: `turns.setSessionFile` writes the resume pointer and conversation row together; by-key `tasks` reads list recorded conversations and retained older files, and name an earlier stronger-model attempt without copying its sessions ([task record](../docs/task-record.md), "Conversations on a task").
 Graph writes: `create`, `setParent`, `moveToProject`, `fileFollowup`, `updateFields`, `close` and `dropWithChildren` on the service, with `graph.link`, `graph.unlink`, `starts.startAgain` and `placement.setGate`.
 Derived reads, all on `graph`: `flagsOf` (`blocked`, `held`, `ready`, `deadBlocker`), `basisHolds` / `basisOf`, `builtOn`, `verdictReviewOf`, `closeRefusal`, `blockersHoldingClose`, `blockerRefusal`.
 Typed results: `resultSchemaRefusal` and `resultRefusal` in [`../src/core/tasks/taskResult.ts`](../src/core/tasks/taskResult.ts).
+Markers:
+short strings a task's filer sets so later work finds it,
+stored and matched whole,
+never read (`replaceMarkers`,
+`markersOf`,
+`markersFinding` on the service,
+in [`../src/core/tasks/taskMarkers.ts`](../src/core/tasks/taskMarkers.ts) and [`../src/core/storage/taskMarkerStore.ts`](../src/core/storage/taskMarkerStore.ts);
+[task record](../docs/task-record.md),
+"A task's markers").
 Reports and results as entries: `reportEntryOf` and `latestResultOf` in [`../src/core/tasks/reportEntry.ts`](../src/core/tasks/reportEntry.ts); one task's entries from every owner, read only: `TaskTimeline` in [`../src/core/tasks/taskTimeline.ts`](../src/core/tasks/taskTimeline.ts), its shape in [`../src/shared/timeline.ts`](../src/shared/timeline.ts).
 Settling and its refusals: the settle owners `createSettleOwners` composes ([`../src/core/orchestrator/settleOwners.ts`](../src/core/orchestrator/settleOwners.ts)) - land and merge-pr in `SettleService` ([`../src/core/orchestrator/settleService.ts`](../src/core/orchestrator/settleService.ts)), every Discard and Drop task in `TaskDrop` ([`../src/core/orchestrator/taskDrop.ts`](../src/core/orchestrator/taskDrop.ts)), a task's close in `TaskClosing` ([`../src/core/orchestrator/taskClose.ts`](../src/core/orchestrator/taskClose.ts)), the kept merge approval in `KeptApproval` and `KeptMerge`, the first mate's declared closes in `DeclaredCloses` - each returning a structured `SettleRefusal` built in [`../src/core/orchestrator/settleRefusals.ts`](../src/core/orchestrator/settleRefusals.ts).
 Agent tools: the first mate's `create_task`, `update_task`, `link_tasks` and `tasks` in [`../src/core/pi/taskTools.ts`](../src/core/pi/taskTools.ts); the crewmate's `file_followup`, `note_progress`, `revise_required_action` and read-only `tasks` in [`../src/core/pi/crewmateTaskTools.ts`](../src/core/pi/crewmateTaskTools.ts) and [`../src/core/claude/claudeTaskTools.ts`](../src/core/claude/claudeTaskTools.ts).
@@ -60,6 +85,14 @@ Every relation below is one kind of the checked relationship contract, with its 
 - Branch inheritance: a parent moves no code; `branch_from` names a task in the same project whose last commit the working copy starts at, a `branch-source` row, and it is the one relation that moves code.
 - Retry provenance: a stronger-model retry names the attempt it retries, a `retry-of` row; the escalation stamp beside it stays on the shape as a fact of how it ran.
 - Typed result: `result_schema` on the shape makes the report's `result` a checked JSON object, delivered to the first mate and to any task whose basis names it.
+- Markers:
+  a task closed through `replaced-by`,
+  or closed by a stronger-model move whose fresh attempt names it as `retry-of`,
+  carries its markers on into the task that replaced it,
+  through chains,
+  so `tasks` with `marker` or `marker_prefix` finds the task now doing the work and names where each marker came from;
+  a marker's meaning lives in the instructions that set it,
+  never in the host.
 
 Close rules: a parent closes only when every child is closed, except host delivery children (`isDeliveryChild`); a task does not close while any blocker is still live work (a soft hold the captain may override); a container no crewmate holds completes with its children, after the first mate has finished a turn on its last part's news, and opens again when a live part is filed under it.
 An answer task closes `done/answered` on the captain's choice on its crewmate's card, unless the crewmate declared that card `continues`, or through `settle_task` done, why `answered`, when it was declared an internal step and a live task builds on it or waits on it.
@@ -103,7 +136,7 @@ Dropped work starts again as a fresh task joined by `replaced-by` (`TaskService.
 
 - Every captain ask lands on a task through capture ([task capture](../docs/task-capture.md)).
 - The sequences guide's feature and bugfix shapes: a parent with plan, implement, reproduce and fix steps.
-- Crewmate follow-ups (`file_followup`), joined by `discovered-from` and triaged by the first mate.
+- Crewmate follow-ups (`file_followup`), joined by `discovered-from`; `filedPriority` sets each one's priority and `firstmateReadsFiling` says which the first mate triages unasked.
 - A change's independent review child, started on request at any care, joined to its builder by the parent edge ([delivery rigor](../docs/delivery-rigor.md)).
 - Program parts filed by `ProgramRunner` as child tasks.
 

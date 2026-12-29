@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-read-retry",
+      "reason": "Internal: this repository's own intake shadow workflow sends a failed GitHub read again and names the request when it still fails; the app and its users see no change."
+    }
+  ]
+}

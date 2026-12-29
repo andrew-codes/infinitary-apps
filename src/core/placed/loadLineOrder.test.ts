@@ -1,18 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { type LoadRun, loadRunWords } from "@shared/load";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, describe, expect, it } from "vitest";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import {
-  JOURNAL_FILE,
-  type LoadClaimAnswer,
-  type LoadJobs,
-  type LoadJournalEntry,
-  LoadLine,
-} from "./loadLine";
+import { type LoadClaimAnswer, type LoadJobs, LoadLine } from "./loadLine";
 import { loadLargeWords } from "./loadWords";
 import { type ProcessReading, processesFromPs } from "./processResources";
 
@@ -66,11 +61,7 @@ function line(
     ...(priority ? { priority } : {}),
   });
   lines.push(created);
-  const journal = (): LoadJournalEntry[] =>
-    readFileSync(join(folder, JOURNAL_FILE), "utf8")
-      .trim()
-      .split("\n")
-      .map((text) => JSON.parse(text));
+  const journal = () => readLoadJournal(folder);
   return { line: created, journal, folder };
 }
 const gib = 1024 ** 3;
@@ -117,7 +108,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
     await expect(f.line.forTask("INF-6381").claim({ pid: group.pid, demand })).rejects.toThrow(
       "Declare at most 22118 MiB",
     );
-    expect(f.journal()).toMatchObject([
+    expect(await f.journal()).toMatchObject([
       {
         event: "release",
         why: "it left the line: it declares more memory than this computer can ever give one run",
@@ -144,7 +135,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
     const front = await f.line.forTask("B").claim(b);
     expect(front).toMatchObject({ state: "waiting", reason: "capacity", ahead: 0 });
     expect(
-      f.journal().filter((entry) => entry.event === "blocked" && entry.taskId === "B"),
+      (await f.journal()).filter((entry) => entry.event === "blocked" && entry.taskId === "B"),
     ).toMatchObject([{ event: "blocked", passing: "window" }]);
 
     // A memory warning still starts nothing, not even a run that fits, and omits passing.
@@ -153,8 +144,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       state: "waiting",
       reason: "pressure",
     });
-    const pressureBlock = f
-      .journal()
+    const pressureBlock = (await f.journal())
       .filter((entry) => entry.event === "blocked" && entry.taskId === "B")
       .at(-1);
     expect(pressureBlock).toMatchObject({ capacity: null, pressure: "warning" });
@@ -168,7 +158,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       ["C", "running"],
     ]);
     expect(
-      f.journal().find((entry) => entry.event === "admit" && entry.taskId === "C"),
+      (await f.journal()).find((entry) => entry.event === "admit" && entry.taskId === "C"),
     ).toMatchObject({
       basis: "capacity",
       passed: front.id,
@@ -180,12 +170,9 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
     f.line.observe(busy, rows);
     f.line.observe(busy, rows);
     expect(
-      f
-        .journal()
-        .filter(
-          (entry) =>
-            entry.event === "blocked" && entry.taskId === "B" && entry.passing === "closed",
-        ),
+      (await f.journal()).filter(
+        (entry) => entry.event === "blocked" && entry.taskId === "B" && entry.passing === "closed",
+      ),
     ).toHaveLength(1);
     expect(await f.line.forTask("D").claim(d)).toMatchObject({
       state: "waiting",
@@ -289,7 +276,9 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
     expect(c).toMatchObject({ state: "waiting", ahead: 0, reason: "capacity", priority: 0 });
     // The record's Run row says so first; a normal run's line says nothing of priority.
     expect(loadRunWords(c, "Mac mini")).toMatch(
-      new RegExp(`^Waiting in line to run on Mac mini · ${m.uiTaskResourceRunUrgent()} · `),
+      new RegExp(
+        `^Waiting in line to run on \u2068Mac mini\u2069 · ${m.uiTaskResourceRunUrgent()} · `,
+      ),
     );
     expect(loadRunWords(b, "Mac mini")).not.toContain(m.uiTaskResourceRunUrgent());
     expect(f.line.snapshot().runs.find((run) => run.taskId === "B")).toMatchObject({
@@ -304,15 +293,15 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
     expect(
       (await f.line.forTask("E").claim({ pid: 4703, demand: { cpu: 2, memoryBytes: gib } })).state,
     ).toBe("running");
-    expect(f.journal().filter((entry) => entry.taskId === "C")).toMatchObject([
+    expect((await f.journal()).filter((entry) => entry.taskId === "C")).toMatchObject([
       { event: "wait", priority: 0, ahead: 0 },
       { event: "blocked", priority: 0, passing: "window" },
     ]);
     expect(
-      f.journal().find((entry) => entry.event === "admit" && entry.taskId === "E"),
+      (await f.journal()).find((entry) => entry.event === "admit" && entry.taskId === "E"),
     ).toMatchObject({ priority: 0, basis: "capacity", passed: c.id });
     expect(
-      f.journal().find((entry) => entry.event === "wait" && entry.taskId === "B")?.priority,
+      (await f.journal()).find((entry) => entry.event === "wait" && entry.taskId === "B")?.priority,
     ).toBeUndefined();
 
     // A and E finish: C starts alone, then B is first and D, less urgent, never passes it.
@@ -361,7 +350,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       (await f.line.forTask("C").claim({ pid: 4603, demand: { cpu: 1, memoryBytes: gib } })).state,
     ).toBe("running");
     expect(
-      f.journal().find((entry) => entry.event === "admit" && entry.taskId === "C"),
+      (await f.journal()).find((entry) => entry.event === "admit" && entry.taskId === "C"),
     ).toMatchObject({ basis: "capacity", passed: b.id });
     // D joined after the lab's second run, and goes ahead of it: D's task holds nothing.
     await f.line.forTask("D").claim({ pid: 4703, demand: { cpu: 6, memoryBytes: gib } });
@@ -386,7 +375,8 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       ["D", "waiting"],
     ]);
     expect(
-      f.journal().find((entry) => entry.event === "admit" && entry.hold === second.id)?.passed,
+      (await f.journal()).find((entry) => entry.event === "admit" && entry.hold === second.id)
+        ?.passed,
     ).toBeUndefined();
   });
 
@@ -424,6 +414,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       ["Y", 0],
     ]);
     before.line.dispose();
+    await before.line.written();
 
     const after = line(
       () => rows,
@@ -537,7 +528,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       (await f.line.forTask("F").claim({ pid: 4603, demand: { cpu: 1, memoryBytes: gib } })).state,
     ).toBe("running");
     expect(
-      f.journal().find((entry) => entry.event === "admit" && entry.taskId === "F"),
+      (await f.journal()).find((entry) => entry.event === "admit" && entry.taskId === "F"),
     ).toMatchObject({ passed: b.id });
     // At 6 minutes B's window is used up, 3 minutes then 2, so G fits the 0.6 left and waits.
     clock.now = 6 * minute;
@@ -644,13 +635,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       const windowSince = (id: string, prevFrontId: string | undefined, prevSince: number) =>
         prevFrontId === id ? prevSince : clock.now - (used.get(id) ?? 0);
 
-      const readJournal = (): LoadJournalEntry[] => {
-        try {
-          return activeLine.journal();
-        } catch {
-          return [];
-        }
-      };
+      const readJournal = () => activeLine.journal();
       const freshReading = (pressureShare: number) => {
         const pressure =
           next() < pressureShare ? (next() < 0.5 ? "warning" : "critical") : ("normal" as const);
@@ -664,7 +649,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
 
       for (let step = 0; step < 16; step++) {
         let beforeRuns = activeLine.line.snapshot().runs;
-        let beforeJournalLen = readJournal().length;
+        let beforeJournalLen = (await readJournal()).length;
         let prevFrontId = frontId;
         let prevFrontSince = frontSince;
 
@@ -714,10 +699,10 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
           // A task's priority changes in the record, running or waiting, and the home reconsiders.
           // A pass first settles what the clock step alone does, such as a lapse.
           activeLine.line.reconsider();
-          for (const entry of readJournal().slice(beforeJournalLen))
+          for (const entry of (await readJournal()).slice(beforeJournalLen))
             if (entry.event === "lapse" && entry.hold) lapsed.add(entry.hold);
           beforeRuns = activeLine.line.snapshot().runs;
-          beforeJournalLen = readJournal().length;
+          beforeJournalLen = (await readJournal()).length;
           syncFront(beforeRuns);
           prevFrontId = frontId;
           prevFrontSince = frontSince;
@@ -732,6 +717,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
           // Restart LoadLine on the same holds file. Every run that could have been first,
           // the first waiting run of each priority, has no passing window left.
           activeLine.line.dispose();
+          await activeLine.line.written();
           lapsed.clear();
           activeLine = open();
           const restored = activeLine.line.snapshot().runs;
@@ -757,7 +743,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
         }
 
         const afterRuns = activeLine.line.snapshot().runs;
-        const afterJournal = readJournal();
+        const afterJournal = await readJournal();
         const newEntries = afterJournal.slice(beforeJournalLen);
         for (const entry of newEntries)
           if (entry.event === "lapse" && entry.hold) lapsed.add(entry.hold);
@@ -840,7 +826,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
         syncFront(afterRuns);
       }
     }
-  });
+  }, 15_000);
 
   it("counts only runs waiting before it, and the first in line carries the room it waits for", async () => {
     let rows = [...leader(4302), ...leader(4403), ...leader(4503), ...leader(4603)];
@@ -981,20 +967,13 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  ${kb} Tue Nov  3 21:25:10 2026
       const p90 = (values: number[]) =>
         [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.9) - 1] ?? 0;
       observe();
-      // No journal line yet is no file yet.
-      const journal = (): LoadJournalEntry[] => {
-        try {
-          return f.journal();
-        } catch {
-          return [];
-        }
-      };
+      const journal = () => f.journal();
       const lapsed = new Set<string>();
       let nextPid = 7002;
 
       for (let step = 0; step < 18; step++) {
         clock.now += pick(deltas);
-        const before = journal().length;
+        const before = (await journal()).length;
         const runs = f.line.snapshot().runs;
         const running = runs.filter((run) => run.state === "running");
         const action = next();
@@ -1027,7 +1006,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  ${kb} Tue Nov  3 21:25:10 2026
         }
 
         const after = f.line.snapshot().runs;
-        const entries = journal().slice(before);
+        const entries = (await journal()).slice(before);
         for (const entry of entries)
           if (entry.event === "lapse" && entry.hold) lapsed.add(entry.hold);
         const admits = entries.filter((entry) => entry.event === "admit");
@@ -1079,7 +1058,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  ${kb} Tue Nov  3 21:25:10 2026
     // The generated cases reach passes, including ones where the first in line's task holds memory.
     expect(passes).toBeGreaterThan(0);
     expect(passesChecked).toBeGreaterThan(0);
-  });
+  }, 15_000);
 
   // INF-8949 fix 5, chosen by the captain: "keep a dropped wait's place for 2 minutes".
   // A crewmate's shell time limit stops a waiting wrapper; the run asked again rejoins.

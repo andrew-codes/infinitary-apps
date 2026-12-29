@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crew-turns-lane-split",
+      "reason": "Internal: the code that delivers what waits on a crewmate's lane and the code that commits a personal workspace turn move out of the long crew turns file into their own files, and a relay's wake joins the report sorting it already shares its words with; every answer is unchanged and nothing a person sees changes."
+    }
+  ]
+}

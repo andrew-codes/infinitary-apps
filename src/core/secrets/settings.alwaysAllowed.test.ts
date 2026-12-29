@@ -51,6 +51,12 @@ async function completed(f: ReturnType<typeof fixture>, request: string) {
   );
 }
 
+/** Presses Always allowed on the secret's row and answers its question with Always allow. */
+async function turnOn(f: ReturnType<typeof fixture>, ref = REF) {
+  await f.settings.action({ kind: "always-on", ref });
+  return f.answer(SECRETS_WORDS.always);
+}
+
 /** Saves an Ask on the secret for every run, under the disposable confirmation. */
 async function saveAsk(f: ReturnType<typeof fixture>) {
   const owner = await f.owner();
@@ -80,7 +86,7 @@ describe("a secret set to Always allowed", () => {
     ).toMatchObject({ decision: "ask" });
 
     const before = f.confirms();
-    const on = await f.settings.action({ kind: "always-on", ref: REF });
+    const on = await turnOn(f);
     expect(f.confirms()).toBe(before + 1);
     expect(on.alwaysAllowed).toEqual([REF]);
     expect(on.rules).toEqual([]);
@@ -108,6 +114,43 @@ describe("a secret set to Always allowed", () => {
     });
   });
 
+  // Intent: INF-17677's candidate 21, which the captain took with its cost
+  // named, "You read the risk of Always allowed after pressing it, in the
+  // confirmation": the page no longer warns under Asks you, so the row's
+  // question states the whole risk before the system confirms.
+  it("states the risk on its row before anything is confirmed or saved, and Not now leaves it at Asks you", async () => {
+    const f = fixture();
+    await f.settings.put(KEY);
+    const before = f.confirms();
+    const asked = await f.settings.action({ kind: "always-on", ref: REF });
+    expect(asked.question?.about).toEqual({ kind: "always", ref: REF });
+    expect(asked.question?.title).toBe(
+      "Set Usage report key to Always allowed, so any program the crew runs can use it without asking you.",
+    );
+    expect(asked.question?.lines).toContain(
+      "Any program your crew runs can use this key, on any of your computers, with no card. What receives it can keep or send it. Choose this only for a key with a spending cap at its provider.",
+    );
+    expect(asked.alwaysAllowed ?? []).toEqual([]);
+
+    const kept = await f.answer(SECRETS_WORDS.deny);
+    expect(kept.question).toBeNull();
+    expect(kept.alwaysAllowed ?? []).toEqual([]);
+    expect(f.confirms()).toBe(before);
+  });
+
+  it("saves nothing when the administrator's policy turns it off while its question waits", async () => {
+    const f = fixture();
+    await f.settings.put(KEY);
+    const before = f.confirms();
+    await f.settings.action({ kind: "always-on", ref: REF });
+    f.policy(true);
+    const refused = await f.answer(SECRETS_WORDS.always);
+    expect(refused.message).toBe(m.settingsSecretsAlwaysPolicyOff());
+    expect(f.confirms()).toBe(before);
+    f.policy(false);
+    expect((await f.settings.view()).alwaysAllowed ?? []).toEqual([]);
+  });
+
   // The served rule and the crew's answer say "every key is Always allowed":
   // a run whose other key only a decision saved earlier covers is no such run.
   it("is not named as why a run is allowed when another key it names is allowed only by a decision saved earlier", async () => {
@@ -123,7 +166,7 @@ describe("a secret set to Always allowed", () => {
     await f.click(SECRETS_WORDS.once);
     await completed(f, first.request);
     await save();
-    await f.settings.action({ kind: "always-on", ref: REF });
+    await turnOn(f);
     expect((await f.settings.view()).alwaysAllowed).toEqual([REF]);
 
     const { cwd, argv, env } = both("check");
@@ -142,7 +185,7 @@ describe("a secret set to Always allowed", () => {
   it("lets a service use that names it run with no card, marked as allowed by the setting in Use history", async () => {
     const f = fixture();
     await f.settings.put(INPUT);
-    await f.settings.action({ kind: "always-on", ref: INPUT.ref });
+    await turnOn(f, INPUT.ref);
     const cards = f.cards.length;
     const used = await f.request("calendar-read");
     expect(used.state).not.toBe("waiting");
@@ -158,7 +201,7 @@ describe("a secret set to Always allowed", () => {
     const f = fixture();
     await f.settings.put(KEY);
     f.confirmation(false);
-    const view = await f.settings.action({ kind: "always-on", ref: REF });
+    const view = await turnOn(f);
     expect(view.alwaysAllowed ?? []).toEqual([]);
     const w = await folder(f);
     expect((await f.settings.commandFor({ task: "deploy-task" }).inject(w.use("r"))).state).toBe(
@@ -202,7 +245,7 @@ describe("a secret set to Always allowed", () => {
   it("keeps the setting on Replace and drops it on Forget, and a secret added again by name asks", async () => {
     const f = fixture();
     await f.settings.put(KEY);
-    await f.settings.action({ kind: "always-on", ref: REF });
+    await turnOn(f);
     const [entry] = (await f.settings.view()).entries;
     if (!entry) throw new Error("No row.");
     const replaced = await f.settings.put({
@@ -228,7 +271,7 @@ describe("a secret set to Always allowed", () => {
   it("stops applying while the administrator's policy turns it off, and applies again once the policy is lifted", async () => {
     const f = fixture();
     await f.settings.put(KEY);
-    await f.settings.action({ kind: "always-on", ref: REF });
+    await turnOn(f);
     const w = await folder(f);
     const command = f.settings.commandFor({ task: "deploy-task" });
 
@@ -249,5 +292,23 @@ describe("a secret set to Always allowed", () => {
     const runs = await command.inject(w.use("report-lifted"));
     expect(runs).toMatchObject({ allowedBy: "setting" });
     await completed(f, runs.request);
+  });
+
+  // docs/secrets.md, "Always allowed": the policy takes Always allow off the
+  // Secrets card, one that several waiting runs share included.
+  it("is not offered on a card several runs share while the administrator's policy turns it off", async () => {
+    const f = fixture();
+    await f.settings.put(KEY);
+    const w = await folder(f);
+    f.policy(true);
+    await f.settings.commandFor({ task: "task-a" }).inject(w.use("report-a"));
+    await f.settings.commandFor({ task: "task-b" }).inject(w.use("report-b"));
+    const shared = f.cards.at(-1);
+    expect(shared?.title).toBe("Give secrets to 2 programs?");
+    expect(shared?.actions.map((action) => action.label)).toEqual([
+      SECRETS_WORDS.once,
+      SECRETS_WORDS.deny,
+      SECRETS_WORDS.eachTask,
+    ]);
   });
 });

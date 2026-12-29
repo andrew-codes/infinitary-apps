@@ -7,6 +7,13 @@
   "projectFilesFaultEmptyPrompt": "Plik {path} jest pusty.",
   "projectFilesFaultGrant": "Plik {path} wskazuje {key}, a to może przyznać tylko aplikacja.",
   "projectFilesFaultInvalid": "Plik {path} ma nieprawidłową wartość w polu {field}.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "one": "Nazwa pliku {path} ma więcej niż {limit} znak; krótsza nazwa zadziała.",
+    "few": "Nazwa pliku {path} ma więcej niż {limit} znaki; krótsza nazwa zadziała.",
+    "many": "Nazwa pliku {path} ma więcej niż {limit} znaków; krótsza nazwa zadziała.",
+    "other": "Nazwa pliku {path} ma więcej niż {limit} znaku; krótsza nazwa zadziała."
+  },
   "projectFilesFaultNotJson": "Plik {path} nie jest prawidłowym plikiem JSON.",
   "projectFilesFaultNotText": "Plik {path} nie jest plikiem tekstowym.",
   "projectFilesFaultPassed": "Plik {path} wskazuje moment, który już minął.",

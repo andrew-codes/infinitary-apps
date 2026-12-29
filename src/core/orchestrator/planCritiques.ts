@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import type { Card } from "@shared/cards";
+import { type FactDotState, factDotSvg } from "@shared/factDot";
 import * as m from "@shared/i18n/messages.generated";
-import { said, saidMark } from "@shared/i18n/said";
+import { type SaidPart, said, saidMark, saidPart } from "@shared/i18n/said";
 import {
   isPlanCritique,
   PLAN_CRITIQUE_ACTION,
   type PlanCritiqueFinding,
+  type PlanCritiqueVerdict,
   planCritiqueVerdictOf,
 } from "@shared/planCritique";
 import type { PlanPart } from "@shared/planParts";
@@ -16,11 +18,29 @@ import type { PlanCritique, PlanCritiqueRun } from "../storage/taskRecordTypes";
 import { TaskService } from "../tasks/taskService";
 import type { CardService } from "./cardService";
 import type { CrewCore } from "./crewCore";
-import { SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
-import { placePlanStrips } from "./planPartsStrip";
+import type { TaskRuntime } from "./crewRuntime";
+import type { PickTarget } from "./reviewModelMenu";
+import {
+  closeSecondRead,
+  endAway,
+  pressSecondRead,
+  redrawSecondRead,
+  type SecondRead,
+  secondReadOffer,
+  servedLabel,
+  tellAuthor,
+  unfinishedFact,
+} from "./secondReads";
 import { deliverableOf } from "./workShape";
 
 type Tasks = Pick<TaskService, "get" | "delivery" | "graph">;
+
+/** A critique's typed verdict, as the close line of the critique names it. */
+const CRITIQUE_VERDICT_WORDS: Record<PlanCritiqueVerdict["verdict"], SaidPart> = {
+  clear: saidPart("recordClosedReviewPlanClear"),
+  findings: saidPart("recordClosedReviewPlanFindings"),
+  blocked: saidPart("recordClosedReviewPlanBlocked"),
+};
 
 /**
  * The version of a plan card: a digest of what its planner wrote on it -
@@ -89,12 +109,11 @@ export function critiqueActionFor(
   run: PlanCritiqueRun | undefined,
   version: string,
 ): { id: string; label: string; critique: true } | undefined {
-  if (run?.state === "running") return undefined;
-  if (run?.state === "done" && run.version === version) return undefined;
-  const again = run?.state === "done";
+  const offer = secondReadOffer(run, version);
+  if (!offer) return undefined;
   return {
     id: PLAN_CRITIQUE_ACTION,
-    label: again ? m.cardPlanCritiqueAgain() : m.cardPlanCritique(),
+    label: offer === "again" ? m.cardPlanCritiqueAgain() : m.cardPlanCritique(),
     critique: true,
   };
 }
@@ -111,42 +130,52 @@ export function withCritiqueAction<A extends { critique?: true }>(
 // i18n-exempt: the Critique line's markup attributes, never words
 const LINE_ATTRIBUTES = 'class="inf-plan-critique" data-inf-plan-critique';
 
-/** The card's one Critique line, in the app's words; empty while no critique was asked for. */
-export function critiqueLine(run: PlanCritiqueRun | undefined, version: string): string {
-  if (!run) return "";
-  const fact = (() => {
-    if (run.state === "running")
-      return run.model
-        ? said("cardPlanCritiqueRunning", { model: run.model })
-        : said("cardPlanCritiqueStarting");
-    if (run.state === "done") {
-      const model = run.model ?? "";
-      return run.version === version
-        ? said("cardPlanCritiqueDone", {
-            model,
-            serious: String(run.counts?.serious ?? 0),
-            worthRaising: String(run.counts?.worthRaising ?? 0),
-          })
-        : said("cardPlanCritiqueEarlier", { model });
-    }
-    switch (run.notRun) {
-      case "no-model":
-        return said("cardPlanCritiqueNoModel");
-      case "stopped":
-        return said("cardPlanCritiqueStopped");
-      case "blocked":
-        return said("cardPlanCritiqueBlocked", { reason: run.why ?? "" });
-      default:
-        return said("cardPlanCritiqueFailed");
-    }
-  })();
-  return saidMark(fact, "p", LINE_ATTRIBUTES);
+/** The line's state dot: running, done with nothing serious, done with something serious, read an earlier version, or not run. */
+function critiqueDot(run: PlanCritiqueRun, version: string): FactDotState {
+  if (run.state === "running") return "running";
+  if (run.state === "not-run") return "warn";
+  if (run.version !== version) return "idle";
+  return (run.counts?.serious ?? 0) > 0 ? "warn" : "ok";
 }
 
-/** A plan card's body with its Critique line as given: replaced where one stands, else placed with the plan's own strips. */
+const CRITIQUE_UNFINISHED: Parameters<typeof unfinishedFact>[1] = {
+  running: (facts) => said("cardPlanCritiqueRunning", facts),
+  starting: said("cardPlanCritiqueStarting"),
+  noModel: said("cardPlanCritiqueNoModel"),
+  picked: (facts) => said("cardPlanCritiquePickedMiss", facts),
+  stopped: said("cardPlanCritiqueStopped"),
+  blocked: (facts) => said("cardPlanCritiqueBlocked", facts),
+  failed: said("cardPlanCritiqueFailed"),
+};
+
+/**
+ * The card's one Critique line, in the app's words, with its state dot;
+ * empty while no critique was asked for.
+ */
+export function critiqueLine(run: PlanCritiqueRun | undefined, version: string): string {
+  if (!run) return "";
+  const model = run.model ?? "";
+  const fact =
+    unfinishedFact(run, CRITIQUE_UNFINISHED) ??
+    (run.version === version
+      ? said("cardPlanCritiqueDone", {
+          model,
+          serious: String(run.counts?.serious ?? 0),
+          worthRaising: String(run.counts?.worthRaising ?? 0),
+        })
+      : said("cardPlanCritiqueEarlier", { model }));
+  const state = critiqueDot(run, version);
+  return `<p ${LINE_ATTRIBUTES} data-state="${state}">${factDotSvg(state)}${saidMark(fact)}</p>`;
+}
+
+/**
+ * A plan card's body with its Critique line as given, at the body's end,
+ * where it sits just above the card's reply field and buttons; a line drawn
+ * elsewhere before moves there.
+ */
 export function withCritiqueLine(body: string, line: string): string {
-  if (CRITIQUE_LINE.test(body)) return body.replace(CRITIQUE_LINE, line);
-  return line ? placePlanStrips(body, line) : body;
+  const rest = body.replace(CRITIQUE_LINE, "");
+  return line ? `${rest.replace(/\s+$/, "")}${line}` : rest;
 }
 
 /** The planner's critique record. */
@@ -202,76 +231,53 @@ export function keepPlanShown(
   });
 }
 
-/** The planner's critique as a running one stands now: one whose task closed without a verdict did not run. */
-function settledRun(tasks: Tasks, run: PlanCritiqueRun | undefined): PlanCritiqueRun | undefined {
-  if (run?.state !== "running" || !run.reviewId) return run;
-  const critique = tasks.get(run.reviewId);
-  if (critique && !TaskService.isClosed(critique)) return run;
-  return { ...run, state: "not-run", notRun: "stopped" };
-}
-
 /** Write the planner's critique run. */
 export function recordCritiqueRun(tasks: Tasks, plannerId: string, run: PlanCritiqueRun): void {
   const current = planCritiqueOf(tasks.get(plannerId));
   tasks.delivery.recordChangeEvidence(plannerId, { planCritique: { ...current, run } });
 }
 
-/** A critique routed to no model names the one its session opened on, while it still runs. */
-export function nameRunningModel(
-  tasks: Tasks,
-  cards: Pick<CardService, "get" | "put">,
-  plannerId: string,
-  critiqueId: string,
-  model: string | undefined,
-): void {
-  const run = planCritiqueOf(tasks.get(plannerId))?.run;
-  if (!model || run?.state !== "running" || run.reviewId !== critiqueId || run.model) return;
-  recordCritiqueRun(tasks, plannerId, { ...run, model });
-  refreshPlanCard(tasks, cards, plannerId);
+/** A planner's critique as `secondReads.ts` keeps it: one run for its plan, drawn on the plan card up now. */
+export const PLAN_CRITIQUE: SecondRead<PlanCritiqueRun> = {
+  run: (tasks, { ownerId }) => planCritiqueOf(tasks.get(ownerId))?.run,
+  write: (tasks, { ownerId }, run) => recordCritiqueRun(tasks, ownerId, run),
+  kept: (record) => {
+    const cardId = planCritiqueOf(record)?.run?.cardId;
+    return cardId ? [{ ownerId: record.id, cardId }] : [];
+  },
+  cardOf: (tasks, { ownerId }) => planCritiqueOf(tasks.get(ownerId))?.shown?.cardId,
+  drawn: (tasks, ownerId, card, run) => {
+    const version = planCritiqueOf(tasks.get(ownerId))?.shown?.version;
+    if (version === undefined || card.taskId !== ownerId) return undefined;
+    return {
+      ...card,
+      actions: withCritiqueAction(card.actions, critiqueActionFor(run, version)),
+      body: withCritiqueLine(card.body, critiqueLine(run, version)),
+    };
+  },
+  words: {
+    started: (words) =>
+      words ? said("cardPlanCritiqueStartedWords", { words }) : said("cardPlanCritiqueStarted"),
+    didNotStart: saidPart("recordNoteReviewPlanCritiqueDidNotStart"),
+    notRun: (why) => said("recordNoteReviewPlanCritiqueNotRun", { why }),
+    closeFailed: (error) => said("recordNoteReviewPlanCritiqueCloseFailed", { error }),
+  },
+};
+
+/** End the Critique press's send-away of this card (`endAway`). */
+export function endCritiqueAway(tasks: Tasks, card: Pick<Card, "id" | "taskId">): void {
+  if (!card.taskId || planCritiqueOf(tasks.get(card.taskId))?.run?.cardId !== card.id) return;
+  endAway(tasks, PLAN_CRITIQUE, { ownerId: card.taskId, cardId: card.id });
 }
 
-/**
- * Draw the plan card's Critique line and button again from the record: the
- * one host refresh after a press, a start, a verdict or a critique's close.
- * A card no longer up, or one the planner replaced, is left alone.
- */
+/** Draw the plan card's Critique line and button again from the record (`redrawSecondRead`). */
 export function refreshPlanCard(
   tasks: Tasks,
   cards: Pick<CardService, "get" | "put">,
   plannerId: string,
 ): void {
-  const planner = tasks.get(plannerId);
-  const critique = planCritiqueOf(planner);
-  const shown = critique?.shown;
-  if (!planner || !shown || TaskService.isClosed(planner)) return;
-  const run = settledRun(tasks, critique.run);
-  if (run !== critique.run && run) recordCritiqueRun(tasks, plannerId, run);
-  const card = cards.get(shown.cardId);
-  if (!card || card.taskId !== plannerId) return;
-  const actions = withCritiqueAction(card.actions, critiqueActionFor(run, shown.version));
-  const body = withCritiqueLine(card.body, critiqueLine(run, shown.version));
-  const sameActions =
-    actions.length === card.actions.length &&
-    actions.every(
-      (action, index) => JSON.stringify(action) === JSON.stringify(card.actions[index]),
-    );
-  if (sameActions && body === card.body) return;
-  cards.put({ ...card, actions, body }, { revise: true });
-  // What was kept with the offer the card showed - the plan's parts and a
-  // marked yes - stays the card's at the new one.
-  const delivery = tasks.get(plannerId)?.delivery;
-  const offerId = cards.get(shown.cardId)?.offerId;
-  if (!offerId) return;
-  const offer = delivery?.requiredActionOffer;
-  if (offer?.cardId === shown.cardId && offer.offerId !== offerId)
-    tasks.delivery.recordPermissionRecords(plannerId, {
-      requiredActionOffer: { ...offer, offerId },
-    });
-  const allowance = delivery?.allowanceOffers?.find((entry) => entry.card === shown.cardId);
-  if (allowance && allowance.offer !== offerId) {
-    const { card: _card, ...kept } = allowance;
-    tasks.delivery.offerAllowance(plannerId, shown.cardId, { ...kept, offer: offerId });
-  }
+  const cardId = planCritiqueOf(tasks.get(plannerId))?.shown?.cardId;
+  if (cardId) redrawSecondRead(tasks, cards, PLAN_CRITIQUE, { ownerId: plannerId, cardId });
 }
 
 /**
@@ -295,71 +301,34 @@ export class PlanCritiques {
     return shown?.cardId === card.id ? planner : undefined;
   }
 
-  /**
-   * The press: records the critique as starting, draws the card again with
-   * its line and without the button, and starts the critique behind it. A
-   * critique that cannot start says why on the line; the card stays up and
-   * its choices stay the captain's either way, and the press resolves
-   * nothing: its click answers with no choice.
-   */
-  press(card: Card, words: string | undefined): Record<string, never> {
+  /** The press (`pressSecondRead`) on the ready plan card its planner's record names. */
+  press(
+    card: Card,
+    words: string | undefined,
+    /** Where the model picked on the button's menu leads; absent for Auto, the app's choice as before. */
+    picked?: Promise<PickTarget>,
+  ): Record<string, never> {
     const planner = this.plannerOf(card);
-    const shown = planCritiqueOf(planner)?.shown;
-    if (!planner || !shown) return {};
-    const open = planCritiqueOf(planner)?.run;
-    if (open?.state === "running") return {};
+    const critique = planCritiqueOf(planner);
+    if (!planner || !critique?.shown || critique.run?.state === "running") return {};
     const trimmed = words?.trim() || undefined;
-    recordCritiqueRun(this.tasks, planner.id, {
-      cardId: shown.cardId,
-      version: shown.version,
+    const now = this.core.now();
+    const run: PlanCritiqueRun = {
+      ...critique.shown,
       state: "running",
       ...(trimmed ? { words: trimmed } : {}),
-      at: this.core.now(),
-    });
-    refreshPlanCard(this.tasks, this.core.cards, planner.id);
-    // Only a started critique records its task on the run, which its close
-    // settles; a start that ends any other way leaves a run nothing settles.
-    const unstarted = (why: string) => {
-      const run = planCritiqueOf(this.tasks.get(planner.id))?.run;
-      if (run?.state === "running" && !run.reviewId && run.version === shown.version)
-        this.notRun(planner.id, shown, "failed", why, trimmed);
+      awayAt: now,
+      at: now,
     };
-    void this.core.intake
-      .commissionCritique(planner.id, {
+    const at = { ownerId: planner.id, cardId: card.id };
+    pressSecondRead(this.core, PLAN_CRITIQUE, at, run, picked, (model) =>
+      this.core.intake.commissionCritique(planner.id, {
         started: "critique",
         ...(trimmed ? { words: trimmed } : {}),
-      })
-      .then(
-        // i18n-exempt: an English why the record keeps; the card's line words it from notRun
-        () => unstarted("the critique did not start"),
-        (caught: unknown) => unstarted(caught instanceof Error ? caught.message : String(caught)),
-      );
+        ...model,
+      }),
+    );
     return {};
-  }
-
-  private notRun(
-    plannerId: string,
-    shown: { cardId: string; version: string },
-    notRun: NonNullable<PlanCritiqueRun["notRun"]>,
-    why: string,
-    words?: string,
-  ): void {
-    const planner = this.tasks.get(plannerId);
-    if (!planner || TaskService.isClosed(planner)) return;
-    const run = planCritiqueOf(planner)?.run;
-    recordCritiqueRun(this.tasks, plannerId, {
-      ...(run?.version === shown.version ? run : {}),
-      cardId: shown.cardId,
-      version: shown.version,
-      state: "not-run",
-      notRun,
-      why,
-      ...(words ? { words } : {}),
-      at: this.core.now(),
-    });
-    // i18n-exempt: an English record note
-    this.tasks.note(plannerId, `the plan's critique did not run: ${why}`, { news: true });
-    refreshPlanCard(this.tasks, this.core.cards, plannerId);
   }
 
   /**
@@ -403,10 +372,7 @@ export class PlanCritiques {
         };
         const told = ours.toldAt === undefined;
         // A critique started with no model routed names the one its session ran on.
-        const served = ours.model ? undefined : task.session?.modelRef();
-        const model = served
-          ? (this.core.options.router?.modelLabel(served) ?? served.id)
-          : undefined;
+        const model = ours.model ? undefined : servedLabel(this.core.options.router, task);
         recordCritiqueRun(this.tasks, plannerId, {
           ...ours,
           ...(model ? { model } : {}),
@@ -417,32 +383,26 @@ export class PlanCritiques {
         });
         this.tasks.note(
           plannerId,
-          // i18n-exempt: an English record note
-          `the plan's critique finished: ${counts.serious} serious, ${counts.worthRaising} worth raising`,
+          said("recordNoteReviewPlanCritiqueFinished", {
+            serious: String(counts.serious),
+            worthRaising: String(counts.worthRaising),
+          }),
           { news: true, data: { reviewTaskId: critique.id } },
         );
         if (told) this.tellPlanner(planner, ours, verdict.verdict, verdict.findings);
       }
       refreshPlanCard(this.tasks, this.core.cards, plannerId);
     }
-    await this.core.settling.closing
-      .closeTask(critique.id, {
-        status: "done",
-        reason: "finished",
-        actor: "host",
-        // i18n-exempt: an English record close text
-        text: `critiqued the plan: ${verdict?.verdict ?? "no verdict"}`,
-        feed: false,
-      })
-      .catch((caught: unknown) => {
-        const message = caught instanceof Error ? caught.message : String(caught);
-        if (this.tasks.get(critique.id))
-          // i18n-exempt: an English record note
-          this.tasks.note(critique.id, `could not close the critique: ${message}`, {
-            news: true,
-            data: { closeFailed: message },
-          });
-      });
+    await closeSecondRead(
+      this.core,
+      PLAN_CRITIQUE,
+      critique.id,
+      said("recordClosedReviewPlanCritiqued", {
+        verdict: verdict
+          ? CRITIQUE_VERDICT_WORDS[verdict.verdict]
+          : saidPart("recordClosedReviewPlanNoVerdict"),
+      }),
+    );
   }
 
   private tellPlanner(
@@ -467,10 +427,7 @@ export class PlanCritiques {
       },
       once: `plan-critique:${run.reviewId ?? run.at}`,
     };
-    void this.core.steer
-      .steerInternal(planner.id, wake, SUPERVISOR_STEER)
-      .catch((caught: unknown) => {
-        console.warn("[crew] the plan critique's findings were not delivered:", caught);
-      });
+    const at = { ownerId: planner.id, cardId: run.cardId };
+    tellAuthor(this.core, PLAN_CRITIQUE, at, planner.id, wake);
   }
 }

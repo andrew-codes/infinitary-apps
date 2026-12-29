@@ -1,4 +1,9 @@
-import { BATCH_CHECK, type BatchSendBackFact, batchKindOf } from "@shared/batches";
+import {
+  BATCH_CHECK,
+  type BatchSendBackFact,
+  batchKindOf,
+  waitingUntilSaid,
+} from "@shared/batches";
 import {
   type Card,
   MERGE_HELD_MARK,
@@ -15,33 +20,44 @@ import {
   withMergeClosesLine,
 } from "@shared/cards";
 import type { ChangeReceipt, ChangeRecord } from "@shared/change";
+import { checksLead } from "@shared/checkListWords";
+import { CHECK_ROWS, checkKinds, shortCheckNames } from "@shared/checkNames";
 import {
   CHECKS_ABSENT_WORDS,
   CHECKS_UNREADABLE_WORDS,
+  checkQueuedWords,
   checkSnapshotState,
+  checkSnapshotStateSaid,
   currentCheckSummary,
+  currentCheckTally,
   ownChecks,
 } from "@shared/checkSnapshot";
 import {
-  checksDuration,
-  checksFinishedAgo,
-  checksRestWords,
+  checksDurationSaid,
+  checksFinishedAgoSaid,
+  checksRestSaid,
   checksSpanOf,
-  checksSpanWords,
+  queuedInCiForSaid,
+  runningForSaid,
 } from "@shared/checksSpan";
 import { type FactDotState, factDotSvg } from "@shared/factDot";
 import { sameRequestLink } from "@shared/forge";
 import { changePageUrl } from "@shared/forgeKinds";
-import { overrideCellWords, overrideWords, standingOverride } from "@shared/holds";
+import { overrideCellSaid, overrideRestSaid, standingOverride } from "@shared/holds";
 import { formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import {
+  cardWordsMark,
   englishOf,
   type Said,
+  type SaidPart,
+  type SaidSentence,
   said,
   saidList,
   saidMark,
   saidPart,
+  saidSentence,
+  saidTitle,
   saidWords,
 } from "@shared/i18n/said";
 import { HELD_LINE, heldMerges, mergeActionsOf } from "@shared/mergeHeld";
@@ -61,22 +77,24 @@ import {
 import { opensPullRequest, type RepoDelivery } from "@shared/repos";
 import { crewSectionsOf, projectRunbookId, type RunbookManifest } from "@shared/runbooks";
 import {
-  BATCH_CHECK_WORDS,
+  BATCH_CHECK_SAID,
+  CHECK_SAID,
   CHECK_WORDS,
+  CHECKS_NOT_READ_SAID,
   CHECKS_NOT_READ_WORDS,
+  changeLinesSaid,
   changeLinesShortWords,
-  changeLinesWords,
   DEFAULT_WORKSPACE_WORD,
+  MERGE_ANYWAY_SAID,
   MERGE_ANYWAY_WORDS,
-  REVIEW_EARLIER_WORDS,
-  REVIEW_WORDS,
-  RIGOR_REFERENCE_WORD,
-  RIGOR_WORDS,
-  RUN_WATCH_WORDS,
-  reviewSameFilesWords,
+  MERGE_NOT_NOW_SAID,
+  REVIEW_CAREFULLY_SAID,
+  REVIEW_SAID,
+  RUN_WATCH_SAID,
+  rigorReferenceSaid,
 } from "@shared/vocabulary";
 import { goesIntoOwnBranch } from "@shared/workingBranch";
-import { changeLineBatchBases } from "../batches/line";
+import { changeCountFrom } from "../batches/countFrom";
 import { recordSections } from "../forge/recordSections";
 import type { EmittedCardInput } from "../session/tools";
 import { currentChange, currentReceipt, mergingClose } from "../storage/changeProjection";
@@ -87,8 +105,10 @@ import { escapeCardText } from "./cardText";
 import { checkVerdicts } from "./checkVerdicts";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { currentHandoff } from "./draftHandoff";
+import { ownChangeLines } from "./ownChangeLines";
 import { offeredDraftReview, offeredPullReview } from "./pullReviews";
 import { reviewCoversHead, reviewPassesUnpushed, reviewSameFilesAt } from "./reviewCarry";
+import { reviewSlot, type TheirChange, type TheirStory, theirChangeOf } from "./theirChange";
 
 /**
  * What a settle card carries from the record rather than its author's words
@@ -141,7 +161,8 @@ export type MergeBehind = {
    * `committed`: a local-only change's working copy is at a newer commit
    * than the card's version (#483), which no push ever names.
    */
-  why: "pushed" | "other" | "earlier" | "unpushed" | "committed" | "story";
+  why: "conflict" | "pushed" | "other" | "earlier" | "unpushed" | "committed" | "story";
+  conflict?: { into: string; files: string[] };
   /** The version the card showed. */
   shown?: string;
   /** The change's version now, when the record names one. */
@@ -157,23 +178,30 @@ export function holdsMerge(behind: MergeBehind | null | undefined): behind is Me
   return behind != null && behind.why !== "story";
 }
 
+export function localConflictFills(conflict: { into: string; files: string[] }) {
+  return { branch: conflict.into, files: conflict.files.join(", ") };
+}
+
 /** The held line itself, keeping the merges it took off. */
 export function heldLine(
-  why: "pushed" | "other" | "earlier" | "unpushed" | "committed",
+  why: Exclude<MergeBehind["why"], "story">,
   merges: Card["actions"],
+  conflict?: MergeBehind["conflict"],
 ): string {
   const kept = escapeCardText(JSON.stringify(merges));
-  const words = said(
-    why === "pushed"
-      ? "mergeHeldPushed"
-      : why === "earlier"
-        ? "mergeHeldEarlier"
-        : why === "unpushed"
-          ? "mergeHeldUnpushed"
-          : why === "committed"
-            ? "mergeHeldCommitted"
-            : "mergeHeldOther",
-  );
+  const words = conflict
+    ? said("mergeLocalConflict", localConflictFills(conflict))
+    : said(
+        why === "pushed"
+          ? "mergeHeldPushed"
+          : why === "earlier"
+            ? "mergeHeldEarlier"
+            : why === "unpushed"
+              ? "mergeHeldUnpushed"
+              : why === "committed"
+                ? "mergeHeldCommitted"
+                : "mergeHeldOther",
+      );
   return `<p class="inf-panel" ${MERGE_HELD_MARK}="${kept}">${saidMark(words, "strong")}</p>`;
 }
 
@@ -192,6 +220,18 @@ function reviewQuestionsLine(titles: readonly string[]): string {
 
 /** The work-filed rows a merge card carries (`SettleFacts.followupNotice`): each row closes on its last span. */
 const FOLLOWUPS = /<div class="inf-followups" data-followups>[\s\S]*?<\/span><\/div><\/div>/;
+
+/**
+ * A card's body as its author wrote it: without the fact strip, the
+ * follow-up rows, the held line and the review-questions line, which the
+ * host draws on the card and keeps current itself.
+ */
+export function authorWrittenBody(body: string): string {
+  return (splitSettleFacts(body)?.body ?? body)
+    .replace(FOLLOWUPS, "")
+    .replace(HELD_LINE, "")
+    .replace(REVIEW_QUESTIONS_LINE, "");
+}
 
 /**
  * A card with the facts the record holds now: its strip replaced in place,
@@ -233,7 +273,9 @@ export function settleCardFacts(card: Card, read: SettleFactsReading): Card {
     // card held for unpushed commits says a newer version was pushed once
     // the push lands, never that the commits still need pushing.
     const why = behind.why === "story" ? "pushed" : behind.why;
-    const body = card.body.replace(HELD_LINE, () => heldLine(why, heldMerges(card.body) ?? []));
+    const body = card.body.replace(HELD_LINE, () =>
+      heldLine(why, heldMerges(card.body) ?? [], behind.conflict),
+    );
     if (body !== card.body) card = { ...card, body };
   } else if (holdsMerge(behind) && card.actions.some(merges)) {
     const taken = card.actions.filter(merges);
@@ -241,7 +283,7 @@ export function settleCardFacts(card: Card, read: SettleFactsReading): Card {
       ...card,
       body: line
         ? card.body
-        : `${heldLine(behind.why === "story" ? "pushed" : behind.why, taken)}${card.body}`,
+        : `${heldLine(behind.why === "story" ? "pushed" : behind.why, taken, behind.conflict)}${card.body}`,
       actions: card.actions.filter((action) => !merges(action) && action.passes !== "checks"),
     };
   }
@@ -538,18 +580,31 @@ export class SettleFacts {
     const state = (
       fact: SettleFact,
       dot: FactDotState,
-      label: string | undefined,
+      /** Words, or a fact each window words in its own language. */
+      label: string | Said | undefined,
       value: string,
-      rest?: string,
+      /** Words, or a sentence of facts each window words in its own language. */
+      rest?: string | SaidSentence,
       /** More attributes for the state, such as which section it counts. */
       attributes = "",
     ) => {
       const level = LEVEL_OF_DOT[dot];
       const stop = rest && !value.includes("<a ") ? ' tabindex="0"' : "";
-      const title = rest ? ` title="${escapeCardText(rest)}"` : "";
+      const restAttributes = `class="inf-foot-rest" data-rest="${fact}" aria-hidden="true"`;
+      const [title, restLine] = !rest
+        ? ["", ""]
+        : typeof rest === "string"
+          ? [
+              ` title="${escapeCardText(rest)}"`,
+              `<span ${restAttributes}>${escapeCardText(rest)}</span>`,
+            ]
+          : [saidTitle(rest), saidSentence(rest, "span", restAttributes)];
+      const named = !label
+        ? ""
+        : `${typeof label === "string" ? `<span class="inf-foot-k">${label}</span>` : saidMark(label, "span", 'class="inf-foot-k"')} `;
       states.push({
         level,
-        html: `<span class="inf-foot-state${label ? "" : " inf-foot-alone"}" data-fact="${fact}"${attributes ? ` ${attributes}` : ""} data-level="${level}"${title}${stop}>${statusDot(dot)}${label ? `<span class="inf-foot-k">${label}</span> ` : ""}<span class="${SETTLE_FACT_VALUE_CLASS}">${value}</span></span>${rest ? `<span class="inf-foot-rest" data-rest="${fact}" aria-hidden="true">${escapeCardText(rest)}</span>` : ""}`,
+        html: `<span class="inf-foot-state${label ? "" : " inf-foot-alone"}" data-fact="${fact}"${attributes ? ` ${attributes}` : ""} data-level="${level}"${title}${stop}>${statusDot(dot)}${named}<span class="${SETTLE_FACT_VALUE_CLASS}">${value}</span></span>${restLine}`,
       });
     };
     const ci = factsDelivery?.ci;
@@ -567,6 +622,8 @@ export class SettleFacts {
       // the card is up.
       const span = own ? checksSpanOf(own) : null;
       const counts = observed?.words ?? (ci ? CHECK_WORDS[ci] : CHECKS_NOT_READ_WORDS);
+      const countsSaid =
+        (own && currentCheckTally(own)) ?? (ci ? CHECK_SAID[ci] : CHECKS_NOT_READ_SAID);
       const dot =
         observed?.dot ??
         (ci === "green" || ci === "merged"
@@ -581,24 +638,34 @@ export class SettleFacts {
           ? own.checks
           : undefined;
       const word = reading ? checkSnapshotState(reading) : counts;
-      const words = span && word === CHECK_WORDS.pending ? checksSpanWords(word, span, now) : word;
-      const detail = span ? checksSpanWords(counts, span, now) : counts;
+      // Running checks, and a run waiting in its CI's queue, say how long
+      // they have; any other state says itself, each window wording it in
+      // its own language.
+      const running = span !== null && word === CHECK_WORDS.pending;
+      const queued = span !== null && word === checkQueuedWords();
+      const open: Said = running
+        ? runningForSaid(span.startedAt, now)
+        : queued
+          ? queuedInCiForSaid(span.startedAt, now)
+          : reading
+            ? checkSnapshotStateSaid(reading)
+            : countsSaid;
       const age =
         span?.finishedAt != null
-          ? `<span class="inf-foot-age"> · ${checksFinishedAgo(span.finishedAt, now)}</span>`
+          ? `<span class="inf-foot-age"> · ${saidMark(checksFinishedAgoSaid(span.finishedAt, now))}</span>`
           : "";
       const alone = STANDALONE_CHECK_WORDS.has(word);
-      state(
-        "checks",
-        dot,
-        alone ? undefined : "Checks",
-        `${escapeCardText(words)}${age}`,
-        checksRestWords(span, ciAt, detail === words ? undefined : detail),
-      );
+      // On rest the counts and how long the checks took lead, unless the
+      // words in the open already say all of it: a single check's state,
+      // with no time beside it.
+      const sameAsOpen = counts === word && (span === null || running || queued);
+      state("checks", dot, alone ? undefined : CHECKS_LABEL_SAID, `${saidMark(open)}${age}`, [
+        checksRestSaid(span, ciAt, now, sameAsOpen ? undefined : countsSaid),
+      ]);
       // Why the app could not read them all, in the open under the line.
       if (observed?.problem) needs.push(why("checks", escapeCardText(observed.problem)));
     } else if (opensPullRequest(delivery)) {
-      state("checks", "idle", "Checks", CHECKS_NOT_READ_WORDS);
+      state("checks", "idle", CHECKS_LABEL_SAID, saidMark(CHECKS_NOT_READ_SAID));
     }
     // Each requested run the app watches for the version on offer, such as
     // a phone check, in a state of its own named by the run: the Checks
@@ -611,14 +678,24 @@ export class SettleFacts {
         escapeCardText(run.name),
         runLink(
           run.reading.url,
-          `${RUN_WATCH_WORDS[run.reading.state]} for ${checksDuration(now - run.reading.since)}`,
+          saidMark(
+            said(RUN_WATCH_SAID[run.reading.state], {
+              duration: checksDurationSaid(now - run.reading.since),
+            }),
+          ),
         ),
-        `Requested run ${run.runId} at ${run.reading.head.slice(0, 7)}, which the app watches; read ${checksFinishedAgo(run.reading.at, now)}`,
+        [
+          said("settleRunRest", {
+            run: String(run.runId),
+            head: run.reading.head.slice(0, 7),
+            age: checksFinishedAgoSaid(run.reading.at, now),
+          }),
+        ],
       );
     }
     const batch = factsDelivery ? batchCheck(factsDelivery) : undefined;
     if (batch) {
-      state("batch", batch.dot, BATCH_CHECK_WORDS.label, batch.value, batch.rest);
+      state("batch", batch.dot, BATCH_CHECK_SAID.label, batch.value, batch.rest);
       if (batch.why) needs.push(why("batch", batch.why));
       if (batch.history) needs.push(batch.history);
     }
@@ -629,9 +706,59 @@ export class SettleFacts {
     // read and the risk beside CI on rest, never a hold (Q4), or where the
     // review stands while it is live; only a Careful task awaits one.
     const offered = factsDelivery?.headSha;
+    // Someone else's pull request reads like the captain's own: its author's
+    // Infinitary record fills the slot the crew's own review leaves empty,
+    // and a missing review shows instead of hiding (docs/delivery-rigor.md,
+    // "Someone else's pull request"). The record is display only.
+    const their = this.theirChange(record.delivery, target?.reviewId, offered);
     {
+      const label = REVIEW_SAID.label;
       const review = factsDelivery;
-      if (review?.reviewVerdict) {
+      const crewUncovered =
+        review?.reviewVerdict === "pass" &&
+        offered !== undefined &&
+        !reviewCoversHead(review, offered);
+      const slot = reviewSlot({
+        crew: !review?.reviewVerdict
+          ? "none"
+          : review.reviewVerdict !== "pass"
+            ? "other"
+            : crewUncovered
+              ? "earlier"
+              : "covers",
+        record: their?.record ? (their.record.covers ? "covers" : "earlier") : "none",
+        open: !scoped && this.host.reviewOpen(record.id),
+        theirs: their !== undefined,
+      });
+      if (their?.record && (slot === "record" || slot === "record-earlier")) {
+        const { record: kept } = their.record;
+        const live = kept.liveValidation;
+        const version = kept.head.slice(0, 7);
+        state(
+          "review",
+          slot === "record" ? "ok" : "warn",
+          label,
+          saidMark(slot === "record" ? REVIEW_SAID.verdicts.pass : REVIEW_SAID.earlier),
+          [
+            slot === "record"
+              ? said("settleReviewAuthorRecordRest", {
+                  handle: their.author.handle,
+                  version,
+                  verdict: live?.verdict ?? "",
+                  live: String(live?.live ?? 0),
+                  total: String(live?.total ?? 0),
+                })
+              : said("settleReviewAuthorEarlierRest", {
+                  handle: their.author.handle,
+                  version,
+                  offered: (offered ?? their.review.headSha).slice(0, 7),
+                }),
+          ],
+          'data-review-source="author"',
+        );
+      } else if (slot === "none-recorded") {
+        state("review", "idle", label, saidMark(said("settleReviewNoneRecorded")));
+      } else if (review?.reviewVerdict) {
         // A pass that does not cover the version on offer reads as one at
         // an earlier version, never a plain green pass (INF-3141), or at a
         // newer one when it read a commit not pushed past it (INF-7438).
@@ -645,6 +772,10 @@ export class SettleFacts {
         const sameFiles = !uncovered && reviewSameFilesAt(review, offered);
         // A pass a takeover carries names the task that earned it.
         const carried = review.reviewVerdict === "pass" ? review.reviewFrom : undefined;
+        const verdict = REVIEW_SAID.verdicts[review.reviewVerdict];
+        // On rest: the version it read and its risk, then that it does
+        // not cover the version on offer, then the reviewer's note on the risk.
+        const more = uncovered || sameFiles || Boolean(review.reviewRiskNote);
         state(
           "review",
           review.reviewVerdict === "pass" && !uncovered
@@ -652,27 +783,31 @@ export class SettleFacts {
             : review.reviewVerdict === "blocked"
               ? "failed"
               : "warn",
-          "Review",
-          newer
-            ? saidMark(said("recordReviewPassedNewer"))
-            : earlier
-              ? REVIEW_EARLIER_WORDS
-              : carried
-                ? saidMark(said("recordReviewPassedIn", { key: carried.key }))
-                : REVIEW_WORDS[review.reviewVerdict],
-          // On rest: the version it read and its risk, then that it does
-          // not cover the version on offer, then the reviewer's note on the risk.
+          label,
+          saidMark(
+            newer
+              ? said("recordReviewPassedNewer")
+              : earlier
+                ? REVIEW_SAID.earlier
+                : carried
+                  ? said("recordReviewPassedIn", { key: carried.key })
+                  : verdict,
+          ),
           [
-            `${capital(REVIEW_WORDS[review.reviewVerdict])}${review.reviewSha ? ` ${review.reviewSha.slice(0, 7)}` : ""}${review.reviewRisk ? ` · risk ${review.reviewRisk}` : ""}${uncovered || sameFiles || review.reviewRiskNote ? "." : ""}`,
-            ...(uncovered
-              ? [`It does not cover ${offered.slice(0, 7)}, the version on offer.`]
+            reviewRestSaid(verdict, review.reviewSha?.slice(0, 7), review.reviewRisk, more),
+            ...(uncovered ? [said("settleReviewUncovered", { head: offered.slice(0, 7) })] : []),
+            ...(sameFiles
+              ? [
+                  offered
+                    ? said("recordReviewSameFilesCovers", { head: offered.slice(0, 7) })
+                    : said("recordReviewSameFilesHere"),
+                ]
               : []),
-            ...(sameFiles ? [reviewSameFilesWords(offered)] : []),
             ...(review.reviewRiskNote ? [review.reviewRiskNote] : []),
-          ].join(" "),
+          ],
         );
-      } else if (!scoped && this.host.reviewOpen(record.id)) {
-        state("review", "running", "Review", "open");
+      } else if (slot === "open") {
+        state("review", "running", label, saidMark(REVIEW_SAID.open));
       }
     }
     // A review the host requires of the pull request on offer (docs/forge.md,
@@ -723,13 +858,9 @@ export class SettleFacts {
     // One for an earlier version passes nothing now, so it shows nothing.
     const override = standingOverride(factsDelivery, factsDelivery?.headSha);
     if (override) {
-      state(
-        "override",
-        "warn",
-        "Override",
-        escapeCardText(overrideCellWords(override.holds)),
-        overrideWords(override),
-      );
+      state("override", "warn", OVERRIDE_LABEL_SAID, saidMark(overrideCellSaid(override.holds)), [
+        overrideRestSaid(override),
+      ]);
     }
     // A state for each section of the offered change's story that counts
     // something (docs/card-authoring.md, "The fact strip"): its runbook's
@@ -759,9 +890,15 @@ export class SettleFacts {
     // The reference, at the line's far end: what the card is about, never
     // a state.
     const refs: string[] = [];
-    const ref = (fact: SettleFact, value: string, title?: string, after = "") =>
+    const ref = (
+      fact: SettleFact,
+      value: string,
+      /** Words, or a sentence of facts each window words in its own language. */
+      title?: string | SaidSentence,
+      after = "",
+    ) =>
       refs.push(
-        `<span data-fact="${fact}"${title ? ` title="${escapeCardText(title)}"` : ""}><span class="${SETTLE_FACT_VALUE_CLASS}">${value}</span>${after}</span>`,
+        `<span data-fact="${fact}"${!title ? "" : typeof title === "string" ? ` title="${escapeCardText(title)}"` : saidTitle(title)}><span class="${SETTLE_FACT_VALUE_CLASS}">${value}</span>${after}</span>`,
       );
     ref("project", repo ? escapeCardText(repo.name) : DEFAULT_WORKSPACE_WORD);
     // A change going into a branch other than the project's own names it
@@ -809,8 +946,14 @@ export class SettleFacts {
           ? `${changeLinesShortWords(lines.added, lines.deleted)} · ${saidMark(said("settleLinesGenerated", { lines: changeLinesShortWords(made.added, made.deleted) }))}`
           : changeLinesShortWords(lines.added, lines.deleted),
         made
-          ? `${changeLinesWords(lines.added, lines.deleted)} · ${englishOf(said("settleLinesGeneratedRest", { lines: changeLinesWords(made.added, made.deleted) }))}`
-          : changeLinesWords(lines.added, lines.deleted),
+          ? [
+              changeLinesSaid(lines.added, lines.deleted),
+              "·",
+              said("settleLinesGeneratedRest", {
+                lines: changeLinesSaid(made.added, made.deleted),
+              }),
+            ]
+          : [changeLinesSaid(lines.added, lines.deleted)],
       );
     }
     // What merging changes in the repository's own rules (docs/project-files.md,
@@ -827,9 +970,15 @@ export class SettleFacts {
     // The stamped tier is the care this task actually ran at, including
     // the captain's per-task ask, not the project's standing setting; it
     // shows only when it is not Default (the captain's answer 3).
+    // Someone else's pull request whose author's record covers the version on
+    // offer names the care that record says it ran at, as the author's word.
     const policies = this.options.tasks.policiesOf(record);
-    if (policies && policies.rigor.value !== "standard")
-      ref("care", RIGOR_WORDS[policies.rigor.value], undefined, ` ${RIGOR_REFERENCE_WORD}`);
+    if (their?.record?.covers && policies?.rigor.value !== "reviewed")
+      ref("care", saidMark(rigorReferenceSaid("reviewed")), [
+        said("settleCareAuthorRecordRest", { handle: their.author.handle }),
+      ]);
+    else if (policies && policies.rigor.value !== "standard")
+      ref("care", saidMark(rigorReferenceSaid(policies.rigor.value)));
     // A Review finding card names the change it asks about and none of its
     // states or what needs the captain under them.
     const shown = part === "whole" ? states : [];
@@ -847,7 +996,64 @@ export class SettleFacts {
             .join("")}</span>`
         : ""
     }<span class="inf-foot-ref">${refs.join("")}</span></p>${filesLine}`;
-    return `${SETTLE_FACTS_OPEN}${line}${needed.length > 0 ? `<section class="inf-foot-needs">${needed.join("")}</section>` : ""}</div>`;
+    // The host's own buttons beside the merge carry English labels, which
+    // the served record and the crew read; the facts they were worded from
+    // ride the strip, so each window and phone words them in its own
+    // language (`wordedCardText`).
+    const buttons = part === "whole" ? HOST_BUTTONS_MARK : "";
+    return `${SETTLE_FACTS_OPEN}${buttons}${line}${needed.length > 0 ? `<section class="inf-foot-needs">${needed.join("")}</section>` : ""}</div>`;
+  }
+
+  /**
+   * The mark in the head of a card about someone else's pull request: every
+   * card of its task about that change, the one its merge effect names or
+   * the task's current change, the run card included.
+   */
+  theirMark(card: Pick<Card, "taskId" | "actions">): Card["theirs"] {
+    const their = this.theirsOf(card);
+    if (!their) return undefined;
+    return {
+      handle: their.author.handle,
+      host: their.review.host,
+      request: their.review.kind === "gitlab" ? "merge" : "pull",
+      ...(their.record?.covers ? { careful: true as const } : {}),
+    };
+  }
+
+  /**
+   * The author's own story a merge card about someone else's pull request
+   * draws (`TheirStories.draw`): only a card that merges it, never the
+   * task's other cards.
+   */
+  theirStory(card: Pick<Card, "taskId" | "actions">): TheirStory | undefined {
+    if (!card.actions.some((action) => mergeEffectOf(action))) return undefined;
+    return this.theirsOf(card)?.story;
+  }
+
+  /** Someone else's pull request a card is about, read at the version on offer. */
+  private theirsOf(card: Pick<Card, "taskId" | "actions">): TheirChange | undefined {
+    if (!card.taskId) return undefined;
+    const reviewId = card.actions.map(mergeEffectOf).find((effect) => effect?.review)?.review;
+    const delivery = this.options.tasks.get(card.taskId)?.delivery;
+    // The version on offer is the delivery's while the card is about the
+    // task's current change, as the strip reads it; else the review's own.
+    const current = !reviewId || delivery?.checkTarget?.id === reviewId;
+    return this.theirChange(delivery, reviewId, current ? delivery?.headSha : undefined);
+  }
+
+  /**
+   * Someone else's pull request a card is about, or undefined for the
+   * captain's own (`theirChangeOf`): the one owner of the mark in the card's
+   * head, the strip's Review and care slots and Review carefully's
+   * confirmation, so all of them agree.
+   */
+  theirChange(
+    delivery: TaskDelivery | null | undefined,
+    reviewId: string | undefined,
+    offered?: string,
+  ): TheirChange | undefined {
+    const held = this.options.forgeAccounts;
+    return held ? theirChangeOf(delivery, reviewId, held, offered) : undefined;
   }
 
   /**
@@ -1007,36 +1213,49 @@ export class SettleFacts {
     this.readingLines.add(record.id);
     void (async () => {
       const workspace = this.options.workspace;
-      // Counted from the approved version a part started on while its version still builds on it.
-      const builtOn = this.options.tasks.graph.startedOn(record);
       const batch = record.repoId ? this.options.repos.get(record.repoId)?.batch : undefined;
-      const batchBases = batch
-        ? changeLineBatchBases(batch, record.id, record.delivery?.headSha)
-        : [];
-      const remote = record.deviceId
-        ? await this.options.machines?.revision(
-            record.deviceId,
-            record.id,
-            record.delivery?.headSha,
-            builtOn?.head,
-            ...(batchBases.length ? [batchBases] : []),
-          )
+      const { bases: batchBases, ownEarlier } = batch
+        ? changeCountFrom(batch, record.id, record.delivery?.headSha)
+        : { bases: [], ownEarlier: [] };
+      const { deviceId } = record;
+      const machines = this.options.machines;
+      const startedOn = this.options.tasks.graph.startedOn(record)?.head;
+      const offered = record.delivery?.headSha;
+      const ask = (machine: string) =>
+        ownEarlier.length
+          ? machines?.revision(
+              machine,
+              record.id,
+              offered,
+              startedOn,
+              batchBases,
+              undefined,
+              undefined,
+              undefined,
+              ownEarlier,
+            )
+          : batchBases.length
+            ? machines?.revision(machine, record.id, offered, startedOn, batchBases)
+            : machines?.revision(machine, record.id, offered, startedOn);
+      const there = deviceId
+        ? await ask(deviceId)?.then((reading) => ({ machine: deviceId, reading }))
         : undefined;
       const head = record.deviceId
-        ? remote?.headSha
+        ? there?.reading.headSha
         : (record.delivery?.headSha ??
           (await workspace.branchHead(record.repoDir, record.branch as string)));
       if (!head || (record.delivery?.headSha && record.delivery.headSha !== head)) return;
-      const reading = record.deviceId
-        ? remote?.changeLines
-        : await workspace.changeLines(
-            record.repoDir,
-            head,
-            builtOn?.head,
-            // A task's own branch is counted from, as its review reads it.
-            await workspace.taskReviewBase(record.repoDir, record.id, false),
-            batchBases,
-          );
+      const reading = await ownChangeLines(this.options, record, {
+        head,
+        batchBases,
+        ownEarlier,
+        ...(there
+          ? { there }
+          : {
+              // A task's own branch is counted from, as its review reads it.
+              defaultBranch: await workspace.taskReviewBase(record.repoDir, record.id, false),
+            }),
+      });
       if (!reading) return;
       const current = this.options.tasks.get(record.id);
       // A read crossing the connection may finish after the offered version or placement moved.
@@ -1146,21 +1365,19 @@ export class SettleFacts {
   /**
    * Where a crew filing stands with the first mate, as its Backlog wait
    * reads it (`crewFilingStateOf`): its verdict, or that it has none yet.
-   * Undefined for a row with no filing state, such as work a crewmate is on.
+   * Undefined for a normal filing the first mate owes no reading, and for a
+   * row with no filing state, such as work a crewmate is on.
    */
   private filingSentence(followUp: TaskRecord): string | undefined {
     const { tasks } = this.options;
-    const filing = crewFilingStateOf(
-      followUp,
-      tasks.crewFilingOrigin(followUp.id) !== undefined,
-      () => tasks.starts.stoppedByCaptain(followUp),
+    const filing = crewFilingStateOf(followUp, tasks.crewFilingOrigin(followUp.id), () =>
+      tasks.starts.stoppedByCaptain(followUp),
     );
     if (filing === "unread") return `${englishOf(said("taskQueueWaitFilingUnread"))}.`;
-    if (filing === "yours")
-      return englishOf(
-        said("settleFollowupFilingVerdict", { verdict: followUp.verdict?.trim() ?? "" }),
-      );
-    return undefined;
+    const verdict = followUp.verdict?.trim();
+    return filing === "yours" && verdict
+      ? englishOf(said("settleFollowupFilingVerdict", { verdict }))
+      : undefined;
   }
 }
 
@@ -1288,9 +1505,15 @@ function runLink(url: string, words: string): string {
  * the words on rest and links its word to that pull request. Undefined when
  * the reading of the version on offer carries no batch check.
  */
-function batchCheck(
-  delivery: TaskDelivery,
-): { dot: FactDotState; value: string; rest?: string; why?: string; history?: string } | undefined {
+function batchCheck(delivery: TaskDelivery):
+  | {
+      dot: FactDotState;
+      value: string;
+      rest?: string | SaidSentence;
+      why?: string;
+      history?: string;
+    }
+  | undefined {
   const reading = delivery.checks;
   if (!reading || (delivery.headSha && reading.headSha !== delivery.headSha)) return undefined;
   const kept = delivery.queueStatus?.head === reading.headSha ? delivery.queueStatus : undefined;
@@ -1300,7 +1523,7 @@ function batchCheck(
   // often it went back stands on the line, its reasons under it.
   if (!item)
     return history && kept?.sentBack
-      ? { dot: "warn", value: BATCH_CHECK_WORDS.sentBack(kept.sentBack.length), history }
+      ? { dot: "warn", value: saidMark(BATCH_CHECK_SAID.sentBack(kept.sentBack.length)), history }
       : undefined;
   const kind = kept?.kind ?? batchKindOf(item.state);
   const dot =
@@ -1313,21 +1536,28 @@ function batchCheck(
           : kind === "in-batch"
             ? "running"
             : "idle";
-  const word = BATCH_CHECK_WORDS.states[kind];
+  const word = saidMark(BATCH_CHECK_SAID.states[kind]);
   const run = kept?.link && /^https:\/\//.test(kept.link) ? escapeCardText(kept.link) : undefined;
   if (kept?.words && (kind === "paused" || kind === "failed")) {
-    const link = run ? ` <a href="${run}">${BATCH_CHECK_WORDS.run}</a>` : "";
+    const link = run ? ` <a href="${run}">${saidMark(BATCH_CHECK_SAID.run)}</a>` : "";
+    // The served words name every check for the crew; a person reads the one that failed.
+    const named = kept.checks;
+    const words = named ? saidMark(checksLead(named)) : escapeCardText(kept.words);
     return {
       dot,
       value: word,
-      why: `${escapeCardText(kept.words)}${link}`,
+      ...(named && "whole" in named && named.whole !== named.check ? { rest: named.whole } : {}),
+      why: `${words}${link}`,
       ...(history ? { history } : {}),
     };
   }
+  // The kept words are served text; a person reads the next batch's time in their own form.
+  const rest: SaidSentence | string | undefined =
+    kept?.startsAt !== undefined ? [waitingUntilSaid(kept.startsAt)] : kept?.words;
   return {
     dot,
     value: run ? `<a href="${run}">${word}</a>` : word,
-    ...(kept?.words ? { rest: kept.words } : {}),
+    ...(rest ? { rest } : {}),
     ...(history ? { history } : {}),
   };
 }
@@ -1345,17 +1575,38 @@ function sentBackHistory(entries: readonly BatchSendBackFact[]): string {
         ? `<a href="${link}">${escapeCardText(entry.change)}</a>: `
         : `${escapeCardText(entry.change)}: `
       : "";
-    const never = !entry.notRun
-      ? ` ${escapeCardText(BATCH_CHECK_WORDS.neverRanUnknown)}`
-      : entry.notRun.length
-        ? ` ${escapeCardText(BATCH_CHECK_WORDS.neverRan(entry.notRun))}`
-        : "";
+    const cut = entry.notRun?.filter((name) => !entry.skipped?.includes(name));
+    const never = !cut
+      ? ` ${saidMark(BATCH_CHECK_SAID.neverRanUnknown)}`
+      : neverRanThere(cut, `never-ran-${entry.at}`);
     return `<li>${change}${escapeCardText(entry.reason)}${never}</li>`;
   });
-  return `<details class="inf-foot-why" data-history="batch"><summary>${escapeCardText(BATCH_CHECK_WORDS.sentBackSummary(entries.length))}</summary><ul>${items.join("")}</ul></details>`;
+  // The same identity in every reading, unlike a failed check's row: another
+  // send-back joins the reasons a person has open and replaces none of them.
+  return `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history">${saidMark(BATCH_CHECK_SAID.sentBackSummary(entries.length), "summary")}<ul>${items.join("")}</ul></details>`;
 }
 
-const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+/**
+ * The batch's checks that never ran on a sent-back version: a few on the line itself where their
+ * short names are whole, and otherwise a count that opens to their kinds, and a kind to its whole
+ * names, so no reader meets a wall of names and the keyboard reaches each whole one. `identity`
+ * is this send-back's in every reading: a refresh of the strip keeps an opened fold open by it.
+ */
+function neverRanThere(names: readonly string[], identity: string): string {
+  if (names.length === 0) return "";
+  const short = shortCheckNames(names);
+  if (names.length <= CHECK_ROWS && names.every((name) => short.get(name) === name))
+    return ` ${saidMark(BATCH_CHECK_SAID.neverRan(names))}`;
+  const kinds = checkKinds(names, short).map(({ kind, members }) => {
+    const many = members.length > 1 ? ` · ${members.length}` : "";
+    const row = `${escapeCardText(kind)}${many}`;
+    if (members.every(({ name }) => name === kind)) return `<li>${row}</li>`;
+    const whole = members.map(({ name }) => `<li>${escapeCardText(name)}</li>`).join("");
+    const own = escapeCardText(`${identity}-${kind}`);
+    return `<li><details data-inf-disclosure="${own}"><summary>${row}</summary><ul>${whole}</ul></details></li>`;
+  });
+  return `<details data-never-ran data-inf-disclosure="${identity}">${saidMark(BATCH_CHECK_SAID.neverRanCount(names.length), "summary")}<ul>${kinds.join("")}</ul></details>`;
+}
 
 /** A line under the status line saying why a state needs the captain, in the open. */
 function why(fact: SettleFact, words: string): string {
@@ -1370,6 +1621,47 @@ const LEVEL_OF_DOT: Record<FactDotState, SettleLevel> = {
   idle: "waiting",
   ok: "ok",
 };
+
+const CHECKS_LABEL_SAID = said("settleChecksLabel");
+const OVERRIDE_LABEL_SAID = said("settleOverrideLabel");
+
+const RISK_SAID = {
+  low: saidPart("riskLow"),
+  medium: saidPart("riskMedium"),
+  high: saidPart("riskHigh"),
+} as const;
+
+/**
+ * A review's verdict on rest, with the version it read and its risk where
+ * they are known, `Passed 0123456 · risk low`, ending its sentence when
+ * more follows it (`more`).
+ */
+function reviewRestSaid(
+  verdict: SaidPart,
+  head: string | undefined,
+  risk: keyof typeof RISK_SAID | undefined,
+  more: boolean,
+): Said {
+  if (head && risk)
+    return said(more ? "settleReviewRestAtRiskEnd" : "settleReviewRestAtRisk", {
+      verdict,
+      head,
+      risk: RISK_SAID[risk],
+    });
+  if (head) return said(more ? "settleReviewRestAtEnd" : "settleReviewRestAt", { verdict, head });
+  if (risk)
+    return said(more ? "settleReviewRestRiskEnd" : "settleReviewRestRisk", {
+      verdict,
+      risk: RISK_SAID[risk],
+    });
+  return more ? said("settleReviewRestEnd", { verdict }) : verdict;
+}
+
+const HOST_BUTTONS_MARK = cardWordsMark([
+  MERGE_NOT_NOW_SAID,
+  REVIEW_CAREFULLY_SAID,
+  MERGE_ANYWAY_SAID,
+]);
 
 /**
  * Checks words that say the whole state by themselves, so the status line

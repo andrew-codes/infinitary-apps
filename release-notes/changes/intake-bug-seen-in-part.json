@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-bug-seen-in-part",
+      "reason": "The project's own issue intake may settle a bug with a second reply before its reproduce step starts, and may say what the crew saw of a bug it did not test whole; nothing in the app changes."
+    }
+  ]
+}

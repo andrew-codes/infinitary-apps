@@ -10,6 +10,7 @@ import type { WorkDeviceContact } from "../connection/connectionTypes";
 import type { TaskRecord } from "../storage/taskRecordTypes";
 import type { TaskChange } from "../tasks/taskWriter";
 import { createHomeBrowserStores, openTaskChannel } from "./homeTaskBrowsers";
+import { type KeptPages, keptPagesIn } from "./keptPages";
 import { TASK_BROWSER_IDLE_MS } from "./taskBrowsers";
 
 /**
@@ -18,8 +19,8 @@ import { TASK_BROWSER_IDLE_MS } from "./taskBrowsers";
  * has closed"). Intent: INF-3307's audit row 12, a browser stopped before its
  * task closes could still be opened again after the close.
  */
-async function wired() {
-  const h = harness();
+async function wired(options: Parameters<typeof harness>[0] = {}) {
+  const h = harness(options);
   const status = new Map<string, TaskRecord["status"]>();
   /** The computer that runs work each task moved to; absent while it runs here. */
   const placed = new Map<string, string>();
@@ -42,16 +43,18 @@ async function wired() {
     jobs: { answering: () => undefined },
     browsers: h.browsers,
   });
+  const change = (id: string) =>
+    listener?.({ seq: 1, taskIds: [id], events: [], removed: [], reset: false });
   const close = (id: string, to: "done" | "dropped") => {
     status.set(id, to);
-    listener?.({ seq: 1, taskIds: [id], events: [], removed: [], reset: false });
+    change(id);
   };
   const move = (id: string, to: string | undefined) => {
     if (to) placed.set(id, to);
     else placed.delete(id);
-    listener?.({ seq: 1, taskIds: [id], events: [], removed: [], reset: false });
+    change(id);
   };
-  return { ...h, status, close, move };
+  return { ...h, status, change, close, move };
 }
 
 describe("a closed task's browser", () => {
@@ -87,6 +90,38 @@ describe("a closed task's browser", () => {
     close("t3", "done");
     expect(browsers.fact("t3")).toMatchObject({ state: "stopped", stopped: "task-closed" });
     expect(await browsers.reopen("t3")).toMatchObject({ ok: false });
+  });
+});
+
+// INF-16759: the first presentation pass after a start names every live task
+// in one turn, and the task channel read each one's kept page there, which
+// held the start's busiest turn on a record the captain's size
+// (tests/e2e/main-thread-freeze.spec.ts). Only a close reaches a browser.
+describe("an open task's change after a restart", () => {
+  it("reads no kept page, which the task's own browser read still finds", async () => {
+    const folders = scratchDir("infinitary-task-folders-");
+    const kept = keptPagesIn((taskId) => join(folders, taskId));
+    const reads: string[] = [];
+    const keptPages: KeptPages = {
+      ...kept,
+      read: (taskId) => {
+        reads.push(taskId);
+        return kept.read(taskId);
+      },
+    };
+    const before = harness({ keptPages: kept, session: "run-1" });
+    await before.browsers.forTask("t1").navigate({ url: "http://localhost:5173/" });
+    before.browsers.closeAll();
+    const { browsers, status, change } = await wired({ keptPages, session: "run-2" });
+    status.set("t1", "active");
+    change("t1");
+    expect(reads).toEqual([]);
+    expect(browsers.fact("t1")).toMatchObject({
+      state: "stopped",
+      url: "http://localhost:5173/",
+      quit: true,
+    });
+    expect(reads).toEqual(["t1"]);
   });
 });
 

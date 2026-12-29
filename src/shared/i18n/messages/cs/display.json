@@ -1,0 +1,7 @@
+{
+  "displayXvfbFailed": "Xvfb je na tomto počítači nainstalovaný, ale nedaří se ho spustit, a aplikace Infinitary ho potřebuje, aby mohla běžet bez obrazovky.",
+  "displayXvfbFix": "Odstraňte to, co brání spuštění Xvfb, a pak tento příkaz spusťte znovu.",
+  "displayXvfbSaid": "Hlášení Xvfb: {said}",
+  "displayXvfbSilent": "Xvfb se ukončil bez udání důvodu.",
+  "displayXvfbSlow": "Xvfb se ještě spouštěl, když na něj aplikace Infinitary přestala čekat."
+}

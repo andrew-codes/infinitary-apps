@@ -10,7 +10,7 @@ import { HEAD, home, REPO, STORY } from "../../../tests/helpers/ownBatchChangeHo
 import { insertTask } from "../../../tests/helpers/prCiHarness";
 import { standingApproval } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
-import { ForgeError } from "../forge";
+import { ForgeBranchMissing } from "../forge";
 import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { adoptTaskBranch } from "../workspace/adoptTaskBranch";
 import { currentCarefulApproval, recordCarefulApproval } from "./carefulRepair";
@@ -48,7 +48,7 @@ class TwoBranchForge extends BatchHostForge {
   override async branchHead(branch: string): Promise<string> {
     this.calls.push(`branchHead ${branch}`);
     const head = this.heads[branch];
-    if (!head) throw new ForgeError("refused", `No branch ${branch} where the project lives.`);
+    if (!head) throw new ForgeBranchMissing("GitHub");
     return head;
   }
 }

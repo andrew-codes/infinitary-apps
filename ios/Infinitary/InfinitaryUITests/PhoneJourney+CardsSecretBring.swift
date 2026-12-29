@@ -86,31 +86,29 @@ extension PhoneJourney {
         waitForShownBodyRevealed()
         XCTAssertFalse(app.switches["secret-bring-s1"].exists, "A read names nothing before Read it\n\(app.debugDescription)")
         let readIt = app.buttons["card-action-\(try XCTUnwrap(read["go"] as? String))"]
-        reveal(readIt); tapOnPhone(readIt)
+        // INF-14163: a card's choice takes no press until its body stands at its drawn height, and the body drawing moves
+        // the foot down, so each choice waits for its press before it is brought into view and tapped.
+        waitUntilEnabled(readIt); reveal(readIt); tapOnPhone(readIt)
         let found = try XCTUnwrap(read["found"] as? String)
         // Read it leaves at the tap as every choice does (INF-2553), so the phone shows the next card; the bring comes
         // back under its own id with what the read found, beside it in the pager.
-        let arrived = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", found)).firstMatch
-        XCTAssertTrue(arrived.waitForPresence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.buttons["card-new"].waitForPresence(timeout: 20), app.debugDescription)
         showCard(found)
         let name = app.switches["secret-bring-s1"]
         XCTAssertTrue(name.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertEqual(name.value as? String, "1", app.debugDescription)
         picture("2-secret-bring-read")
         let dontBring = app.buttons.matching(NSPredicate(format: "label == %@", try XCTUnwrap(read["dontBringLabel"] as? String))).firstMatch
-        reveal(dontBring); tapOnPhone(dontBring)
+        waitUntilEnabled(dontBring); reveal(dontBring); tapOnPhone(dontBring)
         let readGone = NSPredicate { _, _ in !self.cardHeading(found).exists }
         XCTAssertEqual(waitForPhonePredicate(readGone, object: nil, timeout: 20), .completed, app.debugDescription)
 
         // Don't bring leaves at the tap as every choice does, before the computer has ended the read, so the state is read
         // until the read has left "waiting" or 20 seconds on the load clock have passed; the assertions below name a read
         // that never ended.
-        var deadline = PhoneWaitDeadline(20)
-        var state = try await home("secrets-bring-state", method: "GET")
-        while (state["read"] as? [String: Any])?["state"] as? String == "waiting", !deadline.expired() {
-            try await Task.sleep(for: .seconds(PhoneWaitDeadline.tick))
-            state = try await home("secrets-bring-state", method: "GET")
-        }
+        let state = try await readPhoneUntil(20, interval: PhoneWaitDeadline.tick, read: {
+            try await home("secrets-bring-state", method: "GET")
+        }) { ($0["read"] as? [String: Any])?["state"] as? String != "waiting" }
         XCTAssertEqual((state["read"] as? [String: Any])?["state"] as? String, "not-brought", "\(state)")
         XCTAssertFalse(try XCTUnwrap(state["entries"] as? [[String: Any]]).contains { $0["label"] as? String == "API_KEY" }, "\(state)")
         XCTAssertEqual((state["cards"] as? [Any])?.count, 0, "\(state)")

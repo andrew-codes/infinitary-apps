@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-lint-reach-row",
+      "reason": "One reach row makes the branch check pick the first mate tests that pin a card refusal's words; this changes only how the project checks itself."
+    }
+  ]
+}

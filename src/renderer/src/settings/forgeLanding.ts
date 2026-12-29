@@ -9,21 +9,31 @@ const SIGN_IN_CONTROLS =
  * "Settings -> Integrations"): the computer's group named by `deviceId`, or
  * the first mate's computer's without one, scrolls its host's row into view
  * and marks it as a landed Settings row is marked, with the sign-in started
- * under it; a host with no row yet marks the group's foot, where its form
- * opens. Read after the drawing the landing started has been committed.
+ * under it; a host with no row yet, or an account to add beside those there
+ * (`adding`), marks the group's foot, where its form or code opens. `key`
+ * names one account's row on a computer that holds several. Read after the
+ * drawing the landing started has been committed.
  */
-export function landOnForge(at: { host: string; deviceId?: string }): void {
+export function landOnForge(at: {
+  host: string;
+  deviceId?: string;
+  key?: string | undefined;
+  adding?: boolean;
+}): void {
   requestAnimationFrame(() => {
     const group = document.querySelector(
       `[data-forge-group="${CSS.escape(at.deviceId ?? "home")}"]`,
     );
     if (!group) return;
     const host = CSS.escape(at.host);
-    const row = group.querySelector(
-      at.deviceId
-        ? `[data-device-forge-row][data-forge-host="${host}"]`
-        : `[data-forge-row="${host}"]`,
-    );
+    const account = at.key ? `[data-forge-key="${CSS.escape(at.key)}"]` : "";
+    const row = at.adding
+      ? null
+      : group.querySelector(
+          at.deviceId
+            ? `[data-device-forge-row][data-forge-host="${host}"]${account}`
+            : `[data-forge-row="${host}"]`,
+        );
     const block =
       row?.closest("[data-forge-block]") ?? group.querySelector("[data-forge-group-foot]");
     if (block instanceof HTMLElement) landOn(block, SIGN_IN_CONTROLS);

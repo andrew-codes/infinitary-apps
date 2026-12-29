@@ -507,9 +507,10 @@ describe("batch-checks.yml stops at a failed code check", () => {
         strategy: { "job-index": index },
       }),
     );
-    expect(confirmGroups).toHaveLength(9);
+    const testGroups = groups(verify["linux-tests"]!, sweepInputs);
+    expect(confirmGroups).toHaveLength(testGroups.length);
     const linuxGroups = [
-      ...groups(verify["linux-tests"]!, sweepInputs),
+      ...testGroups,
       ...confirmGroups,
       ...groups(jobsOf("source-journeys.yml")["source-desktop"]!, {
         "artifact-suffix": "source",

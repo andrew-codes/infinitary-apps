@@ -37,7 +37,7 @@ try {
       { ...record, endedNormally: run.endedNormally, state },
       reviews.find((review) => review.id === id),
     );
-    const story = state.restart?.stories.find((call) => call.accepted && call.story)?.story;
+    const story = restart.shownStory(restart.acceptedStory(state.restart?.stories ?? []), base);
     // A reviewer sees the views a person sees change, the story's views and the kept media, never the arm.
     if (test.seen && story && score.failures.length === 0)
       packets.push({ id, views: test.views, story: { views: story.views, noPicture: story.noPicture }, kept: join(values.run!, id) });

@@ -17,6 +17,24 @@ const SITE = `<!doctype html><title>Browser actions</title>
 <div id="pad"></div><button id="bottom">End of page</button>
 <script>let down=false;source.onpointerdown=e=>{down=e.isTrusted};target.onpointerup=e=>{if(down&&e.isTrusted)result.textContent='Dropped with real input';down=false};if(location.search==='?native'){source.draggable=true;target.ondragover=e=>e.preventDefault();target.ondrop=e=>{e.preventDefault();if(e.isTrusted)result.textContent='Dropped with native drag'};}</script>`;
 
+/**
+ * A list that moves its item as drag libraries do: on the page's next frame,
+ * forgetting a move no frame has drawn when the pointer lets go. It says how
+ * many frames the page drew between the press and the release, and when the
+ * browser has slowed the page to about a frame a second, as it slows a window
+ * that is never shown on Linux and Windows. The browser counts only frames
+ * that change the page towards that, so each one changes how a line looks.
+ */
+const slowList = (name: string, frame = "") => `<!doctype html><title>${name}</title>
+<style>body{font:20px sans-serif;margin:12px}button{display:block;font:inherit;width:220px;height:40px;margin:0 0 50px;user-select:none}</style>
+<button id="item">${name} item</button><button id="shelf">${name} shelf</button>
+<p id="pace">Drawing at full pace</p><p id="put">Nothing moved</p>${frame}
+<script>let frames=0,last=0,from=-1,over=false,next=0;
+const draw=now=>{frames++;pace.style.opacity=frames%2?1:.9;if(last&&now-last>500)pace.textContent='${name} draws once a second';last=now;requestAnimationFrame(draw)};requestAnimationFrame(draw);
+item.onmousedown=()=>{from=frames;over=false};
+onmousemove=event=>{if(from<0)return;cancelAnimationFrame(next);next=requestAnimationFrame(()=>{over=document.elementFromPoint(event.clientX,event.clientY)===shelf})};
+onmouseup=()=>{if(from<0)return;cancelAnimationFrame(next);put.textContent='${name} item '+(over?'on the shelf':'dropped')+' after '+(frames-from)+' frames';from=-1};</script>`;
+
 // This journey exercises the real core delegate and Electron host inside the
 // hermetic launcher, not a stand-in. The small bundle is test-only and gives
 // the test no new production IPC or model tool.
@@ -43,11 +61,23 @@ test("guarded browser actions use real input and photograph one element", async 
     tsconfig: "tsconfig.node.json",
     outfile: bundle,
   });
-  const server = createServer((_req, res) => res.end(SITE));
+  let port = 0;
+  const server = createServer((req, res) => {
+    if (req.url === "/frame-list") return res.end(slowList("Frame"));
+    if (req.url !== "/list") return res.end(SITE);
+    res.end(
+      slowList(
+        "Page",
+        // biome-ignore lint/plugin/e2e-frame-door: the site's own frame is this journey's subject, read by the crewmate's browser, never by the spec.
+        `<iframe title="Another site" width="500" height="300" src="http://localhost:${port}/frame-list"></iframe>`,
+      ),
+    );
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no site address");
-  const url = `http://127.0.0.1:${address.port}/`;
+  port = address.port;
+  const url = `http://127.0.0.1:${port}/`;
   const launched = await launchApp();
   const transcript: string[] = [];
   const evidence = process.env.FM_ACTION_EVIDENCE ?? info.outputPath("pictures");
@@ -137,6 +167,36 @@ test("guarded browser actions use real input and photograph one element", async 
       ).text,
     ).toContain("ref");
     expect(await pageSays(launched.app, url, "city", "value")).toBe("");
+
+    // Intent, INF-17519: a drag never waits for a frame at each of its moves,
+    // on the page and in a frame from another site, and the page still draws
+    // where the drag went before the release. Another
+    // desktop may draw a hidden page at full pace, with no slow page to wait for.
+    if (process.platform === "linux") {
+      await call("navigate", { url: `http://localhost:${port}/frame-list` });
+      await call("navigate", { url: `${url}list` });
+      for (const name of ["Page", "Frame"]) {
+        await expect
+          .poll(async () => {
+            outline = (await call("inspect")).text;
+            return outline;
+          })
+          .toContain(`${name} draws once a second`);
+        const moved = await call("act", {
+          action: "drag",
+          ref: ref(`${name} item`),
+          to: ref(`${name} shelf`),
+        });
+        outline = (await call("inspect")).text;
+        const [, where, frames] =
+          outline.match(new RegExp(`${name} item (on the shelf|dropped) after (\\d+) frames`)) ??
+          [];
+        expect(where, moved.text).toBe("on the shelf");
+        // The drag sends twelve moves; the frames are the two it waits for
+        // before the release and at most one the page was already due.
+        expect(Number(frames), outline).toBeLessThanOrEqual(3);
+      }
+    }
     await call("close");
   } finally {
     writeFileSync(info.outputPath("actions-transcript.txt"), transcript.join("\n\n"));

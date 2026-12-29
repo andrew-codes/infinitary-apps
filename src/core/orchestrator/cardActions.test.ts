@@ -9,8 +9,8 @@
  */
 
 import { cardAnswerer, type HostEffect, withAnythingElse } from "@shared/cards";
+import * as m from "@shared/i18n/messages.generated";
 import {
-  ASK_ROW_WORDS,
   allowFieldOf,
   INTEGRATION_APPROVAL_WORDS,
   type IntegrationApprovalChoice,
@@ -411,7 +411,7 @@ describe("a crewmate's integration approval card (INF-2993)", () => {
     ]);
     for (const ask of asks) expect(folded?.body).toContain(`data-inf-ask-row="${ask.id}"`);
     // The last revision marks the row that joined in it.
-    expect(folded?.body.split(ASK_ROW_WORDS.joined)).toHaveLength(2);
+    expect(folded?.body.split(m.secretsRowsJoined())).toHaveLength(2);
     const prompts = crewmate.promptCalls.length;
 
     expect(
@@ -780,7 +780,7 @@ describe('Yes, and make it standing on a crewmate\'s kept write (docs/forge.md, 
     expect(told).toHaveLength(1);
     expect(told[0]).toContain("sent the task's write, which where the project lives answered 201");
     expect(told[0]).toContain(`"${COVERS}"`);
-    expect(told[0]).toContain("app_change direction, op add, scope meter");
+    expect(told[0]).toContain("infinitary-app-axi change direction, op add, scope meter");
     expect(told[0]).toContain(`from ${h.card.id}`);
     // The click is the captain's words on that card, so the first mate's
     // citation of it is heard there, for the card's own words and project.

@@ -1,5 +1,7 @@
+import type { RestartLock } from "@shared/channels/secrets";
 import type { ThisMac } from "@shared/devices";
 import { isView } from "../devices/viewWords";
+import { ReadRound } from "../plugins/reads/oneTime";
 
 /**
  * What Settings → Secrets holds on this window (docs/secrets.md, "A build
@@ -41,15 +43,23 @@ export function secretsTabOf(facts: {
  * only when protected storage is absent: with it, the tab is offered anyway
  * and the section draws itself only where task browsers are kept.
  */
-export async function readSecretsOffer(): Promise<{
+export async function readSecretsOffer(round = new ReadRound()): Promise<{
   shown: boolean;
   crewOff: boolean;
   sitesOnly: boolean;
+  restartLock?: RestartLock;
 }> {
-  const { shown, crewOff } = await window.infinitary.secrets.shown();
-  if (shown) return { shown, crewOff: crewOff ?? false, sitesOnly: false };
+  const shownHere = () => window.infinitary.secrets.shown();
+  const { shown, crewOff, restartLock } = await round.ask("inf:secrets:shown", [], shownHere);
+  if (shown)
+    return {
+      shown,
+      crewOff: crewOff ?? false,
+      sitesOnly: false,
+      ...(restartLock ? { restartLock } : {}),
+    };
   const sites = await Promise.resolve()
-    .then(() => window.infinitary.browser.signIns())
+    .then(() => round.ask("inf:browser:sign-ins", [], () => window.infinitary.browser.signIns()))
     .catch(() => null);
   return { shown, crewOff: false, sitesOnly: sites?.available === true };
 }

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-panel-card-page-mounts-again",
+      "kind": "fix",
+      "area": "cards",
+      "title": "On Android the app no longer closes when a panel's card on Home reloads after you tapped in it",
+      "body": "On an Android phone, the app could close when a panel's card on Home loaded its page again, such as for a new version of the panel, after you had tapped in that page. The card now shows the panel's new page.",
+      "noPicture": "The card looks the same before and after; the fix only stops the app from closing as the panel's page loads again, which a still picture does not show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

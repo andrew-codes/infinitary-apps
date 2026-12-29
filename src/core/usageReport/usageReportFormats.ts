@@ -20,6 +20,12 @@ export type UsageRole = "firstmate" | "crewmate" | "other";
 export type ReportedRow = UsageRow & {
   role: UsageRole;
   workKind: UsageWorkKind | null;
+  /** The session that made the request, as Claude Code's `session.id`. */
+  sessionId: string;
+  /** The turn that made the request, as Claude Code's `prompt.id`. */
+  promptId: string;
+  /** A custom connection model's provider name (`FmUsage.providerName`). */
+  providerName?: string;
   /** The turn span this call belongs to, when a session's turn was heard. */
   parent?: { traceId: string; spanId: string; since: number };
 };
@@ -100,6 +106,8 @@ export type ReportedWords = {
   role: UsageRole;
   workKind: UsageWorkKind | null;
   runs: ReadonlyMap<string, { failed: boolean; ms: number }>;
+  promptId: string;
+  sessionId: string;
 };
 
 /**
@@ -178,8 +186,12 @@ function fittingCount(texts: readonly string[], room: number): number {
 
 type SumPoint = { attributes: Record<string, string | null>; value: number; at: number };
 
-/** Delta sums keyed by their attribute set, so a batch sends one point per set. */
-function sumPoints(points: readonly SumPoint[], since: number, asDouble: boolean) {
+/**
+ * Delta sums keyed by their attribute set, so a batch sends one point per set.
+ * Every sum is a double, as Claude Code's own client sends its counters,
+ * token counts included.
+ */
+function sumPoints(points: readonly SumPoint[], since: number) {
   const sums = new Map<string, SumPoint>();
   for (const point of points) {
     const key = JSON.stringify(point.attributes);
@@ -193,7 +205,7 @@ function sumPoints(points: readonly SumPoint[], since: number, asDouble: boolean
     attributes: attributes(point.attributes),
     startTimeUnixNano: nanos(since),
     timeUnixNano: nanos(point.at),
-    ...(asDouble ? { asDouble: point.value } : { asInt: String(Math.round(point.value)) }),
+    asDouble: point.value,
   }));
 }
 
@@ -207,6 +219,13 @@ function sumMetric(name: string, unit: string, description: string, dataPoints: 
   };
 }
 
+/** The levels Claude Code's `effort` names; it sends none for any other. */
+const CLAUDE_CODE_EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
+
+function claudeCodeEffort(row: UsageRow): string | null {
+  return row.effort !== null && CLAUDE_CODE_EFFORTS.has(row.effort) ? row.effort : null;
+}
+
 const CLAUDE_CODE_TOKEN_TYPES = [
   ["input", "input"],
   ["output", "output"],
@@ -218,7 +237,10 @@ const CLAUDE_CODE_TOKEN_TYPES = [
  * Claude Code's format: every provider but Claude's own client, under the
  * names Claude Code reports (claude_code.cost.usage, claude_code.token.usage
  * by type, the api_request event), each with a provider attribute so a
- * panel that checks spend against Anthropic's bill can filter. With
+ * panel that checks spend against a provider's bill can filter: a built-in
+ * provider's id, or a custom connection model's provider name. Every event
+ * carries its session and turn as `session.id` and `prompt.id`, and a request
+ * sent at one of Claude Code's levels carries it as `effort`. With
  * `withClaude`, Claude's own client's rows too, for a destination Claude's
  * client never reports to. `words` adds each turn's prompts, replies and
  * tool calls as the events Claude Code reports them under, a turn read
@@ -241,7 +263,8 @@ export function claudeCodeBodies(
   const labels = (row: ReportedRow) => ({
     ...person,
     model: row.model ?? "unknown",
-    provider: row.provider ?? "unknown",
+    provider: row.providerName ?? row.provider ?? "unknown",
+    effort: claudeCodeEffort(row),
     ...grouping(row),
   });
   const cost = reported.flatMap((row) =>
@@ -261,7 +284,7 @@ export function claudeCodeBodies(
             "USD",
             // i18n-exempt: Claude Code's own metric description, stored by a collector
             "Cost of the session",
-            sumPoints(cost, since, true),
+            sumPoints(cost, since),
           ),
         ]
       : []),
@@ -272,7 +295,7 @@ export function claudeCodeBodies(
             "tokens",
             // i18n-exempt: Claude Code's own metric description, stored by a collector
             "Number of tokens used",
-            sumPoints(tokens, since, false),
+            sumPoints(tokens, since),
           ),
         ]
       : []),
@@ -285,8 +308,11 @@ export function claudeCodeBodies(
       ...person,
       "event.name": "api_request",
       "event.timestamp": new Date(row.at).toISOString(),
+      "session.id": row.sessionId,
+      "prompt.id": row.promptId,
       model: row.model ?? "unknown",
-      provider: row.provider ?? "unknown",
+      provider: row.providerName ?? row.provider ?? "unknown",
+      effort: claudeCodeEffort(row),
       cost_usd: row.cost,
       input_tokens: row.input,
       output_tokens: row.output,
@@ -344,7 +370,12 @@ function claudeCodeEvent(
 function claudeCodeWordsRecords(turns: readonly ReportedWords[], person: Record<string, string>) {
   return turns.flatMap((turn) =>
     turn.words.messages.flatMap((message) => {
-      const labels = { ...person, ...grouping(turn) };
+      const labels = {
+        ...person,
+        "session.id": turn.sessionId,
+        "prompt.id": turn.promptId,
+        ...grouping(turn),
+      };
       const text = message.parts
         .flatMap((part) => (part.type === "text" ? [part.content] : []))
         .join("\n\n");
@@ -465,7 +496,7 @@ export function callSpan(row: ReportedRow): ReportedSpan {
     attributes: Object.fromEntries(
       Object.entries({
         "gen_ai.operation.name": "chat",
-        "gen_ai.provider.name": row.provider ?? "unknown",
+        "gen_ai.provider.name": row.providerName ?? row.provider ?? "unknown",
         ...genAiModel(row),
         "gen_ai.usage.input_tokens": row.input,
         "gen_ai.usage.output_tokens": row.output,
@@ -493,7 +524,7 @@ export function standardBodies(
   const labels = (row: ReportedRow) => ({
     ...person,
     "gen_ai.operation.name": "chat",
-    "gen_ai.provider.name": row.provider ?? "unknown",
+    "gen_ai.provider.name": row.providerName ?? row.provider ?? "unknown",
     ...genAiModel(row),
     ...grouping(row),
   });
@@ -527,7 +558,7 @@ export function standardBodies(
             "USD",
             // i18n-exempt: a metric description stored by a collector, never shown in the app
             "Estimated cost of model calls in US dollars.",
-            sumPoints(cost, since, true),
+            sumPoints(cost, since),
           ),
         ]
       : []),

@@ -3,6 +3,8 @@ import {
   type ComputerResourcesView,
   RESOURCE_DEMAND_LEASE_MS,
   RESOURCE_REFRESH_MS,
+  RESOURCE_TASK_USE_DEMAND,
+  RESOURCE_TASK_USE_REFRESH_MS,
 } from "@shared/resources";
 import { type StepRunner, unstepped } from "../freeze/passSteps";
 import { ownInterval, type Repeat } from "../restClock";
@@ -18,9 +20,18 @@ const IDLE_DISK_INTERVAL_MS = 5_000;
  * clients. No history, settings or database writes belong on this path.
  */
 export class ComputerResourceFeed {
+  /** Until when a full-rate reader, such as a panel, the catalog or a start, asks. */
   private demandedUntil = 0;
+  /** Until when a task record's Use cell asks (`readForUse`). */
+  private useUntil = 0;
   private stopIdle?: () => void;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Cancels the one waiting round. */
+  private timer: (() => void) | undefined;
+  /** When the waiting round was set, and how long it waits, so a full-rate ask can bring it forward. */
+  private timerSet = 0;
+  private timerWait = 0;
+  /** When the waiting round's timer was set to fire. */
+  private due = 0;
   private readonly refreshing = new Map<string | null, Promise<void>>();
   private readonly started = new Map<string | null, number>();
   private readonly sampling = new Set<() => void>();
@@ -59,6 +70,12 @@ export class ComputerResourceFeed {
       now?: () => number;
       /** Times its rounds and their pushes for the freeze recorder (`PassSteps.run`), tallied. */
       step?: StepRunner;
+      /**
+       * Sets the waiting round's timer and returns its cancel; Node's own
+       * unless told, so a check can count this feed's rounds apart from the
+       * other timers its process holds.
+       */
+      setTimer?: (run: () => void, ms: number) => () => void;
     },
   ) {
     const changed = () => {
@@ -67,10 +84,12 @@ export class ComputerResourceFeed {
       this.publish();
       this.refresh();
       if (!this.timer) this.tick();
+      else this.hasten();
     };
     const worked = () => {
       if (!this.demanded()) return;
       if (!this.timer) return this.tick();
+      this.hasten();
       if (workKey(this.snapshot()) !== this.published) this.publish();
       this.refresh();
     };
@@ -101,8 +120,27 @@ export class ComputerResourceFeed {
     if (!this.stopped) {
       this.demandedUntil = this.now() + RESOURCE_DEMAND_LEASE_MS;
       if (!this.timer) this.tick();
+      else this.hasten();
     }
     return this.snapshot();
+  }
+
+  /**
+   * A task record's Use cell's read: the same lease and cache as `read`, but
+   * while it is all that asks and no crew work goes on, rounds wait
+   * `RESOURCE_TASK_USE_REFRESH_MS` instead of the two-second cadence.
+   */
+  readForUse(): ComputerResourcesView {
+    if (!this.stopped) {
+      this.useUntil = this.now() + RESOURCE_DEMAND_LEASE_MS;
+      if (!this.timer) this.tick();
+    }
+    return this.snapshot();
+  }
+
+  /** The window's request names the Use cell's read; any other read is full rate. */
+  readAs(demand: typeof RESOURCE_TASK_USE_DEMAND | undefined): ComputerResourcesView {
+    return demand === RESOURCE_TASK_USE_DEMAND ? this.readForUse() : this.read();
   }
 
   /** A start needs this shared round's answer, not its initial empty cache. */
@@ -133,6 +171,21 @@ export class ComputerResourceFeed {
   }
 
   /**
+   * One reading of each named computer that neither asks for nor extends any
+   * demand, its load line's answer included: what a computer at rest keeps for
+   * the home, such as a program it stopped, comes in no other way.
+   */
+  async readAtRest(computerIds: readonly (string | null)[]): Promise<ComputerResourcesView> {
+    await Promise.all(
+      computerIds.flatMap((computerId) => [
+        this.options.resources.refresh(computerId),
+        this.options.refreshLoad?.(computerId),
+      ]),
+    );
+    return this.snapshot();
+  }
+
+  /**
    * Runs just before this feed asks for new readings, so whatever a listener
    * notes there happened before every sample those readings carry.
    */
@@ -159,7 +212,7 @@ export class ComputerResourceFeed {
 
   dispose(): void {
     this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
+    this.timer?.();
     this.stopIdle?.();
     this.timer = undefined;
     this.started.clear();
@@ -169,6 +222,8 @@ export class ComputerResourceFeed {
   }
 
   private tick(): void {
+    // A round its timer started is due when that timer was set to fire; one started directly, now.
+    const due = this.timer ? this.due : this.now();
     this.timer = undefined;
     if (!this.demanded()) return;
     // The next round is set before this one pushes and refreshes: a task
@@ -176,21 +231,43 @@ export class ComputerResourceFeed {
     // keeps, reaches `worked` at once, and with a round already waiting it
     // joins this one. Set after, that change started a second loop that
     // nothing ever cleared, one more for every such note (INF-13791).
-    this.timer = setTimeout(
-      () => this.step("resource-feed", () => this.tick(), { tally: true }),
-      RESOURCE_REFRESH_MS,
-    );
-    this.timer.unref();
+    this.wait(this.onlyUseCellsAsk() ? RESOURCE_TASK_USE_REFRESH_MS : RESOURCE_REFRESH_MS);
     // Re-publish ages even when a silent peer's request is still held single-flight.
     this.publish();
-    this.refresh();
+    this.refresh(due);
+  }
+
+  /** Sets the one waiting round, `ms` after now. */
+  private wait(ms: number): void {
+    this.timerSet = this.now();
+    this.timerWait = ms;
+    this.due = this.timerSet + ms;
+    this.timer = (this.options.setTimer ?? unrefTimer)(
+      () => this.step("resource-feed", () => this.tick(), { tally: true }),
+      ms,
+    );
+  }
+
+  /**
+   * Brings a slow wait back to the two-second cadence once more than a Use
+   * cell asks, two seconds after the round it follows. It replaces the
+   * waiting round, never adds one.
+   */
+  private hasten(): void {
+    if (!this.timer || this.timerWait <= RESOURCE_REFRESH_MS || this.onlyUseCellsAsk()) return;
+    this.timer();
+    const set = this.timerSet;
+    this.wait(Math.max(0, set + RESOURCE_REFRESH_MS - this.now()));
+    this.timerSet = set;
+    this.timerWait = RESOURCE_REFRESH_MS;
   }
 
   private step(name: string, run: () => void, options: { tally: true }): void {
     (this.options.step ?? unstepped)(name, run, options);
   }
 
-  private refresh(): void {
+  /** Asks the computers due a sample: in a round due at `roundDue`, or between rounds. */
+  private refresh(roundDue?: number): void {
     const computers = this.options.computers();
     const known = new Set(computers.map(({ computerId }) => computerId));
     for (const computerId of this.started.keys()) {
@@ -204,7 +281,18 @@ export class ComputerResourceFeed {
     const due = computers.filter(({ computerId }) => {
       if (this.refreshing.has(computerId)) return false;
       const started = this.started.get(computerId);
-      return started === undefined || now < started || now - started >= RESOURCE_REFRESH_MS;
+      if (started === undefined || now < started) return true;
+      // A round asks every computer no sample began on since the round was due.
+      // Its timer counts from before the last round's push and samples began,
+      // and can fire up to a millisecond short of its wait, so testing a round
+      // against the two seconds would find the last sample a hair too recent,
+      // skip it, and leave the reading four seconds old. A sample begun since
+      // the round was due, as when a turn that starts brings a slow wait's
+      // round forward and asks at once, is already current.
+      if (roundDue !== undefined) return started < roundDue;
+      // Between rounds, a contact or task change asks only a computer no sample
+      // began on in the last two seconds.
+      return now - started >= RESOURCE_REFRESH_MS;
     });
     if (due.length === 0) return;
     for (const listener of this.sampling) listener();
@@ -246,12 +334,33 @@ export class ComputerResourceFeed {
   }
 
   private demanded(): boolean {
-    return !this.stopped && (this.now() < this.demandedUntil || this.options.working?.() === true);
+    return (
+      !this.stopped &&
+      (this.now() < this.demandedUntil ||
+        this.now() < this.useUntil ||
+        this.options.working?.() === true)
+    );
+  }
+
+  /** Whether a Use cell is all that asks: no full-rate reader and no crew work. */
+  private onlyUseCellsAsk(): boolean {
+    return (
+      !this.stopped &&
+      this.now() < this.useUntil &&
+      this.now() >= this.demandedUntil &&
+      this.options.working?.() !== true
+    );
   }
 
   private now(): number {
     return (this.options.now ?? (() => performance.now()))();
   }
+}
+
+function unrefTimer(run: () => void, ms: number): () => void {
+  const timer = setTimeout(run, ms);
+  timer.unref();
+  return () => clearTimeout(timer);
 }
 
 /**
@@ -263,7 +372,7 @@ export class ComputerResourceFeed {
  * order waits, or ended runs on any line, this computer's included, that the
  * home has not kept. A task that only waits on the captain, a
  * review or a check keeps nothing going, since each round starts the
- * sampler's programs, such as `ps` and `vm_stat` on a Mac, every two seconds.
+ * sampler's programs, such as `ps`, every two seconds.
  * A turn's start and end are task writes, so `onWork` hears both.
  */
 export function crewAtWork(

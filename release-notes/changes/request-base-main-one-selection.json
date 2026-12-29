@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "request-base-main-one-selection",
+      "reason": "Repository checks only: a newer phone, Android or journeys check request naming its base main now replaces an older one naming it origin/main, so the older one leaves the line. Nothing in the app changes."
+    }
+  ]
+}

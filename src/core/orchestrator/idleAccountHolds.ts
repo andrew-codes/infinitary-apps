@@ -9,6 +9,7 @@ import {
   providerBackOnce,
   providerBackWake,
   providerCutOffWake,
+  type SpentMove,
 } from "./outageWakes";
 import type { IdleRule } from "./reportSort";
 import type { TypedWake, WakeTask } from "./wakes";
@@ -56,10 +57,13 @@ const ACCOUNT_WAKE_REF = "";
 /** What the holds need of the ladder's host. */
 export type AccountHoldsHost = Pick<
   IdleLadderHost,
+  | "now"
   | "tasks"
   | "inbox"
   | "serveability"
   | "placedAccount"
+  | "spentMove"
+  | "disposed"
   | "recordSort"
   | "notifyOp"
   | "accountBack"
@@ -74,6 +78,15 @@ export type AccountHoldsHost = Pick<
  * `checkCutOffs` on each pass.
  */
 export class AccountHolds {
+  /**
+   * What `unstick` move would do with each task a spent allowance pauses,
+   * read for a cut-off's one wake before it goes out, by the wake's
+   * once-name.
+   */
+  private readonly spentMoves = new Map<string, Map<string, SpentMove>>();
+  /** Once-names whose tasks' moves are being read now. */
+  private readonly reading = new Set<string>();
+
   constructor(private readonly host: AccountHoldsHost) {}
 
   /**
@@ -150,7 +163,9 @@ export class AccountHolds {
    * the second: a cut-off heard about and not yet over is read back from
    * those names. The end makes the lanes' kept rows due at once and
    * delivers them. Nothing here changes a crewmate's model - the Firstmate
-   * decides that with its own tools.
+   * decides that with its own tools, and a spent allowance's fact names for
+   * each task the move it can make, so that one waits for the routing that
+   * reads it (`movesRead`).
    *
    * Runs on the tick, at boot, when a turn meets a cut-off, and when the
    * vault records or clears one; every run is idempotent.
@@ -165,12 +180,18 @@ export class AccountHolds {
         this.checkModelHolds(accountId, tasks);
         continue;
       }
-      if (this.host.inbox.woken(ACCOUNT_WAKE_REF, cutOffOnce(accountId, cutOff.since))) continue;
+      const once = cutOffOnce(accountId, cutOff.since);
+      if (this.host.inbox.woken(ACCOUNT_WAKE_REF, once)) continue;
+      const movesByItself = (task: WakeTask) =>
+        serveability.movesByItself?.(task.id, accountId) === true;
+      const waiting = tasks.filter((task) => !movesByItself(task));
+      const spentMoves = this.movesRead(once, cutOff.class, waiting);
+      if (!spentMoves) continue;
       const wake = providerCutOffWake(
         { id: accountId, provider: serveability.providerName(accountId) },
         cutOff,
         tasks,
-        (task) => serveability.movesByItself?.(task.id, accountId) === true,
+        { movesByItself, spentMoves, now: this.host.now() },
       );
       this.recordAccountWake(
         tasks,
@@ -234,6 +255,8 @@ export class AccountHolds {
       if (!held) continue;
       const once = cutOffOnce(modelHoldKey(accountId, model), held.since);
       if (this.host.inbox.woken(ACCOUNT_WAKE_REF, once)) continue;
+      const spentMoves = this.movesRead(once, "no_headroom", onModel);
+      if (!spentMoves) continue;
       const wake = providerCutOffWake(
         {
           id: accountId,
@@ -243,6 +266,7 @@ export class AccountHolds {
         },
         { class: "no_headroom", since: held.since, resetsAt: held.resetsAt },
         onModel,
+        { spentMoves, now: this.host.now() },
       );
       this.recordAccountWake(
         onModel,
@@ -254,6 +278,51 @@ export class AccountHolds {
         "provider-cut-off",
       );
     }
+  }
+
+  /**
+   * The moves a spent allowance's wake names, once every task it pauses has
+   * been read; until then undefined, the read runs, and `checkCutOffs` runs
+   * again when it ends, so the wake goes out on the cut-off and the tasks as
+   * they stand then. A move that could not be read is named as none. Every
+   * other cut-off, and a host that plans no move, waits for nothing.
+   */
+  private movesRead(
+    once: string,
+    cutOff: CutOffClass,
+    waiting: readonly WakeTask[],
+  ): ReadonlyMap<string, SpentMove> | undefined {
+    const plan = this.host.spentMove;
+    if (cutOff !== "no_headroom" || !plan) return new Map();
+    const read = this.spentMoves.get(once) ?? new Map<string, SpentMove>();
+    const unread = waiting.filter((task) => !read.has(task.id));
+    if (unread.length === 0) {
+      this.spentMoves.delete(once);
+      return read;
+    }
+    if (this.reading.has(once)) return undefined;
+    this.reading.add(once);
+    const moves = Promise.all(
+      unread.map(async (task) => {
+        try {
+          return [task.id, await plan(task.id)] as const;
+        } catch (caught) {
+          console.warn("[crew] a paused task's move could not be read:", caught);
+          return [task.id, { key: this.host.tasks.get(task.id)?.key || task.id }] as const;
+        }
+      }),
+    );
+    void moves
+      .then((found) => {
+        this.reading.delete(once);
+        if (this.host.disposed?.()) return;
+        this.spentMoves.set(once, new Map([...read, ...found]));
+        this.checkCutOffs();
+        // The wake took them; a cut-off that ended meanwhile sends none.
+        if (!this.reading.has(once)) this.spentMoves.delete(once);
+      })
+      .catch((caught) => console.warn("[crew] a cut-off's wake could not be sent:", caught));
+    return undefined;
   }
 
   accountOf(taskId: string): string | undefined {

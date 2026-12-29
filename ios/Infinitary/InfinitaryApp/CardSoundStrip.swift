@@ -6,9 +6,28 @@ import SwiftUI
 /// sound in the whole app, started only by the captain's press on a clip's Listen button. Its bytes come through the
 /// pinned connection into memory and play from there, so nothing is written to disk. The sound session is set for
 /// playback when a press starts it, so it plays with the silent switch on, and ended when it pauses, ends or stops; it
-/// stops when its card leaves the front, and pauses when the captain leaves the app.
+/// stops when its card leaves the front, and pauses when the captain leaves the app. While a call with the first mate is
+/// on, the call owns the one sound session, with its microphone, so the clip plays through it and leaves it as it is.
 @MainActor @Observable final class CardSound: NSObject, AVAudioPlayerDelegate {
     static let shared = CardSound()
+
+    /// What a clip does to the phone's sound session, on the player's own queue; a test keeps count instead.
+    struct Session: Sendable {
+        let take: @Sendable () -> Void
+        let letGo: @Sendable () -> Void
+
+        /// Playback, not ambient: the captain pressed Listen, so it plays with the silent switch on, as video apps do.
+        static let phone = Session(take: {
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {}
+        }, letGo: {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        })
+        /// The phone check's simulators, whose sound service waits minutes on any session change (`Output.standIn`).
+        static let untouched = Session(take: {}, letGo: {})
+    }
 
     /// The clip a press asked for: its card, served name, caption and the length the home wrote on its figure.
     struct Clip: Equatable {
@@ -31,18 +50,33 @@ import SwiftUI
     private var presses = 0
     /// A new one for each start, pause or stop, so a start that comes back late after a pause or stop is let go.
     private var turn = 0
+    private let session: Session
+    private let standIn: Bool
+    /// Read at each moment the clip would touch the sound session, since a call may start or end while it plays.
+    private var onCall: @MainActor () -> Bool = { false }
 
-    override private init() {
+    init(session: Session? = nil, standIn: Bool = Output.standIn) {
+        self.standIn = standIn
+        self.session = session ?? (standIn ? .untouched : .phone)
         super.init()
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { CardSound.shared.pause() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pause() }
         }
     }
 
     /// A press on a clip's Listen button: it replaces any sound before it and plays once its bytes are in.
     func play(card: String, payload: PhoneJSON, session: ReadOnlySession) {
+        play(card: card, payload: payload, onCall: { [call = session.call] in call.on }, load: { url in
+            try await CardAssets(session: session).load(url)
+        })
+    }
+
+    /// `load` gives a clip's bytes and their kind for its served address.
+    func play(card: String, payload: PhoneJSON, onCall: @escaping @MainActor () -> Bool,
+              load: @escaping @MainActor (URL) async throws -> (Data, String)) {
         guard let src = payload["src"].text, let url = URL(string: src) else { return }
         stop()
+        self.onCall = onCall
         presses += 1
         let clip = Clip(cardID: card, src: src, caption: payload["caption"].text ?? "",
                         durationMs: max(0, payload["durationMs"].numeric ?? 0), press: presses)
@@ -51,10 +85,10 @@ import SwiftUI
         state = .loading
         loading = Task {
             do {
-                let (bytes, type) = try await CardAssets(session: session).load(url)
+                let (bytes, type) = try await load(url)
                 try Task.checkCancellation()
                 guard self.clip == clip, ["audio/mp4", "audio/mpeg", "audio/wav"].contains(type) else { throw PhoneError.invalidReply }
-                let output = try await Output.make(bytes)
+                let output = try await Output.make(bytes, standIn: standIn, session: self.session)
                 try Task.checkCancellation()
                 guard self.clip == clip else { return }
                 output.player.delegate = self
@@ -62,7 +96,7 @@ import SwiftUI
                 if output.duration > 0 { length = output.duration }
                 start()
             } catch {
-                if !Task.isCancelled, self.clip == clip { state = .failed; Output.endSession() }
+                if !Task.isCancelled, self.clip == clip { state = .failed; letGo() }
             }
         }
     }
@@ -90,7 +124,7 @@ import SwiftUI
         turn += 1
         clock?.cancel()
         state = .paused
-        player.pause { [weak self] now in self?.time = now }
+        player.pause(onCall: onCall()) { [weak self] now in self?.time = now }
     }
 
     /// The strip goes: its card left the front, or another clip replaced it.
@@ -99,7 +133,7 @@ import SwiftUI
         turn += 1
         loading?.cancel(); loading = nil
         clock?.cancel(); clock = nil
-        player?.stop(); player = nil
+        player?.stop(onCall: onCall()); player = nil
         clip = nil; time = 0; length = 0; state = .loading
     }
 
@@ -112,16 +146,16 @@ import SwiftUI
         state = .loading
         clock?.cancel()
         clock = Task {
-            let playing = await player.start()
+            let playing = await player.start(onCall: onCall())
             guard turn == self.turn, player === self.player else { return }
-            guard playing else { state = .failed; Output.endSession(); return }
+            guard playing else { state = .failed; letGo(); return }
             state = .playing
             while !Task.isCancelled, turn == self.turn, self.state == .playing {
                 let (now, still) = await player.reading()
                 guard turn == self.turn, self.state == .playing else { return }
                 self.time = now
                 // A call or another app may take the sound away; the player stops itself, and the strip says so.
-                if !still { self.state = .paused; Output.endSession(); return }
+                if !still { self.state = .paused; letGo(); return }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
@@ -143,8 +177,15 @@ import SwiftUI
         turn += 1
         clock?.cancel()
         if !failed { time = length }
+        // The clock may read the stopped player before this end arrives, and it already paused the strip and let go.
+        let letGone = state == .paused
         state = failed ? .failed : .ended
-        Output.endSession()
+        if !letGone { letGo() }
+    }
+
+    private func letGo() {
+        guard !onCall() else { return }
+        Output.run(session.letGo)
     }
 
     static func clock(_ seconds: TimeInterval) -> String {
@@ -160,15 +201,19 @@ import SwiftUI
         /// The phone check's simulators run on machines with no sound device, where starting any sound waits minutes on
         /// the system's sound service; there `INFINITARY_TEST_SOUND_CLOCK` (`1`) keeps the decoded clip's time on a clock
         /// in place of the sound output, standing in for it, and the clip is read but never prepared for the output. A phone always plays through the sound output.
-        private static let standIn = ProcessInfo.processInfo.environment["INFINITARY_TEST_SOUND_CLOCK"] == "1"
+        static let standIn = ProcessInfo.processInfo.environment["INFINITARY_TEST_SOUND_CLOCK"] == "1"
         let player: AVAudioPlayer
         let duration: TimeInterval
+        private let standIn: Bool
+        private let session: Session
         /// The stand-in clock: where the clip stood when it last started or stopped, and when it started.
         private var offset: TimeInterval = 0
         private var begun: Date?
-        private init(_ player: AVAudioPlayer) { self.player = player; duration = player.duration }
+        private init(_ player: AVAudioPlayer, standIn: Bool, session: Session) {
+            self.player = player; duration = player.duration; self.standIn = standIn; self.session = session
+        }
 
-        static func make(_ bytes: Data) async throws -> Output {
+        static func make(_ bytes: Data, standIn: Bool, session: Session) async throws -> Output {
             try await withCheckedThrowingContinuation { done in
                 queue.async {
                     do {
@@ -176,21 +221,19 @@ import SwiftUI
                         // output, which the stand-in leaves alone.
                         let player = try AVAudioPlayer(data: bytes)
                         guard standIn || player.prepareToPlay() else { throw PhoneError.invalidReply }
-                        done.resume(returning: Output(player))
+                        done.resume(returning: Output(player, standIn: standIn, session: session))
                     } catch { done.resume(throwing: error) }
                 }
             }
         }
 
-        /// Playback, not ambient: the captain pressed Listen, so it plays with the silent switch on, as video apps do.
-        func start() async -> Bool {
+        /// With a call on, the call's play-and-record session is already active, and setting playback would turn its
+        /// microphone off, so the clip plays through the session as the call left it.
+        func start(onCall: Bool) async -> Bool {
             await withCheckedContinuation { done in
                 Self.queue.async {
-                    if Self.standIn { self.begun = Date(); done.resume(returning: true); return }
-                    do {
-                        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-                        try AVAudioSession.sharedInstance().setActive(true)
-                    } catch {}
+                    if !onCall { self.session.take() }
+                    if self.standIn { self.begun = Date(); done.resume(returning: true); return }
                     done.resume(returning: self.player.play())
                 }
             }
@@ -199,7 +242,7 @@ import SwiftUI
         func reading() async -> (TimeInterval, Bool) {
             await withCheckedContinuation { done in
                 Self.queue.async {
-                    guard Self.standIn else { return done.resume(returning: (self.player.currentTime, self.player.isPlaying)) }
+                    guard self.standIn else { return done.resume(returning: (self.player.currentTime, self.player.isPlaying)) }
                     if let begun = self.begun, self.offset + Date().timeIntervalSince(begun) >= self.duration {
                         self.begun = nil; self.offset = self.duration
                         let player = self.player
@@ -214,33 +257,45 @@ import SwiftUI
             min(duration, offset + (begun.map { Date().timeIntervalSince($0) } ?? 0))
         }
 
-        func pause(_ now: @escaping @MainActor (TimeInterval) -> Void) {
+        func pause(onCall: Bool, _ now: @escaping @MainActor (TimeInterval) -> Void) {
             Self.queue.async {
                 let time: TimeInterval
-                if Self.standIn {
+                if self.standIn {
                     self.offset = self.standInTime; self.begun = nil; time = self.offset
                 } else {
                     self.player.pause(); time = self.player.currentTime
                 }
-                Self.endSessionHere()
+                if !onCall { self.session.letGo() }
                 Task { @MainActor in now(time) }
             }
         }
 
         func seek(to seconds: TimeInterval) {
             Self.queue.async {
-                if Self.standIn { self.offset = seconds; if self.begun != nil { self.begun = Date() } } else { self.player.currentTime = seconds }
+                if self.standIn { self.offset = seconds; if self.begun != nil { self.begun = Date() } } else { self.player.currentTime = seconds }
             }
         }
 
-        func stop() { Self.queue.async { self.begun = nil; self.player.stop(); Self.endSessionHere() } }
-
-        static func endSession() { queue.async { endSessionHere() } }
-
-        private static func endSessionHere() {
-            guard !standIn else { return }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        func stop(onCall: Bool) {
+            Self.queue.async { self.begun = nil; self.player.stop(); if !onCall { self.session.letGo() } }
         }
+
+        /// Playback for a card's recording too, set before it can play. A recording with no sound mixes with other
+        /// apps' sound, so opening it never stops the person's music.
+        static func ready(sounding: Bool) async {
+            await withCheckedContinuation { done in
+                queue.async {
+                    if !standIn {
+                        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: sounding ? [] : .mixWithOthers)
+                    }
+                    done.resume()
+                }
+            }
+        }
+
+        static func endSession() { run((standIn ? Session.untouched : .phone).letGo) }
+
+        static func run(_ work: @escaping @Sendable () -> Void) { queue.async(execute: work) }
     }
 }
 

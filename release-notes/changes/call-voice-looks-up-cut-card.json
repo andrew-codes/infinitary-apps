@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "call-voice-looks-up-cut-card",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, your first mate answers questions about a long card instead of saying it does not know",
+      "body": "On a call, your first mate hears only the first part of a long card. Asked what one of its buttons would do, it could say the button's words back or say it did not know, when the answer was further down the card. Now it answers what the card's first part says straight away, and looks the card up for anything else, which takes a few seconds.",
+      "noPicture": "The change is in what the call's voice is told, not in anything on screen.",
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

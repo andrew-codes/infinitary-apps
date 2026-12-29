@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2592-first-mate-card-closed-places",
+      "reason": "Fixes checks where one batch's changes met: card files take the files reach's closed places, a refusal test and a unit reach list catch up, journeys find the app's panels and hidden details as they now draw, the stand-in first mate leaves merging to the project, and the language ledger lists a new seeded screen. Nothing people see changes."
+    }
+  ]
+}

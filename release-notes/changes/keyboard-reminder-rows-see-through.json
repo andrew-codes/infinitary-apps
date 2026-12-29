@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "keyboard-reminder-rows-see-through",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Two Keyboard settings no longer overlap in the see-through window",
+      "body": "In Settings, Keyboard, Show an action's key after I click it and Show key hint when input is out of focus now sit one under the other in the see-through window on a Mac, parted by one line, as other settings rows are. Before, the second row covered the bottom of the first.",
+      "picture": {
+        "dark": "keyboard-reminder-rows-see-through-dark.webp",
+        "light": "keyboard-reminder-rows-see-through-light.webp",
+        "alt": "Settings, Keyboard in the see-through window: the two key hint switches in one box, parted by a hairline."
+      },
+      "noDocsSite": "The docs site's Keyboard and Settings pages name these switches but show no picture of them; only their spacing changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,56 @@
+INSTRUMENTATION_STATUS: class=com.getinfinitary.app.journeys.SceneTierJourney
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.getinfinitary.app.journeys.SceneTierJourney:
+INSTRUMENTATION_STATUS: test=theSceneHoldsItsTierLevelOnTheEmulatorShape
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.getinfinitary.app.journeys.SceneTierJourney
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Home never showed after joining
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.getinfinitary.app.journeys.Journey.reach(Journey.kt:286)
+	at com.getinfinitary.app.journeys.Journey.reach$default(Journey.kt:285)
+	at com.getinfinitary.app.journeys.Journey.join(Journey.kt:185)
+	at com.getinfinitary.app.journeys.Journey.join$default(Journey.kt:183)
+	at com.getinfinitary.app.journeys.SceneTierJourney.theSceneHoldsItsTierLevelOnTheEmulatorShape(SceneTierJourney.kt:52)
+
+INSTRUMENTATION_STATUS: stream=
+Error in theSceneHoldsItsTierLevelOnTheEmulatorShape(com.getinfinitary.app.journeys.SceneTierJourney):
+java.lang.AssertionError: Home never showed after joining
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.getinfinitary.app.journeys.Journey.reach(Journey.kt:286)
+	at com.getinfinitary.app.journeys.Journey.reach$default(Journey.kt:285)
+	at com.getinfinitary.app.journeys.Journey.join(Journey.kt:185)
+	at com.getinfinitary.app.journeys.Journey.join$default(Journey.kt:183)
+	at com.getinfinitary.app.journeys.SceneTierJourney.theSceneHoldsItsTierLevelOnTheEmulatorShape(SceneTierJourney.kt:52)
+
+INSTRUMENTATION_STATUS: test=theSceneHoldsItsTierLevelOnTheEmulatorShape
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 30.06
+There was 1 failure:
+1) theSceneHoldsItsTierLevelOnTheEmulatorShape(com.getinfinitary.app.journeys.SceneTierJourney)
+java.lang.AssertionError: Home never showed after joining
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.getinfinitary.app.journeys.Journey.reach(Journey.kt:286)
+	at com.getinfinitary.app.journeys.Journey.reach$default(Journey.kt:285)
+	at com.getinfinitary.app.journeys.Journey.join(Journey.kt:185)
+	at com.getinfinitary.app.journeys.Journey.join$default(Journey.kt:183)
+	at com.getinfinitary.app.journeys.SceneTierJourney.theSceneHoldsItsTierLevelOnTheEmulatorShape(SceneTierJourney.kt:52)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

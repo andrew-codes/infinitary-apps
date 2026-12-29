@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "viewer-keys-one-listener",
+      "reason": "The full-window viewers share one way of hearing keys, so a card part opened full screen keeps its Esc when what draws it redraws during the press; nothing is known to redraw it then today, so nothing people see changes."
+    }
+  ]
+}

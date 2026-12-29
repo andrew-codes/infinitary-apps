@@ -4,13 +4,14 @@ import { fencedSpans } from "@shared/outsideData";
 import { describe, expect, it } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { pngImage } from "../../../tests/helpers/images";
-import { tableRowsRead } from "../../../tests/helpers/tableRowsRead";
+import { tableRowsRead, tableRowsReadSettled } from "../../../tests/helpers/tableRowsRead";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { attachmentPath, keepImages } from "../attachments";
 import { CardStore } from "../storage/cardStore";
 import { openInMemoryDatabase } from "../storage/db";
 import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "./seedTask";
+import { startHoldsOf } from "./startWaits";
 import { queryTasks, queryTasksAsync, taskResolutionBody } from "./taskQuery";
 import { TaskService } from "./taskService";
 import { taskTimeFrom } from "./taskTimeRead";
@@ -98,6 +99,14 @@ describe("the tasks query's named choices", () => {
     expect(query({ key: "effort" }).rows[0]).toMatchObject({ reasoning: "xhigh" });
     tasks.updateFields("effort", { reasoning: null }, "firstmate");
     expect(query({ key: "effort" }).rows[0]).not.toHaveProperty("reasoning");
+  });
+
+  // INF-16713's approved plan, part persistent-level, item 7: the record names Persistent.
+  it("reads back Persistent, which the shape keeps as Max with its mark", () => {
+    const { tasks, query } = setup();
+    tasks.create({ id: "effort", title: "Trim the log", prompt: "p", repoId: null });
+    tasks.updateFields("effort", { reasoning: "persistent" }, "firstmate");
+    expect(query({ key: "effort" }).rows[0]).toMatchObject({ reasoning: "persistent" });
   });
 
   // Review INF-10247, F4: the first mate reads the branch a task goes into before an update_task.
@@ -503,6 +512,88 @@ describe("the tasks query's steps", () => {
     expect(answered[0]).toBeInstanceOf(Promise);
     expect(answered[1]).toEqual(found);
   });
+
+  // INF-17246: a by-key read parsed the crewmate's sessions and decoded the
+  // task's whole history several times inside one step, up to 797 ms of the
+  // main thread at once in the captain's own record.
+  it("builds a key read's row inside the step once its task is read ahead, over one read of its history", async () => {
+    const at = Date.parse("2026-11-02T17:00:00.000Z");
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, repos: { get: () => undefined }, now: () => at });
+    seedTask(tasks, { id: "harbour", title: "Chart the harbour", status: "running" });
+    tasks.turns.recordReport("harbour", { text: "The bar carries 2.9 m." });
+    tasks.noteProgress("harbour", "Sounded the east quay.");
+    const turn = { from: at + 60_000, to: at + 180_000 };
+    const order: string[] = [];
+    const { answer: found, rows } = await tableRowsReadSettled("task_events", () =>
+      queryTasksAsync(tasks, { key: "harbour" }, undefined, undefined, undefined, {
+        ahead: async (record) => {
+          await Promise.resolve();
+          order.push(`read ${record.id} ahead`);
+          return { turns: [turn] };
+        },
+        step: (run) => {
+          order.push("step");
+          return run();
+        },
+        time: (record, read) =>
+          taskTimeFrom({
+            record,
+            events: read?.events ?? [],
+            startHolds: () => ({ work: [], parts: [] }),
+            children: [],
+            observations: [],
+            turns: read?.turns ?? [],
+            runs: [],
+            runningTurnFrom: null,
+            now: at + 600_000,
+          }),
+      }),
+    );
+    expect(order).toEqual(["step", "read harbour ahead", "step"]);
+    const time = found.rows[0]?.time;
+    expect(time?.lanes.find((lane) => lane.lane === "working")).toEqual({
+      lane: "working",
+      spans: [turn],
+      totalMs: 120_000,
+    });
+    expect(found.rows[0]?.reports?.map((report) => report.text)).toEqual([
+      "The bar carries 2.9 m.",
+    ]);
+    expect(rows.filter((row) => row.kind === "progress")).toHaveLength(1);
+  });
+});
+
+// INF-16593's approved plan, part task-markers: a list by marker gives "each row
+// with its matching markers", and a carried marker names the key it came from.
+// A review window builds its rows apart from other lists, its first page and its later ones.
+describe("a review window listed by marker", () => {
+  it("names each row's matching markers and where a carried one came from, on the first page and a later one", async () => {
+    const { tasks } = setup();
+    for (const [id, title] of [
+      ["presses", "Count the meter's long presses"],
+      ["wider", "Count every press on the meter once"],
+      ["label", "Fix the meter's label"],
+    ] as const)
+      seedTask(tasks, { id, title, status: "running" });
+    tasks.replaceMarkers("presses", ["item:2065"], "crewmate");
+    tasks.replaceMarkers("label", ["item:2065", "sweep:2026-12"], "crewmate");
+    tasks.graph.link("presses", "wider", "replaced-by", "firstmate");
+    tasks.close("presses", { status: "done", reason: "superseded", actor: "firstmate" });
+    const from = tasks.get("presses")?.key;
+    expect(from).toBeTruthy();
+    const window = { since: 0, marker: "item:2065", status: "live" as const };
+    const markersById = (rows: { task_id: string; matching_markers?: unknown }[]) =>
+      Object.fromEntries(rows.map((row) => [row.task_id, row.matching_markers]));
+
+    const first = await queryTasksAsync(tasks, { ...window, snapshot: true });
+    expect(markersById(first.rows)).toEqual({
+      wider: [{ marker: "item:2065", from }],
+      label: [{ marker: "item:2065" }],
+    });
+    const later = await queryTasksAsync(tasks, { ...window, ids: ["wider"] });
+    expect(markersById(later.rows)).toEqual({ wider: [{ marker: "item:2065", from }] });
+  });
 });
 
 // INF-1607: a reader that collects done tasks page by page sees each one once,
@@ -542,12 +633,51 @@ describe("a crew filing's wait in the tasks reader (#690)", () => {
       prompt: "p",
       repoId: null,
       startPolicy: "on-request",
+      priority: 1,
     });
     tasks.graph.link("filed", "origin", "discovered-from", "crewmate");
     const waiting = () => query({ text: "Keep the search" }).rows[0]?.waiting?.split(" · ")[0];
     expect(waiting()).toBe("Your first mate has not looked at it yet");
     tasks.updateFields("filed", { verdict: "Leave planned: it waits for your call." }, "firstmate");
     expect(waiting()).toBe("Waits for your Start");
+  });
+});
+
+// INF-17075: a step whose card still waits on other work read to the first
+// mate as waiting on the captain, so it could tell them so.
+describe("a step's wait in the tasks reader", () => {
+  it("names what brings a held step's card up, and waiting on you once its card is up", () => {
+    const { tasks, query } = setup();
+    tasks.create({ id: "build", title: "Build the scheduler", prompt: "p", repoId: null });
+    tasks.create({ id: "release", title: "Release the scheduler", prompt: "p", repoId: null });
+    tasks.delivery.declareRequiredActions(
+      "release",
+      {
+        cardId: "card-release",
+        offerId: "offer-release",
+        actions: [
+          {
+            id: "scheduler",
+            target: "your two computers",
+            title: "Set System resource scheduler on your two computers",
+            consequence: "The scheduler stays off.",
+            instructions: ["Open Settings, Computers and turn the scheduler on."],
+            criterion: "Both computers run the scheduler.",
+            prerequisites: ["build"],
+            completion: { kind: "manual", label: "Done" },
+          },
+        ],
+      },
+      true,
+    );
+    const step = tasks.listOpen().find((row) => row.delivery?.captainAction);
+    if (!step) throw new Error("The step filed no row");
+    const waiting = () => query({ text: "Set System resource scheduler" }).rows[0]?.waiting;
+    expect(waiting()).toBe(`Its card comes up once this work is done: ${tasks.get("build")?.key}`);
+    seedDelivery(tasks, "build", { mergedSha: "a".repeat(40) });
+    tasks.close("build", { status: "done", reason: "merged", actor: "host" });
+    expect(tasks.delivery.presentCaptainAction(step.id)?.state).toBe("ready");
+    expect(waiting()).toBe("waiting on you");
   });
 });
 
@@ -572,6 +702,7 @@ describe("the tasks query's time field", () => {
         taskTimeFrom({
           record,
           events: tasks.timeline(record.id),
+          startHolds: startHoldsOf(tasks, record, tasks.timeline(record.id)),
           children: tasks.graph.children(record.id),
           observations: cards.observationsForTask(record.id),
           turns: [],
@@ -592,6 +723,8 @@ describe("the tasks query's time field", () => {
         { lane: "checks", ...empty },
         { lane: "review", ...empty },
         { lane: "waiting-on-you", ...empty },
+        { lane: "waiting-on-work", ...empty },
+        { lane: "waiting-for-start", ...empty },
         { lane: "waiting-in-line", spans: [{ from: created, to: now }], totalMs: 10 * 60_000 },
         { lane: "merging", ...empty },
         { lane: "nothing-recorded", ...empty },

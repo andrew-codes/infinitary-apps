@@ -110,11 +110,23 @@ button.link:hover {
   gap: var(--space-2) var(--space-3);
   align-items: center;
   margin-block-end: var(--space-4);
+  position: relative;
   padding: var(--space-3) var(--space-4);
+  padding-inline-start: calc(var(--space-4) + 2px);
   border: 1px solid var(--line-2);
-  border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius-m);
   background: var(--bg-1);
+}
+
+/* The accent edge stops where the banner's corners begin, so it stays straight
+   with square ends (the design skill's "Accent edges"). */
+.banner::before {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--radius-m) - 1px);
+  inset-inline-start: -1px;
+  width: 3px;
+  background: var(--accent);
 }
 
 .banner[hidden] {
@@ -778,8 +790,8 @@ button.chat .key {
   margin: 0;
   padding: calc((var(--note-height) - 2px - var(--note-text) * var(--leading-body)) / 2)
     var(--space-3);
-  border: 1px solid var(--line-1);
-  border-radius: calc(var(--note-height) / 2);
+  border: 1px solid var(--field-line, var(--line-1));
+  border-radius: calc(var(--note-height) / 2 * min(1, var(--corners, 1)));
   background: var(--surface-input);
   font-size: var(--note-text);
   line-height: var(--leading-body);
@@ -807,7 +819,7 @@ button.chat .key {
 
 .composer textarea:focus,
 .composer textarea:focus-visible {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -832,11 +844,11 @@ button.chat .key {
 }
 
 .composer .name:hover {
-  border-color: var(--line-1);
+  border-color: var(--field-line, var(--line-1));
 }
 
 .composer .name:focus-within {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 

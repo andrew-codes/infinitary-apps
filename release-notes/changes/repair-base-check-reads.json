@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "repair-base-check-reads",
+      "reason": "Internal: a test of which versions a repaired change may sit on no longer asks git for a branch its scratch folder never has, so it fits its time limit again; nothing in the app changes."
+    }
+  ]
+}

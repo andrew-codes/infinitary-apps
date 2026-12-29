@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-mark-room",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "The first mate's mark no longer touches the card icon above the message box",
+      "body": "While the first mate works on your answer to a card, its spinning mark now stands clear of the card's icon in the line above the message box. Before, the two touched whenever the card's name and your words filled the line.",
+      "picture": {
+        "dark": "first-mate-mark-room-dark.webp",
+        "light": "first-mate-mark-room-light.webp",
+        "alt": "The lines above the message box: the first mate's orange mark, a clear space, then the card's icon and name, and your choice in its bubble."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

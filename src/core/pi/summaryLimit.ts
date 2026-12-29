@@ -13,8 +13,8 @@ import type { ModelRuntime } from "./types";
  * room of its own: the model's own output allowance, never the seat's
  * per-reply cap, and a provider timeout long enough to read a nearly full
  * window and write the summary. A summary that still could not be written
- * at the limit - too large for the window, cut short for room, or out of
- * time - ends the conversation: every later request it would send, summary
+ * at the limit - too large for the window, cut short for room or at its
+ * whole allowance, or out of time - ends the conversation: every later request it would send, summary
  * or reply, is answered at once as the context limit without reaching the
  * provider, so its owner opens a fresh conversation instead of paying for
  * the same failed summary on every turn.
@@ -41,15 +41,17 @@ export const SUMMARY_FAILED_TEXT =
 
 /**
  * A summary call that could not be written at the limit: refused as too
- * large, failed once its timeout had passed, or stopped for length after
- * Pi's clamp trimmed its allowance for room. Another try sends the same
- * request again, with the conversation only longer.
+ * large, failed once its timeout had passed, or stopped for length with its
+ * whole allowance or with one Pi's clamp trimmed for room. Another try sends
+ * the same request again, with the conversation only longer. A custom
+ * connection's smaller first try cut for length is not one: the whole
+ * allowance was still to be tried.
  */
 export function summaryAtLimit(request: ObservedRequest): boolean {
   if (request.summary !== true) return false;
   if (request.timedOut || request.overflowed) return true;
   const stopReason = (request.message as { stopReason?: unknown } | undefined)?.stopReason;
-  return request.trimmed === true && stopReason === "length";
+  return stopReason === "length" && (request.trimmed === true || !request.partialAllowance);
 }
 
 /**

@@ -327,7 +327,7 @@ describe("a typed cut-off on the account", () => {
   // usage back but keeps that reset time. Wired as homeQuota wires the sensor,
   // the refusal and the hold; only the vendor is stood in, in the client's
   // stream shape and the usage endpoint's (fetchQuota.test.ts's capture).
-  it("ends a Claude refusal's hold and its 0% meter once a reading after a Fable reset shows the allowance back", async () => {
+  async function fableResetJourney(readBeforeRefusal: boolean) {
     const world = claudeWorld({ now: Date.parse("2026-11-10T17:00:00Z") });
     const { vault, id } = await signedInClaude(world);
     const pushed = new PushedQuotaStore(openInMemoryDatabase());
@@ -387,7 +387,7 @@ describe("a typed cut-off on the account", () => {
         .map((window) => window.id);
 
     // Fable nearly spent, then the client refuses a turn on the Fable limit.
-    await refresh("interval");
+    if (readBeforeRefusal) await refresh("interval");
     world.facts.now = Date.parse("2026-11-10T18:00:00Z");
     const state = createNormalizerState();
     for (const message of [
@@ -450,13 +450,24 @@ describe("a typed cut-off on the account", () => {
       }
     }
     expect(vault.cutOff(id)).toMatchObject({ class: "no_headroom", resetsAt: fableWeekResets });
-    expect(await zeroMeters()).toEqual(["seven_day_overage_included"]);
+    if (readBeforeRefusal) expect(await zeroMeters()).toEqual(["seven_day_overage_included"]);
 
     // The Fable reset is used: the usage answer is green, the week's reset unchanged.
     world.facts.now = Date.parse("2026-11-11T17:00:00Z");
     answer = usage(3);
     expect(await zeroMeters()).toEqual([]);
     expect(vault.cutOff(id)).toBeUndefined();
+  }
+
+  it("ends a Claude refusal's hold and its 0% meter once a reading after a Fable reset shows the allowance back", async () => {
+    await fableResetJourney(true);
+  });
+
+  // #1552: the usage reading failed until after the refusal, and the first
+  // one to succeed came after the reset, so the hold adopted that reading and
+  // no later Refresh ended it. The refusal itself says the window is spent.
+  it("ends a Claude refusal's hold at the first reading after a reset when none came before the refusal", async () => {
+    await fableResetJourney(false);
   });
 
   it("holds against the first reading after a hold that recorded none, and never ends a refusal on a reading", async () => {

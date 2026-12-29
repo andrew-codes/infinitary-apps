@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { windowsBash } from "../pi/windowsBash";
 
 // Measured Mac run: 150 seeded bash/awk cases complete in ~1.4 s.
 vi.setConfig({ testTimeout: 15_000 });
@@ -10,6 +11,11 @@ vi.setConfig({ testTimeout: 15_000 });
 const AXI_BIN = resolve(__dirname, "../../../resources/axi-bin");
 const WIN_LAUNCH = join(AXI_BIN, "infinitary-win-launch");
 const CREW_SHELL = join(AXI_BIN, "infinitary-crew-shell");
+
+// On Windows the `.cmd` launchers run both scripts in Git Bash, so these cases do too.
+const windows = process.platform === "win32";
+const BASH = windows ? (windowsBash() ?? "bash") : "/bin/bash";
+const SH = windows ? BASH : "/bin/sh";
 
 const CREW_COMMANDS = [
   "infinitary-browser-axi",
@@ -23,6 +29,7 @@ const CREW_COMMANDS = [
   "infinitary-load-axi",
   "infinitary-panel-axi",
   "infinitary-secrets-axi",
+  "infinitary-share-axi",
   "infinitary-stops-axi",
   "infinitary-task-axi",
 ] as const;
@@ -87,7 +94,7 @@ function serializeCommandLineStandard(arg: string): string {
 }
 
 function parseWithWinLaunch(cmdline: string, tool = "infinitary-integrations-axi", self?: string) {
-  const result = spawnSync("/bin/bash", [WIN_LAUNCH, "--parse-only"], {
+  const result = spawnSync(BASH, [WIN_LAUNCH, "--parse-only"], {
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       INFINITARY_WIN_TOOL: tool,
@@ -383,7 +390,7 @@ describe("Windows task command launchers (INF-9314 part 2)", () => {
       `{"a":1,"b":"x & y | z; touch ${marker}"}`,
       "hello 'single' \"double\" world",
     ];
-    const result = spawnSync("/bin/sh", [CREW_SHELL, "--exec", target, ...dangerous], {
+    const result = spawnSync(SH, [CREW_SHELL, "--exec", target, ...dangerous], {
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
       encoding: "utf8",
     });

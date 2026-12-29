@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2550-seat-templates-list",
+      "reason": "Fixes two checks where changes in one batch met: the served call templates list gains the open_work wording the bring-up-any-card change added, and the alpha's live pi.dev catalog job names its needs' results so it runs with the Play job skipped. The changes' own notes cover what people notice."
+    }
+  ]
+}

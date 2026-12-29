@@ -19,7 +19,10 @@ import {
   splitSettleFacts,
   takesTaskFacts,
   withMergeClosesLine,
+  withoutMergeClosesLine,
 } from "./cards";
+import { inLanguage } from "./i18n/current";
+import { wordSaidMarks } from "./i18n/said";
 import { legacyActionEffect, migrateLegacyActions } from "./legacyCardActions";
 
 /**
@@ -234,7 +237,7 @@ describe("isPreviewBody", () => {
     expect(isPreviewBody("<figure><svg><script>a()</script></svg></figure>")).toBe(false);
   });
 
-  it("still reads a script outside any figure, a style sheet or a canvas as a preview", () => {
+  it("still reads a script or a canvas outside any figure, or a style sheet, as a preview", () => {
     expect(
       isPreviewBody(`<p>Press Next run.</p><figure><svg></svg></figure><script>a()</script>`),
     ).toBe(true);
@@ -242,14 +245,24 @@ describe("isPreviewBody", () => {
     // A figure's caption is not a figure.
     expect(isPreviewBody("<figcaption><script>a()</script></figcaption>")).toBe(true);
     expect(isPreviewBody(`<style>.a{color:red}</style>${MOVING}`)).toBe(true);
-    expect(isPreviewBody('<figure><canvas width="40"></canvas><script>a()</script></figure>')).toBe(
-      true,
-    );
+    expect(isPreviewBody('<figure><svg></svg></figure><canvas width="40"></canvas>')).toBe(true);
+  });
+
+  // INF-16969, the captain's pick on INF-16680's review ("start the host fix
+  // now"): any card may bring its own style sheet, canvas and script, so a
+  // canvas inside a figure only draws that figure, as a script there moves it.
+  it("keeps a body prose when its canvas sits inside a figure", () => {
+    const drawn =
+      '<figure aria-label="Soil moisture today"><canvas width="510" height="80"></canvas>' +
+      "<script>document.currentScript.closest('figure').querySelector('canvas').getContext('2d').fillRect(0,0,510,80)</script></figure>";
+    expect(isPreviewBody(`<p>It dried out by noon.</p>${drawn}`)).toBe(false);
   });
 
   // INF-5452 (the captain: "we need to make this consistent with regular
-  // decision cards"): a style sheet makes a body a preview for the prose
-  // rules, but only a script or a canvas of its own makes it playable.
+  // decision cards") and INF-16969: a style sheet lays a body out as a
+  // preview, but only a script or a canvas of its own outside every figure
+  // makes it a playable preview, which the change bars, the question
+  // comparison and the first mate's excerpts leave alone.
   it("reads only a body that runs controls of its own as playable", () => {
     const styledPlan =
       '<style>.pf fieldset label{display:block}</style><div class="pf"><p>Two calls.</p>' +
@@ -260,6 +273,18 @@ describe("isPreviewBody", () => {
     expect(isPlayableBody('<canvas width="40"></canvas>')).toBe(true);
     expect(isPlayableBody(`<p>Press Next run.</p>${MOVING}`)).toBe(false);
     expect(isPlayableBody("<p>A decision, in prose.</p>")).toBe(false);
+  });
+
+  it("reads a body whose only extras are its own style sheet and figures that draw or move themselves as prose", () => {
+    const styled =
+      "<style>.sync{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}</style>" +
+      '<p>It syncs 8 times a day.</p><dl class="sync"><dt>Next sync</dt><dd>5:00 PM</dd></dl>' +
+      '<figure aria-label="Syncs today"><canvas width="510" height="40"></canvas><script>draw()</script></figure>' +
+      MOVING;
+    expect(isPlayableBody(styled)).toBe(false);
+    expect(isPreviewBody(styled)).toBe(true);
+    expect(isPlayableBody(`${styled}<canvas width="40"></canvas>`)).toBe(true);
+    expect(isPlayableBody(`${styled}<script>draw()</script>`)).toBe(true);
   });
 
   it("reads tags as the browser does: script text and comments close nothing", () => {
@@ -367,17 +392,48 @@ describe("the merge card's closes line", () => {
     expect(splitMergeClosesLine(withMergeClosesLine(strip, card.actions) ?? "")).toEqual({
       strip,
       words: MERGE_CLOSES_WORDS.closes,
+      closes: true,
     });
   });
 
   it("leaves no strip to draw when the line was all a merge card's strip held (INF-2744)", () => {
     expect(
       splitMergeClosesLine(withMergeClosesLine(undefined, requestMerge.actions) ?? ""),
-    ).toEqual({ strip: undefined, words: MERGE_CLOSES_WORDS.continues });
+    ).toEqual({ strip: undefined, words: MERGE_CLOSES_WORDS.continues, closes: false });
   });
 
   it("leaves a strip that carries no line as it is", () => {
-    expect(splitMergeClosesLine(strip)).toEqual({ strip, words: undefined });
+    expect(splitMergeClosesLine(strip)).toEqual({ strip, words: undefined, closes: false });
+  });
+
+  // INF-16965: the line shows in the reader's language, on the stage beside
+  // the buttons and where a phone or a past card draws it in the strip, while
+  // the card saves the English.
+  it("words the line in the reader's language wherever it is drawn", () => {
+    const shown = withMergeClosesLine(strip, card.actions) ?? "";
+    expect(inLanguage("de", () => splitMergeClosesLine(shown).words)).toBe(
+      "Das Zusammenführen schließt diese Aufgabe",
+    );
+    expect(inLanguage("ja", () => splitMergeClosesLine(shown).words)).toBe(
+      "マージするとこのタスクは終了します",
+    );
+    const continued = withMergeClosesLine(strip, requestMerge.actions) ?? "";
+    expect(inLanguage("de", () => wordSaidMarks(continued))).toContain(
+      ">Die Aufgabe geht nach diesem Zusammenführen weiter</p></div>",
+    );
+    expect(inLanguage("de", () => withMergeClosesLine(strip, card.actions))).toContain(
+      ">Merging closes this task</p></div>",
+    );
+  });
+
+  it("still finds the line a card saved before it carried its fact", () => {
+    const saved = `${strip.slice(0, -"</div>".length)}<p class="inf-merge-closes" data-merge-closes>The task continues after this merge</p></div>`;
+    expect(inLanguage("de", () => splitMergeClosesLine(saved))).toEqual({
+      strip,
+      words: "Die Aufgabe geht nach diesem Zusammenführen weiter",
+      closes: false,
+    });
+    expect(withoutMergeClosesLine(`<p>Merge it.</p>${saved}`)).toBe(`<p>Merge it.</p>${strip}`);
   });
 });
 

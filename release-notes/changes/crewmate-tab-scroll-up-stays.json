@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "crewmate-tab-scroll-up-stays",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Scrolling up in a Crewmate tab stays where you stop",
+      "body": "In a task's Crewmate tab, a slow scroll up from the newest line, such as a gentle trackpad stroke, now leaves you where you stopped. Before, each small step went back to the newest line, so only a faster scroll got away from it. New lines keep you at the newest one only while you are there.",
+      "noPicture": "The Crewmate tab looks the same; the fix changes where it stays after you scroll.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

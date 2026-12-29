@@ -97,6 +97,9 @@ describe("the allowlist", () => {
           "superseded",
         ],
       },
+      // INF-16627, the captain's choice "Yes: a Diagnostics event per share,
+      // under its install ID": a share counted with nothing of the card.
+      card_link_created: {},
       // INF-2631: a phone's events, handed to its computer; the Android
       // kinds are the android-contract part's "Android phone kinds".
       ios_launch: { device: phones },

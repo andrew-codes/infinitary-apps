@@ -184,7 +184,7 @@ describe("the idle renewal's rules, every case", () => {
           },
         };
       };
-      const step = askClaudeUsage({ factory, timeoutMs: 20 });
+      const step = askClaudeUsage({ factory, network: async () => ({}), timeoutMs: 20 });
       // An answer without `rate_limits` carries no plan windows.
       if (path === "answers") await expect(step).resolves.toEqual({ planWindows: false });
       else await expect(step).rejects.toThrow();

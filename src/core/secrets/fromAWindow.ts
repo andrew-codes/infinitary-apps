@@ -1,6 +1,7 @@
 import { type Said, said } from "@shared/i18n/said";
+import { recoveryOperation } from "@shared/recoveryWindow";
 import type { SecretAction } from "@shared/secrets";
-import { askingView } from "../askedFromAView";
+import { askingView, askingViewLists } from "../askedFromAView";
 import type { ContractChangeName } from "../connection/contractChanges";
 
 /**
@@ -20,6 +21,11 @@ import type { ContractChangeName } from "../connection/contractChanges";
 export const SIGNED_SECRET_REMOVALS = "signed-secret-removals" as ContractChangeName;
 
 export const MOVE_FROM_A_VIEW = "move-from-a-view" as ContractChangeName;
+export const SIGNED_SECRET_SETTINGS = "signed-secret-settings" as ContractChangeName;
+
+export const SIGNED_SECRET_UPKEEP = "signed-secret-upkeep" as ContractChangeName;
+export const LINUX_SEALED_SECRETS = "linux-sealed-secrets" as ContractChangeName;
+export const LINUX_TPM_ACCESS = "linux-tpm-access" as ContractChangeName;
 
 export const PAIRED_SECRET_COPY = "paired-secret-copy" as ContractChangeName;
 
@@ -40,30 +46,52 @@ export function fromAnotherWindow(): boolean {
 }
 
 /**
- * What only the first mate's own window does (INF-7970's approved plan, part
- * 1): Copy value writes that computer's clipboard, backup, restore and Start
- * over replace the whole store under its own confirmation, and a phone's
- * switch and a secret's Always allowed (`always-on`) can add authority. Unlock is not here: a window elsewhere sends it
- * with the keyring password to a GNOME Keyring home, and the controller
- * refuses any other Unlock from there itself, since only that computer's
- * screen shows the store's prompt (docs/secrets.md, "From a window on
- * another computer"). The switch, `ask-phone` and `cancel-phone`, is
- * answered from a computer that controls this one while this one cannot
- * confirm the person, since that computer then confirms the setup itself
- * (`SecretEnrollments`).
+ * No action requires a visit. A paired program handles its own clipboard;
+ * recovery and enrollment have separate authenticated paths. A store's own
+ * interactive Unlock still belongs to its platform (keyringFromAWindow.ts).
  */
 export const ONLY_IN_ITS_OWN_WINDOW: ReadonlySet<SecretAction["kind"]> = new Set<
   SecretAction["kind"]
->([
-  "copy",
-  "clear-copy",
-  "backup-recovery",
-  "restore-recovery",
-  "start-over",
-  "ask-phone",
-  "cancel-phone",
-  "always-on",
-]);
+>([]);
+
+/** Check a paired action before it can drop a question or open the owner's store.
+ * The protected writer still checks the specific approval at the point of use. */
+export function acceptsWindowAction(
+  kind: SecretAction["kind"],
+  window: string,
+  options: {
+    controller?: (id: string) => boolean;
+    approvingComputer?: (id: string) => boolean;
+    approvingMac?: (id: string) => boolean;
+  },
+  exchange: boolean,
+): boolean {
+  if (ONLY_IN_ITS_OWN_WINDOW.has(kind)) return false;
+  if (recoveryOperation(kind))
+    return (
+      exchange &&
+      askingViewLists(SIGNED_SECRET_UPKEEP) &&
+      options.approvingComputer?.(window) === true
+    );
+  switch (kind) {
+    case "copy":
+    case "clear-copy":
+      return false;
+    case "ask-phone":
+    case "cancel-phone":
+      return (
+        askingViewLists(SECRET_APPROVER_FROM_CONTROLLER) && options.controller?.(window) === true
+      );
+    case "always-on":
+      return askingViewLists(SIGNED_SECRET_SETTINGS) && options.approvingMac?.(window) === true;
+    case "save-rules":
+    case "forget-device":
+    case "always-off":
+      return askingViewLists(SIGNED_SECRET_REMOVALS);
+    default:
+      return true;
+  }
+}
 
 /**
  * A change a window on another computer made, for its feed line: the
@@ -72,7 +100,9 @@ export const ONLY_IN_ITS_OWN_WINDOW: ReadonlySet<SecretAction["kind"]> = new Set
  */
 export type SecretChangeElsewhere = { window: string } & (
   | { kind: "added" | "replaced" | "forgot" | "ended" | "cancelled"; secret: string }
+  | { kind: "copy" | "backup-recovery" | "restore-recovery" | "start-over" }
   | { kind: "history" }
+  | { kind: "decision"; decision: string; secret?: string }
   | { kind: "approver"; device: string }
 );
 
@@ -89,6 +119,22 @@ export function secretChangeLine(change: SecretChangeElsewhere, computer: string
       return said("secretsWindowEnded", { computer, secret: change.secret });
     case "cancelled":
       return said("secretsWindowCancelled", { computer, secret: change.secret });
+    case "decision":
+      return change.secret
+        ? said("secretsWindowNamedDecision", {
+            computer,
+            decision: change.decision,
+            secret: change.secret,
+          })
+        : said("secretsWindowDecision", { computer, decision: change.decision });
+    case "copy":
+      return said("settingsSecretsCopyAuthorizedOn", { computer });
+    case "backup-recovery":
+      return said("secretsWindowBackup", { computer });
+    case "restore-recovery":
+      return said("secretsWindowRestore", { computer });
+    case "start-over":
+      return said("secretsWindowStartOver", { computer });
     case "history":
       return said("secretsWindowHistory", { computer });
     case "approver":

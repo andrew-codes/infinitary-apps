@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "models-escape-keeps-settings",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Escape on the models board no longer closes Settings",
+      "body": "In Settings, Intelligence, pressing Escape while dragging a model now cancels the drag alone, and pressing it after clicking a model closes that model's levels alone. Before, Settings closed too and you had to open it again.",
+      "noPicture": "No screen changes: Settings stays as it was before the key was pressed.",
+      "noDocsSite": "The docs site does not describe the models board's keys; this fix makes Escape do there what it does everywhere else.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

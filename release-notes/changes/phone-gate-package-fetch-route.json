@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-gate-package-fetch-route",
+      "reason": "The phone check started from a crewmate's shell resolves its pinned Swift packages in steps of their own that alone carry the shell's git key, so an empty package cache fills; only how the project is checked changes."
+    }
+  ]
+}

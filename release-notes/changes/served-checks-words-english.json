@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "served-checks-words-english",
+      "reason": "The recorded checks words in the first mate's crew status and report wakes, and the batch check's next-batch time a crewmate reads, are now served in English whatever the app's language; the task record, crew summary and merge card keep the person's own words and time form, so nothing a person sees changes."
+    }
+  ]
+}

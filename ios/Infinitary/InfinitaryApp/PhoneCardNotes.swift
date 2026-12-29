@@ -63,6 +63,7 @@ struct PhoneNoteEditor: View {
     /// a short excerpt, the comment and its buttons on one row.
     var compact = false
     let onQueue: (_ send: Bool) -> Void
+    let onCancel: () -> Void
     @State private var hint = false
 
     var body: some View {
@@ -103,7 +104,7 @@ struct PhoneNoteEditor: View {
         .background { shape.fill(PhoneTheme.raised).shadow(color: .black.opacity(0.35), radius: 12, y: 8) }
         .overlay { shape.strokeBorder(PhoneTheme.lineStrong) }
         .onKeyPress(.escape) {
-            if pick?.comment.isEmpty ?? true { pick = nil } else { hint = true }
+            if pick?.comment.isEmpty ?? true { onCancel() } else { hint = true }
             return .handled
         }
         .onAppear { focused.wrappedValue = true }
@@ -130,7 +131,7 @@ struct PhoneNoteEditor: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button(PhoneCardWords.noteCancel) { pick = nil }
+        Button(PhoneCardWords.noteCancel) { onCancel() }
             .buttonStyle(PhoneChoiceStyle(.secondary)).accessibilityIdentifier("note-cancel")
         Button(PhoneCardWords.queueNote) { onQueue(false) }
             .buttonStyle(PhoneChoiceStyle(.primary)).accessibilityIdentifier("note-queue")
@@ -160,7 +161,7 @@ struct PhoneNoteRow<Head: View, Below: View>: View {
         .padding(.leading, PhoneTheme.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 1).fill(queued ? PhoneTheme.accent : PhoneTheme.lineStrong).frame(width: 2)
+            Rectangle().fill(queued ? PhoneTheme.accent : PhoneTheme.lineStrong).frame(width: 2)
         }
     }
 }

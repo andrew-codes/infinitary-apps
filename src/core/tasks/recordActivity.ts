@@ -1,14 +1,22 @@
 import { changeSpan } from "@shared/changeSpan";
-import { checkSnapshotSchema, checkSnapshotSummary } from "@shared/checkSnapshot";
+import {
+  checkSnapshotSchema,
+  checkSnapshotSummary,
+  checkSnapshotTally,
+} from "@shared/checkSnapshot";
 import { reportSummary } from "@shared/feed";
 import { formatNumber } from "@shared/i18n/format";
 import {
   englishOf,
+  type ReaderLine,
+  retainedLine,
   type Said,
   type SaidPart,
   said,
+  saidLine,
   saidPart,
   saidPartSchema,
+  verbatim,
 } from "@shared/i18n/said";
 import {
   CREWMATE_TAB_VIA,
@@ -26,12 +34,7 @@ import {
   type TaskEventKind,
   type TaskEventView,
 } from "@shared/tasks";
-import {
-  type MarkedThrough,
-  markedThroughOf,
-  THROUGH_THE_COMMAND,
-  THROUGH_THE_VOICE,
-} from "@shared/through";
+import { type MarkedThrough, markedThroughOf, THROUGH_THE_VOICE } from "@shared/through";
 import { commitSchema } from "@shared/workIdentity";
 import { INFINITARY_COMMAND } from "../integrations/commandWords";
 import type { TaskConcernRelation } from "../storage/taskEventStore";
@@ -86,12 +89,15 @@ export const ACTIVITY_PLACES: Record<TaskEventKind, ActivityPlace> = {
 
 /**
  * One event's place: its kind's, except that a heavy run kept on its task
- * (`keptLoadRuns.ts`), a note, is evidence the Timeline tab reads.
+ * (`keptLoadRuns.ts`), a note, and the moment a start was asked for
+ * (`TaskStarts.queueForStart`), a status, are evidence the Timeline tab reads.
  */
 export function activityPlaceOf(
   event: Pick<TaskEventView, "kind" | "data" | "ref">,
 ): ActivityPlace {
-  return keptLoadRunInEvent(event) ? "evidence" : ACTIVITY_PLACES[event.kind];
+  if (keptLoadRunInEvent(event)) return "evidence";
+  if (event.kind === "status" && event.data?.startAsked === true) return "evidence";
+  return ACTIVITY_PLACES[event.kind];
 }
 
 /**
@@ -123,6 +129,9 @@ export type ActivityContext = {
   actions?: readonly TaskActionLine[];
 };
 
+type ProducedLine = TaskActivityLine & ReaderLine;
+type ProducedRow = Omit<TaskActivityRow, "folded"> & ProducedLine & { folded?: ProducedLine[] };
+
 /**
  * The record's Activity: every event of the timeline but the evidence, in
  * time order, read in plain words from typed fields only, never from the
@@ -134,13 +143,15 @@ export type ActivityContext = {
  * - a host note is news or bookkeeping as its writer declared
  *   (`data.news`); bookkeeping folds, and so does a host note written
  *   before writers declared;
- * - a note its writer saved as a fact (`data.said`) carries the fact
+ * - a line its writer saved as a fact (`data.said`), such as a note, a
+ *   status, a close, a link, an interrupt or a failure, carries the fact
  *   (`said`), so the window words it in its own language, and so does each
  *   line this reading words itself from typed facts: the task's creation,
  *   its start, a move to another model, the captain's reply or a reply under
- *   a card, a pull request opened or merged, a close before start. Its
- *   `text` stays the English agents read; the checks lines and the
- *   receipts writers saved in English carry no fact;
+ *   a card, a pull request opened or merged, a close before start, the
+ *   checks, a reading's tally included (`checkSnapshotTally`), and another
+ *   task's event. Its `text` stays the English agents read; a line its
+ *   writer saved as words alone carries no fact;
  * - a status line that does not close the task folds, with any fact it saved;
  * - a `ci` reading with the same result as the last one shown, or with no
  *   change to read, folds;
@@ -173,16 +184,16 @@ export function condenseActivity(
   events: readonly TaskEventView[],
   modelLabel: (model: string) => string,
   context: ActivityContext = {},
-): TaskActivityRow[] {
+): ProducedRow[] {
   const {
     cardTitle = () => undefined,
     concerned = [],
     keyOf = () => undefined,
     actions = [],
   } = context;
-  const rows: TaskActivityRow[] = [];
+  const rows: ProducedRow[] = [];
   /** Folded lines waiting for the row they led to. */
-  let pending: TaskActivityLine[] = [];
+  let pending: ProducedLine[] = [];
   /** What the crewmate did, waiting for the row it led to. */
   let done: TaskActionLine[] = [];
   let next = 0;
@@ -199,18 +210,18 @@ export function condenseActivity(
     if (activityPlaceOf(event) === "evidence") continue;
     const data = event.data ?? {};
     if ("from" in event) {
-      const text = concernedWords(event, keyOf);
+      const source = concernedLine(event, keyOf);
       // The pull request the other task opened, or its own change when it merged.
       const named =
         event.kind === "pr_opened"
           ? { label: changeLabelOf(data), url: changeUrlOf(data) }
           : { label: event.from.change, url: event.from.changeUrl };
-      const span = changeSpan(text, named.label, named.url);
-      const line: TaskActivityLine = {
+      const span = changeSpan(source.text, named.label, named.url);
+      const line: ProducedLine = {
         id: event.id,
         at: event.at,
         kind: event.kind,
-        text,
+        ...source,
         from: { id: event.from.id, key: event.from.key },
         ...(span ? { change: span } : {}),
         ...saidHere(event),
@@ -219,42 +230,33 @@ export function condenseActivity(
       else rows.push(line);
       continue;
     }
-    const line = (words: string, fact?: Said): TaskActivityLine => {
+    const line = (source: ReaderLine): ProducedLine => {
       const panel = typeof data.panel === "string" ? data.panel : undefined;
       const through = panel ? undefined : markedThroughOf(data.through);
-      const stop = /[.!?]$/.test(words) ? "" : ".";
-      const text = panel
-        ? `${words} From the ${panel} panel.`
-        : through === THROUGH_THE_COMMAND
-          ? `${words}${stop} From ${INFINITARY_COMMAND}.`
-          : through === THROUGH_THE_VOICE
-            ? `${words}${stop} ${englishOf(said("uiCallSpoken"))}.`
-            : words;
-      const span = changeSpan(text, change, changeUrl);
-      const shown = fact && (panel || through ? fromSaid(fact, words, panel, through) : fact);
+      const shown = panel || through ? fromLine(source, panel, through) : source;
+      const span = changeSpan(shown.text, change, changeUrl);
       return {
         id: event.id,
         at: event.at,
         kind: event.kind,
-        text,
+        ...shown,
         ...(span ? { change: span } : {}),
         ...saidHere(event),
-        ...(shown ? { said: shown } : {}),
       };
     };
-    const show = (text: string, fact?: Said) => {
+    const show = (source: ReaderLine) => {
       rows.push({
-        ...line(text, fact),
+        ...line(source),
         ...(pending.length > 0 ? { folded: pending } : {}),
         ...(done.length > 0 ? { actions: done } : {}),
       });
       pending = [];
       done = [];
     };
-    const fold = (text: string, fact?: Said) => {
-      pending.push(line(text, fact));
+    const fold = (source: ReaderLine) => {
+      pending.push(line(source));
     };
-    const showSaid = (fact: Said) => show(englishOf(fact), fact);
+    const showSaid = (fact: Said) => show(saidLine(fact));
     switch (event.kind) {
       case "note": {
         const moved = modelMoveOf(data);
@@ -269,8 +271,8 @@ export function condenseActivity(
         } else {
           // A note its writer saved as a fact (`data.said`) is worded where it is shown.
           const fact = savedSaid(data.said);
-          if (isNews(event)) show(event.text, fact);
-          else fold(event.text, fact);
+          if (isNews(event)) show(retainedLine(event.text, fact));
+          else fold(retainedLine(event.text, fact));
         }
         break;
       }
@@ -278,25 +280,28 @@ export function condenseActivity(
         if (data.status === "done" || data.status === "dropped") {
           const before = droppedBeforeStart(event);
           if (before) showSaid(before);
-          else show(event.text);
-        } else fold(event.text, savedSaid(data.said));
+          else show(retainedLine(event.text, savedSaid(data.said)));
+        } else fold(retainedLine(event.text, savedSaid(data.said)));
         break;
       case "ci": {
         const parsed = checkSnapshotSchema.safeParse(data.checks);
         const snapshot = parsed.success ? checkSnapshotSummary(parsed.data) : undefined;
         const result = snapshot?.overall ?? (typeof data.ci === "string" ? data.ci : undefined);
-        const words = snapshot
-          ? `Checks: ${snapshot.words}${change ? ` on ${change.startsWith("#") ? "pull request" : "branch"} ${change}` : ""}.`
+        // The line agents read is the fact's English whatever the home speaks,
+        // so a reading's words in another language never reach them.
+        const fact = parsed.success
+          ? checksReadSaid(checkSnapshotTally(parsed.data), change)
           : result
-            ? checksSentence(result, change, data.ciRounds)
-            : event.text;
+            ? checksSaid(result, change, data.ciRounds)
+            : undefined;
+        const source = fact ? saidLine(fact) : verbatim(event.text);
         const identity = snapshot ? JSON.stringify([snapshot.words]) : result;
         if (!result || result === "no-pr" || identity === lastCi) {
-          fold(words);
+          fold(source);
           break;
         }
         lastCi = identity;
-        show(words);
+        show(source);
         break;
       }
       case "pr_opened": {
@@ -305,7 +310,7 @@ export function condenseActivity(
           change = label;
           changeUrl = changeUrlOf(data);
         }
-        if (!label) show(event.text);
+        if (!label) show(verbatim(event.text));
         else if (typeof data.prNumber === "number")
           showSaid(said("recordOpenedPullRequest", { change: label }));
         else showSaid(said("recordPushedBranch", { change: label }));
@@ -319,7 +324,7 @@ export function condenseActivity(
           changeUrl = changeUrlOf(data);
         }
         if (change?.startsWith("#")) showSaid(said("recordMergedPullRequest", { change }));
-        else show(event.text);
+        else show(retainedLine(event.text, savedSaid(data.said)));
         break;
       }
       case "dispatched": {
@@ -348,7 +353,7 @@ export function condenseActivity(
               ? (words as string | SaidPart)
               : englishOf(words);
           showSaid(said("recordWaitingDelivery", { words: part }));
-        } else if (typeof words === "string") show(words);
+        } else if (typeof words === "string") show(verbatim(words));
         else showSaid(words);
         break;
       }
@@ -378,15 +383,16 @@ export function condenseActivity(
           pending = [...folded, progress, ...pending];
           done = [...led, ...done];
         }
-        show(reportHeadline(event.text, data.summary));
+        show(verbatim(reportHeadline(event.text, data.summary)));
         break;
       }
       case "created":
-        show(event.text, createdSaid(event.text));
+        show(retainedLine(event.text, createdSaid(event.text)));
         break;
       default:
-        if (ACTIVITY_PLACES[event.kind] === "folded") fold(event.text);
-        else show(event.text);
+        if (ACTIVITY_PLACES[event.kind] === "folded")
+          fold(retainedLine(event.text, savedSaid(data.said)));
+        else show(retainedLine(event.text, savedSaid(data.said)));
     }
   }
   // Nothing is dropped: what no row followed yet folds under the newest of
@@ -463,111 +469,134 @@ function inTimeOrder(
  * that task by its key and how it stands to this one, then what happened
  * to it, read from typed fields only - a milestone (filed, started, a pull
  * request opened, merged, closed and why, failed), a link at its far end,
- * or a merge refused while it waits on this task.
+ * or a merge refused while it waits on this task. The English of
+ * `concernedSaid`, or the other task's own line after its key.
  */
 export function concernedWords(
   event: ConcernedEventView,
   keyOf: (taskId: string) => string | undefined = () => undefined,
 ): string {
+  return concernedLine(event, keyOf).text;
+}
+
+/**
+ * `concernedWords` with the fact the window words it from in its own
+ * language, which an event the words do not know has none of.
+ */
+function concernedLine(
+  event: ConcernedEventView,
+  keyOf: (taskId: string) => string | undefined,
+): ReaderLine {
+  const fact = concernedSaid(event, keyOf);
+  return fact ? saidLine(fact) : verbatim(`${event.from.key}: ${event.text}`);
+}
+
+function concernedSaid(
+  event: ConcernedEventView,
+  keyOf: (taskId: string) => string | undefined,
+): Said | undefined {
   const key = event.from.key;
-  const data = event.data ?? {};
   if (event.kind === "linked" || event.kind === "unlinked") {
     const no = event.kind === "unlinked";
     switch (event.relation) {
       case "waiter":
-        return `${key} ${no ? "no longer waits" : "waits"} for this task.`;
+        return said(no ? "recordAboutNoLongerWaits" : "recordAboutWaits", { key });
       case "origin":
-        return no ? `No longer filed from ${key}.` : `Filed while working on ${key}.`;
+        return said(no ? "recordAboutNoLongerFiledFrom" : "recordAboutFiledFrom", { key });
       case "replacement":
-        return `${key} ${no ? "no longer replaces" : "replaces"} this task.`;
+        return said(no ? "recordAboutNoLongerReplaces" : "recordAboutReplaces", { key });
       default:
-        return `${key} is ${no ? "no longer " : ""}related to this task.`;
+        return said(no ? "recordAboutNoLongerRelated" : "recordAboutRelated", { key });
     }
   }
+  const happened = milestoneSaid(event, keyOf);
+  if (!happened) return undefined;
   const subject = event.via
-    ? `${key}, which replaced ${event.via},`
-    : RELATION_WORDS[event.relation](key);
-  const happened = milestoneWords(event, keyOf);
-  return happened ? `${subject} ${happened}` : `${key}: ${event.text}`;
+    ? saidPart("recordAboutVia", { key, via: event.via })
+    : RELATION_SAID[event.relation](key);
+  return said("recordAbout", { subject, happened });
 }
 
 /** The other task as the subject of its row, by how it stands to this one. */
-const RELATION_WORDS: Record<TaskConcernRelation, (key: string) => string> = {
-  part: (key) => `${key}, a part of this task,`,
-  parent: (key) => `${key}, which this task is a part of,`,
-  "follow-up": (key) => `${key}, filed by this task,`,
-  origin: (key) => `${key}, which this task was filed from,`,
-  blocker: (key) => `${key}, which this task waits for,`,
-  waiter: (key) => `${key}, which waits for this task,`,
-  replacement: (key) => `${key}, which replaced this task,`,
-  replaced: (key) => `${key}, which this task replaced,`,
-  "built-on": (key) => `${key}, built on this task,`,
-  related: (key) => `${key}, related to this task,`,
+const RELATION_SAID: Record<TaskConcernRelation, (key: string) => SaidPart> = {
+  part: (key) => saidPart("recordAboutPart", { key }),
+  parent: (key) => saidPart("recordAboutParent", { key }),
+  "follow-up": (key) => saidPart("recordAboutFollowUp", { key }),
+  origin: (key) => saidPart("recordAboutOrigin", { key }),
+  blocker: (key) => saidPart("recordAboutBlocker", { key }),
+  waiter: (key) => saidPart("recordAboutWaiter", { key }),
+  replacement: (key) => saidPart("recordAboutReplacement", { key }),
+  replaced: (key) => saidPart("recordAboutReplaced", { key }),
+  "built-on": (key) => saidPart("recordAboutBuiltOn", { key }),
+  related: (key) => saidPart("recordAboutRelatedTask", { key }),
 };
 
 /** What happened to the other task, or undefined when the event is not one the words know. */
-function milestoneWords(
+function milestoneSaid(
   event: ConcernedEventView,
   keyOf: (taskId: string) => string | undefined,
-): string | undefined {
+): SaidPart | undefined {
   const data = event.data ?? {};
   switch (event.kind) {
     case "created":
-      return "was filed.";
+      return saidPart("recordAboutFiled");
     case "dispatched":
-      return "started.";
+      return saidPart("recordAboutStarted");
     case "pr_opened": {
-      const label = changeLabelOf(data);
-      if (!label) return "opened a pull request.";
+      const change = changeLabelOf(data);
+      if (!change) return saidPart("recordAboutOpenedPull");
       return typeof data.prNumber === "number"
-        ? `opened pull request ${label}.`
-        : `pushed the branch ${label}.`;
+        ? saidPart("recordAboutOpenedPullRequest", { change })
+        : saidPart("recordAboutPushedBranch", { change });
     }
     case "merged": {
-      const label = event.from.change;
-      if (!label) return "was merged.";
-      return label.startsWith("#")
-        ? `merged pull request ${label}.`
-        : `merged the branch ${label}.`;
+      const change = event.from.change;
+      if (!change) return saidPart("recordAboutMerged");
+      return change.startsWith("#")
+        ? saidPart("recordAboutMergedPullRequest", { change })
+        : saidPart("recordAboutMergedBranch", { change });
     }
     case "landed":
-      return "was merged.";
+      return saidPart("recordAboutMerged");
     case "failed":
-      return "failed.";
+      return saidPart("recordAboutFailed");
     case "status":
-      return closedWords(event, keyOf);
+      return closedSaid(event, keyOf);
     case "note":
-      return typeof data.refused === "string" ? "could not merge." : undefined;
+      return typeof data.refused === "string" ? saidPart("recordAboutCouldNotMerge") : undefined;
     default:
       return undefined;
   }
 }
 
 /** How another task closed, and why: the replacement a drop names, or the words it was dropped with. */
-function closedWords(
+function closedSaid(
   event: ConcernedEventView,
   keyOf: (taskId: string) => string | undefined,
-): string | undefined {
+): SaidPart | undefined {
   const data = event.data ?? {};
   if (data.status === "dropped") {
     const replacement = typeof data.replacedBy === "string" ? keyOf(data.replacedBy) : undefined;
-    if (replacement) return `was dropped: ${replacement} replaces it.`;
-    if (data.reason === "discarded") return "was discarded.";
+    if (replacement) return saidPart("recordAboutDroppedFor", { key: replacement });
+    if (data.reason === "discarded") return saidPart("recordAboutDiscarded");
     const why = event.text.startsWith("dropped - ") ? event.text.slice(10).trim() : "";
-    return why ? `was dropped: ${why.replace(/\.$/, "")}.` : "was dropped.";
+    return why
+      ? saidPart("recordAboutDroppedWhy", { why: why.replace(/\.$/, "") })
+      : saidPart("recordAboutDropped");
   }
   if (data.status !== "done") return undefined;
   const carrier = typeof data.replacedBy === "string" ? keyOf(data.replacedBy) : undefined;
-  if (data.reason === "superseded" && carrier) return `closed: ${carrier} carries on its work.`;
+  if (data.reason === "superseded" && carrier)
+    return saidPart("recordAboutCarriedOn", { key: carrier });
   switch (data.reason) {
     case "answered":
-      return "was answered.";
+      return saidPart("recordAboutAnswered");
     case "finished":
-      return "finished.";
+      return saidPart("recordAboutFinished");
     case "released":
-      return "was released.";
+      return saidPart("recordAboutReleased");
     default:
-      return "closed.";
+      return saidPart("recordAboutClosed");
   }
 }
 
@@ -622,31 +651,27 @@ function createdSaid(text: string): SaidPart | undefined {
   return title === undefined ? undefined : saidPart("recordCreated", { title });
 }
 
-/**
- * A line's fact once it names the panel, the command or the call's voice a
- * change came through: the line's own fact fills the longer sentence's
- * blank, so only one with no message among its fills can (a fill holds one
- * level); the line then reads in English alone.
- */
-function fromSaid(
-  fact: Said,
-  words: string,
+/** A nested fact cannot fill another blank; keep the fully qualified English in that case. */
+function fromLine(
+  source: ReaderLine,
   panel: string | undefined,
   through: MarkedThrough | undefined,
-): Said | undefined {
-  const part = saidPartSchema.safeParse(fact);
-  if (!part.success) return undefined;
-  if (panel) return said("recordFromPanel", { words: part.data, panel });
-  const stopped = /[.!?]$/.test(words);
-  if (through === THROUGH_THE_VOICE)
-    return said(stopped ? "recordFromVoice" : "recordFromVoiceStop", {
-      words: part.data,
-      spoken: saidPart("uiCallSpoken"),
-    });
-  return said(stopped ? "recordFromCommand" : "recordFromCommandStop", {
-    words: part.data,
-    command: INFINITARY_COMMAND,
-  });
+): ReaderLine {
+  const part = saidPartSchema.safeParse(source.said);
+  const words = part.success && englishOf(part.data) ? part.data : source.text;
+  const stopped = /[.!?]$/.test(source.text);
+  const qualified = panel
+    ? said("recordFromPanel", { words, panel })
+    : through === THROUGH_THE_VOICE
+      ? said(stopped ? "recordFromVoice" : "recordFromVoiceStop", {
+          words,
+          spoken: saidPart("uiCallSpoken"),
+        })
+      : said(stopped ? "recordFromCommand" : "recordFromCommandStop", {
+          words,
+          command: INFINITARY_COMMAND,
+        });
+  return typeof words === "string" ? verbatim(englishOf(qualified)) : saidLine(qualified);
 }
 
 /**
@@ -792,17 +817,53 @@ function changeLabelOf(data: Record<string, unknown>): string | undefined {
   return typeof data.prNumber === "number" ? `#${data.prNumber}` : undefined;
 }
 
-/** A checks event's line: how the checks on its change read, with the round when they failed. */
+/** A checks event's line in English, as agents read it whatever the home speaks. */
 export function checksSentence(
   result: string,
   change: string | undefined,
   rounds: unknown,
 ): string {
-  const on = change ? ` on ${change.startsWith("#") ? "pull request" : "branch"} ${change}` : "";
-  if (result === "green") return `The checks passed${on}.`;
-  if (result === "pending") return `The checks are running${on}.`;
+  return englishOf(checksSaid(result, change, rounds));
+}
+
+/** A checks event's line as a fact: how the checks on its change read, with the round when they failed. */
+function checksSaid(result: string, change: string | undefined, rounds: unknown): Said {
+  const pull = change?.startsWith("#");
   if (result === "merged")
-    return `The ${change ? `pull request ${change}` : "pull request"} was merged outside the app.`;
-  const round = typeof rounds === "number" ? `, recorded round ${rounds}` : "";
-  return `The checks failed${on}${round}.`;
+    return change
+      ? said("recordChecksMergedOutsideNamed", { change })
+      : said("recordChecksMergedOutside");
+  if (result === "green")
+    return !change
+      ? said("recordChecksPassed")
+      : pull
+        ? said("recordChecksPassedOnPullRequest", { change })
+        : said("recordChecksPassedOnBranch", { change });
+  if (result === "pending")
+    return !change
+      ? said("recordChecksRunning")
+      : pull
+        ? said("recordChecksRunningOnPullRequest", { change })
+        : said("recordChecksRunningOnBranch", { change });
+  if (typeof rounds === "number") {
+    const round = String(rounds);
+    return !change
+      ? said("recordChecksFailedRound", { round })
+      : pull
+        ? said("recordChecksFailedOnPullRequestRound", { change, round })
+        : said("recordChecksFailedOnBranchRound", { change, round });
+  }
+  return !change
+    ? said("recordChecksFailed")
+    : pull
+      ? said("recordChecksFailedOnPullRequest", { change })
+      : said("recordChecksFailedOnBranch", { change });
+}
+
+/** A checks reading's line as a fact: its tally (`checkSnapshotTally`) on the task's change. */
+function checksReadSaid(tally: SaidPart, change: string | undefined): Said {
+  if (!change) return said("recordChecksRead", { tally });
+  return change.startsWith("#")
+    ? said("recordChecksReadOnPullRequest", { tally, change })
+    : said("recordChecksReadOnBranch", { tally, change });
 }

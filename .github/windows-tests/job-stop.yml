@@ -1,0 +1,8 @@
+# A task's background job stopped by its id, by its task's end and by
+# the app's quit (docs/heavy-runs.md, "Cancelling a run"): the real job
+# manager and load wrapper under Git Bash, whose heavy run starts two
+# disposable sleepers, read from Windows' own process list afterwards.
+# It writes only throwaway folders under the runner account's temporary
+# folder and ends every program it starts.
+name: Stop a task's background job and its heavy run on Windows
+test: src/core/jobs/jobStop.integration.test.ts

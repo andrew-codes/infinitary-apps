@@ -178,8 +178,7 @@ test("a merge card names the rule formal verification checked, or why there was 
           // comes in whole, with the foot's Formal verification state between.
           anchors: [
             frame.getByRole("heading", { name: TIERED_STORY_HEADINGS[3], exact: true }),
-            // The row the merge line shares with the buttons.
-            foot.mergeLine.locator("xpath=.."),
+            card.locator("[data-card-actions]"),
           ],
           name: "formal-verification-rule-list",
         });
@@ -274,7 +273,7 @@ test("a merge card names the rule formal verification checked, or why there was 
           // From the Checked heading to the merge buttons, with the foot's state between.
           anchors: [
             frame.getByRole("heading", { name: TIERED_STORY_HEADINGS[3], exact: true }),
-            foot.mergeLine.locator("xpath=.."),
+            card.locator("[data-card-actions]"),
           ],
           name: "runbook-card-sections",
         });

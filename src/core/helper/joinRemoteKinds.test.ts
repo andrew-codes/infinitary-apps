@@ -3,11 +3,15 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { OWN_IDENTITY } from "@shared/codeNames";
 import { buildPairingLink } from "@shared/devices";
+import { setCurrentLanguage } from "@shared/i18n/current";
 import * as m from "@shared/i18n/messages.generated";
-import { expect, it } from "vitest";
+import { REMOTE_ACCESS_DISABLED_REASON } from "@shared/managedPolicy";
+import { remoteAllowsLine } from "@shared/remoteAccessWords";
+import { expect, it, onTestFinished } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { JoinedHome } from "../devices/joinedHome";
 import { runCli } from "./cli";
+import { joinHome } from "./join";
 
 /**
  * The approved remote allow list closes each kind "in both directions"
@@ -69,4 +73,21 @@ it("refuses a link for another user here while only work on other computers is a
     m.settingsPolicyListAllowedOnly({ items: m.settingsPolicyRemoteKindWork() }),
   );
   expect(joined).toBeNull();
+});
+
+// INF-17551: this refusal, for a policy that closes a join under way, typed
+// its own copy of the line, with an English colon in French.
+it("refuses a join the organization closes under way in the line's own French", async () => {
+  onTestFinished(() => setCurrentLanguage("en"));
+  setCurrentLanguage("fr");
+  const said: string[] = [];
+  const refused = await joinHome({
+    text: "",
+    dataDir: scratchDir("infinitary-join-closed-"),
+    io: { say: (lines) => said.push(...lines), ask: async () => "" },
+    device: { name: "Mac mini", user: { name: "sam", uid: 501 } },
+    dial: { signal: AbortSignal.abort() },
+  });
+  expect(refused).toMatchObject({ ok: false, reason: REMOTE_ACCESS_DISABLED_REASON });
+  expect(said).toEqual([remoteAllowsLine([])]);
 });

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "weak-tests-fail-on-their-fault",
+      "reason": "Fifteen existing tests now fail on the fault each one names. Only tests changed, so nothing in the app is different."
+    }
+  ]
+}

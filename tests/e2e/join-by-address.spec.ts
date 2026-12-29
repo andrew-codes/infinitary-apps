@@ -1,7 +1,7 @@
 import { cpSync } from "node:fs";
 import { userInfo } from "node:os";
 import { expect, type Page, test } from "@playwright/test";
-import { JOIN_RUNS_WORK } from "../../src/renderer/src/devices/viewWords";
+import { joinRunsWorkWords } from "../../src/renderer/src/devices/viewWords";
 import { runLabelOf } from "../../src/shared/codeNames";
 import { COMPUTER } from "../../src/shared/deviceNames";
 import { computerOf, joinAtRefusalWords } from "../../src/shared/joinByAddress";
@@ -9,6 +9,7 @@ import { addressParts, remoteLoginWords } from "../../src/shared/remoteLogin";
 import { scratchDir } from "../helpers/scratchDirs";
 import { SSH_SERVER_AVAILABLE, type SshServer, startSshServer } from "../helpers/sshServer";
 import { type LaunchedApp, launchApp } from "./launch";
+import { untilWelcomed } from "./replacedPage";
 import { type ServiceManagerStandIn, serviceManagerStandIn } from "./serviceManagerStandIn";
 import { focusOn, pressKey, typeInto } from "./windowKeys";
 
@@ -65,7 +66,7 @@ async function joinByItsAddress(page: Page, sshd: SshServer): Promise<void> {
 
   const confirm = page.locator('[data-join-another-mac="confirm"]');
   await expect(confirm).toContainText(computerOf(addressParts(typed).address));
-  await expect(confirm).toContainText(JOIN_RUNS_WORK);
+  await expect(confirm).toContainText(joinRunsWorkWords());
   await pressKey(confirm.getByRole("button", { name: "Control it from here" }), "Enter");
   await expect(topLine(page)).toHaveAttribute("data-remote-control", "in-reach");
 }
@@ -163,24 +164,13 @@ test("a first launch beside the command its window started joins another compute
       },
     });
     const { page } = air;
-    // The window stands beside the command it started, which welcomes it, which on a busy
-    // runner takes seconds, before the person asks anything of it.
+    // The window stands beside the command it started, which welcomes it before the person asks
+    // anything of it.
     expect(await page.evaluate(() => window.infinitary.devices.thisMac())).toMatchObject({
       role: "home",
       byCommand: true,
     });
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() =>
-            window.infinitary.devices.list().then(
-              () => true,
-              () => false,
-            ),
-          ),
-        { timeout: 60_000 },
-      )
-      .toBe(true);
+    await untilWelcomed(page);
     expect(manager.runs(label)).toHaveLength(1);
 
     await joinByItsAddress(page, sshd);

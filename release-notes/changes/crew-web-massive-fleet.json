@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "id": "crew-web-massive-fleet",
+      "kind": "feature",
+      "title": "A massive fleet becomes a web of light",
+      "body": "When more than 96 crewmates are out at once, the galaxy turns into a slowly turning web of points of light, on your computer, iPhone, iPad and Android. Each crewmate sits with its project and is linked to its nearest neighbours there. Working crewmates glow ember and flash as they finish each step, idle ones are dim blue, and a ring breathes round one waiting on you. Point at a light to see its crewmate's shape and summary. The moment plays each time your fleet grows past 96, and the galaxy comes back when it drops to 96 or fewer.",
+      "area": "crewmates",
+      "picture": {
+        "dark": "crew-web-massive-fleet-dark.webp",
+        "light": "crew-web-massive-fleet-light.webp",
+        "alt": "The first mate in the middle of a tilted ring of 180 crewmates drawn as points of light, linked by project, ember for working and blue for idle"
+      },
+      "docsSite": [
+        "your-first-task"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

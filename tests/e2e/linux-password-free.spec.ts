@@ -17,6 +17,7 @@ import { leaveSettings } from "./handoverCards";
 import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { heroShot, regionShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { pressKey, runFromSearch } from "./windowKeys";
 
 const OFFERED = "0.8.14-alpha.106";
@@ -141,9 +142,7 @@ test("a deb copy's updates with no password: the yes, Turn off, and a far window
     const view = await launchApp({ env: { INFINITARY_DEVICE_NAME: "Windows laptop" } });
     opened.push(view);
     await resizeWindow(view.app, view.page, { width: 1280, height: 800 });
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

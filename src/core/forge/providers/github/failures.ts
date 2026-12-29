@@ -61,18 +61,30 @@ export function retryAfterAt(header: string | null, now: number): number | undef
   return Number.isNaN(at) ? undefined : at;
 }
 
+/**
+ * A `retry-after` in whole seconds from now, from either form
+ * (`retryAfterAt`), as `ForgeApiResponse.retryAfterSeconds` carries it;
+ * null when absent, unreadable or past.
+ */
+export function retryAfterSecondsOf(header: string | null, now: number): number | null {
+  const at = retryAfterAt(header, now);
+  const seconds = at === undefined ? 0 : Math.ceil((at - now) / 1000);
+  return seconds > 0 ? seconds : null;
+}
+
 /** `x-ratelimit-reset` (epoch seconds) in epoch milliseconds, when it is one. */
 function resetOf(header: string | null | undefined): number | undefined {
   const reset = Number(header);
   return header && Number.isFinite(reset) && reset > 0 ? reset * 1000 : undefined;
 }
 
-/** GitHub's answer in a sentence, with the message it gave. */
+/** The host's answer in a sentence, with the message it gave; `place` names the host. */
 function answerWords(
   status: number,
   method: string,
   path: string,
   text: string,
+  place = "GitHub",
 ): { said: string; what: string } {
   let said = "";
   try {
@@ -85,7 +97,7 @@ function answerWords(
   } catch {
     said = cutText(text, 200);
   }
-  const what = `GitHub answered ${status} to ${method} ${path.split("?")[0]}${said ? `: ${said}` : ""}`;
+  const what = `${place} answered ${status} to ${method} ${path.split("?")[0]}${said ? `: ${said}` : ""}`;
   return { said, what };
 }
 
@@ -100,18 +112,20 @@ function allowanceSpent(facts: LimitFacts, what: string, now: number) {
 }
 
 /**
- * A raw API answer (`ForgeApi.call`, which answers every status) that
- * GitHub refused for its rate limit, as the wait a timed read keeps;
- * undefined for any other answer.
+ * A raw API answer (`ForgeApi.call`, which answers every status) that its
+ * host refused for its rate limit, as the wait a timed read keeps; `place`
+ * names the host in its words (`ForgeApi.place`). Undefined for any other
+ * answer.
  */
 export function githubLimitOf(
   response: Pick<ForgeApiResponse, "status" | "rateLimit" | "retryAfterSeconds" | "body">,
   method: string,
   path: string,
   now: number,
+  place = "GitHub",
 ): ForgeAllowanceSpent | undefined {
   if (response.status !== 403 && response.status !== 429) return undefined;
-  const { said, what } = answerWords(response.status, method, path, response.body);
+  const { said, what } = answerWords(response.status, method, path, response.body, place);
   const reset = response.rateLimit?.resetAt ? Date.parse(response.rateLimit.resetAt) : Number.NaN;
   return allowanceSpent(
     {
@@ -127,6 +141,70 @@ export function githubLimitOf(
   );
 }
 
+/**
+ * What GraphQL answered, whatever items in it GitHub refused; an answer with
+ * no data throws. GitHub sends its rate limits there as a 200 too, "with an
+ * error message": a spent hour with `x-ratelimit-remaining` at 0, and the
+ * secondary limit by its words. Either throws as the wait a timed read keeps,
+ * known by the same facts as a 403 (`limitedUntil`); live answers also name
+ * the type `RATE_LIMITED`, which is one whatever else the answer carries.
+ */
+export function graphqlDataOf(
+  answer: unknown,
+  headers: Pick<Headers, "get">,
+  place: string,
+): unknown {
+  const { data, errors, message } = (answer ?? {}) as {
+    data?: unknown;
+    errors?: { type?: string; message?: string }[];
+    message?: string;
+  };
+  const listed = Array.isArray(errors) ? errors : [];
+  const limited = listed.find((error) => error?.type === "RATE_LIMITED");
+  const said = limited?.message ?? [message, ...listed.map((e) => e?.message)].find(Boolean) ?? "";
+  // i18n-exempt: a forge failure's words, as the REST refusals beside it
+  const what = `${place} did not answer POST /graphql${said ? `: ${said}` : ""}`;
+  if (limited || !data) {
+    const now = Date.now();
+    const spent = headers.get("x-ratelimit-remaining") === "0";
+    const resetAt = resetOf(headers.get("x-ratelimit-reset"));
+    const retryAt = retryAfterAt(headers.get("retry-after"), now);
+    const wait = allowanceSpent(
+      { status: limited ? 429 : 403, spent, resetAt, retryAt, said },
+      what,
+      now,
+    );
+    if (wait) throw wait;
+  }
+  if (!data) throw new ForgeError("refused", what);
+  return data;
+}
+
+/** A status that is no rate limit, as its failure. */
+function statusFailure(status: number, what: string): ForgeError {
+  if (status === 401) return new ForgeError("sign-in", what);
+  if (status === 403) return new ForgeError("permission", what);
+  if (status === 404) return new ForgeError("not-found", what);
+  // Any 5xx is the host's own failure, not a verdict on what was asked: a
+  // read retries it quietly, and a write's outcome stays unknown (INF-2675
+  // finding 7: a 500 on a commit's statuses ended two check watches).
+  if (status >= 500) return new ForgeError("transient", what);
+  return new ForgeError("refused", what);
+}
+
+/** `failureOf` for a raw API answer (`ForgeApi.call`), which answers every status. */
+export function answerFailureOf(
+  answer: ForgeApiResponse,
+  method: string,
+  path: string,
+  place: string,
+): ForgeError {
+  return (
+    githubLimitOf(answer, method, path, Date.now(), place) ??
+    statusFailure(answer.status, answerWords(answer.status, method, path, answer.body, place).what)
+  );
+}
+
 export function failureOf(
   response: Response,
   method: string,
@@ -134,7 +212,6 @@ export function failureOf(
   text: string,
 ): ForgeError {
   const { said, what } = answerWords(response.status, method, path, text);
-  if (response.status === 401) return new ForgeError("sign-in", what);
   if (response.status === 403 || response.status === 429) {
     const now = Date.now();
     const limited = allowanceSpent(
@@ -149,9 +226,7 @@ export function failureOf(
       now,
     );
     if (limited) return limited;
-    if (response.status === 403) return new ForgeError("permission", what);
   }
-  if (response.status === 404) return new ForgeError("not-found", what);
   // GitHub refuses a merge when the main branch moved while it merged: the
   // pull request may still merge once GitHub has read it again.
   if (
@@ -161,9 +236,5 @@ export function failureOf(
     /^Base branch was modified\b/i.test(said)
   )
     return new ForgeBaseMoved(what);
-  // Any 5xx is the host's own failure, not a verdict on what was asked: a
-  // read retries it quietly, and a write's outcome stays unknown (INF-2675
-  // finding 7: a 500 on a commit's statuses ended two check watches).
-  if (response.status >= 500) return new ForgeError("transient", what);
-  return new ForgeError("refused", what);
+  return statusFailure(response.status, what);
 }

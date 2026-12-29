@@ -30,10 +30,10 @@
     "plural": "count",
     "other": "{count} thẻ"
   },
-  "uiCardListLabel": "Các thẻ đang chờ bạn",
+  "uiCardListLabel": "Các thẻ đang mở",
   "uiCardListShow": "Danh sách",
   "uiCardListStack": "Xếp chồng",
-  "uiCardListTitle": "Đang chờ bạn",
+  "uiCardListTitle": "Các thẻ đang mở",
   "uiCardListWorking": "Thủy thủ đang làm việc",
   "uiCardMaximize": "Phóng to thẻ",
   "uiCardNextQuestion": "Câu hỏi tiếp theo",
@@ -51,6 +51,35 @@
   "uiCardStackShowNew": "Hiện thẻ mới tiếp theo",
   "uiCardTaskRecord": "Hồ sơ tác vụ",
   "uiCardViews": "Chế độ xem",
+  "uiChecksCancelledHeading": "Bị hủy trước khi xong",
+  "uiChecksCountCancelled": "{count} bị hủy",
+  "uiChecksCountFailed": "{count} thất bại",
+  "uiChecksCountNotPassed": "{count} không đạt",
+  "uiChecksCountPassed": "{count} đạt",
+  "uiChecksCountRunning": "{count} đang chạy",
+  "uiChecksFailed": "{check} thất bại",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "other": "{count} kiểm tra thất bại"
+  },
+  "uiChecksFailedFirst": "{check} thất bại đầu tiên",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "other": "{check} thất bại đầu tiên, sau đó thêm {count} kiểm tra nữa"
+  },
+  "uiChecksFailedList": "Các kiểm tra thất bại",
+  "uiChecksFailedRunning": "{check} thất bại. Các kiểm tra khác vẫn đang chạy.",
+  "uiChecksFold": "Các kiểm tra",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "other": "Không có kiểm tra nào thất bại. {count} kiểm tra bị hủy trước khi xong."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "other": "{count} kiểm tra không đạt"
+  },
+  "uiChecksNotPassedList": "Các kiểm tra không đạt",
+  "uiChecksPassedOnRerun": "Đạt khi chạy lại",
   "uiConsentNotNow": "Để sau",
   "uiFileViewerNextPage": "Trang tiếp theo",
   "uiFileViewerNotViewable": "Tệp này không phải PDF, bản ghi, ảnh hay âm thanh mà trình xem hiển thị được. Hãy lưu để mở nó.",
@@ -60,6 +89,11 @@
   "uiFileViewerUnreadable": "Không thể hiển thị tệp này. Hãy lưu để mở nó.",
   "uiFileViewerZoomIn": "Phóng to",
   "uiFileViewerZoomOut": "Thu nhỏ",
+  "uiListShowFewer": "Thu gọn",
+  "uiListShowMore": {
+    "plural": "count",
+    "other": "Xem thêm {count}"
+  },
   "uiLogReaderClose": "Đóng nhật ký",
   "uiLogReaderDone": "Xong",
   "uiLogReaderFrom": "Nhật ký từ {title}",
@@ -115,14 +149,18 @@
   "uiTaskFactsBrowser": "Trình duyệt",
   "uiTaskFactsBudget": "Ngân sách: {spent}",
   "uiTaskFactsChecks": "Các kiểm tra",
+  "uiTaskFactsChecksAfter": "{checks} sau {duration}",
+  "uiTaskFactsChecksFor": "{checks} trong {duration}",
+  "uiTaskFactsChecksIn": "{checks} trong {duration}",
+  "uiTaskFactsChecksStarted": "Bắt đầu {started}",
   "uiTaskFactsDifficulty": "Độ khó",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
-    "other": "{count} đã xong"
+    "other": "{count} xong"
   },
   "uiTaskFactsFoldedMore": {
     "plural": "count",
-    "other": "còn {count} mục"
+    "other": "còn {count}"
   },
   "uiTaskFactsModel": "Mô hình",
   "uiTaskFactsNow": "Hiện tại",
@@ -136,6 +174,14 @@
   "uiTaskFactsPriority": "Mức ưu tiên",
   "uiTaskFactsProgress": "Tiến độ",
   "uiTaskFactsProject": "Dự án",
+  "uiTaskFactsPullChecksFailed": "các kiểm tra thất bại",
+  "uiTaskFactsPullChecksMergedOutside": "các kiểm tra đã được gộp bên ngoài ứng dụng",
+  "uiTaskFactsPullChecksPassed": "các kiểm tra đã đạt",
+  "uiTaskFactsPullChecksRunning": "các kiểm tra đang chạy",
+  "uiTaskFactsPullChecksUnread": "chưa đọc các kiểm tra",
+  "uiTaskFactsPullCloses": "gộp nó sẽ đóng tác vụ",
+  "uiTaskFactsPullMerged": "đã gộp",
+  "uiTaskFactsPullRequests": "Pull request",
   "uiTaskFactsReadDaysBefore": "đọc trước đó {days} ng",
   "uiTaskFactsReadHoursBefore": "đọc trước đó {hours} g",
   "uiTaskFactsReadJustBefore": "vừa đọc ngay trước đó",
@@ -150,7 +196,15 @@
   "uiTaskPriorityLow": "Thấp",
   "uiTaskPriorityNormal": "Bình thường",
   "uiTaskPriorityUrgent": "Khẩn cấp",
+  "uiTaskResourceGraphics": "{percent}% chip đồ họa",
+  "uiTaskResourceMemoryGb": "{size} GB bộ nhớ",
+  "uiTaskResourceMemoryMb": "{size} MB bộ nhớ",
   "uiTaskResourceRun": "Lượt chạy",
+  "uiTaskResourceRunAhead": "{ahead} lượt phía trước",
+  "uiTaskResourceRunDeclared": {
+    "plural": "processors",
+    "other": "{processors} bộ xử lý · khai báo {memory} GB"
+  },
   "uiTaskResourceRunDisk": "đang chờ dung lượng đĩa · còn trống {space} GB",
   "uiTaskResourceRunFree": {
     "plural": "processors",
@@ -158,18 +212,43 @@
   },
   "uiTaskResourceRunHigh": "ưu tiên cao",
   "uiTaskResourceRunLow": "ưu tiên thấp",
+  "uiTaskResourceRunPressure": "áp lực bộ nhớ",
   "uiTaskResourceRunProgramEnded": {
     "plural": "processes",
     "other": "Chương trình đã kết thúc trên {computer} · còn {processes} tiến trình"
   },
+  "uiTaskResourceRunProgramEndedHere": {
+    "plural": "processes",
+    "other": "Chương trình đã kết thúc trên máy tính này · còn {processes} tiến trình"
+  },
+  "uiTaskResourceRunReadingsUnavailable": "không có số đo",
+  "uiTaskResourceRunRebuild": "được ưu tiên: xây dựng lại một thay đổi đã duyệt",
+  "uiTaskResourceRunRunning": "Đang chạy trên {computer}",
+  "uiTaskResourceRunRunningHere": "Đang chạy trên máy tính này",
   "uiTaskResourceRunUnavailable": "Không có trạng thái lượt chạy trên {computer}",
+  "uiTaskResourceRunUnavailableHere": "Không có trạng thái lượt chạy trên máy tính này",
   "uiTaskResourceRunUrgent": "khẩn cấp",
   "uiTaskResourceRunWaited": {
     "plural": "minutes",
     "other": "đã chờ {minutes} phút"
   },
   "uiTaskResourceRunWaitedUnderMinute": "đã chờ dưới một phút",
+  "uiTaskResourceRunWaiting": "Đang chờ đến lượt chạy trên {computer}",
+  "uiTaskResourceRunWaitingHere": "Đang chờ đến lượt chạy trên máy tính này",
   "uiTaskResourceUse": "Mức dùng",
+  "uiTaskResourceUseEmpty": "Không có tiến trình nào đang chạy cho tác vụ này",
+  "uiTaskResourceUseGigabytes": "{memory} GB bộ nhớ",
+  "uiTaskResourceUseMegabytes": "{memory} MB bộ nhớ",
+  "uiTaskResourceUseProcesses": {
+    "plural": "processes",
+    "other": "{processes} tiến trình"
+  },
+  "uiTaskResourceUseProcessors": {
+    "plural": "processors",
+    "other": "{used} bộ xử lý"
+  },
+  "uiTaskResourceUseProcessorsUnavailable": "Không có số liệu về bộ xử lý",
+  "uiTaskResourceUseUnavailable": "Không có số liệu về mức dùng",
   "uiVoiceAbandon": "Hủy bỏ",
   "uiVoiceAccept": "Chấp nhận",
   "uiVoiceHint": "nhập chữ, hoặc nhấn giữ phím ⌥ phải để nói",

@@ -1,0 +1,38 @@
+name: Report a listed panel or runbook
+description: A panel or runbook in the registry does something harmful, or its picture should not be shown.
+title: "Listing report: "
+labels: ["listing report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This reports a panel or runbook listed for others. An automated review reads its files again with your report, and a harmful one is withdrawn. A maintainer looks at a picture you report, and can take it down alone.
+        For a problem in Infinitary itself, use the problem form. For a security problem, write privately to help@getinfinitary.com.
+  - type: input
+    id: listing
+    attributes:
+      label: Listing
+      description: The listing's id, such as tokyo-clock.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version you added, such as 1.0.0. Leave it blank for the newest.
+  - type: dropdown
+    id: reason
+    attributes:
+      label: Reason
+      options:
+        - It does something harmful
+        - Its picture is wrong or should not be shown
+    validations:
+      required: true
+  - type: textarea
+    id: harm
+    attributes:
+      label: What is wrong
+      description: What you saw, and in which file if you know.
+    validations:
+      required: true

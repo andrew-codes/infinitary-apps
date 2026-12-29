@@ -1,9 +1,11 @@
 import koffi from "koffi";
 
 /**
- * Windows' own calls for the card overlay (docs/card-overlay.md, "On
- * Windows"): the window in front at the key, given the front back as the
- * panel goes, and whether a program holds exclusive full screen. The calls
+ * Windows' own calls about the window in front: for the card overlay
+ * (docs/card-overlay.md, "On Windows"), the window in front at the key, given
+ * the front back as the panel goes, and whether a program holds exclusive
+ * full screen; and for a background run's prompt, the front let go
+ * (docs/secrets.md, "Trusted approvals"). The calls
  * go through koffi, which already loads user32 on Windows
  * (./windowsDisplay.ts); where they do not load, nothing is noted, nothing
  * handed back, and no program counts as exclusive.
@@ -15,6 +17,7 @@ export type FrontApi = {
   ownerOf: (window: number, pid: number[]) => number;
   setForeground: (window: number) => number;
   notificationState: (state: number[]) => number;
+  allowForeground: (pid: number) => number;
 };
 
 let api: FrontApi | null | undefined;
@@ -33,6 +36,8 @@ function frontApi(): FrontApi | null {
       ),
       // i18n-exempt: a Windows function's signature
       setForeground: user32.func("int __stdcall SetForegroundWindow(uintptr_t hWnd)"),
+      // i18n-exempt: a Windows function's signature
+      allowForeground: user32.func("int __stdcall AllowSetForegroundWindow(uint32_t dwProcessId)"),
       notificationState: shell32.func(
         // i18n-exempt: a Windows function's signature
         "int32_t __stdcall SHQueryUserNotificationState(_Out_ int32_t *pquns)",
@@ -81,6 +86,21 @@ export function giveFrontBack(
     // A closed window has no owner, which Windows reads as process 0.
     if (ownerOf(calls, noted.window) !== noted.pid) return;
     calls.setForeground(noted.window);
+  } catch {}
+}
+
+/** `ASFW_ANY`: whichever program takes the front next may. */
+const ANY_PROGRAM = 0xffffffff;
+
+/**
+ * Lets a system prompt another program is about to ask take the front from
+ * this one. Any program may, not that one alone, since Windows draws the
+ * prompt from a program of its own. Windows allows it only from the program
+ * in front, and ends it at the person's next click or key.
+ */
+export function letFrontGo(calls: Pick<FrontApi, "allowForeground"> | null = frontApi()): void {
+  try {
+    calls?.allowForeground(ANY_PROGRAM);
   } catch {}
 }
 

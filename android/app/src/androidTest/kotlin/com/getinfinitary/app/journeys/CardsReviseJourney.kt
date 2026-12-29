@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -41,7 +40,7 @@ class CardsReviseJourney : Journey() {
         val card = shownCard()?.resourceName ?: throw AssertionError("The card has no page of its own\n${dump()}")
         val asideWords = requireVisible(By.res("card-aside").hasAncestor(By.res(card)), "the face's minus").contentDescription
         // The thread is on the card's back: the latest line at the face's foot turns the card over.
-        reveal(By.res("thread-cue"), "the thread's latest line on the card's face").click()
+        reveal(By.res("thread-cue"), "the thread's latest line on the card's face").tapWhenStill()
         requireVisible(By.res("card-back"), "the card's back")
         requireVisible(By.text(mate).hasAncestor(By.res("card-back")), "the first mate's handoff in the thread")
         headDown()
@@ -65,18 +64,18 @@ class CardsReviseJourney : Journey() {
         val cardButton = requireVisible(By.res("thread-return"), "the back's Card after the revision")
         assertEquals("Card carries no mark for the revision behind the thread\n${dump()}", "updated",
             cardButton.accessibilityNodeInfo.stateDescription?.toString())
-        cardButton.click()
+        cardButton.tapWhenStill()
         reveal(By.text(added), "the revised body on the face")
         reveal(By.res("thread-cue"), "the thread's latest line on the face")
         picture("3-face-after-revision")
 
-        reveal(By.res("thread-cue"), "the thread's latest line on the face").click()
+        reveal(By.res("thread-cue"), "the thread's latest line on the face").tapWhenStill()
         requireVisible(By.res("card-back"), "the card's back")
         headDown()
         val threadAside = requireVisible(By.res("card-aside").hasAncestor(By.res("card-back")), "the minus on the card's back")
         assertEquals("The back's minus names what the face's does", asideWords, threadAside.contentDescription)
         picture("4-thread-minus")
-        threadAside.click()
+        threadAside.tapWhenStill()
         if (!waitForGone(By.res("thread-title").text(title))) throw AssertionError("The back's minus left the card on Home\n${dump()}")
         eventually("The back's minus did not minimize the card on the computer") {
             val cards = home("card-state", method = "GET").getJSONArray("cards")
@@ -98,7 +97,7 @@ class CardsReviseJourney : Journey() {
         val thread = requireVisible(By.res("card-thread"), "the card's thread").visibleBounds
         val x = back.left + dp(6)
         device.swipe(x, thread.bottom + dp(8), x, back.bottom - dp(4), 40)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         requireVisible(By.res("thread-count"), "the back's head, dragged down")
     }
 
@@ -130,7 +129,7 @@ class CardsReviseJourney : Journey() {
         val low = bounds.top + bounds.height() * 3 / 4
         val high = bounds.top + bounds.height() / 4
         if (direction == Direction.DOWN) device.swipe(x, low, x, high, 60) else device.swipe(x, high, x, low, 60)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         return shownWords(shownColumn() ?: return false) != before
     }
 
@@ -151,15 +150,6 @@ class CardsReviseJourney : Journey() {
     }.getOrDefault(emptyList())
 
     private fun dp(value: Int): Int = (value * instrumentation.targetContext.resources.displayMetrics.density).toInt()
-
-    private fun eventually(why: String, timeout: Long = WAIT_MS, check: () -> Boolean) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(check).getOrDefault(false)) return
-            SystemClock.sleep(250)
-        }
-        throw AssertionError("$why\n${dump()}")
-    }
 
     private companion object {
         const val BODY = "Four builds wait in the Mac mini's test line behind one long check."

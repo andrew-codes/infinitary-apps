@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-tests-match-new-words-and-switches",
+      "reason": "Test only: the merge note cases each get their own test and time limit, the language sweep's list drops a line the app now translates, and the window's restart journey sets aside the camera switch virtual Macs start with. Nothing in the app changes."
+    }
+  ]
+}

@@ -43,8 +43,13 @@ const require = createRequire(import.meta.url);
 const repoRoot = join(__dirname, "..");
 const scriptPath = join(repoRoot, "scripts", "ensure-electron-installed.mjs");
 
-function runScript(cwd: string) {
-  return spawnSync(process.execPath, [scriptPath], { cwd, encoding: "utf8" });
+/** `home` keeps a stand-in's unpacked Electron out of the person's own caches. */
+function runScript(cwd: string, home?: string) {
+  return spawnSync(process.execPath, [scriptPath], {
+    cwd,
+    encoding: "utf8",
+    env: { ...hostEnv(), ...(home ? { HOME: home } : {}) },
+  });
 }
 
 function writeFakeElectronPackage(projectDir: string, installJs: string) {
@@ -80,7 +85,7 @@ describe("ensure-electron-installed.mjs", () => {
       `,
     );
 
-    const result = runScript(projectDir);
+    const result = runScript(projectDir, projectDir);
 
     expect(result.status).toBe(0);
     expect(existsSync(join(electronDir, "invoked.marker"))).toBe(true);
@@ -95,7 +100,7 @@ describe("ensure-electron-installed.mjs", () => {
       `,
     );
 
-    const result = runScript(projectDir);
+    const result = runScript(projectDir, projectDir);
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/electron/i);
@@ -146,17 +151,38 @@ describe(".github/actions/electron-download", () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  /** The record step's run, as a hosted runner runs it in this checkout for a job naming `zips`. */
-  function runRecordStep(zips = "") {
+  /**
+   * A runner's workspace and temporary folder, as its job logs name them:
+   * GitHub's Mac in batch run 48200807362's Mac journeys, and the placement
+   * service's virtual Mac in alpha run 50375754173's update check.
+   */
+  const RUNNERS = {
+    "GitHub's Mac": {
+      workspace: "Users/runner/work/infinitary-apps/infinitary-apps",
+      temp: "Users/runner/work/_temp",
+    },
+    "a virtual Mac": {
+      workspace: "Users/admin/actions-runner/_work/infinitary-apps/infinitary-apps",
+      temp: "Users/admin/actions-runner/_work/_temp",
+    },
+  } as const;
+
+  /** The record step's run, as `runner` runs it in this checkout for a job naming `zips`. */
+  function runRecordStep(zips = "", runner: keyof typeof RUNNERS = "GitHub's Mac") {
     const env = join(folder, "env");
     const output = join(folder, "output");
     writeFileSync(env, "");
     writeFileSync(output, "");
+    const workspace = join(folder, RUNNERS[runner].workspace);
+    const temp = join(folder, RUNNERS[runner].temp);
+    mkdirSync(workspace, { recursive: true });
+    mkdirSync(temp, { recursive: true });
     const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", record.run ?? ""], {
       cwd: repoRoot,
       env: {
         ...hostEnv(),
-        RUNNER_TEMP: folder,
+        GITHUB_WORKSPACE: workspace,
+        RUNNER_TEMP: temp,
         GITHUB_ENV: env,
         GITHUB_OUTPUT: output,
         ZIPS: workflowString(record.env?.ZIPS ?? "", { inputs: { zips } }),
@@ -171,7 +197,7 @@ describe(".github/actions/electron-download", () => {
           .split("\n")
           .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
       ) as Record<string, string>;
-    return { env: lines(env), outputs: lines(output) };
+    return { env: lines(env), outputs: lines(output), workspace };
   }
 
   // Batch run 42329308093's Mac journeys ran on a fresh virtual Mac, a
@@ -189,7 +215,7 @@ describe(".github/actions/electron-download", () => {
   });
 
   it("saves the folder electron's installer reads, under the Electron version the lockfile installs", () => {
-    const { env, outputs } = runRecordStep();
+    const { env, outputs, workspace } = runRecordStep();
     const lockfile = loadYamlFile("pnpm-lock.yaml") as {
       importers: { ".": { devDependencies: { electron: { version: string } } } };
     };
@@ -199,7 +225,10 @@ describe(".github/actions/electron-download", () => {
       steps: { [record.id ?? ""]: { outputs } },
     };
     expect(workflowString(cache.with?.key ?? "", contexts)).toBe(`electron-Linux-X64-${installed}`);
-    expect(workflowString(cache.with?.path ?? "", contexts)).toBe(env.electron_config_cache);
+    // actions/cache reads a relative path from the workspace.
+    expect(join(workspace, workflowString(cache.with?.path ?? "", contexts))).toBe(
+      env.electron_config_cache,
+    );
 
     // Electron's own installer, the pinned version's, with a stand-in for its
     // downloader that records where it was told to cache and downloads nothing.
@@ -261,13 +290,35 @@ describe(".github/actions/electron-download", () => {
     expect(keys("parallel")).toEqual([own, ""]);
   });
 
+  // Batch run 48200807362's Mac journeys, on GitHub's Mac, found neither
+  // entry and failed downloading Electron from the release server, though
+  // main held both keys: main's entries were saved on a virtual Mac, and
+  // actions/cache ties an entry to its path as written, which named each
+  // runner's own temporary folder. Each runner reads the other's entries
+  // only when both name the same paths.
+  it("names its folders by the same paths on GitHub's Macs as on the virtual Macs", () => {
+    const paths = (Object.keys(RUNNERS) as (keyof typeof RUNNERS)[]).map((runner) => {
+      const { outputs } = runRecordStep("", runner);
+      const contexts = {
+        runner: { os: "macOS", arch: "ARM64" },
+        steps: { [record.id ?? ""]: { outputs } },
+      };
+      return [cache, git].map((step) => workflowString(step.with?.path ?? "", contexts));
+    });
+    expect(paths[1]).toEqual(paths[0]);
+    // actions/cache's glob refuses a path with a . or .. segment past its start.
+    for (const path of paths[0] ?? []) {
+      expect(path.split("/").filter((segment) => segment === "." || segment === "..")).toEqual([]);
+    }
+  });
+
   // INF-1109's phone run 42469734595 failed on an iPad before any test ran:
   // the install's other download from GitHub's release server, dugite-native's
   // macOS git (scripts/ensure-bundled-git.ts), took a 504. These run the app's
   // own script against a stand-in for that server, and carry to the next
   // runner only the files the cache step's path names, as actions/cache does.
   it("keeps the app's git archives a Mac install fetches, so the next fresh runner fetches neither", async () => {
-    const { env, outputs } = runRecordStep();
+    const { env, outputs, workspace } = runRecordStep();
     const lockfile = loadYamlFile("pnpm-lock.yaml") as {
       importers: { ".": { dependencies: { dugite: { version: string } } } };
     };
@@ -279,7 +330,7 @@ describe(".github/actions/electron-download", () => {
     expect(workflowValue(git.if ?? "", contexts)).toBe(true);
     expect(workflowValue(git.if ?? "", { ...contexts, runner: { os: "Linux" } })).toBe(false);
     expect(workflowString(git.with?.key ?? "", contexts)).toBe(`bundled-git-macOS-${dugite}`);
-    const pattern = workflowString(git.with?.path ?? "", contexts);
+    const pattern = join(workspace, workflowString(git.with?.path ?? "", contexts));
     const folder = env.INFINITARY_BUNDLED_GIT_CACHE as string;
     expect(folder).toBeTypeOf("string");
     expect(dirname(pattern)).toBe(folder);
@@ -357,9 +408,10 @@ describe(".github/actions/electron-download", () => {
 // what it is asked, with a stand-in for pnpm that reads its electron-builder
 // arguments and configuration through electron-builder's own and fetches
 // each zip through electron-builder's own Electron download, as its packager
-// does. Each run loads electron-builder twice, about a second a case on a
-// Mac, so the cases carry the rule's budget (docs/test-cohorts.md).
-describe("every package step in the release path", { timeout: 10_000 }, () => {
+// does. Each run loads electron-builder twice, 3.2 s for the slowest case on
+// the Linux check machine, so the cases carry the rule's budget
+// (docs/test-cohorts.md).
+describe("every package step in the release path", { timeout: 20_000 }, () => {
   type Step = { id?: string; name?: string; run?: string; uses?: string };
   const steps = (
     [

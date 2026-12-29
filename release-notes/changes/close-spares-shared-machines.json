@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "close-spares-shared-machines",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Finishing a task no longer stops Docker",
+      "body": "Closing a task, or moving it to another computer, could shut down Docker Desktop, Colima or another shared virtual machine when one of its containers had used the task's folder, stopping every other container with it. Infinitary now leaves a shared machine running. A machine kept wholly in the task's own folder still ends with the task.",
+      "noPicture": "This changes what keeps running after a task closes; no screen looks different.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "firstmate-read-fields",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate asks GitHub for only the facts it needs",
+      "body": "When your first mate looks something up on GitHub, GitLab or Bitbucket, such as which checks failed, it can now name the facts it wants and leave the rest out. Before, a long list could arrive cut off partway and fill much of its conversation, leaving less room for what you said.",
+      "noPicture": "This changes what the first mate reads, not how any view looks.",
+      "noDocsSite": "No docs site page describes how much of an answer the first mate reads.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

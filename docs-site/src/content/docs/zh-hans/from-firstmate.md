@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: 从 kunchenguid/firstmate 迁移
 description: 在不改动原文件夹的前提下，把 kunchenguid/firstmate 文件夹中的项目、排队中的任务、长期偏好和机密文件迁入 Infinitary。
 ---

@@ -1,9 +1,11 @@
 import type { DiskObservation } from "@shared/diskResources";
 import type { FmEvent } from "@shared/events";
 import { said, saidLine } from "@shared/i18n/said";
+import type { LoadStopCause } from "@shared/load";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { type ComputerResourcesView, FSEVENTSD_NOTICE_BYTES } from "@shared/resources";
 import type { WorkPosture } from "@shared/workPosture";
+import type { PairingHours } from "../devices/pairingHours";
 import type { CardService } from "../orchestrator/cardService";
 import type { ComputerMoveEligibility } from "../orchestrator/computerMoveEligibility";
 import { keptOn } from "../orchestrator/lineKeep";
@@ -13,15 +15,22 @@ import type { InboxStore } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { LeftBehindHere } from "../tasks/leftBehind";
 import type { TaskService } from "../tasks/taskService";
+import { CaptureStopNotices } from "./captureStopNotices";
 import type { ComputerResources } from "./computerResources";
 import { type CrewMemoryFacts, CrewMemoryNotices } from "./crewMemoryNotices";
 import { type DiskComputerSample, DiskWarning } from "./diskWarning";
+import { GraphicsRunNotice, type LiveRunFacts } from "./graphicsRunNotice";
 import { finishedTask, LineBlocked, leftBehindReader } from "./leftBehindNotices";
-import { LineWait } from "./lineWait";
+import { LineStoppedNotice } from "./lineStoppedNotice";
+import { type LineReach, LineWait } from "./lineWait";
+import { OverAskNotice } from "./overAskNotice";
 import { recordedPressureLeftovers, resolveClearedLeftovers } from "./pressureLeftovers";
+import { PrivacyWaitNotices } from "./privacyWaitNotices";
 import { QuietRun } from "./quietRun";
 import { ResourcePressure } from "./resourcePressure";
+import type { WaitingMovesFeed } from "./waitingMoves";
 import type { WorkDevices } from "./workDevices";
+import { hoursOpen } from "./workHours";
 
 /**
  * Resource notices share the home's feed, independently of work admission.
@@ -32,13 +41,24 @@ export function attachComputerNotices(
       observe: (view: ComputerResourcesView) => void,
       disk: (sample: DiskComputerSample) => void,
     ) => void;
-    computerResourceFeed: { snapshot: () => ComputerResourcesView };
+    computerResourceFeed: {
+      snapshot: () => ComputerResourcesView;
+      readNext?: (computerIds: readonly (string | null)[]) => Promise<unknown>;
+    };
     computerResources: Pick<ComputerResources, "acknowledgeDisk">;
+    /** Each computer's own work hours; a feed without them reads as any time. */
+    pairing?: { hours: Pick<PairingHours, "of"> };
   },
   options: {
     tasks: Pick<
       TaskService,
-      "get" | "resolve" | "leftoverNotes" | "resolveLeftoverNote" | "note" | "together"
+      | "get"
+      | "resolve"
+      | "leftoverNotes"
+      | "resolveLeftoverNote"
+      | "note"
+      | "noteProgress"
+      | "together"
     >;
     /** The move card's id in its series, past the ones the captain already answered. */
     cards?: Pick<CardService, "offerCardId">;
@@ -51,14 +71,21 @@ export function attachComputerNotices(
     notify: (wake: TypedWake) => unknown;
     /** Sends a task's crewmate a wake through the task's own lane. */
     steer: (taskId: string, wake: TypedWake) => unknown;
-    /** Tells a task's crewmate the kernel held or stopped its programs (`CrewMemoryNotices`). */
-    steerMemory?: (taskId: string, wake: TypedWake) => unknown;
-    inbox: Pick<InboxStore, "wokenNames" | "recordOnce" | "woken">;
+    /** Tells a task's crewmate its program was held, stopped or ended (`CrewMemoryNotices`, `CaptureStopNotices`, `PrivacyWaitNotices`). */
+    steerProgram?: (taskId: string, wake: TypedWake) => unknown;
+    /**
+     * Tells a task's crewmate its run is past its ask or fills the graphics chip,
+     * reaching one that waits on the run (`OverAskNotice`, `GraphicsRunNotice`).
+     */
+    steerOverAsk: (taskId: string, wake: TypedWake & { facts: LiveRunFacts }) => unknown;
+    inbox: Pick<InboxStore, "wokenNames" | "wokenTimes" | "recordOnce" | "woken">;
     broadcast: (event: FmEvent) => void;
     observeDaemon?: (view: ComputerResourcesView) => void;
     /** A task's work posture, so a memory warning reads a background job as working. */
     workPosture?: (record: TaskRecord) => WorkPosture;
     onHomeMac?: (computerId: string) => boolean;
+    /** The app's own moves of Automatic work waiting in a line (`WaitingMoves`), by the reach the line's card reads. */
+    waitingMoves?: (reach: LineReach) => WaitingMovesFeed;
   },
 ): void {
   const { tasks, inbox } = options;
@@ -106,6 +133,15 @@ export function attachComputerNotices(
         tone: "warn",
       }),
   });
+  const lineStopped = new LineStoppedNotice({
+    remember: (name) => inbox.recordOnce("", name),
+    activity: ({ label, cause }) =>
+      options.broadcast({
+        type: "firstmate_note",
+        ...saidLine(said(LINE_STOPPED_WORDS[cause], { computer: label })),
+        tone: "warn",
+      }),
+  });
   const fseventsdPrefix = "fseventsd-high-footprint:";
   const heardDaemon = new Set(heard(fseventsdPrefix));
   const observePauses = (computerId: string | null, label: string, sample?: DiskObservation) => {
@@ -135,22 +171,12 @@ export function attachComputerNotices(
       pauses: recorded,
     });
   };
-  const lineBlocked = new LineBlocked({ finished, leftBehind, notify: options.notify });
-  const lineWait = new LineWait({
-    task: (id) => {
-      const task = tasks.get(id);
-      return (
-        task && {
-          key: task.key || task.id,
-          taskState: task.status === "done" || task.status === "dropped" ? "finished" : "open",
-        }
-      );
-    },
-    ...(options.cards
-      ? { cardId: (stable: string) => options.cards?.offerCardId(stable) ?? stable }
-      : {}),
+  const kept = keptOn(tasks);
+  const reach: LineReach = {
     snapshot: () => feed.computerResourceFeed.snapshot(),
+    readNext: async (id) => feed.computerResourceFeed.readNext?.([id]),
     takesWork: (id) => options.work.inReach(id) && options.work.takesCurrentWork(id),
+    inHours: (id) => hoursOpen(feed.pairing?.hours.of(id), Date.now()),
     moveDestinations: async (taskId, computers) => {
       const idOf = (computerId: string | null) => computerId ?? RUNS_ON_THIS_MAC;
       const move = await options.moves.readMoveOptions(
@@ -165,31 +191,75 @@ export function attachComputerNotices(
         eligible.has(idOf(computerId)) ? [{ computerId, label }] : [],
       );
     },
-    kept: keptOn(tasks),
+  };
+  const waitingMoves = options.waitingMoves?.(reach);
+  const lineBlocked = new LineBlocked({ finished, leftBehind, notify: options.notify });
+  const lineWait = new LineWait({
+    task: (id) => {
+      const task = tasks.get(id);
+      return (
+        task && {
+          key: task.key || task.id,
+          taskState: task.status === "done" || task.status === "dropped" ? "finished" : "open",
+        }
+      );
+    },
+    ...(options.cards
+      ? { cardId: (stable: string) => options.cards?.offerCardId(stable) ?? stable }
+      : {}),
+    ...reach,
+    // The app moves Automatic work itself, so the line's card offers only the rest.
+    kept: (taskId, computerId) =>
+      kept(taskId, computerId) || waitingMoves?.movesItself(taskId) === true,
     waitsFor: (taskId) => options.moves.eligibility.moveWouldWaitFor(taskId),
     notify: options.notify,
     heard,
   });
-  const quietRun = new QuietRun({
-    open: (id) => {
-      const status = tasks.get(id)?.status;
-      return status === "open" || status === "active";
-    },
-    woken: (taskId, once) => inbox.woken(taskId, once),
-    steer: options.steer,
-  });
-  const steerMemory = options.steerMemory;
-  const crewMemory = steerMemory
+  const open = (id: string) => {
+    const status = tasks.get(id)?.status;
+    return status === "open" || status === "active";
+  };
+  const woken = (taskId: string, once: string) => inbox.woken(taskId, once);
+  const quietRun = new QuietRun({ open, woken, steer: options.steer });
+  const overAsk = new OverAskNotice({ open, woken, steer: options.steerOverAsk });
+  const graphicsRun = new GraphicsRunNotice({ open, woken, steer: options.steerOverAsk });
+  const steerProgram = options.steerProgram;
+  const crewMemory = steerProgram
     ? new CrewMemoryNotices({
-        open: (id) => {
-          const status = tasks.get(id)?.status;
-          return status === "open" || status === "active";
-        },
+        open,
         recordOnce: (taskId, once) => inbox.recordOnce(taskId, once),
         activity: (taskId, facts) => crewMemoryActivity(tasks, taskId, facts),
-        steer: steerMemory,
+        steer: steerProgram,
       })
     : undefined;
+  const captureStops = new CaptureStopNotices({
+    open,
+    recordOnce: (taskId, once) => inbox.recordOnce(taskId, once),
+    activity: (taskId, line) =>
+      tasks.note(taskId, line.text, { news: true, feed: true, data: { ...line, feedLine: true } }),
+    general: (line) => options.broadcast({ type: "firstmate_note", ...line, tone: "warn" }),
+    steer: steerProgram,
+  });
+  const privacyWaits = new PrivacyWaitNotices({
+    open,
+    heard,
+    recordOnce: (once) => inbox.recordOnce("", once),
+    together: (write) => tasks.together(write),
+    progress: (taskId, line, { state, question }) =>
+      tasks.noteProgress(taskId, line.text, "host", undefined, {
+        macosPrivacy: state,
+        question,
+        said: line.said,
+      }),
+    note: (taskId, line) => tasks.note(taskId, line.text, { news: true, data: line }),
+    activity: (line) => options.broadcast({ type: "firstmate_note", ...line, tone: "warn" }),
+    wokenAt: (taskId, once) => inbox.wokenTimes(taskId, once).at(-1)?.at,
+    recordWake: (taskId, once) => {
+      const told = inbox.wokenTimes(taskId, once).length;
+      inbox.recordOnce(taskId, told === 0 ? once : `${once}:again:${told}`);
+    },
+    steer: steerProgram,
+  });
   const observe = (view: ComputerResourcesView): void => {
     const home = view.computers.find(({ computerId }) => computerId === null);
     const homeHasDaemon = home?.reading.status === "fresh" && home.reading.observation.fseventsd;
@@ -226,9 +296,17 @@ export function attachComputerNotices(
     resourcePressure.observe(view);
     lineBlocked.observe(view);
     lineWait.observe(view);
+    void waitingMoves?.observe(view).catch((caught: unknown) => {
+      console.warn("[load] waiting work could not be moved yet:", caught);
+    });
     quietRun.observe(view);
+    overAsk.observe(view);
+    graphicsRun.observe(view);
     crewMemory?.observe(view);
+    captureStops.observe(view);
+    privacyWaits.observe(view);
     diskWarning.observe(view);
+    lineStopped.observe(view);
     for (const { computerId, label, reading } of view.computers)
       if (reading.status === "fresh" && reading.observation.disk)
         observePauses(computerId, label, {
@@ -242,6 +320,13 @@ export function attachComputerNotices(
   });
   observe(now);
 }
+
+const LINE_STOPPED_WORDS = {
+  "disk-full": "feedLoadLineStoppedDiskFull",
+  "not-writable": "feedLoadLineStoppedNotWritable",
+  unreadable: "feedLoadLineStoppedUnreadable",
+  other: "feedLoadLineStoppedOther",
+} as const satisfies Record<LoadStopCause, string>;
 
 /** Writes a crew memory event's one Activity line on its task. */
 export function crewMemoryActivity(

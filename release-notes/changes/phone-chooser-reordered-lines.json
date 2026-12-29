@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-chooser-reordered-lines",
+      "reason": "Internal: a phone check requested after a pass also runs the parts whose edit only lost a line or puts the change's own lines in another order, when the same file holds a newer edit elsewhere. Only which of the project's own phone checks run changes; nothing in the app changes."
+    }
+  ]
+}

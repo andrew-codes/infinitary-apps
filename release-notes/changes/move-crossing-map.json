@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "move-crossing-map",
+      "reason": "Internal: one map in the code says what a task's move to another computer does with each thing the task holds on the computer it leaves, a build check fails on a store with no row, and the move, its retire and a crewmate's first message after the move read it; the move waits for the same things and says the same words to a person, so nothing a person sees changes."
+    }
+  ]
+}

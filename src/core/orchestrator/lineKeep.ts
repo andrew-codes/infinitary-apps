@@ -26,19 +26,23 @@ export function keptOn(
   };
 }
 
+/** `stay_from` for a task whose crewmate's report says its next steps need its computer. */
+export const KEEP_FROM_REPORT = "report";
+
 /** How much of a direction's words its feed line quotes. */
 const DIRECTION_QUOTE_CHARS = 160;
 
 /**
  * move_task's `stay_from` (docs/heavy-runs.md, "A keep"): the captain's
- * choice on a card, or a standing direction, keeps the task where its run
+ * choice on a card, a standing direction, or its crewmate's report that its
+ * next steps need the computer it is on, keeps the task where its run
  * waits. The host records which task was kept and on which computer, and
- * writes one feed line; it judges neither the card's words nor the
- * direction's, which are the first mate's to read. Moves nothing.
+ * writes one feed line; it judges none of the card's, the direction's or the
+ * report's words, which are the first mate's to read. Moves nothing.
  */
 export function keepInLine(
   cards: Pick<CardService, "stored">,
-  tasks: Pick<TaskService, "get" | "resolve" | "placement">,
+  tasks: Pick<TaskService, "get" | "resolve" | "placement" | "lastReportEntries">,
   direction: LineKeepDirection | undefined,
   taskId: string,
   from: string,
@@ -72,6 +76,12 @@ export function keepInLine(
         ? said("feedLineKeptOnCard")
         : said("feedLineKeptByDirection", { direction: words }),
     );
+  } else if (named === KEEP_FROM_REPORT) {
+    const report = tasks.lastReportEntries(record.id).at(-1);
+    // i18n-exempt: a tool answer served to the first mate
+    if (!report) return { ok: false, text: `Not kept: ${handle} has no report.` };
+    source = `${KEEP_FROM_REPORT}:${report.eventId}`;
+    line = saidLine(said("feedLineKeptByReport"));
   } else {
     // The id the first mate gave emit_card, or the card's full id.
     const card = [named, resolveFirstmateCardId(named)].find((id) => cards.stored(id));

@@ -30,6 +30,7 @@ function panel() {
   const did: string[] = [];
   const keys = { pressed: 0 };
   const it: OverlayPanel = {
+    page: {},
     summoned: () => void keys.pressed++,
     showWithKeys: () => did.push("show"),
     showWithoutKeys: () => did.push("show-inactive"),
@@ -61,6 +62,8 @@ function harness(
   let gone: (() => void) | null = null;
   let saved = options.saved ?? { on: false, key: { key: "o", ctrl: true, shift: true } };
   const writes: SavedCardOverlay[] = [];
+  const left: object[] = [];
+  let mutes = 0;
   const controller = new CardOverlayController(
     {
       absent: options.absent ?? null,
@@ -85,6 +88,8 @@ function harness(
       },
       cancel: (id) => void timers.delete(id as number),
       now: () => now,
+      left: (page) => void left.push(page),
+      mute: () => void mutes++,
     },
     {
       read: () => saved,
@@ -99,6 +104,10 @@ function harness(
     registered,
     panels,
     writes,
+    /** The panel pages that left, oldest first. */
+    left,
+    /** How many presses of the mute key reached the call. */
+    mutes: () => mutes,
     /** The person presses the registered key. */
     press: () => registered.get(overlayAccelerator(ON.key))?.(),
     advance(ms: number) {
@@ -413,5 +422,107 @@ describe("carriedKeys", () => {
     keys.carried(down("Enter", true));
     keys.carried(up("Enter"));
     expect(keys.carried(down("Enter"))).toBe(false);
+  });
+});
+
+// Intent: the captain's mute_key answer on INF-15581's plan, "Yes: ⌃⇧M mutes
+// and unmutes from any app during a call": a system-wide key held only while
+// a call is on and the overlay is switched on, refused like the overlay key.
+describe("the call's mute key", () => {
+  const MUTE = overlayAccelerator({ key: "m", ctrl: true, shift: true });
+
+  it("is held only while a call is on and the switch is on, and a press mutes", () => {
+    const h = harness({ saved: ON });
+    expect(held(h.registered)).not.toContain(MUTE);
+    h.controller.calling(true);
+    expect(held(h.registered)).toContain(MUTE);
+    h.registered.get(MUTE)?.();
+    expect(h.mutes()).toBe(1);
+    h.controller.calling(false);
+    expect(held(h.registered)).not.toContain(MUTE);
+  });
+
+  it("is let go when the switch goes off during a call, and held again when it comes on", () => {
+    const h = harness({ saved: ON });
+    h.controller.calling(true);
+    h.controller.set({ ...ON, on: false });
+    expect(held(h.registered)).toEqual([]);
+    h.controller.set(ON);
+    expect(held(h.registered)).toContain(MUTE);
+  });
+
+  it("is never held while the switch is off", () => {
+    const h = harness({ saved: { ...ON, on: false } });
+    h.controller.calling(true);
+    expect(held(h.registered)).toEqual([]);
+  });
+
+  it("moves to a new key and keeps the overlay's", () => {
+    const h = harness({ saved: ON });
+    h.controller.calling(true);
+    const answer = h.controller.set({ ...ON, muteKey: OTHER });
+    expect(answer.refused).toBeNull();
+    expect(answer.overlay.muteKey).toEqual(OTHER);
+    expect(held(h.registered).sort()).toEqual(
+      [overlayAccelerator(ON.key), overlayAccelerator(OTHER)].sort(),
+    );
+  });
+
+  it("refuses a key another program holds and keeps the one before", () => {
+    const h = harness({ saved: ON, held: [OTHER] });
+    const answer = h.controller.set({ ...ON, muteKey: OTHER });
+    expect(answer.refused).toBe("taken");
+    expect(answer.overlay.muteKey).toEqual({ key: "m", ctrl: true, shift: true });
+    expect(h.writes).toEqual([]);
+  });
+
+  it("refuses one of the system's own shortcuts", () => {
+    const h = harness({ saved: ON, system: [OTHER] });
+    expect(h.controller.set({ ...ON, muteKey: OTHER }).refused).toBe("system");
+    expect(h.writes).toEqual([]);
+  });
+
+  // A mute key changed with the switch off is checked too, so turning the switch on never holds an unchecked key.
+  it("refuses one of the system's own shortcuts or a held key while the switch is off", () => {
+    const off = { ...ON, on: false };
+    const h = harness({ saved: off, system: [OTHER], held: [{ key: "q", alt: true, meta: true }] });
+    expect(h.controller.set({ ...off, muteKey: OTHER }).refused).toBe("system");
+    expect(h.controller.set({ ...off, muteKey: { key: "q", alt: true, meta: true } }).refused).toBe(
+      "taken",
+    );
+    expect(h.writes).toEqual([]);
+    expect(held(h.registered)).toEqual([]);
+  });
+
+  it("refuses being the overlay's key, either way round", () => {
+    const h = harness({ saved: ON });
+    expect(h.controller.set({ ...ON, muteKey: ON.key }).refused).toBe("same");
+    expect(h.controller.set({ on: true, key: { key: "m", ctrl: true, shift: true } }).refused).toBe(
+      "same",
+    );
+    expect(h.writes).toEqual([]);
+  });
+
+  it("refuses a key a game always uses", () => {
+    const h = harness({ saved: ON });
+    expect(h.controller.set({ ...ON, muteKey: { key: "Escape" } }).refused).toBe("not-allowed");
+  });
+
+  it("says when another program took it before the call came on", () => {
+    const h = harness({ saved: ON, held: [{ key: "m", ctrl: true, shift: true }] });
+    const told: (boolean | undefined)[] = [];
+    h.controller.subscribe((value) => told.push(value.muteTaken));
+    h.controller.calling(true);
+    expect(h.controller.current().muteTaken).toBe(true);
+    expect(told).toEqual([true]);
+    h.controller.calling(false);
+    expect(h.controller.current().muteTaken).toBeUndefined();
+  });
+
+  it("gives the key back when the app quits during a call", () => {
+    const h = harness({ saved: ON });
+    h.controller.calling(true);
+    h.controller.dispose();
+    expect(held(h.registered)).toEqual([]);
   });
 });

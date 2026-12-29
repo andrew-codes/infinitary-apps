@@ -4,10 +4,18 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { commitMessage } from "../scripts/batch-regenerate.ts";
-import { stableReleases } from "../scripts/docs-site-whats-new.ts";
+import { signedInstallerChanges } from "../scripts/desktop-build.ts";
+import {
+  alphasOutsideStable,
+  ledgerEntries,
+  notInStable,
+  releaseReader,
+  stableReleases,
+} from "../scripts/docs-site-whats-new.ts";
 import { stableChanges } from "../scripts/release-card.ts";
 import { run } from "../scripts/release-notes";
 import { webpBytes } from "./helpers/images";
+import { loadYamlFile } from "./helpers/releaseWorkflows";
 import { scratchDir } from "./helpers/scratchDirs";
 
 /**
@@ -534,9 +542,9 @@ describe("the docs site declaration", () => {
 /**
  * The batch's own step (batch-checks.yml, `batch --base`): the captain's ask
  * on a held batch's repair, "we simply rely on them being covered by the
- * batch's checks run", moves the notes step of a branch built on the batch's
- * version into the batch's run, which reads every change of the batch, one
- * commit each, by the alpha's coverage rule.
+ * batch's checks run", has the batch's run read every change of the batch,
+ * one commit each, by the alpha's coverage rule, a held batch's fix whose own
+ * branch check read its note alone included.
  */
 describe("the batch's notes step", () => {
   it("refuses a batch with a change that adds no note or exclusion, naming it, and passes one the alpha would cover", () => {
@@ -550,8 +558,7 @@ describe("the batch's notes step", () => {
       },
     });
     expect(f.cli("batch", "--base", "main")).toContain("each of this batch's 2 change(s)");
-    // A held batch's fix, whose own check skipped the notes step, joins the
-    // batch with no note of its own.
+    // A held batch's fix joins the batch with no note of its own.
     f.commit("fix: the held batch's repair", { "src.txt": "2" });
     expect(() => f.cli("batch", "--base", "main")).toThrow(
       /this batch's changes below add no file under release-notes\/changes\/ with a note or an exclusion \(1 of 3\):\n\s+[0-9a-f]{12} fix: the held batch's repair\n/,
@@ -935,6 +942,91 @@ describe("published manifests", () => {
       /published membership changed; a published release is immutable/,
     );
   });
+
+  // INF-19174: the docs site's build derived each stable twice, reading every tag and the
+  // archived releases' histories again each time, and took most of its check's 15 minutes.
+  it("derives each stable's record once for the docs site, from one read of the repository", () => {
+    const f = new Fixture();
+    f.commit("feat: one", { "release-notes/changes/one.json": note("one-change") });
+    f.tag("1.0.0-alpha.1");
+    f.commit("release 1.0.0", { "package.json": '{"version":"1.0.0"}' });
+    f.tag("1.0.0");
+    f.cli("archive", "--repository", "owner/name", "--write");
+    f.commit("feat: two", { "release-notes/changes/two.json": note("two-change") });
+    f.tag("1.0.1-alpha.1");
+    f.tag("1.0.1");
+    f.commit("feat: three", { "release-notes/changes/three.json": note("three-change") });
+    f.tag("1.0.2");
+    f.commit("feat: four", { "release-notes/changes/four.json": note("four-change") });
+    f.tag("1.0.3");
+    const trace = join(scratchDir("infinitary-release-notes-trace-"), "git.jsonl");
+    vi.stubEnv("GIT_TRACE2_EVENT", trace);
+    let releases: ReturnType<typeof stableReleases>;
+    try {
+      releases = stableReleases(f.dir);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const added = releases.map(({ release, before }) => [
+      release.version,
+      before?.version ?? null,
+      release.entryIds.filter((id) => !before?.entryIds.includes(id)),
+    ]);
+    expect(added).toEqual([
+      ["1.0.3", "1.0.2", ["four-change"]],
+      ["1.0.2", "1.0.1", ["three-change"]],
+      ["1.0.1", "1.0.0", ["two-change"]],
+      ["1.0.0", null, ["one-change"]],
+    ]);
+    const reads = readFileSync(trace, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { event: string; argv?: string[] })
+      .filter((event) => event.event === "start")
+      .map((event) => (event.argv ?? []).slice(1).join(" "))
+      .filter((command) => /^(rev-parse --verify|merge-base|rev-list|log) /.test(command));
+    // The three stables without a committed record each walk their own history once.
+    expect(reads.filter((command) => command.startsWith("rev-list "))).toHaveLength(3);
+    expect(reads.filter((command, place) => reads.indexOf(command) !== place)).toEqual([]);
+  });
+
+  // INF-17074's approved plan, part docs-not-in-stable: a docs page names the first alpha of a change no
+  // stable holds, read from tags. 0.8.22 was promoted from an alpha older than 0.8.22-alpha.272, so an alpha
+  // numbered below a stable can hold what that stable does not.
+  it("finds each change's first alpha from the tags, one numbered below the newest stable included", () => {
+    const f = new Fixture();
+    const change = (id: string) => ({
+      [`release-notes/changes/${id}.json`]: note(id, `Title of ${id}`, {
+        noDocsSite: undefined,
+        docsSite: ["settings"],
+      }),
+    });
+    const promoted = f.commit("feat: one", change("in-stable"));
+    f.tag("0.8.22-alpha.268");
+    f.commit("feat: two", change("after-the-promoted-alpha"));
+    f.tag("0.8.22-alpha.272");
+    f.git("tag", "v0.8.22", promoted);
+    f.commit("feat: three", change("next-alpha"));
+    f.tag("0.8.23-alpha.275");
+    f.tag("0.8.23-alpha.276");
+    f.commit("feat: four", change("merged-only"));
+    const reader = releaseReader(f.dir);
+    const stables = stableReleases(f.dir, reader).map(({ release }) => release);
+    const alphas = alphasOutsideStable(reader);
+    expect(alphas.map(({ version }) => version).toSorted()).toEqual([
+      "0.8.22-alpha.272",
+      "0.8.23-alpha.275",
+      "0.8.23-alpha.276",
+    ]);
+    mkdirSync(join(f.dir, "release-notes/history"), { recursive: true });
+    expect(notInStable(ledgerEntries(f.dir).values(), stables, alphas)).toEqual({
+      settings: [
+        { title: "Title of merged-only", alpha: null },
+        { title: "Title of next-alpha", alpha: "0.8.23-alpha.275" },
+        { title: "Title of after-the-promoted-alpha", alpha: "0.8.22-alpha.272" },
+      ],
+    });
+  });
 });
 
 /**
@@ -1259,6 +1351,10 @@ describe("the post-merge signed installer source", () => {
     expect(builder).toContain(from);
     return builder.replace(from, to);
   };
+  const withLanguage = (text: string) => {
+    expect(text).toContain("  electronLanguages:\n");
+    return text.replace("  electronLanguages:\n", "  electronLanguages:\n    - sv\n");
+  };
   const editReal = (path: string, from: string, to: string) => {
     const text = realFile(path);
     expect(text).toContain(from);
@@ -1304,6 +1400,8 @@ describe("the post-merge signed installer source", () => {
       "a comment in the Mac settings": {
         "electron-builder.yml": edit("mac:\n", "mac:\n  # A note for whoever reads this next.\n"),
       },
+      // INF-17614, the captain's pick: a language-only change skips the check.
+      "a new language alone": { "electron-builder.yml": withLanguage(builder) },
       "another package's version": {
         "package.json": withVersion("dependencies", "zod", "0.0.1-other"),
       },
@@ -1376,6 +1474,26 @@ describe("the post-merge signed installer source", () => {
     };
     for (const [what, files] of Object.entries(held))
       expect(selectsFrom(f, base, files), what).toBe(true);
+  });
+
+  // INF-17614: only the language list is left out, so each other Mac setting
+  // counts alone and beside a new language.
+  it("runs the check for every other Mac setting, alone or beside a new language", () => {
+    const mac = loadYamlFile("electron-builder.yml").mac as Record<string, unknown>;
+    const others = Object.keys(mac).filter((key) => key !== "electronLanguages");
+    expect(others).toContain("target");
+    const reasons = (after: string) =>
+      signedInstallerChanges(["electron-builder.yml"], (_path, side) =>
+        side === "before" ? builder : after,
+      );
+    const guarded = ["electron-builder.yml mac"];
+    for (const key of others) {
+      const renamed = edit(`\n  ${key}:`, `\n  ${key}Changed:`);
+      expect(reasons(renamed), key).toEqual(guarded);
+      expect(reasons(withLanguage(renamed)), `${key} beside a language`).toEqual(guarded);
+    }
+    const added = edit("\n  target:\n", "\n  darkModeSupport: true\n  target:\n");
+    expect(reasons(withLanguage(added)), "a new setting after the list").toEqual(guarded);
   });
 
   it("uses the merged base for notes-only candidates and refuses other branch changes", () => {

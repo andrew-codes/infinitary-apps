@@ -1,16 +1,18 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename } from "node:path";
 import * as m from "@shared/i18n/messages.generated";
 import type { TaskActionLine } from "@shared/tasks";
-import { cutText } from "@shared/textCut";
 import { ROUTED_SEARCH, WEB_SEARCH_SOURCE_NAMES } from "@shared/webSearch";
 import { APP_COMMAND_TOOL_NAME, runsTaskCommand } from "../axi/names";
 import { CLAUDE_WEB_SEARCH_TOOL, WEB_SEARCH_OFF_REFUSAL } from "../claude/claudeClientTools";
-import { redactObserveText } from "../observe/redact";
+import { clipHidden, type HiddenText } from "../observe/hiddenText";
+import { hideObserveText } from "../observe/redact";
 import { QUIET_LOOK_OPENING } from "../orchestrator/quietLook";
 import { GENERATE_IMAGE_TOOL_NAME } from "../pi/generateImageTool";
+import { GENERATE_VIDEO_TOOL_NAME } from "../pi/generateVideoTool";
 import {
   bareToolName,
+  nextLines,
   type SessionAssistantLine,
   type SessionDialect,
   type SessionToolCall,
@@ -19,6 +21,7 @@ import {
   sessionFilesIn,
 } from "../storage/sessionReader";
 import type { TaskRecord } from "../storage/taskRecords";
+import { atOnce, type Parts } from "../turnParts";
 
 export type CrewActionsOptions = {
   /** Where the app keeps a task's sessions (`crewmates/<task>/sessions/`). */
@@ -57,8 +60,8 @@ type Followed = {
   searches: { index: number; query: string }[];
   /** Claude's own WebSearch calls still waiting for their answer, by call id. */
   clientSearches: { index: number; id: string; query: string }[];
-  /** Its `generate_image` calls still waiting for an answer that says the picture was made, by call id. */
-  pictures: { id: string; action: TaskActionLine }[];
+  /** Its `generate_image` and `generate_video` calls still waiting for an answer that says the file was made, by call id. */
+  making: { id: string; action: TaskActionLine }[];
   /** The newest sentence the crewmate wrote in it, when it wrote one. */
   said: TaskActionLine | null;
   /** Whether the newest prompt read was a quiet look, whose answer is no Now line. */
@@ -80,7 +83,7 @@ export class CrewActions {
   constructor(private readonly options: CrewActionsOptions) {}
 
   of(task: TaskRecord): TaskActionLine[] {
-    const actions = this.files(task).flatMap((file) => this.read(file, task.worktreeDir));
+    const actions = this.files(task).flatMap((file) => this.read(file, task)?.actions ?? []);
     return actions.sort((a, b) => a.at - b.at);
   }
 
@@ -92,7 +95,7 @@ export class CrewActions {
    */
   sourced(task: TaskRecord): SourcedAction[] {
     return this.files(task).flatMap((file) =>
-      this.read(file, task.worktreeDir).map((action, index) => ({
+      (this.read(file, task)?.actions ?? []).map((action, index) => ({
         ...action,
         file: basename(file),
         index,
@@ -107,8 +110,7 @@ export class CrewActions {
   said(task: TaskRecord): TaskActionLine | null {
     let newest: TaskActionLine | null = null;
     for (const file of this.files(task)) {
-      this.read(file, task.worktreeDir);
-      const said = this.followed.get(file)?.said ?? null;
+      const said = this.read(file, task)?.said ?? null;
       if (said && (!newest || said.at >= newest.at)) newest = said;
     }
     return newest;
@@ -122,84 +124,108 @@ export class CrewActions {
     return [...files.filter((file) => basename(file) !== basename(current)), current];
   }
 
-  private read(path: string, worktree: string): TaskActionLine[] {
-    let size: number;
-    let ino: number;
-    try {
-      ({ size, ino } = statSync(path));
-    } catch {
-      return [];
+  /** Reads each of the task's sessions as far as it goes, a piece per part, so the reads after it find little left. */
+  *ahead(task: TaskRecord): Parts<void> {
+    for (const file of this.files(task)) {
+      yield* this.follow(file, task);
+      yield;
     }
+  }
+
+  private read(path: string, task: TaskRecord): Followed | null {
+    return atOnce(this.follow(path, task));
+  }
+
+  /** A session read as far as it goes, resting between pieces; null when it cannot be read. */
+  private *follow(path: string, task: TaskRecord): Parts<Followed | null> {
+    const worktree = task.worktreeDir;
+    // Held here too: another task's reads may let the file go between two pieces.
     let held = this.followed.get(path);
-    // A file shorter than what was read, one written again whole
-    // (`SavedOutsideData`), or a task now in another working copy, is read
-    // again from the start.
-    if (held && (size < held.offset || held.ino !== ino || held.worktree !== worktree)) {
-      held = undefined;
-    }
-    if (!held) {
-      const dialect = sessionDialectAt(path);
-      if (!dialect) return [];
-      held = {
-        dialect,
-        worktree,
-        offset: 0,
-        ino,
-        lastAt: 0,
-        actions: [],
-        searches: [],
-        clientSearches: [],
-        pictures: [],
-        said: null,
-        looking: false,
-      };
-    }
-    this.followed.delete(path);
-    this.followed.set(path, held);
-    if (this.followed.size > FOLLOWED_MAX) {
-      const oldest = this.followed.keys().next().value;
-      if (oldest !== undefined) this.followed.delete(oldest);
-    }
-    if (size > held.offset) {
-      const { text, bytes } = appendedLines(path, held.offset, size);
+    for (;;) {
+      let size: number;
+      let ino: number;
+      try {
+        ({ size, ino } = statSync(path));
+      } catch {
+        return null;
+      }
+      // A file shorter than what was read, one written again whole
+      // (`SavedOutsideData`), or a task now in another working copy, is read
+      // again from the start.
+      if (held && (size < held.offset || held.ino !== ino || held.worktree !== worktree)) {
+        held = undefined;
+      }
+      if (!held) {
+        const dialect = sessionDialectAt(path);
+        if (!dialect) return null;
+        held = {
+          dialect,
+          worktree,
+          offset: 0,
+          ino,
+          lastAt: 0,
+          actions: [],
+          searches: [],
+          clientSearches: [],
+          making: [],
+          said: null,
+          looking: false,
+        };
+      }
+      this.followed.delete(path);
+      this.followed.set(path, held);
+      if (this.followed.size > FOLLOWED_MAX) {
+        const oldest = this.followed.keys().next().value;
+        if (oldest !== undefined) this.followed.delete(oldest);
+      }
+      const { text, bytes } = nextLines(path, held.offset, size);
       if (bytes > 0) {
         held.offset += bytes;
-        for (const line of sessionLines(text, held)) {
-          const at = line.at ?? held.lastAt;
-          held.lastAt = Math.max(held.lastAt, at);
-          const sentence = lastSentence(line.texts);
-          if (sentence && !held.looking) held.said = { at, text: sentence };
-          for (const call of line.calls) {
-            if (this.options.appTools.has(call.name) || isAppCommand(call)) continue;
-            if (bareToolName(call.name) === GENERATE_IMAGE_TOOL_NAME) {
-              // A picture is an action only once its answer says it was made.
-              if (call.id)
-                held.pictures.push({
-                  id: call.id,
-                  action: { at, text: actionText(call, worktree) },
-                });
-              continue;
-            }
-            if (bareToolName(call.name) === ROUTED_SEARCH.tool)
-              held.searches.push({
-                index: held.actions.length,
-                query: firstLine(call.arguments.query),
-              });
-            else if (call.name === CLAUDE_WEB_SEARCH_TOOL && call.id)
-              held.clientSearches.push({
-                index: held.actions.length,
-                id: call.id,
-                query: firstLine(call.arguments.query),
-              });
-            held.actions.push({ at, text: actionText(call, worktree) });
-          }
+        this.take(text, held);
+      }
+      // Nothing whole is left: a torn last line waits for the next read.
+      if (bytes === 0 || held.offset >= size) return held;
+      yield;
+    }
+  }
+
+  /** Reads the calls and words of a session's next lines onto what is held of it. */
+  private take(text: string, held: Followed): void {
+    const { worktree } = held;
+    for (const line of sessionLines(text, held)) {
+      const at = line.at ?? held.lastAt;
+      held.lastAt = Math.max(held.lastAt, at);
+      const sentence = lastSentence(line.texts);
+      if (sentence && !held.looking) held.said = { at, text: sentence };
+      for (const call of line.calls) {
+        if (this.options.appTools.has(call.name) || isAppCommand(call)) continue;
+        const tool = bareToolName(call.name);
+        if (tool === GENERATE_IMAGE_TOOL_NAME || tool === GENERATE_VIDEO_TOOL_NAME) {
+          // A picture or a video is an action only once its answer says it was made.
+          if (call.id)
+            held.making.push({
+              id: call.id,
+              action: { at, text: actionText(call, worktree) },
+            });
+          continue;
         }
-        if (held.searches.length > 0) nameSearchSources(text, held);
-        if (held.clientSearches.length > 0) nameClientSearches(text, held);
-        if (held.pictures.length > 0) madePictures(text, held);
+        if (bareToolName(call.name) === ROUTED_SEARCH.tool)
+          held.searches.push({
+            index: held.actions.length,
+            query: firstLine(call.arguments.query),
+          });
+        else if (call.name === CLAUDE_WEB_SEARCH_TOOL && call.id)
+          held.clientSearches.push({
+            index: held.actions.length,
+            id: call.id,
+            query: firstLine(call.arguments.query),
+          });
+        held.actions.push({ at, text: actionText(call, worktree) });
       }
     }
-    return held.actions;
+    if (held.searches.length > 0) nameSearchSources(text, held);
+    if (held.clientSearches.length > 0) nameClientSearches(text, held);
+    if (held.making.length > 0) madeFiles(text, held);
   }
 }
 
@@ -252,7 +278,7 @@ function nameSearchSources(text: string, held: Followed): void {
       const at = held.searches.findIndex((search) => search.query === query);
       const search = at < 0 ? undefined : held.searches.splice(at, 1)[0];
       const action = search ? held.actions[search.index] : undefined;
-      if (action) action.text = oneLine(searchedTheWeb(query, found[2]));
+      if (action) action.text = oneLine(searchedTheWeb(query, found[2])).text;
     }
   }
 }
@@ -270,28 +296,29 @@ function nameClientSearches(text: string, held: Followed): void {
       const search = held.clientSearches.splice(at, 1)[0];
       const action = search ? held.actions[search.index] : undefined;
       if (action && search && !answer.text.includes(WEB_SEARCH_OFF_REFUSAL))
-        action.text = oneLine(searchedTheWeb(search.query, WEB_SEARCH_SOURCE_NAMES.claude));
+        action.text = oneLine(searchedTheWeb(search.query, WEB_SEARCH_SOURCE_NAMES.claude)).text;
     }
   }
 }
 
 /**
- * A `generate_image` call's answer opens `generate_image made "<path>"` when
- * the picture was written (`generateImage`), and `generate_image made
- * nothing` when it was not; only the first is the crewmate's action.
+ * A `generate_image` or `generate_video` call's answer opens with the tool's
+ * name and `made "<path>"` when the file was written (`generateImage`,
+ * `generateVideo`), and with anything else when it was not; only the first
+ * is the crewmate's action.
  */
 // i18n-exempt: a pattern over the tool's answer, which is served to a model in English
-const MADE_ANSWER = /^generate_image made "/;
+const MADE_ANSWER = /^generate_(image|video) made "/;
 
-function madePictures(text: string, held: Followed): void {
+function madeFiles(text: string, held: Followed): void {
   for (const line of text.split("\n")) {
     // i18n-exempt: the opening of the tool's answer, which is served to a model in English
-    if (!line.includes("generate_image made")) continue;
+    if (!/generate_(image|video) /.test(line)) continue;
     for (const answer of answersIn(line)) {
-      const at = held.pictures.findIndex((picture) => picture.id === answer.id);
+      const at = held.making.findIndex((call) => call.id === answer.id);
       if (at < 0) continue;
-      const picture = held.pictures.splice(at, 1)[0];
-      if (picture && MADE_ANSWER.test(answer.text)) held.actions.push(picture.action);
+      const call = held.making.splice(at, 1)[0];
+      if (call && MADE_ANSWER.test(answer.text)) held.actions.push(call.action);
     }
   }
 }
@@ -351,27 +378,6 @@ function isAppCommand(call: SessionToolCall): boolean {
   );
 }
 
-/** The whole lines between `from` and `to`; a torn last line waits for the next read. */
-function appendedLines(path: string, from: number, to: number): { text: string; bytes: number } {
-  const none = { text: "", bytes: 0 };
-  let fd: number;
-  try {
-    fd = openSync(path, "r");
-  } catch {
-    return none;
-  }
-  try {
-    const buffer = Buffer.alloc(to - from);
-    const read = readSync(fd, buffer, 0, buffer.length, from);
-    const end = buffer.subarray(0, read).lastIndexOf(0x0a);
-    return end < 0 ? none : { text: buffer.toString("utf8", 0, end + 1), bytes: end + 1 };
-  } catch {
-    return none;
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /**
  * An action in one line: the description the crewmate wrote for the call,
  * or, when it wrote none, a plain reading of the call from its typed
@@ -379,16 +385,18 @@ function appendedLines(path: string, from: number, to: number): { text: string; 
  * Redacted as a crewmate's update is.
  */
 export function actionText(call: SessionToolCall, worktree: string): string {
+  return actionRead(call, worktree).text;
+}
+
+/** `actionText` with the secrets hidden in it, for the Crewmate tab. */
+export function actionRead(call: SessionToolCall, worktree: string): HiddenText {
   const described = firstLine(call.arguments.description);
   return oneLine(described || readingOf(call, worktree));
 }
 
 /** Redacted as a crewmate's update is, and cut to `ACTION_TEXT_MAX`. */
-function oneLine(text: string): string {
-  const redacted = redactObserveText(text);
-  return redacted.length > ACTION_TEXT_MAX
-    ? `${cutText(redacted, ACTION_TEXT_MAX - 1).trimEnd()}…`
-    : redacted;
+function oneLine(text: string): HiddenText {
+  return clipHidden(hideObserveText(text), ACTION_TEXT_MAX);
 }
 
 /**
@@ -404,7 +412,7 @@ export function lastSentence(texts: readonly string[]): string {
   const last = lines.at(-1)?.replace(/^(?:#+|>|[-*+]|\d+[.)])\s+/, "") ?? "";
   const sentences = last.split(/(?<=[.!?])\s+(?=\S)/).filter(Boolean);
   const sentence = sentences.at(-1)?.trim() ?? "";
-  return sentence ? oneLine(sentence) : "";
+  return sentence ? oneLine(sentence).text : "";
 }
 
 function readingOf(call: SessionToolCall, worktree: string): string {
@@ -448,6 +456,8 @@ function readingOf(call: SessionToolCall, worktree: string): string {
       return searchedTheWeb(firstLine(args.query));
     case "generate_image":
       return file ? m.activityMadePicture({ path: file }) : m.activityMadeAPicture();
+    case "generate_video":
+      return file ? m.activityMadeVideo({ path: file }) : m.activityMadeAVideo();
     default:
       return `Used ${call.name}`;
   }

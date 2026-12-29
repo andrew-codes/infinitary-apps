@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "check-review-shared-github-limit",
+      "reason": "Updates internal checks review instructions without changing app behavior."
+    }
+  ]
+}

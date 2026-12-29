@@ -135,6 +135,22 @@ describe("pushedProviderViews", () => {
     expect(row?.windows[0]?.percentRemaining).toBe(50);
   });
 
+  // Intent: the Plan usage panel's "as of" age for a pushed row is the
+  // reading's own age, not the age of the snapshot that carries it.
+  it("dates a row by its newest reading, and leaves a row with no reading undated", () => {
+    const readings = [
+      { windowId: "five_hour", utilization: 0.5, at: NOW - 47 * 60_000 },
+      { windowId: "seven_day", utilization: 0.2, at: NOW - 90 * 60_000 },
+    ];
+    const [read, unread] = pushedProviderViews(
+      accounts,
+      (id) => (id === "acct_a" ? readings : []),
+      NOW,
+    );
+    expect(read?.measuredAt).toBe(NOW - 47 * 60_000);
+    expect(unread?.measuredAt).toBeUndefined();
+  });
+
   it("clamps a window the plan has already blown through", () => {
     const [row] = pushedProviderViews(
       accounts,
@@ -209,6 +225,22 @@ describe("withRejectedReadings", () => {
     expect(effectiveFromProvider(row, NOW).effectivePercentRemaining).toBe(0);
     // At the reset the vendor's word no longer stands: the sensor's reading does.
     expect(withRejectedReadings(sensed, [rejected], NOW + 3_600_000)).toBe(sensed);
+  });
+
+  // The approved plan for OpenCode Go's credits: a refusal changes what its
+  // row says of the balance, not where its meters sit.
+  it("keeps the meters in the order the sensor reads them", () => {
+    const go: QuotaProviderView = {
+      ...sensed,
+      provider: "opencode-go",
+      windows: [
+        { id: "five_hour", label: "session", percentRemaining: 88 },
+        { id: "weekly", label: "weekly", percentRemaining: 39 },
+        { id: "monthly", label: "monthly", percentRemaining: 0 },
+      ],
+    };
+    const row = withRejectedReadings(go, [{ ...rejected, windowId: "monthly" }], NOW);
+    expect(row.windows.map((window) => window.id)).toEqual(["five_hour", "weekly", "monthly"]);
   });
 
   it("carries the refusal alone on a row the sensor could not measure", () => {

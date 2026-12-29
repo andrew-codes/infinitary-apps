@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-tmp-request-names-parts",
+      "reason": "Internal: on a diagnostic branch the phone check refuses a request that does not name its parts and one device unless it gives a task and reason; it changes only how the project is checked, and nothing a person sees changes."
+    }
+  ]
+}

@@ -96,7 +96,7 @@ describe("open_change after GitHub refuses to open a pull request (#1989)", () =
       "GitHub refused to open the change: GitHub answered 404 when opening the pull request. Nothing was written. Not Found. " +
         "This sign-in (contributor) cannot write to octocat/Hello-World and has 3 open pull requests there (0 are drafts). " +
         "GitHub can limit how many open pull requests an account without write access may have in a repository, and only its admins can read that limit. " +
-        "If that limit is the cause, another opens once one of them is closed or merged, once one becomes a draft where the repository does not count drafts, or once a maintainer exempts this account from the limit; then call open_change again. " +
+        "If that limit is the cause, another opens once one of them is closed or merged, once one becomes a draft where the repository does not count drafts, or once a maintainer exempts this account from the limit; then call infinitary-change-axi open again. " +
         "Otherwise report this as a blocker.",
     );
     expect(notes).toEqual([]);
@@ -131,7 +131,7 @@ describe("open_change after GitHub refuses to open a pull request (#1989)", () =
     });
     expect(error.facts).toEqual({ branchThere: false });
     expect(said).toBe(
-      "GitHub refused to open the change: GitHub answered 422 when opening the pull request. Nothing was written. Validation Failed. Push your branch first (git push), then call open_change again.",
+      "GitHub refused to open the change: GitHub answered 422 when opening the pull request. Nothing was written. Validation Failed. Push your branch first (git push), then call infinitary-change-axi open again.",
     );
   });
 

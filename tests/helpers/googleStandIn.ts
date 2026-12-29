@@ -258,6 +258,8 @@ export async function startGoogleStandIn() {
     off: new Set<StandInService>(),
     /** Tools Google asks the person about before it runs them, by name. */
     confirm: new Set<string>(),
+    /** Words of the person's own content Google quotes in its next questions and refusals. */
+    quoting: "",
     /** Gmail's list offers no `send_message`. */
     withoutSend: false,
     /** Google answers at most this many conversations or events a page, fewer than asked. */

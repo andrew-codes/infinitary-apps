@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "work-only-computer-sets-up-its-work",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A computer you add only to take work now sets itself up",
+      "body": "Adding a computer with Can take work on and Can control your first mate off, by opening its link in Infinitary there, left that computer with nothing running, though its window said it took work. It now sets its work up at once, and says it takes work only when that work is running. While it cannot run, the window says why and offers Try again. Its window also no longer stays blank after a restart when your first mate's computer is slow to answer. A computer you already added this way sets itself up the next time Infinitary opens on it, with no new link.",
+      "picture": {
+        "dark": "work-only-computer-sets-up-its-work-dark.webp",
+        "light": "work-only-computer-sets-up-its-work-light.webp",
+        "alt": "A window that cannot control the first mate on MacBook Pro, with a notice at its foot saying why this computer cannot run work yet, and Try again"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

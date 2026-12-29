@@ -20,7 +20,7 @@ export const upgradedTimelineRead: Scenario =
         calls: [
           {
             name: "tasks",
-            args: { key, field: "timeline", ...(next ? { offset: Number(next) } : {}) },
+            args: { key, field: "timeline", offset: next ? Number(next) : 1 },
           },
         ],
       };

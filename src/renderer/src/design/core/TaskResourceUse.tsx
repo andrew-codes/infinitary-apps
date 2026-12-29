@@ -1,14 +1,12 @@
 import { HERE } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
-import { loadRunWords } from "@shared/load";
+import { loadRunUnavailableWords, loadRunWords } from "@shared/load";
 import {
   type ComputerResourcesView,
   RESOURCE_DEMAND_RENEW_MS,
-  TASK_USE_EMPTY,
-  TASK_USE_UNAVAILABLE,
   taskResourceWords,
 } from "@shared/resources";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useHereAs } from "../../devices/useFirstMatePlace";
 import { resourcePushes } from "../../plugins/reads/appExecutor";
 import { RecordCell } from "./TaskFacts";
@@ -31,8 +29,10 @@ export function TaskResourceUse({ taskId }: { taskId: string }) {
     });
     const read = () => {
       const requested = ++generation;
-      void window.infinitary.plugins
-        .read("computers.resources", {})
+      // The Use cell's own read: while it is all that asks and no crew work
+      // goes on, the home refreshes every four seconds (`task-use-readings.md`).
+      void window.infinitary.devices
+        .resourcesForUse()
         .then((value) => {
           if (live && generation === requested) setView(value);
         })
@@ -54,15 +54,21 @@ export function TaskResourceUse({ taskId }: { taskId: string }) {
       if (reading.status !== "fresh" || reading.observation.processes?.status !== "sampled")
         return [];
       const share = reading.observation.processes.tasks.find((task) => task.taskId === taskId);
-      return share ? [`${computer.label} · ${taskResourceWords(share)}`] : [];
+      return share
+        ? [
+            <Fragment key={computer.computerId ?? "home"}>
+              {/* Isolated, or a Latin name pulls the figure after it out of place in Arabic. */}
+              <bdi>{computer.label}</bdi> · {taskResourceWords(share)}
+            </Fragment>,
+          ]
+        : [];
     }) ?? [];
   const runs =
     view?.computers.flatMap((computer) => {
       const own = computer.load?.runs.filter((run) => run.taskId === taskId) ?? [];
       const label = computer.computerId === null ? here(HERE.this) : computer.label;
       if (!own.length) return [];
-      if (computer.load?.status !== "fresh")
-        return [m.uiTaskResourceRunUnavailable({ computer: label })];
+      if (computer.load?.status !== "fresh") return [loadRunUnavailableWords(label)];
       return own.map((run) => loadRunWords(run, label));
     }) ?? [];
   const sampled = view?.computers.some(
@@ -70,7 +76,11 @@ export function TaskResourceUse({ taskId }: { taskId: string }) {
       computer.reading.status === "fresh" &&
       computer.reading.observation.processes?.status === "sampled",
   );
-  const use = shares.length ? shares.join("; ") : sampled ? TASK_USE_EMPTY : TASK_USE_UNAVAILABLE;
+  const use = shares.length
+    ? shares.flatMap((share, index) => (index ? ["; ", share] : [share]))
+    : sampled
+      ? m.uiTaskResourceUseEmpty()
+      : m.uiTaskResourceUseUnavailable();
   // Cells in the record's row of facts, beside Runs on (INF-2261, the
   // captain's pick: "A Use cell beside Runs on, dim mono"), and the run the
   // load line holds for the task beside it.

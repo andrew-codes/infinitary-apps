@@ -1,3 +1,4 @@
+import type { HeldRecords } from "../storage/projectedRecords";
 import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
 import { reportHeadline } from "./recordActivity";
 
@@ -39,6 +40,16 @@ const headlines = new WeakMap<object, string | null>();
 /** Whether this is a lean row, which a read projection must never serve as the record. */
 export function isLean(record: TaskRecord): boolean {
   return headlines.has(record);
+}
+
+/** The board's rows as a read projection may hold them: the whole ones (`isLean`). */
+export function wholeRows(rows: HeldRecords): HeldRecords {
+  return {
+    get: (id) => {
+      const row = rows.get(id);
+      return row && !isLean(row) ? row : undefined;
+    },
+  };
 }
 
 /**

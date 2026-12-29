@@ -21,16 +21,51 @@ import { FRAME_BRIDGE_SHA256 } from "./frameScript";
 export const FRAME_SANDBOX_TOKENS = ["allow-scripts"] as const;
 export const FRAME_SANDBOX = FRAME_SANDBOX_TOKENS.join(" ");
 
+// i18n-exempt: a permissions policy the browser reads, never shown to a person
+const FRAME_FOCUS_POLICY = "focus-without-user-activation 'none'";
+
 /**
- * The permissions policy every plugin frame gets, as its `allow` attribute:
- * no focus without the captain's own gesture (docs/ui-plugins.md, "Focus
+ * The permissions policy every plugin frame gets, as its `allow` attribute.
+ *
+ * No focus without the captain's own gesture (docs/ui-plugins.md, "Focus
  * and the frames"). A frame's script may move focus inside it while the
  * frame holds the window's focus, which the captain's click or key, or the
  * shell's own move, gives it. A `focus()`, `window.focus()`, dialog or form
  * check it runs while the captain types in the main message does nothing,
- * so the caret and the next keys stay there.
+ * so the caret and the next keys stay there. The app honours it, and
+ * in a paired browser the window gives back focus a script takes
+ * (docs/browser-door.md, "Focus in a browser").
+ *
+ * No sound before the captain's press inside the frame itself
+ * (docs/live-prototype-security.md, "Sound"). Every app window holds
+ * Chromium's `document-user-activation-required` autoplay policy
+ * (REQUIRED_WEB_PREFERENCES), under which a frame may start Web Audio, a
+ * media element or speech once it or, where its `autoplay` feature allows,
+ * an ancestor has had a press. The window's own page holds one from its
+ * first script on (src/preload/index.ts), so without `autoplay 'none'` a
+ * frame would climb to it; with it, the frame counts only its own presses,
+ * and a frame it makes inherits the same `'none'`. A panel the captain has
+ * pressed in before gets FRAME_ALLOW_WITH_SOUND instead.
  */
-export const FRAME_ALLOW = "focus-without-user-activation 'none'";
+// i18n-exempt: a permissions policy the browser reads, never shown to a person
+export const FRAME_ALLOW = `${FRAME_FOCUS_POLICY}; autoplay 'none'`;
+
+/**
+ * FRAME_ALLOW's focus rule, with sound handed down from the window: the
+ * frame's documents count the press the window's page holds as their own.
+ * Two frames carry it.
+ *
+ * - The app's own file viewer (src/renderer/src/frameRealm/viewer/), which
+ *   runs no crew code. The captain's Play press lands in the window's
+ *   chrome, never in the frame, and the viewer plays the file only on the
+ *   window's word.
+ * - A panel the captain has pressed in before (`pressed` on its snapshot
+ *   entry, src/core/personal/panelPresses.ts), so a panel that plays on its
+ *   own, such as a timer's alarm, still sounds after a reload or a restart.
+ *   Its frame takes the policy from its next document on, since Chromium
+ *   reads `allow` only as a document loads.
+ */
+export const FRAME_ALLOW_WITH_SOUND = `${FRAME_FOCUS_POLICY}; autoplay`;
 
 /**
  * The Blink feature that makes Chromium honour FRAME_ALLOW's policy, still
@@ -93,18 +128,32 @@ export const SRCDOC_FONT_SOURCE = `${APP_FRAME_SCHEME}://fonts`;
 export const FRAME_IMAGE_SOURCE = `data: ${APP_FRAME_SCHEME}:`;
 
 /**
+ * What lets a page compile WebAssembly from bytes it holds. It opens no load
+ * and no `eval`: the bytes come from the card's own script, which had to be
+ * handed them (`inf.bytes`) or make them itself.
+ */
+const WEB_ASSEMBLY_SOURCE = "'wasm-unsafe-eval'";
+
+/**
  * The frame policy: nothing may load from anywhere except fonts and verified
  * pictures from the host's own scheme and images the document carries inline; inline styles
  * carry the design tokens; exactly the hash-pinned bridge executes, plus -
  * for a mount - each script the host hashed when it served the document.
  * Every other network-capable directive (connect, media, frame, worker) is
  * deliberately absent so it inherits `default-src 'none'`.
+ * `webAssembly` is for a card whose body names a kept binary file and for
+ * nothing else (`guardFrameScripts` answers it; docs/live-prototype-security.md,
+ * "Code and binary files on a card").
  */
 export function frameCsp(
   scriptHashes: readonly string[] = [],
   fontSource: string = FRAME_FONT_SOURCE,
+  webAssembly = false,
 ): string {
-  const scripts = [FRAME_BRIDGE_SHA256, ...scriptHashes].map((hash) => `'${hash}'`).join(" ");
+  const scripts = [
+    ...[FRAME_BRIDGE_SHA256, ...scriptHashes].map((hash) => `'${hash}'`),
+    ...(webAssembly ? [WEB_ASSEMBLY_SOURCE] : []),
+  ].join(" ");
   return `default-src 'none'; style-src 'unsafe-inline'; font-src ${fontSource}; img-src ${FRAME_IMAGE_SOURCE}; script-src ${scripts}`;
 }
 

@@ -7,6 +7,12 @@
   "projectFilesFaultEmptyPrompt": "{path} está vacío.",
   "projectFilesFaultGrant": "{path} indica {key}, algo que solo la app concede.",
   "projectFilesFaultInvalid": "{path} tiene un valor no válido en {field}.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "one": "{path} tiene un nombre de más de {limit} carácter; un nombre más corto funciona.",
+    "many": "{path} tiene un nombre de más de {limit} de caracteres; un nombre más corto funciona.",
+    "other": "{path} tiene un nombre de más de {limit} caracteres; un nombre más corto funciona."
+  },
   "projectFilesFaultNotJson": "{path} no es JSON válido.",
   "projectFilesFaultNotText": "{path} no es un archivo de texto.",
   "projectFilesFaultPassed": "{path} indica un momento que ya pasó.",

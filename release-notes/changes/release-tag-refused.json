@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-tag-refused",
+      "reason": "Internal: how this project records its own releases. A live release run whose tag GitHub would refuse, because main's workflow files changed since its source, stops before it builds and names the tag to make; the record goes on a tag that is already there; and the announcement's refs sit on main's newest commit. The app itself does not change."
+    }
+  ]
+}

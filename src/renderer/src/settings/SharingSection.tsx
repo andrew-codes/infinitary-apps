@@ -313,6 +313,7 @@ function InstallId({ installId }: { installId: string | null }) {
  * ("Words still typed in the code", `docs/i18n.md`).
  */
 const CATALOG_DESCRIPTIONS: Partial<Record<DiagnosticEventName, () => string>> = {
+  card_link_created: m.settingsSharingEventCardLinkCreated,
   ios_scene_level: m.settingsSharingEventIosSceneLevel,
   output_reported: m.settingsSharingEventOutputReported,
 };

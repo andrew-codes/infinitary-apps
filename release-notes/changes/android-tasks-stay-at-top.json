@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "android-tasks-stay-at-top",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Android's Tasks list shows new work that starts while you watch it",
+      "body": "On Android, when the Tasks list rests at its top and new tasks arrive above what it shows, such as work that starts, the list now stays at its top and shows them, as the iPhone's list does. Before, it kept the rows it showed in place, so the new tasks sat out of sight above. A list you scrolled down keeps its place.",
+      "noPicture": "The list looks as it did; only where it rests when tasks arrive changes, which a single picture cannot show.",
+      "noDocsSite": "The docs site does not describe where the phone's Tasks list rests when tasks arrive.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

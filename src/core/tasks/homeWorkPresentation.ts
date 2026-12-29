@@ -2,6 +2,7 @@ import type { FmEvent } from "@shared/events";
 import type { EventSeam } from "../eventSeam";
 import type { PassSteps, StepRunner } from "../freeze/passSteps";
 import { TICK_PERIOD_MS, type Ticker } from "../orchestrator/ticker";
+import { runOnOwnTurn } from "../ownTurns";
 import type { InboxStore } from "../storage/inboxStore";
 import type { TaskProtocol } from "./taskProtocol";
 import type { TaskService } from "./taskService";
@@ -39,6 +40,7 @@ export function startHomeWorkPresentation({
     measured: (durationMs) => measurePass("presentation-refresh", durationMs),
     step,
     currentStep: () => passSteps.current(),
+    ownTurn: runOnOwnTurn,
   });
   const holdUpdates = () => {
     const presentation = workPresentation.hold();

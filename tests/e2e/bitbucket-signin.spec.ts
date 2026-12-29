@@ -32,6 +32,7 @@ import { redirectGitClones } from "./homeFixtures";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { heroShot, regionShot } from "./pictures";
+import { openAddProject } from "./projects";
 import { expectNoCard, shownCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
@@ -88,7 +89,7 @@ test("signs in to Bitbucket with an API token, refuses a bad one, clones a liste
     await resizeWindow(launched.app, page, { width: 1280, height: 800 });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await pressKey(page.getByRole("tab", { name: "Projects", exact: true }), "Enter");
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     const choose = add.getByRole("button", { name: "Bitbucket repo", exact: true });
     if (evidence) await regionShot(add, join(evidence, "add-project-after.png"));
     await pressKey(choose, "Enter");
@@ -171,6 +172,7 @@ test("signs in to Bitbucket with an API token, refuses a bad one, clones a liste
 
     // Each workspace's newest projects are listed, newest first, and one clones with git.
     await pressKey(page.getByRole("tab", { name: "Projects", exact: true }), "Enter");
+    await openAddProject(page);
     const listing = add.getByRole("button", { name: "Bitbucket repo", exact: true });
     if ((await listing.getAttribute("aria-expanded")) !== "true") await pressKey(listing, "Enter");
     for (const project of ["field-team/survey-app", "octo/dotfiles", BITBUCKET_STUB_PROJECT])
@@ -201,6 +203,7 @@ test("signs in to Bitbucket with an API token, refuses a bad one, clones a liste
     // The project the listing left out is added by pasting its link, from
     // Add project on the projects list the added project's page leads back to.
     await pressKey(page.getByRole("button", { name: "Projects", exact: true }), "Enter");
+    await openAddProject(page);
     const listingAgain = add.getByRole("button", { name: "Bitbucket repo", exact: true });
     if ((await listingAgain.getAttribute("aria-expanded")) !== "true")
       await pressKey(listingAgain, "Enter");

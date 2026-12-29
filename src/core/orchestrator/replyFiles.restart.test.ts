@@ -21,9 +21,16 @@ import {
   tick,
   workComputer,
 } from "../../../tests/helpers/crewHarness";
-import { copiesUntil, heard, nextLaunch, waitingOnCards } from "../../../tests/helpers/crewRestart";
+import {
+  copiesUntil,
+  heard,
+  nextLaunch,
+  restartDuringCopies,
+  waitingOnCards,
+} from "../../../tests/helpers/crewRestart";
 import { solidPng } from "../../../tests/helpers/images";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { stopPoints } from "../../../tests/helpers/stopPoints";
 import { CLAUDE_CONTROL_PROFILE } from "../claude/claudeQueryCore";
 import { initOverflowDir } from "../overflow";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -97,13 +104,12 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type Sent = { decision: Card; note: Card; h: ReturnType<typeof setup> };
 
 /**
- * Each way a card reply with attached files reaches a crewmate, sent and left running: how many
- * copies it makes, and whether five pictures cross before its files.
+ * Each way a card reply with attached files reaches a crewmate, sent and left running, and whether
+ * five pictures cross before its files.
  */
-const KINDS: [string, number, boolean, (sent: Sent) => void][] = [
+const KINDS: [string, boolean, (sent: Sent) => void][] = [
   [
     "a card reply",
-    2,
     false,
     ({ h, decision }) =>
       void h.supervisor.cardActions.replyToCard(
@@ -121,7 +127,6 @@ const KINDS: [string, number, boolean, (sent: Sent) => void][] = [
   ],
   [
     "a note's press with words",
-    2,
     false,
     ({ h, note }) =>
       h.supervisor.pressNote(note.id, undefined, {
@@ -131,7 +136,6 @@ const KINDS: [string, number, boolean, (sent: Sent) => void][] = [
   ],
   [
     "a card reply with nine pictures",
-    7,
     true,
     ({ h, decision }) =>
       void h.supervisor.cardActions.replyToCard(
@@ -249,51 +253,20 @@ function relaunchOn(
 
 describe("a quit while a card reply's files cross to a task on this computer", () => {
   // Bounded check: every reply kind, quit after each count of its copies that can arrive.
-  const cases = KINDS.flatMap(([kind, copies, pictures, send]) =>
-    Array.from(
-      { length: copies },
-      (_, arrived) => [kind, arrived, copies, pictures, send] as const,
-    ),
-  );
+  const cases = KINDS.flatMap(([kind, pictures, send]) => {
+    const files = pictures ? [...nine.slice(4), ...PDFS] : PDFS;
+    return stopPoints(files).map(
+      ({ index }) => [kind, index, files.length, pictures, send] as const,
+    );
+  });
   it.each(cases)(
     "%s cut off after %i of %i copies: the next launch copies them again before the crewmate reads it",
-    async (_kind, arrived, _copies, pictures, send) => {
-      const crewmate = fakeCrewmate();
-      const h = setup(crewmate);
-      const { decision, note } = await waitingOnCards(h, crewmate);
-      const first = copiesUntil(
-        arrived,
-        h.supervisor.sessions.deliverHandover.bind(h.supervisor.sessions),
+    async (_kind, arrived, copies, pictures, send) => {
+      // Pictures and files finish separately. Once all pictures arrived, only the files are still owed.
+      const owed = arrived >= copies - PDFS.length ? PDFS.length : copies;
+      await restartDuringCopies(arrived, owed, WORDS, send, (next) =>
+        expectEveryFile(next, pictures),
       );
-      vi.spyOn(h.supervisor.sessions, "deliverHandover").mockImplementation(first.copy);
-      const before = heard(crewmate).length;
-
-      send({ h, decision, note });
-      await vi.waitFor(() => expect(first.started()).toBe(arrived + 1));
-      await tick();
-      expect(
-        heard(crewmate)
-          .slice(before)
-          .some((read) => read.text.includes(WORDS)),
-      ).toBe(false);
-      await h.supervisor.disposeAll();
-
-      const next = fakeCrewmate();
-      const { fresh, boot } = nextLaunch(h, next);
-      const second = copiesUntil(0, fresh.sessions.deliverHandover.bind(fresh.sessions));
-      vi.spyOn(fresh.sessions, "deliverHandover").mockImplementation(second.copy);
-      boot();
-      await vi.waitFor(() => expect(second.started()).toBeGreaterThan(0));
-      await tick();
-      // The lane is held while its copies cross again: the crewmate has read nothing yet.
-      expect(heard(next)).toEqual([]);
-
-      second.release();
-      await vi.waitFor(() =>
-        expect(heard(next).some((read) => read.text.includes(WORDS))).toBe(true),
-      );
-      expectEveryFile(next, pictures);
-      await fresh.disposeAll();
     },
   );
 });
@@ -301,7 +274,9 @@ describe("a quit while a card reply's files cross to a task on this computer", (
 describe("a quit while a card reply's text files cross to a task on another computer", () => {
   // Bounded check: quit after each count of the two copies that can arrive, with that computer in
   // reach or away at the next launch, and a later line sent once it is back.
-  const cases = [0, 1].flatMap((arrived) => [true, false].map((here) => [arrived, here] as const));
+  const cases = stopPoints(NOTES).flatMap(({ index }) =>
+    [true, false].map((here) => [index, here] as const),
+  );
   it.each(cases)(
     "cut off after %i of two copies, the computer in reach at the next launch %s: copies them again before the reply and the later line are read",
     async (arrived, here) => {

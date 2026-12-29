@@ -18,7 +18,8 @@ A mark is `--fg-3`; it takes `--hot` on a call that is running and on the words 
 **Its lines**, oldest at the top, each a `--space-2` above the one before:
 
 - The brief, `>`: `The brief` in `--fg-3` and `open`, a fold that opens to the whole brief.
-- The crewmate's words, a dot: in the UI face, `--text-base`, `--fg-1`, wrapping as written.
+- The crewmate's words, a dot: in the UI face, `--text-base`, `--fg-1`, wrapping as written, with the few marks a crewmate writes drawn (`SaidText`): a heading and `**bold**` in `--weight-semibold`, `` `code` `` in mono `--text-sm`, a fenced block in a `--bg-1` panel at `--radius-s`, `--space-2` by `--space-3`, mono `--text-sm`, and bulleted and numbered lists indented `--space-4` with `--fg-2` markers.
+  Its blocks sit `--space-2` apart and a list's items `--space-1`; every other mark reads as typed.
 - A call, a dot: the tool's name in `--fg-1`, its target in parentheses in `--fg-2` (a path in the working copy relative to it, a command, a page), then the line the crewmate wrote with it in `--fg-3`, one `ch` apart.
   Under it, an elbow and what it answered: its first line in `--fg-3`, then `·` and a fold, `+11 lines`, in `--accent`, which opens the whole text in a `--bg-1` panel, `--radius-s`, `--text-xs`, kept to 320 px and scrolling inside.
   An error's first line is `--danger`; a call that has not answered reads `running…` in the running turn, else `no result`; one that answered nothing reads `no output`.
@@ -32,7 +33,7 @@ A mark is `--fg-3`; it takes `--hot` on a call that is running and on the words 
   - `CARD`, with how it ended once it closed, its title in `--fg-1`, and Show the card, a small secondary Button, while the stage holds it or once it closed (the past card);
   - the pull request's noun, its label as a link in `--accent` before the title it opened with, and its checks with the fact strip's dot and words while the work is live.
 - `You stopped its turn.`, `Your first mate stopped its turn.`, `Its conversation was shortened to fit.` and a failed turn's words, each a note in the UI face, `--fg-3`.
-- The words the crewmate is writing now, last, a `--hot` dot, in the face of its words, ending in a still `--hot` block a half `em` wide.
+- The words the crewmate is writing now, last, a `--hot` dot, drawn as its words are, ending in a still `--hot` block a half `em` wide at the end of the last words, inside the last list item or code block.
 
 Nothing else shows: never its thinking, a system prompt, a sign-in, usage or token counts, or the client's own notices.
 Past 10,000 lines the earliest are counted in one quiet line at the top.

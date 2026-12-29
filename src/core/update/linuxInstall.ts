@@ -11,7 +11,7 @@ import { onSearchPath } from "../userBin";
 import { type BuildDownload, isLinuxPackage, type LinuxPackage } from "./releaseBuilds";
 import { ROOT_INSTALL_MISMATCH, rootInstallScript } from "./rootInstall";
 import type { RootUpdater } from "./rootUpdater";
-import { downloadChecked, rememberUpdateChannel, UpdateInstallProblem } from "./updateDownload";
+import { downloadUpdate, rememberUpdateChannel, UpdateInstallProblem } from "./updateDownload";
 
 /**
  * How an installed Linux app updates itself (docs/alpha.md "Updates on
@@ -201,7 +201,7 @@ export function stoppedInstallerProblem(stdout: string, stderr: string): string 
     .map((line) => line.trim())
     .filter(Boolean)
     .at(-1);
-  return `The system's installer stopped, so nothing changed.${said ? ` It said: ${said}` : ""}`;
+  return said ? m.updateLinuxInstallerStopped({ said }) : m.updateLinuxInstallerStoppedSilent();
 }
 
 /** pkexec's own exit codes: the person dismissed the prompt, or no prompt could be shown. */
@@ -243,7 +243,7 @@ export function createLinuxInstaller(
   const spawnImpl = options.spawnImpl ?? spawn;
 
   const download = (plan: LinuxInstallPlan, file: string) =>
-    downloadChecked(options.fetchImpl, plan.download, file);
+    downloadUpdate(options.fetchImpl, plan.download, file);
 
   function runPrivileged(file: string, plan: LinuxInstallPlan): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -273,32 +273,20 @@ export function createLinuxInstaller(
       child.once("error", (caught: NodeJS.ErrnoException) => {
         reject(
           new UpdateInstallProblem(
-            caught.code === "ENOENT"
-              ? "This computer has no way to ask for your password, so nothing was installed."
-              : "The system's installer could not start, so nothing was installed.",
+            caught.code === "ENOENT" ? m.updateLinuxNoPrompt() : m.updateLinuxInstallerNoStart(),
           ),
         );
       });
       child.once("close", (code) => {
         if (code === 0) return resolve();
         if (code === PROMPT_DISMISSED) {
-          return reject(
-            new UpdateInstallProblem("The password prompt was closed, so nothing was installed."),
-          );
+          return reject(new UpdateInstallProblem(m.updateRootPromptClosed()));
         }
         if (code === NO_PROMPT) {
-          return reject(
-            new UpdateInstallProblem(
-              "This computer could not ask for your password, so nothing was installed.",
-            ),
-          );
+          return reject(new UpdateInstallProblem(m.updateRootNoPrompt()));
         }
         if (code === ROOT_INSTALL_MISMATCH) {
-          return reject(
-            new UpdateInstallProblem(
-              "The download did not match its published checksum, so nothing was installed.",
-            ),
-          );
+          return reject(new UpdateInstallProblem(m.updateDownloadChecksum()));
         }
         reject(new UpdateInstallProblem(stoppedInstallerProblem(stdout, stderr)));
       });
@@ -343,9 +331,7 @@ export function createLinuxInstaller(
     if (plan.package === "appimage") {
       const target = plan.appImage;
       if (!target || !existsSync(target)) {
-        throw new UpdateInstallProblem(
-          "Infinitary cannot find the AppImage it runs from, so nothing was installed.",
-        );
+        throw new UpdateInstallProblem(m.updateAppImageMissing());
       }
       // Beside the file it replaces, so the swap is one rename on one disk.
       const file = join(
@@ -364,14 +350,12 @@ export function createLinuxInstaller(
         await rename(file, target);
       } catch {
         await rm(file, { force: true });
-        throw new UpdateInstallProblem(
-          `Infinitary cannot replace ${target}. Move it to a folder you own, such as your home folder, and try again.`,
-        );
+        throw new UpdateInstallProblem(m.updateAppImageNotReplaced({ target }));
       }
       await rememberChannel(plan);
       options.relaunch(target);
       return;
     }
-    throw new UpdateInstallProblem("This installation updates from the terminal.");
+    throw new UpdateInstallProblem(m.updateFromTerminal());
   };
 }

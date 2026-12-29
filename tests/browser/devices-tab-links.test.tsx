@@ -1,5 +1,6 @@
+import { deviceJoinedLine } from "@shared/deviceJoined";
 import { COMPUTER } from "@shared/deviceNames";
-import { type DeviceInvite, type DeviceInviteRequest, deviceJoinedLine } from "@shared/devices";
+import type { DeviceInvite, DeviceInviteRequest } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";

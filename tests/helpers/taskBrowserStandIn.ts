@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { englishOf } from "@shared/i18n/said";
+import type { TaskBrowserField } from "@shared/taskBrowser";
 import { taskBrowserLimit } from "../../src/core/browser/browserLimit";
 import type { ConnectionGuardOptions } from "../../src/core/browser/connectionGuard";
 import type { BrowserNode } from "../../src/core/browser/outline";
@@ -305,6 +307,17 @@ export class FakePage implements HostBrowserPage {
       this.watcher = undefined;
     };
   };
+  /** The sharp still a resting page gives, or nothing as on Linux and Windows. */
+  stillAnswer: string | undefined;
+  /** How many stills it was asked for. */
+  stills = 0;
+  still = async () => {
+    this.stills += 1;
+    return this.stillAnswer;
+  };
+  /** The field that has its focus. */
+  focused: TaskBrowserField | null = null;
+  field = async () => this.focused;
   input = async (input: HostBrowserInput, options?: { carry?: boolean }) => {
     this.effects.push(`input ${input.kind} ${"type" in input ? input.type : ""}`.trim());
     this.carried.push(options?.carry === true);
@@ -380,6 +393,8 @@ export function harness(
     now?: () => number;
     workingCopy?: string;
     chooseFiles?: HostTaskBrowser["chooseFiles"];
+    /** How the host opens an app link the captain allowed; a host that cannot when absent. */
+    openApp?: HostTaskBrowser["openApp"];
     serve?: TaskBrowsersOptions["serve"];
     privateSites?: TaskBrowsersOptions["privateSites"];
     /** Set when the host should open no page, as one that cannot start a browser. */
@@ -398,6 +413,8 @@ export function harness(
     keptPages?: TaskBrowsersOptions["kept"];
     /** What a loopback port answers; unknown, and so nothing, when absent. */
     probe?: TaskBrowsersOptions["probe"];
+    /** The loopback of a task's container; every task is in a working copy when absent. */
+    inside?: TaskBrowsersOptions["inside"];
     /** This run's name, so a test can start the browsers again after a restart. */
     session?: string;
     /** The pages' saved starts; none, so `--start` is refused, when absent. */
@@ -408,6 +425,8 @@ export function harness(
     audit?: TaskBrowsersOptions["audit"];
     /** Whether anything takes the audit events now; always when absent. */
     auditing?: TaskBrowsersOptions["auditing"];
+    /** The browsers' own clock in place of the one above, for a test about how long a wait is. */
+    timer?: TaskBrowsersOptions["timer"];
   } = {},
 ) {
   const pages: FakePage[] = [];
@@ -446,6 +465,7 @@ export function harness(
       return page;
     },
     ...(options.chooseFiles ? { chooseFiles: options.chooseFiles } : {}),
+    ...(options.openApp ? { openApp: options.openApp } : {}),
     kept: {
       forget: async (pick, origins) => {
         await kept.cookies.remove(pick(kept.cookies.cookies));
@@ -462,7 +482,8 @@ export function harness(
     host,
     ...(options.workingCopy ? { workingCopy: () => options.workingCopy } : {}),
     evidenceDir: (taskId) => join(evidence, taskId),
-    note: (taskId, text) => notes.push(`${taskId}: ${text}`),
+    note: (taskId, line) =>
+      notes.push(`${taskId}: ${typeof line === "string" ? line : englishOf(line)}`),
     onChange: (taskId) => {
       changes.push(taskId);
       options.onChange?.(taskId);
@@ -472,6 +493,7 @@ export function harness(
     onSlotFree: (taskId, wake) => slotFree.push({ taskId, free: wake }),
     // A unit test never reaches a real port: unknown changes nothing.
     probe: options.probe ?? (async () => "unknown"),
+    ...(options.inside ? { inside: options.inside } : {}),
     ...(options.keptPages ? { kept: options.keptPages } : {}),
     ...(options.starts ? { starts: options.starts } : {}),
     ...(options.session ? { session: options.session } : {}),
@@ -513,17 +535,19 @@ export function harness(
         },
       };
     },
-    timer: (ms, fn) => {
-      if (ms <= 1_000) {
-        queueMicrotask(fn);
-        return () => undefined;
-      }
-      const entry = { ms, fn, cancelled: false };
-      pending.push(entry);
-      return () => {
-        entry.cancelled = true;
-      };
-    },
+    timer:
+      options.timer ??
+      ((ms, fn) => {
+        if (ms <= 1_000) {
+          queueMicrotask(fn);
+          return () => undefined;
+        }
+        const entry = { ms, fn, cancelled: false };
+        pending.push(entry);
+        return () => {
+          entry.cancelled = true;
+        };
+      }),
   });
   const fire = (ms: number): void => {
     for (const entry of pending.splice(0)) {

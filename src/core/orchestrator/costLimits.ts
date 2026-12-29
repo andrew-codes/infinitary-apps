@@ -9,6 +9,7 @@ import {
   raisedLimit,
 } from "@shared/costLimit";
 import { overridePasses } from "@shared/holds";
+import { said } from "@shared/i18n/said";
 import type { CostHold, CostLimitStore } from "../storage/costLimitStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
@@ -124,7 +125,7 @@ export class CostLimits {
     store.placeHold({ taskId: record.id, limitUsd: limit, spentUsd: spent, at: now });
     this.options.tasks.note(
       record.id,
-      `passed its ${formatUsd(limit)} cost limit at about ${formatUsd(spent)}: its crew stopped at a safe point and waits for your answer`,
+      said("recordNoteCrewCostLimitPassed", { limit: formatUsd(limit), spent: formatUsd(spent) }),
       { news: true, feed: true, data: { costHold: { limitUsd: limit, spentUsd: spent } } },
     );
     this.stopFamily(record.id);
@@ -242,7 +243,7 @@ export class CostLimits {
       return;
     }
     facts.store.clearHold(taskId);
-    this.options.tasks.note(taskId, "stopped at its cost limit: moved to the backlog", {
+    this.options.tasks.note(taskId, said("recordNoteCrewCostLimitBacklogged"), {
       news: true,
       actor: "captain",
     });
@@ -273,10 +274,10 @@ export class CostLimits {
     const usd = limitUsd(this.limitFor(record)?.limit ?? { none: true });
     const words =
       limit === null
-        ? "its cost limit follows the work above it, its project or the app again"
+        ? said("recordNoteCrewCostLimitFollows")
         : usd === null
-          ? "no cost limit for this task"
-          : `its cost limit is now ${formatUsd(usd)}`;
+          ? said("recordNoteCrewCostLimitNone")
+          : said("recordNoteCrewCostLimitNow", { limit: formatUsd(usd) });
     this.options.tasks.note(taskId, words, { news: true });
     // An answer above a part also changes the limit beneath an already raised card.
     for (const member of this.family(taskId)) {

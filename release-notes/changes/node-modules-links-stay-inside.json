@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "node-modules-links-stay-inside",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A new task no longer changes dependencies outside its own working copy",
+      "body": "A task could leave node_modules as a link to another folder, such as your own checkout, and the next task could get that working copy with the link in place. Installing dependencies there then changed or deleted files in the other folder. A working copy with such a link is no longer reused, and the app installs nothing through one.",
+      "noPicture": "The fix is in what the app does to files; all a person can see is one new line of words on a task's timeline when the app leaves such a link alone.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

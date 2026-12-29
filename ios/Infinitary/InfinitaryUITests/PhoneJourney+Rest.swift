@@ -20,6 +20,9 @@ extension PhoneJourney {
     private func verifyPhotoReadinessRecovery() async throws {
         tab("Home")
         let photos = app.buttons["add-photos"]
+        // Beside a card the box at rest draws no Photos, which comes with its focus (docs/ios.md, "Reading a card nearly
+        // full screen").
+        if settledPhoneBottomRow(app)?.first("add-photos") == nil { focusBoxForLastTurn() }
         XCTAssertTrue(waitForPhonePress(photos)); tapOnPhone(photos)
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, ' OR label BEGINSWITH 'Screenshot, '")).firstMatch
         XCTAssertTrue(photo.waitForPresence(timeout: 10))
@@ -854,6 +857,9 @@ extension PhoneJourney {
         XCTAssertTrue(writer.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertEqual(writer.label, try XCTUnwrap(sent["writer"] as? String))
         waitForShownBodyRevealed()
+        // Beside a card the box keeps the keyboard after a send (docs/ios.md, "Reading a card nearly full screen"), and the
+        // system keyboard keeps the simulator's look, not the app's own, so it goes down before the card's dark and light.
+        if app.keyboards.firstMatch.exists { try await dismissKeyboardForProbe() }
         try await appearances("firstmate-card-writer", showing: writer)
     }
 }

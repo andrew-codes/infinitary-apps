@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "purge-long-texts",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data also deletes the full copies of long texts",
+      "body": "When a crewmate's report, a command's output or text you pasted is long, the app keeps a full copy of it in a file. Purge task data left those files on your computer after it removed the tasks and messages they came from. It now deletes them too, along with any left by an earlier purge.",
+      "noPicture": "Nothing on screen changed; only the files the purge deletes did.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

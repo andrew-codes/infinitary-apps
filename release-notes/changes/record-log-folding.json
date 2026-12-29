@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "record-log-folding",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer short pauses while tasks save their progress",
+      "body": "A few times a minute, one save stopped the app for up to a fifth of a second to tidy up everything saved before it. That tidying now happens in the background, where it does not hold up typing and scrolling.",
+      "noPicture": "Nothing on screen changes: the app pauses less often.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

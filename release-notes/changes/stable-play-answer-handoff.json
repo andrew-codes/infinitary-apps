@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stable-play-answer-handoff",
+      "reason": "Release pipeline only: a stable release run hands the Android builds Google Play lists to its phone check in a form GitHub no longer drops as a possible secret, so the check reads them instead of refusing every stable; nothing in the app changes."
+    }
+  ]
+}

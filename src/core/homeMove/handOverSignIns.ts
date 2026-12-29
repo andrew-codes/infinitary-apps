@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { type EntryKind, entriesOfSync } from "../files/noFollow";
 import { KEPT_PARTITION_FOLDER } from "../keptProfiles";
 import type { HandOverJournal } from "./handOverJournal";
 
@@ -76,20 +77,28 @@ function sameAccount(rows: readonly Row[], row: Row): Row | undefined {
   );
 }
 
-function folders(dir: string): string[] {
+// Listed as the task folders' walk lists them (`entriesOfSync`): a link, a
+// Windows junction included, is neither a sign-in's folder nor its file. A
+// store that does not read holds none, as it always did.
+function named(dir: string, kind: EntryKind): string[] {
   try {
-    return readdirSync(dir).filter((name) => statSync(join(dir, name)).isDirectory());
+    return entriesOfSync(dir).flatMap((entry) => (entry.kind === kind ? [entry.name] : []));
   } catch {
     return [];
   }
 }
 
-function files(dir: string): string[] {
-  try {
-    return readdirSync(dir).filter((name) => statSync(join(dir, name)).isFile());
-  } catch {
-    return [];
+const folders = (dir: string) => named(dir, "folder");
+const files = (dir: string) => named(dir, "file");
+
+/** Whether `path` under `dir` is a real folder at every step, with no link on the way. */
+function realFolderAt(dir: string, path: string): boolean {
+  let at = dir;
+  for (const segment of path.split(/[\\/]/)) {
+    if (!folders(at).includes(segment)) return false;
+    at = join(at, segment);
   }
+  return true;
 }
 
 /**
@@ -117,7 +126,8 @@ export function handOverAccounts(
       continue;
     }
     const from = join(fromAccounts, row.providerId, row.id);
-    if (existsSync(from)) journal.rename(from, join(toAccounts, row.providerId, row.id));
+    if (realFolderAt(fromAccounts, join(row.providerId, row.id)))
+      journal.rename(from, join(toAccounts, row.providerId, row.id));
     merged.accounts.push(row);
     ids[row.id] = row.id;
   }
@@ -196,5 +206,8 @@ export function handOverWebSignIns(
 
 /** The kept browser profiles a Chromium folder may hold, by their path under it. */
 export function keptProfiles(chromium: string): string[] {
-  return [KEPT_PARTITION_FOLDER, ...folders(chromium).filter((name) => KEPT_PROFILES.test(name))];
+  return [
+    ...(realFolderAt(chromium, KEPT_PARTITION_FOLDER) ? [KEPT_PARTITION_FOLDER] : []),
+    ...folders(chromium).filter((name) => KEPT_PROFILES.test(name)),
+  ];
 }

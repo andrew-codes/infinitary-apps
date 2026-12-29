@@ -12,6 +12,7 @@ import {
   type BatchTrial,
   repairTrialOf,
 } from "@shared/batches";
+import { sameCommitWords } from "./commitWords";
 
 /**
  * The declared fixes (`repairSet.fixes`) an approved change carries: its own
@@ -205,6 +206,93 @@ export function heldVersions(record: BatchRecord): string[] {
   return head && !held.includes(head) ? [head, ...held] : held;
 }
 
+/**
+ * Of the changes a stopped combine of a held batch left out, those it refuses: the held changes,
+ * else the declared fixes that joined it, else the fixes joining now. A fix builds on what the
+ * batch holds, so one left out beside a held change may clash only because that change is
+ * missing: it is tried again, unrefused, once the held change is answered.
+ */
+export function refusedOf<T extends { change: Pick<BatchChange, "taskId"> }>(
+  leftOut: readonly T[],
+  members: readonly Pick<BatchChange, "taskId">[],
+  fixTasks: ReadonlySet<string>,
+): T[] {
+  const held = new Set(members.map((member) => member.taskId));
+  const of = (inBatch: boolean, isFix: boolean) =>
+    leftOut.filter(
+      ({ change }) => held.has(change.taskId) === inBatch && fixTasks.has(change.taskId) === isFix,
+    );
+  return [of(true, false), of(true, true), of(false, true)].find((some) => some.length > 0) ?? [];
+}
+
+/** What stops a held batch from combining: a held change or a declared fix it could not carry. */
+export type CombineStop = {
+  taskId: string;
+  role: "member" | "fix";
+  /** The held version a refused fix is rebuilt on. */
+  base?: string;
+} & Pick<BatchRepairRefusal, "head" | "reason" | "cause">;
+
+/**
+ * The refusals that keep a held batch from combining: a held change's, a joined fix's and that of
+ * a fix refused in line, which every combine still carries. `taskId`, the task declaring its fix,
+ * adds that fix's own at the commit it declared, in line or not.
+ */
+export function combineStops(record: BatchRecord, taskId?: string): CombineStop[] {
+  const rs = record.repairSet;
+  const open = record.open;
+  if (!open?.hold || !rs) return [];
+  const held = open.hold.head;
+  return [
+    ...rs.members.flatMap(({ taskId: id, refusal }) =>
+      refusal && hasMemberRefusal(record, undefined, id)
+        ? [{ ...refusal, taskId: id, role: "member" as const }]
+        : [],
+    ),
+    ...rs.fixes.flatMap(({ taskId: id, refusal, base = held }) => {
+      const carriers = [...open.members, ...record.line].filter((entry) =>
+        declarationsOf(record, entry).includes(id),
+      );
+      const stops =
+        carriers.some((entry) => entry.head === refusal?.head) ||
+        (id === taskId && carriers.length === 0);
+      return refusal && stops ? [{ ...refusal, taskId: id, role: "fix" as const, base }] : [];
+    }),
+  ];
+}
+
+/**
+ * The other fix a held batch waits for before it combines with `taskId`'s, since changes were
+ * sent back beside it (`awaits`). Undefined once that fix joins at the next pass, or when
+ * `taskId`'s declared commit is that fix.
+ */
+export function otherAwaited(record: BatchRecord, taskId: string): string | undefined {
+  const awaits = record.repairSet?.awaits;
+  if (!record.open?.hold || !awaits || awaits === taskId || awaitedJoins(record)) return undefined;
+  const commitOf = (id: string) =>
+    record.repairSet?.fixes.find((fix) => fix.taskId === id)?.boundCommit;
+  const awaited = commitOf(awaits);
+  return awaited !== undefined && awaited === commitOf(taskId) ? undefined : awaits;
+}
+
+/** What in the record alone stops every early run with a declared fix (`trialBlock`). */
+export type RecordTrialBlock = "not-held" | "other-hold" | "passed" | "merging" | "refused";
+
+/**
+ * What stops the held batch, as its record stands, from taking an early run with any declared
+ * fix. Undefined while it is held for its checks at its version, with no rerun declared passed
+ * there, no merge sent and no held change or joined fix refused. `trialStartTarget` starts none
+ * otherwise, and the answer to a declaration promises none.
+ */
+export function trialBlock(record: BatchRecord): RecordTrialBlock | undefined {
+  const open = record.open;
+  if (open?.number === undefined || !open.hold || open.hold.head !== open.head) return "not-held";
+  if (open.hold.reason !== "checks") return "other-hold";
+  if (record.repairSet?.passed?.head === open.head) return "passed";
+  if (open.unconfirmed || open.queued) return "merging";
+  return hasMemberRefusal(record) || hasJoinedFixRefusal(record) ? "refused" : undefined;
+}
+
 /** Whether an approved change in line is refused at its current version in `repairSet`. */
 export function isRefusedFix(
   record: BatchRecord,
@@ -239,6 +327,15 @@ export function hasMemberRefusal(
       !rs.sentBack.includes(m.taskId) &&
       open.members.some((member) => member.taskId === m.taskId) &&
       (cause === undefined || (m.refusal.cause ?? "combine") === cause),
+  );
+}
+
+/** The held members whose approval-ended refusal stands (`hasMemberRefusal`, cause `"approval"`). */
+export function approvalRefused(
+  record: BatchRecord,
+): NonNullable<BatchRecord["repairSet"]>["members"] {
+  return (record.repairSet?.members ?? []).filter((member) =>
+    hasMemberRefusal(record, "approval", member.taskId),
   );
 }
 
@@ -279,18 +376,119 @@ export function awaitedJoins(record: BatchRecord): boolean {
   );
 }
 
+/**
+ * Whether a declared fix joins the held batch at the next pass, as `batches.list` says it
+ * (`fixJoins`): never while a refusal stops the combine (`combineStops`), since the fix cannot
+ * join until that refusal is answered.
+ */
+export function fixJoinsNext(record: BatchRecord): boolean {
+  return Boolean(record.open?.hold) && combineStops(record).length === 0 && awaitedJoins(record);
+}
+
+/**
+ * Whether the held version passed its checks and can still merge as it is: a rule of the
+ * default branch or the merges the project allows hold it, and each can end without a new
+ * version. When one cannot, such as a required review that asks for the fix, Try again
+ * brings the approved fix in. A merge the host refused (`detail`) is never sent again at
+ * that version, and a version that waits for its repair's fix (`awaits`) still carries what
+ * was sent back.
+ */
+export function keepsHeldVersion(record: BatchRecord): boolean {
+  const hold = record.open?.hold;
+  if (!hold || record.repairSet?.awaits !== undefined) return false;
+  return hold.reason === "rules" || (hold.reason === "merge-way" && !hold.detail);
+}
+
+/**
+ * Whether an approved declared fix joins the held batch at its next combine. While its
+ * version keeps (`keepsHeldVersion`) the fix waits in line for the next batch instead.
+ */
 export function fixWaits(record: BatchRecord): boolean {
-  if (!record.open?.hold) return false;
+  if (!record.open?.hold || keepsHeldVersion(record)) return false;
   return record.line.some(
     (entry) => declarationsOf(record, entry).length > 0 && !isRefusedFix(record, entry),
   );
 }
 
 /**
+ * The approved declared fixes in line other than `fix` that no refusal stops. A `fix` that names
+ * no version is one not approved yet, so no entry of its task is another's.
+ */
+export function otherFixesInLine(
+  record: BatchRecord,
+  fix: Pick<BatchChange, "taskId"> & { head?: string },
+): BatchRecord["line"] {
+  return record.line.filter(
+    (entry) =>
+      !(entry.taskId === fix.taskId && (fix.head === undefined || entry.head === fix.head)) &&
+      declarationsOf(record, entry).length > 0 &&
+      !isRefusedFix(record, entry),
+  );
+}
+
+/**
+ * Those of `otherFixesInLine` that join the held batch's next combine. An early run with `fix`
+ * alone could not answer for that combine, so none starts (`trialStartTarget`) and one that runs
+ * ends (`followTrial`): the two and the answer to a declaration read this one rule, or a run would
+ * start only to be dropped, over the run an approved fix waits for. While the batch waits for one
+ * repair's fix (`awaits`), the others join only with it, so they leave its run be.
+ */
+export function otherFixesFirst(
+  record: BatchRecord,
+  fix: Pick<BatchChange, "taskId"> & { head?: string },
+): BatchRecord["line"] {
+  return awaitedJoins(record) ? otherFixesInLine(record, fix) : [];
+}
+
+/** Whether another approved fix joins the held batch's next combine (`otherFixesFirst`). */
+export function otherFixWaits(
+  record: BatchRecord,
+  fix: Pick<BatchChange, "taskId" | "head">,
+): boolean {
+  return otherFixesFirst(record, fix).length > 0;
+}
+
+/**
+ * Whether a held batch whose early run was dropped goes on held as it was, so its held
+ * version goes back on its branch: no member left or was reworded since it was pushed
+ * (`stale`) and it waits for no fix (`awaits`). Otherwise the next combine, or the awaited
+ * fix's, pushes over the run's commit, and the held version put back would only run checks
+ * it already failed.
+ */
+export function restoresHeldVersion(record: BatchRecord): boolean {
+  return !record.open?.stale && record.repairSet?.awaits === undefined;
+}
+
+/**
+ * The declared fix that joined the open batch of a batch that held and has since left it,
+ * with no version of it in line: its approval moved to a newer version not yet approved,
+ * as one still in its branch check is, or its words changed. Every held change it
+ * repairs still needs it, so no automatic combine goes without it (`Batches.recombine`)
+ * until a version of it is in line, its task closes (`pruned`) or its declaration is
+ * withdrawn. Undefined when no such fix waits, or when no member is left to need it.
+ */
+export function fixLeft(record: BatchRecord): string | undefined {
+  const open = record.open;
+  const rs = record.repairSet;
+  if (!open || !rs || open.members.length === 0) return undefined;
+  if (open.hold === undefined && open.holds === undefined) return undefined;
+  const carries = (change: Pick<BatchChange, "taskId" | "head">, taskId: string) =>
+    declarationsOf(record, change).includes(taskId);
+  return rs.fixes.find(
+    (fix) =>
+      rs.members.some(
+        (member) => carries(member, fix.taskId) && !rs.sentBack.includes(member.taskId),
+      ) &&
+      !open.members.some((member) => carries(member, fix.taskId)) &&
+      !record.line.some((entry) => carries(entry, fix.taskId)),
+  )?.taskId;
+}
+
+/**
  * Whether the open batch's early run with its declared fix (`repairSet.fixes[].trial`) still
  * answers the batch as it stands: held for its checks at its version, with no rerun declared
  * passed there and no merge sent, and carrying the same members, at the same versions and
- * words, as the run was combined from. Otherwise the batch combines as it would without one.
+ * commit words, as the run was combined from. Otherwise the batch combines as it would without one.
  */
 export function trialStands(record: BatchRecord): boolean {
   const open = record.open;
@@ -304,11 +502,7 @@ export function trialStands(record: BatchRecord): boolean {
     held.every((member, at) => {
       const now = open.members[at];
       return (
-        now?.taskId === member.taskId &&
-        now.head === member.head &&
-        now.title === member.title &&
-        now.squashSubject === member.squashSubject &&
-        now.body === member.body
+        now?.taskId === member.taskId && now.head === member.head && sameCommitWords(now, member)
       );
     })
   );

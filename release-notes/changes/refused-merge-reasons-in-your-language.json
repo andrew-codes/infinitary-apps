@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "refused-merge-reasons-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Activity gives every reason a merge was refused in your language",
+      "body": "Activity now gives the remaining reasons a merge did not go in in the language you use, such as a pull request that was closed, a change that moved after you approved it, a change its batch left out, or a project's host that could not be reached. The line for a merge approval that ended says why in your language too. Before, these reasons were in English in every language.",
+      "noPicture": "Only the words of Activity lines change; no layout changes.",
+      "noDocsSite": "No docs site page lists the reasons Activity gives when a merge is refused.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-switch-held-press",
+      "reason": "Test code only: the phone's settings pages, cards swipe, fold, composer and secrets journeys turn each switch with a press held 0.4 seconds, so a tap on a busy app is not lost. Nothing in the app changes."
+    }
+  ]
+}

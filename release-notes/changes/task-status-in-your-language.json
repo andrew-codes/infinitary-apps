@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "task-status-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's status reads in your language",
+      "body": "On your computer, the word beside a task's status mark, such as Backlog, Working or Waiting on you, and the reason beside it, such as Starts when you press Start, now read in the language you chose for the app, as they already did on your phone. Before, they read in English in every language. The Arabic, Spanish, French, Korean and Simplified Chinese help pages now name each status with the same words.",
+      "noPicture": "The change is the language of a task's status word and its reason, which keep their place and look.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "batch-start-saved",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Start now on a batch always takes, and says when it could not",
+      "body": "Pressing Start now, Pause or Resume in the Batches panel, or asking your first mate for one, is saved and answered at once, even while Infinitary is busy with the project's batches, and it is carried out after a restart too. The panel says the next batch is starting, and if it cannot start, says why. A batch whose push is slow to reach GitHub, GitLab or Bitbucket is kept and carried on instead of being put together again, and batch branches left behind by earlier slow pushes are removed. Before, Start now could stay disabled with no batch and no reason.",
+      "picture": {
+        "dark": "batch-start-saved-dark.webp",
+        "light": "batch-start-saved-light.webp",
+        "alt": "The Batches panel on the right rail with three changes waiting: the line reads starting, and under it the next batch is starting and when it was asked for, with a Pause button."
+      },
+      "noDocsSite": "The Projects page says what Start now, Pause and Resume do, which stays true.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

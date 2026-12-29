@@ -17,12 +17,6 @@ const GROUP = MAP_DATA.maps[""].groups[0]?.name ?? "";
 const place = (...keys: string[]) =>
   JSON.stringify({ place: keys, changes: -1, chosen: null, step: -1 });
 
-/** The phone's answer to the page's ask for its scripts' hashes, as CardBody.kt and CardWebView.swift give it. */
-async function scriptHash(script: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
-  return `sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`;
-}
-
 /** The map's place now: the name on its last crumb, the box it stands in. */
 const standsIn = () =>
   commands.evaluateInFrame(
@@ -35,10 +29,7 @@ test("a place handed back before the card's body is ready still takes the card's
   window.webkit = {
     messageHandlers: {
       cardHost: {
-        postMessage: async (message) => {
-          const asked = message as { type: string; scripts?: string[] };
-          return asked.type === "hash" ? Promise.all((asked.scripts ?? []).map(scriptHash)) : null;
-        },
+        postMessage: async () => null,
       },
     },
   };
@@ -51,7 +42,7 @@ test("a place handed back before the card's body is ready still takes the card's
     actions: [],
     width: "wide",
   });
-  // The mount is still waiting on the native hashes, so the body has no frame yet when Done hands the place back.
+  // The mount is still waiting on the body's code libraries, so the body has no frame yet when Done hands the place back.
   expect(document.querySelector("iframe")).toBeNull();
   window.phoneCard.expanded(0, place("L:", `G:/${GROUP}`));
   await expect.poll(standsIn).toBe(GROUP);

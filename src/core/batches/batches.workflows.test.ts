@@ -2,7 +2,7 @@ import type { BatchChange } from "@shared/batches";
 import { describe, expect, it } from "vitest";
 import { passed, setup } from "../../../tests/helpers/batchesHarness";
 import type { ForgeCheck, ForgeCheckState } from "../forge";
-import { BATCH_WORKFLOWS_WAIT_MS } from "./workflows";
+import { WORKFLOWS_WAIT_MS } from "../forge/awaitedWorkflows";
 
 // Intent: INF-11058's daily velocity review, fix 1 as the captain checked it, "App change:
 // merge a batch only after its own checks ran". A batch merged once its three fast
@@ -10,7 +10,7 @@ import { BATCH_WORKFLOWS_WAIT_MS } from "./workflows";
 // pull_request runs, its batch workflow among them, which then failed. The rule, in one
 // sentence: a batch version merges only once every workflow the project's last finished batch
 // reading ran has a run of its own at that version and every check there passed, unless
-// BATCH_WORKFLOWS_WAIT_MS has passed since that version's push with the workflow still absent,
+// WORKFLOWS_WAIT_MS has passed since that version's push with the workflow still absent,
 // as one whose paths leave the batch out never registers.
 //
 // The project and its host are `batchesHarness.ts`.
@@ -154,13 +154,7 @@ describe("when a batch merges with a workflow of the last batch missing (bounded
   };
   // The harness's clock moves 1 ms each time the app reads it, so one ms short of the wait
   // stays short after a pass's own reads.
-  const ELAPSED = [
-    0,
-    92_000,
-    BATCH_WORKFLOWS_WAIT_MS - 1_000,
-    BATCH_WORKFLOWS_WAIT_MS,
-    2 * 3_600_000,
-  ];
+  const ELAPSED = [0, 92_000, WORKFLOWS_WAIT_MS - 1_000, WORKFLOWS_WAIT_MS, 2 * 3_600_000];
 
   it("merges a version missing a workflow the last batch ran only once the wait after its push passed", async () => {
     const outcomes: string[] = [];
@@ -181,7 +175,7 @@ describe("when a batch merges with a workflow of the last batch missing (bounded
           const expected: boolean =
             mergedBefore ||
             reading.ran === "passed" ||
-            (reading.ran === "missing" && (!learned || elapsed >= BATCH_WORKFLOWS_WAIT_MS));
+            (reading.ran === "missing" && (!learned || elapsed >= WORKFLOWS_WAIT_MS));
           if (merged !== expected)
             outcomes.push(
               `learned ${learned}, ${name}, ${elapsed} ms: merged ${merged}, expected ${expected}`,

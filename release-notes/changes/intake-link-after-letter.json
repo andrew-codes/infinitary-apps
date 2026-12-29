@@ -1,0 +1,7 @@
+{
+  "entries": [],
+  "exclusions": [{
+    "id": "intake-link-after-letter",
+    "reason": "Internal: the check on this project's own outside intake now also refuses a link written right after a letter, a digit or _ in the fields its reader writes. Nothing in the app changes."
+  }]
+}

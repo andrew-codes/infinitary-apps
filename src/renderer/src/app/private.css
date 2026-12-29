@@ -1,0 +1,73 @@
+/* Personal details hidden on screen (privateOnScreen.ts, docs/private-details.md):
+   a bar over the words, in the window and, the same way, in every card's page
+   (FRAME_PRIVATE_SCRIPT). The words stay in the page for copying, selecting and
+   assistive technology; only their drawing is covered. */
+::highlight(inf-private) {
+  background-color: var(--fg-3);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+/* A field holding a detail draws dots until it has the focus. */
+[data-inf-private-field] {
+  -webkit-text-security: disc;
+}
+/* A figure's text draws its fill whatever the highlight's color says, so the
+   text element (a <text> or its <tspan>) holding a hidden detail draws no
+   words while its bar covers it. */
+[data-inf-private-figure] {
+  /* biome-ignore lint/complexity/noImportantStyles: a figure may set its text's fill inline, which only !important outranks */
+  fill: transparent !important;
+  /* biome-ignore lint/complexity/noImportantStyles: as above, for its stroke */
+  stroke: transparent !important;
+}
+/* A bar or a stand-in can be pressed to show its words. */
+:root[data-inf-private-pointing],
+:root[data-inf-private-pointing] * {
+  cursor: pointer;
+}
+/* A stand-in reads as a chip, so its words are never taken for the real name. */
+[data-inf-private-stand-in] {
+  cursor: pointer;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-s);
+  background: var(--bg-3);
+  color: var(--fg-2);
+}
+/* The real words beside a stand-in, read by assistive technology and never drawn. */
+.inf-private-real {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A secret hidden in a crewmate's words (SecretText, record.html draws the same):
+   one width whatever its length, over the mark the words hold in its place, which
+   copying, Find and screen readers read until a press shows the value. */
+[data-inf-secret="hidden"],
+[data-inf-secret="gone"] {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 92px;
+  height: 1.25em;
+  overflow: hidden;
+  vertical-align: text-bottom;
+  white-space: nowrap;
+  color: transparent;
+  border-radius: var(--radius-xs);
+}
+[data-inf-secret="hidden"] {
+  background: var(--fg-3);
+  cursor: pointer;
+}
+[data-inf-secret="gone"] {
+  border: 1px dashed var(--fg-3);
+}
+/* The window's own soft ring is lost against the bar's gray. */
+[data-inf-secret="hidden"]:focus-visible,
+[data-inf-secret="gone"]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}

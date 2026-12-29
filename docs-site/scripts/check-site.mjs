@@ -2,6 +2,9 @@
 // site from dist/ on this computer, opens every page in a browser that may
 // reach only that server, and fails on
 // - a page that does not answer or does not draw its title,
+// - a page that describes a change no stable release holds and does not say so
+//   under its title, in its language, naming the change and leading to its
+//   language's Update and remove page, or any other page that shows such a line,
 // - a page that does not name its language and direction, itself as its
 //   canonical address, and its version in every shipped language and
 //   x-default as alternates (docs/docs-site.md, "Languages"),
@@ -46,7 +49,8 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 // Starlight's own English words, which a translated page's notices must not show.
 import starlightEnglish from "../node_modules/@astrojs/starlight/dist/translations/en.js";
-import { pagesFolder, SITE_ORIGIN, segmentOf, shippedLanguages, SOURCE_LANGUAGE, textDirection } from "../languages.ts";
+import { pagesFolder, SITE_ORIGIN, segmentOf, shippedLanguages, SOURCE_LANGUAGE, textDirection, wordsOf } from "../languages.ts";
+import { CHANNELS_PAGE, notInStableLine } from "../not-in-stable.ts";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const TYPES = {
@@ -105,6 +109,10 @@ function serve() {
     });
     createReadStream(file).pipe(response);
   });
+  // Never close an idle connection: this process also requests the share pictures, and when it stalls after
+  // sending one on a reused connection, Node's default idle limit runs out before the server reads the request,
+  // so the server resets the connection (ECONNRESET).
+  server.keepAliveTimeout = 0;
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => resolve(server));
   });
@@ -144,6 +152,47 @@ function languageOf(path) {
 
 function inLanguage(path, language) {
   return `${language.prefix}${path.slice(languageOf(path).prefix.length)}`;
+}
+
+/** The changes no stable release holds, by page, as the build wrote them (docs/docs-site.md, "The line on a change no stable holds"). */
+const NOT_IN_STABLE = JSON.parse(readFileSync(new URL("../src/not-in-stable.json", import.meta.url), "utf8"));
+
+/** What a page draws under its title on changes no stable holds, read in the page; null for nothing. */
+function stableLine() {
+  const block = document.querySelector("h1 + .not-in-stable");
+  if (!block) return null;
+  const texts = (selector) => [...block.querySelectorAll(selector)].map((node) => node.textContent.trim());
+  const link = block.querySelector("a");
+  return {
+    line: texts("p"),
+    rows: texts("li"),
+    titles: texts("bdi[lang]"),
+    link: link && { text: link.textContent, href: link.getAttribute("href") },
+  };
+}
+
+/**
+ * A page's line against the one its language's words give. At --origin only the
+ * changes and the link are compared: an alpha published after the page changes
+ * which release this computer's build names, and their order, not the live page.
+ */
+function stableLineProblem(path, drawn) {
+  const language = languageOf(path);
+  const changes = NOT_IN_STABLE[path.slice(language.prefix.length).replace(/\/$/, "") || "index"];
+  const words = changes && notInStableLine(wordsOf(language.tag), changes);
+  const text = (parts) => parts.map((part) => part.text).join("");
+  const want = words
+    ? {
+        line: [text(words.line)],
+        rows: words.rows.map(text),
+        titles: changes.map(({ title }) => title),
+        link: { text: wordsOf(language.tag)["notInStable.link"], href: `${language.prefix}${CHANNELS_PAGE}` },
+      }
+    : null;
+  const compared = (shown) =>
+    JSON.stringify(shown && values.origin ? { titles: shown.titles.toSorted(), link: shown.link } : shown);
+  if (compared(drawn) === compared(want)) return undefined;
+  return `${path} draws ${compared(drawn)} under its title on changes no stable release holds, not ${compared(want)}`;
 }
 
 function languageMarks() {
@@ -367,6 +416,8 @@ try {
     }
     const title = (await tab.locator("main h1").first().textContent())?.trim();
     if (!title) fail(`${path} drew no title`);
+    const stableProblem = stableLineProblem(path, await tab.evaluate(stableLine));
+    if (stableProblem) fail(stableProblem);
     if (await tab.evaluate(() => document.cookie)) fail(`${path} set a cookie`);
     // The page's words as the browser draws them, a line break inside a paragraph as a space.
     const spaced = await tab.evaluate(

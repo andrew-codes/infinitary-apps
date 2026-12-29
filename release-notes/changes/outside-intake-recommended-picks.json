@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "outside-intake-recommended-picks",
+      "reason": "Repository-specific outside intake rules and replay coverage; changes no app code or shipped feature."
+    }
+  ]
+}

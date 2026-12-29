@@ -28,7 +28,7 @@ import {
 import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
 import { stallCardId } from "./idleLadder";
-import { standingWork } from "./standingWork";
+import { standingInventory } from "./standingWork";
 import { Ticker } from "./ticker";
 
 fakeCrewTimersEachTest();
@@ -183,10 +183,18 @@ describe("a put-off card after its task moves on its own (#346)", () => {
     }
 
     const heartbeatLists = () =>
-      standingWork(
-        { tasks: h.tasks, inbox: h.inbox, waits: h.supervisor.waits, repos: { list: () => [] } },
+      standingInventory(
+        {
+          tasks: h.tasks,
+          // The harness keeps no usage, so no turn here counts as one at work.
+          usage: { firstReadingAt: () => undefined },
+          waits: h.supervisor.waits,
+          ending: h.supervisor.askEnding,
+          repos: { list: () => [] },
+          capacity: { plans: () => [], computers: () => [] },
+        },
         clock.now,
-      ).rows.some((row) => row.taskId === h.taskId);
+      ).rows.some((row) => row.id === h.taskId);
     if (!watch) {
       clock.now = reportedAt + minutes(3 * 60);
       return { listed: heartbeatLists() };
@@ -215,7 +223,7 @@ describe("a put-off card after its task moves on its own (#346)", () => {
       expect(result.stallCard).toBe(true);
     }, 120_000);
 
-  it("lists the task on the Heartbeat once it sits idle past the idle row's two hours", async () => {
+  it("lists the task on the Heartbeat once it took no real step for two hours", async () => {
     // The job's end cleared the check-back, so no wait of its own stands.
     const result = await putOffThenOwnWork("job-exit", false);
     expect(result).toEqual({ listed: true });

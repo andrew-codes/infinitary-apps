@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "past-window-read-short-turns",
+      "kind": "fix",
+      "area": "other",
+      "title": "No more freezes while a crewmate reviews past work",
+      "body": "When a crewmate looked back over a stretch of past work, such as the last week, the app could stop answering clicks and keys for seconds while it added up what that work used. It now adds this up in the background and reads the tasks one at a time, so you can keep clicking and typing. The crewmate gets the same answer as before.",
+      "noPicture": "Nothing on screen changes; the app keeps answering clicks and keys while the read runs.",
+      "noDocsSite": "No docs site page describes how a crewmate reads past work, and its answer is unchanged.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "share-paths-in-long-words-quickly",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Sharing a card with a long word of slashes and colons opens quickly",
+      "body": "The Share panel of a card holding a long word dense with slashes and colons, such as web addresses or file lists run together with no spaces, now opens within a second and hides the same file paths. Before, it could take several seconds while the app searched that word for file paths.",
+      "noPicture": "The Share panel looks the same; it opens sooner.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

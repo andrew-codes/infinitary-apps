@@ -121,7 +121,8 @@ const unchangedReads = new WeakMap<JournalEntry, Set<string>>();
  * them. A whole board can run to tens of megabytes, so parsing and writing
  * it again for every window would stall the home: a window whose frame
  * `cardPushFor` left as the journal wrote it is rewritten from `held`, the
- * payload object the push was recorded from, once per distinct set of
+ * payload object the push was recorded from and its Activity stamp
+ * (`feed-push-stamp.md`), once per distinct set of
  * reads, and gets the journal's own text when that rewrite changes nothing.
  * Without `held`, as in catch-up, such a frame is parsed once per window,
  * unless a window with the same reads already found nothing to change. A
@@ -129,7 +130,7 @@ const unchangedReads = new WeakMap<JournalEntry, Set<string>>();
  */
 export function terminalStepFrames(
   entry: JournalEntry,
-  held?: { payload: unknown },
+  held?: { payload: unknown; changesFeed?: true },
 ): (text: string, spelling: Spelling, reads: TerminalStepReads) => string {
   const kept = unchangedReads.get(entry) ?? new Set<string>();
   unchangedReads.set(entry, kept);
@@ -161,7 +162,13 @@ export function terminalStepFrames(
         kept.add(key);
         return text;
       }
-      read = JSON.stringify({ t: "push", seq: entry.seq, channel, payload });
+      read = JSON.stringify({
+        t: "push",
+        seq: entry.seq,
+        channel,
+        payload,
+        ...(held.changesFeed ? { changesFeed: true } : {}),
+      });
     } else {
       const parsed = parsedFor(text, reads);
       if (parsed.unchanged) {

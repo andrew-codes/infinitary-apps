@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "task-use-and-spend-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's Use and Spend read in your language",
+      "body": "On a task's Info tab, the values beside Use and Spend, such as 1.62 processors, Use unavailable and $12 of $50, now read in the app's language, with its own decimals and plurals. So does the explanation shown when you rest on the amount.",
+      "noPicture": "Only the words of two values change; they keep their place and look.",
+      "noDocsSite": "No page quotes these values, and only their language changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,223 @@
+{
+
+  "ar": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "de": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "es": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "fr": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "ja": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "ko": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "pt-br": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "ru": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "vi": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "zh-hans": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  },
+
+  "zh-hant": {
+
+    "start": "003e97e3b5ec267d",
+
+    "#share-a-card": "5e0c30ea620ce33a",
+
+    "#preview-in-posts-and-chats": "2a94633f50ec3a40",
+
+    "#after-you-share": "3ddb13ffc16c7402",
+
+    "#what-people-with-the-link-can-do": "cf608332f2306fd0",
+
+    "#what-came-in-from-the-link": "684ca5c38af7a9cb",
+
+    "#free-links": "f0e2ca74a5aec849",
+
+    "#sealed-so-we-cannot-read-it": "958130850448ddc5"
+
+  }
+
+}

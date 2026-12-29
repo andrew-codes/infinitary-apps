@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "app-state-bare-index",
+      "reason": "Internal: the first mate's settings read with no area now answers a short list of areas and action names, it reads an area in full or one action's value format, current value and who may act, and a refused area or read names that one-action read, so a broad look at the settings no longer fills its conversation; nothing a person sees in a window changes."
+    }
+  ]
+}

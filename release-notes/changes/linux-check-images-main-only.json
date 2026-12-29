@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-check-images-main-only",
+      "reason": "Only a run on main keeps a Linux package check image it filled in the Actions cache, so a branch's images no longer push main's Gradle and Robolectric caches out; only how the project checks its packages changes."
+    }
+  ]
+}

@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.junit.Assert.assertEquals
@@ -36,12 +35,7 @@ class FoldControlJourney : Journey() {
     /** Puts the emulator in `pose`, waits for a committed state outside `notIn`, and answers it once the app shows. */
     private fun moveTo(pose: FoldPose, notIn: Set<Int>): Int {
         fold(pose)
-        var state = committedState()
-        val deadline = SystemClock.uptimeMillis() + SETTLE_MS
-        while (state in notIn && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(250)
-            state = committedState()
-        }
+        val state = CardNodes.observe(SETTLE_MS, ::committedState) { it !in notIn }
         assertTrue("$pose never committed a new device state; still $state\n${dump()}", state !in notIn)
         println("FOLD CONTROL $pose: state $state, ${device.displayWidth} by ${device.displayHeight}")
         assertNotNull("The app's join screen is gone after $pose\n${dump()}", waitFor(By.res("join-paste"), LAUNCH_MS))

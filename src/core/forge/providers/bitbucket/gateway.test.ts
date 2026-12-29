@@ -13,6 +13,7 @@ import {
   IntegrationSettingsStore,
   IntegrationsService,
 } from "../../../integrations";
+import { forgeWatchAnswer } from "../../../integrations/providers/forgeWatch";
 import { GithubGatewayService } from "../../../orchestrator/githubGateway";
 import { GITHUB_READ_TOOL, GITHUB_WRITE_TOOL } from "../../../pi/forgeTools";
 import { bindTool } from "../../../session/tools";
@@ -20,6 +21,7 @@ import { seedTask } from "../../../tasks/seedTask";
 import { TaskService } from "../../../tasks/taskService";
 import { RepoRegistry } from "../../../workspace/repoRegistry";
 import { seedProject } from "../../../workspace/seedProject";
+import { ForgeAllowanceSpent } from "../../forge";
 import { BitbucketForge } from "./bitbucketForge";
 
 /**
@@ -89,6 +91,29 @@ async function fixture(options: { watchRun?: (taskId: string, runId: number) => 
         values: Array.from({ length: pagelen }, (_, index) => pullRequest(page * 100 + index)),
         next: `${base}/2.0${OWN}/pullrequests?${next}`,
       });
+    } else if (path === "/repositories/acme/site/refs/branches") {
+      // Under a fifth of the hour's calls left, Bitbucket Cloud says NearLimit and names no count left.
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "X-RateLimit-Limit": "1000",
+        "X-RateLimit-Resource": "api-repository",
+        "X-RateLimit-NearLimit": "true",
+      });
+      res.end(JSON.stringify({ values: [{ name: "main" }] }));
+    } else if (path === "/repositories/acme/site/refs/tags") {
+      // Bitbucket Cloud's refusal past its hourly limit, naming when to come back as a date.
+      res.writeHead(429, {
+        "Content-Type": "application/json",
+        "X-RateLimit-Limit": "1000",
+        "X-RateLimit-Resource": "api-repository",
+        "Retry-After": new Date(Date.now() + 120_000).toUTCString(),
+      });
+      res.end(
+        JSON.stringify({
+          type: "error",
+          error: { message: "Rate limit for this resource has been exceeded" },
+        }),
+      );
     } else if (path === "/repositories/acme/site/issues" || path === "/user") {
       json({ values: [{ id: 5 }] });
     } else if (path === `${OWN}/pullrequests/1/comments` && req.method === "POST") {
@@ -186,6 +211,25 @@ describe("the gateway on a Bitbucket Cloud repository, through crewmate tools", 
     ).toMatchObject({ status: 200 });
   });
 
+  it("tells a watch when Bitbucket says it is near its limit (outside request #422)", async () => {
+    const { service } = await fixture();
+    const rendered = await service.readForLook({ path: "/repositories/acme/site/refs/branches" });
+    expect(forgeWatchAnswer(rendered, "Bitbucket", 1234).reading).toEqual({ low: true });
+  });
+
+  it("holds a watch until the date Bitbucket's 429 names, in words naming Bitbucket (outside request #422)", async () => {
+    const { service } = await fixture();
+    const refused = await service
+      .readForLook({ path: "/repositories/acme/site/refs/tags" })
+      .catch((caught: unknown) => caught);
+    expect(refused).toBeInstanceOf(ForgeAllowanceSpent);
+    // The gateway's clock reads 1234; the date names two minutes on, in whole seconds.
+    const { resetAt, message } = refused as ForgeAllowanceSpent;
+    expect(resetAt).toBeGreaterThanOrEqual(1234 + 119_000);
+    expect(resetAt).toBeLessThanOrEqual(1234 + 120_000);
+    expect(message).toMatch(/^Bitbucket answered 429 to GET /);
+  });
+
   it("refuses a page size Bitbucket's paging does not name, before anything is sent", async () => {
     const { read, seen } = await fixture();
     expect((await read.run({ path: `${OWN}/pullrequests?pagelen=500` })).text).toContain("pagelen");
@@ -251,7 +295,7 @@ describe("the gateway on a Bitbucket Cloud repository, through crewmate tools", 
       seedDelivery(tasks, "task-1", { prNumber: 36 });
       tasks.delivery.updateChangePresentation("task-1", () => ({ revisions: [], receipts: [] }));
       const answer = (await write.run({ method, path: `${OWN}/${rest}`, body })).text;
-      expect(answer).toMatch(/open_change/);
+      expect(answer).toMatch(/infinitary-change-axi open/);
       expect(seen).toEqual([]);
     },
   );

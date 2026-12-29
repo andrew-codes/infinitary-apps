@@ -1,12 +1,17 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readlinkSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile, readlink } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { runIdentity } from "@core/helper/runAgent";
-import { RUN_RECORD_FILE, requestRunStop, windowsLockHeld } from "@core/helper/windowsTask";
+import {
+  RUN_RECORD_FILE,
+  readJsonFile,
+  requestRunStop,
+  windowsLockHeld,
+} from "@core/helper/windowsTask";
 import { captureLoginPath, hostEnv } from "@core/hostEnv";
 import { hostPlatform } from "@core/platform";
 import type { DataRefusal } from "@core/storage/dataFolderRefusal";
@@ -14,6 +19,8 @@ import { APP_IDENTITIES } from "@shared/codeNames";
 import { COMPUTER } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resources";
+import { START_STEPS, type StartStep } from "@shared/startStep";
+import type { UnaskedStop } from "@shared/unaskedStop";
 import { z } from "zod";
 import { type RunEnvironment, RunEnvironmentSchema } from "./runEnvironment";
 import { commandWords } from "./workCommand";
@@ -90,6 +97,8 @@ export const RUN_WORDS = {
   reset: () => m.resetRunEnded(),
   /** Why a run on Windows stopped: a stop asked through its data folder, where no signal can ask one. */
   stopAsked: "Infinitary stopped when asked.",
+  unasked: (signal: string) => [m.commandRunUnasked({ signal })],
+  unaskedHeld: (signal: string) => [m.commandRunUnaskedHeld({ signal })],
   usage: [
     "Usage: infinitary run [--settings <file>]",
     "Starts Infinitary here with no window, until it is stopped.",
@@ -145,14 +154,15 @@ export function windowProfileDir(dataDir: string): string {
 /**
  * The code a run ends with once the installed app was updated: "try again"
  * (`EX_TEMPFAIL`), so a starter that starts it again only after a failure
- * starts the new version too; a stop ends with 0.
+ * starts the new version too; a stop someone asked for ends with 0.
  */
 export const RUN_UPDATED_EXIT = 75;
 
 /**
  * The code a run ends with when its settings file cannot be used: "a
  * configuration error" (`EX_CONFIG`), so a starter can tell a file to fix
- * from a start that failed for another reason.
+ * from a start that failed for another reason. A run a Mac's own agent
+ * started ends with 0 instead (`agentRunExit`, src/core/helper/background.ts).
  */
 export const RUN_SETTINGS_EXIT = 78;
 
@@ -162,7 +172,9 @@ export const RUN_SETTINGS_EXIT = 78;
  * good. "The input data was incorrect" (`EX_DATAERR`), so a starter that
  * starts it again after a failure can spare this one, as the Linux unit does
  * (`BOOT_UNIT_KEEPS_STOPPED`, src/core/helper/background.ts): starting the
- * same version again only meets the same refusal (#775).
+ * same version again only meets the same refusal (#775). launchd cannot
+ * spare it, so a run a Mac's own agent started ends with 0 instead
+ * (`agentRunExit`).
  */
 export const RUN_REFUSED_EXIT = 65;
 
@@ -171,6 +183,11 @@ export const RUN_MARKER = RUN_RECORD_FILE;
 
 export const RUN_LAST_STOP = "run-last-stop.json";
 export const RunMarkerSchema = z.object({
+  // Unknown progress from another version must never hide a live process.
+  progress: z
+    .object({ step: z.enum(START_STEPS), since: z.string().datetime() })
+    .optional()
+    .catch(undefined),
   pid: z.number().int().positive(),
   startedAt: z.string().datetime(),
   environment: RunEnvironmentSchema.optional(),
@@ -208,9 +225,43 @@ export const RunStopSchema = RunMarkerSchema.extend({
   reason: z.enum(["quit", "signal", "updated", "restart", "start-failed"]),
   exitCode: z.number().int().nonnegative(),
   lines: z.array(z.string()),
+  /**
+   * The last stop signal nobody asked for (docs/run.md, "A stop nobody asked
+   * for"), which the next start tells the first mate. It ended this run,
+   * or the one before a start that failed, which told nobody.
+   */
+  unasked: z
+    .object({
+      signal: z.string(),
+      at: z.number(),
+      stoppedAt: z.number(),
+      count: z.number().int().positive(),
+      held: z.boolean(),
+    })
+    .optional()
+    .catch(undefined),
+  /** When the unasked stops that still count came, carried on through every other end. */
+  unaskedTimes: z.array(z.number()).optional().catch(undefined),
 });
 export type RunStop = z.infer<typeof RunStopSchema>;
-export type RunEnd = Pick<RunStop, "reason" | "exitCode" | "lines">;
+export type RunEnd = Pick<RunStop, "reason" | "exitCode" | "lines" | "unaskedTimes"> & {
+  unasked?: Omit<UnaskedStop, "stoppedAt">;
+};
+
+/** The last stop a run on this folder recorded; null while none is, or it cannot be read. */
+function readLastStop(dataDir: string): RunStop | null {
+  return RunStopSchema.safeParse(readJsonFile(join(dataDir, RUN_LAST_STOP))).data ?? null;
+}
+
+/** The unasked stops the runs on this folder kept, for the next one to count from (`RunStops`). */
+export function unaskedTimes(dataDir: string): number[] {
+  return readLastStop(dataDir)?.unaskedTimes ?? [];
+}
+
+/** The unasked stop this start follows, for its first mate to hear of once; null after any other end. */
+export function lastUnaskedStop(dataDir: string): UnaskedStop | null {
+  return readLastStop(dataDir)?.unasked ?? null;
+}
 
 /**
  * Notes in the data folder that this process runs it by a command, once it
@@ -235,11 +286,13 @@ export function markRunning(
   agent = false,
   birth?: string | null,
   recovers?: (note: (can: boolean, pipes?: RunMarker["pipes"]) => void) => void,
+  track?: (record: (step: StartStep) => void) => void,
 ): (end?: RunEnd) => void {
   const path = join(dataDir, RUN_MARKER);
   let marker: RunMarker = {
     pid,
     startedAt: now.toISOString(),
+    ...(track ? { progress: { step: "launch" as const, since: now.toISOString() } } : {}),
     ...(agent ? { agent } : {}),
     ...(birth ? { birth } : {}),
   };
@@ -256,6 +309,15 @@ export function markRunning(
     );
   else if (environment) marker = { ...marker, environment };
   writeRunRecord(path, marker);
+  track?.((step) => {
+    if (ended || marker.progress?.step === step) return;
+    marker = { ...marker, progress: { step, since: new Date().toISOString() } };
+    try {
+      writeRunRecord(path, marker);
+    } catch (error) {
+      console.warn("[start] progress", error);
+    }
+  });
   recovers?.((can, pipes) => {
     if (ended || (marker.recovers === true) === can) return;
     const { recovers: _was, pipes: _held, ...rest } = marker;
@@ -265,10 +327,20 @@ export function markRunning(
   return (end = { reason: "quit", exitCode: 0, lines: [RUN_WORDS.stopped] }) => {
     if (ended) return;
     ended = true;
+    const stopped = new Date();
+    const last = readLastStop(dataDir);
+    const { unasked, unaskedTimes = last?.unaskedTimes, ...how } = end;
+    const untold = unasked
+      ? { ...unasked, stoppedAt: stopped.getTime() }
+      : end.reason === "start-failed"
+        ? last?.unasked
+        : undefined;
     writeRunRecord(join(dataDir, RUN_LAST_STOP), {
       ...marker,
-      ...end,
-      stoppedAt: new Date().toISOString(),
+      ...how,
+      stoppedAt: stopped.toISOString(),
+      ...(untold ? { unasked: untold } : {}),
+      ...(unaskedTimes?.length ? { unaskedTimes } : {}),
     } satisfies RunStop);
     rmSync(path, { force: true });
   };
@@ -321,12 +393,7 @@ export function commandHolding(
   alive: (pid: number, birth?: string) => boolean | null = runIdentity,
 ): { running: boolean; owned: OwnedRun | null; known: boolean } {
   const none = { running: false, owned: null, known: false };
-  let marker: unknown;
-  try {
-    marker = JSON.parse(readFileSync(join(dataDir, RUN_MARKER), "utf8"));
-  } catch {
-    return none;
-  }
+  const marker = readJsonFile(join(dataDir, RUN_MARKER));
   const pid = (marker as Partial<RunMarker> | null)?.pid;
   const birth = (marker as Partial<RunMarker> | null)?.birth;
   if (typeof pid !== "number" || pid <= 0) return none;
@@ -790,7 +857,10 @@ export function ownedRun(
  * Stop, in Settings -> General beside a command (docs/run.md, "Quit and
  * Stop"): asks the command running on this folder to stop as a signal stops
  * it, so it ends cleanly with 0 and no starter starts it again. False when
- * no command runs here.
+ * no command runs here. The request naming the run goes before the signal: a
+ * signal with no request is another program's, which the run comes back from
+ * (docs/run.md, "A stop nobody asked for"), so where it cannot be written
+ * nothing is signalled and this throws the words Settings shows.
  */
 export function stopRunningCommand(
   dataDir: string,
@@ -815,13 +885,15 @@ export function stopRunningCommand(
   if (!holding.running) return false;
   // A stop for one run alone goes only to a run seen to be it.
   if (only !== undefined && !holding.known) return false;
-  let marker: RunMarker;
-  try {
-    marker = RunMarkerSchema.parse(JSON.parse(readFileSync(join(dataDir, RUN_MARKER), "utf8")));
-  } catch {
-    return false;
-  }
+  const marker = RunMarkerSchema.safeParse(readJsonFile(join(dataDir, RUN_MARKER))).data;
+  if (!marker) return false;
   if (only !== undefined && !sameRun(only, marker)) return false;
+  if (
+    only === undefined &&
+    hostPlatform() !== "win32" &&
+    !requestRunStop(dataDir, new Date(), { pid: marker.pid, startedAt: marker.startedAt })
+  )
+    throw new Error(m.settingsCommandStopUnwritten());
   try {
     signal(marker.pid, only);
     return true;
@@ -879,21 +951,34 @@ export function programIdentity(path: string): string | null {
 }
 
 /**
- * Follows the installed program while the command runs: once its file is
- * another than the one this process started from, the run ends, so whatever
- * started it starts the new version. Read on a clock, never by watching the
- * folder, which an update moves away whole. Returns its stop.
+ * Follows the installed program: once its file is another than the one this
+ * process started from, calls `updated`, once. A command with no window follows
+ * it for as long as it runs and then ends, so whatever started it starts the
+ * new version; a Mac window follows it for its first minutes and then starts
+ * the installed copy itself (`followInstall`, ./installedCopy.ts). Read on a
+ * clock, never by watching the folder, which an update moves away whole.
+ * `running` is the file this process runs where the system says
+ * (`runningProgram`): the path alone already names the new version in a
+ * process started as an update replaced it. Returns its stop.
  */
 export function followInstalledProgram(options: {
   path: string;
   updated: () => void;
   every: number;
+  running?: string | null;
+  /** How long to follow it; for as long as the process runs when left out. */
+  forMs?: number;
   identity?: (path: string) => string | null;
 }): () => void {
   const identity = options.identity ?? programIdentity;
-  const started = identity(options.path);
+  const started = options.running ?? identity(options.path);
   if (started === null) return () => {};
+  const until = Date.now() + (options.forMs ?? Number.POSITIVE_INFINITY);
   const timer = setInterval(() => {
+    if (Date.now() > until) {
+      clearInterval(timer);
+      return;
+    }
     const now = identity(options.path);
     if (now === null || now === started) return;
     clearInterval(timer);

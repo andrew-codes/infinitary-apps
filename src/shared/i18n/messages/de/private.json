@@ -1,0 +1,17 @@
+{
+  "privateDetailsFocusAddress": "Verborgene Netzwerkadresse. Drück {key}, um sie zu zeigen.",
+  "privateDetailsFocusEmail": "Verborgene E-Mail-Adresse. Drück {key}, um sie zu zeigen.",
+  "privateDetailsFocusKey": "Verborgener Schlüssel. Drück {key}, um ihn zu zeigen.",
+  "privateDetailsFocusSecret": "Verborgenes Geheimnis. Drück {key}, um es zu zeigen.",
+  "privateDetailsOutsideAddress": "[verborgene Netzwerkadresse]",
+  "privateDetailsOutsideEmail": "[verborgene E-Mail-Adresse]",
+  "privateDetailsOutsideKey": "[verborgener Schlüssel]",
+  "privateDetailsPointAddress": "Verborgene Netzwerkadresse. Klick, um sie zu zeigen.",
+  "privateDetailsPointEmail": "Verborgene E-Mail-Adresse. Klick, um sie zu zeigen.",
+  "privateDetailsPointKey": "Verborgener Schlüssel. Klick, um ihn zu zeigen.",
+  "privateDetailsPointSecret": "Verborgenes Geheimnis. Klick, um es zu zeigen.",
+  "privateDetailsSecretGone": "Verborgenes Geheimnis. Sein Wert ist nicht mehr aufbewahrt.",
+  "privateDetailsStandInAddress": "Adresse {number}",
+  "privateDetailsStandInEmail": "E-Mail {number}",
+  "privateDetailsStandInKey": "Schlüssel {number}"
+}

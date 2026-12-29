@@ -52,6 +52,27 @@ it("does not assign a later same-title commit without the host's merge endpoint"
   expect([...unknown]).toEqual([[PARSER.taskId, undefined]]);
 });
 
+// Intent: INF-18540, whose defect began with one failed fetch: a read that never reached the
+// default branch says so, and is never taken for changes that landed nowhere.
+it("throws when the default branch cannot be fetched, rather than name no commit", async () => {
+  const at = host();
+  const { members } = await combine({
+    repoDir: at.home,
+    defaultBranch: "main",
+    changes: [change(at, PARSER)],
+    at: AT,
+  });
+
+  await expect(
+    landedCommits({
+      repoDir: at.home,
+      defaultBranch: "main",
+      members,
+      remote: `${at.bare}.unreachable`,
+    }),
+  ).rejects.toThrow("unreachable");
+});
+
 // Intent: a supplied delivery endpoint, not later history, determines whether
 // the merge retained original member commits or wrote new ones.
 it("keeps rewritten receipts when a later merge also introduces the original commits", async () => {

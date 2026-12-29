@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "moved-first-mate-updates",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A first mate moved to another Mac can update itself",
+      "body": "When you move your first mate to a Mac that runs work, it now runs there from a copy of Infinitary in that account's Applications folder, so it updates like any other copy. If Infinitary cannot put a copy there, the move's list warns you before you move. A Mac controlling a first mate that cannot update itself now says why on its Infinitary row instead of saying it is up to date.",
+      "picture": {
+        "dark": "moved-first-mate-updates-dark.webp",
+        "light": "moved-first-mate-updates-light.webp",
+        "alt": "The Infinitary row for the first mate on Mac mini, saying Infinitary could not confirm how this copy was installed and to reinstall it from the releases page."
+      },
+      "noDocsSite": "The docs site already says a moved first mate keeps working and that Infinitary updates from Applications; this fix makes a moved first mate do that.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

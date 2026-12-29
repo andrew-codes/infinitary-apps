@@ -85,7 +85,7 @@
   background: linear-gradient(
     90deg,
     var(--accent) var(--ambient-fill),
-    var(--line-2) var(--ambient-fill)
+    var(--field-line, var(--line-2)) var(--ambient-fill)
   );
 }
 
@@ -93,7 +93,7 @@
   background: linear-gradient(
     270deg,
     var(--accent) var(--ambient-fill),
-    var(--line-2) var(--ambient-fill)
+    var(--field-line, var(--line-2)) var(--ambient-fill)
   );
 }
 

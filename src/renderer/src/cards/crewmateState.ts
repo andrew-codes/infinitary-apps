@@ -32,6 +32,16 @@ export function liveWords(transcript: CrewTranscript | null, live: CrewLive | nu
   return last && last.kind === "said" && last.text.includes(text) ? "" : text;
 }
 
+/** The marks of the words `liveWords` answers, which leave out the space the home's text opens with. */
+export function liveHidden(live: CrewLive | null): CrewLive["hidden"] {
+  const lead = live ? live.text.length - live.text.trimStart().length : 0;
+  return live?.hidden?.map((mark) => ({
+    ...mark,
+    start: mark.start - lead,
+    end: mark.end - lead,
+  }));
+}
+
 /**
  * Whether a call that has not answered is running now: while the turn
  * runs, a call after the last line the crewmate was sent; otherwise it

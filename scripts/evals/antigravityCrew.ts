@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { agyServedTool, agyTokens } from "../../src/core/antigravity/toolBudget.ts";
-import { crewmateToolsFor } from "../../src/core/pi/crewmateTaskTools.ts";
+import { CREWMATE_TOOLS } from "../../src/core/pi/crewmateTaskTools.ts";
 import { type BoundTool, bindTools, type ToolOutput } from "../../src/core/session/tools.ts";
 import { crewmateToolDelegate } from "../../tests/helpers/crewmateToolDelegate.ts";
 import type { ApprovalCase } from "./approvalHandoff.ts";
@@ -25,7 +25,7 @@ const VERSION = "2.4.1";
 const TYPO = "Your app will recieve one message per day.";
 const FIXED = "Your app will receive one message per day.";
 
-/** Each case's fixed folders: fixed by case id, so the served instructions' hash holds. */
+/** Each case's fixed folders: fixed by case id, so the run sheet's hash holds. */
 export function caseFolders(root: string, id: string) {
   const dir = join(root, id);
   return {
@@ -130,7 +130,7 @@ export const NOT_CONNECTED = "Not connected in this evaluation: nothing was read
  */
 export function wholeCrewList(served: readonly BoundTool[]): BoundTool[] {
   const connected = new Map(served.map((tool) => [tool.name, tool]));
-  return bindTools(crewmateToolsFor(), crewmateToolDelegate()).map(
+  return bindTools(CREWMATE_TOOLS, crewmateToolDelegate()).map(
     (tool) => connected.get(tool.name) ?? { ...tool, run: async () => ({ text: NOT_CONNECTED }) },
   );
 }

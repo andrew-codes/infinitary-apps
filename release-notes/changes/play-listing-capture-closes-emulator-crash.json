@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "play-listing-capture-closes-emulator-crash",
+      "reason": "Store picture tooling only: the Play listing capture closes the hosted emulator's own crash dialog; nothing in the installed app changes."
+    }
+  ]
+}

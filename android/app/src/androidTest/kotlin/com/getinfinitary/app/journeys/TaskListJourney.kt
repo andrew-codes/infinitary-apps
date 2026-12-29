@@ -83,28 +83,18 @@ abstract class TaskListJourney : Journey() {
 
     protected fun top(selector: BySelector): Int? = at(selector)?.top
 
-    protected fun waitUntil(timeout: Long, condition: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (true) {
-            if (runCatching(condition).getOrDefault(false)) return true
-            if (SystemClock.uptimeMillis() >= deadline) return false
-            SystemClock.sleep(POLL_MS)
-        }
-    }
-
     /** Reads until the reading holds for `hold` milliseconds, as the iPhone's `waitForSteadyTarget` does. */
     protected fun <T> steady(what: String, hold: Long = STILL_MS, timeout: Long = 2 * WAIT_MS, read: () -> T): T {
-        val deadline = SystemClock.uptimeMillis() + timeout
         var last = read()
         var since = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(POLL_MS)
+        if (CardNodes.waitUntil(timeout, POLL_MS) {
             val now = read()
             if (now != last) {
                 last = now
                 since = SystemClock.uptimeMillis()
-            } else if (SystemClock.uptimeMillis() - since >= hold) return now
-        }
+            }
+            CardNodes.settled() && SystemClock.uptimeMillis() - since >= hold
+        }) return last
         fail("$what never held still: $last\n${dump()}")
         error("unreachable")
     }
@@ -118,13 +108,13 @@ abstract class TaskListJourney : Journey() {
         val quarter = list.height() / 4
         val (from, to) = if (towardEnd) list.centerY() + quarter to list.centerY() - quarter else list.centerY() - quarter to list.centerY() + quarter
         device.swipe(arrayOf(Point(list.centerX(), from), Point(list.centerX(), to), Point(list.centerX(), to)), DRAG_STEPS)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /** Three fast flings toward the list's end, the iPhone's three fast swipes up. */
     protected fun flingToEnd() = repeat(3) {
         runCatching { device.findObject(By.res("tasks-list"))?.fling(Direction.DOWN) }
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /** Where each drawn row and header sits, which only a scroll moves. */
@@ -194,14 +184,14 @@ abstract class TaskListJourney : Journey() {
         }
         // The persistent blank issue #46 reported, not a frame between two layouts: the reading waits for the update to
         // reach the list, then for the list to rest.
-        requireThat(waitUntil(UPDATE_MS) { drawn(DRAWN) != before }, "$name: the list never showed the update")
+        requireThat(CardNodes.waitUntil(UPDATE_MS) { drawn(DRAWN) != before }, "$name: the list never showed the update")
         steady("the list after the update", hold = REST_MS) { drawn(DRAWN) }
         read("$name-after", blanks)
         if (openAfterShrink) {
             requireThat(pressable(header), "The corrected viewport must show folded Backlog")
             tap(header)
             // A row drawn under the header is Backlog's first: folded, only the Done header followed it.
-            val opened = waitUntil(20_000) {
+            val opened = CardNodes.waitUntil(20_000) {
                 val under = at(header)?.bottom ?: return@waitUntil false
                 drawn(ANY_ROW).any { (_, _, shown) -> shown.top >= under - dp(1) }
             }

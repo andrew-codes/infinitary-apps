@@ -1,4 +1,6 @@
-import { fencedSpans, fenceReminder } from "@shared/outsideData";
+import { fencedSpans, fenceReminder, GOOGLE_DATA_FENCE } from "@shared/outsideData";
+import { EARLIER_DELETED_NOTES } from "@shared/savedOutsideData";
+import { X_DATA_FENCE } from "@shared/x";
 
 /**
  * Replacing the words from outside a saved record holds, once they are due
@@ -12,11 +14,16 @@ import { fencedSpans, fenceReminder } from "@shared/outsideData";
  * Words read before the fence existed carry no mark. A conversation still
  * shows the call that fetched them - the first mate's `use_integration`,
  * or a crewmate's `infinitary-integrations-axi call` - so the result of
- * such a call goes whole (`LegacyCalls`), dated by its own line.
+ * such a call goes whole (`LegacyCalls`), dated by its own line. One an
+ * earlier pass cleaned stays as it is (`JsonLineScrub.cleaned`).
  */
 
-/** Whether a label's words read at `at` are due to go. */
-export type DueSpan = (label: string, at: number) => boolean;
+/**
+ * Whether a label's words read at `at` are due to go; `words` are a fenced
+ * span's own, or all that stands before a closing mark whose opening was cut
+ * off. An answer with no marks (`LegacyCalls`) comes without them.
+ */
+export type DueSpan = (label: string, at: number, words?: string) => boolean;
 
 export type ScrubRule = {
   due: DueSpan;
@@ -28,15 +35,39 @@ export type ScrubRule = {
    * the lines that hold one rather than every line with a `[[` in it.
    */
   labels?: readonly string[];
+  /**
+   * Nothing writes these records any more, so nothing finishes a last line
+   * with no newline and it is read too. Otherwise a writer may still be on
+   * it, and it is left as it is.
+   */
+  noWriter?: boolean;
 };
 
 /**
- * What a saved line holding a due span must contain, written as it is
- * saved: a mark's characters are none JSON escapes. Undefined when the rule
- * names no labels, so any line with a `[[` may hold one.
+ * What a saved line or text holding a due span must contain, written as it
+ * is saved: a mark's characters are none JSON escapes. Any `[[` may open
+ * one when the rule names no labels.
  */
-function fenceMarks(rule: ScrubRule): string[] | undefined {
-  return rule.labels?.flatMap((label) => [`[[${label} fence=`, `[[/${label} fence=`]);
+export function fenceMarks(rule: ScrubRule): string[] {
+  return rule.labels?.flatMap((label) => [`[[${label} fence=`, `[[/${label} fence=`]) ?? ["[["];
+}
+
+/**
+ * The labels whose words leave once their days pass, by which the app's
+ * database finds rows holding any: an integration that keeps words
+ * (`keptOutsideKinds`) keeps them under one of these.
+ */
+export const KEPT_LABELS = [GOOGLE_DATA_FENCE, X_DATA_FENCE] as const;
+
+/**
+ * Whether a column's text may hold a mark, an opening or a closing one, of
+ * a label whose words leave: the record also marks thousands of texts whose
+ * words stay. A partial index repeats it as its filter, and SQLite uses such
+ * an index only for a query holding that same term.
+ */
+export function outsideMarkIn(column: string): string {
+  // i18n-exempt: SQL, never shown to a person
+  return `(${KEPT_LABELS.map((label) => `instr(${column}, '${label} fence=') > 0`).join(" OR ")})`;
 }
 
 /**
@@ -60,6 +91,14 @@ const COMMAND_CALL = /infinitary-integrations-axi\s+call\s+(?:'([^']*)'|"([^"]*)
 /** What one rewrite did: the text after it, and how many spans and results it replaced. */
 export type Scrubbed<T> = { value: T; replaced: number };
 
+/** A saved row's value with what is due in it replaced, words whose opening mark was cut off dated `at`. */
+export type RowScrub = <T>(value: T, at: number) => Scrubbed<T>;
+
+/** How a store's rows are written again by `rule` (`scrubValue`). */
+export function rowScrub(rule: ScrubRule): RowScrub {
+  return <T>(value: T, at: number) => scrubValue(value, rule, at) as Scrubbed<T>;
+}
+
 /**
  * The text with every due span replaced by its label's note. A closing mark
  * whose opening the text does not hold - the answer was cut before it -
@@ -77,13 +116,13 @@ export function scrubText(text: string, rule: ScrubRule, cutAt: number): Scrubbe
     const [mark, label = "", value = ""] = found;
     cut = { label, value, end: found.index + mark.length };
   }
-  if (cut && rule.due(cut.label, cutAt)) {
+  if (cut && rule.due(cut.label, cutAt, text.slice(0, cut.end))) {
     out = rule.note(cut.label);
     from = afterReminder(text, cut.end, cut.label, cut.value);
     replaced += 1;
   }
   for (const span of spans) {
-    if (span.start < from || !rule.due(span.label, span.at)) continue;
+    if (span.start < from || !rule.due(span.label, span.at, span.words)) continue;
     const start = beforeReminder(text, from, span.start, span.label, span.value);
     out += text.slice(from, start) + rule.note(span.label);
     from = span.closed ? afterReminder(text, span.end, span.label, span.value) : span.end;
@@ -96,9 +135,9 @@ export function scrubText(text: string, rule: ScrubRule, cutAt: number): Scrubbe
 /**
  * The text with every fenced span replaced, whatever its kind or age, for a
  * copy of a crewmate's steer that keeps none: its timeline line, and the
- * first mate's notice of news a parked task got, whose overflow file no
- * pass visits (docs/automation.md, "A rule that ends a hold"). The words
- * stay only in the crewmate's conversation, which the pass cleans.
+ * first mate's notice of news a parked task got (docs/automation.md, "A rule
+ * that ends a hold"). The words stay only in the crewmate's conversation,
+ * which the pass cleans.
  */
 export function withoutOutsideWords(text: string, at: number): string {
   return scrubText(
@@ -160,6 +199,24 @@ function record(value: unknown): Entry | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Entry) : undefined;
 }
 
+/**
+ * A cut line's own `timestamp`, when the cut left it. The same words inside a
+ * saved text have their quotes escaped, so they never match.
+ */
+const SAVED_AT = /"timestamp"\s*:\s*"([^"]*)"/;
+
+/** Each JSON string in a line, as it is saved; a cut line's last one has no closing quote. */
+const SAVED_STRING = /"([^"\\]*(?:\\.[^"\\]*)*)"?/g;
+
+/** A saved JSON string's own text, up to a character code it was cut in; empty when it is not one. */
+function savedText(string: string): string {
+  try {
+    return JSON.parse(`"${string.replace(/\\u[0-9a-f]{0,3}$/i, "")}"`) as string;
+  } catch {
+    return "";
+  }
+}
+
 /** When a saved line was written: Pi's and the Claude client's ISO `timestamp`. */
 function lineTime(entry: Entry, fallback: number): number {
   const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
@@ -178,62 +235,101 @@ function toolCalls(entry: Entry): { id: string; name: string; input: Entry | und
   });
 }
 
-function fetchedFrom(
+/** How many times a tool call asks an integration of these names; one shell command may ask several times. */
+function timesAsked(
   call: { name: string; input: Entry | undefined },
-  names: Set<string>,
-): boolean {
+  names: ReadonlySet<string>,
+): number {
   if (call.name === "use_integration" || call.name.endsWith("__use_integration")) {
-    return typeof call.input?.name === "string" && names.has(call.input.name.toLowerCase());
+    return typeof call.input?.name === "string" && names.has(call.input.name.toLowerCase()) ? 1 : 0;
   }
   const command = call.input?.command;
-  if (typeof command !== "string") return false;
+  if (typeof command !== "string") return 0;
+  let times = 0;
   for (const found of command.matchAll(COMMAND_CALL)) {
     const name = found[1] ?? found[2] ?? found[3] ?? "";
-    if (names.has(name.toLowerCase())) return true;
+    if (names.has(name.toLowerCase())) times += 1;
   }
-  return false;
+  return times;
 }
 
 /**
- * Whether a saved line answers one of the calls collected so far, read
- * without parsing it: a result goes only when its call fetched the label's
- * words, and most results in a conversation answer other calls.
+ * How many times the calls a saved line answers asked for one label's
+ * words, read without parsing it: a result goes only when its call fetched
+ * them, and most results in a conversation answer other calls.
  */
-function answersCollected(line: string, legacy: readonly { ids: Set<string> }[]): boolean {
+function timesAnswered(line: string, ids: ReadonlyMap<string, number>): number {
+  let times = 0;
   for (const found of line.matchAll(ANSWERED_CALL)) {
-    let id: unknown;
     try {
-      id = JSON.parse(found[1] ?? "");
+      times += ids.get(JSON.parse(found[1] ?? "") as string) ?? 0;
     } catch {
-      continue;
+      // An id cut or written in no way JSON reads names no call.
     }
-    if (typeof id === "string" && legacy.some((calls) => calls.ids.has(id))) return true;
   }
-  return false;
+  return times;
 }
 
-function replacedResult(entry: Entry, ids: Set<string>, note: string): Entry | undefined {
+/** Whether an answer's text holds nothing to replace, given how many times its call asked. */
+type Cleaned = (text: string, asked: number) => boolean;
+
+/** The words of a saved answer: a text, or text blocks; undefined when it holds anything else. */
+function wordsOf(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return undefined;
+  const texts = content.map((block) => record(block)?.text);
+  return texts.every((text) => typeof text === "string") ? texts.join("\n") : undefined;
+}
+
+function replacedResult(
+  entry: Entry,
+  ids: ReadonlyMap<string, number>,
+  note: string,
+  cleaned: Cleaned,
+): Entry | undefined {
   const message = record(entry.message);
   if (!message) return undefined;
+  const clean = (words: string | undefined, asked: number) =>
+    words !== undefined && cleaned(words, asked);
   // Pi: one message per result.
   if (message.role === "toolResult" && typeof message.toolCallId === "string") {
-    if (!ids.has(message.toolCallId)) return undefined;
+    const asked = ids.get(message.toolCallId);
+    if (asked === undefined || clean(wordsOf(message.content), asked)) return undefined;
     return { ...entry, message: { ...message, content: [{ type: "text", text: note }] } };
   }
   // The Claude client: result blocks in a user line, and its own copy beside them.
   if (message.role !== "user" || !Array.isArray(message.content)) return undefined;
   let hit = false;
+  let answered = 0;
   const content = message.content.map((block) => {
     const result = record(block);
     if (result?.type !== "tool_result" || typeof result.tool_use_id !== "string") return block;
-    if (!ids.has(result.tool_use_id)) return block;
+    const asked = ids.get(result.tool_use_id);
+    if (asked === undefined) return block;
+    answered += asked;
+    if (clean(wordsOf(result.content), asked)) return block;
     hit = true;
     return { ...result, content: note };
   });
-  if (!hit) return undefined;
+  if (answered === 0) return undefined;
   const next: Entry = { ...entry, message: { ...message, content } };
-  if ("toolUseResult" in entry) next.toolUseResult = replacedCopy(entry.toolUseResult, note);
-  return next;
+  if ("toolUseResult" in entry && !clean(copyWords(entry.toolUseResult), answered)) {
+    hit = true;
+    next.toolUseResult = replacedCopy(entry.toolUseResult, note);
+  }
+  return hit ? next : undefined;
+}
+
+/** The fields of the Claude client's copy that hold an answer's words. */
+const COPY_FIELDS = ["stdout", "stderr", "content", "text", "output"];
+
+/** The words `replacedCopy` would replace in the Claude client's own copy of a result. */
+function copyWords(copy: unknown): string | undefined {
+  const fields = record(copy);
+  if (!fields) return typeof copy === "string" || Array.isArray(copy) ? wordsOf(copy) : "";
+  return COPY_FIELDS.map((key) => fields[key])
+    .filter((words) => typeof words === "string")
+    .join("\n");
 }
 
 /** The Claude client's own copy of a result: its output words replaced, its flags kept. */
@@ -243,52 +339,44 @@ function replacedCopy(copy: unknown, note: string): unknown {
   const fields = record(copy);
   if (!fields) return copy;
   const next: Entry = { ...fields };
-  for (const key of ["stdout", "stderr", "content", "text", "output"])
+  for (const key of COPY_FIELDS)
     if (typeof next[key] === "string" && next[key] !== "") next[key] = key === "stdout" ? note : "";
   return next;
 }
 
 /** What ends each whole line of a saved JSONL record. */
-const NEWLINE = 0x0a;
+export const NEWLINE = 0x0a;
 
-/** What every fenced span holds, and every call that fetched words before the fence, as bytes. */
-export const FENCE_HINT = Buffer.from("[[");
-export const CALL_HINTS = [
-  Buffer.from("use_integration"),
-  Buffer.from("infinitary-integrations-axi"),
-];
+/** What every call that fetched words before the fence names. */
+const CALL_HINTS = ["use_integration", "infinitary-integrations-axi"];
 
 /**
- * About how many bytes of a saved JSONL record one step decodes and reads:
- * a few milliseconds of main-thread work, where a first mate's whole
- * conversation runs to tens of megabytes.
+ * Bytes of a saved record and the text that takes their place: a changed
+ * line without its newline, or a text file whole.
  */
-export const JSON_LINE_STEP_BYTES = 1 << 20;
+export type SavedEdit = {
+  from: number;
+  to: number;
+  text: string;
+  /** How many spans and results it replaced. */
+  replaced: number;
+};
 
 /**
- * A saved JSONL record's whole lines, a step of about
- * `JSON_LINE_STEP_BYTES` at a time: `from` is where a step's first line
- * starts and `to` is past its last newline, a byte no UTF-8 character holds
- * inside it, so each step decodes on its own. The text after the record's
- * last newline is a line still being written and is never read.
- */
-export function* jsonLineSteps(bytes: Buffer): Generator<{ from: number; to: number }> {
-  const end = bytes.lastIndexOf(NEWLINE) + 1;
-  for (let from = 0; from < end; ) {
-    const to = bytes.indexOf(NEWLINE, Math.min(from + JSON_LINE_STEP_BYTES, end - 1)) + 1;
-    yield { from, to };
-    from = to;
-  }
-}
-
-/**
- * Reading a saved JSONL record's whole lines in order, a step at a time: a
+ * Reading a saved JSONL record's whole lines in order, some at a time: a
  * call that fetched a label's words before the fence is remembered until
- * its result comes.
+ * its result comes, however many lines are read between them.
  */
 export class JsonLineScrub {
-  private readonly legacy: { label: string; names: Set<string>; ids: Set<string> }[];
-  private readonly marks: string[] | undefined;
+  private readonly legacy: {
+    label: string;
+    names: ReadonlySet<string>;
+    /** What stands where this label's words were, an earlier version's note included. */
+    notes: ReadonlySet<string>;
+    /** Each call that asked for this label's words, and how many times it did. */
+    ids: Map<string, number>;
+  }[];
+  private readonly marks: string[];
   private collected = false;
 
   constructor(
@@ -299,29 +387,34 @@ export class JsonLineScrub {
     this.legacy = legacy.map((calls) => ({
       label: calls.label,
       names: new Set(calls.names.map((name) => name.toLowerCase())),
-      ids: new Set<string>(),
+      notes: new Set([rule.note(calls.label), ...(EARLIER_DELETED_NOTES[calls.label] ?? [])]),
+      ids: new Map<string, number>(),
     }));
     this.marks = fenceMarks(rule);
   }
 
   /**
-   * One step's lines, as their bytes up to its last newline: each line with
-   * something due replaced, by its place in the step, or undefined when no
-   * line is. A step holding no mark, no call and no awaited result is never
-   * decoded.
+   * The next whole lines, which start at `start` in the record: an edit for
+   * each with something due in it. Only a changed line's bytes are written
+   * again: the app's copy of a Claude transcript is rewritten apart from the
+   * client's and stays a byte prefix of it only while each line's bytes
+   * depend on that line alone. Lines holding no mark, no call and no awaited
+   * result are never decoded. The record's last line may come without its
+   * newline (`ScrubRule.noWriter`).
    */
-  step(bytes: Buffer): { lines: Map<number, string>; replaced: number } | undefined {
-    const watchesCalls = this.legacy.length > 0 && CALL_HINTS.some((hint) => bytes.includes(hint));
-    if (!this.collected && !watchesCalls && !bytes.includes(FENCE_HINT)) return undefined;
-    const lines = new Map<number, string>();
-    let replaced = 0;
-    for (const [index, line] of bytes.toString("utf8").split("\n").entries()) {
-      const done = this.line(line, watchesCalls);
-      if (done.replaced === 0) continue;
-      lines.set(index, done.value);
-      replaced += done.replaced;
+  edits(lines: Buffer, start: number): SavedEdit[] {
+    const watchesCalls = this.legacy.length > 0 && CALL_HINTS.some((hint) => lines.includes(hint));
+    if (!this.collected && !watchesCalls && !this.marks.some((mark) => lines.includes(mark)))
+      return [];
+    const edits: SavedEdit[] = [];
+    for (let from = 0; from < lines.length; ) {
+      const newline = lines.indexOf(NEWLINE, from);
+      const to = newline === -1 ? lines.length : newline;
+      const { value, replaced } = this.line(lines.toString("utf8", from, to), watchesCalls);
+      if (replaced > 0) edits.push({ from: start + from, to: start + to, text: value, replaced });
+      from = to + 1;
     }
-    return replaced ? { lines, replaced } : undefined;
+    return edits;
   }
 
   /** One whole line, without its newline, with what is due in it replaced. */
@@ -329,102 +422,95 @@ export class JsonLineScrub {
     const unchanged = { value: line, replaced: 0 };
     const rule = this.rule;
     const legacy = this.legacy;
-    const marks = this.marks;
-    const marked =
-      line.includes("[[") && (marks === undefined || marks.some((mark) => line.includes(mark)));
+    const marked = this.marks.some((mark) => line.includes(mark));
     // A call that fetched a label's words names `use_integration` or the
     // integrations command; a result is read only once such a call was collected.
-    const calling =
-      watchesCalls &&
-      (line.includes("use_integration") || line.includes("infinitary-integrations-axi"));
+    const calling = watchesCalls && CALL_HINTS.some((hint) => line.includes(hint));
     const callish =
       calling ||
       (this.collected &&
         (line.includes("toolResult") || line.includes("tool_result")) &&
-        answersCollected(line, legacy));
+        legacy.some((calls) => timesAnswered(line, calls.ids) > 0));
     if (!marked && !callish) return unchanged;
     let entry: Entry | undefined;
     try {
       entry = record(JSON.parse(line));
     } catch {
-      return unchanged;
+      return this.cutLine(line);
     }
     if (!entry) return unchanged;
     const at = lineTime(entry, this.at);
     let next = entry;
     let count = 0;
+    if (marked) {
+      const done = scrubValue(entry, rule, at);
+      next = done.value as Entry;
+      count = done.replaced;
+    }
     if (callish) {
       for (const calls of legacy) {
-        for (const call of toolCalls(entry))
-          if (fetchedFrom(call, calls.names)) {
-            calls.ids.add(call.id);
-            this.collected = true;
-          }
+        for (const call of toolCalls(entry)) {
+          const asked = timesAsked(call, calls.names);
+          if (asked === 0) continue;
+          calls.ids.set(call.id, asked);
+          this.collected = true;
+        }
         if (calls.ids.size === 0 || !rule.due(calls.label, at)) continue;
-        // A fenced answer goes span by span below, with the rest of its result kept.
-        if (line.includes(`[[${calls.label} fence=`) || line.includes(`[[/${calls.label} fence=`))
-          continue;
-        const result = replacedResult(next, calls.ids, rule.note(calls.label));
+        const result = replacedResult(
+          next,
+          calls.ids,
+          rule.note(calls.label),
+          (text, asked) =>
+            // A span left here is not due yet, and goes by its own mark.
+            text.includes(`[[${calls.label} fence=`) ||
+            text.includes(`[[/${calls.label} fence=`) ||
+            this.cleaned(calls.notes, text.split("\n"), asked),
+        );
         if (result) {
           next = result;
           count += 1;
         }
       }
     }
-    if (marked || count > 0) {
-      const done = scrubValue(next, rule, at);
-      next = done.value as Entry;
-      count += done.replaced;
-    }
     return count === 0 ? unchanged : { value: JSON.stringify(next), replaced: count };
   }
-}
 
-/**
- * A saved JSONL record with its due words replaced. A line that changes is
- * written again; every other line, and a last line not yet ended, stays
- * byte for byte.
- */
-export function scrubJsonLines(
-  bytes: Buffer,
-  rule: ScrubRule,
-  options: { at: number; legacy?: readonly LegacyCalls[] },
-): Scrubbed<Buffer> {
-  const steps = scrubJsonLineSteps(bytes, rule, options);
-  for (;;) {
-    const next = steps.next();
-    if (next.done) return next.value;
+  /**
+   * Whether an answer with these lines holds none of a label's words: it is
+   * empty or a note and nothing else, or a note stands alone on a line for
+   * each time its call asked, so every answer in it was fenced and what is
+   * left is the command's own. A note anywhere else proves nothing, since a
+   * message can quote one, and nor does one note for two asks, since a
+   * command can strip the marks from an answer it filters.
+   */
+  private cleaned(notes: ReadonlySet<string>, lines: readonly string[], asked: number): boolean {
+    const held = lines.map((line) => line.trim()).filter((line) => line !== "");
+    const [only] = held;
+    if (only === undefined) return true;
+    if (held.length === 1 && this.legacy.some((calls) => calls.notes.has(only))) return true;
+    return held.filter((line) => notes.has(line)).length >= asked;
   }
-}
 
-/** `scrubJsonLines`, pausing after each step so its caller can let other work run. */
-export function* scrubJsonLineSteps(
-  bytes: Buffer,
-  rule: ScrubRule,
-  options: { at: number; legacy?: readonly LegacyCalls[] },
-): Generator<void, Scrubbed<Buffer>, void> {
-  const scrub = new JsonLineScrub(rule, options.at, options.legacy);
-  const parts: Buffer[] = [];
-  let kept = 0;
-  let replaced = 0;
-  for (const { from, to } of jsonLineSteps(bytes)) {
-    const done = scrub.step(bytes.subarray(from, to - 1));
-    if (done) {
-      let line = 0;
-      let start = from;
-      // Only a changed line's bytes are written again: the app's copy of a
-      // Claude transcript is rewritten apart from the client's and stays a
-      // byte prefix of it only while each line's bytes depend on that line alone.
-      for (const [index, value] of done.lines) {
-        for (; line < index; line += 1) start = bytes.indexOf(NEWLINE, start) + 1;
-        parts.push(bytes.subarray(kept, start), Buffer.from(value));
-        kept = bytes.indexOf(NEWLINE, start);
-      }
-      replaced += done.replaced;
+  /**
+   * A line cut inside its JSON, by its text. Pi ends one with a newline when
+   * it opens the conversation again and writes on after it, so it can stand
+   * anywhere in a record. Words from before the fence have no mark to find
+   * them by, so a cut result that holds some goes whole.
+   */
+  private cutLine(line: string): Scrubbed<string> {
+    const at = lineTime({ timestamp: SAVED_AT.exec(line)?.[1] }, this.at);
+    const marked = scrubText(line, this.rule, at);
+    // The answer, and the Claude client's own copy of it.
+    const texts = [...marked.value.matchAll(SAVED_STRING)].map(([, text = ""]) =>
+      savedText(text).split("\n"),
+    );
+    for (const calls of this.legacy) {
+      const asked = timesAnswered(line, calls.ids);
+      if (asked === 0 || !this.rule.due(calls.label, at)) continue;
+      const noted = texts.filter((lines) => lines.some((words) => calls.notes.has(words.trim())));
+      if (noted.length === 0 || !noted.every((lines) => this.cleaned(calls.notes, lines, asked)))
+        return { value: this.rule.note(calls.label), replaced: marked.replaced + 1 };
     }
-    yield;
+    return marked;
   }
-  if (replaced === 0) return { value: bytes, replaced: 0 };
-  parts.push(bytes.subarray(kept));
-  return { value: Buffer.concat(parts), replaced };
 }

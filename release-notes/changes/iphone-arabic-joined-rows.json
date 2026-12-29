@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "iphone-arabic-joined-rows",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Rows that join a name and Arabic words read right to left on the iPhone",
+      "body": "In the iPhone and iPad app in Arabic, a row that joins an English name and the app's own words, such as a task's title and its state, now reads right to left with its parts in order. Before, the English name turned the whole row around, so what should come last stood first.",
+      "picture": {
+        "dark": "iphone-arabic-joined-rows-dark.webp",
+        "light": "iphone-arabic-joined-rows-light.webp",
+        "alt": "The iPhone app's Tasks list in Arabic: each English title starts at the right, and its state, in Arabic, stands at its left."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out Arabic rows; only their reading direction changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

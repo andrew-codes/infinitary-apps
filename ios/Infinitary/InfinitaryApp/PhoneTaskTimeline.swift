@@ -2,7 +2,7 @@ import InfinitaryKit
 import SwiftUI
 
 /// A task record's Timeline tab on the phone (docs/ios.md, "Talk and tasks"): the Mac's `TaskTimelineView`
-/// (src/renderer/src/cards/TaskTimelineView.tsx), drawn from the detail read's `time` (`PhoneTaskTime`). The whole's
+/// (src/renderer/src/cards/TaskTimelineView.tsx), drawn from the detail read's clock (`PhoneTaskTime`). The whole's
 /// length, the clock's two ends, then one row per lane on one shared track with its total in mono, the picked lane's
 /// stretches under the lanes, and the line saying lanes can overlap. A press on a lane picks it, as resting the pointer
 /// on it or focusing it does on the Mac; each lane is a button, so the keyboard reaches it too.
@@ -65,7 +65,7 @@ struct PhoneTaskTimelineView: View {
                         name(lane).frame(width: Self.label, alignment: .leading)
                         track(lane)
                         total(lane).frame(width: Self.total, alignment: .trailing)
-                    }
+                    }.padding(.vertical, 4)
                 }
             }.padding(.horizontal, 4).frame(minHeight: 44)
                 .background(current ? PhoneTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -108,7 +108,7 @@ struct PhoneTaskTimelineView: View {
         case .checks: Rectangle().fill(PhoneTheme.secondary)
         case .review: Rectangle().fill(PhoneTheme.idle)
         case .waitingOnYou: Rectangle().fill(PhoneTheme.warning)
-        case .waitingInLine: Rectangle().fill(PhoneTheme.muted)
+        case .waitingOnWork, .waitingForStart, .waitingInLine: Rectangle().fill(PhoneTheme.muted)
         case .merging: Rectangle().fill(PhoneTheme.accentDim).overlay(Rectangle().strokeBorder(PhoneTheme.accent, lineWidth: 1))
         case .nothingRecorded: Rectangle().strokeBorder(PhoneTheme.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
         }

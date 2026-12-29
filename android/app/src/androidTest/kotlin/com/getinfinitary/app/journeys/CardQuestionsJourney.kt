@@ -84,13 +84,13 @@ class CardQuestionsJourney : TalkJourney() {
             requireVisible(previous, "the previous arrow")
             requireVisible(next, "the next arrow")
             picture("card-questions-footer")
-            foot(PREVIOUS, "the previous arrow").click()
+            foot(PREVIOUS, "the previous arrow").tapWhenStill()
             inView(questions[2], "the previous arrow from no question")
-            foot(NEXT, "the next arrow").click()
+            foot(NEXT, "the next arrow").tapWhenStill()
             inView(questions[0], "the next arrow from the last question")
             tap(By.clazz("android.widget.RadioButton").textStartsWith("Tuesday"))
             countReads("2 to answer")
-            foot(COUNT, "the footer's count").click()
+            foot(COUNT, "the footer's count").tapWhenStill()
             inView(questions[1], "the count after the first question was answered")
             pressCtrl(KeyEvent.KEYCODE_J)
             inView(questions[2], "Ctrl+J from the second question")
@@ -111,7 +111,7 @@ class CardQuestionsJourney : TalkJourney() {
             requireVisible(By.res("card-back"), "the card's back, which a reply turns to")
             countReads("1 to answer")
             picture("card-questions-back")
-            device.findObject(count).click()
+            device.findObject(count).tapWhenStill()
             requireSoon("The step from the back left the card on its back") { !device.hasObject(By.res("card-back")) }
             inView(questions[1], "the back's count with the second question unanswered")
         }
@@ -126,7 +126,7 @@ class CardQuestionsJourney : TalkJourney() {
             requireVisible(previous, "the previous arrow")
             requireVisible(next, "the next arrow")
             picture("preview-card-questions-footer")
-            foot(PREVIOUS, "the previous arrow").click()
+            foot(PREVIOUS, "the previous arrow").tapWhenStill()
             inView(questions[2], "the previous arrow on a playable card")
             pressCtrl(KeyEvent.KEYCODE_J)
             inView(questions[0], "Ctrl+J wraps to the playable card's first question")
@@ -144,7 +144,7 @@ class CardQuestionsJourney : TalkJourney() {
         }
         // A shortcut with no question to step to leaves the reply's focus where it was.
         val reply = reveal(By.res("card-reply"), "the card's reply field")
-        reply.click()
+        reply.tapWhenStill()
         requireSoon("The reply never took focus") { device.findObject(By.res("card-reply"))?.isFocused == true }
         for (shift in listOf(false, true)) {
             pressCtrl(KeyEvent.KEYCODE_J, shift)
@@ -251,14 +251,14 @@ class CardQuestionsJourney : TalkJourney() {
                 device.findObjects(By.textStartsWith("Suggested")).firstOrNull { it.visibleBounds.top in alpha..beta }
             }.getOrNull()
             requireThat(soon { alphaSuggested() != null }, "alpha-service's Suggested line never showed under its name: ${pageParts()}")
-            alphaSuggested()!!.click()
+            alphaSuggested()!!.tapWhenStill()
             // With only alpha-service's settings open, the first Quick is its rigor.
-            reveal(By.text("Quick"), "the Quick rigor in alpha-service's settings").click()
-            reveal(betaTick, "the beta-cli row").click()
+            reveal(By.text("Quick"), "the Quick rigor in alpha-service's settings").tapWhenStill()
+            reveal(betaTick, "the beta-cli row").tapWhenStill()
             requireSoon("Tapping beta-cli's row left its tick on") { runCatching { device.findObject(betaTick)?.isChecked == false }.getOrDefault(false) }
             foot(ADD, "Add projects")
             waitUntilEnabled(By.res(ADD), "Add projects")
-            device.findObject(By.res(ADD)).click()
+            device.findObject(By.res(ADD)).tapWhenStill()
             requireSoon("Batch setup never finished", 20_000) {
                 home("batch-setup-result", method = "GET").also { result = it }.optBoolean("done")
             }

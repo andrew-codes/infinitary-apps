@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ipad-diagram-zoom-check-flake",
+      "reason": "Phone check test only, nothing a person sees: the zoomed-out diagram test waits for the page's last frame to reach the web view before it sets the next zoom, so WebKit no longer drops that zoom on a busy Mac."
+    }
+  ]
+}

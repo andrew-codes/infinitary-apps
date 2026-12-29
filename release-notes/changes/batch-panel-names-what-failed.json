@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "batch-panel-names-what-failed",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "A held batch says what failed first, not every check",
+      "body": "Show your batches now opens a held batch on the check that failed first, who is fixing it and their latest report, where it used to print every check that did not pass. Checks and Changes fold under it with counts, failed apart from cancelled; long lists group by kind, and resting on a check shows its whole name. Changes waiting, changes left out and the last day's batches show five rows, with a button for the rest. Settings → Projects, a merge card's batch check and Activity use the same short names.",
+      "docsSite": ["projects"],
+      "picture": {
+        "dark": "batch-panel-names-what-failed-dark.webp",
+        "light": "batch-panel-names-what-failed-light.webp",
+        "alt": "A held batch's details card: Code checks and build (Linux) failed first, a crewmate fixing it with their latest report, Checks folded at 2 failed, 61 cancelled and 2 passed, and Changes opened to its two changes above Open in Settings."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "task-allowance-owner",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Started tasks no longer show an old allowance wait",
+      "body": "A task that already started no longer says it is paused for access just because it once waited for a model’s allowance. A current account limit still shows up. When a plan part can start from an approved change, the board, task record, task list and crew status no longer list that change as a blocker.",
+      "picture": {
+        "dark": "task-allowance-owner-dark.webp",
+        "light": "task-allowance-owner-light.webp",
+        "alt": "The task record for Redraw the harbour map shows an idle crewmate without an allowance warning."
+      },
+      "noDocsSite": "The tasks and crewmates page describes current waits, not old allowance waits left on a task after it started.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

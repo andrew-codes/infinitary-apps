@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "skip-strip-rule-names-in-your-language",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge past the branch rules names its rules in your language",
+      "body": "On a merge card that skips a project's branch rules, the rules it skips, the line naming the pull request and its version, and the Merge, skipping the rules button now show in your language. Before, they stayed in English in every language.",
+      "picture": {
+        "dark": "skip-strip-rule-names-in-your-language-dark.webp",
+        "light": "skip-strip-rule-names-in-your-language-light.webp",
+        "alt": "A German merge card for a release pull request: the part that says what the click does names a review before merging and required checks in German, above a German button that merges past the rules"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

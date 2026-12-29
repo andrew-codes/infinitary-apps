@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "saved-card-button-words",
+      "kind": "fix",
+      "title": "Decline follows your language on decision cards",
+      "body": "The Decline button could stay in English when the rest of the card was in your language. The card and its record now show the button in your language, even after you switch languages. Choices written by the crew keep their original words.",
+      "area": "cards",
+      "picture": {
+        "dark": "saved-card-button-words-dark.webp",
+        "light": "saved-card-button-words-light.webp",
+        "alt": "A German decision card with Ablehnen beside Tabelle and Liste"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

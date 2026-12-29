@@ -1,0 +1,15 @@
+{
+  "reproduce": "Nejdřív reprodukovat",
+  "plan": "Nejdřív naplánovat",
+  "legend": "Kdy ho spustit",
+  "alwaysReproduce": "Od teď takto zařazovat do backlogu každou chybu, kterou pravidlo „{rule}“ žádá reprodukovat, bez karty",
+  "alwaysPlan": "Od teď takto zařazovat do backlogu každý nápad, který pravidlo „{rule}“ žádá naplánovat, bez karty",
+  "start": "Spustit teď",
+  "later": "Nechat na později",
+  "skip": "Nezařazovat",
+  "welcome": "Přivítat pull request",
+  "startHelp": "Zařadí jeho úkol do backlogu a spustí ho, jakmile tuto kartu schválíte.",
+  "laterHelp": "Zařadí jeho úkol do backlogu bez spuštění.",
+  "skipHelp": "Nic nezařadí.",
+  "welcomeHelp": "Nic nezařadí; jeho člen posádky požádá o svolení odpovědět, že pull request je vítán, tak, jak je v projektu zvykem."
+}

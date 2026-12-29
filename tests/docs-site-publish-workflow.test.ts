@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { nodeLoads } from "../scripts/node-imports.ts";
 import { hostEnv } from "../src/core/hostEnv";
 import { releaseSource } from "../src/core/update/releaseSource";
 import { loadYamlFile, workflowValue } from "./helpers/releaseWorkflows";
@@ -76,9 +77,19 @@ describe("who and what starts a publish", () => {
     const own = (paths: string[] = [], file: string) =>
       paths.filter((path) => path !== `.github/workflows/${file}`);
     expect(own(publish.on.push?.paths, "docs-site-publish.yml")).toEqual(
-      own(check.on.push?.paths, "docs-site.yml"),
+      own(check.on.pull_request?.paths, "docs-site.yml"),
     );
     expect(publish.on.push?.paths).toContain(".github/workflows/docs-site-publish.yml");
+  });
+
+  // The site's build starts the What's new script with plain Node, so a change
+  // to any file that script loads can break or slow the build; on the list,
+  // such a change runs the check before it merges and publishes after.
+  it("checks and publishes on every file the What's new script loads", () => {
+    const listed = check.on.pull_request?.paths ?? [];
+    const { files } = nodeLoads(process.cwd(), ["scripts/docs-site-whats-new.ts"]);
+    expect(files).toContain("scripts/release-notes.ts");
+    expect(files.filter((file) => !listed.some((path) => matchesGlob(file, path)))).toEqual([]);
   });
 
   it.each([
@@ -201,50 +212,42 @@ describe("a release run publishes only when it was a stable release", () => {
 
 /**
  * INF-4723: the What's new page is built from every release tag, so the
- * publish and the site's check on a pushed branch check out main's whole
- * history and the release tags. A daily velocity review's fix, the captain's
- * pick "Fetch only main, batch branches, stable tags and the pushed commit in
- * branch-check and docs site jobs, instead of all 969 branches": they fetch
- * those and the commit alone, and leave out every other branch and the
- * phone's tags. Each step runs as a runner runs it, against a scratch origin
- * standing in for GitHub.
+ * publish and the site's check check out main's whole history and the release
+ * tags. A daily velocity review's fix, the captain's pick "Fetch only main,
+ * batch branches, stable tags and the pushed commit in branch-check and docs
+ * site jobs, instead of all 969 branches": they fetch those and the commit
+ * alone, and leave out every other branch and the phone's tags. INF-19174: a
+ * pull request's check does too, since fetching every branch helped take a
+ * batch's check past its limit. Each step runs as a runner runs it, against a
+ * scratch origin standing in for GitHub.
  */
 describe("the docs site's checkouts", () => {
   const checkJob = check.jobs["build-and-check"] as Job;
-  const steps: [string, Step | undefined][] = [
-    [
-      "publish",
-      job.steps.find((step) => step.name === "Check out the commit with main and the release tags"),
-    ],
-    [
-      "site check",
-      checkJob.steps.find(
-        (step) => step.name === "Check out the branch with main and the release tags",
-      ),
-    ],
-  ];
+  const checkoutOf = (from: Job) =>
+    from.steps.find((step) => step.name === "Check out the commit with main and the release tags");
   const git = (cwd: string, ...args: string[]) => {
     const result = spawnSync("git", args, { cwd, env: hostEnv(), encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     return result.stdout.trim();
   };
 
-  it("checks out a pull request's merge commit with actions/checkout, and a pushed branch with its own step", () => {
-    const [pulled, pushed] = checkJob.steps;
-    expect(pulled?.uses).toMatch(/^actions\/checkout@/);
-    expect(pulled?.with).toEqual({ "fetch-depth": 0 });
-    expect(pushed).toBe(steps[1]?.[1]);
-    for (const [event, isPull] of [
-      ["pull_request", true],
-      ["push", false],
-    ] as const) {
-      expect(workflowValue(pulled?.if ?? "", { github: { event_name: event } })).toBe(isPull);
-      expect(workflowValue(pushed?.if ?? "", { github: { event_name: event } })).toBe(!isPull);
-    }
-    expect(job.steps.filter((step) => step.uses?.startsWith("actions/checkout@"))).toEqual([]);
+  it("checks out a pull request and a pushed branch with the same step, first and alone", () => {
+    const checkout = checkoutOf(checkJob);
+    expect(checkJob.steps[0]).toBe(checkout);
+    expect(checkout?.if).toBeUndefined();
+    // GitHub's sha for a pull request's run is its merge commit.
+    expect(workflowValue(checkout?.env?.COMMIT ?? "", { github: { sha: "the-merge" } })).toBe(
+      "the-merge",
+    );
+    for (const { steps } of [checkJob, job])
+      expect(steps.filter((step) => step.uses?.startsWith("actions/checkout@"))).toEqual([]);
   });
 
-  it.each(steps)("the %s fetches main, the release tags and the commit alone", (_, step) => {
+  it.each([
+    ["publish", job, "pushed"],
+    ["site check of a pushed branch", checkJob, "pushed"],
+    ["site check of a pull request", checkJob, "merge"],
+  ] as const)("the %s fetches main, the release tags and the commit alone", (_, from, kind) => {
     const folder = scratchDir("infinitary-docs-checkout-");
     try {
       const work = join(folder, "work");
@@ -265,13 +268,20 @@ describe("the docs site's checkouts", () => {
       writeFileSync(join(work, "page.md"), "page\n");
       git(work, "add", "page.md");
       git(work, "commit", "-q", "-m", "a site change");
-      const commit = git(work, "rev-parse", "HEAD");
+      const pushed = git(work, "rev-parse", "HEAD");
+      // GitHub keeps a pull request's merge commit on no branch, under refs/pull/ alone.
+      git(work, "checkout", "-q", "--detach", main);
+      git(work, "merge", "-q", "--no-ff", "-m", "the pull request's merge", pushed);
+      const merge = git(work, "rev-parse", "HEAD");
       git(work, "push", "-q", "--all", "origin");
       git(work, "push", "-q", "--tags", "origin");
+      git(work, "push", "-q", "origin", `${merge}:refs/pull/12/merge`);
+      const [commit, history] =
+        kind === "merge" ? [merge, [merge, main, pushed, first]] : [pushed, [pushed, first]];
       mkdirSync(checked);
       const result = spawnSync(
         "bash",
-        ["--noprofile", "--norc", "-e", "-c", step?.run ?? "false"],
+        ["--noprofile", "--norc", "-e", "-c", checkoutOf(from)?.run ?? "false"],
         {
           cwd: checked,
           env: {
@@ -294,7 +304,7 @@ describe("the docs site's checkouts", () => {
       );
       expect(git(checked, "rev-parse", "HEAD")).toBe(commit);
       expect(git(checked, "rev-parse", "--is-shallow-repository")).toBe("false");
-      expect(git(checked, "rev-list", "HEAD").split("\n")).toEqual([commit, first]);
+      expect(git(checked, "rev-list", "HEAD").split("\n").toSorted()).toEqual(history.toSorted());
       expect(readFileSync(join(checked, "page.md"), "utf8")).toBe("page\n");
       // The token went with the fetch alone, so no later step finds it saved.
       expect(git(checked, "config", "--list", "--local")).not.toContain("extraheader");

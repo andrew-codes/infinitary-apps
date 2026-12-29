@@ -6,8 +6,9 @@ A card the app writes about a task - a required action, a closing note, a stuck 
 An independent reviewer's own decision card on its review task carries that review task as `reviewTaskId`, which the host sets; the host draws a “Review finding” badge in `warn` beside the kind badge.
 Its foot keeps only the reference of its builder's task beside the buttons - the project, the change, its lines and the rigor level - with no status line states and nothing under them: the checks and the review verdict stay on the merge card, so they never pull the eye from the question.
 A working preview is a decision whose body is interactive, not a kind of its own.
-An ended card (chip "Ended", neutral) is a card its author ended after the user had seen it: it keeps its place, its body as last seen and its field, and its choices give way to one primary Close on ⌘1, where a note's button sits; the corner minus reads Close too, and its thread ends with the app's line saying who ended it and why (`CardThread.prompt.md`, "An ended card's line").
+An ended card (chip "Ended", neutral) is a card its author ended, or its task's close took down unanswered, after the user had seen it: it keeps its place, its body as last seen and its field, and its choices give way to one primary Close on ⌘1, where a note's button sits; the corner minus reads Close too, and its thread ends with the app's line saying who ended it and why (`CardThread.prompt.md`, "An ended card's line").
 Every agent card is the head of a thread with its author and carries one field above its buttons, with Chat after them (but the welcome, which takes none, `CardThread.prompt.md`); the thread's own rules are `CardThread.prompt.md`, and a card with a thread open is one column of a single container rather than a surface of its own.
+While a crewmate's turn runs on its card before anyone wrote under it, a working row stands between the hairline and the field, or above the buttons on a card with no field, where a collapsed thread's latest line would (`CardThread.prompt.md`, "Working before a thread").
 A card whose author ran on a model names it as the model chip (`ModelChip`, `../core/Badge.prompt.md`) right after the meta line: the meta line and the chip share the room between the kind chip and close, and the meta line is the one that gives way (ellipsis); the chip keeps its whole name, never cut and never pushed past close, wrapping inside itself only when the name is longer than all the room there is.
 In a narrow card, where the kind chips leave too little room for the key and the whole chip, the meta line moves under the chips as one line that starts at their left edge, while close and the other corner buttons keep the top right, level with the chips.
 On that line of its own, a chip that still does not fit after the key and the place moves under them, so the chip never breaks its name letter by letter and nothing in the head is drawn over anything else.
@@ -16,6 +17,16 @@ On a first mate-authored card the chip adds that version's known reasoning level
 A crewmate's card from a task sorted as a quick answer wears the Quick answer mark, "Quick answer", right after the kind chip (INF-4344): `<Badge tone="outline">` in the UI face, a quiet outline chip that is never cut short, never a control and no Tab stop, so it says the card is a quick answer and Look deeper gives a fuller one.
 The app sets it from the task's recorded kind, never the author and never the card's words; the crewmate's own closing line, beginning "Quick answer.", says what it did not check and what Look deeper adds.
 On the phone the same words sit right after the kind label, in the model chip's outline capsule.
+
+### Someone else's pull request
+
+A card about a pull request someone else opened wears one more quiet outline chip, "@handle's pull request" ("@handle's merge request" on GitLab), after the Quick answer mark's place: the same `<Badge tone="outline">`, never cut short, but a Tab stop, since its rest words say who opened it on which host and that none of the captain's sign-ins did (`docs/delivery-rigor.md`, "Someone else's pull request").
+The app sets it on every card of the task about that change from the review's author, never from the card's words; everything else on the card reads as it does for the captain's own.
+On the phone the chip leads the head's first line under the bar, before the model chip and risk dots, in the same outline capsule; a long handle shortens in the middle, keeping "pull request", and VoiceOver and TalkBack read the rest words with it.
+When the author's record covers the version on offer, Review carefully asks first in the footer, as Discard does: the question in the open, Cancel focused, then Review again as the primary button.
+When the author's own Infinitary wrote a story in the description, one closed fold holds it after the crew's words and before the fact strip, "@handle's own story", its first line in `inf-muted` saying the words are theirs and unchecked.
+Inside it reads as the card's own story does, with the same headings, view tables and compare pictures, but its risk is text, never dots, and a picture that could not load is a muted "Not loaded:" with its description (`docs/forge.md`, "Someone else's own story").
+
 A card about a task leads its meta line with that task's key as a quiet key link, then a middle dot, then the meta words (`../core/TaskKey`, "The card's own key"): the key keeps its whole width and is two Tab stops between the kind chip and Maximize, its project part at full strength and its number dim, so the card's project reads at a glance when several projects send cards (`../core/TaskKey`, "Two parts").
 The meta words beside it give way.
 Resting on the project part opens the project's summary and on the number part the task's, and a click or Enter on either opens the task's record in front of the card, which Hide returns to.
@@ -26,7 +37,7 @@ A card revised since the captain last saw it says so under its title, in one qui
 A part is a paragraph, a list item, a table row, a figure or a question; the app compares the two versions itself and the author marks nothing.
 Beside each new part the body draws a change bar: a 2 px `--accent` rule at `--radius-pill`, the part's height, in the margin 8 px left of the body's text, all bars in that one column whatever the part - nothing inside the part changes, so a figure, a table row and a question are marked the same way as a paragraph.
 When more than half the parts are new the line reads "Rewritten 14:02" and nothing is marked: marking nearly everything says nothing.
-A playable preview (a body with its own style sheet, canvas, or a script outside every figure) gets the line and no bars, since its own code draws it; a figure whose script sits inside it moves within a prose body, which is marked like any other.
+A playable preview (a body with a canvas or a script outside every figure) gets the line and no bars, since its own code draws it; a body with its own style sheet, or with a figure that moves or draws itself by a script or canvas inside it, is marked like any other.
 Seen means shown on the stage while the window is visible and focused, so revisions that land while the captain is elsewhere accumulate - two unseen revisions are marked as one change from the version last seen - and a card never seen before it was revised is simply new, with no line.
 The line and the bars stay until the next revision or until the card leaves; removed parts are only counted, there is no switch to read the previous version, and there is no setting.
 The comparison ignores the host's own picture-copy names and the host's fact strip and follow-up rows, which the host rewrites on every call.
@@ -93,6 +104,8 @@ A fifth choice has no key.
 Notes, past cards and buttons inside the body show none.
 The drawn key is hidden from assistive technology; the button names it in `aria-keyshortcuts`.
 Hints follow the installed keys and this computer's key words.
+Critique on a ready plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons with a model menu (`Button.prompt.md`, "A split button"): the words half is the footer choice and keeps its key, and the chevron is a Tab stop after it.
+A pick reads in the button, "Critique with" and the model's name in `--accent`; the button keeps its words whole, so a long name moves the footer to another row rather than splitting a word.
 Migration 73 removes saved non-closing actions from open cards and returns cards left streaming to ready.
 Every remaining footer action closes its card; changes come by reply.
 A decision may ask several questions in its body, each inside the section it is about and never gathered in one list at the end, as ordinary named form controls (a radio group or checkboxes showing every option and what it gets and gives up in the open, a select only for a long list of like names such as projects or models, a text field; the question worded in its `fieldset`'s `legend`, or a lone field's bound `<label>`; short, stable names and values; radio, checkbox and select questions arriving unpicked - a select opening on an empty `Choose` option - with the recommended input or option marked `data-inf-recommended`, while a text field keeps its prefilled text; `required` on a must-pick, a bound `<label>` per option; `docs/card-authoring.md` "Questions in the body").
@@ -119,7 +132,7 @@ Putting a decision away preserves its picks and unsent words without a popover; 
 The frame stylesheet dresses a plain `fieldset` as a hairline `--line-1` box at `--radius-m` with its `legend` in `--fg-1` weight 500, each radio or checkbox label a row with `--space-2` between control and text (`accent-color: --accent`, a checked row's text `--fg-1`), and a `textarea` full width under its label.
 Every ready card body is semantic HTML in a sandboxed iframe.
 The host owns the chip, title, size control, minimize corner, pager, and footer actions.
-Follow the card contract the models read (`CARD_AUTHORING` in `src/core/prompts/cardContract.ts`, mirrored by the readme's Card bodies bullet): a card leads with its answer in one sentence (finished code-work merge cards are the exception: the title alone carries the answer, and the body opens at Why, then What changed, Before and After; `docs/card-authoring.md` owns that loose outline), and an answer that explains how something works, compares options, or shows state, shape or layout is drawn - that sentence, then the figures carrying it.
+Follow the card contract the models read (`CARD_AUTHORING` in `src/core/prompts/cardContract.ts`, mirrored by the readme's Card bodies bullet): a card opens by orienting a reader who has forgotten its work, then gives its answer in one sentence and ends with what happens next and who acts (finished code-work merge cards are the exception: the title alone carries the answer, and the body opens at Why, then What changed, Before and After; `docs/card-authoring.md` owns that loose outline), and an answer that explains how something works, compares options, or shows state, shape or layout is drawn - that sentence, then the figures carrying it.
 Each part of an explanation gets its own figure, never one crowded drawing, and a figure carries its own names and numbers, the deciding one at display size.
 The open body is the answer, the figures, one sentence beside each, and any questions; the rest - reasons, steps, caveats, a builder's spec, evidence, paths - folds in a `<details>` whose `<summary>` names what is inside.
 Figures are free-form and all of SVG renders.
@@ -127,7 +140,16 @@ No shape is prescribed.
 Give each SVG a `viewBox`, 750 units wide with `width="100%"` when it is full width, or its pixel width when it is smaller so the card only shrinks it; use theme tokens so it follows light and dark, `--accent` for the single most-current or lit element within each figure - one accent per figure, not one per card - non-accent tokens for everything else it draws, and `--ok`, `--warn`, or `--danger` only for real state.
 A picture never reaches past the body's width; one that would stand taller than 360 px shrinks to fit 360 px, whole, letterboxed on `--bg-1` - never cropped.
 Several in a `figure.inf-pictures` are a group, lead and strip: the first leads, the rest are 88 x 60 thumbnails cropped to their top, five shown and a mono `+N` tile for the rest, the `figcaption` under them; the frame stylesheet draws all of it, so a group of the body's own `data:` pictures looks the same.
+A `figcaption` stands `--space-1` under its picture or strip, and a captioned figure keeps `--space-5` after it, so words never read as the next picture's.
+A picture offered as an option is a `figure.inf-option`: a `--line-1` / `--radius-m` box, `--space-5` from the next, whose `figcaption` comes first as its heading row with the option's number in a 22 px `--bg-3` / `--line-2` square in `--font-mono` - neutral, since nothing is picked yet - and the picture centred under it.
 A click on any picture, or on a group's `+N` tile, opens the picture viewer over the window, paging every picture of the card (`PictureViewer.prompt.md`).
+
+**A Before and After pair.**
+A changed view's two still pictures, or a `figure[data-inf-compare]` of two, draw as one picture split by a line, Before on the left and After on the right (`docs/card-authoring.md`, "Before and After pictures").
+The line is a 2 px `--accent` rule with a 28 px round grip on `--bg-2`, ringed in `--accent` with two small chevrons; it follows a hover with no press, gliding to the pointer over `--dur-fast` as it arrives, and stays where the pointer leaves.
+The stage takes the `ew-resize` cursor and draws both pictures at one scale from its top-left corner, at most 480 px tall; where one is shorter, a `--line-1` hatch on `--bg-1` fills its side and `--font-mono` / `--text-xs` / `--fg-3` words say where it ends.
+Above it a header row holds Before at the start, After at the end and, in the middle, a pill switch of two `--text-xs` buttons, Slider and Side by side, on `--bg-0` with a `--line-1` border: the chosen one `--accent` on `--accent-dim` with an `--accent` border, the other `--fg-3`.
+Side by side draws the two pictures in two columns split by a `--line-1` rule, with the switch where it was.
 
 **A demo.**
 A `figure[data-inf-demo]` is a recording of the app being used, where the motion is the point: a body shows only its poster, a still from the recording, sized like any picture, with its `figcaption` under it.
@@ -138,12 +160,15 @@ The button opens the viewer playing the recording; the poster, as a picture woul
 Nothing in the body moves: the recording plays only in the viewer, and only on that press.
 A GIF demo, the fallback when no MP4 could be made, shows the same poster and the same Play button; the GIF itself never loads in the body.
 A card carrying a settle effect or a validated review shows the host-rendered `.inf-facts` strip that the body never repeats: the card's foot (INF-3709's plan, after the captain found eleven equal cells beside the buttons too much, with no arrangement).
-The foot is at most three parts, each the card's full width: the status line, what needs the captain, and the buttons row.
+The foot is at most three parts: the status line, what needs the captain, and the buttons row.
+The status line starts the buttons' row when all of it fits there on one line beside every button, so the facts sit with the choice they are about (INF-17677).
+Whether it fits is measured, never guessed from the words: the strip's frame reports the width its facts take on one line, and the row breaks when that and the buttons do not both fit.
+Otherwise, and always when something needs the captain, each part takes the card's full width.
 The status line holds one state per fact the task has - Checks, each requested run, Batch check, Review, Override - each a `StatusDot`-language mark, its label and its words on one line, in `--text-sm`.
 The states are sorted failing, warning, running or waiting, passed, so what needs the captain reads first; a failing or warning state is `--fg-1` at medium weight, and the rest are `--fg-2`.
 A state says one word in the open (`passed`, `failed`, `running for 15m`, `findings`), with how long ago finished checks finished in `--fg-3` (`· 5m ago`); words that say the whole state stand without a label (`No checks`).
 Check counts, how long the checks took, when they started and were read, a review's version and risk, and the batch's words while nothing is wrong wait for rest: the pointer's rest shows them, and a state with such words is a Tab stop that draws the focus ring and shows the same words on a `--text-xs` `--fg-3` line under the states while it holds focus.
-At the line's far end stands the reference in quiet mono (`--font-mono`, `--text-xs`, `--fg-3`): the project, the pull request link, the change's lines as `+316 −13`, and the rigor level only when it is not Default (`Careful care`).
+At the line's far end, or right after the states beside the buttons, stands the reference in quiet mono (`--font-mono`, `--text-xs`, `--fg-3`): the project, the pull request link, the change's lines as `+316 −13`, and the rigor level only when it is not Default (`Careful care`).
 The reference wraps under the states as a whole when the card is narrow.
 The foot names no model and no computer: the card's top line shows both.
 What needs the captain stands under the status line in body color, and only under a state that is not passing.
@@ -157,8 +182,9 @@ Each requested run the app watches for the version on offer, such as a phone che
 The batch check gets no verdict row, and no Merge anyway stands beside a failed batch check, since no checks override passes a batch.
 Its states carry the same state dot and words as the task's own fact strip on its record and its crew summary (`../now/NowPanel.prompt.md`, Shared task facts), and its pull request link is every pull request link's: `--accent`, underlined only while the pointer rests on it (`TaskRecord.prompt.md`, "Pull request links").
 A batched change has no pull request of its own; its branch's name links its compare page where the project lives the same way (INF-4196).
-The strip draws in a frame of its own across the card's foot, above the buttons, so it stays in view however long the body is; its hairline shows only where it follows a body, on a past card.
-The buttons row starts with the line on what the merge does to the task, "Merging closes this task" or "The task continues after this merge", in `--text-sm` `--fg-2` at its left end, beside the buttons it describes; it takes a line above them when the row is too narrow, and on a past card and the phone it is the strip's last line.
+The strip draws in a frame of its own in the card's foot, so it stays in view however long the body is; its hairline shows only where it follows a body, on a past card.
+What the merge does to the task is said with the buttons: "Merging closes this task", the usual end, is the merge button's words on rest and its accessible description, and "The task continues after this merge" stands in the open before the buttons, in `--text-sm` `--fg-2`, on a line above them when the row is too narrow.
+On a past card and the phone either line is the strip's last line.
 The merge card's merge says what a click does and follows its actual check hold (captain INF-1555 F12).
 It reads "Merge the pull request" when its checks pass ("Merge in the next batch" on a batched project, where the click puts the change in line for its next batch, INF-4196), "Merge when checks pass" while its checks are pending or unreadable, and "Merge after fixing errors" when its checks fail (captain INF-1555 F20).
 The merge offer itself expresses the crew's judgment that the work is ready; its separate captain click authorizes the merge and can keep that approval while checks hold it.
@@ -235,6 +261,7 @@ The slider moves five seconds an arrow press; the button reads Play, Pause or Re
 One sound plays in the whole window, at normal speed: a new press replaces the strip, it keeps playing while the window is hidden, and the strip goes when its card leaves the front, which stops it.
 A clip that cannot be played turns the time into `This sound could not be played.` and switches the controls off.
 A past card does not draw the strip.
+At the end of the body on a merge card that waits for the captain's click, one `--fg-3` line (`.inf-muted`), `--space-4` under the crewmate's last words and above everything else the host adds there, says why the app did not merge by itself, such as "No standing direction covers this merge."; it never opens the card, which is itself the asking, while a line that says why the button is gone or what the captain must do does.
 At the end of the body on a card whose button merges, the host draws "Filed while working on this" (`.inf-followups`): one row per open follow-up filed from the task - key in `--font-mono`, title cut with an ellipsis, and one word at the end, which moves to a line of its own under the title when the card is too narrow to keep the title 8em wide beside it (must close first in `--warn` with the warning mark, starts once this merges, “after this merges, waits for your Start” for an on-request one, working, queued, backlog), the full sentence on hover, followed for a crew filing by the first mate's verdict or that the first mate has not looked at it yet.
 In the body of a plan card that declares parts, after the plan's own words and questions and before its trailing folded sections, the host draws "When each part and step starts" (`.inf-plan-parts`, `planPartsStrip`): a `--line-1` / `--radius-m` panel with that micro label in `--fg-3`, then a chart whose rows touch, split by `--line-1` rules, each in three columns shared through a subgrid.
 The first column holds a part's number in mono `--fg-3`, or "You" in `--captain` for a step; the second its title in `--fg-1` at weight 500, and in `--text-sm` `--fg-2` the moment it starts (when the captain approves the plan, after one need, or after all of a short list of them, an outside event the part waits for counting as one in its own words), "Only if you choose" its condition's option words, "Plans first" for a part that plans, and the part's careful review tick ("Build part 2 with a careful review", an ordinary option row in `--text-sm` `--fg-2`, ticked and tagged for a part its planner recommends, the planner's reason under it in `--fg-3`), or, for a step, when its card asks the captain; an outside event or existing task a part waits on gets a row of its own in `--fg-3`.
@@ -262,6 +289,9 @@ A crewmate's rows asked ahead of its calls sit on a card of their own, titled wi
 Each row is an `.inf-ask` whose line says in the task yes's own words what its yes covers (“Any add or change in octo/meterlab”), the project in mono, with the joined tag and the ticked Allow box as above; a row of a different reason carries its own in `.inf-ask-why`, and the example request folds in a closed native disclosure, “The example request”.
 A row that removes something (`.inf-ask-removes`) takes a `--warn` bar and a `--warn` line in place of the `--ok` bar, so a deletion stands out before the click.
 The card has no tally and no legend: its one muted line (`.inf-grants-note`) says the yes covers the ticked lines until the task closes and anything else still asks, and its buttons are Not now and Allow for this task.
+A card asking about several live checks (INF-18616) lists them in the same rows inside one `.inf-check-list`, whose group frame is the only frame round them and as wide as the rows, its lead line the group's legend: the check's own words as the row's name, the Allow box ticked as the card comes, and under them “What it uses” and “Cost of one run” in `--font-ui`, since both are sentences and not a call's input.
+The tally follows, then one line on what the button covers, and one line naming each planned check that still needs a yes and is not on the card.
+One check asked alone keeps the Check approval panel, with that same last line when it leaves others out.
 A live validation gap decision ends in the same `.inf-call` panel, without a heading: its micro label reads “<approval button label> lets this go ahead without live proof of”, followed by the scenario in the call line.
 The muted line reads “This version and later ones while this gap stays the same.
 It records no live pass and merges nothing.”
@@ -269,7 +299,7 @@ A closed native disclosure, “The recorded gap”, holds Version, Missing, Why 
 Each alternative and each way to close is its own list item, with record labels in the micro-label style and the version in mono.
 The disclosure is reachable by Tab and toggles with Enter or Space using the frame's existing focus ring.
 The Validation action panel for approving effects stays unchanged and fully open.
-A body's own inline script may add behavior (a canvas, a toggle, a figure that moves on a press, `components/viz/Viz.prompt.md` Motion) but loads nothing; if it stops answering, the body becomes one `--fg-3` / `--text-sm` line, "This card stopped responding.", with a `secondary` `sm` Retry Button on the same row - no icon, no danger color, chrome unchanged.
+A body's own script may add behavior (a canvas, a toggle, a figure that moves on a press, `components/viz/Viz.prompt.md` Motion) but loads nothing except the code library and binary files the body names, from the host's own copies; if it stops answering, the body becomes one `--fg-3` / `--text-sm` line, "This card stopped responding.", with a `secondary` `sm` Retry Button on the same row, as a body whose code library cannot be read becomes "This card's code could not be loaded." - no icon, no danger color, chrome unchanged.
 A card defaults to wide (800 px).
 Only a text-only body under 600 visible characters stays regular (560 px): paragraphs, lists, headings, links and folded details, with no drawing, picture, table, code block or question.
 Full stays the stage up to 1040.
@@ -291,6 +321,7 @@ Regular cards fold panels when the stage cannot keep their requested width, incl
 The prompt remains 560 px.
 The captain drags either edge, 480 to full, and the card grows from its centre by twice the pointer's travel; the drag holds while the card is up and through its revisions, and a double click returns the decided width.
 Each edge is a 12 px `role="separator"` strip ("Resize card", arrow keys move 16 px, Home and End to the ends, Enter returns the decided width) whose grip - a 4 x 32 `--accent` pill, `--radius-pill` - shows only while the edge is hovered, held or focused.
+The strip stands half inside the card and half outside; where scroll bars take room, the one on the bar's side stands wholly outside, so the bar keeps its press.
 A lone card stays centred on the window, reserving equal clearance on both sides from the larger expanded rail.
 Collapsed panel headers reserve no card width, except a panel folded only because its rail ends above the input, which reserves it as an expanded one does; one the input would stand on steps aside while a card is up (`../voice/VoiceInput.prompt.md`, "Short windows").
 A header-only rail's held panels reserve it the same way (`docs/renderer.md`, "The header-only fallback").
@@ -301,6 +332,7 @@ Replacement width and rail folding resolve immediately before the body is born; 
 A drag follows the pointer, and a resized window or dock is followed at once.
 Only the presentation shell height interpolates on replacement after initialized first draw; its intrinsic iframe height stays immediate and independent.
 Height: a card is at most the stage's room for it, and only its reading space gives way to a short window.
+While the camera and microphone row shows, that space keeps 36 px, the row's words and buttons whole, and the field gives way for it.
 Before the body scrolls, the chrome takes its compact form: two or more files fold to one named row, and the count and Decline sit beside the field when the buttons would need two rows (#627).
 The body shrinks and scrolls first; when even the title and the body's box no longer fit together, the title scrolls up out of the body's way, so the head with close, the attachment, the action row and the reply row are never cut.
 The body's 12 px of air above its words sits outside its scroller, so a scrolled line stops 12 px under the line above it (the title, the revised line, the You asked line) and is never cut flush against it; while the body is scrolled from its top, its top 12 px fade from transparent, and while the title has scrolled up under the head, the card's reading area fades its top 12 px the same way.
@@ -338,10 +370,10 @@ One Escape, or Close, closes the field, clears the highlights and gives focus ba
 **Maximize.**
 Every card on the stage - a decision, a note, an attention card, a task's record, a past card, a panel's card such as the task board, and a task's browser where the build offers it - carries one size control immediately before its minimize minus, after the card menu where there is one: an `IconButton` with outward diagonal arrows (Lucide `maximize-2`), labelled `Maximize card`.
 While the card is maximized the same control reads `Restore card`, with inward arrows (Lucide `minimize-2`); the minus keeps its presentation-only meaning.
-Maximized, the card takes the window's height and the room between the open side panels: the window's width less the docked panels' room and 16 px at each side, with no width of its own and no drag, from 16 px under the top bar to 16 px above the window's bottom, less a 40 px lane for the pager when there is one.
+Maximized, the card takes the window's height and the room between the open side panels: the window's width less the docked panels' room and 16 px at each side, with no width of its own and no drag, from 16 px under the top bar to 16 px above the window's bottom, less a 40 px lane whenever the stack draws one under it, for the pager or the view switch, so a lone card keeps its switch whole above the window's bottom.
 The panels stay beside it while that room keeps a Full card's 1,040 px; under it they fold, as for a wide card on the stage, and the card takes the window's width less 16 px at each side, as it does with no panel open.
 Its surface fills that room however short its body; the window and its top bar do not change.
-The main message steps aside, hidden and out of the keyboard's reach, with its words kept; the stack's peeks and the edge grips go too, the pager stays in its lane, and with no panel expanded the rails fold away with their collapsed headers.
+The main message steps aside, hidden and out of the keyboard's reach, with its words kept; the stack's peeks and the edge grips go too, the pager and the view switch stay in their lane, and with no panel expanded the rails fold away with their collapsed headers.
 The head, title, body, attachment, facts strip, action row and reply keep their places, and the body scrolls inside as ever; nothing scales, and in a window wider than the card the body reads in a centered column of the 66-character measure, drawings in the reading flow centered at their own width and tables, code and pictures there centered up to 2,400 px, a wider table scrolling in its box, while each in a folded section, panel or other box keeps to that box; a preview stays at the Full card's 1,040 px, centered.
 A thread already open beside the card stays its right column at its own width and the card takes the rest (`CardThread.prompt.md`); maximizing opens no thread.
 It is the same card, never a copy: its page, answers, open details, script and reply stay as they were through any number of changes of size, and the reading place in its body holds.
@@ -364,6 +396,11 @@ A change of size is a cut: no width tween, no scaled text, no blur.
 The shared surface is opaque `--bg-2`, no backdrop blur, a `--line-1` border and the unchanged card shadow, in both themes.
 Legacy `--acrylic-*` tokens alias these values.
 A task record supplies its host header and lifecycle footer to the same surface and scroller, with no thread/reply row.
+
+## A card's camera and microphone
+
+A card whose own code asks for the camera or microphone gets one row between its title and its body (`capture`), with Allow and Not now, then Stop while it runs: `../voice/VoiceInput.prompt.md`, "A card's camera and microphone".
+No other card has the row, and it takes no room before the card asks.
 
 ## Task keys in a body (FI3-594)
 

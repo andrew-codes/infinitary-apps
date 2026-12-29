@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import retiredSkillIds from "../../../resources/personal-workspace/retired-skills.json" with {
   type: "json",
@@ -74,11 +74,6 @@ function sourceOf(skillId: string): string {
   return skillId === DESIGN_SKILL_ID ? DESIGN_SKILL_SOURCE : join(AUTHORING_SKILLS_SOURCE, skillId);
 }
 
-async function sameBytes(a: string, b: string): Promise<boolean> {
-  const [left, right] = await Promise.all([readFile(a), readFile(b)]);
-  return left.equals(right);
-}
-
 async function filesUnder(root: string): Promise<string[]> {
   const found: string[] = [];
   const walk = async (dir: string): Promise<void> => {
@@ -104,6 +99,18 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+/**
+ * Writes `bytes` as a new file the app owns. An installed source may be
+ * read-only (a Nix store keeps files at 0444), and copying it kept that mode,
+ * so a workspace can already hold copies nothing may open for writing: the
+ * old file is removed first, which needs only its folder to be writable.
+ */
+async function writeFresh(path: string, bytes: Buffer): Promise<void> {
+  await mkdir(join(path, ".."), { recursive: true });
+  await rm(path, { force: true });
+  await writeFile(path, bytes);
+}
+
 /** Makes `target` an exact copy of `source`; answers whether anything changed. */
 async function syncTree(source: string, target: string): Promise<boolean> {
   const [wanted, present] = await Promise.all([
@@ -126,13 +133,12 @@ async function syncTree(source: string, target: string): Promise<boolean> {
         const raw = await readFile(from, "utf8");
         const rendered = Buffer.from(renderAppToolMentions(raw), "utf8");
         if (present.has(file) && rendered.equals(await readFile(to))) return false;
-        await mkdir(join(to, ".."), { recursive: true });
-        await writeFile(to, rendered);
+        await writeFresh(to, rendered);
         return true;
       }
-      if (present.has(file) && (await sameBytes(from, to))) return false;
-      await mkdir(join(to, ".."), { recursive: true });
-      await copyFile(from, to);
+      const bytes = await readFile(from);
+      if (present.has(file) && bytes.equals(await readFile(to))) return false;
+      await writeFresh(to, bytes);
       return true;
     }),
   );

@@ -1,5 +1,6 @@
 {
   "localYesAllow": "Permitir",
+  "localYesAllowHelp": "Autoriza um computador em espera quando a aprovação local é necessária.",
   "localYesAsksTo": "Pede",
   "localYesCliAllowed": "Permitido para {devices}. Uma permissão dura 8 horas, ou até você encerrá-la; uma atualização pergunta de novo toda vez.",
   "localYesCliAsks": "{device} pede permissão aqui: {asksTo}. Execute allow para permitir, ou responda na janela do Infinitary.",

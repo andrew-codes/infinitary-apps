@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "play-commit-stops-in-review",
+      "reason": "The Android release workflow's Google Play commits now stop while Google reviews earlier changes instead of canceling that review; this changes only how the project releases its Android app, not the app itself."
+    }
+  ]
+}

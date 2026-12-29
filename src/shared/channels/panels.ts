@@ -200,6 +200,17 @@ export const panelChannels = {
     request: z.tuple([personalIdSchema]),
     response: z.boolean(),
   },
+  // The captain's first press in a panel's page, as the window that drew it
+  // counts the captain's gestures in a frame (docs/live-prototype-security.md,
+  // "Sound"): kept, so its pages may start sound from their next load on.
+  // False for a panel not served now or one pressed in before.
+  "inf:plugins:pressed": {
+    effect: "change",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([personalIdSchema]),
+    response: z.boolean(),
+  },
   // A piece of a file one of the captain's own panels kept for its pages to
   // show (docs/personal-panels.md, "Files a panel shows"): how the window
   // whose panel page the captain pressed reads it into the app's viewer, or

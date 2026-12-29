@@ -1,4 +1,4 @@
-import type { BatchChange, BatchMember, OpenBatch } from "@shared/batches";
+import type { BatchChange, BatchMember, BatchRecord, OpenBatch } from "@shared/batches";
 import type { Said } from "@shared/i18n/said";
 import type { RepoView } from "@shared/repos";
 import {
@@ -18,6 +18,7 @@ import {
   batchDescription,
   batchOfOneDescription,
 } from "./description";
+import { turnRead } from "./turns";
 import { BATCH_WORDS } from "./words";
 
 /**
@@ -28,7 +29,9 @@ import { BATCH_WORDS } from "./words";
  * over.
  */
 export type StoriesOwner = {
-  options: Pick<BatchesOptions, "note" | "story">;
+  options: Pick<BatchesOptions, "note" | "story" | "approved">;
+  record: (repoId: string) => BatchRecord;
+  stillAt: (repo: RepoView) => boolean;
   label: (repo: RepoView, open: OpenBatch) => string;
 };
 
@@ -76,8 +79,64 @@ export class BatchStories {
   readonly described = new Map<string, string>();
   /** The changes of each project whose missing story this run already said, by task and version. */
   private readonly storyless = new Map<string, Set<string>>();
+  /** Each waiting change whose story's files this run sent, by task and version. */
+  private readonly sent = new Set<string>();
+  /** What each project still sends ahead, one story after another. */
+  private readonly sending = new Map<string, { changes: BatchMember[]; done: Promise<void> }>();
 
   constructor(private readonly host: StoriesOwner) {}
+
+  /**
+   * Send the pictures of `changes`' stories while they wait (docs/forge.md, "Sent ahead of a
+   * start"): each goes where the project lives once, so the pull request that carries them opens
+   * with none left to send. One the host refused goes when that pull request opens, or with the
+   * next change that fits. One whose answer never came, as when the app closed meanwhile, may be
+   * there already: it is never sent again by itself (`StoryAttachments.upload`), and the batch's
+   * words go without that change's story.
+   */
+  sendAhead(repo: RepoView, changes: readonly BatchMember[], forge: Forge): void {
+    const under = this.sending.get(repo.id);
+    if (under) {
+      under.changes = [...changes];
+      return;
+    }
+    const sending = { changes: [...changes], done: Promise.resolve() };
+    this.sending.set(repo.id, sending);
+    sending.done = (async () => {
+      for (let next = sending.changes.shift(); next; next = sending.changes.shift()) {
+        const version = `${next.taskId} ${next.head}`;
+        if (this.sent.has(version) || !this.waits(repo, next)) continue;
+        try {
+          await this.host.options.story(next, forge);
+          this.sent.add(version);
+        } catch (caught) {
+          const why = caught instanceof Error ? caught.message : caught;
+          console.warn("[batches] sending a waiting change's pictures ahead:", why);
+        }
+      }
+      this.sending.delete(repo.id);
+    })();
+  }
+
+  /** Whether a change still waits in line at this version, approved, for this same address. */
+  private waits(repo: RepoView, { taskId, head }: BatchMember): boolean {
+    const { line } = this.host.record(repo.id);
+    return (
+      this.host.stillAt(repo) &&
+      line.some((entry) => entry.taskId === taskId && entry.head === head) &&
+      this.host.options.approved(taskId, head, repo) === true
+    );
+  }
+
+  /** A waiting change's story was confirmed again and may hold other pictures. */
+  revised({ taskId, head }: Pick<BatchChange, "taskId" | "head">): void {
+    this.sent.delete(`${taskId} ${head}`);
+  }
+
+  /** The end of what is being sent ahead for a project, or now with nothing. */
+  settled(repoId: string): Promise<void> {
+    return this.sending.get(repoId)?.done ?? Promise.resolve();
+  }
 
   async openRequest(
     open: OpenBatch,
@@ -218,8 +277,10 @@ export class BatchStories {
     forge: Forge,
     trial = false,
   ): Promise<{ body: string; comments: string[]; uncarried: Uncarried }> {
-    const stories = await Promise.all(
-      open.members.map((member) => this.host.options.story(member, forge).catch(() => undefined)),
+    const stories = await turnRead(() =>
+      Promise.all(
+        open.members.map((member) => this.host.options.story(member, forge).catch(() => undefined)),
+      ),
     );
     // Named by number, so the host links the batch from each outside pull request it carries.
     const outside = open.members.flatMap((member) =>

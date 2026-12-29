@@ -145,6 +145,8 @@ describe("a batch merge whose outcome the host did not confirm", () => {
 
   it("holds a merge with no reference whose pull request is still open, sends nothing again, and finishes if the host merges it after all", async () => {
     const home = await unconfirmedBatch();
+    // The pass after the merge reads the pull request still open with no reference and holds it.
+    await home.pass();
     const head = home.open().head;
     expect(home.open().unconfirmed).toBeUndefined();
     expect(home.open().hold).toMatchObject({

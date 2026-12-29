@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "生成了圖片",
+  "activityMadeAVideo": "生成了影片",
   "activityMadePicture": "生成了圖片：{path}",
+  "activityMadeVideo": "生成了影片：{path}",
   "activityPanelLinesLabel": "動態項目",
   "activitySearchedWebWith": "用 {source} 在網路上搜尋了「{query}」"
 }

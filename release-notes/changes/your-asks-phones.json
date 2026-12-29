@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "your-asks-phones",
+      "kind": "feature",
+      "title": "See your asks on your phone",
+      "body": "The Tasks tab on the iPhone, iPad and Android apps has a switch between Tasks and Your asks. Your asks lists each of your messages that started work, newest first, with its tasks, what each one waits for, and whether a merged change is in your app yet. Finished tasks fold into one line you tap to open, and search also matches your own words. A computer on an older version of the app shows no switch.",
+      "area": "devices",
+      "picture": {
+        "dark": "your-asks-phones-dark.webp",
+        "light": "your-asks-phones-light.webp",
+        "alt": "The Tasks tab on an Android phone, switched to Your asks: a message with four of four tasks done, one of them not in your app yet and three folded into a 3 done line, above a message whose first task waits on you"
+      },
+      "docsSite": [
+        "iphone-and-ipad"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,575 @@
+{
+
+  "ar": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "de": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "es": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "fr": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "ja": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "ko": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "pt-br": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "ru": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "vi": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "zh-hans": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  },
+
+  "zh-hant": {
+
+    "start": "7409125cf15eb236",
+
+    "#the-computer-where-your-first-mate-lives": "8eac98b3bda4ce1d",
+
+    "#the-map-of-your-devices": "1ea7ae3e0d4f7459",
+
+    "#add-a-computer": "0e74184a0a3e8504",
+
+    "#control-your-first-mate-from-another-computer": "9775293103e47412",
+
+    "#control-from-a-web-browser": "30f0b4ae94cb1b69",
+
+    "#keep-several-first-mates": "017bd29577dda77d",
+
+    "#rename-a-computer": "b1feef273d5da84f",
+
+    "#choose-what-a-computer-can-do": "d74e9ce99a500953",
+
+    "#the-hours-a-computer-takes-work": "3286d518b0f379ed",
+
+    "#add-a-computer-that-only-takes-work": "5984b9c3f468ad3f",
+
+    "#a-computer-that-runs-work": "ee53085225756eb6",
+
+    "#keep-a-computer-awake-while-it-works": "b15bd2620c0aef19",
+
+    "#let-heavy-runs-wait-their-turn": "c6845ae9947cdd44",
+
+    "#disk-space-on-a-computer-that-runs-work": "375441578b5028e3",
+
+    "#move-a-task-to-another-computer": "7d13ded1cf72158c",
+
+    "#files-on-another-computer": "d6e1536f63b7c2d1",
+
+    "#move-your-first-mate": "188a85733ee5ef57",
+
+    "#keep-a-copy-on-another-computer": "87e63937a6f9bfe4",
+
+    "#take-over": "aa03ed3a1d83433d",
+
+    "#if-the-lost-computer-comes-back": "51be8f438050f6be",
+
+    "#how-computers-find-each-other": "ad34814b06cb5570",
+
+    "#reach-your-first-mate-at-another-address": "a353ca76b8c6dcc7",
+
+    "#built-in-tailscale": "00ac164c668af6a7"
+
+  }
+
+}

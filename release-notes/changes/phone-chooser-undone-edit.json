@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-chooser-undone-edit",
+      "reason": "Internal: a phone check requested after a pass also runs the parts whose edit the change undid since the pass or moved to another place in the same file. Only which of the project's own phone checks run changes; nothing in the app changes."
+    }
+  ]
+}

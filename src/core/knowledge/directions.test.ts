@@ -1,4 +1,5 @@
 import { openInMemoryDatabase } from "@core/storage/db";
+import { KnowledgeStore } from "@core/storage/knowledgeStore";
 import { describe, expect, it } from "vitest";
 import type { KnowledgeActor } from "./access";
 import { renderDirections } from "./directions";
@@ -452,5 +453,64 @@ describe("a direction named by a start of its id", () => {
     });
     expect(saved.direction.id).toMatch(/^d-[a-z0-9]{6}$/);
     expect(knowledge.directions.newId()).toMatch(/^d-[a-z0-9]{6}$/);
+  });
+});
+
+// INF-17122: the merge question reads a project's applying directions for every approved change
+// on each pass over its batch. One pass reads them from the collection once per project, and a
+// direction changed during the pass reads changed at once.
+describe("the directions one pass shares", () => {
+  it("reads each project's directions once in a pass, and a change in the pass at once", () => {
+    const store = KnowledgeStore.inMemory();
+    const stored = store.directions.bind(store);
+    let reads = 0;
+    store.directions = () => {
+      reads += 1;
+      return stored();
+    };
+    const projects = [HARBOR, DOCK];
+    const knowledge = new KnowledgeService({
+      store,
+      projects: {
+        get: (id) => projects.find((project) => project.id === id),
+        list: () => projects,
+      },
+      now: () => 1_792_000_000_000,
+    });
+    for (const [id, scope, text] of [
+      ["keep-green", HARBOR.id, "Keep harbor's main check green before any release."],
+      ["dock-tests", DOCK.id, "Run dock's journeys before every merge."],
+    ] as const)
+      knowledge.directions.change({ op: "add", id, scope, text, reason: "The captain asked." });
+    const texts = (repoId: string) =>
+      knowledge.directions.applying(repoId).map((row) => `${row.id}: ${row.text}`);
+    reads = 0;
+    const pass = knowledge.directions.readProjection(() => {
+      const answers = [texts(HARBOR.id), texts(DOCK.id), texts(HARBOR.id), texts(DOCK.id)];
+      const passReads = reads;
+      knowledge.directions.change({
+        op: "revise",
+        id: "keep-green",
+        text: "Keep harbor's main check green before every merge.",
+        expectedRevision: 1,
+        reason: "The captain asked again.",
+      });
+      return { answers, passReads, revised: texts(HARBOR.id) };
+    });
+    expect(pass.answers).toEqual([
+      ["keep-green: Keep harbor's main check green before any release."],
+      ["dock-tests: Run dock's journeys before every merge."],
+      ["keep-green: Keep harbor's main check green before any release."],
+      ["dock-tests: Run dock's journeys before every merge."],
+    ]);
+    expect(pass.passReads).toBe(2);
+    expect(pass.revised).toEqual([
+      "keep-green: Keep harbor's main check green before every merge.",
+    ]);
+    // Outside a pass, every read is the collection's own.
+    reads = 0;
+    texts(HARBOR.id);
+    texts(HARBOR.id);
+    expect(reads).toBe(2);
   });
 });

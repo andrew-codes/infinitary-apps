@@ -1,5 +1,5 @@
 import type { CardOverlay, CardOverlayRefusal } from "@shared/cardOverlay";
-import { overlayKeyAllowed } from "@shared/cardOverlay";
+import { callMuteKey, overlayKeyAllowed } from "@shared/cardOverlay";
 import { SYSTEM_WORDS } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import {
@@ -47,7 +47,16 @@ import { commandMatches, commandOffered } from "../app/commandRows";
 import { setKeyReminders, useKeyReminders } from "../app/keyReminderState";
 import { useShellStore } from "../app/store";
 import { markWindowKeys } from "../app/windowKeysMark";
-import { Badge, Button, GroupedPills, Input, KeyCap, Switch } from "../design";
+import {
+  Badge,
+  Button,
+  GroupedPills,
+  Input,
+  KeyCap,
+  RowMenu,
+  type RowMenuItem,
+  Switch,
+} from "../design";
 import { thisDesktop } from "../design/core/desktop";
 import { setInstalledKeymap, useInstalledKeymap } from "../design/core/installedKeys";
 import {
@@ -57,7 +66,7 @@ import {
   savedAfterRecording,
   takesSecondKey,
 } from "./keyRecorder";
-import { ROW_GAP, SectionLabel, SettingError, SettingRow } from "./settingRows";
+import { ROW_GAP, SettingError, SettingRow } from "./settingRows";
 
 /**
  * Settings → Keyboard (docs/keyboard.md, "Changing keys"; design
@@ -128,10 +137,11 @@ export function KeyboardTab() {
     prefixRecordingNow.current = next;
     setPrefixRecordingState(next);
   };
-  // The card overlay's key being recorded (docs/card-overlay.md): one recording at a time, as every row's.
-  const [overlayRecording, setOverlayRecordingState] = useState(false);
-  const overlayRecordingNow = useRef(false);
-  const setOverlayRecording = (next: boolean) => {
+  // The card overlay's key or the call's mute key being recorded (docs/card-overlay.md): one
+  // recording at a time, as every row's.
+  const [overlayRecording, setOverlayRecordingState] = useState<OverlayRecording>(false);
+  const overlayRecordingNow = useRef<OverlayRecording>(false);
+  const setOverlayRecording = (next: OverlayRecording) => {
     overlayRecordingNow.current = next;
     setOverlayRecordingState(next);
   };
@@ -145,7 +155,7 @@ export function KeyboardTab() {
   const [resetArmed, setResetArmed] = useState(false);
   const recordingId =
     recording?.id ?? (prefixRecording ? "prefix" : overlayRecording ? "card-overlay" : null);
-  const anyRecording = recording !== null || prefixRecording !== null || overlayRecording;
+  const anyRecording = recording !== null || prefixRecording !== null || overlayRecording !== false;
 
   /** Saves a change whole; a refusal stays beside the row it came from. */
   const write = (next: SavedKeymap, at: AnyCommandId | "all" | "prefix") => {
@@ -289,10 +299,76 @@ export function KeyboardTab() {
       commandMatches(rowText(id, snapshot.bindings, panels), query),
   );
   const unknown = unknownCommands(snapshot.saved, panels);
+  // With no search, a command with no key and no change waits behind a button.
+  // One the person acts on keeps its place until they leave the tab, so a
+  // recorded or removed key never moves the row they are working in.
+  const [keyless, setKeyless] = useState(false);
+  const [placed, setPlaced] = useState<Readonly<Record<string, boolean>>>({});
+  const waits = (id: AnyCommandId) =>
+    placed[id] ?? (keysOf(snapshot.bindings, id).length === 0 && !isChanged(snapshot.saved, id));
+  const keepPlace = (id: AnyCommandId) => setPlaced((held) => ({ [id]: waits(id), ...held }));
+  const waiting = query.trim() === "" ? shown.filter(waits) : [];
+  const listed = waiting.length === 0 ? shown : shown.filter((id) => !waits(id));
+  const commandRow = (id: AnyCommandId, index: number) => (
+    <CommandRow
+      key={id}
+      id={id}
+      first={index === 0}
+      snapshot={snapshot}
+      recording={recording?.id === id ? recording : null}
+      busy={saving}
+      prefix={prefix}
+      error={error?.at === id ? error.text : null}
+      onRecord={() => {
+        keepPlace(id);
+        setError(null);
+        setPrefixRecording(null);
+        setOverlayRecording(false);
+        setRecording({ id, keys: null });
+      }}
+      onCancel={() => setRecording(null)}
+      onSave={(mode) => {
+        const next = savedAfterRecording(
+          snapshot.saved,
+          snapshot.bindings,
+          id,
+          recording?.keys ?? null,
+          mode,
+          panels,
+          thisDesktop().keys,
+          prefix,
+        );
+        if (next) write(next, id);
+      }}
+      onPlace={(binding, when) =>
+        write(
+          withKeys(
+            snapshot.saved,
+            id,
+            keysOf(snapshot.bindings, id).map((key) => {
+              if (!sameBinding(key, binding)) return key;
+              const { when: _old, ...chord } = key;
+              return when ? { ...chord, when } : chord;
+            }),
+            snapshot.panels,
+            thisDesktop().keys,
+          ),
+          id,
+        )
+      }
+      onRemove={() => {
+        keepPlace(id);
+        write(withKeys(snapshot.saved, id, [], panels, thisDesktop().keys), id);
+      }}
+      onReset={() => {
+        keepPlace(id);
+        write(withCatalogKeys(snapshot.saved, id), id);
+      }}
+    />
+  );
 
   return (
     <div data-keyboard-settings="">
-      <SectionLabel>{m.settingsKeyboardHeading()}</SectionLabel>
       <div style={{ marginBottom: ROW_GAP }}>
         <SettingRow
           id="keyboard-preset"
@@ -316,18 +392,20 @@ export function KeyboardTab() {
           }
         />
       </div>
-      <div style={{ marginBottom: ROW_GAP }}>
+      <div
+        style={{ display: "flex", flexDirection: "column", gap: ROW_GAP, marginBottom: ROW_GAP }}
+      >
         <KeyReminderRow />
         <TypingMarkRow />
       </div>
       <CardOverlayRow
         recording={overlayRecording}
         pressTo={overlayPress}
-        onRecord={() => {
+        onRecord={(which) => {
           setError(null);
           setRecording(null);
           setPrefixRecording(null);
-          setOverlayRecording(true);
+          setOverlayRecording(which);
         }}
         onStop={() => setOverlayRecording(false)}
       />
@@ -399,56 +477,23 @@ export function KeyboardTab() {
       )}
       {error?.at === "all" && <SettingError error={error.text} surface="keyboard" />}
       <ul style={LIST}>
-        {shown.map((id, index) => (
-          <CommandRow
-            key={id}
-            id={id}
-            first={index === 0}
-            snapshot={snapshot}
-            recording={recording?.id === id ? recording : null}
-            busy={saving}
-            prefix={prefix}
-            error={error?.at === id ? error.text : null}
-            onRecord={() => {
-              setError(null);
-              setPrefixRecording(null);
-              setOverlayRecording(false);
-              setRecording({ id, keys: null });
-            }}
-            onCancel={() => setRecording(null)}
-            onSave={(mode) => {
-              const next = savedAfterRecording(
-                snapshot.saved,
-                snapshot.bindings,
-                id,
-                recording?.keys ?? null,
-                mode,
-                panels,
-                thisDesktop().keys,
-                prefix,
-              );
-              if (next) write(next, id);
-            }}
-            onPlace={(binding, when) =>
-              write(
-                withKeys(
-                  snapshot.saved,
-                  id,
-                  keysOf(snapshot.bindings, id).map((key) => {
-                    if (!sameBinding(key, binding)) return key;
-                    const { when: _old, ...chord } = key;
-                    return when ? { ...chord, when } : chord;
-                  }),
-                  snapshot.panels,
-                  thisDesktop().keys,
-                ),
-                id,
-              )
-            }
-            onRemove={() => write(withKeys(snapshot.saved, id, [], panels, thisDesktop().keys), id)}
-            onReset={() => write(withCatalogKeys(snapshot.saved, id), id)}
-          />
-        ))}
+        {listed.map(commandRow)}
+        {waiting.length > 0 && (
+          <li style={{ ...ROW, padding: "var(--space-1) var(--space-2)" }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={keyless}
+              data-keyboard-keyless=""
+              onClick={() => setKeyless(!keyless)}
+            >
+              {keyless
+                ? m.settingsKeyboardKeylessHide()
+                : m.settingsKeyboardKeylessShow({ count: waiting.length })}
+            </Button>
+          </li>
+        )}
+        {keyless && waiting.map((id) => commandRow(id, listed.length))}
         {shown.length === 0 && (
           <li
             style={{ ...ROW, borderTop: "none", color: "var(--fg-3)", fontSize: "var(--text-sm)" }}
@@ -534,36 +579,65 @@ function CommandRow({
   const label = labelOf(id, snapshot.panels);
   const keys = keysOf(snapshot.bindings, id);
   const changed = isChanged(snapshot.saved, id);
+  const inWindow = commandEntry(id, snapshot.panels)?.scope === "window";
+  const panel = snapshot.panels.find((command) => command.id === id);
+  // Said only where it is not the usual place, the whole window.
+  const where = inWindow && (!panel || panel.own) ? null : whereOf(id, snapshot.panels);
+  const places: RowMenuItem[] = !inWindow
+    ? []
+    : keys
+        .filter((key) => key.meta || key.ctrl || key.alt || /^F\d+$/.test(key.key))
+        .map((key) => {
+          const words = bindingLabel(key, thisDesktop().keys);
+          return {
+            id: `when-${words}`,
+            label:
+              keys.length > 1
+                ? m.settingsKeyboardOnlyNotTypingKey({ key: words })
+                : m.settingsKeyboardOnlyNotTyping(),
+            checked: key.when === "not-typing",
+            disabled: busy || recording !== null,
+            onSelect: () => onPlace(key, key.when === "not-typing" ? undefined : "not-typing"),
+          };
+        });
+  const items: RowMenuItem[] = [
+    ...places,
+    ...(places.length > 0 && (keys.length > 0 || changed) ? [{ separator: true as const }] : []),
+    ...(keys.length > 0
+      ? [{ id: "remove", label: m.settingsKeyboardRemove(), disabled: busy, onSelect: onRemove }]
+      : []),
+    ...(changed
+      ? [{ id: "reset", label: m.settingsKeyboardReset(), disabled: busy, onSelect: onReset }]
+      : []),
+  ];
   return (
     <li
       data-keyboard-command={id}
       data-keyboard-changed={changed || undefined}
-      style={{ ...ROW, ...(first ? { borderTop: "none" } : {}) }}
+      style={{
+        ...ROW,
+        padding: "var(--space-1) var(--space-3) var(--space-1) var(--space-4)",
+        ...(first ? { borderTop: "none" } : {}),
+      }}
     >
-      <div style={{ flex: "1 1 calc(var(--space-9) * 2)", minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <span style={{ fontSize: "var(--text-base)", color: "var(--fg-1)", fontWeight: 500 }}>
-            {label}
-          </span>
-          {changed && <Badge>{m.settingsKeyboardChanged()}</Badge>}
-        </div>
-        <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-3)" }}>
-          {whereOf(id, snapshot.panels)}
-        </div>
+      <div
+        style={{
+          flex: "1 1 calc(var(--space-9) * 2)",
+          minWidth: 0,
+          display: "flex",
+          alignItems: "baseline",
+          flexWrap: "wrap",
+          gap: "0 var(--space-3)",
+        }}
+      >
+        <span style={{ fontSize: "var(--text-base)", color: "var(--fg-1)", fontWeight: 500 }}>
+          {label}
+        </span>
+        {where && <span style={{ fontSize: "var(--text-sm)", color: "var(--fg-3)" }}>{where}</span>}
+        {changed && <Badge>{m.settingsKeyboardChanged()}</Badge>}
         {error && <SettingError error={error} surface="keyboard" />}
       </div>
-      <Keys
-        keys={keys}
-        place={
-          commandEntry(id, snapshot.panels)?.scope === "window"
-            ? {
-                label,
-                busy: busy || recording !== null,
-                onChange: onPlace,
-              }
-            : undefined
-        }
-      />
+      <Keys keys={keys} />
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
         <Button
           variant="secondary"
@@ -575,24 +649,12 @@ function CommandRow({
         >
           {m.settingsKeyboardRecord()}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={m.settingsKeyboardRemoveLabel({ command: label })}
-          disabled={busy || keys.length === 0}
-          onClick={onRemove}
-        >
-          {m.settingsKeyboardRemove()}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={m.settingsKeyboardResetLabel({ command: label })}
-          disabled={busy || !changed}
-          onClick={onReset}
-        >
-          {m.settingsKeyboardReset()}
-        </Button>
+        {/* Its room stays where a row has nothing to offer, so the buttons line up. */}
+        <span style={{ width: 28, height: 28, flexShrink: 0 }}>
+          {items.length > 0 && (
+            <RowMenu label={m.settingsKeyboardMore({ command: label })} items={items} />
+          )}
+        </span>
       </div>
       {recording && (
         <Recorder
@@ -611,12 +673,7 @@ function CommandRow({
   );
 }
 
-type PlaceControl = {
-  label: string;
-  busy: boolean;
-  onChange: (binding: KeyBinding, when: "not-typing" | undefined) => void;
-};
-function Keys({ keys, place }: { keys: readonly KeyBinding[]; place?: PlaceControl }) {
+function Keys({ keys }: { keys: readonly KeyBinding[] }) {
   if (keys.length === 0)
     return (
       <span data-keyboard-keys="" style={{ fontSize: "var(--text-sm)", color: "var(--fg-3)" }}>
@@ -634,40 +691,7 @@ function Keys({ keys, place }: { keys: readonly KeyBinding[]; place?: PlaceContr
       }}
     >
       {keys.map((binding) => (
-        <span
-          key={bindingLabel(binding, thisDesktop().keys)}
-          style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}
-        >
-          <BindingCaps binding={binding} />
-          {place && (binding.meta || binding.ctrl || binding.alt || /^F\d+$/.test(binding.key)) && (
-            <select
-              aria-label={m.settingsKeyboardWhereLabel({
-                key: bindingLabel(binding, thisDesktop().keys),
-                command: place.label,
-              })}
-              value={binding.when ?? "anywhere"}
-              disabled={place.busy}
-              onChange={(event) =>
-                place.onChange(
-                  binding,
-                  event.target.value === "not-typing" ? "not-typing" : undefined,
-                )
-              }
-              style={{
-                fontFamily: "var(--font-ui)",
-                fontSize: "var(--text-xs)",
-                color: "var(--fg-3)",
-                background: "var(--bg-1)",
-                border: "1px solid var(--line-1)",
-                borderRadius: "var(--radius-s)",
-                padding: "var(--space-1)",
-              }}
-            >
-              <option value="anywhere">{m.settingsKeyboardAnywhere()}</option>
-              <option value="not-typing">{m.settingsKeyboardNotTyping()}</option>
-            </select>
-          )}
-        </span>
+        <BindingCaps key={bindingLabel(binding, thisDesktop().keys)} binding={binding} />
       ))}
     </span>
   );
@@ -680,8 +704,13 @@ function BindingCaps({ binding }: { binding: KeyBinding }) {
       data-keyboard-key={bindingLabel(binding, keys)}
       style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)" }}
     >
-      <KeyCap>{chordLabel(binding, keys)}</KeyCap>
-      {binding.second && <KeyCap>{chordLabel(binding.second, keys)}</KeyCap>}
+      {/* Key names stay English (docs/i18n.md, "What stays English"); the message
+          only carries them, so the long pseudo-language brackets a new command's
+          keys as catalog text instead of each one becoming a language finding. */}
+      <KeyCap>{m.settingsKeyboardKeyCap({ keys: chordLabel(binding, keys) })}</KeyCap>
+      {binding.second && (
+        <KeyCap>{m.settingsKeyboardKeyCap({ keys: chordLabel(binding.second, keys) })}</KeyCap>
+      )}
       {binding.when === "not-typing" && (
         <span style={{ fontSize: "var(--text-xs)", color: "var(--fg-3)" }}>
           {m.settingsKeyboardNotTyping()}
@@ -974,6 +1003,9 @@ function TypingMarkRow() {
   );
 }
 
+/** Which of the overlay's two keys is being recorded, if one is. */
+type OverlayRecording = false | "key" | "mute";
+
 /** Why the overlay's key did not change or does not work, in the row's words. */
 function overlayError(
   overlay: CardOverlay,
@@ -987,6 +1019,8 @@ function overlayError(
     return desktop.windows
       ? m.settingsKeyboardCardOverlayNotAllowedWindows({ key: label(refused.key) })
       : m.settingsKeyboardCardOverlayNotAllowed({ key: label(refused.key) });
+  if (refused?.reason === "same")
+    return m.settingsKeyboardCardOverlaySame({ key: label(refused.key) });
   if (refused?.reason === "system")
     return overlay.on
       ? m.settingsKeyboardCardOverlaySystemKept({
@@ -1009,6 +1043,34 @@ function overlayError(
 }
 
 /**
+ * Why the call's mute key did not change or does nothing now, in its row's
+ * words. A refused change always keeps the key before it, since every change
+ * of the mute key is tried, switch on or off (`CardOverlayController.set`).
+ */
+function muteError(
+  overlay: CardOverlay,
+  refused: { reason: CardOverlayRefusal; key: KeyChord } | null,
+): string | null {
+  const desktop = thisDesktop();
+  const label = (chord: KeyChord) => chordLabel(chord, desktop.keys);
+  const system = SYSTEM_WORDS[desktop.windows ? "windows" : "macos"];
+  const kept = label(callMuteKey(overlay));
+  if (refused?.reason === "not-allowed")
+    return desktop.windows
+      ? m.settingsKeyboardCallMuteNotAllowedWindows({ key: label(refused.key) })
+      : m.settingsKeyboardCallMuteNotAllowed({ key: label(refused.key) });
+  if (refused?.reason === "same")
+    return m.settingsKeyboardCallMuteSame({ key: label(refused.key) });
+  if (refused?.reason === "system")
+    return m.settingsKeyboardCallMuteSystem({ system, key: label(refused.key), kept });
+  if (refused?.reason === "taken")
+    return m.settingsKeyboardCallMuteKept({ system, key: label(refused.key), kept });
+  if (overlay.on && overlay.muteTaken)
+    return m.settingsKeyboardCallMuteTaken({ system, key: kept });
+  return null;
+}
+
+/**
  * The card overlay's switch and key (docs/card-overlay.md), on a Mac or a Windows PC:
  * on, the key shows the card stack over any app, a full-screen game
  * included. A key the system will not register, or one of the system's own
@@ -1020,16 +1082,20 @@ function CardOverlayRow({
   onRecord,
   onStop,
 }: {
-  recording: boolean;
+  recording: OverlayRecording;
   /** Filled with this row's answer to a press the Keyboard tab recorded for it. */
   pressTo: React.MutableRefObject<((chord: KeyChord) => void) | null>;
-  onRecord: () => void;
+  onRecord: (which: "key" | "mute") => void;
   onStop: () => void;
 }) {
   const [overlay, setOverlay] = useState<CardOverlay | null>(null);
   const [refused, setRefused] = useState<{ reason: CardOverlayRefusal; key: KeyChord } | null>(
     null,
   );
+  const [muteRefused, setMuteRefused] = useState<{
+    reason: CardOverlayRefusal;
+    key: KeyChord;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -1047,30 +1113,42 @@ function CardOverlayRow({
     };
   }, []);
 
-  const save = (on: boolean, key: KeyChord) => {
+  /** Saves the switch and both keys; a refusal stays under the row whose key changed. */
+  const save = (on: boolean, key: KeyChord, muteKey: KeyChord, which: "key" | "mute") => {
     setSaving(true);
     void window.infinitary.cardOverlay
-      .set({ on, key })
+      .set({ on, key, muteKey })
       .then(({ overlay: next, refused: reason }) => {
         setOverlay(next);
-        setRefused(reason ? { reason, key } : null);
+        const refusal = reason ? { reason, key: which === "mute" ? muteKey : key } : null;
+        setRefused(which === "key" ? refusal : null);
+        setMuteRefused(which === "mute" ? refusal : null);
         if (reason !== "not-allowed") onStop();
       })
       .catch(() => {})
       .finally(() => setSaving(false));
   };
   pressTo.current = (chord) => {
-    if (!overlayKeyAllowed(chord)) setRefused({ reason: "not-allowed", key: chord });
-    else if (overlay) save(overlay.on, chord);
+    const which = recording === "mute" ? "mute" : "key";
+    const refuse = which === "mute" ? setMuteRefused : setRefused;
+    if (!overlayKeyAllowed(chord)) refuse({ reason: "not-allowed", key: chord });
+    else if (overlay)
+      save(
+        overlay.on,
+        which === "key" ? chord : overlay.key,
+        which === "mute" ? chord : callMuteKey(overlay),
+        which,
+      );
   };
 
   if (!overlay || overlay.problem === "unsupported") return null;
   const desktop = thisDesktop();
   const keyLabel = chordLabel(overlay.key, desktop.keys);
+  const muteLabel = chordLabel(callMuteKey(overlay), desktop.keys);
   // A Windows PC on Arm has no overlay: the row says why, and its switch and key stay put.
   const arm = overlay.problem === "arm";
   return (
-    <div style={{ marginBottom: ROW_GAP }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: ROW_GAP, marginBottom: ROW_GAP }}>
       <SettingRow
         id="keyboard-card-overlay"
         title={m.settingsKeyboardCardOverlay()}
@@ -1090,12 +1168,12 @@ function CardOverlayRow({
               variant="secondary"
               size="sm"
               aria-label={m.settingsKeyboardCardOverlayChangeLabel()}
-              aria-pressed={recording}
+              aria-pressed={recording === "key"}
               disabled={saving || arm}
               onClick={() => {
                 setRefused(null);
-                if (recording) onStop();
-                else onRecord();
+                if (recording === "key") onStop();
+                else onRecord("key");
               }}
             >
               {m.settingsKeyboardCardOverlayChange()}
@@ -1105,43 +1183,85 @@ function CardOverlayRow({
                 checked={overlay.on}
                 aria-label={m.settingsKeyboardCardOverlay()}
                 disabled={saving || arm}
-                onChange={(next) => save(next, overlay.key)}
+                onChange={(next) => save(next, overlay.key, callMuteKey(overlay), "key")}
               />
             </span>
           </div>
         }
         error={overlayError(overlay, refused)}
         detail={
-          recording && (
-            <fieldset
-              data-keyboard-card-overlay-recorder=""
-              aria-label={m.settingsKeyboardCardOverlayRecording()}
-              style={{
-                margin: "var(--space-2) 0 0",
-                minWidth: 0,
-                display: "flex",
-                flexDirection: "column",
-                gap: "var(--space-2)",
-                padding: "var(--space-3)",
-                background: "var(--bg-2)",
-                border: "1px solid var(--accent)",
-                borderRadius: "var(--radius-m)",
-              }}
-            >
-              <div aria-live="polite" style={{ fontSize: "var(--text-sm)", color: "var(--fg-2)" }}>
-                {desktop.windows
-                  ? m.settingsKeyboardCardOverlayPressWindows()
-                  : m.settingsKeyboardCardOverlayPress()}
-              </div>
-              <div>
-                <Button variant="ghost" size="sm" onClick={onStop}>
-                  {m.settingsKeyboardPrefixCancel()}
-                </Button>
-              </div>
-            </fieldset>
+          recording === "key" && (
+            <OverlayRecorder label={m.settingsKeyboardCardOverlayRecording()} onStop={onStop} />
           )
         }
       />
+      {!arm && (
+        <SettingRow
+          id="keyboard-call-mute"
+          title={m.settingsKeyboardCallMute()}
+          description={m.settingsKeyboardCallMuteDescription({ key: muteLabel })}
+          control={
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              <span data-keyboard-call-mute-key={muteLabel}>
+                <KeyCap>{muteLabel}</KeyCap>
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={m.settingsKeyboardCallMuteChangeLabel()}
+                aria-pressed={recording === "mute"}
+                disabled={saving}
+                onClick={() => {
+                  setMuteRefused(null);
+                  if (recording === "mute") onStop();
+                  else onRecord("mute");
+                }}
+              >
+                {m.settingsKeyboardCardOverlayChange()}
+              </Button>
+            </div>
+          }
+          error={muteError(overlay, muteRefused)}
+          detail={
+            recording === "mute" && (
+              <OverlayRecorder label={m.settingsKeyboardCallMuteRecording()} onStop={onStop} />
+            )
+          }
+        />
+      )}
     </div>
+  );
+}
+
+/** The recorder under the overlay's key or the mute key: what to press, and Cancel. */
+function OverlayRecorder({ label, onStop }: { label: string; onStop: () => void }) {
+  const desktop = thisDesktop();
+  return (
+    <fieldset
+      data-keyboard-card-overlay-recorder=""
+      aria-label={label}
+      style={{
+        margin: "var(--space-2) 0 0",
+        minWidth: 0,
+        display: "flex",
+        flexDirection: "column",
+        gap: "var(--space-2)",
+        padding: "var(--space-3)",
+        background: "var(--bg-2)",
+        border: "1px solid var(--accent)",
+        borderRadius: "var(--radius-m)",
+      }}
+    >
+      <div aria-live="polite" style={{ fontSize: "var(--text-sm)", color: "var(--fg-2)" }}>
+        {desktop.windows
+          ? m.settingsKeyboardCardOverlayPressWindows()
+          : m.settingsKeyboardCardOverlayPress()}
+      </div>
+      <div>
+        <Button variant="ghost" size="sm" onClick={onStop}>
+          {m.settingsKeyboardPrefixCancel()}
+        </Button>
+      </div>
+    </fieldset>
   );
 }

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "app-store-watch-closes-records",
+      "reason": "Internal: the App Store watch closes the public records of finished iPhone versions in this project's repository; nothing in the app changes."
+    }
+  ]
+}

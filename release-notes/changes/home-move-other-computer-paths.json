@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "home-move-other-computer-paths",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Moving your first mate between Windows and Linux or a Mac keeps your folders working",
+      "body": "When you move your first mate from a Windows computer to Linux or a Mac, or back, your personal workspace and your tasks' working copies now name their folders on the new computer, so a personal workspace task can start there. Moved projects land in the same place under your home folder or data folder, or in fleet under their own folder's name, instead of a folder named after their whole Windows path. A first mate already moved this way is repaired the next time it starts; projects already moved keep the folder they landed in.",
+      "noPicture": "No screen changes: the moved record names the right folders.",
+      "noDocsSite": "The docs site does not describe where a moved first mate's folders land; this fix makes the move carry them as it already does between two computers of the same kind.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -50,6 +50,14 @@ const batchRowSuggestions = {
   note: z.string().trim().min(1).max(200).optional(),
 };
 
+/**
+ * The computer that runs work an adopted folder is on, by its name or
+ * device id: the home copies the folder into the projects folder
+ * (docs/fleet.md, "A folder on another computer"). Absent or naming the
+ * home, the folder is on the home.
+ */
+const proposedComputerSchema = z.string().trim().min(1).max(120);
+
 /** Bounds on how many projects one batch setup card may carry. */
 export const PROJECT_SETUP_BATCH_MIN = 2;
 export const PROJECT_SETUP_BATCH_MAX = 24;
@@ -76,6 +84,7 @@ export const batchProjectSetupItemSchema = z.discriminatedUnion("kind", [
     name: z.string().optional(),
     key: projectKeyChoiceSchema.optional(),
     project: projectJoinSchema.optional(),
+    computer: proposedComputerSchema.optional(),
     ...batchRowSuggestions,
   }),
 ]);
@@ -107,6 +116,7 @@ export const projectSetupProposalSchema = z.discriminatedUnion("kind", [
     name: z.string().optional(),
     key: projectKeyChoiceSchema.optional(),
     project: projectJoinSchema.optional(),
+    computer: proposedComputerSchema.optional(),
     ...suggestions,
   }),
   z.strictObject({

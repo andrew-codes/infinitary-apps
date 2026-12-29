@@ -5,6 +5,7 @@ import type { TaskRecord } from "../storage/taskRecords";
 import type { DependencyWait } from "../tasks/dependencyWaits";
 import { TaskGraph } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
+import { answerHoldsNoPart, reviewPartQuestion } from "./baseFollow";
 import {
   baseApprovalEndedWake,
   baseClosedUnmergedOnce,
@@ -17,7 +18,8 @@ import {
   waitMovedOnce,
   waitMovedWake,
 } from "./deliveryWakes";
-import { candidateHead, waitingInLine } from "./mergeAuthorization";
+import { candidateHead, keptMergeRestsNow, waitingInLine } from "./mergeAuthorization";
+import { restingNotedLine } from "./restingBuilder";
 import type { TypedWake } from "./wakes";
 
 /** A typed wait a task stands on: how it was declared, and the work it names. */
@@ -47,6 +49,9 @@ export class DependencySteers {
    * no once-name, so this keeps the sweep from retrying it every tick.
    */
   private readonly resumesTried = new Set<string>();
+  /** `reviewOffPart`'s answers by question, and the questions git is still reading. */
+  private readonly reviewAnswers = new Map<string, boolean>();
+  private readonly reviewReads = new Set<string>();
 
   constructor(
     private readonly host: DependencySteersHost,
@@ -93,15 +98,20 @@ export class DependencySteers {
    * and "Following the part under it"), hearing once for each fact: the
    * part's approval ended while it is live, so its own merge waits; the
    * part is approved at a newer version than the recorded base, so it
-   * replays its own commits unless its approved batch handles the move; or the part closed without
-   * merging, so it reports to the first mate. Each steer is named so the
-   * inbox queues it once, even across a restart. Returns the earlier part
-   * when its close was told here, so its wait's own close steer is not sent.
+   * brings its branch onto that version, by replaying its own commits or by a merge where the
+   * project's rules ask for one, unless its approved batch handles the move; or the part closed
+   * without merging, so it reports to the first mate. Each steer is named so the
+   * inbox queues it once, even across a restart. A review of a contributor's
+   * own pull request whose branch holds no version of that part hears none
+   * of them, as its merge card follows no part (`reviewHoldsNoPart`).
+   * Returns the earlier part when its close was told here, so its wait's own
+   * close steer is not sent.
    */
   followBase(record: TaskRecord): string | undefined {
     const builtOn = this.host.tasks.graph.unmergedBuiltOn(record);
     if (!builtOn) return undefined;
     const base = builtOn.task;
+    if (this.reviewOffPart(record, base.id, builtOn.head) !== false) return undefined;
     if (TaskService.isClosed(base)) {
       const ended = base.delivery?.mergeAuthorization;
       this.steerOnce(
@@ -147,6 +157,28 @@ export class DependencySteers {
         }),
       );
     }
+    return undefined;
+  }
+
+  /**
+   * Whether `record` reviews a contributor's own pull request whose branch
+   * holds no version of the part under it (`reviewPartQuestion`), or
+   * undefined while git has not answered yet. The sweep stays synchronous,
+   * since the record store keeps what it read for one synchronous pass
+   * (`TaskRecords.keeping`) and an await per task would read every task
+   * afresh: git is asked once per question in the background, and a later
+   * sweep reads its answer.
+   */
+  private reviewOffPart(record: TaskRecord, partId: string, from: string): boolean | undefined {
+    const question = reviewPartQuestion(this.host.tasks, record, { taskId: partId, from });
+    if (!question) return false;
+    const key = [record.id, question.head, ...question.versions].join("\n");
+    if (this.reviewAnswers.has(key)) return this.reviewAnswers.get(key);
+    if (this.reviewReads.has(key)) return undefined;
+    this.reviewReads.add(key);
+    void answerHoldsNoPart(question)
+      .then((off) => this.reviewAnswers.set(key, off))
+      .finally(() => this.reviewReads.delete(key));
     return undefined;
   }
 
@@ -212,6 +244,13 @@ export class DependencySteers {
    * as long as the ladder's nudge waits: it hears once, named
    * by the approval and its line so the inbox queues it once even across a
    * restart, that the quiet is the line's and nothing is needed from it.
+   *
+   * While the kept merge rests (`keptMergeRestsNow`) the notice asks nothing
+   * of a conversation that stays open, such as one an app update renewed or
+   * one with no saved session to end, and a steer would start a turn to say
+   * so: it is one line on the task's timeline instead, as a resting
+   * builder's notices are (`CrewFacts.keepRestingQuiet`), and the row is
+   * acknowledged as it is written so its once-name holds across a restart.
    */
   tellMergeLine(record: TaskRecord): void {
     const waiting = waitingInLine(record.delivery);
@@ -220,19 +259,29 @@ export class DependencySteers {
     const tried = `${record.id}\n${once}`;
     if (this.resumesTried.has(tried) || this.host.inbox.woken(record.id, once)) return;
     this.resumesTried.add(tried);
-    this.host.tasks.turns.endIdle(record.id);
     const head = candidateHead(waiting.approval);
     const place =
       waiting.line === "queue" && record.repoId
         ? this.host.batchStanding?.(record.repoId, record.id, head)
         : undefined;
     const behind = place?.state === "waiting" ? place.behind : undefined;
-    void this.host
-      .steer(record.id, mergeLineWake(waiting.approval, waiting.line, head, behind))
-      .catch((caught: unknown) => {
-        // No conversation to resume: the line still holds the ladder quiet.
-        console.warn("[crew] a kept merge's line steer not delivered:", caught);
+    const wake = mergeLineWake(waiting.approval, waiting.line, head, behind);
+    if (keptMergeRestsNow(record, this.host.tasks.graph)) {
+      const row = this.host.inbox.enqueueWake(record.id, wake, "agent", record.id);
+      if (row === null) return;
+      const line = restingNotedLine(wake);
+      this.host.tasks.note(record.id, line.text, {
+        news: false,
+        data: { said: line.said, restingKept: wake.facts.kind },
       });
+      this.host.inbox.ack([row]);
+      return;
+    }
+    this.host.tasks.turns.endIdle(record.id);
+    void this.host.steer(record.id, wake).catch((caught: unknown) => {
+      // No conversation to resume: the line still holds the ladder quiet.
+      console.warn("[crew] a kept merge's line steer not delivered:", caught);
+    });
   }
 
   /** One steer naming the task that carries the work a dropped wait was on (INF-1826). */

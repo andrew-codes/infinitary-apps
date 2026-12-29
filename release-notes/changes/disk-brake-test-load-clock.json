@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "disk-brake-test-load-clock",
+      "reason": "Test reliability: the disk brake test counts the app's own open-file and process listing limits on its run's load clock, so a busy Mac does not fail it; the limits keep their lengths, so nothing a person sees changes."
+    }
+  ]
+}

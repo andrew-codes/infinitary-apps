@@ -1,0 +1,10 @@
+{
+  "footLabel": "Formální verifikace",
+  "footRules": {
+    "plural": "count",
+    "one": "{count} pravidlo",
+    "few": "{count} pravidla",
+    "many": "{count} pravidla",
+    "other": "{count} pravidel"
+  }
+}

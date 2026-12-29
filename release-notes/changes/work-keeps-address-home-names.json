@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "work-keeps-address-home-names",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Work in WSL 2 with mirrored networking keeps reaching its first mate",
+      "body": "A computer that runs work inside WSL 2 under mirrored networking, added at an address the Windows PC holds such as its Tailscale address, switched to 127.0.0.1 at the same port on every start and stayed out of reach when only a port forward listened at that address. It now keeps the address it was added at whenever the first mate says the computer runs elsewhere. A computer already switched gets its address back from one new link from the first mate.",
+      "noPicture": "No screen changes: only which address a computer that runs work dials its first mate at.",
+      "noDocsSite": "No docs site page describes which address a computer that runs work dials; the developer pages on finding the home again change instead.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

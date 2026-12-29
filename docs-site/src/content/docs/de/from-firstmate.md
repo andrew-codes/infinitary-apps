@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: Von kunchenguid/firstmate umziehen
 description: Übernimm Projekte, geplante Aufgaben, feste Vorgaben und Geheimnisdateien aus einem kunchenguid/firstmate-Ordner in Infinitary, ohne diesen Ordner zu verändern.
 ---

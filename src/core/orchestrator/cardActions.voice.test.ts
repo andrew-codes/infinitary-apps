@@ -321,7 +321,7 @@ async function requestedCheck(h: Awaited<ReturnType<typeof startedTask>>, reques
   });
 }
 
-/** A step only the captain can do, and its card (cardActions.settle.test.ts `withRequiredAction`). */
+/** A step only the captain can do, and its card (cardActions.thread.test.ts `withRequiredAction`). */
 function withRequiredAction(terminal = false) {
   const h = setup(fakeCrewmate());
   seedTask(h.tasks, {
@@ -751,11 +751,14 @@ describe("a call's voice pressing for the captain: the buttons held for the clic
     expect(h.cardStore.resolutionOf(id)).toBeUndefined();
   });
 
-  it("refuses a Secrets use card's Always allow, which keeps a rule until removed in Settings", async () => {
+  it.each([
+    ["Always allow", "allow-always", "which keeps a rule until removed in Settings"],
+    ["one Allow on a hand-over", "allow-give", "which gives a connection its key at every start"],
+  ])("refuses a Secrets use card's %s (%s), %s", async (label, answer) => {
     const h = setup(fakeCrewmate());
     const decide = vi.fn(async () => {});
     h.supervisor.hostOps.setSecretsDecision(decide);
-    const cardId = "card-secrets-use-always";
+    const cardId = "card-secrets-use-lasting";
     h.supervisor.cards.hostCards.raiseHostCard({
       id: cardId,
       title: "Allow this use of your secrets?",
@@ -763,19 +766,19 @@ describe("a call's voice pressing for the captain: the buttons held for the clic
       meta: FIRSTMATE_CARD_META,
       actions: [
         {
-          id: "once",
-          label: "Only this time",
-          effect: { kind: "host", op: "secrets-decision", arg: `allow-once:${randomUUID()}` },
+          id: "deny",
+          label: "Not now",
+          effect: { kind: "host", op: "secrets-decision", arg: `deny:${randomUUID()}` },
         },
         {
-          id: "always",
-          label: "Always allow",
-          effect: { kind: "host", op: "secrets-decision", arg: `allow-always:${randomUUID()}` },
+          id: "lasting",
+          label,
+          effect: { kind: "host", op: "secrets-decision", arg: `${answer}:${randomUUID()}` },
         },
       ],
     });
 
-    expect(() => pressByVoice(h.supervisor, cardId, "always")).toThrow(CLICK_ONLY);
+    expect(() => pressByVoice(h.supervisor, cardId, "lasting")).toThrow(CLICK_ONLY);
     await tick();
 
     expect(decide).not.toHaveBeenCalled();

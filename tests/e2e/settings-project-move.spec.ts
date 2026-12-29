@@ -60,7 +60,9 @@ test("a repository moves to another project from its Move line in Settings, by k
       const remove = panel.getByRole("button", {
         name: m.settingsProjectsRemoveNamed({ name: charts.name }),
       });
+      // Remove's info mark is the Tab stop between them.
       await pressKey(remove, "Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
       await expect(select).toBeFocused();
       expect(await ringed(select)).toBe(true);
       await page.keyboard.press("w");

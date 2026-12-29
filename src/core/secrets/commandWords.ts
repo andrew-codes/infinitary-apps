@@ -9,13 +9,23 @@ const SECRETS_USE_START = `Your task can request protected secret access: run \`
  * What a protected run leaves out (docs/secrets.md, "The recipient"), said
  * before the crew writes one: it is not the crewmate's shell, so a task
  * command inside it never reaches its task, and the load line cannot admit it.
+ * Where the computer's System resource scheduler is off the crewmate is never
+ * told to declare runs, so the words name no load wrapper (docs/heavy-runs.md,
+ * "When the scheduler is off").
  */
-// i18n-exempt: served to the asking agent, which reads English
-const SECRETS_USE_RUN = `A protected run starts outside your shell, from private copies with only a few variables, so never put \`infinitary-load-axi\` or another Infinitary command inside it; run a heavy one without the load wrapper. `;
+function secretsUseRun(loadWords: boolean): string {
+  // i18n-exempt: served to the asking agent, which reads English
+  return loadWords
+    ? "A protected run starts outside your shell, from private copies with only a few variables, so never put `infinitary-load-axi` or another Infinitary command inside it; run a heavy one without the load wrapper. "
+    : "A protected run starts outside your shell, from private copies with only a few variables, so never put an Infinitary command inside it. ";
+}
 const SECRETS_USE_END = `A waiting request releases your shell: end the turn, and its result resumes this task through its inbox. After an app restart, read its status before continuing; never repeat an unknown outcome. Listing or naming a reference grants no access, and approval to use a secret authorizes no external action; only the captain's Allow on a use's card also covers the check its request's reason named.`;
 
 /** Served only with the closed command facade, never because a task names a project or secret. */
-export const CREWMATE_SECRETS_LINE = `${SECRETS_USE_START}${SECRETS_USE_RUN}When the work needs a secret the captain has not kept, or one that stopped working, run \`${SECRETS_COMMAND} ask --help\`. ${SECRETS_USE_END}`;
+export function crewmateSecretsLine(loadWords = true): string {
+  return `${SECRETS_USE_START}${secretsUseRun(loadWords)}When the work needs a secret the captain has not kept, or one that stopped working, run \`${SECRETS_COMMAND} ask --help\`. ${SECRETS_USE_END}`;
+}
+export const CREWMATE_SECRETS_LINE = crewmateSecretsLine();
 
 /**
  * Served instead to a task on a computer that runs work whose app takes uses
@@ -23,7 +33,10 @@ export const CREWMATE_SECRETS_LINE = `${SECRETS_USE_START}${SECRETS_USE_RUN}When
  * uses, and no ask to keep a secret, which that computer's command does not
  * offer. One whose app takes asks too reads `CREWMATE_SECRETS_LINE`.
  */
-export const CREWMATE_SECRETS_THERE_LINE = `${SECRETS_USE_START}${SECRETS_USE_RUN}This task runs on another computer, where asking the captain to keep a new secret is not offered: when the work needs one the captain has not kept, name it and its place in your report so the first mate can ask for it. ${SECRETS_USE_END}`;
+export function crewmateSecretsThereLine(loadWords = true): string {
+  return `${SECRETS_USE_START}${secretsUseRun(loadWords)}This task runs on another computer, where asking the captain to keep a new secret is not offered: when the work needs one the captain has not kept, name it and its place in your report so the first mate can ask for it. ${SECRETS_USE_END}`;
+}
+export const CREWMATE_SECRETS_THERE_LINE = crewmateSecretsThereLine();
 
 /**
  * Served instead to a task on another computer, whose command lists the
@@ -73,7 +86,7 @@ export const SECRETS_CHECK_WORDS = {
   decision: {
     ask: "This run passed every check. Inject it with its reason to raise the captain's approval card; nothing has been asked yet.",
     allow:
-      "This run passed every check, and a saved decision or this task's Allow for this task already allows it: inject runs it without a card.",
+      "This run passed every check, and a saved decision already allows it: inject runs it without a card.",
     never:
       "This run passed every check, but a saved decision never gives a secret it names: inject is refused. When the work needs it, say so in your report.",
   } satisfies Record<Exclude<UseCheck, { problem: UseCheckProblem }>["decision"], string>,
@@ -85,6 +98,14 @@ export const SECRETS_CHECK_WORDS = {
   // i18n-exempt: served to the asking agent, which reads English
   allowedBySetting:
     "This run passed every check, and the captain set every secret it names to Always allowed: inject runs it without a card, where it is. That setting is the captain's yes to using these keys and spending on them; a send, deploy, publish, real data or anything others can see still needs its own consent.",
+  /**
+   * Instead of `decision.allow` when the asking task's allowance covers the
+   * run (docs/secrets.md, "Allow for this task"): the same yes as the
+   * setting's, inside this task.
+   */
+  // i18n-exempt: served to the asking agent, which reads English
+  allowedByTask:
+    "This run passed every check, and the captain pressed Allow for this task for every secret it names: inject runs it without a card, where it is. That allowance is the captain's yes to using these keys and spending on them inside this task; a send, deploy, publish, real data or anything others can see still needs its own consent.",
   /** Beside an inject that answered unavailable because no allow can be carried out here. */
   // i18n-exempt: served to the asking agent, which reads English
   cannotConfirm: `Nothing was asked: ${CANNOT_CONFIRM}, so this run cannot be allowed. ${REPORT_IT}`,
@@ -96,6 +117,14 @@ export const SECRETS_CHECK_WORDS = {
   // i18n-exempt: served to the asking agent, which reads English
   passesNow:
     "Nothing was asked: this request did not pass its checks when it was asked, but the same run passes them now. Inject it again with a new --id.",
+  /**
+   * Beside an inject that answered `denied` because its --id names a use the
+   * captain refused, such as with Not now, while the same run's check would
+   * ask (#505): that --id stays spent, so only a new one raises a card.
+   */
+  // i18n-exempt: served to the asking agent, which reads English
+  refused:
+    "The captain refused this use, so this --id answers with that refusal again: it raised no card and allows nothing. Once the captain asks you to run it, inject it again with a new --id to raise a new approval card.",
 } as const;
 
 /**
@@ -151,7 +180,7 @@ export const SECRETS_COPY_WORDS = {
     "Only the search path, home folder, user name, language, time zone, temporary folder, terminal and the app's git folder reach the run, with Windows' own folders on a Windows PC; your shell's other variables never do.",
   // i18n-exempt: served to the asking agent, which reads English
   firstInPlace:
-    "If the captain presses Allow for this task on its card, this run and the task's later runs of this program start where they are, beside their files.",
+    "If the captain presses Allow for this task on its card, this run and the task's later runs with these secrets, of any program, start where they are, beside their files.",
 } as const;
 
 export function checkWords(check: UseCheck): string {
@@ -159,7 +188,9 @@ export function checkWords(check: UseCheck): string {
   const words =
     check.allowedBy === "setting"
       ? SECRETS_CHECK_WORDS.allowedBySetting
-      : SECRETS_CHECK_WORDS.decision[check.decision];
+      : check.allowedBy === "task"
+        ? SECRETS_CHECK_WORDS.allowedByTask
+        : SECRETS_CHECK_WORDS.decision[check.decision];
   if (check.decision === "never") return words;
   return [
     words,
@@ -291,6 +322,48 @@ export const SECRET_ASK_WORDS = {
   closed: "The task that asked has closed.",
 } as const;
 
+/** What a give answers beside its state (docs/secrets.md, "Handing a kept secret to a connection"): host words, never a program's output. */
+export const SECRET_GIVE_COMMAND_WORDS = {
+  // i18n-exempt: served to the asking agent, which reads English
+  waiting:
+    "Infinitary's own card asks the captain to allow it. End the turn: whether it was given reaches this task once through its inbox. You never receive the value.",
+  // i18n-exempt: served to the asking agent, which reads English
+  waitingFirstMate:
+    "Infinitary's own card asks the captain to allow it; emit none. You hear once whether it was given, never the value.",
+  /** A computer that runs work whose app or home carries no give (no `secret-gives-elsewhere`). */
+  // i18n-exempt: served to the asking agent, which reads English
+  notHere:
+    "Giving a kept secret to a connection is not offered from this computer: an Infinitary here or on the computer that keeps Secrets is on an older version. Nothing was asked. Name the secret, the connection and the variable in your report so the first mate can ask.",
+  /** A home that hands secrets to program connections alone (no `secret-give-places`). */
+  // i18n-exempt: served to the asking agent, which reads English
+  placesNotThere:
+    "The computer that keeps Secrets is on an older version that gives a secret only to a connection that runs a program. Nothing was asked. Say in your report that the captain must update it before a key can go to that place.",
+  // i18n-exempt: served to the asking agent, which reads English
+  refused: {
+    secret: `That reference names no secret the captain added. Run \`${SECRETS_COMMAND}\` to list them, then ask with a new id.`,
+    connection:
+      "No connection by that name can be used here, so nothing was asked. Name one from the integrations list, by its reference when two share a name, then ask with a new id.",
+    "not-a-program":
+      "That connection runs no program on this computer, so no variable can hold a key. Name one that runs a program, then ask with a new id.",
+    variable:
+      "That variable cannot hold a key: name one the program reads, in letters, digits and underscores, not starting with a digit, and none that steers the system or the program's start, such as PATH, HOME or NODE_OPTIONS.",
+    policy:
+      "The organization's policy does not allow that program, so nothing was asked. Name one it allows with a new id, or say so in your report.",
+    name: "The new connection cannot take that name, which is in use or kept by the app. Choose another, or leave runs off to give the secret to the connection that has it, then ask with a new id.",
+    runs: "That program line cannot take a key, so nothing was asked. For a new connection, runs is its program and arguments on one line that no shell reads, with no NAME=value word but PATH: the secret goes in by its variable. A saved connection's line still holds a value beside its program, which moves to Secrets once Secrets is unlocked. Then ask with a new id.",
+    // The place's own words say what it takes; these stand only when it gives none.
+    place: "That place takes no key as asked, so nothing was asked. Name another with a new id.",
+    never:
+      "A saved decision never gives this secret, so nothing was asked. Say so in your report when the work needs it.",
+    id: "This id was already used for another give. Ask with a new id.",
+    "cannot-confirm": `Nothing was asked: ${CANNOT_CONFIRM}. ${REPORT_IT}`,
+    "not-offered":
+      "Giving a kept secret to a connection is not offered on this computer, so nothing was asked. Say so in your report.",
+    unavailable:
+      "Secrets cannot be read now, or the connection just changed, so nothing was asked. Ask again later with a new id.",
+  },
+} as const;
+
 /**
  * What `status <id>` answers when it finds no use, ask or bring by that id
  * (docs/secrets.md, "Current command seam"): host words, so an unknown id
@@ -299,7 +372,7 @@ export const SECRET_ASK_WORDS = {
 export const SECRETS_STATUS_WORDS = {
   // i18n-exempt: served to the asking agent, which reads English
   unknown:
-    "This task made no use, ask or bring with that id, so there is nothing to read. Check the id it was made with. An ask or bring that ended before the app last restarted is not remembered: its outcome reached this task's inbox once.",
+    "This task made no use, ask, bring or give with that id, so there is nothing to read. Check the id it was made with. An ask, bring or give that ended before the app last restarted is not remembered: its outcome reached this task's inbox once.",
   /** A computer whose home answers asks but no status read of one (no `secret-ask-status`). */
   // i18n-exempt: served to the asking agent, which reads English
   askNotRead:
@@ -345,6 +418,17 @@ export const SECRET_BRING_WORDS = {
       "The script's #! line names no interpreter that could be checked. Name the interpreter as the program, then ask with a new --id.",
     file: "The file could not be read: name an absolute path to a file that exists and is not larger than 8 MB, then ask with a new --id.",
   },
+  /** A key a page shows (docs/secrets.md, "Bringing a key a website shows"), where no task browser runs. */
+  // i18n-exempt: served to the asking agent, which reads English
+  pagesNotHere:
+    "This task has no browser of its own on this computer, so no page's key can be brought and nothing was asked. Say so in your report.",
+  /** A page's key on a computer that runs work whose home does not list `secret-bring-pages`. */
+  // i18n-exempt: served to the asking agent, which reads English
+  pagesNotThere:
+    "The computer that keeps Secrets runs an older Infinitary that cannot take a key a page shows from this computer, so nothing was asked. Name the site and the key in your report, or ask the captain on a card to keep it.",
+  // i18n-exempt: served to the asking agent, which reads English
+  pageUnread:
+    "The page could not be read, so nothing was asked. Take a fresh look, then ask again.",
   failed:
     "The tool's command ended with an error, so nothing was kept. Only its exit code is known; its output and error output were not kept.",
   invalidJson:

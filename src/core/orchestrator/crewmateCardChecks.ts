@@ -65,7 +65,18 @@ export function pendingCiGate(
     }
     // A pull request merged outside the app has nothing left to check:
     // the captain's click closes the task as merged (FI3-213).
-    if (read.overall === "green" || read.overall === "merged") return "checked" as const;
+    if (read.overall === "merged") return "checked" as const;
+    // A conflict holds every card, a revision and an override included
+    // (#544): the merge boundary refuses it, and on GitHub the pull_request
+    // checks it lacks never start, so its passed checks are not the reading.
+    const conflict = "conflict" in read ? read.conflict : undefined;
+    if (conflict)
+      throw new CardRefusedError(
+        `Card refused: ${conflict.words}${waitingReplyNote(deps.host, taskId)}`,
+        "checks",
+        "it conflicts with its base",
+      );
+    if (read.overall === "green") return "checked" as const;
     // The captain's override on the checks lets the card go up at the
     // version it covers; the merge reads the same record.
     const record = deps.options.tasks.get(taskId);
@@ -165,6 +176,6 @@ export function pendingCiGate(
  */
 export function waitingReplyNote(host: CardChecksDeps["host"], taskId: string): string {
   return host.cards.threadAwaitingAuthor(taskId)
-    ? " The captain's reply in your card's thread is still unanswered: answer it now with reply, in one line saying what you did and who goes next, naming their message in answers_message, and update the card once the proposed change can be read."
+    ? ` The captain's reply in your card's thread is still unanswered: answer it now with ${appTool("reply")}, in one line saying what you did and who goes next, naming their message in answers_message, and update the card once the proposed change can be read.`
     : "";
 }

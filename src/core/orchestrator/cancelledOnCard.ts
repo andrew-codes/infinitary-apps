@@ -5,23 +5,34 @@ import type { TaskService } from "../tasks/taskService";
 import type { CardService } from "./cardService";
 import type { TaskMoves } from "./taskMoves";
 
-export type CancelledLineCards = Pick<CardService, "stored" | "replyAs">;
+export type CancelledLineCards = Pick<CardService, "stored" | "replyAs" | "thread">;
+
+/** The first mate's why on a card: written now, already the card's newest line, or neither. */
+export type CancelledLine = "written" | "stands" | undefined;
 
 /**
  * The first mate cancelled an effect the captain chose on a card: the app
  * writes the first mate's why in that card's thread as its own reply, open
  * or closed (a closed card's line is a dated clarification). The line is the
  * first mate's words, never the app's, so it reads in the language the first
- * mate writes in. Answers whether it was written.
+ * mate writes in. A why that is already the card's newest line, the first
+ * mate's same words, stands and is not written again: one turn cancelling
+ * five moves asked on one card with one why wrote five identical lines in
+ * under a second (INF-16619).
  */
 export function writeCancelledLine(
   cards: CancelledLineCards,
   cardId: string,
   why: string,
-): boolean {
+): CancelledLine {
   const id = cardId.trim();
-  if (!cards.stored(id)) return false;
-  return cards.replyAs({ actor: "firstmate" }, { cardId: id, text: why }).effect !== "refused";
+  if (!cards.stored(id)) return undefined;
+  const text = why.trim();
+  const newest = cards.thread(id).messages.at(-1);
+  if (newest?.who === "firstmate" && newest.text === text) return "stands";
+  return cards.replyAs({ actor: "firstmate" }, { cardId: id, text }).effect !== "refused"
+    ? "written"
+    : undefined;
 }
 
 /**
@@ -56,14 +67,14 @@ export function clickedMergeCards(approval: MergeAuthorization | undefined): str
     .map((each) => each.card.id);
 }
 
-/** Writes the first mate's why on each card; answers the cards it wrote on. */
+/** Writes the first mate's why on each card; answers the cards whose newest line it is. */
 export function writeCancelledLines(
   cards: CancelledLineCards,
   cardIds: string[],
   why: string | undefined,
 ): string[] {
   if (!why?.trim()) return [];
-  return [...new Set(cardIds)].filter((id) => writeCancelledLine(cards, id, why));
+  return [...new Set(cardIds)].filter((id) => writeCancelledLine(cards, id, why) !== undefined);
 }
 
 /**
@@ -89,13 +100,20 @@ export async function moveTaskAsked(
     if (refused) return { ok: false, text: `Not cancelled: ${refused}` };
     const done = await supervisor.moves.cancelComputerMove(ask.taskId, "firstmate");
     if (!done.ok || !move?.card || !why) return done;
-    return writeCancelledLine(supervisor.cards, move.card, why)
-      ? {
-          ...done,
-          // i18n-exempt: a tool answer served to the first mate
-          text: `${done.text} The app wrote your why as your line under card ${move.card}.`,
-        }
-      : done;
+    const line = writeCancelledLine(supervisor.cards, move.card, why);
+    if (line === "written")
+      // i18n-exempt: a tool answer served to the first mate
+      return {
+        ...done,
+        text: `${done.text} The app wrote your why as your line under card ${move.card}.`,
+      };
+    if (line === "stands")
+      // i18n-exempt: a tool answer served to the first mate
+      return {
+        ...done,
+        text: `${done.text} Your why is already your newest line under card ${move.card}, so the app did not write it again.`,
+      };
+    return done;
   }
   const named = asked?.fromCard?.trim();
   // The id the first mate gave emit_card, or the card's full id.

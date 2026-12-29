@@ -1,4 +1,4 @@
-import { callOn, holdMicrophoneOpen, toggleMute, useCallStore } from "./callController";
+import { anyCallOn, callMuted, holdMicrophoneOpen, toggleMute } from "./callController";
 
 /**
  * The dictation key during a call (docs/live-voice.md, "Mute"): a tap mutes
@@ -29,7 +29,7 @@ export class CallKey {
       untilHold: null,
     };
     this.press = press;
-    if (!useCallStore.getState().muted) return;
+    if (!callMuted()) return;
     const open = () => {
       press.untilHold = null;
       press.opened = true;
@@ -42,7 +42,7 @@ export class CallKey {
   up(): void {
     const press = this.press;
     this.drop();
-    if (!press || !callOn(useCallStore.getState())) return;
+    if (!press || !anyCallOn()) return;
     if (performance.now() - press.at < this.holdMs) toggleMute();
   }
 

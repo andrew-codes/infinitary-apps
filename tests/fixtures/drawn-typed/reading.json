@@ -1,0 +1,681 @@
+{
+  "engine": "Chromium 150.0.7871.250",
+  "page": "<!doctype html><title>Pay</title>\n<h1>Pay</h1>\n<label>Desk <input id=desk></label>\n<label>Card <input id=card></label>\n<div contenteditable id=note style=\"width:300px\"></div>\n<div style=\"opacity:0\"><input id=copy aria-hidden=true tabindex=-1></div>\n<button>Continue</button>\n<dialog><p>Pay now?</p><button>Back</button></dialog>",
+  "form": {
+    "tree": [
+      {
+        "nodeId": "1",
+        "role": { "value": "RootWebArea" },
+        "name": { "value": "Pay" },
+        "properties": [{ "name": "focusable", "value": { "value": true } }],
+        "childIds": ["2"],
+        "backendDOMNodeId": 1
+      },
+      {
+        "nodeId": "2",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["5"],
+        "backendDOMNodeId": 2
+      },
+      {
+        "nodeId": "5",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["6", "7", "10", "13", "14", "17"],
+        "backendDOMNodeId": 5
+      },
+      {
+        "nodeId": "6",
+        "role": { "value": "heading" },
+        "name": { "value": "Pay" },
+        "properties": [{ "name": "level", "value": { "value": 1 } }],
+        "childIds": ["21"],
+        "backendDOMNodeId": 6
+      },
+      {
+        "nodeId": "7",
+        "role": { "value": "LabelText" },
+        "name": { "value": "" },
+        "childIds": ["22", "8"],
+        "backendDOMNodeId": 7
+      },
+      {
+        "nodeId": "10",
+        "role": { "value": "LabelText" },
+        "name": { "value": "" },
+        "childIds": ["24", "11"],
+        "backendDOMNodeId": 10
+      },
+      {
+        "nodeId": "13",
+        "role": { "value": "generic" },
+        "name": { "value": "" },
+        "value": { "value": "ring twice" },
+        "properties": [
+          { "name": "focusable", "value": { "value": true } },
+          { "name": "editable", "value": { "value": "richtext" } }
+        ],
+        "childIds": ["26"],
+        "backendDOMNodeId": 13
+      },
+      {
+        "nodeId": "14",
+        "role": { "value": "generic" },
+        "name": { "value": "" },
+        "childIds": ["16"],
+        "backendDOMNodeId": 14
+      },
+      {
+        "nodeId": "17",
+        "role": { "value": "button" },
+        "name": { "value": "Continue" },
+        "properties": [{ "name": "focusable", "value": { "value": true } }],
+        "childIds": ["28"],
+        "backendDOMNodeId": 17
+      },
+      {
+        "nodeId": "21",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Pay" },
+        "childIds": ["-1000000002"],
+        "backendDOMNodeId": 21
+      },
+      {
+        "nodeId": "22",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Desk " },
+        "childIds": ["-1000000003"],
+        "backendDOMNodeId": 22
+      },
+      {
+        "nodeId": "8",
+        "role": { "value": "textbox" },
+        "name": { "value": "Desk " },
+        "value": { "value": "Pier 9 locker" },
+        "properties": [
+          { "name": "focusable", "value": { "value": true } },
+          { "name": "editable", "value": { "value": "plaintext" } }
+        ],
+        "childIds": ["9"],
+        "backendDOMNodeId": 8
+      },
+      {
+        "nodeId": "24",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Card " },
+        "childIds": ["-1000000005"],
+        "backendDOMNodeId": 24
+      },
+      {
+        "nodeId": "11",
+        "role": { "value": "textbox" },
+        "name": { "value": "Card " },
+        "value": { "value": "4111 0000 TYPED" },
+        "properties": [
+          { "name": "focusable", "value": { "value": true } },
+          { "name": "editable", "value": { "value": "plaintext" } }
+        ],
+        "childIds": ["12"],
+        "backendDOMNodeId": 11
+      },
+      {
+        "nodeId": "26",
+        "role": { "value": "StaticText" },
+        "name": { "value": "ring twice" },
+        "properties": [{ "name": "editable", "value": { "value": "richtext" } }],
+        "childIds": ["-1000000007"],
+        "backendDOMNodeId": 26
+      },
+      {
+        "nodeId": "16",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 16
+      },
+      {
+        "nodeId": "28",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Continue" },
+        "childIds": ["-1000000008"],
+        "backendDOMNodeId": 28
+      },
+      {
+        "nodeId": "-1000000002",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Pay" },
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000003",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Desk " },
+        "childIds": []
+      },
+      {
+        "nodeId": "9",
+        "role": { "value": "generic" },
+        "name": { "value": "" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": ["23"],
+        "backendDOMNodeId": 9
+      },
+      {
+        "nodeId": "-1000000005",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Card " },
+        "childIds": []
+      },
+      {
+        "nodeId": "12",
+        "role": { "value": "generic" },
+        "name": { "value": "" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": ["25"],
+        "backendDOMNodeId": 12
+      },
+      {
+        "nodeId": "-1000000007",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "ring twice" },
+        "properties": [{ "name": "editable", "value": { "value": "richtext" } }],
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000008",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Continue" },
+        "childIds": []
+      },
+      {
+        "nodeId": "23",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Pier 9 locker" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": ["-1000000004"],
+        "backendDOMNodeId": 23
+      },
+      {
+        "nodeId": "25",
+        "role": { "value": "StaticText" },
+        "name": { "value": "4111 0000 TYPED" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": ["-1000000006"],
+        "backendDOMNodeId": 25
+      },
+      {
+        "nodeId": "-1000000004",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Pier 9 locker" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000006",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "4111 0000 TYPED" },
+        "properties": [{ "name": "editable", "value": { "value": "plaintext" } }],
+        "childIds": []
+      }
+    ],
+    "snapshot": {
+      "documents": [
+        {
+          "nodes": {
+            "nodeName": [
+              0, 1, 2, 3, 4, 5, 5, 6, 7, 5, 5, 8, 5, 9, 5, 8, 5, 9, 5, 10, 5, 5, 10, 9, 5, 11, 5, 5,
+              12, 13, 5, 11, 5
+            ],
+            "nodeValue": [
+              -1, -1, -1, -1, -1, 14, 15, -1, -1, 14, 15, -1, 16, -1, 15, -1, 17, -1, 15, -1, 18,
+              15, -1, -1, 15, -1, 19, 15, -1, -1, 20, -1, 21
+            ],
+            "backendNodeId": [
+              1, 31, 2, 3, 4, 32, 33, 5, 6, 21, 34, 7, 22, 8, 35, 10, 24, 11, 36, 13, 26, 37, 14,
+              15, 38, 17, 28, 39, 18, 19, 29, 20, 30
+            ],
+            "attributes": [
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [22, 23],
+              [],
+              [],
+              [],
+              [22, 24],
+              [],
+              [25, -1, 22, 26, 27, 28],
+              [],
+              [],
+              [27, 29],
+              [22, 30, 31, 32, 33, 34],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              []
+            ],
+            "inputValue": { "index": [13, 17, 23], "value": [35, 36, 36] },
+            "textValue": { "index": [], "value": [] },
+            "parentIndex": [
+              -1, 0, 0, 2, 3, 4, 3, 2, 7, 8, 7, 7, 11, 11, 7, 7, 15, 15, 7, 7, 19, 7, 7, 22, 7, 7,
+              25, 7, 7, 28, 29, 28, 31
+            ]
+          },
+          "layout": {
+            "nodeIndex": [
+              0, 2, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 25, 26, 27
+            ],
+            "bounds": [
+              [0, 0, 1280, 768],
+              [0, 0, 1280, 168.875],
+              [8, 21.4375, 1264, 139.4375],
+              [8, 21.4375, 1264, 37],
+              [8, 21.4375, 51.546875, 37],
+              [8, 80.875, 189.890625, 18],
+              [8, 80.875, 36.890625, 18],
+              [44.890625, 79.875, 153, 21],
+              [197.890625, 80.875, 4, 18],
+              [201.890625, 80.875, 188.109375, 18],
+              [201.890625, 80.875, 35.109375, 18],
+              [237, 79.875, 153, 21],
+              [0, 0, 0, 0],
+              [8, 100.875, 300, 18],
+              [8, 100.875, 64.421875, 18],
+              [8, 118.875, 1264, 21],
+              [8, 118.875, 153, 21],
+              [8, 139.875, 69.359375, 21],
+              [16, 142.875, 53.359375, 15],
+              [0, 0, 0, 0]
+            ],
+            "styles": [
+              [],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 41],
+              [37, 38, 39, 41],
+              [37, 42, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40],
+              [37, 38, 39, 40]
+            ]
+          },
+          "scrollOffsetX": 0,
+          "scrollOffsetY": 0
+        }
+      ],
+      "strings": [
+        "#document",
+        "html",
+        "HTML",
+        "HEAD",
+        "TITLE",
+        "#text",
+        "BODY",
+        "H1",
+        "LABEL",
+        "INPUT",
+        "DIV",
+        "BUTTON",
+        "DIALOG",
+        "P",
+        "Pay",
+        "\n",
+        "Desk ",
+        "Card ",
+        "ring twice",
+        "Continue",
+        "Pay now?",
+        "Back",
+        "id",
+        "desk",
+        "card",
+        "contenteditable",
+        "note",
+        "style",
+        "width:300px",
+        "opacity:0",
+        "copy",
+        "aria-hidden",
+        "true",
+        "tabindex",
+        "-1",
+        "Pier 9 locker",
+        "4111 0000 TYPED",
+        "visible",
+        "1",
+        "none",
+        "read-only",
+        "read-write",
+        "0"
+      ]
+    }
+  },
+  "dialog": {
+    "tree": [
+      {
+        "nodeId": "1",
+        "role": { "value": "RootWebArea" },
+        "name": { "value": "Pay" },
+        "properties": [{ "name": "focusable", "value": { "value": true } }],
+        "childIds": ["2"],
+        "backendDOMNodeId": 1
+      },
+      {
+        "nodeId": "2",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["7", "10", "16", "18"],
+        "backendDOMNodeId": 2
+      },
+      {
+        "nodeId": "7",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["22", "8"],
+        "backendDOMNodeId": 7
+      },
+      {
+        "nodeId": "22",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 22
+      },
+      {
+        "nodeId": "8",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["9"],
+        "backendDOMNodeId": 8
+      },
+      {
+        "nodeId": "9",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 9
+      },
+      {
+        "nodeId": "10",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["24", "11"],
+        "backendDOMNodeId": 10
+      },
+      {
+        "nodeId": "24",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 24
+      },
+      {
+        "nodeId": "11",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": ["12"],
+        "backendDOMNodeId": 11
+      },
+      {
+        "nodeId": "12",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 12
+      },
+      {
+        "nodeId": "16",
+        "ignored": true,
+        "role": { "value": "none" },
+        "childIds": [],
+        "backendDOMNodeId": 16
+      },
+      {
+        "nodeId": "18",
+        "role": { "value": "dialog" },
+        "name": { "value": "" },
+        "properties": [{ "name": "focusable", "value": { "value": true } }],
+        "childIds": ["19", "20"],
+        "backendDOMNodeId": 18
+      },
+      {
+        "nodeId": "19",
+        "role": { "value": "paragraph" },
+        "name": { "value": "" },
+        "childIds": ["29"],
+        "backendDOMNodeId": 19
+      },
+      {
+        "nodeId": "20",
+        "role": { "value": "button" },
+        "name": { "value": "Back" },
+        "properties": [{ "name": "focusable", "value": { "value": true } }],
+        "childIds": ["30"],
+        "backendDOMNodeId": 20
+      },
+      {
+        "nodeId": "29",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Pay now?" },
+        "childIds": ["-1000000011"],
+        "backendDOMNodeId": 29
+      },
+      {
+        "nodeId": "30",
+        "role": { "value": "StaticText" },
+        "name": { "value": "Back" },
+        "childIds": ["-1000000012"],
+        "backendDOMNodeId": 30
+      },
+      {
+        "nodeId": "-1000000011",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Pay now?" },
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000012",
+        "role": { "value": "InlineTextBox" },
+        "name": { "value": "Back" },
+        "childIds": []
+      }
+    ],
+    "snapshot": {
+      "documents": [
+        {
+          "nodes": {
+            "nodeName": [
+              0, 1, 2, 3, 4, 5, 5, 6, 7, 5, 5, 8, 5, 9, 5, 8, 5, 9, 5, 10, 5, 5, 10, 9, 5, 11, 5, 5,
+              12, 13, 5, 11, 5
+            ],
+            "nodeValue": [
+              -1, -1, -1, -1, -1, 14, 15, -1, -1, 14, 15, -1, 16, -1, 15, -1, 17, -1, 15, -1, 18,
+              15, -1, -1, 15, -1, 19, 15, -1, -1, 20, -1, 21
+            ],
+            "backendNodeId": [
+              1, 31, 2, 3, 4, 32, 33, 5, 6, 21, 34, 7, 22, 8, 35, 10, 24, 11, 36, 13, 26, 37, 14,
+              15, 38, 17, 28, 39, 18, 19, 29, 20, 30
+            ],
+            "attributes": [
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [22, 23],
+              [],
+              [],
+              [],
+              [22, 24],
+              [],
+              [25, -1, 22, 26, 27, 28],
+              [],
+              [],
+              [27, 29],
+              [22, 30, 31, 32, 33, 34],
+              [],
+              [],
+              [],
+              [],
+              [35, -1],
+              [],
+              [],
+              [],
+              []
+            ],
+            "inputValue": { "index": [13, 17, 23], "value": [36, 37, 37] },
+            "textValue": { "index": [], "value": [] },
+            "parentIndex": [
+              -1, 0, 0, 2, 3, 4, 3, 2, 7, 8, 7, 7, 11, 11, 7, 7, 15, 15, 7, 7, 19, 7, 7, 22, 7, 7,
+              25, 7, 7, 28, 29, 28, 31
+            ]
+          },
+          "layout": {
+            "nodeIndex": [
+              0, 2, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 25, 26, 27, 28, 29, 30,
+              31, 32
+            ],
+            "bounds": [
+              [0, 0, 1280, 768],
+              [0, 0, 1280, 168.875],
+              [8, 21.4375, 1264, 139.4375],
+              [8, 21.4375, 1264, 37],
+              [8, 21.4375, 51.546875, 37],
+              [8, 80.875, 189.890625, 18],
+              [8, 80.875, 36.890625, 18],
+              [44.890625, 79.875, 153, 21],
+              [197.890625, 80.875, 4, 18],
+              [201.890625, 80.875, 188.109375, 18],
+              [201.890625, 80.875, 35.109375, 18],
+              [237, 79.875, 153, 21],
+              [0, 0, 0, 0],
+              [8, 100.875, 300, 18],
+              [8, 100.875, 64.421875, 18],
+              [8, 118.875, 1264, 21],
+              [8, 118.875, 153, 21],
+              [8, 139.875, 69.359375, 21],
+              [16, 142.875, 53.359375, 15],
+              [0, 0, 0, 0],
+              [589.671875, 329.5, 100.65625, 109],
+              [608.671875, 364.5, 62.65625, 18],
+              [608.671875, 364.5, 62.65625, 18],
+              [608.671875, 398.5, 45.640625, 21],
+              [616.671875, 401.5, 29.640625, 15]
+            ],
+            "styles": [
+              [],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 42],
+              [38, 39, 40, 42],
+              [38, 43, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 44, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41],
+              [38, 39, 40, 41]
+            ]
+          },
+          "scrollOffsetX": 0,
+          "scrollOffsetY": 0
+        }
+      ],
+      "strings": [
+        "#document",
+        "html",
+        "HTML",
+        "HEAD",
+        "TITLE",
+        "#text",
+        "BODY",
+        "H1",
+        "LABEL",
+        "INPUT",
+        "DIV",
+        "BUTTON",
+        "DIALOG",
+        "P",
+        "Pay",
+        "\n",
+        "Desk ",
+        "Card ",
+        "ring twice",
+        "Continue",
+        "Pay now?",
+        "Back",
+        "id",
+        "desk",
+        "card",
+        "contenteditable",
+        "note",
+        "style",
+        "width:300px",
+        "opacity:0",
+        "copy",
+        "aria-hidden",
+        "true",
+        "tabindex",
+        "-1",
+        "open",
+        "Pier 9 locker",
+        "4111 0000 TYPED",
+        "visible",
+        "1",
+        "none",
+        "read-only",
+        "read-write",
+        "0",
+        "auto"
+      ]
+    }
+  }
+}

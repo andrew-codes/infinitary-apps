@@ -1,3 +1,4 @@
+import { CALL_TURNS_KEPT } from "@shared/callShare";
 import {
   CALL_AUDIO_IN_RATE,
   CALL_AUDIO_OUT_RATE,
@@ -6,6 +7,7 @@ import {
 } from "@shared/liveVoice";
 import { loudness } from "../voice/callLevels";
 import captureWorkletUrl from "../voice/captureWorklet.js?url";
+import type { Played } from "./callTurns";
 
 /**
  * A call's audio in the window (docs/live-voice.md, "Audio"). The
@@ -196,6 +198,15 @@ export class CallCapture {
   }
 }
 
+/** How often opening the speakers looks whether their first sound reached the device. */
+export const SPEAKERS_POLL_MS = 10;
+/**
+ * The longest a call waits for its speakers to play before it says the call
+ * could not start. The first sound of a new window took 0.3 seconds to reach
+ * a Mac mini's speakers; a headset waking can take longer.
+ */
+export const SPEAKERS_WAIT_MS = 10_000;
+
 /** The voice's speech, played in order as it comes, and cut when the captain talks over it. */
 export class CallPlayback {
   private ctx: AudioContext | null = null;
@@ -203,14 +214,41 @@ export class CallPlayback {
   private samples = new Float32Array(0);
   private next = 0;
   private readonly playing = new Set<AudioBufferSourceNode>();
+  /** The newest replies: where each piece starts in the context's time, how long it is, and when a cut stopped it. */
+  private readonly replies = new Map<
+    string,
+    { pieces: { at: number; seconds: number }[]; cutAt?: number }
+  >();
+
+  /** `onQuiet` hears each time everything queued has played to its end; speech that was cut says nothing. */
+  constructor(private readonly onQuiet?: () => void) {}
 
   /**
-   * Opens the speakers' side of the call and starts the hum, so the device
-   * is on before the first reply. Playing a reply opens them too, if it
-   * comes first.
+   * Opens the speakers' side of the call and starts the hum, and answers
+   * whether the hum reached the sound device within `SPEAKERS_WAIT_MS`;
+   * false too if the call stopped first. Chromium says a new context is
+   * running before anything plays, and its output timestamp moves only once
+   * sound reaches the device, so that is what this waits for. Playing
+   * a reply opens the speakers too, if it comes first.
    */
-  open(): void {
-    this.output();
+  open(): Promise<boolean> {
+    const { ctx } = this.output();
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    return new Promise((resolve) => {
+      let look: ReturnType<typeof setTimeout> | undefined;
+      const done = (played: boolean) => {
+        clearTimeout(look);
+        clearTimeout(limit);
+        resolve(played);
+      };
+      const limit = setTimeout(() => done(false), SPEAKERS_WAIT_MS);
+      const check = () => {
+        if (this.ctx !== ctx) done(false);
+        else if ((ctx.getOutputTimestamp().contextTime ?? 0) > 0) done(true);
+        else look = setTimeout(check, SPEAKERS_POLL_MS);
+      };
+      check();
+    });
   }
 
   /** The context and the node every piece plays through, which measures what is heard. */
@@ -242,7 +280,8 @@ export class CallPlayback {
     return loudness(this.samples);
   }
 
-  play(pcm: string): void {
+  /** Plays a piece of speech; `reply` names the reply it belongs to, whose words follow its sound. */
+  play(pcm: string, reply?: string): void {
     const samples = base64Pcm16(pcm);
     if (samples.length === 0) return;
     const { ctx, through } = this.output();
@@ -254,8 +293,36 @@ export class CallPlayback {
     const at = Math.max(ctx.currentTime, this.next);
     source.start(at);
     this.next = at + buffer.duration;
+    if (reply !== undefined) {
+      const held = this.replies.get(reply) ?? { pieces: [] };
+      held.pieces.push({ at, seconds: buffer.duration });
+      this.replies.set(reply, held);
+      for (const old of [...this.replies.keys()].slice(0, -CALL_TURNS_KEPT))
+        this.replies.delete(old);
+    }
     this.playing.add(source);
-    source.onended = () => this.playing.delete(source);
+    source.onended = () => {
+      if (this.playing.delete(source) && !this.speaking) this.onQuiet?.();
+    };
+  }
+
+  /** How much of `reply` was heard and how much of its sound came, in seconds; undefined before any came. */
+  played(reply: string): Played | undefined {
+    const held = this.replies.get(reply);
+    if (!held || !this.ctx) return undefined;
+    const now = Math.min(this.now(this.ctx), held.cutAt ?? Number.POSITIVE_INFINITY);
+    let seconds = 0;
+    let queued = 0;
+    for (const piece of held.pieces) {
+      seconds += Math.min(piece.seconds, Math.max(0, now - piece.at));
+      queued += piece.seconds;
+    }
+    return { seconds, queued };
+  }
+
+  /** The moment of the context's time that the person hears now, which the device plays a little late. */
+  private now(ctx: AudioContext): number {
+    return ctx.currentTime - (ctx.outputLatency || 0);
   }
 
   /** Whether speech is still queued to play. */
@@ -264,6 +331,7 @@ export class CallPlayback {
   }
 
   cut(): void {
+    if (this.ctx) for (const held of this.replies.values()) held.cutAt ??= this.now(this.ctx);
     for (const source of this.playing) source.stop();
     this.playing.clear();
     this.next = 0;

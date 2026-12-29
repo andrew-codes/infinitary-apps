@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "one-entry-per-file-shared-lists",
+      "reason": "Changes only how the project is built and checked: four lists many changes add to now take one file or one line per entry, so two additions merge. Nothing a person sees or runs differs."
+    }
+  ]
+}

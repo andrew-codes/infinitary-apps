@@ -2,23 +2,31 @@ import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { presentationCommitMessage } from "../../src/core/forge";
 import { openDatabase } from "../../src/core/storage/db";
 import { TaskStore } from "../../src/core/storage/taskRecords";
 import { MERGE_NOT_NOW_WORDS, MERGE_WORDS } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
-import { seedGitHubSignIn, startGitHubStub } from "./githubStub";
+import { hostRepo, seedGitHubSignIn, startGitHubStub } from "./githubStub";
 import { launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { regionShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
 import { readSavedData } from "./savedData";
+import { MOCK_GITHUB_STORY } from "./scenarios/changeStory";
 import {
   CONTINUED_MERGE_MARKER,
   CONTINUED_MERGE_TITLE,
   CONTINUED_PULL,
   continuedMerge,
 } from "./scenarios/continuedMerge";
+import {
+  CONTRIBUTOR_STORY_MARKER,
+  CONTRIBUTOR_STORY_TITLE,
+  contributorStory,
+} from "./scenarios/contributorStory";
+import { contributorUpdate } from "./scenarios/contributorUpdate";
 import {
   OWN_STORY_TITLE,
   STORIED_BRANCH,
@@ -28,7 +36,7 @@ import {
   STORIED_STORY_TITLE,
   storiedChanges,
 } from "./scenarios/storiedChanges";
-import { shownCard } from "./stack";
+import { crewCardReady, shownCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
 /**
@@ -115,6 +123,7 @@ test("a continued pull request shows its checks and merges an unchanged conflict
     const input = promptInput(page);
     await input.fill(`${SPAWN_PROMPT_MARKER} ${title}`);
     await input.press("Enter");
+    await crewCardReady(page, CONTINUED_MERGE_TITLE);
     const card = shownCard(page, CONTINUED_MERGE_TITLE);
     await expect(card).toBeVisible();
     const saved = () =>
@@ -137,8 +146,9 @@ test("a continued pull request shows its checks and merges an unchanged conflict
       page.getByRole("button", { name: MERGE_WORDS["merge-pr"], exact: true }),
       "Enter",
     );
+    // GitHub refused the first merge, so the crewmate's next turn declares its repair before this one.
     await expect
-      .poll(() => github.merges())
+      .poll(() => github.merges(), { timeout: 45_000 })
       .toEqual([
         { number: CONTINUED_PULL, sha: repaired, method: "squash", title: pull.title, message: "" },
       ]);
@@ -184,6 +194,8 @@ test("a continued pull request shows its checks and merges an unchanged conflict
  * Requires desktop Electron and local git; no real sign-in or shared PR.
  */
 test("each pull request keeps its own saved story, and a kept approval republishes the second one's at its unchanged repair before merging it (INF-2546)", async () => {
+  // Its two waits of up to a minute, for the card and then the merge, both fit inside this limit.
+  test.setTimeout(3 * 60_000);
   const userDataDir = scratchDir("infinitary-storied-changes-");
   const repoDir = join(userDataDir, "shipyard");
   const git = (...args: string[]) => execFileSync("git", args, { stdio: "pipe" }).toString().trim();
@@ -338,6 +350,180 @@ test("each pull request keeps its own saved story, and a kept approval republish
           requests: github.requests(),
           merges: github.merges(),
           status: after?.status,
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+/**
+ * INF-17445, seen on an outside pull request approved on its saved-story card: the kept approval
+ * covered the crew's declared update, yet every merge was refused as "The contributor's source or
+ * version changed". One keyboard click, a conflict once main moved and the crew's merge of main
+ * pushed to the contributor's branch end in one squash at that update, its story's one comment
+ * kept, and no second card. Real git holds main's newer commit and the update only where the
+ * project lives; a disposable GitHub serves the pull request, its checks and the merge.
+ * Requires desktop Electron and local git; no real sign-in or shared PR.
+ */
+test("an outside pull request approved on its saved-story card merges at the crew's declared update on the original click", async () => {
+  test.setTimeout(3 * 60_000);
+  const userDataDir = scratchDir("infinitary-outside-update-");
+  const repoDir = join(userDataDir, "meterlab");
+  const run = (dir: string, ...args: string[]) =>
+    execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" })
+      .toString()
+      .trim();
+  const number = 441;
+  execFileSync("git", ["init", "--initial-branch=main", repoDir], { stdio: "pipe" });
+  run(repoDir, "config", "user.name", "Test");
+  run(repoDir, "config", "user.email", "test@localhost");
+  run(repoDir, "commit", "--allow-empty", "-m", "chore: seed the meter");
+  run(repoDir, "switch", "--quiet", "-c", "contribution");
+  // e2e-fixture: input -- The contributor's own commit, which the scripted reviewer reads.
+  writeFileSync(join(repoDir, "meter.txt"), "The meter reads on time.\n");
+  run(repoDir, "add", "meter.txt");
+  run(repoDir, "commit", "-m", "fix: keep the meter reading current");
+  const approved = run(repoDir, "rev-parse", "HEAD");
+  run(repoDir, "switch", "--quiet", "main");
+  const origin = "https://github.com/o/r.git";
+  const github = await startGitHubStub();
+  const hosted = hostRepo(github, repoDir, origin);
+  // GitHub keeps a fork's pull request in the project as this ref.
+  hosted("update-ref", `refs/pull/${number}/head`, approved);
+  const elsewhere = join(userDataDir, "elsewhere");
+  run(userDataDir, "clone", "--quiet", hosted("rev-parse", "--absolute-git-dir"), elsewhere);
+  run(elsewhere, "config", "user.name", "Test");
+  run(elsewhere, "config", "user.email", "test@localhost");
+  // e2e-fixture: input -- Main's newer commit, made in another clone while the card waits.
+  writeFileSync(join(elsewhere, "guide.txt"), "The captain chooses when to merge.\n");
+  run(elsewhere, "add", "guide.txt");
+  run(elsewhere, "commit", "-m", "docs: describe the merge choice");
+  const newBase = run(elsewhere, "rev-parse", "HEAD");
+  run(elsewhere, "switch", "--quiet", "contribution");
+  run(elsewhere, "merge", "--quiet", "--no-edit", "main");
+  const update = run(elsewhere, "rev-parse", "HEAD");
+  github.serveNumbered({
+    number,
+    branch: "contribution",
+    title: "Fix typo",
+    body: "The contributor's original explanation stays here.",
+    headSha: approved,
+    headRepo: "contributor/r",
+    headRepoId: 912,
+  });
+  github.setChecks([{ name: "build", status: "completed", conclusion: "success" }]);
+  // A project allowing no merge commit merges an outside pull request alone, never in a batch.
+  github.setMergeButtons({ squash: true, merge: false, rebase: true });
+  // GitHub refuses the approved version once main moved: it conflicts.
+  github.conflicts((head) => head === approved);
+  seedGitHubSignIn(userDataDir);
+  const db = openDatabase(userDataDir);
+  seedProject(db, {
+    id: "repo-meterlab",
+    path: repoDir,
+    name: "meterlab",
+    setupKind: "clone",
+    origin,
+    runsOn: null,
+    delivery: "queue-pr",
+    rigor: "quick",
+  });
+  seedHostedOrigins(db, userDataDir);
+  db.close();
+  const launched = await launchApp({
+    withMockProvider: true,
+    userDataDir,
+    env: github.env,
+    scenarios: [
+      contributorUpdate(
+        {
+          fromHead: approved,
+          toHead: update,
+          newBase,
+          impact: "none",
+          changedPaths: [],
+          evidence: "A merge of main, whose guide the contributor's change never touches.",
+          validation: "The pull request's checks passed at the update.",
+        },
+        () =>
+          run(
+            elsewhere,
+            "push",
+            "--quiet",
+            "origin",
+            "contribution",
+            `contribution:refs/pull/${number}/head`,
+          ),
+      ),
+      contributorStory(number, "close"),
+    ],
+  });
+  try {
+    const { page } = launched;
+    const input = promptInput(page);
+    await input.fill(`${SPAWN_PROMPT_MARKER} meterlab ${CONTRIBUTOR_STORY_MARKER}`);
+    await input.press("Enter");
+    const card = shownCard(page, CONTRIBUTOR_STORY_TITLE);
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    const board = await page.evaluate(() => window.infinitary.tasks.board());
+    const taskId = board.tasks.find((task) => task.title.includes(CONTRIBUTOR_STORY_MARKER))?.id;
+    if (!taskId) throw new Error("The review task was not recorded");
+    const saved = () => readSavedData(userDataDir, (savedDb) => new TaskStore(savedDb).get(taskId));
+    const [story] = github.comments(number);
+    expect(story?.body).toContain(CONTRIBUTOR_STORY_TITLE);
+    expect(github.merges()).toEqual([]);
+    await regionShot(card, test.info().outputPath("outside-update-card.png"));
+    run(elsewhere, "push", "--quiet", "origin", "main");
+    await pressKey(
+      page.getByRole("button", { name: MERGE_WORDS["merge-pr"], exact: true }),
+      "Enter",
+    );
+    await expect
+      .poll(() => github.merges(), { timeout: 90_000 })
+      .toEqual([
+        {
+          number,
+          sha: update,
+          method: "squash",
+          title: CONTRIBUTOR_STORY_TITLE,
+          message: presentationCommitMessage(MOCK_GITHUB_STORY),
+        },
+      ]);
+    await expect.poll(saved, { timeout: 30_000 }).toMatchObject({
+      status: "done",
+      closedReason: "merged",
+      delivery: {
+        mergeAuthorization: {
+          status: "consumed",
+          approvedHead: approved,
+          lineage: [{ fromHead: approved, toHead: update, impact: "none" }],
+          receipt: { head: update },
+        },
+      },
+    });
+    // One refused request and one accepted: never a merge sent twice.
+    expect(github.mergeRequests()).toHaveLength(2);
+    expect(github.comments(number).map((comment) => comment.id)).toEqual([story?.id]);
+    // The one card the task ever showed is the one clicked: no second ask.
+    const cards = readSavedData(userDataDir, (savedDb) =>
+      savedDb.prepare("SELECT title FROM cards WHERE task_id = ?").all(taskId),
+    );
+    expect(cards).toEqual([{ title: CONTRIBUTOR_STORY_TITLE }]);
+    writeFileSync(
+      test.info().outputPath("outside-update.json"),
+      JSON.stringify(
+        {
+          approved,
+          update,
+          approval: saved()?.delivery?.mergeAuthorization,
+          comments: github.comments(number),
+          merges: github.merges(),
+          requests: github.requests(),
         },
         null,
         2,

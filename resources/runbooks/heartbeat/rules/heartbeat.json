@@ -1,0 +1,4 @@
+{
+  "name": "Heartbeat",
+  "when": { "kind": "every", "minutes": 55 }
+}

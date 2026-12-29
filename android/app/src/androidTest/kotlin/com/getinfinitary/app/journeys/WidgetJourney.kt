@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -109,7 +108,7 @@ class WidgetJourney : CardLayoutJourney() {
         picture("widget-placed")
 
         // A tap on the card opens the app on Home with that card on the stage.
-        drawn.click()
+        drawn.tapWhenStill()
         assertTrue("The widget's card opened on the stage\n${dump()}", restsOn(front.title, REACH_MS))
         picture("widget-opened-card")
 
@@ -135,7 +134,9 @@ class WidgetJourney : CardLayoutJourney() {
         val other = second.cards.first { it.title != front.title }
         showCard(front.title)
         opens(PhoneGlanceLink.Card(other.id, UNKNOWN_PIN))
-        SystemClock.sleep(SETTLE_MS)
+        CardNodes.staysTrue(SETTLE_MS, "An unknown computer opened a different card") {
+            shownTitles().none { it == other.title }
+        }
         assertTrue("A card link naming an unknown computer opened nothing\n${dump()}", restsOn(front.title))
         opens(PhoneGlanceLink.Card(other.id, pin))
         assertTrue("The card link opened its card\n${dump()}", restsOn(other.title, REACH_MS))
@@ -175,8 +176,7 @@ class WidgetJourney : CardLayoutJourney() {
         assertTrue("The launcher takes a widget pinned from the app", widgets.isRequestPinAppWidgetSupported)
         assertTrue("Android took the request to place the widget", widgets.requestPinAppWidget(provider, null, null))
         tap(By.text(ADD).clickable(true), REACH_MS)
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (widgets.getAppWidgetIds(provider).isEmpty() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200)
+        CardNodes.waitUntil(WAIT_MS) { widgets.getAppWidgetIds(provider).isNotEmpty() }
         assertNotEquals("The launcher placed one widget", 0, widgets.getAppWidgetIds(provider).size)
     }
 
@@ -200,13 +200,8 @@ class WidgetJourney : CardLayoutJourney() {
 
     /** The app's record once it holds what `what` asks, read with the app's own key as the widget reads it. */
     private fun recordWhere(what: String, holds: (PhoneGlance) -> Boolean): PhoneGlance {
-        val deadline = SystemClock.uptimeMillis() + REACH_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            store.read(PhoneGlance.Slot.App)?.takeIf(holds)?.let { return it }
-            SystemClock.sleep(200)
-        }
-        fail("The widget's record never $what: ${store.read(PhoneGlance.Slot.App)}")
-        error("unreachable")
+        return CardNodes.readUntil(REACH_MS) { store.read(PhoneGlance.Slot.App)?.takeIf(holds) }
+            ?: throw AssertionError("The widget's record never $what: ${store.read(PhoneGlance.Slot.App)}")
     }
 
     private fun sealed(slot: PhoneGlance.Slot) = File(context.noBackupFilesDir, if (slot == PhoneGlance.Slot.App) "glance-app.sealed" else "glance-push.sealed")

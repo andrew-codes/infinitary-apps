@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "remote-task-hears-after-lost-save",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A task on another computer keeps answering after a power cut or a full disk",
+      "body": "When your first mate's computer lost power, or its disk was full, it could lose its place in what a crewmate on another computer had done. After it started again, that task took no more messages and nothing it did was shown. Now the two computers work out where they were, and the task's next message starts its next turn as usual. A task already stuck this way goes on by itself once both computers have this version.",
+      "noPicture": "No view changes; a task that stayed silent answers again.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

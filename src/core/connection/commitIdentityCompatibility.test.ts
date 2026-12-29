@@ -57,3 +57,56 @@ it("leaves a connection's commit identity out of the sign-ins for a view without
   await older.close();
   await current.close();
 });
+
+// A sign-in's private commit address (`forge-account-address`): a view from
+// before reads a sign-in strictly, so it is never sent the address, on a
+// read, a push or the answer to saving Commits as; a view naming the change is.
+it("leaves a connection's private commit address out of the sign-ins for a view without the change", async () => {
+  const view: ForgesView = {
+    signIns: [
+      {
+        host: "github.com",
+        name: "GitHub",
+        login: "octocat",
+        state: "ok",
+        commitIdentity: null,
+        identityRevision: "c".repeat(64),
+        accountAddress: { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" },
+        projects: 2,
+        since: 1_000,
+      },
+    ],
+    hosts: [{ host: "github.com", name: "GitHub" }],
+    flow: null,
+    ended: null,
+  };
+  const at = await home({
+    dispatch: (async (channel) => {
+      if (channel === "inf:forges:list" || channel === "inf:forges:commit-identity") return view;
+      throw new Error("Unexpected request");
+    }) as CoreDispatch,
+  });
+  const grant = await at.join();
+  const older = await connectClient(grant, { changes: ["forge-commit-identity"] });
+  const current = await connectClient(grant, {
+    changes: ["forge-commit-identity", "forge-account-address"],
+  });
+  const olderView = forgesViewSchema.extend({
+    signIns: forgeSignInViewSchema.omit({ accountAddress: true }).array(),
+  });
+  const { accountAddress: _address, ...withoutAddress } = view
+    .signIns[0] as ForgesView["signIns"][number];
+  const stripped = { ...view, signIns: [withoutAddress] };
+
+  const save = ["github.com", null, "c".repeat(64)];
+  expect(olderView.parse(await older.invoke("inf:forges:list", []))).toEqual(stripped);
+  expect(olderView.parse(await older.invoke("inf:forges:commit-identity", save))).toEqual(stripped);
+  expect(await current.invoke("inf:forges:list", [])).toEqual(view);
+  expect(await current.invoke("inf:forges:commit-identity", save)).toEqual(view);
+  at.events.emit("inf:forges", view);
+  const pushed = await older.push((push) => push.channel === "inf:forges");
+  expect(olderView.parse(pushed.payload)).toEqual(stripped);
+  expect((await current.push((push) => push.channel === "inf:forges")).payload).toEqual(view);
+  await older.close();
+  await current.close();
+});

@@ -43,6 +43,8 @@ export type SignInsSource = {
   accountList?: (accountId: string) => readonly string[] | undefined;
   speedCapabilities?: (accountId: string, id: string) => readonly CrewSpeed[] | undefined;
   speedExpiresAt?: (accountId: string, id: string) => number | undefined;
+  /** Until when an account's list names Persistent for the model (`ServedModels.persistentUntil`). */
+  persistentUntil?: (accountId: string, id: string) => number | undefined;
   /** The speed an account's model last served a faster crew request, while fresh (`ServedModels.servedSpeed`). */
   servedSpeed?: (accountId: string, id: string) => { speed: CrewSpeed; at: number } | undefined;
   /** Whether an account's list is one a departure may read (`listRead`); absent, none is. */
@@ -109,9 +111,11 @@ export async function signInsReport(source: SignInsSource): Promise<ComputerSign
                 offer?.availability === "replies"
                   ? source.servedSpeed?.(row.accountId, model.id)
                   : undefined;
+              const persistentUntil = source.persistentUntil?.(row.accountId, model.id);
               return {
                 ...model,
                 ...(speeds && speedsUntil ? { speeds: [...speeds], speedsUntil } : {}),
+                ...(persistentUntil ? { persistentUntil } : {}),
                 ...(served ? { servedSpeed: served.speed, servedSpeedAt: served.at } : {}),
               };
             }),
@@ -156,7 +160,13 @@ export function computerForgesOf(view: ForgesView): ComputerForges {
 /** The served models' reads `servedLists` asks of each account. */
 export type ServedLists = Pick<
   ServedModels,
-  "read" | "reads" | "speeds" | "speedExpiresAt" | "servedSpeed" | "noteServedSpeed"
+  | "read"
+  | "reads"
+  | "speeds"
+  | "speedExpiresAt"
+  | "persistentUntil"
+  | "servedSpeed"
+  | "noteServedSpeed"
 >;
 
 /** What a computer's served models say of each account, as `SignInsSource` reads it. */
@@ -164,13 +174,19 @@ export function servedLists(
   served: ServedLists,
 ): Pick<
   SignInsSource,
-  "accountList" | "speedCapabilities" | "speedExpiresAt" | "servedSpeed" | "listRead"
+  | "accountList"
+  | "speedCapabilities"
+  | "speedExpiresAt"
+  | "persistentUntil"
+  | "servedSpeed"
+  | "listRead"
 > & { noteServedSpeed: ServedModels["noteServedSpeed"] } {
   return {
     listRead: (accountId, providerId) => listRead(served, providerId, accountId),
     accountList: (accountId) => served.read(accountId)?.models.map((model) => model.id),
     speedCapabilities: (accountId, id) => served.speeds(accountId, id),
     speedExpiresAt: (accountId, id) => served.speedExpiresAt(accountId, id),
+    persistentUntil: (accountId, id) => served.persistentUntil(accountId, id),
     servedSpeed: (accountId, id) => served.servedSpeed(accountId, id),
     noteServedSpeed: (accountId, id, speed) => served.noteServedSpeed(accountId, id, speed),
   };

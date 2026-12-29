@@ -1,5 +1,6 @@
 {
   "localYesAllow": "Zezwól",
+  "localYesAllowHelp": "Zezwala oczekującemu komputerowi na dostęp, gdy potrzebna jest lokalna zgoda.",
   "localYesAsksTo": "Chce",
   "localYesCliAllowed": "Zezwolono: {devices}. Zgoda obowiązuje 8 godzin albo do chwili, gdy ją wycofasz; aktualizacja pyta za każdym razem od nowa.",
   "localYesCliAsks": "Urządzenie {device} prosi tu o zgodę: {asksTo}. Uruchom allow, aby zezwolić, albo odpowiedz w oknie Infinitary.",

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { accountWaitTarget, hostOfSignInKey } from "@shared/forgeAccounts";
 import { z } from "zod";
 import { writePrivate } from "../devices/identity";
 
@@ -20,6 +21,8 @@ const signInSchema = z.object({
   id: z.string().min(1).max(253),
   kind: z.enum(["provider", "forge"]),
   name: z.string().min(1).max(64),
+  /** A host's account by the host's permanent number, where the old home knew it. */
+  user: z.string().min(1).max(100).optional(),
   /** Its card went up once; a card the captain put away is not raised again. */
   asked: z.boolean(),
 });
@@ -31,13 +34,22 @@ const fileSchema = z.object({
 type SignInsFile = z.infer<typeof fileSchema>;
 export type SignInToAsk = z.infer<typeof signInSchema>;
 
+/**
+ * One account where projects live, named the same on every computer: by the
+ * host and the host's permanent number, since a further account's key has a
+ * random part each computer picks; by its key where the host named no number.
+ */
+export function forgeAccountId(key: string, user?: string | null): string {
+  return user ? accountWaitTarget(hostOfSignInKey(key), user) : key;
+}
+
 /** Kept by the destination as it puts the record in place: what the old home was signed in to. */
 export function keepSignInsToAsk(
   userData: string,
   from: string,
   signIns: {
     providers: readonly { id: string; name: string }[];
-    forges: readonly { host: string; name: string }[];
+    forges: readonly { host: string; name: string; user?: string | undefined }[];
   },
 ): void {
   const file: SignInsFile = {
@@ -50,10 +62,11 @@ export function keepSignInsToAsk(
         name,
         asked: false,
       })),
-      ...signIns.forges.map(({ host, name }) => ({
+      ...signIns.forges.map(({ host, name, user }) => ({
         id: host,
         kind: "forge" as const,
         name,
+        ...(user ? { user } : {}),
         asked: false,
       })),
     ],
@@ -74,9 +87,10 @@ export function askSignInsAgain(
   userData: string,
   here: {
     providers: () => readonly string[];
+    /** Each account here where projects live, by `forgeAccountId`. */
     forges: () => readonly string[];
-    /** Whether a project or an automation rule here uses the host where projects live. */
-    forgeInUse: (host: string) => boolean;
+    /** Whether a project or an automation rule here uses the old home's account, by its key there and its number. */
+    forgeInUse: (signIn: { key: string; user?: string | undefined }) => boolean;
   },
   cards: {
     ask: (id: string, signIn: SignInToAsk, from: string) => void;
@@ -98,8 +112,11 @@ export function askSignInsAgain(
   for (const signIn of file.signIns) {
     const id = `${SIGN_IN_AGAIN_CARD}${signIn.kind}-${signIn.id}`;
     if (
-      (signIn.kind === "provider" ? providers : forges).has(signIn.id) ||
-      (signIn.kind === "forge" && !here.forgeInUse(signIn.id))
+      (signIn.kind === "provider"
+        ? providers.has(signIn.id)
+        : forges.has(forgeAccountId(signIn.id, signIn.user))) ||
+      (signIn.kind === "forge" &&
+        !here.forgeInUse({ key: signIn.id, ...(signIn.user ? { user: signIn.user } : {}) }))
     ) {
       cards.clear(id);
       continue;

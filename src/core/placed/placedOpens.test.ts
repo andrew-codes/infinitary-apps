@@ -12,6 +12,7 @@ import type { SessionSpec } from "../session/session";
 import { TaskService } from "../tasks/taskService";
 import { PlacedOpens } from "./placedOpens";
 import { PlacedSessions } from "./placedSessions";
+import { SERVES_APP_COMMANDS } from "./placedSpecs";
 import { WorkDevices } from "./workDevices";
 
 /**
@@ -59,7 +60,13 @@ describe("a computer's factory", () => {
   it("refuses the first mate's seat, a rolling conversation without the coding set, asking that computer nothing", async () => {
     const there = factoryThere();
     const seat = {
-      ...seatSessionSpec({ paths: there.paths, binding: fakeBinding(), model: MODEL, tools: [] }),
+      ...seatSessionSpec({
+        paths: there.paths,
+        binding: fakeBinding(),
+        model: MODEL,
+        tools: [],
+        commands: [],
+      }),
       machine: THERE,
     };
     await expect(there.open(seat)).rejects.toThrow(
@@ -117,7 +124,7 @@ describe("crew speed on a computer from before Grok's", () => {
       {
         device: () => ({ roster: {} }),
         nameOf: () => "Work computer",
-        listsChange: () => false,
+        listsChange: (_device: string, change: string) => change === SERVES_APP_COMMANDS,
         load: () => {
           throw new Error("stop after the speed check");
         },

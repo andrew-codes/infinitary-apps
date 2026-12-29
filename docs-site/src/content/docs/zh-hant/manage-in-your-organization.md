@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: 在你的組織中管理 Infinitary
 description: 給管理員看的。透過 Mac 設定描述檔、Windows 群組原則或原則檔案，在你管理的電腦上關閉船員的瀏覽器、遠端存取、診斷，以及個人自己的用量回報，限制船員的瀏覽器開啟的網站和登入的帳號，在其他裝置操作某台電腦之前先取得許可，限制船員自行處理的範圍，在船員的每項操作之前執行你自己的 Hook，限制船員連線的 MCP 伺服器、讀取的技能以及作業手冊和面板的來源，並把用量、錯誤和稽核日誌傳送到你自己的收集器。
 ---
@@ -132,6 +59,7 @@ description: 給管理員看的。透過 Mac 設定描述檔、Windows 群組原
 - 另一台電腦上的視窗，或手機、平板，操作住在那裡的大副。
 
 那個人可以在那台電腦的 Infinitary 視窗中回答，也可以在有 **允許** 和 **暫時不要** 的系統通知中回答；在沒有螢幕的電腦上，則在終端機中用 `work allow` 和 `work end` 回答。
+若要允許視窗或手機控制沒有螢幕的大副，請在大副電腦的終端機中執行 `infinitary allow`。
 船員啟動的程式無法回答。
 許可會寫明提出請求的裝置，持續 8 小時，除非那個人提前在設定中或用 `work end` 結束它。
 更新每次都會詢問，並寫明那裡的版本和將要更新到的版本。
@@ -457,6 +385,10 @@ sudo install -m 644 managed-policy.json /etc/infinitary/managed-policy.json
 把某個鍵設為 `false` 的位置，永遠不會重新打開另一個位置關閉的東西，所以解除一項設定的唯一方法，是從每個設定了它的位置刪除它。
 對於 `allowedApprovalModes`，只有每個設定了這個鍵的位置都列出的模式才會保持允許；`autoReview` 則會合併所有位置的規則，`hooks` 會合併所有位置的 Hook。
 
+在 Mac 上，整台電腦的描述檔和某個帳號的描述檔都設定的鍵是唯一的例外。
+macOS 只為那個帳號保留電腦的值，即使它比較寬鬆，也不合併任何列表，所以 Infinitary 永遠看不到帳號的值。
+請把更嚴格的值放進電腦的描述檔；只有帳號的描述檔設定的鍵，仍然對那個帳號生效。
+
 一個存有原則卻無法完整讀取的位置，例如不是有效 JSON 的檔案，或類型不對的值，會被當成關閉了每個部分，並且只允許 **先問過你**。
 設定會指出這個位置，讓你知道要修正哪裡。
 
@@ -523,8 +455,11 @@ printf '{"policy":"%s","signature":"%s"}' "$(base64 < policy.json | tr -d '\n')"
 - 遠端存取關閉後，設定 → **裝置** 會說明你的組織已關閉它，並且不提供任何配對方式。
   已配對的裝置仍會列出，原則解除後會重新連線，不必再次配對。
   這個人的 iPhone 或 iPad 會把受管理的電腦顯示為連絡不上。
+  第一次啟動時，大副的住處只提供 **這台電腦** 這一個選項，下方是你的組織的那一行（請參閱[第一次啟動](/zh-hant/first-launch/#on-a-computer-your-organization-manages)）。
 - 只允許部分類型的遠端連線時，設定 → **裝置** 會列出你的組織允許的類型，而且只提供新增這些類型。
   已配對電腦的類型被排除時，它的 **可以控制你的大副** 或 **可以接工作** 開關會顯示為關閉，並註明原因是你的組織。
+  第一次啟動時只提供這些類型允許的選項：**這台電腦** 一律會提供，**另一台電腦** 和 **一台已在執行的電腦** 只有在允許 `computer-windows` 時才會提供。
+  只有在允許 `work-computers` 時，才會顯示說明之後可以搬走大副的那一行。
 - 診斷關閉後，它在設定 → **一般** 中的那一列會顯示 **關閉** 以及設定它的位置，取代開關。
 - 用量回報關閉後，它在設定 → **智慧等級** 中的那一列同樣顯示 **關閉**，對已儲存的連線只提供 **移除**。
 - 需要許可時，它的那一列會寫明這條規則，並列出每個仍然有效的許可，旁邊有 **結束全部許可**。

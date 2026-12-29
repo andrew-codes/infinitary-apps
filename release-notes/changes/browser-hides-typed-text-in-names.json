@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "browser-hides-typed-text-in-names",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate no longer reads what you typed on a page through the name of a button or option",
+      "body": "In a task's browser, what you type into a field stays hidden from the crewmate once you hand the page back. On some pages the field sits inside another control's label, such as an \"Other\" option with a box to fill in, and the option's own name repeated your text to the crewmate. That name now reads with your text hidden, and the crewmate takes no picture of a page where a button or heading holds text you typed.",
+      "noPicture": "No screen changes: only what a crewmate reads from a page you handed back changes.",
+      "noDocsSite": "The crew's browser page already says that a crewmate does not read what you typed into a page's fields; this makes it so for more pages.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

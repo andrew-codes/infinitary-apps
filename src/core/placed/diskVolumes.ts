@@ -1,10 +1,11 @@
 import { clearTimeout, setTimeout } from "node:timers";
 import { Worker } from "node:worker_threads";
-import type { DiskLocation } from "@shared/diskResources";
+import type { DiskLocation, DiskResources } from "@shared/diskResources";
 import { hostEnv } from "../hostEnv";
 import { READ_VOLUME, READ_VOLUMES } from "./diskVolumeProbe";
 
 export type VolumeSpace = {
+  diskName?: DiskResources["volumes"][number]["panelDisk"];
   device: bigint;
   mountIdentity: string;
   volumeIdentity: string;
@@ -63,10 +64,14 @@ export function pathAnswer(message: unknown): [string, PathReading] | undefined 
 function readPath(path: string): Promise<PathReading> {
   return new Promise((resolve) => {
     const worker = new Worker(READ_VOLUME, { eval: true, workerData: path, env: hostEnv() });
-    worker.unref();
     worker.once("message", resolve);
     worker.once("error", () => resolve(undefined));
     worker.once("exit", () => resolve(undefined));
+    // The caller's budget timer holds the process while it waits; the thread holds none, so a
+    // read on a slow mount ends with the process once its call under way returns, which Node's
+    // exit waits for. After the listener: adding a worker's first "message" listener refs it
+    // again in Node.
+    worker.unref();
   });
 }
 
@@ -129,17 +134,66 @@ export class DiscoveryProbes {
   };
 }
 
+type DiscoveryBatch = { left: number; message: (message: unknown) => void; exited: () => void };
+type DiscoveryThread = { worker: Worker; batch: DiscoveryBatch | null };
+
 /**
- * The thread seam: a worker reads the list, and one blocked in a read cannot be stopped. It is the
- * default discovery without Electron, and the app's process discovery rechecks with it.
+ * The discovery thread kept between batches, shared by every reader in the process: Electron on
+ * ARM64 Linux never releases some memory mappings of a thread that ended, so a thread for each
+ * 30-second recheck ends the app at the system's mapping limit (issue #789). It is not the
+ * `VolumeThread`, whose 150 ms reads would wait behind a recheck allowed two seconds.
+ */
+let idleDiscovery: DiscoveryThread | null = null;
+
+function startDiscoveryThread(): DiscoveryThread {
+  const worker = new Worker(READ_VOLUMES, { eval: true, env: hostEnv() });
+  const thread: DiscoveryThread = { worker, batch: null };
+  const finish = () => {
+    const batch = thread.batch;
+    thread.batch = null;
+    batch?.exited();
+  };
+  worker.on("message", (message) => {
+    const batch = thread.batch;
+    if (!batch) return;
+    batch.left--;
+    batch.message(message);
+    if (batch.left > 0) return;
+    // Two batches at once ran on two threads; one is enough to keep.
+    if (idleDiscovery) void worker.terminate();
+    else idleDiscovery = thread;
+    finish();
+  });
+  const gone = () => {
+    if (idleDiscovery === thread) idleDiscovery = null;
+    finish();
+  };
+  worker.once("error", gone);
+  worker.once("exit", gone);
+  // A probe holds no process, as its time limit's timer holds none. After the listeners: adding
+  // a worker's first "message" listener refs it again in Node.
+  worker.unref();
+  return thread;
+}
+
+/**
+ * The thread seam: a kept worker reads each list, and one blocked in a read past the time limit is
+ * ended once that read returns, never used again. It is the default discovery without Electron,
+ * and the app's process discovery rechecks with it.
  */
 export function threadDiscovery(): DiskDiscovery {
   return new DiscoveryProbes((paths, message, exited) => {
-    const worker = new Worker(READ_VOLUME, { eval: true, workerData: paths, env: hostEnv() });
-    worker.unref();
-    worker.on("message", message);
-    worker.once("exit", exited);
-    return () => void worker.terminate();
+    const thread = idleDiscovery ?? startDiscoveryThread();
+    idleDiscovery = null;
+    const batch: DiscoveryBatch = { left: paths.length, message, exited };
+    thread.batch = batch;
+    thread.worker.postMessage(paths);
+    return () => {
+      if (thread.batch !== batch || batch.left === 0) return;
+      // Answers already on their way must not make a thread being ended the idle one.
+      batch.left = Number.POSITIVE_INFINITY;
+      void thread.worker.terminate();
+    };
   }).discover;
 }
 
@@ -189,7 +243,6 @@ class VolumeThread {
       thread: new Worker(READ_VOLUMES, { eval: true, env: hostEnv() }),
       held: null,
     };
-    slot.thread.unref();
     const answer = (reading: PathReading) => {
       const held = slot.held;
       slot.held = null;
@@ -207,6 +260,10 @@ class VolumeThread {
     };
     slot.thread.once("error", gone);
     slot.thread.once("exit", gone);
+    // No read keeps the process alive, as its budget's timer keeps none: a
+    // read held on a mount that stopped answering never ends. After the
+    // listeners: adding a worker's first "message" listener refs it again in Node.
+    slot.thread.unref();
     this.slot = slot;
     return slot;
   }
@@ -224,7 +281,7 @@ type Placed = { device: bigint; mountIdentity: string };
  * thread each round. A folder not yet placed goes through the discovery seam, which the app gives
  * a killable process, in one batch at a time. A missing folder is remembered as missing; it and
  * every folder that is not read itself are read again every `DISK_RECHECK_MS`: by the discovery's
- * own `recheck` when each already answered, which the app's process discovery gives a thread,
+ * own `recheck` when each already answered, which the app's process discovery gives a kept thread,
  * since a recheck every 30 seconds would otherwise start a process at rest; a folder that never
  * answered, or blocked discovery, goes to discovery.
  */

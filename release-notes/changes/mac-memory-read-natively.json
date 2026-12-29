@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "mac-memory-read-natively",
+      "kind": "improvement",
+      "area": "other",
+      "title": "On a Mac, the app uses less processor time at rest",
+      "body": "When the app checks your Mac's memory, to decide when heavy work can start and when to warn you about low memory, it now reads the figures straight from macOS instead of starting three small programs each time. The readings, warnings and decisions are the same as before.",
+      "noPicture": "Nothing on screen changes: memory figures, warnings and when work starts look the same, and only the processor time the app uses in the background goes down.",
+      "noDocsSite": "No docs site page describes how the app reads a Mac's memory or how much processor time it uses at rest.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

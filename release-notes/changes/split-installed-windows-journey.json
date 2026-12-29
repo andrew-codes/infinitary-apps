@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-installed-windows-journey",
+      "reason": "Test-only: the installed Windows journey's steps that join a home move into their own file beside it, run in the same order on the same PC, with no change to what any step checks."
+    }
+  ]
+}

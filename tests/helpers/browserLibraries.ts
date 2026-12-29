@@ -77,6 +77,37 @@ export async function windowLibraries(graph: WindowGraph): Promise<string[]> {
 }
 
 /**
+ * Each project file a module loads before its body runs, walked from the
+ * entries as Vite's module runner loads them: static imports and re-exports,
+ * through the project's aliases. Dynamic imports run later, so they are left
+ * out, as are imports a compiler drops and node_modules.
+ */
+export async function staticImports(
+  graph: Omit<WindowGraph, "exclude">,
+): Promise<Map<string, string[]>> {
+  const { default: compiler } = await import("typescript");
+  const aliases = aliasList(graph.alias);
+  const found = new Map<string, string[]>();
+  const queue = graph.entries.map((entry) => resolve(graph.root, entry));
+  while (queue.length > 0) {
+    const file = queue.pop() as string;
+    if (found.has(file)) continue;
+    const next: string[] = [];
+    for (const specifier of imports(compiler, file, false)) {
+      if (specifier.includes("?")) continue;
+      const target = aliased(specifier, aliases);
+      if (target === undefined && !specifier.startsWith(".") && !specifier.startsWith("/"))
+        continue;
+      const path = moduleFile(target ?? resolve(dirname(file), specifier));
+      if (path && !path.split(/[\\/]/).includes("node_modules")) next.push(path);
+    }
+    found.set(file, next);
+    queue.push(...next);
+  }
+  return found;
+}
+
+/**
  * The listed libraries the saved bundle in a Vite cache folder lacks. A
  * folder with no saved bundle, or one whose record Vite cannot read, lacks
  * none: Vite bundles every library before serving a page then on its own.
@@ -174,7 +205,7 @@ function moduleFile(path: string): string | undefined {
 }
 
 /** The names a file imports at run time, read without type-checking it. */
-function imports(compiler: typeof ts, file: string): string[] {
+function imports(compiler: typeof ts, file: string, dynamic = true): string[] {
   const text = readFileSync(file, "utf8");
   if (!/\b(?:import|from)\b/.test(text)) return [];
   const kind = file.endsWith("x") ? compiler.ScriptKind.TSX : compiler.ScriptKind.TS;
@@ -192,7 +223,7 @@ function imports(compiler: typeof ts, file: string): string[] {
     )
       found.push(statement.moduleSpecifier.text);
   }
-  if (text.includes("import(")) {
+  if (dynamic && text.includes("import(")) {
     const visit = (node: ts.Node): void => {
       if (
         compiler.isCallExpression(node) &&

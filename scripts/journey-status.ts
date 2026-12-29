@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { affected, named, requested } from "./affected-journeys.ts";
+import { fetchVersion, statusApi } from "./change-status.ts";
 
 /**
  * The commit status that holds a pushed task branch until the journeys its
@@ -59,69 +60,6 @@ function requestList(base: string, head: string, tree = false): string[] {
   return [...requested(affected(base, head, { tree })).keys()].sort();
 }
 
-type Status = { context: string; state: string; description?: string | null; target_url?: string | null };
-type Run = { id: number; head_sha: string; conclusion: string | null; html_url: string };
-
-function api() {
-  const token = process.env.GITHUB_TOKEN;
-  const repo = process.env.GITHUB_REPOSITORY;
-  if (!token || !repo) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY name where the status goes");
-  const url = `${process.env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repo}`;
-  const call = async (method: string, path: string, body?: unknown): Promise<unknown> => {
-    const request = () =>
-      fetch(`${url}${path}`, {
-      method,
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${token}`,
-        "x-github-api-version": "2022-11-28",
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    // Every call reads or sets one status, so asking again changes nothing
-    // twice. It asks again after a connection the server closed while the
-    // proved version's chooser ran, and after a server error, which GitHub
-    // answers on run lists several times a week, waiting 1, 4 and 9 seconds
-    // as journeys.yml's github-script steps do.
-    for (let attempt = 1; ; attempt++) {
-      const response = await request().catch((error: unknown) => error);
-      const failed = response instanceof Response ? response.status >= 500 : true;
-      if (failed && attempt <= 3) {
-        await new Promise((done) => setTimeout(done, attempt * attempt * 1000));
-        continue;
-      }
-      if (!(response instanceof Response)) throw response;
-      if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
-      return response.json() as Promise<unknown>;
-    }
-  };
-  return {
-    token,
-    status: async (sha: string) => {
-      const read = (await call("GET", `/commits/${sha}/status?per_page=100`)) as { statuses?: Status[] };
-      return read.statuses?.find((status) => status.context === STATUS);
-    },
-    post: (sha: string, state: "success", description: string, target?: string) =>
-      call("POST", `/statuses/${sha}`, {
-        state,
-        context: STATUS,
-        // GitHub refuses a description past 140 characters.
-        description: description.slice(0, 140),
-        ...(target ? { target_url: target } : {}),
-      }),
-    // The plain list, filtered here: GitHub's search by result has answered no
-    // run while the plain list held passing ones (INF-850).
-    passingRequests: async (branch: string) => {
-      const read = (await call(
-        "GET",
-        `/actions/workflows/journeys.yml/runs?branch=${encodeURIComponent(branch)}&event=workflow_dispatch&per_page=30`,
-      )) as { workflow_runs?: Run[] };
-      return (read.workflow_runs ?? []).filter((run) => run.conclusion === "success");
-    },
-  };
-}
-
 /**
  * The list `affected-journeys.ts --request` gave at the proved version, read
  * by that version's own chooser in a worktree of it, as journeys.yml read it.
@@ -145,29 +83,6 @@ function listAt(version: string): string[] {
   }
 }
 
-/** Fetch a version the branch no longer holds, such as one from before a rebase; false when GitHub no longer serves it. */
-function have(version: string, token: string): boolean {
-  try {
-    git(["cat-file", "-e", `${version}^{commit}`]);
-    return true;
-  } catch {
-    const auth = Buffer.from(`x-access-token:${token}`).toString("base64");
-    const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
-    try {
-      // The token rides this fetch alone, never the saved config, as the branch checkout's does.
-      git(["fetch", "-q", "--no-tags", "origin", version], ROOT, {
-        ...process.env,
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: `http.${server}/.extraheader`,
-        GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-
 async function branch(base: string): Promise<void> {
   const head = git(["rev-parse", "HEAD"]).trim();
   const listed = requestList(base, head);
@@ -176,7 +91,7 @@ async function branch(base: string): Promise<void> {
     return;
   }
   console.log(`The change's chooser lists ${listed.length} journeys to request:\n${listed.join("\n")}`);
-  const github = api();
+  const github = statusApi(STATUS, "journeys.yml");
   // A request that finished before this step already proved this version.
   if ((await github.status(head))?.state === "success") {
     console.log(`"${STATUS}" already reads success on ${head}.`);
@@ -229,7 +144,7 @@ async function branch(base: string): Promise<void> {
  * from this one by more, so only the newest is weighed.
  */
 async function keptProof(
-  github: ReturnType<typeof api>,
+  github: ReturnType<typeof statusApi>,
   branchName: string,
   head: string,
   listed: readonly string[],
@@ -238,7 +153,7 @@ async function keptProof(
     if (run.head_sha === head) continue;
     const proof = await github.status(run.head_sha);
     if (proof?.state !== "success") continue;
-    if (!have(run.head_sha, github.token)) {
+    if (!fetchVersion(ROOT, run.head_sha, github.token)) {
       console.log(`The proved version ${run.head_sha} can no longer be fetched, so its proof cannot be read.`);
       return undefined;
     }

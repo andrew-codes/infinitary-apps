@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { speaksInfinitaryNames } from "@shared/contractFeatures";
@@ -7,24 +7,31 @@ import { preparedPublicationRemote } from "@shared/contributions";
 import { HERE } from "@shared/deviceNames";
 import { computerForgeName } from "@shared/deviceSetup";
 import type { FmEvent } from "@shared/events";
-import { forgeOf } from "@shared/forge";
-import * as m from "@shared/i18n/messages.generated";
-import { said, saidLine } from "@shared/i18n/said";
+import { forgeOf, withoutSignIn } from "@shared/forge";
+import { said, saidLine, saidPart } from "@shared/i18n/said";
+import { SaidError } from "@shared/i18n/saidError";
 import type { AwayCopy } from "@shared/placement";
+import { moveOutOfReachSaid } from "@shared/recordBar";
 import {
   CHECKED_FILES_MAX_PER_ORDER,
-  PLACED_COPY_CHUNK_BYTES,
   SOURCE_REF_FROM,
   type WorkingCopyBase,
   type WorkOrderChannel,
   type WorkOrderResponse,
   workOrders,
 } from "@shared/work";
-import type { BundledRef, CheckedOut, ReadableRef, Unpushed } from "@shared/workCopies";
+import type {
+  BundledRef,
+  CheckedOut,
+  OwnEarlierAt,
+  ReadableRef,
+  Unpushed,
+} from "@shared/workCopies";
 import { commitSchema } from "@shared/workIdentity";
 import {
   type CheckedFile,
   type ComputerCopiesSide,
+  CopyKeptThere,
   copyShapeOf,
   type FileCheck,
   retireCopy,
@@ -32,14 +39,16 @@ import {
 import { type ClosedCopy, retireClosedCopy } from "../computers/copyClose";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { ComputerBehindError, contractChange, listsChange } from "../connection/contractChanges";
+import { runtimeRefusal } from "../environments/runtimeFacts";
 import { writePiece } from "../files/pieces";
 import { KeyedTurns } from "../keyedTurns";
 import { type AppPaths, crewmatePlacedDir } from "../paths";
 import { TaskService } from "../tasks/taskService";
 import { bundleRef, commitOf, takeBundle } from "../workspace/bundles";
-import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
+import { ForgeAuthRequiredError, OrganizationBlocksError } from "../workspace/forgeAuth";
 import { git } from "../workspace/git";
 import { arrivingBranchTaken, type LandingCheck } from "../workspace/landingRehearsal";
+import type { ApprovedVersion } from "../workspace/stackedBase";
 import {
   defaultTaskBranch,
   markTaskBranch,
@@ -60,8 +69,15 @@ import {
 import { PlacedArtifactWrites } from "./placedArtifactWrites";
 import { PlacedMoves } from "./placedMoves";
 import type { MoveCheckInput } from "./placedRehearsal";
+import { seedProject } from "./placedSeed";
 import { sendSourceFile } from "./sourceFiles";
 import { FOLLOWS_PROJECT_ADDRESS, type WorkDevices } from "./workDevices";
+import {
+  needWorkingBranch,
+  takesWorkingBranch,
+  workingCopyAccount,
+  workingCopyRunsIn,
+} from "./workingCopyAccount";
 
 /**
  * The home's side of a task's working copy on a computer that runs work
@@ -114,6 +130,8 @@ export type PlacedCopiesOptions = {
   /** A paired computer's name, as Devices lists it. */
   deviceName: (deviceId: string) => string;
   projectName: (repoId: string) => string | undefined;
+  /** A project's code-host account by its number (docs/forge.md, "Several accounts on one host"). */
+  projectAccount?: (repoId: string) => string | undefined;
   broadcastEvent: (event: FmEvent) => void;
   now: () => number;
   log: (line: string) => void;
@@ -146,17 +164,23 @@ const HAVE_MAX = 64;
 
 /** A working copy there reads its unpushed commits (`working-copy-unpushed.md`). */
 const WORKING_COPY_UNPUSHED = contractChange("working-copy-unpushed");
-/** A placed start uses the project's working branch (`working-branch-prepare.md`). */
-const WORKING_BRANCH_PREPARE = contractChange("working-branch-prepare");
 /** A working copy there moves the task's branch mark to a rebuilt branch (`working-copy-adopt-branch.md`). */
 const WORKING_COPY_ADOPT_BRANCH = contractChange("working-copy-adopt-branch");
 /** A review handoff reads the commits and paths since the reviewer's last read there (`review-since-read.md`). */
 const REVIEW_SINCE_READ = contractChange("review-since-read");
 const MERGE_FILE_STATS = contractChange("merge-file-stats");
+/** Approved versions a rebase replayed under a change, left out of its line count (`replayed-line-count.md`). */
+const REPLAYED_LINE_COUNT = contractChange("replayed-line-count");
+/** A batch version's own earlier versions of a change, counted as its own (`own-earlier-line-count.md`). */
+const OWN_EARLIER_LINE_COUNT = contractChange("own-earlier-line-count");
 /** A keep there saves always, a retire there discards, and files are checked there (`working-copy-shape.md`). */
 const WORKING_COPY_SHAPE = contractChange("working-copy-shape");
+/** A computer takes a task of a project the home keeps on itself, from a seed (`local-project-seed.md`). */
+const LOCAL_PROJECT_SEED = contractChange("local-project-seed");
 
 export class PreparationUnknown extends Error {}
+/** A project with no origin another computer could clone (`originOf`): its history crosses as a seed. */
+class NoOriginError extends Error {}
 export class PreparationFailed extends Error {}
 
 export class PlacedCopies {
@@ -219,8 +243,22 @@ export class PlacedCopies {
             name: this.options.projectName(repoId ?? "") ?? "the project",
           }
         : repoId && !base
-          ? await this.originOf(repoId)
+          ? await this.originOf(repoId).catch((caught: unknown) => {
+              if (caught instanceof NoOriginError) return undefined;
+              throw caught;
+            })
           : undefined;
+    // A project kept on this Mac alone, with no origin there to clone: its
+    // history crosses as a seed, as the default workspace's does, into a
+    // repository there kept for the project (docs/helper.md, "Its working copies").
+    const local = repoId && !base && !project ? repoId : undefined;
+    if (local && !listsChange(this.options.devices.version(deviceId)?.changes, LOCAL_PROJECT_SEED))
+      throw new ComputerBehindError(
+        // i18n-exempt: served to the first mate, which words it for the captain.
+        `${name} must be updated before it can run tasks of ${this.options.projectName(local) ?? "a project"}, which is kept on ${HERE.this} only.`,
+        deviceId,
+        LOCAL_PROJECT_SEED,
+      );
     const moved = committed?.origin && project && committed.origin !== project.origin;
     const orderId = committed?.orderId ?? `prepare:${taskId}:${this.options.now()}`;
     // A preparation receipt for the former address must not answer this request.
@@ -240,20 +278,26 @@ export class PlacedCopies {
       );
     // A projectless builder starts from the home's workspace. Its reviewer
     // already has the builder's repository there, so sends no seed.
-    const seed = repoId || base ? undefined : await this.seed(deviceId, taskId);
+    const seed = local
+      ? await this.seed(deviceId, taskId, local)
+      : repoId || base
+        ? undefined
+        : await this.seed(deviceId, taskId);
     // The name the task's record holds, else the one this start chose; a
     // computer from before names were sent makes `fm/task-<id>`, and the
     // answer's branch is saved (docs/architecture.md, "A task's branch").
     const branch = this.options.tasks.get(taskId)?.branch || named || undefined;
     const from = repoId && !base ? this.options.workingBranch?.(repoId, taskId)?.trim() : undefined;
-    if (from && !this.takesWorkingBranch(deviceId))
-      throw new ComputerBehindError(
-        m.projectsWorkingBranchUpdate({ name, branch: from }),
-        deviceId,
-        WORKING_BRANCH_PREPARE,
-        // A working branch cleared meanwhile ends the wait: the start needs no update.
-        () => !!(repoId && this.options.workingBranch?.(repoId, taskId)?.trim()),
-      );
+    // A working branch cleared meanwhile ends the wait: the start needs no update.
+    needWorkingBranch(
+      this.options,
+      deviceId,
+      from,
+      name,
+      () => !!(repoId && this.options.workingBranch?.(repoId, taskId)?.trim()),
+    );
+    const account = project ? workingCopyAccount(this.options, deviceId, repoId) : {};
+    const runsIn = workingCopyRunsIn(this.options, deviceId, taskId);
     let answer: WorkOrderResponse<"inf:working-copy:prepare">;
     try {
       answer = await this.ask(deviceId, "inf:working-copy:prepare", [
@@ -265,13 +309,16 @@ export class PlacedCopies {
                 project: {
                   origin: project.origin,
                   ...(project.pushOrigin ? { pushOrigin: project.pushOrigin } : {}),
+                  ...account,
                 },
               }
             : {}),
           ...(base ? { base } : {}),
           ...(seed ? { seed } : {}),
+          ...(local ? { local } : {}),
           ...(branch ? { branch } : {}),
           ...(from ? { workingBranch: from } : {}),
+          ...runsIn,
         },
       ]);
     } catch (caught) {
@@ -289,6 +336,9 @@ export class PlacedCopies {
     if ("refused" in answer && answer.refused === "preparation-failed") {
       if (committed)
         this.options.tasks.placement.releasePlacement(taskId, committed.orderId, "ended");
+      const notReady = answer.runtime && runtimeRefusal(answer.runtime, name);
+      if (notReady) throw new SaidError(notReady);
+      if (answer.block) throw new OrganizationBlocksError(answer.block);
       throw new PreparationFailed(answer.message);
     }
     if ("refused" in answer) {
@@ -351,7 +401,7 @@ export class PlacedCopies {
         deviceId,
         FOLLOWS_PROJECT_ADDRESS,
       );
-    const from = this.takesWorkingBranch(deviceId)
+    const from = takesWorkingBranch(this.options, deviceId)
       ? this.options.workingBranch?.(record.repoId, taskId)?.trim()
       : undefined;
     const answer = await this.ask(deviceId, "inf:working-copy:prepare", [
@@ -372,8 +422,8 @@ export class PlacedCopies {
     return listsChange(this.options.devices.version(deviceId)?.changes, FOLLOWS_PROJECT_ADDRESS);
   }
 
-  private takesWorkingBranch(deviceId: string): boolean {
-    return listsChange(this.options.devices.version(deviceId)?.changes, WORKING_BRANCH_PREPARE);
+  findsReplays(deviceId: string): boolean {
+    return listsChange(this.options.devices.version(deviceId)?.changes, REPLAYED_LINE_COUNT);
   }
 
   /** Reads on the selected computer; never falls back to a stale branch at home. */
@@ -387,6 +437,16 @@ export class PlacedCopies {
     /** The version a reviewer conversation last read; a computer without the change is not asked. */
     since?: string,
     fileStats?: true | { base: string },
+    /**
+     * Approved versions among this computer's last `commitsUnder`, and others
+     * of the project where it `findsReplays`; one that answered no
+     * `commitsUnder` is never sent any. Only one that `findsReplays` hears
+     * which of them merged; an older one counts from no version that lacks
+     * the default branch as the change took it.
+     */
+    countFrom?: readonly ApprovedVersion[],
+    /** Sent only to a computer that lists `own-earlier-line-count.md`. */
+    ownEarlier?: readonly OwnEarlierAt[],
   ): Promise<WorkOrderResponse<"inf:working-copy:revision">> {
     const repoId = this.options.tasks.get(taskId)?.repoId;
     const working =
@@ -404,18 +464,24 @@ export class PlacedCopies {
         deviceId,
         MERGE_FILE_STATS,
       );
-    if (working && !this.takesWorkingBranch(deviceId))
-      throw new ComputerBehindError(
-        m.projectsWorkingBranchUpdate({ name: this.options.deviceName(deviceId), branch: working }),
-        deviceId,
-        WORKING_BRANCH_PREPARE,
-      );
+    needWorkingBranch(this.options, deviceId, working, this.options.deviceName(deviceId));
+    const landed = this.findsReplays(deviceId)
+      ? (countFrom ?? []).flatMap(({ head, landed: merge }) =>
+          merge ? [{ version: head, merge }] : [],
+        )
+      : [];
     return this.ask(deviceId, "inf:working-copy:revision", [
       {
         task: taskId,
         ...(headSha ? { headSha } : {}),
         ...(builtOn ? { builtOn } : {}),
         ...(batchBases?.length ? { batchBases: [...batchBases] } : {}),
+        ...(countFrom?.length ? { countFrom: countFrom.map(({ head }) => head) } : {}),
+        ...(landed.length ? { landed } : {}),
+        ...(ownEarlier?.length &&
+        listsChange(this.options.devices.version(deviceId)?.changes, OWN_EARLIER_LINE_COUNT)
+          ? { ownEarlier: [...ownEarlier] }
+          : {}),
         ...(freshReading ? { freshReading } : {}),
         ...(working ? { workingBranch: working } : {}),
         ...(fileStats ? { fileStats: true as const } : {}),
@@ -426,60 +492,11 @@ export class PlacedCopies {
     ]);
   }
 
-  /**
-   * Sends this Mac's default workspace to that computer, as a bundle of only
-   * the commits it lacks, in pieces, and answers the commit it now holds
-   * for the task to start from (`inf:working-copy:seed`). Throws when it
-   * does not arrive whole.
-   */
-  private async seed(deviceId: string, taskId: string): Promise<string> {
-    const name = this.options.deviceName(deviceId);
-    try {
-      const repoDir = await this.options.homeRepo(null);
-      const sha = repoDir ? await commitOf(repoDir, "HEAD") : null;
-      if (!repoDir || !sha) throw new Error(`${HERE.This} has no workspace to send.`);
-      const asked = await this.ask(deviceId, "inf:working-copy:seed", [{ task: taskId, sha }]);
-      if (asked.outcome === "have") return sha;
-      const dir = crewmatePlacedDir(this.options.paths, taskId);
-      const file = join(dir, "seed.bundle");
-      try {
-        const made = await bundleRef(repoDir, "HEAD", asked.have ?? [], file);
-        if (!made.bundle || made.sha !== sha)
-          throw new Error("The workspace could not be bundled.");
-        const bytes = Buffer.alloc(PLACED_COPY_CHUNK_BYTES);
-        const fd = openSync(file, "r");
-        try {
-          let offset = 0;
-          while (offset < made.bundle.size) {
-            const read = readSync(fd, bytes, 0, bytes.length, offset);
-            if (read === 0) throw new Error("The bundle changed while it was being sent.");
-            const sent = await this.ask(deviceId, "inf:working-copy:seed", [
-              {
-                task: taskId,
-                sha,
-                piece: {
-                  size: made.bundle.size,
-                  sha256: made.bundle.sha256,
-                  offset,
-                  data: bytes.subarray(0, read).toString("base64"),
-                },
-              },
-            ]);
-            offset += read;
-            if (sent.outcome === "ready") return sha;
-          }
-        } finally {
-          closeSync(fd);
-        }
-        throw new Error("The workspace did not arrive whole.");
-      } finally {
-        await rm(file, { force: true });
-      }
-    } catch (caught) {
-      throw new Error(`${name} could not take ${HERE.this}'s workspace: ${messageOf(caught)}`, {
-        cause: caught,
-      });
-    }
+  /** `seedProject` through this Mac's options and connection to that computer. */
+  private seed(deviceId: string, taskId: string, repoId?: string): Promise<string> {
+    return seedProject(this.options, deviceId, taskId, repoId, (order) =>
+      this.ask(deviceId, "inf:working-copy:seed", [order]),
+    );
   }
 
   /**
@@ -506,7 +523,11 @@ export class PlacedCopies {
     return status.present ? (status.checkedOut ?? null) : null;
   }
 
-  /** Transfer starting work over the paired connection, not through the project's host. */
+  /**
+   * Transfer starting work over the paired connection, not through the
+   * project's host. `ref` is a ref here, or the commit its caller found the
+   * work at: a retire here can delete a branch while that computer is asked.
+   */
   async sourceRef(
     deviceId: string,
     taskId: string,
@@ -516,7 +537,8 @@ export class PlacedCopies {
   ): Promise<string> {
     const repoDir = await this.options.homeRepo(repoId);
     if (!repoDir) throw new Error("The source work has no repository here.");
-    const named = ref.startsWith("refs/") ? ref : `refs/heads/${ref}`;
+    const named =
+      ref.startsWith("refs/") || commitSchema.safeParse(ref).success ? ref : `refs/heads/${ref}`;
     const there = this.options.deviceName(deviceId);
     const whose = this.options.tasks.resolve(sourceId)?.key || sourceId;
     const missing = () =>
@@ -556,7 +578,7 @@ export class PlacedCopies {
         const parents = await git(repoDir, ["rev-parse", `${made.sha}^@`]);
         made = await bundleRef(repoDir, from, parents.split("\n").filter(Boolean), file);
       }
-      // A retire here can delete a branch between the read above and the bundle.
+      // A ref given by name can go between the read above and the bundle.
       if (!made.sha) throw missing();
       if (!made.bundle)
         throw new Error(
@@ -841,9 +863,15 @@ export class PlacedCopies {
         if (sha !== kept.sha) throw new Error("The kept work that arrived is not what was kept.");
       },
       retire: async (taskId, kept) => {
-        await this.ask(deviceId, "inf:working-copy:retire", [
-          { orderId: `retire:${taskId}`, task: taskId, kept },
-        ]);
+        try {
+          await this.ask(deviceId, "inf:working-copy:retire", [
+            { orderId: `retire:${taskId}`, task: taskId, kept },
+          ]);
+        } catch (caught) {
+          // A link that went proves nothing about the copy: the next contact tries again.
+          if (caught instanceof DeviceOutOfReachError) throw caught;
+          throw new CopyKeptThere(messageOf(caught));
+        }
       },
       checkFiles: (taskId, files) => this.checkFiles(deviceId, taskId, files),
       discard: async (taskId) => {
@@ -901,10 +929,11 @@ export class PlacedCopies {
    * the commit crosses as a bundle and is fetched here, and only then is
    * the working copy deleted there. A superseded attempt's work is saved
    * even when all of it merged, so the retry's brief names a kept ref that
-   * exists (`supersedeAttempt`). A copy whose save fails stays there and,
-   * with `noteKept`, the feed says so once, as a copy here does. Answers
-   * `waiting` while that computer is out of reach or a step failed: it is
-   * tried again the next time that computer is back.
+   * exists (`supersedeAttempt`). A copy whose save fails, or that the
+   * computer refuses to remove, stays there and, with `noteKept`, the feed
+   * says so once, as a copy here does. Answers `waiting` while that computer
+   * is out of reach or a step failed: it is tried again the next time that
+   * computer is back.
    */
   retire(
     taskId: string,
@@ -1091,6 +1120,7 @@ export class PlacedCopies {
             taskId,
             status.origin,
             status.checkedOut?.branch,
+            status.local,
           ))
         )
           return;
@@ -1174,7 +1204,7 @@ export class PlacedCopies {
   removeAwayCopy(deviceId: string, taskId: string, folder?: string): Promise<void> {
     return this.serial(taskId, async () => {
       if (!this.options.devices.inReach(deviceId))
-        throw new Error(`${this.options.deviceName(deviceId)} is out of reach.`);
+        throw new SaidError(moveOutOfReachSaid(this.options.deviceName(deviceId)));
       await this.dropAwayCopy(deviceId, taskId, folder);
     });
   }
@@ -1239,8 +1269,8 @@ export class PlacedCopies {
           )
         : undefined);
     if (prepared?.pushOrigin && !this.options.devices.takesCurrentWork(deviceId))
-      throw new PreparationFailed(
-        `${this.options.deviceName(deviceId)} must be updated before it can push contributions through your fork.`,
+      throw new SaidError(
+        saidPart("crewmateMoveForkNeedsUpdate", { computer: this.options.deviceName(deviceId) }),
       );
     return { prepared, origin };
   }
@@ -1343,9 +1373,26 @@ export class PlacedCopies {
           // i18n-exempt: Git’s porcelain output uses the literal field name branch in every locale.
           if (copies.split("\n").includes(`branch ${to}`))
             throw new Error(`The branch ${own} is checked out; nothing was replaced.`);
-          await git(repoDir, ["update-ref", to, sha, old ?? ""]);
         }
+        // Marked before it is written: a move back reading this branch meanwhile, or the
+        // next arrival after a quit or a failed mark, would take an unmarked one at the
+        // new commit for someone else's (`arrivingBranchTaken`).
+        const marked = (await taskOfBranch(repoDir, own)) === taskId;
         await markTaskBranch(repoDir, own, taskId);
+        if (old !== sha)
+          try {
+            await git(repoDir, ["update-ref", to, sha, old ?? ""]);
+          } catch (refused) {
+            // Git refuses when someone else wrote the branch since it was read, and a mark left on theirs would let the next arrival replace it.
+            if (!marked)
+              await unmarkTaskBranch(repoDir, own).catch((caught) =>
+                this.options.log(
+                  // i18n-exempt: the developer log
+                  `could not take ${taskId}'s mark off ${own}: ${messageOf(caught)}`,
+                ),
+              );
+            throw refused;
+          }
       } else if (
         !bundle &&
         (await commitOf(repoDir, to)) !== sha &&
@@ -1460,10 +1507,11 @@ export class PlacedCopies {
     taskId: string,
     origin: string | null | undefined,
     branch: string | null | undefined,
+    local?: string,
   ): Promise<boolean> {
     const retired = await retireCopy(this.copiesOn(deviceId), taskId, {
       home: async (kept) => {
-        const repoDir = await this.leftoverHome(taskId, origin);
+        const repoDir = await this.leftoverHome(taskId, origin, local);
         // A kept ref here that holds other work is never written over.
         const here = repoDir ? await commitOf(repoDir, keptRefFor(taskId)) : null;
         return here === null || here === kept.sha ? repoDir : undefined;
@@ -1484,15 +1532,20 @@ export class PlacedCopies {
 
   /**
    * Where a leftover working copy's work is kept here: the project cloned
-   * from where it came from, or this Mac's own local workspace for one of
-   * that computer's. None for a task this Mac records elsewhere, whose own
-   * work owns its kept ref here, or from a computer that does not say.
+   * from where it came from, the project kept on this Mac alone whose
+   * repository there it is in (`local`), or this Mac's own local workspace
+   * for one of that computer's. None for a task this Mac records elsewhere,
+   * whose own work owns its kept ref here, for a project this Mac no longer
+   * has, or from a computer that does not say.
    */
   private async leftoverHome(
     taskId: string,
     origin: string | null | undefined,
+    local?: string,
   ): Promise<string | undefined> {
     if (this.options.tasks.get(taskId) || origin === undefined) return undefined;
+    if (origin === null && local)
+      return this.options.projects().includes(local) ? this.options.homeRepo(local) : undefined;
     if (origin === null) return this.options.homeRepo(null);
     for (const repoId of this.options.projects()) {
       const repoDir = await this.options.homeRepo(repoId);
@@ -1532,8 +1585,7 @@ export class PlacedCopies {
         : repoDir && existsSync(repoDir)
           ? await git(repoDir, ["remote", "get-url", "origin"]).catch(() => "")
           : undefined;
-    if (!origin)
-      throw new Error(`${name} has no origin to clone it from, so it runs on ${HERE.this} only.`);
+    if (!origin) throw new NoOriginError(`${name} has no origin to clone it from.`);
     return { origin: withoutSignIn(origin), name };
   }
 
@@ -1583,20 +1635,6 @@ async function bundledName(
     .split("\n")
     .map((line) => line.trim().split(/\s+/)[1] ?? "");
   return keptRefsFor(taskId).find((name) => heads.includes(name)) ?? keptRefFor(taskId);
-}
-
-/** An https address with any name or password taken out; any other address as it is. */
-export function withoutSignIn(origin: string): string {
-  try {
-    const url = new URL(origin);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return origin;
-    if (!url.username && !url.password) return origin;
-    url.username = "";
-    url.password = "";
-    return url.toString();
-  } catch {
-    return origin;
-  }
 }
 
 function messageOf(error: unknown): string {

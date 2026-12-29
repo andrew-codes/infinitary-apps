@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "temp-root-fixture-runs-beside-the-line",
+      "reason": "Test-only: the temp root test's own Vitest fixture runs no longer ask the local heavy-run line for a place, so a focused run of that file finishes instead of waiting behind the line."
+    }
+  ]
+}

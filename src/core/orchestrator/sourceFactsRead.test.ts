@@ -70,24 +70,49 @@ describe("SourceFactsRead", () => {
     expect(unstamped.walks).toHaveLength(2);
   });
 
-  it("walks for each read on its own, keeps the read started last, and reads nothing after a turn that used none", async () => {
+  // INF-16825: a walk per drain and message piled about two dozen walks on
+  // the disk threads before the first turn. Reads under one stamp share the
+  // walk under way; a changed stamp still walks again.
+  it("shares the walk under way among the start read, drains and messages while the stamp holds", async () => {
     const held = heldReads();
-    const source = new SourceFactsRead(held.read, () => "installed 0.8.16");
+    let stamp = "installed 0.8.16";
+    const source = new SourceFactsRead(held.read, () => stamp);
     const boot = source.fresh();
-    const drain = source.fresh();
-    expect(held.walks).toHaveLength(2);
-    held.walks[1]?.(facts("0.8.17"));
-    expect(await drain).toEqual(facts("0.8.17"));
+    const drains = Array.from({ length: 10 }, () => source.fresh());
+    const messages = Array.from({ length: 4 }, () => source.forCaptain());
+    expect(held.walks).toHaveLength(1);
     held.walks[0]?.(facts("0.8.16"));
-    expect(await boot).toEqual(facts("0.8.16"));
-    expect(await source.forCaptain()).toEqual(facts("0.8.17"));
+    for (const read of [boot, ...drains, ...messages]) expect(await read).toEqual(facts("0.8.16"));
+
+    // Each later drain under the same stamp walks again once none is under way.
+    const later = source.fresh();
     expect(held.walks).toHaveLength(2);
-    source.turnEnded();
+    stamp = "installed 0.8.17";
+    const updated = source.fresh();
     expect(held.walks).toHaveLength(3);
+    // A message under the new stamp joins its walk.
+    const message = source.forCaptain();
+    expect(held.walks).toHaveLength(3);
+    held.walks[2]?.(facts("0.8.17"));
+    expect(await updated).toEqual(facts("0.8.17"));
+    expect(await message).toEqual(facts("0.8.17"));
+    // The walk under the older stamp ends last and keeps nothing.
+    held.walks[1]?.(facts("0.8.16"));
+    expect(await later).toEqual(facts("0.8.16"));
+    expect(await source.forCaptain()).toEqual(facts("0.8.17"));
+    expect(held.walks).toHaveLength(3);
+  });
+
+  it("walks for each read without a stamp to compare, and reads nothing after a turn that used none", async () => {
+    const held = heldReads();
+    const plain = new SourceFactsRead(held.read);
+    void plain.fresh();
+    void plain.fresh();
+    expect(held.walks).toHaveLength(2);
 
     const idle = new SourceFactsRead(held.read, () => "installed 0.8.16");
     void idle.fresh();
     idle.turnEnded();
-    expect(held.walks).toHaveLength(4);
+    expect(held.walks).toHaveLength(3);
   });
 });

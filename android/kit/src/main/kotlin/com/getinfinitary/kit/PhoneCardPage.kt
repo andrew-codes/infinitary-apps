@@ -14,7 +14,7 @@ object PhoneCardPage {
     enum class Answer {
         /** The trusted page, which WebView asks for as the data address `loadDataWithBaseURL` makes of it. */
         Page,
-        /** The page's runtime, from the app's own copy. */
+        /** The page's catalog file or runtime, from the app's own copy. */
         Runtime,
         /** A file in the card's namespace, which [PhoneCardAssets] reads. */
         Asset,
@@ -24,17 +24,19 @@ object PhoneCardPage {
 
     /** The app's own origin, where `WebViewAssetLoader` serves the app's assets. */
     const val ORIGIN = "https://appassets.androidplatform.net"
+    /** The catalog file the page loads before its runtime: the catalog and the language the runtime sets. */
+    const val WORDS = "$ORIGIN/assets/cards/CardCatalog.generated.js"
     const val RUNTIME = "$ORIGIN/assets/cards/CardHost.generated.js"
 
     /**
-     * The answer to a request for `address`. `loaded` says the page has finished loading: the page asks for its runtime
-     * while it parses and asks the app's origin for nothing after, so a later request there is the body's frame sent to
-     * the runtime's address, which gets nothing.
+     * The answer to a request for `address`. `loaded` says the page has finished loading: the page asks for its words
+     * file and runtime while it parses and asks the app's origin for nothing after, so a later request there is the
+     * body's frame sent to one of their addresses, which gets nothing.
      */
     fun answer(address: String, mainFrame: Boolean, method: String, loaded: Boolean): Answer = when {
         mainFrame && address.startsWith("data:") -> Answer.Page
         method != "GET" -> Answer.Nothing
-        !loaded && address == RUNTIME -> Answer.Runtime
+        !loaded && (address == WORDS || address == RUNTIME) -> Answer.Runtime
         PhoneCardAssets.served(address) != null -> Answer.Asset
         else -> Answer.Nothing
     }

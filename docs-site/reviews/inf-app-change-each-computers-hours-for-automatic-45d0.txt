@@ -1,0 +1,11 @@
+reviewed ar/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed de/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed es/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed fr/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed ja/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed ko/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed pt-br/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed ru/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed vi/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed zh-hans/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1
+reviewed zh-hant/your-other-computers.md #the-hours-a-computer-takes-work read=3286d518b0f379ed lines=31ecadcc,f89cee63,d71253e3,cb8c0b76,a6270844,1f1413e6,1b7a4390,97e3d2f1

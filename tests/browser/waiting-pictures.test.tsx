@@ -280,4 +280,6 @@ test("the main message box's waiting pictures show at their shape, peek on rest 
   expect(thumbs(inCrew)).toHaveLength(1);
   expect(bridge.requests("inf:task:steer")).toEqual([]);
   expect([...new Set(bridge.unanswered)]).toEqual([]);
-});
+  // Five times its fastest run on the Linux check, 11.6 s, rounded up to a whole 5 s
+  // (docs/test-cohorts.md, "Budgets").
+}, 60_000);

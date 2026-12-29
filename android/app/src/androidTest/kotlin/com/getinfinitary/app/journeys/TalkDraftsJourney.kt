@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -89,8 +88,8 @@ class TalkDraftsJourney : Journey() {
         // reconnecting keeps it, quietly.
         home("lose-reply")
         tap(send)
-        expect(waitUntil { textOf(input, 1_000) != draft }, "The box clears at the tap")
-        expect(waitUntil { textOf(lastYou, 1_000) == draft }, "The sent message stands as the last turn")
+        expect(CardNodes.waitUntil(WAIT_MS) { textOf(input, 1_000) != draft }, "The box clears at the tap")
+        expect(CardNodes.waitUntil(WAIT_MS) { textOf(lastYou, 1_000) == draft }, "The sent message stands as the last turn")
         picture("lost-answer-kept")
         switchHome("online")
         expect(waitForGone(sending, 20_000), "The snapshot after reconnecting settles the message")
@@ -117,7 +116,7 @@ class TalkDraftsJourney : Journey() {
         picture("within-floor-draft")
         // INF-1649 review R8: a change across majors reaches the newer home: the kept draft sends once.
         tap(send)
-        expect(waitUntil(20_000) { textOf(input, 1_000) != draft }, "The box clears at the tap")
+        expect(CardNodes.waitUntil(20_000) { textOf(input, 1_000) != draft }, "The box clears at the tap")
         val withinWrites = writes()
         expect(withinWrites.length() == once.length() + 1, "A view within the floor changes things on a newer home")
         val within = withinWrites.optJSONObject(withinWrites.length() - 1)
@@ -133,7 +132,7 @@ class TalkDraftsJourney : Journey() {
         picture("older-home-draft")
         requireVisible(sendOn(), "A view newer than the home's reach still messages its first mate", 20_000)
         tap(send)
-        expect(waitUntil(20_000) { textOf(input, 1_000) != older }, "The box clears at the tap")
+        expect(CardNodes.waitUntil(20_000) { textOf(input, 1_000) != older }, "The box clears at the tap")
         val readingWrites = writes()
         expect(readingWrites.length() == withinWrites.length() + 1, "The older home takes the plain message")
         val reading = readingWrites.optJSONObject(readingWrites.length() - 1)
@@ -148,7 +147,7 @@ class TalkDraftsJourney : Journey() {
         requireVisible(sendOn(), "A view its home's floor reaches can act", 20_000)
         expect(textOf(input) == older, "The draft stays in the box")
         tap(send)
-        expect(waitUntil(20_000) { textOf(input, 1_000) != older }, "The box clears at the tap")
+        expect(CardNodes.waitUntil(20_000) { textOf(input, 1_000) != older }, "The box clears at the tap")
         val newerWrites = writes()
         expect(newerWrites.length() == readingWrites.length() + 1, "A newer view changes things on an older home its floor reaches")
         expect(newerWrites.optJSONObject(newerWrites.length() - 1)?.optJSONArray("args")?.optJSONObject(0)?.optString("text") == older,
@@ -170,11 +169,11 @@ class TalkDraftsJourney : Journey() {
         press(KeyEvent.KEYCODE_RIGHT_BRACKET, CTRL or SHIFT)
         back()
         requireGone(By.res("computer-row"), "Back closes Your computer")
-        expect(waitUntil { shownTitle() == choice }, "A sheet keeps its pager shortcut from the stage behind it")
+        expect(CardNodes.waitUntil(WAIT_MS) { shownTitle() == choice }, "A sheet keeps its pager shortcut from the stage behind it")
         press(KeyEvent.KEYCODE_RIGHT_BRACKET, CTRL or SHIFT)
-        if (waitUntil { shownTitle() == chart }) {
+        if (CardNodes.waitUntil(WAIT_MS) { shownTitle() == chart }) {
             press(KeyEvent.KEYCODE_LEFT_BRACKET, CTRL or SHIFT)
-            expect(waitUntil { shownTitle() == choice }, "Ctrl-Shift-[ pages back to $choice")
+            expect(CardNodes.waitUntil(WAIT_MS) { shownTitle() == choice }, "Ctrl-Shift-[ pages back to $choice")
         } else {
             expect(false, "The first Ctrl-Shift-] after a relaunch pages from $choice to $chart")
         }
@@ -182,12 +181,12 @@ class TalkDraftsJourney : Journey() {
         // INF-82: Ctrl-Enter sends the complete multiline ask once, not merely hides a keyboard.
         val keyboardWords = words + "\nUse the photo from my earlier message."
         type(keyboardWords)
-        expect(waitUntil { textOf(input, 1_000) == keyboardWords }, "The box holds the multiline words")
+        expect(CardNodes.waitUntil(WAIT_MS) { textOf(input, 1_000) == keyboardWords }, "The box holds the multiline words")
         requireVisible(sendOn(), "Send is on for the words")
         tap(input)
         hideKeyboard()
         press(KeyEvent.KEYCODE_ENTER, CTRL)
-        if (!waitUntil(20_000) { textOf(input, 1_000).isNullOrEmpty() }) fail("Ctrl-Enter sends and clears the box\n${dump()}")
+        if (!CardNodes.waitUntil(20_000) { textOf(input, 1_000).isNullOrEmpty() }) fail("Ctrl-Enter sends and clears the box\n${dump()}")
         val keyWrites = writes()
         expect(keyWrites.length() == newerWrites.length() + 1, "Ctrl-Enter sends once: ${keyWrites.length()} writes")
         val keyMessage = keyWrites.getJSONObject(keyWrites.length() - 1)
@@ -212,6 +211,8 @@ class TalkDraftsJourney : Journey() {
         tapRedrawn(By.res("send-button"))
         val sent = home("talk-sent")
         if (sent.optJSONObject("lastTurn")?.optString("you") != text) fail("The computer's last turn is the sent words: $sent\n${dump()}")
+        // The focus lasts through the reach and home changes below, so their reads of the last turn find it beside the hero card.
+        focusMessageBox()
         requireVisible(By.res("last-turn-you"), "The last turn shows the sent words")
         return text
     }
@@ -232,7 +233,7 @@ class TalkDraftsJourney : Journey() {
      */
     private fun photosOff(): Boolean {
         var on = false
-        waitUntil(1_000) { device.findObject(By.res("photos-button"))?.isEnabled?.also { on = it } != null }
+        CardNodes.waitUntil(1_000) { device.findObject(By.res("photos-button"))?.isEnabled?.also { on = it } != null }
         return !on
     }
 
@@ -243,7 +244,7 @@ class TalkDraftsJourney : Journey() {
      */
     private fun lineSays(words: String, why: String) {
         var said: String? = null
-        if (!waitUntil(20_000) { waitFor(By.res("message-line"), 1_000)?.text.also { said = it } == words }) {
+        if (!CardNodes.waitUntil(20_000) { waitFor(By.res("message-line"), 1_000)?.text.also { said = it } == words }) {
             problems += "$why: \"$said\"\n${dump()}"
         }
     }
@@ -264,7 +265,7 @@ class TalkDraftsJourney : Journey() {
     private fun switchHome(command: String) {
         val before = connections()
         home(command)
-        if (!waitUntil(OUT_OF_REACH_MS + REACH_MS) { connections() > before }) fail("After $command, the phone never reached the test home again\n${dump()}")
+        if (!CardNodes.waitUntil(OUT_OF_REACH_MS + REACH_MS) { connections() > before }) fail("After $command, the phone never reached the test home again\n${dump()}")
         reach()
         requireGone(By.res("reach-line"), "The computer comes back in reach", REACH_MS)
     }
@@ -284,8 +285,8 @@ class TalkDraftsJourney : Journey() {
         repeat(MOST_CARDS) {
             val shown = shownTitle()
             if (shown == title) return
-            waitFor(By.res("card-pager"), 2_000)?.children?.lastOrNull { it.isClickable }?.click()
-            waitUntil(5_000) { shownTitle() != shown }
+            waitFor(By.res("card-pager"), 2_000)?.children?.lastOrNull { it.isClickable }?.tapWhenStill()
+            CardNodes.waitUntil(5_000) { shownTitle() != shown }
         }
         if (shownTitle() != title) fail("The card $title never came to the stage\n${dump()}")
     }
@@ -295,26 +296,17 @@ class TalkDraftsJourney : Journey() {
         val shown = { instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
         if (shown()) {
             back()
-            waitUntil(5_000) { !shown() }
+            CardNodes.waitUntil(5_000) { !shown() }
         }
     }
 
     private fun press(key: Int, meta: Int = 0) {
         device.pressKeyCode(key, meta)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     private fun requireGone(selector: BySelector, why: String, timeout: Long = WAIT_MS) {
         if (!waitForGone(selector, timeout)) fail("$why\n${dump()}")
-    }
-
-    private fun waitUntil(timeout: Long = WAIT_MS, fact: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(fact).getOrDefault(false)) return true
-            SystemClock.sleep(200)
-        }
-        return false
     }
 
     private fun expect(fact: Boolean, why: String) {

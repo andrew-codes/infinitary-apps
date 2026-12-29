@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-how-it-sounds",
+      "kind": "feature",
+      "area": "subscriptions",
+      "title": "Choose a call's voice, pace and how long it waits before answering",
+      "body": "Settings → Intelligence → Live voice now has How it sounds under the voice you picked: one of that model's own voices, a Slower or Faster pace, and a Longer wait before it answers when you pause mid-thought. At Standard, calls sound as they always did. A change reaches a call under way at its next pause, and you can ask your first mate too, such as \"talk a bit slower on calls from now on\". Said on a call, Gemini 4 Live sometimes misses that, so set it in Settings there. If a provider refuses a setting, the call goes on at Standard and Settings names the setting it refused.",
+      "picture": {
+        "dark": "live-voice-how-it-sounds-dark.webp",
+        "light": "live-voice-how-it-sounds-light.webp",
+        "alt": "Settings, Live voice: Grok Voice picked, with How it sounds under it showing Voice, Pace and Wait before answering"
+      },
+      "docsSite": [
+        "the-first-mate"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

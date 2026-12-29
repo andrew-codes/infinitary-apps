@@ -1,4 +1,6 @@
 import { currentCheckSummary } from "@shared/checkSnapshot";
+import { inLanguage } from "@shared/i18n/current";
+import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import type { TaskDelivery } from "../storage/taskRecords";
 
 /**
@@ -10,6 +12,11 @@ import type { TaskDelivery } from "../storage/taskRecords";
  */
 export type CiReadingFact = {
   overall: "green" | "red" | "pending" | "no-pr" | "merged" | "none";
+  /**
+   * The reading's words in English whatever the captain's language, since
+   * only models read this fact (docs/i18n.md, "What stays English"); a
+   * person's views word the same reading in theirs.
+   */
   checksWords?: string;
   /** When the reading was taken, ISO 8601. */
   readAt: string;
@@ -25,7 +32,7 @@ export function ciFactOf(
 ): CiReadingFact | undefined {
   if (!delivery || (!delivery.ci && !delivery.checks) || delivery.ciAt === undefined)
     return undefined;
-  const observed = currentCheckSummary(delivery);
+  const observed = inLanguage(SOURCE_LANGUAGE, () => currentCheckSummary(delivery));
   return {
     overall: observed?.overall ?? delivery.ci!,
     ...(observed ? { checksWords: observed.words } : {}),

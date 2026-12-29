@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "grpc-ip-collector-no-server-name",
+      "reason": "A secure gRPC send to a collector addressed by its IP address no longer names that address as the TLS server name, so it keeps working on Node.js 25 and later; the app's current runtime still accepts the old server name with a warning, so nobody sees a difference today."
+    }
+  ]
+}

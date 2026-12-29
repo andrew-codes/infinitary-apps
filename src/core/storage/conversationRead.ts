@@ -70,7 +70,7 @@ const cardProject = (id: string) =>
 
 // i18n-exempt: SQL, never shown to a person
 const ASKS = `SELECT * FROM (
-  SELECT 'a:' || printf('%019d', rowid) AS key, rowid AS seq, id AS ask_id, at, text, images_json, reply, delivery_facts, through, spoken, typed_card_id, typed_line, captain_text,
+  SELECT 'a:' || printf('%019d', rowid) AS key, rowid AS seq, id AS ask_id, at, text, images_json, reply, delivery_facts, through, spoken, call_turn, typed_card_id, typed_line, captain_text,
     taken_back_at, (SELECT o.text FROM captain_asks AS o WHERE o.id = q.correction_of) AS replaced,
     (SELECT o.delivery_facts FROM captain_asks AS o WHERE o.id = q.correction_of) AS replaced_facts,
     (SELECT o.images_json FROM captain_asks AS o WHERE o.id = q.correction_of) AS replaced_files,
@@ -123,6 +123,7 @@ type AskRow = Keyed & {
   delivery_facts: string | null;
   through: string | null;
   spoken: number | null;
+  call_turn: string | null;
   typed_card_id: string | null;
   typed_line: number | null;
   captain_text: string | null;
@@ -256,6 +257,7 @@ function roundOf(
       reply,
       ...(row.through === THROUGH_THE_COMMAND ? { through: THROUGH_THE_COMMAND } : {}),
       ...(row.spoken === 1 ? { spoken: true as const } : {}),
+      ...(row.call_turn ? { callTurn: row.call_turn } : {}),
       ...(row.taken_back_at !== null ? { takenBack: true as const } : {}),
       // A spoken request that finished the one it replaced is no edit: it shows alone.
       ...(row.replaced !== null && row.spoken !== 1

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "knowledge-refresh-journey-touch",
+      "reason": "Tests only: the journey that pauses a collapsed panel's page touches the window first, so a slow test machine no longer lets the page go before the check; nothing in the app changes."
+    }
+  ]
+}

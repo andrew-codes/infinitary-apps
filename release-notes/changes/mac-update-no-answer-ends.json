@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "mac-update-no-answer-ends",
+      "kind": "fix",
+      "area": "updates",
+      "title": "A Mac update that gets stuck now says how to finish it",
+      "body": "When macOS never answered while an update was being prepared, the computer's row said Restarting with no end. After 5 minutes it now says the update was not installed, and that quitting Infinitary on that Mac and opening it again lets the update go through.",
+      "noPicture": "No view changes: the row, the card and the update notice show one more message where they already say why an update did not go through.",
+      "noDocsSite": "The docs site does not describe why an update can fail; the message itself says what to do.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

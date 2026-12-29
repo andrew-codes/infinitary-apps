@@ -2,6 +2,7 @@ import { FILES_COMMAND, type FilesAnswer } from "@shared/files";
 import { encode } from "@toon-format/toon";
 import { AxiError } from "axi-sdk-js";
 import type { AxiArguments, AxiCommand, TaskAxiCli } from "./cli";
+import { renderReply } from "./keptReply";
 import type { ChannelReply } from "./protocol";
 
 /**
@@ -50,47 +51,15 @@ function invalid(message: string, help: string[]): never {
   throw new AxiError(message, "VALIDATION_ERROR", help);
 }
 
-function refusal(answer: FilesAnswer, lead = ""): never {
-  throw new AxiError(
-    `${lead}${answer.text ?? "Refused."}`,
-    answer.refused === "invalid" ? "VALIDATION_ERROR" : "REFUSED",
-  );
-}
-
-function answerOutput(answer: FilesAnswer, help: string[]): string {
-  const body = answer.data ? encode(answer.data) : (answer.text ?? "");
-  return `${body}\n${encode({ help })}\n`;
-}
-
-/** What one command prints for the app's reply: the answer, or how a kept one stands. */
+/** What one command prints for the app's reply; an earlier copy keeps its own help. */
 export function renderFilesReply(command: string, reply: FilesReply, help: string[]): string {
-  switch (reply.kind) {
-    case "answer":
-      if (reply.answer.refused) refusal(reply.answer);
-      return answerOutput(reply.answer, help);
-    case "running":
-      return `${encode({
-        running: command,
-        note: `The ${command} is still running past this shell's time limit; its answer is kept for your next \`${FILES_COMMAND}\` command.`,
-        help: [
-          `Run \`${FILES_COMMAND}\` to read its answer once it finishes`,
-          `Never run ${command} again for it while it runs`,
-        ],
-      })}\n`;
-    case "earlier": {
-      const lead = `Your earlier ${reply.command} finished, so this command was not run; run it again if you still need it`;
-      if (reply.answer.refused) refusal(reply.answer, `${lead}: `);
-      return `${encode({ earlier: lead })}\n${answerOutput(reply.answer, reply.command === "get" ? COPY_HELP : help)}`;
-    }
-    case "busy":
-      throw new AxiError(
-        `Your earlier ${reply.command} is still running, so this command was not run`,
-        "BUSY",
-        [
-          `Run \`${FILES_COMMAND}\` to read the earlier answer once it finishes, then run this again`,
-        ],
-      );
-  }
+  const copied = reply.kind === "earlier" && reply.command === "get";
+  return renderReply(
+    { name: FILES_COMMAND, reader: "files" },
+    command,
+    reply,
+    copied ? COPY_HELP : help,
+  );
 }
 
 function targetOf(args: AxiArguments, usage: string): string {
@@ -112,7 +81,7 @@ const COMMANDS: Record<string, AxiCommand<FilesConnection>> = {
   ls: {
     usage: "ls <computer>:<folder>",
     description:
-      "One folder's names on another computer, with each one's kind, size and when it changed. The app's own sign-ins and keys show as protected.",
+      "One folder's names on another computer, with each one's kind, size and when it changed. Closed folders and files show as protected. Inside app data, name the record or a task or project folder directly.",
     run: async (args, connection) =>
       renderFilesReply(
         "ls",

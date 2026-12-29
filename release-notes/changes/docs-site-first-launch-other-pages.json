@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-first-launch-other-pages",
+      "reason": "Rewrites the documentation site's Install, A computer with no screen and Your other computers pages in every shipped language to match the current first launch, and adds the Devices map and moving a task off a computer that is out of reach to Your other computers; nothing in the app changes."
+    }
+  ]
+}

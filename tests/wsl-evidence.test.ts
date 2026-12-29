@@ -1,9 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { hostEnv } from "../src/core/hostEnv";
 import { scratchDir } from "./helpers/scratchDirs";
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.1 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
 
 // What a joined WSL computer keeps names the home, and this project's run
 // artifacts are public: wsl.yml seals the evidence inside the distribution

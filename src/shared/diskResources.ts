@@ -57,10 +57,24 @@ export const diskReceiptSchema = z.object({
 });
 export type DiskReceipt = z.infer<typeof diskReceiptSchema>;
 
+/** A disk label is one component, never a mount path or drive designator. */
+export const diskNameSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^(?![A-Za-z]:|\.{1,2}$)[^\\/\0]+$/);
+
 const volume = z
   .object({
     id: z.number().int().positive(),
     location: location.optional(),
+    /** Only for a current startup or working-copy volume, never retained warning evidence. */
+    panelDisk: z
+      .discriminatedUnion("kind", [
+        z.object({ kind: z.literal("startup") }),
+        z.object({ kind: z.literal("named"), name: diskNameSchema }),
+      ])
+      .optional(),
     volumeIdentity: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "record-own-sign-in-files",
+      "reason": "Internal: the walks of the first mate's record share one rule for the files that belong to one computer, and a start tidies those files. No screen, word or step changes."
+    }
+  ]
+}

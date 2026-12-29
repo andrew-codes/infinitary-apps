@@ -199,7 +199,7 @@ export function pickWorld(
       const answer = await given.pick(...args);
       return answer && "depends" in answer
         ? answer
-        : { pick: answer, depends: { clock: false, someone: false } };
+        : { pick: answer, depends: { notNow: false, someone: false } };
     },
   };
   const observation = reading(1);

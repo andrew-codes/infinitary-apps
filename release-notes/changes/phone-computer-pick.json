@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "phone-computer-pick",
+      "kind": "improvement",
+      "title": "Pick a computer on your phone's AI subscriptions",
+      "body": "On an iPhone, iPad or Android phone, Intelligence in Settings now shows one computer's accounts at a time, chosen at the top of the page, as your computer's own Settings does, so it no longer lists every computer's accounts one after another. A dot on a computer's name says an account there needs a sign-in or that computer is out of reach.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "phone-computer-pick-dark.webp",
+        "light": "phone-computer-pick-light.webp",
+        "alt": "Intelligence on an Android phone with a pick of two computers at the top, the second computer chosen and its connecting note below."
+      },
+      "noDocsSite": "The docs site names the phone's Intelligence page but does not describe how it lists computers, so no page needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

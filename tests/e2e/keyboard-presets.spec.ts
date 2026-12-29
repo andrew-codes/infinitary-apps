@@ -22,6 +22,7 @@ import {
   pressKey,
   pressWindowKey,
   runFromSearch,
+  showKeyless,
   startPrefixRecording,
   startRecording,
 } from "./windowKeys";
@@ -69,6 +70,7 @@ async function showsKeys(page: Page, id: AnyCommandId, bindings: readonly KeyBin
 }
 
 async function showsPresetKeys(page: Page, preset: PresetId, id: AnyCommandId) {
+  await showKeyless(page, id);
   await expect(keyboardSettings(page).row(id)).not.toHaveAttribute("data-keyboard-changed");
   await showsKeys(page, id, presetKeys(preset, id, THIS_DESKTOP.keys));
 }

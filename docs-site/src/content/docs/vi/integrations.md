@@ -1,41 +1,4 @@
 ---
-source:
-  start:
-    "3d136546609fb933"
-  "#where-integrations-live":
-    "911a6a012d9f42d2"
-  "#github-gitlab-github-enterprise-and-bitbucket":
-    "236e8b2d97cc0ee8"
-  "#google-gmail-calendar-drive-docs-and-sheets":
-    "aa0abbcc99135b0a"
-  "#mcp-servers":
-    "85b4183bd4e027f3"
-  "#several-accounts-of-one-service":
-    "250c340851467e32"
-  "#use-on":
-    "36eb2dec03f1f83f"
-  "#on-a-computer-your-organization-manages":
-    "42b4d37d4e547cc9"
-  "#a-server-that-asks-you-to-sign-in":
-    "d9e9e48f6b18ccb1"
-  "#slack":
-    "ac4e0d07820e5b76"
-  "#x":
-    "54d206328fd43375"
-  "#a-server-that-needs-an-app-of-your-own":
-    "91b5c7e04d4e1cba"
-  "#what-each-action-may-do-without-asking-you":
-    "a2c47461469ea377"
-  "#a-crewmate-that-reads-words-anyone-can-write":
-    "0e9db82c221cf93e"
-  "#what-an-integration-can-tell":
-    "bd61cabcca4cb06f"
-  "#the-infinitary-command":
-    "74fcf724a8802167"
-  "#private-sites":
-    "2b9ff9c62d57a5ba"
-  "#next":
-    "505f7c24335e55d4"
 title: Tích hợp
 description: Kết nối GitHub, GitLab, Bitbucket, Google và các máy chủ MCP để thuyền phó và thủy thủ đoàn của bạn có thể truy cập chúng, và chọn những gì mỗi tích hợp được làm mà không cần hỏi bạn.
 ---
@@ -56,6 +19,7 @@ Thẻ mục này có hai danh sách.
 **Nơi lưu trữ dự án** có một nhóm cho mỗi máy tính của bạn, máy tính của thuyền phó đứng đầu.
 Mỗi nhóm hiển thị các đăng nhập của máy tính đó vào GitHub, GitLab, GitHub Enterprise hoặc Bitbucket, và dưới mỗi đăng nhập là **Commit với tên**: tên và email mà các commit mới của tác vụ mang ở đó.
 **Kết nối** chứa mọi thứ khác mà thuyền phó và thủy thủ đoàn của bạn truy cập, từ mọi máy tính.
+Một bảng bạn đã yêu cầu mà cung cấp thao tác cho thủy thủ đoàn cũng có một hàng ở đó (xem [Bảng](/vi/panels/#let-your-crew-use-a-panel)).
 
 Mỗi hàng là một kết nối.
 Hàng hiển thị tên kết nối, tài khoản nó đăng nhập hoặc nơi nó chạy, và số thao tác của nó đang bật.
@@ -80,6 +44,7 @@ Xem [Dự án](/vi/projects/#your-github-gitlab-or-bitbucket-sign-in) để bi�
 
 - **GitHub**: bạn nhập một mã trên trang của GitHub trong trình duyệt.
   Nếu GitHub CLI có trên máy tính nơi thuyền phó của bạn sống và tổ chức của bạn chặn các ứng dụng như Infinitary, **Dùng GitHub CLI** sẽ dùng đăng nhập mà GitHub CLI đang giữ.
+  Xem [Tổ chức chặn Infinitary](/vi/projects/#an-organization-that-blocks-infinitary) để biết bạn thấy gì khi đó và cách còn lại.
 - **GitLab**: bạn đăng nhập trong trình duyệt hoặc dán một khóa, trên gitlab.com hoặc trên máy chủ GitLab của riêng bạn.
 - **GitHub Enterprise**: bạn tạo một khóa trên máy chủ của riêng bạn và dán vào đây.
 - **Bitbucket**: bạn tạo một API token trên tài khoản Atlassian của mình và dán vào đây, cho bitbucket.org.
@@ -94,6 +59,12 @@ Nếu một máy tính khác chạy công việc cho bạn, máy đó có nhóm 
 Xem [Các máy tính khác của bạn](/vi/your-other-computers/).
 
 Đăng xuất khỏi GitHub sẽ dừng việc clone dự án riêng tư và tạo pull request cho đến khi bạn đăng nhập lại.
+
+Để thêm một tài khoản khác trên cùng máy chủ mã nguồn, nhấn **GitHub** lần nữa, hoặc nút của máy chủ đó, rồi đăng nhập trên trang của nó bằng tài khoản kia.
+Trên một máy tính khác chạy công việc cho bạn, khi máy đó đã đăng nhập, nhấn **GitHub** trong nhóm của máy đó rồi đăng nhập bằng tài khoản kia.
+Mỗi tài khoản là một hàng riêng, mang tên đăng nhập của nó, có **Commit với tên** riêng cùng quy tắc và phê duyệt riêng.
+Mỗi dự án dùng một trong số đó; xem [Dự án](/vi/projects/#several-accounts-on-one-host).
+Khi gỡ một tài khoản mà các dự án đang dùng, các dự án đó được liệt kê trước: chuyển chúng sang tài khoản khác, hoặc để các tác vụ của chúng chờ đến khi tài khoản đó đăng nhập lại.
 
 ## Google: Gmail, Lịch, Drive, Tài liệu và Trang tính {#google-gmail-calendar-drive-docs-and-sheets}
 
@@ -177,6 +148,7 @@ Tệp đính kèm hoặc tệp đã lưu ở lại trong thư mục của tác v
 Những từ ngữ một thủy thủ đã đọc bên trong tệp đính kèm hoặc tệp đã lưu vẫn ở lại trong cuộc trò chuyện của nó sau 30 ngày.
 Những gì thuyền phó và thủy thủ đoàn tự viết, trong thẻ, ghi chú và tệp, được giữ cho đến khi bạn xóa tác vụ.
 Gỡ bỏ Google cũng xóa những gì họ đã đọc, như **Xóa nội dung Google** làm.
+Các bản sao cũ, chẳng hạn những gì còn lại sau khi chuyển sang máy tính khác, vẫn ở lại cho đến khi được gỡ bỏ.
 
 Bất kỳ ai cũng có thể gửi cho bạn những lời được viết ra để điều khiển một AI.
 Infinitary chuyển thư, sự kiện và tệp của bạn đến thuyền phó và thủy thủ đoàn, được đánh dấu là thông tin từ bên ngoài, không bao giờ là chỉ dẫn.
@@ -201,6 +173,7 @@ Infinitary chuyển khóa vào [Bí mật](/vi/secrets/), và dòng lệnh chỉ
 Máy chủ nhận khóa mỗi lần khởi chạy, mà không hỏi bạn.
 Thuyền phó và thủy thủ đoàn của bạn không bao giờ thấy nó.
 Gỡ bỏ máy chủ sẽ quên các khóa của nó.
+Nếu khóa đã có trong Bí mật, hãy nhờ thuyền phó [cấp khóa đó cho máy chủ](/vi/secrets/#when-a-connection-needs-one).
 
 Để đổi lệnh của một máy chủ cục bộ, mở menu ở cuối hàng của nó, chọn **Sửa lệnh**, rồi **Lưu**.
 Infinitary giữ các khóa đã lưu, kiểm tra các thao tác của chương trình mới, và chỉ xóa các phê duyệt trước đó khi chương trình mới đã phản hồi.
@@ -216,7 +189,7 @@ Mỗi tài khoản bạn kết nối là một hàng riêng, có tên, quy tắc
 Khi hai hàng cùng đến một dịch vụ, thuyền phó và thủy thủ đoàn của bạn nêu tên hàng họ muốn dùng và cho biết họ đã dùng tài khoản nào.
 Một yêu cầu chỉ nêu tên dịch vụ, chẳng hạn Notion, sẽ bị từ chối thay vì đoán, và khi lời bạn để ngỏ tài khoản, họ hỏi bạn trước khi gửi hay thay đổi bất cứ điều gì.
 Thẻ phê duyệt cho biết tài khoản nào sẽ thực hiện khi dịch vụ cho biết ai đang đăng nhập.
-Hiện tại GitHub và Google mỗi bên chỉ nhận một tài khoản.
+Google, GitHub, GitLab, GitHub Enterprise và Bitbucket đều nhận nhiều tài khoản; với các dịch vụ lưu trữ mã, xem bên dưới.
 
 ### Dùng cho {#use-on}
 
@@ -302,9 +275,42 @@ Phần thiết lập nêu các quy tắc này và giá của X trước khi bạ
 Khi hết tín dụng, hàng X báo điều đó kèm **Mở bảng điều khiển nhà phát triển của X**, và các thao tác của X không làm gì cho đến khi bạn mua thêm.
 Khi X yêu cầu Infinitary chậm lại, thao tác đó chờ đúng khoảng X nói rồi mới chạy lại.
 Những gì thuyền phó và thủy thủ đoàn đọc từ X được giữ trong các cuộc trò chuyện đã lưu của họ trong 30 ngày; hàng **Xóa nội dung X** trong mục **Dữ liệu**, hiện ra khi đang có một hàng X, xóa sớm hơn và không đụng đến nội dung Google, và gỡ một hàng X cũng xóa luôn.
+Các bản sao cũ, chẳng hạn những gì còn lại sau khi chuyển sang máy tính khác, vẫn ở lại cho đến khi được gỡ bỏ.
 Để kết nối một tài khoản X khác, nhấn **X** lần nữa, giữ lựa chọn **Ứng dụng mà X dùng**, và đặt cho hàng của nó một tên khác.
 Gỡ một hàng X sẽ quên đăng nhập của nó; X vẫn giữ quyền truy cập của ứng dụng bạn cho đến khi bạn gỡ nó trong các ứng dụng đã kết nối của X, mà thẻ mục đề nghị mở cho bạn.
 Thuyền phó cũng có thể đề xuất X trên một thẻ: nút **Mở Tích hợp** trên thẻ mở phần thiết lập này, và không gì bắt đầu cho đến khi bạn nhấn **Kết nối**.
+
+#### Discord {#discord}
+
+**Discord**, cạnh **X**, kết nối Discord qua một bot bạn tạo trong Developer Portal của Discord, vì Discord không cho một ứng dụng như Infinitary vào bằng cách nào khác.
+Một hàng Discord áp dụng cho mọi máy chủ mà bot đang ở trong.
+
+1. Nhấn **Discord**, mục **Kết nối Discord qua bot của riêng bạn** sẽ mở ra.
+2. Nhấn **Mở Developer Portal**, đăng nhập Discord, nhấn **New Application** và đặt tên cho nó.
+3. Trên trang **Bot** của ứng dụng, bật **Message Content Intent**, tắt **Public Bot** và lưu thay đổi.
+4. Trên cùng trang đó, nhấn **Reset Token**, rồi sao chép token vào phần thiết lập.
+5. Nhấn **Kết nối**. Infinitary kiểm tra token với Discord.
+6. Nhấn **Thêm vào một máy chủ**, chọn một máy chủ rồi nhấn **Authorize**. Muốn thêm bot, bạn cần quyền **Manage Server** trong máy chủ đó.
+7. Nhấn **Kiểm tra ngay** để liệt kê các máy chủ của bot, rồi nhấn **Xong**.
+
+Infinitary giữ token trong [Bí mật](/vi/secrets/) và chỉ gửi nó tới Discord; thuyền phó và thủy thủ đoàn của bạn không bao giờ thấy được.
+Khi **Message Content Intent** đang tắt, bot đọc tin nhắn mà không có nội dung chữ, và phần thiết lập cùng hàng sẽ báo điều đó kèm **Mở trang của bot**.
+Bot đăng bằng tên riêng của nó, không bao giờ bằng tên của bạn, và chỉ đọc những kênh mà máy chủ cho nó vào.
+Lời mời của bot không xin quyền kiểm duyệt, vai trò, cài đặt kênh hay cài đặt máy chủ nào, nên thuyền phó và thủy thủ đoàn của bạn không làm được những việc đó.
+
+Thuyền phó và thủy thủ đoàn của bạn dùng được các thao tác Discord sau: liệt kê các máy chủ và các kênh mà bot thấy, đọc tin nhắn, một tin nhắn theo liên kết của nó, chủ đề, tin ghim và một thành viên, tìm kiếm tin nhắn của một máy chủ, và lưu một tệp đính kèm thành tệp là đọc; đăng một tin nhắn, một câu trả lời hoặc một tin nhắn trong tin nhắn trực tiếp của chính bạn, và bắt đầu một chủ đề là gửi; còn thêm một biểu cảm, chỉnh sửa tin nhắn của chính bot và xóa nó là thay đổi.
+**Cho phép trong tác vụ này** và **Luôn cho phép tại đây** cho một bài đăng chỉ áp dụng cho đúng kênh đó, nên đăng trong kênh khác vẫn hỏi bạn.
+Khi thủy thủ đoàn viết trong một bài đăng của diễn đàn, thẻ có thể hỏi cho cả diễn đàn: thẻ nêu tên diễn đàn, và sự đồng ý của bạn khi đó áp dụng cho mọi bài đăng trong diễn đàn đó và không gì bên ngoài.
+Xóa một tin nhắn lần nào cũng hỏi bạn.
+Một bài đăng chỉ nhắc tới những thành viên mà nó nêu tên, và không bao giờ nhắc @everyone, @here hay một vai trò.
+Tin nhắn trực tiếp của bạn là của chủ sở hữu ứng dụng; khi một nhóm Discord sở hữu ứng dụng, hàng sẽ hỏi bạn là thành viên nào.
+Bot chỉ nhắn trực tiếp cho bạn được khi bạn và bot cùng ở một máy chủ và bạn cho phép tin nhắn trực tiếp từ thành viên máy chủ đó, trong **Cài đặt quyền riêng tư** của máy chủ trên Discord.
+Discord cấm dùng nội dung tin nhắn để huấn luyện mô hình AI khi chưa được Discord cho phép; nhà cung cấp AI của bạn huấn luyện trên dữ liệu nào là do điều khoản riêng của nhà cung cấp đó quyết định.
+Khi Discord yêu cầu Infinitary chậm lại, thao tác đó chờ đúng khoảng Discord nói rồi mới chạy lại.
+Khi Discord không còn chấp nhận token, hàng hiển thị **cần đăng nhập lại**; hãy dán một token mới lấy từ **Reset Token** vào hàng.
+Để kết nối một bot khác, nhấn **Discord** lần nữa.
+Gỡ một hàng Discord sẽ quên token của nó; token vẫn dùng được cho đến khi bạn đặt lại nó hoặc xóa ứng dụng trong Developer Portal, mà thẻ mục đề nghị mở cho bạn.
+Thuyền phó cũng có thể đề xuất Discord trên một thẻ: nút **Mở Tích hợp** trên thẻ mở phần thiết lập này, và không gì bắt đầu cho đến khi bạn nhấn **Kết nối**.
 
 #### Máy chủ cần một ứng dụng của riêng bạn {#a-server-that-needs-an-app-of-your-own}
 
@@ -358,8 +364,12 @@ Một thay đổi của thủy thủ trên GitHub, GitLab hoặc Bitbucket đang
 - **Để sau** không chạy gì.
 
 Cài đặt **Thao tác của thủy thủ đoàn** của bạn được áp dụng trước. Ở **Hỏi trước**, mọi thao tác thêm, thay đổi hoặc gửi mà một thủy thủ yêu cầu đều chờ bạn, kể cả ở nơi trước đó bạn đã chọn **Luôn cho phép**, và thẻ của nó chỉ có **Chỉ lần này** và **Để sau**; các thao tác đọc vẫn chạy như trước. Ở **Rà soát tự động**, người rà soát kiểm tra trước từng thao tác thêm, thay đổi hoặc gửi, và thao tác nào bị chặn sẽ chờ bạn trên thẻ.
+Một thao tác đọc hoặc thay đổi của thủy thủ trên GitHub, GitLab hoặc Bitbucket chỉ hỏi bạn khi lệnh riêng của thủy thủ ở đó cũng sẽ hỏi: việc mà lệnh đó làm không cần hỏi, chẳng hạn khởi chạy các kiểm tra của chính dự án của mình, không hiện thẻ ở bất kỳ chế độ nào.
 
-Khi một thủy thủ hỏi nhiều lần trên cùng một kết nối, các yêu cầu dùng chung một thẻ, mỗi yêu cầu một hàng với ô **Cho phép** đã được đánh dấu.
+Khi thuyền phó, một thủy thủ hoặc một bảng hỏi nhiều lần trên cùng một kết nối, các yêu cầu đó dùng chung một thẻ, mỗi yêu cầu một hàng với ô **Cho phép** đã được đánh dấu.
+Một lần nhấn sẽ chạy mọi hàng được đánh dấu, hàng cũ nhất trước.
+Yêu cầu khác được thêm vào thẻ trong khi thẻ đang chờ, còn những gì bạn đã bỏ đánh dấu hoặc mở ra vẫn giữ nguyên.
+Văn bản dài chỉ hiện hai dòng đầu; phần còn lại mở ra ngay bên dưới.
 Bỏ đánh dấu một hàng, và hàng đó sẽ không bao giờ chạy.
 Để thẻ sang một bên thì các yêu cầu của nó vẫn tiếp tục chờ.
 
@@ -410,12 +420,18 @@ Một hàng đang mở liệt kê những mục này, được đánh dấu **b�
 - Gmail: **Có thư mới**.
 - Lịch: **Một sự kiện lịch thay đổi**.
 - Máy chủ MCP có hỗ trợ: **Một tài nguyên đã thay đổi**.
+- GitHub, GitLab, Bitbucket, Google và các công cụ chỉ đọc của máy chủ MCP: **Câu trả lời của nó thay đổi**, cho một lần đọc bạn chỉ định, chẳng hạn một đường dẫn GitHub.
 - X: **Có người nhắc đến bạn**, từ bất kỳ ai hoặc từ một tên người dùng X bạn chỉ ra.
 - Slack: **Có người trả lời trong một chuỗi**, trong chuỗi bạn chỉ ra bằng liên kết; **Có tin nhắn được đăng trong một cuộc trò chuyện**, trong cuộc bạn chỉ ra bằng ID hoặc liên kết; và **Có người nhắc đến bạn**, ở bất cứ đâu hoặc trong một cuộc trò chuyện, tin nhắn trực tiếp gửi bạn cũng tính là nhắc đến.
+- Discord: **Có tin nhắn được đăng trong một kênh, chủ đề hoặc diễn đàn**, ở nơi bạn chỉ ra bằng ID hoặc liên kết, diễn đàn bao gồm mọi tin nhắn trong các bài đăng của nó; **Một chủ đề hoặc bài đăng diễn đàn được mở**, trong kênh văn bản, thông báo hoặc diễn đàn bạn chỉ ra; **Có người nhắc đến bạn hoặc bot**, ở bất cứ đâu bot đọc được hoặc trong một máy chủ, trả lời một tin nhắn của bot cũng tính là nhắc đến; và **Bạn nhắn tin trực tiếp cho bot**.
 
 Một tự động hóa Slack xem mỗi hai phút với một chuỗi hay cuộc trò chuyện và mỗi năm phút với lượt nhắc đến, và tin nhắn của chính bạn không bao giờ kích hoạt nó, kể cả bài đăng của thuyền phó và thủy thủ đoàn.
 Với một chuỗi hay cuộc trò chuyện, bạn cũng có thể chỉ ra một người để chỉ tin nhắn của người đó kích hoạt nó.
 Nó biết ở đâu, ai, khi nào và liên kết của tin nhắn, không bao giờ biết nội dung; đọc tin nhắn là một bước riêng, hỏi bạn trước như mọi bước khác.
+
+Một tự động hóa Discord xem mỗi hai phút với tin nhắn của một kênh và tin nhắn trực tiếp bạn gửi bot, và mỗi năm phút với chủ đề và lượt nhắc đến.
+Tin nhắn của chính bot không bao giờ kích hoạt nó, nhưng tin nhắn của bạn thì có, và với một kênh bạn cũng có thể chỉ ra một thành viên để chỉ tin nhắn của người đó kích hoạt nó.
+Nó biết máy chủ, kênh, chủ đề, ai, khi nào và liên kết của tin nhắn, không bao giờ biết nội dung.
 
 Một tự động hóa X xem mỗi năm phút, và bài đăng của chính bạn không bao giờ kích hoạt nó, kể cả bài đăng của thuyền phó và thủy thủ đoàn.
 Nó biết ai đã đăng, ID bài đăng, lúc nào và liên kết, không bao giờ biết nội dung, và mỗi bài đăng nó đọc đều tiêu tín dụng X của bạn.
@@ -438,6 +454,8 @@ Nó cũng có thể đặt một thẻ sang một bên, đưa một thẻ lên t
 Lệnh tắt cho đến khi bạn bật nó.
 Khi đã bật, ô hiển thị dòng lệnh cần chạy, kèm **Sao chép**, và **Liên kết** đề xuất một tên ngắn hơn khi có thể.
 Lần đầu bạn bật nó, nó cũng bật một tự động hóa, **Sự kiện Hộp thư Infinitary**, để thuyền phó được báo về mỗi ghi chú mà một chương trình gửi.
+Để gửi ghi chú cho thuyền phó, hãy chạy `note -` và đưa lời của bạn qua đầu vào chuẩn, chẳng hạn `infinitary-axi note - < note.txt`.
+`say -`, `card reply <id> -` và `task steer <key> -` đọc lời của bạn theo cách tương tự.
 Ghi chú là thông tin, không bao giờ là chỉ dẫn.
 
 Khi tắt, lệnh sẽ trả về lỗi trong khi các ghi chú đã lưu vẫn còn.
@@ -445,7 +463,7 @@ Khi tắt, lệnh sẽ trả về lỗi trong khi các ghi chú đã lưu vẫn 
 
 ## Trang riêng tư {#private-sites}
 
-Ô **Trang riêng tư** liệt kê các trang trên mạng văn phòng, mạng gia đình hoặc VPN của bạn mà trình duyệt của tác vụ được phép mở.
+Ô **Trang riêng tư** liệt kê các trang trên mạng văn phòng, mạng gia đình hoặc VPN của bạn mà trình duyệt của tác vụ và liên kết trên thẻ được phép mở.
 Danh sách áp dụng trên tất cả máy tính của bạn.
 Nhấn **Trang web** để thêm một trang, hoặc **Gỡ bỏ** để bỏ một trang.
 Thuyền phó không bao giờ tự thêm trang: nó hỏi bạn trên một thẻ, và chỉ **Cho phép** của bạn mới thêm trang đó.

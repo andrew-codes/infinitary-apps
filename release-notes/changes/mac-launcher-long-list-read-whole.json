@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "mac-launcher-long-list-read-whole",
+      "reason": "Test-only repair: the Mac launcher probe's long process list case starts the shared long-list shells, whose arguments are now short enough that macOS never fails to read them, so the case no longer fails at random on a hosted Mac. No app behavior changes."
+    }
+  ]
+}

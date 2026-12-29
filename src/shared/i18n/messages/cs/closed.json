@@ -1,0 +1,6 @@
+{
+  "closedDropped": "Úkol {key} vzdán",
+  "closedFinished": "Úkol {key} dokončen",
+  "closedMerged": "Úkol {key} sloučen",
+  "closedReleased": "Úkol {key} vydán"
+}

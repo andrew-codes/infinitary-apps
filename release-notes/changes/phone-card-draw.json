@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-card-draw",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Card controls wait for the new version on your phone",
+      "body": "When a card changes on Android, its old height no longer lets you step through questions before the new card is ready. On iPhone and iPad, the keyboard shortcuts for moving between questions wait alongside the buttons.",
+      "noPicture": "This changes when a press can act during a redraw, not how the card looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

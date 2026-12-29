@@ -188,12 +188,11 @@ export async function fetchCodexQuota(
   http: QuotaHttp,
   auth: ManagedAuth,
   now: number,
-  usageUrl: string = USAGE_URL,
 ): Promise<ProviderOutcome> {
   const token = auth.apiKey;
   if (!token) return CREDENTIAL_UNAVAILABLE;
   const accountId = chatgptAccountId(token);
-  const result = await http(usageUrl, {
+  const result = await http(USAGE_URL, {
     headers: requestHeaders(auth, {
       ...(accountId ? { "chatgpt-account-id": accountId } : {}),
     }),

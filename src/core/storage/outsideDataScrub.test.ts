@@ -1,14 +1,11 @@
+import { readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fenced, fencedAnswer, fenceReminder } from "@shared/outsideData";
 import { outsideDataDeletedNote } from "@shared/savedOutsideData";
 import { describe, expect, it } from "vitest";
-import {
-  JSON_LINE_STEP_BYTES,
-  jsonLineSteps,
-  type LegacyCalls,
-  type ScrubRule,
-  scrubJsonLines,
-  scrubText,
-} from "./outsideDataScrub";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { PIECE_BYTES, rewrite } from "../integrations/outsideDataFiles";
+import { type LegacyCalls, type ScrubRule, scrubText } from "./outsideDataScrub";
 
 /**
  * INF-952: "Google-derived content is not kept indefinitely", and the
@@ -30,10 +27,17 @@ const rule: ScrubRule = {
   labels: ["google-data"],
 };
 
-/** A saved record's text after a pass, read back as the file's text. */
-function scrubLines(content: string, options: { at: number; legacy?: readonly LegacyCalls[] }) {
-  const done = scrubJsonLines(Buffer.from(content), rule, options);
-  return { value: done.value.toString("utf8"), replaced: done.replaced };
+/** A saved record last written at `at`, after a pass wrote it again. */
+async function scrubLines(
+  content: string,
+  options: { at: number; legacy?: readonly LegacyCalls[] },
+  by: ScrubRule = rule,
+) {
+  const file = join(scratchDir("fm-scrub-"), "2026-09-20T16-05-00-000Z_01a09ddd.jsonl");
+  writeFileSync(file, content);
+  utimesSync(file, new Date(options.at), new Date(options.at));
+  const replaced = await rewrite(file, by, options.legacy ?? []);
+  return { value: readFileSync(file, "utf8"), replaced };
 }
 
 /** A read_message answer in the shape the Gmail binding gives it (`gmail.ts`). */
@@ -138,7 +142,7 @@ function claudeResult(id: string, stdout: string, at: number) {
 const CALL = `infinitary-integrations-axi call Google read_message '{"id":"18f2a9c4b1d07e55"}'`;
 
 describe("replacing words from outside in a saved record", () => {
-  it("puts the note where a due Gmail answer was, with both lines that named its fence, and keeps every other line byte for byte", () => {
+  it("puts the note where a due Gmail answer was, with both lines that named its fence, and keeps every other line byte for byte", async () => {
     const answer = fencedAnswer(MESSAGE, fence(READ));
     const before = "Reading the invoice Lena sent.";
     const lines = [
@@ -147,7 +151,7 @@ describe("replacing words from outside in a saved record", () => {
       piResult("call-2", `exit 0\n${before}`, READ),
       "",
     ];
-    const done = scrubLines(lines.join("\n"), { at: NOW });
+    const done = await scrubLines(lines.join("\n"), { at: NOW });
 
     expect(done.replaced).toBe(1);
     const out = done.value.split("\n");
@@ -160,10 +164,10 @@ describe("replacing words from outside in a saved record", () => {
     expect(out[1]).not.toContain("6b1f0c9e2a4d7385");
   });
 
-  it("keeps words read within their days", () => {
+  it("keeps words read within their days", async () => {
     const recent = NOW - 2 * DAY;
     const content = `${piResult("call-1", fencedAnswer(MESSAGE, fence(recent)), recent)}\n`;
-    expect(scrubLines(content, { at: NOW })).toEqual({ value: content, replaced: 0 });
+    expect(await scrubLines(content, { at: NOW })).toEqual({ value: content, replaced: 0 });
   });
 
   it("dates each span by its own mark, so an older answer goes and a newer one in the same line stays", () => {
@@ -187,11 +191,11 @@ describe("replacing words from outside in a saved record", () => {
     expect(done).toEqual({ value: NOTE, replaced: 1 });
   });
 
-  it("finds a cut answer's tail in a saved line that holds only its closing mark", () => {
+  it("finds a cut answer's tail in a saved line that holds only its closing mark", async () => {
     const answer = fencedAnswer(MESSAGE, fence(READ));
     const tail = `[Showing lines 4-9 of 9]\n${answer.slice(answer.indexOf("Payment is due"))}`;
     const lines = [piCall("call-1", CALL, READ), piResult("call-1", tail, READ), ""];
-    const done = scrubLines(lines.join("\n"), { at: NOW });
+    const done = await scrubLines(lines.join("\n"), { at: NOW });
     expect(done.replaced).toBe(1);
     expect(JSON.parse(done.value.split("\n")[1] ?? "").message.content).toEqual([
       { type: "text", text: NOTE },
@@ -225,10 +229,10 @@ describe("replacing words from outside in a saved record", () => {
     expect(done).toEqual({ value: `- ${NOTE} (id 18f2a9c4b1d07e55)`, replaced: 1 });
   });
 
-  it("replaces a Claude Bash result and the client's own copy of it", () => {
+  it("replaces a Claude Bash result and the client's own copy of it", async () => {
     const answer = fencedAnswer(MESSAGE, fence(READ));
     const lines = [claudeCall("toolu_01", CALL, READ), claudeResult("toolu_01", answer, READ), ""];
-    const done = scrubLines(lines.join("\n"), { at: NOW });
+    const done = await scrubLines(lines.join("\n"), { at: NOW });
     expect(done.replaced).toBe(2);
     const result = JSON.parse(done.value.split("\n")[1] ?? "");
     expect(result.message.content[0].content).toBe(NOTE);
@@ -236,17 +240,81 @@ describe("replacing words from outside in a saved record", () => {
     expect(result.uuid).toBe("20a0d61d-9631-49d0-aff2-69f6f2579bd7");
   });
 
-  it("leaves a last line the client is still writing as it is", () => {
+  it("leaves a last line the client is still writing as it is", async () => {
     const answer = fencedAnswer(MESSAGE, fence(READ));
     const partial = piResult("call-1", answer, READ).slice(0, 200);
     const content = `${piCall("call-1", CALL, READ)}\n${partial}`;
-    expect(scrubLines(content, { at: NOW })).toEqual({ value: content, replaced: 0 });
+    expect(await scrubLines(content, { at: NOW })).toEqual({ value: content, replaced: 0 });
+  });
+
+  describe("a line cut inside its JSON", () => {
+    const call = piCall("call-1", CALL, READ);
+    const noWriter: ScrubRule = { ...rule, noWriter: true };
+    /** A result's line, cut just inside its words. */
+    const cutLine = (line: string) => line.slice(0, line.indexOf("is due by Nov 4"));
+    // Pi ends a cut last line with a newline when it opens the conversation again, and writes on after it.
+    const places = [
+      { where: "last in a record nothing writes any more", after: "", by: noWriter },
+      {
+        where: "with lines written after it",
+        after: `\n${piCall("call-9", "ls", NOW)}\n`,
+        by: rule,
+      },
+    ];
+
+    it.each(places)(
+      "loses its due words and keeps what came before them, $where",
+      async ({ after, by }) => {
+        const line = piResult("call-1", `exit 0\n${fencedAnswer(MESSAGE, fence(READ))}`, READ);
+        const done = await scrubLines(`${call}\n${cutLine(line)}${after}`, { at: NOW }, by);
+        expect(done.replaced).toBe(1);
+        const kept = `${call}\n${line.slice(0, line.indexOf("exit 0"))}`;
+        expect(done.value.startsWith(kept)).toBe(true);
+        expect(done.value.endsWith(`${NOTE}${after}`)).toBe(true);
+        expect(done.value).not.toContain("Lena Ortiz");
+      },
+    );
+
+    it.each(places)(
+      "goes whole when cut in an answer from before the fence, dated by its own line, $where",
+      async ({ after, by }) => {
+        const legacy = [{ label: "google-data", names: ["google"] }];
+        const cut = (id: string, at: number) =>
+          `${call}\n${cutLine(piResult(id, MESSAGE, at))}${after}`;
+        expect(await scrubLines(cut("call-1", READ), { at: NOW, legacy }, by)).toEqual({
+          value: `${call}\n${NOTE}${after}`,
+          replaced: 1,
+        });
+        // One read within its days, and another command's.
+        for (const stays of [cut("call-1", NOW - DAY), cut("call-2", READ)])
+          expect(await scrubLines(stays, { at: NOW, legacy }, by)).toEqual({
+            value: stays,
+            replaced: 0,
+          });
+      },
+    );
+
+    it.each(places)("keeps words read within their days, $where", async ({ after, by }) => {
+      const line = piResult("call-1", fencedAnswer(MESSAGE, fence(NOW - DAY)), NOW - DAY);
+      const content = `${call}\n${cutLine(line)}${after}`;
+      expect(await scrubLines(content, { at: NOW }, by)).toEqual({ value: content, replaced: 0 });
+    });
+  });
+
+  it("reads a last line that only lacks its newline as any other, once nothing writes the record", async () => {
+    const line = piResult("call-1", fencedAnswer(MESSAGE, fence(READ)), READ);
+    const content = `${piCall("call-1", CALL, READ)}\n${line}`;
+    const done = await scrubLines(content, { at: NOW }, { ...rule, noWriter: true });
+    expect(done.replaced).toBe(1);
+    expect(JSON.parse(done.value.split("\n")[1] ?? "").message.content).toEqual([
+      { type: "text", text: NOTE },
+    ]);
   });
 
   describe("words read before the fence existed", () => {
     const legacy = [{ label: "google-data", names: ["google"] }];
 
-    it("go whole from a crewmate's call to Google, and a call to another integration stays", () => {
+    it("go whole from a crewmate's call to Google, and a call to another integration stays", async () => {
       const lines = [
         claudeCall("toolu_01", CALL, READ),
         claudeResult("toolu_01", MESSAGE, READ),
@@ -254,37 +322,36 @@ describe("replacing words from outside in a saved record", () => {
         claudeResult("toolu_02", '{"login":"ada"}', READ),
         "",
       ];
-      const done = scrubLines(lines.join("\n"), { at: NOW, legacy });
+      const done = await scrubLines(lines.join("\n"), { at: NOW, legacy });
       expect(done.replaced).toBe(1);
       const out = done.value.split("\n");
       expect(JSON.parse(out[1] ?? "").toolUseResult.stdout).toBe(NOTE);
       expect(out.slice(2)).toEqual(lines.slice(2));
     });
 
-    it("go whole when the call ends one step of a long conversation and its result starts the next", () => {
+    it("go whole when the call ends one piece of a long conversation and its result starts the next", async () => {
       const call = claudeCall("toolu_01", CALL, READ);
-      // Another command's long output, sized so the call crosses the step's size;
-      // the client saves an output twice, in the result and in its own copy.
+      // Another command's long output, sized so the call is the last whole line of
+      // the first piece read; the client saves an output twice, in the result and
+      // in its own copy.
       const empty = claudeResult("toolu_00", "", READ);
       const log = "a1b2c3d fix(board): keep the card order when a task closes; ".repeat(20_000);
-      const size = Math.floor((JSON_LINE_STEP_BYTES - 11 - empty.length) / 2);
+      const size = Math.floor((PIECE_BYTES - 11 - call.length - empty.length) / 2);
       const output = claudeResult("toolu_00", log.slice(0, size), READ);
       const lines = [output, call, claudeResult("toolu_01", MESSAGE, READ), ""];
       const content = lines.join("\n");
-      const steps = [...jsonLineSteps(Buffer.from(content))];
-      expect(steps.map((step) => step.to)).toEqual([
-        output.length + call.length + 2,
-        Buffer.byteLength(content),
-      ]);
+      const callEnds = Buffer.byteLength(`${output}\n${call}\n`);
+      expect(callEnds).toBeLessThanOrEqual(PIECE_BYTES);
+      expect(callEnds).toBeGreaterThan(PIECE_BYTES - 32);
 
-      const done = scrubLines(content, { at: NOW, legacy });
+      const done = await scrubLines(content, { at: NOW, legacy });
       expect(done.replaced).toBe(1);
       const out = done.value.split("\n");
       expect(out.slice(0, 2)).toEqual(lines.slice(0, 2));
       expect(JSON.parse(out[2] ?? "").toolUseResult.stdout).toBe(NOTE);
     });
 
-    it("go whole from the first mate's use_integration call, dated by the result's line", () => {
+    it("go whole from the first mate's use_integration call, dated by the result's line", async () => {
       const call = JSON.stringify({
         type: "message",
         id: "a1",
@@ -320,13 +387,13 @@ describe("replacing words from outside in a saved record", () => {
             isError: false,
           },
         });
-      const old = scrubLines(`${call}\n${result(READ)}\n`, { at: NOW, legacy });
+      const old = await scrubLines(`${call}\n${result(READ)}\n`, { at: NOW, legacy });
       expect(old.replaced).toBe(1);
       expect(JSON.parse(old.value.split("\n")[1] ?? "").message.content).toEqual([
         { type: "text", text: NOTE },
       ]);
       const recent = `${call}\n${result(NOW - DAY)}\n`;
-      expect(scrubLines(recent, { at: NOW, legacy }).replaced).toBe(0);
+      expect((await scrubLines(recent, { at: NOW, legacy })).replaced).toBe(0);
     });
   });
 

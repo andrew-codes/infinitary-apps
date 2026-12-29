@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { DECISION_MODEL_CATALOG } from "../../src/shared/decisions";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { offeringKey, STARTER_SLOTS } from "../../src/shared/modelSlots";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedAccountAuth, seedAccountRegistry, seedAccountStore } from "./accountFixtures";
@@ -293,13 +294,9 @@ for (const theme of ["dark"] as const) {
       await expect(slotFeedback).toHaveCount(0);
 
       const decisionFeedback = settingsFeedback(page, "decisions");
-      const decisionMenu = page.getByRole("button", {
-        name: "Decision model actions",
-        exact: true,
-      });
+      const decisions = page.locator('[data-slot-group="decisions"]');
       const chooseSpecific = async () => {
-        await decisionMenu.click();
-        await page.getByRole("menuitem", { name: "Use a specific model", exact: true }).click();
+        await decisions.locator('[data-decision-choice="specific"]').click();
         await page
           .getByRole("button", { name: `Answer decisions with ${selected.label}`, exact: true })
           .click();
@@ -320,33 +317,35 @@ for (const theme of ["dark"] as const) {
       await expect(decisionFeedback).toHaveCount(0);
 
       const native = DECISION_MODEL_CATALOG[0];
+      const keyField = page.getByLabel(`${native.name} key`, { exact: true });
       const turnOn = async () => {
-        await decisionMenu.click();
-        await page
-          .getByRole("menuitem", { name: `Use ${native.name} (${native.vendor})`, exact: true })
-          .click();
-        await page.getByLabel(`${native.name} key`, { exact: true }).fill(KEY);
+        if (!(await keyField.isVisible()))
+          await decisions
+            .getByRole("button", { name: m.settingsDecisionsAddKey({ vendor: native.vendor }) })
+            .click();
+        await keyField.fill(KEY);
         await page.getByRole("button", { name: "Turn on", exact: true }).click();
       };
+      // A refused key keeps the dialog open and says so inside it (INF-10279).
       await refuseNext(app, "inf:decisions:key:set");
       await turnOn();
-      await assertRefusal(decisionFeedback, REFUSAL);
+      const keyProblem = page.getByRole("dialog").locator("[data-decision-key-problem]");
+      await assertRefusal(keyProblem, REFUSAL);
       let view = await page.evaluate(() => window.infinitary.models.decisions());
       expect(view.settings.answerer).toEqual({ kind: "adapted", offering: key });
       expect(view.natives.find((row) => row.id === native.id)?.keyStored).toBe(false);
-      await expect(page.getByLabel(`${native.name} key`, { exact: true })).toHaveCount(0);
-      await decisionFeedback.scrollIntoViewIfNeeded();
+      await expect(keyField).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`decision-key-${theme}.png`) });
+      // A kept key whose pick is refused closes the dialog and says so beside the Decisions list.
       await refuseNext(app, "inf:settings:decisions:set");
       await turnOn();
+      await expect(keyField).toHaveCount(0);
       await assertRefusal(decisionFeedback, REFUSAL);
+      await expect(decisions.locator('[data-settings-error="decisions"]')).toBeVisible();
       view = await page.evaluate(() => window.infinitary.models.decisions());
       expect(view.settings.answerer).toEqual({ kind: "adapted", offering: key });
       expect(view.natives.find((row) => row.id === native.id)?.keyStored).toBe(true);
-      await decisionMenu.click();
-      await page
-        .getByRole("menuitem", { name: `Use ${native.name} (${native.vendor})`, exact: true })
-        .click();
+      await decisions.locator(`[data-decision-choice="native-${native.id}"]`).click();
       await expect
         .poll(
           async () =>
@@ -356,12 +355,16 @@ for (const theme of ["dark"] as const) {
       await expect(decisionFeedback).toHaveCount(0);
 
       await refuseNext(app, "inf:decisions:key:remove");
-      await decisionMenu.click();
+      await decisions
+        .getByRole("button", { name: m.settingsDecisionsKeyActions({ vendor: native.vendor }) })
+        .click();
       await page.getByRole("menuitem", { name: `Remove ${native.name}`, exact: true }).click();
       await assertRefusal(decisionFeedback, REFUSAL);
       view = await page.evaluate(() => window.infinitary.models.decisions());
       expect(view.natives.find((row) => row.id === native.id)?.keyStored).toBe(true);
-      await decisionMenu.click();
+      await decisions
+        .getByRole("button", { name: m.settingsDecisionsKeyActions({ vendor: native.vendor }) })
+        .click();
       await page.getByRole("menuitem", { name: `Remove ${native.name}`, exact: true }).click();
       await expect
         .poll(

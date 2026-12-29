@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "two-accounts-journey-room",
+      "reason": "Internal: the two-account journey reads recorded processor and memory readings with room instead of the runner's own, so a busy CI computer no longer keeps its resumed task from starting; nothing a person sees changes."
+    }
+  ]
+}

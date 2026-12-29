@@ -1,3 +1,5 @@
+import { type SaidPart, saidPart } from "@shared/i18n/said";
+
 /**
  * Where a computer that runs work keeps the home's default workspace in its
  * own (docs/helper.md, "Its working copies"): the commit a task with no
@@ -77,13 +79,33 @@ export type KeptWork = {
   unlandedCommits: number;
 };
 
-/** What a save held, in the timeline's words: "its 2 commits not in yet and uncommitted edits". */
-export function keptWorkWords(kept: KeptWork): string {
-  const commits =
-    kept.unlandedCommits > 0
-      ? `${kept.unlandedCommits} ${kept.unlandedCommits === 1 ? "commit" : "commits"} not in yet`
-      : "";
-  const edits = kept.dirty ? "uncommitted edits" : "";
-  const held = [commits, edits].filter(Boolean).join(" and ");
-  return held ? `its ${held}` : "its work";
+/** What a save held, worded in the reader's language: "its 2 commits not in yet and uncommitted edits". */
+export function keptWorkSaid(kept: KeptWork): SaidPart {
+  const count = kept.unlandedCommits;
+  if (count > 0)
+    return kept.dirty
+      ? saidPart("recordNoteHostKeptCommitsAndEdits", { count })
+      : saidPart("recordNoteHostKeptCommits", { count });
+  return kept.dirty ? saidPart("recordNoteHostKeptEdits") : saidPart("recordNoteHostKeptWork");
+}
+
+/**
+ * Where the commits only a task's own clone holds are in the project's
+ * repository (`syncTaskClone`), one ref per commit named by its id, until
+ * the clone goes.
+ */
+export function cloneRefPrefix(taskId: string): string {
+  return `refs/infinitary/clone/${taskId}/`;
+}
+
+/**
+ * Where a clone gets the project's tip of its branch when that holds commits
+ * the clone's own does not (`syncTaskClone`), for its crewmate to merge. One
+ * name whatever the branch, so a branch of another name never blocks it.
+ */
+export const PROJECT_BRANCH_REF = "refs/infinitary/project-branch";
+
+/** The tree of a clone's edits while they are being saved (`withTree`). */
+export function cloneTreeRefFor(taskId: string): string {
+  return `refs/infinitary/clone-tree/${taskId}`;
 }

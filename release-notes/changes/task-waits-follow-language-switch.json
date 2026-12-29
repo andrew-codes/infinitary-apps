@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "task-waits-follow-language-switch",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A queued task's wait follows a language change at once",
+      "body": "When you pick another language in Settings, a queued task's row in the Tasks panel now says why it waits, and since when, in that language right away, instead of keeping the old language until the task next changes.",
+      "noPicture": "This changes when the row is worded again after a language change, not how the row looks.",
+      "noDocsSite": "The docs site does not describe when a task's wait is worded after a language change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

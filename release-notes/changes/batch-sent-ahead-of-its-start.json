@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "batch-sent-ahead-of-its-start",
+      "kind": "improvement",
+      "title": "A batch's pull request opens within seconds of its start",
+      "body": "When a project merges in batches, Infinitary now sends the commits and pictures of your approved changes to where the project lives while they wait. When the batch starts, almost nothing is left to send. The commits wait under a hidden name that shows in no branch list and starts no checks, and Infinitary deletes it once nothing waits.",
+      "area": "projects",
+      "noPicture": "What changes is how soon a batch's pull request opens; every view looks the same.",
+      "noDocsSite": "The docs site does not describe how a batch is put together.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

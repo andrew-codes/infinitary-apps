@@ -1,3 +1,5 @@
+import * as m from "./i18n/messages.generated";
+import { type SaidLine, said, saidLine } from "./i18n/said";
 import type { RecordBarInput } from "./recordBar";
 import { taskStatusOf } from "./taskPresentation";
 
@@ -8,7 +10,9 @@ import { taskStatusOf } from "./taskPresentation";
  * once, inline, and the host closes the task as done through the one close
  * as done, which meets only the real limits.
  */
-export const CLOSE_DONE_LABEL = "Close as done";
+export function closeDoneLabel(): string {
+  return m.recordCloseDone();
+}
 
 /**
  * Whether a record offers Close as done: started work whose start was
@@ -20,18 +24,27 @@ export function recordOffersCloseDone(task: RecordBarInput): boolean {
 }
 
 export function closeDoneConfirm(key: string): string {
-  return `Close ${key} as done? A working crewmate stops, unmerged work is saved, and an open pull request stays open.`;
+  return m.recordCloseDoneConfirm({ key });
 }
 
-/** The host's refusal for a task the record no longer reads as started. */
-export function closeDoneNotStartedRefusal(key: string): string {
-  return `Cannot close ${key} as done: it has not started. Drop task drops it.`;
+/**
+ * The host's refusals, each a fact beside its English, so the window that
+ * asked words it in its own language: a view may speak another than the
+ * first mate's computer.
+ */
+export function closeDoneNotStartedRefusal(key: string): SaidLine {
+  return saidLine(said("recordCloseDoneNotStarted", { key }));
 }
 
-export function closeDoneClosedRefusal(key: string): string {
-  return `Cannot close ${key} as done: it is already closed.`;
+export function closeDoneClosedRefusal(key: string): SaidLine {
+  return saidLine(said("recordCloseDoneClosed", { key }));
 }
 
-export function closeDoneMissingRefusal(key: string): string {
-  return `Cannot close ${key} as done: that task is not here.`;
+export function closeDoneMissingRefusal(key: string): SaidLine {
+  return saidLine(said("recordCloseDoneMissing", { key }));
+}
+
+/** Another close of the same task is still running. */
+export function closeDoneUnderwayRefusal(key: string, title: string): SaidLine {
+  return saidLine(said("recordCloseDoneUnderway", { key, title }));
 }

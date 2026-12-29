@@ -68,10 +68,13 @@ public struct PhonePanelCards: Sendable, Equatable {
     }
 
     /// A card a header button names, put up by the app itself on the captain's tap, so it comes to the front. Its id is
-    /// its name, so a second press brings the same card forward; the button's data stands in for the card's own.
+    /// its name, so a second press brings the same card forward; the button's data stands in for the card's own. One of
+    /// the app's own panels' cards is titled in the phone's language, as the desktop words it
+    /// (`PhonePanelWords.appCardTitle`), or by the computer's English for one this phone has no words for.
     public mutating func emitNamed(_ panel: PhonePanel, name: String, data: PhoneJSON?) -> String? {
         guard let declared = panel.cards?[name], panel.cardViews?.contains(declared.view) == true else { return nil }
-        var card: [String: PhoneJSON] = ["id": .string(name), "view": .string(declared.view), "title": .string(declared.title)]
+        let title = panel.isApp ? PhonePanelWords.appCardTitle(panel: panel.id, card: name) ?? declared.title : declared.title
+        var card: [String: PhoneJSON] = ["id": .string(name), "view": .string(declared.view), "title": .string(title)]
         if let width = declared.width { card["width"] = .string(width) }
         if let height = declared.height { card["height"] = .string(height) }
         if let data = data ?? declared.data { card["data"] = data }

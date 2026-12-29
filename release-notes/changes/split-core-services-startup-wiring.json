@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-core-services-startup-wiring",
+      "reason": "Internal: parts of the core's startup wiring move out of src/core/services.ts into the folders that own them; each part is built in the same order and nothing a person sees changes."
+    }
+  ]
+}

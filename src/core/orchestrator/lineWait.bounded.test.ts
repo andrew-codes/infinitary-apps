@@ -15,12 +15,14 @@ import { idleTurn, type Witnesses } from "./reportSort";
  *
  * A bounded check: every combination below - the versions the approval
  * covered (its approved head and an accepted repair), what it waits on and at
- * which version, the builder's checked-out commit, and a review of the
- * change's state, assignment and last verdict - runs through the host's
+ * which version, the pushed version and whether that change already merged
+ * (INF-18094), the builder's checked-out commit, and a review of the change's
+ * state, assignment and last verdict - runs through the host's
  * own `keptMergeRestsNow` and the idle ladder's `idleTurn`. The expected
  * answer is worked out from the rule, never from the code's own reading: an
  * open review of the change names the version it is assigned, the builder's
- * checked-out commit at its last turn, which a verdict never passes.
+ * checked-out commit at its last turn, which a verdict never passes; a pushed
+ * version is current until its change merged.
  */
 
 const OLD = "1111111111111111111111111111111111111111";
@@ -50,6 +52,11 @@ const REVIEWS: Review[] = [
   ),
 ];
 const UNPUSHED = [undefined, ...VERSIONS];
+type Pushed = { head: string; merged: boolean } | undefined;
+const PUSHED: Pushed[] = [
+  undefined,
+  ...VERSIONS.flatMap((head) => [false, true].map((merged) => ({ head, merged }))),
+];
 
 const QUIET: Witnesses = {
   threadAwaitingAuthor: false,
@@ -75,6 +82,7 @@ function caseOf(
   waitHead: string,
   review: Review,
   unpushed: string | undefined,
+  pushed: Pushed,
 ) {
   const proof =
     review.state !== "none" && review.verdict
@@ -91,6 +99,7 @@ function caseOf(
           .map((toHead, step) => ({ fromHead: covered[step], toHead }) as MergeRepairStep),
         ...(on ? { waiting: { on, head: waitHead, at: 1 } } : {}),
       }),
+      ...(pushed ? { headSha: pushed.head, ci: pushed.merged ? "merged" : "green" } : {}),
       ...(unpushed ? { unpushed: { pushed: OLD, head: unpushed, commits: [unpushed] } } : {}),
       ...(proof
         ? {
@@ -127,10 +136,15 @@ function expected(
   waitHead: string,
   review: Review,
   unpushed: string | undefined,
+  pushed: Pushed,
 ): boolean {
   if (!RESTING_WAITS.has(on) || waitHead !== covered.at(-1)) return false;
   const reviewNames = review.state === "idle" || review.state === "running";
-  const current = [unpushed, reviewNames ? review.assigned : undefined].filter(Boolean);
+  const current = [
+    unpushed,
+    pushed?.merged ? undefined : pushed?.head,
+    reviewNames ? review.assigned : undefined,
+  ].filter(Boolean);
   return current.every((head) => covered.includes(head as string));
 }
 
@@ -142,19 +156,20 @@ describe("a kept merge rests only at the task's current version (bounded)", () =
       for (const on of WAITS)
         for (const waitHead of VERSIONS)
           for (const review of REVIEWS)
-            for (const unpushed of UNPUSHED) {
-              const { builder, graph } = caseOf(covered, on, waitHead, review, unpushed);
-              const rests = keptMergeRestsNow(builder, graph);
-              const want = expected(covered, on, waitHead, review, unpushed);
-              // The ladder reads the witness: resting is "moving", anything else climbs.
-              const turn = idleTurn({ ...QUIET, mergeInLine: rests });
-              cases += 1;
-              if (rests !== want || (turn === "moving") !== want)
-                wrong.push(
-                  `${JSON.stringify({ covered: covered.map((head) => head.slice(0, 1)), on, waitHead: waitHead.slice(0, 1), review, unpushed: unpushed?.slice(0, 1) })} rests=${rests} turn=${turn}`,
-                );
-            }
+            for (const unpushed of UNPUSHED)
+              for (const pushed of PUSHED) {
+                const { builder, graph } = caseOf(covered, on, waitHead, review, unpushed, pushed);
+                const rests = keptMergeRestsNow(builder, graph);
+                const want = expected(covered, on, waitHead, review, unpushed, pushed);
+                // The ladder reads the witness: resting is "moving", anything else climbs.
+                const turn = idleTurn({ ...QUIET, mergeInLine: rests });
+                cases += 1;
+                if (rests !== want || (turn === "moving") !== want)
+                  wrong.push(
+                    `${JSON.stringify({ covered: covered.map((head) => head.slice(0, 1)), on, waitHead: waitHead.slice(0, 1), review, unpushed: unpushed?.slice(0, 1), pushed })} rests=${rests} turn=${turn}`,
+                  );
+              }
     expect(wrong).toEqual([]);
-    expect(cases).toBe(3 * 5 * 2 * 21 * 3);
+    expect(cases).toBe(3 * 5 * 2 * 21 * 3 * 5);
   });
 });

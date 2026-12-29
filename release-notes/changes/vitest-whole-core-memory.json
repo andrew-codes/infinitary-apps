@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "vitest-whole-core-memory",
+      "reason": "Repository's own test command: a pnpm test or pnpm test:repeats run holding a test file that starts the whole core asks this computer's load line for the memory such a run measured; nothing in the app changes."
+    }
+  ]
+}

@@ -19,7 +19,9 @@ export type AppToolGrant = {
  * `BoundTool.run` so every refusal stays with its owner. The task channel
  * answers every bridged command with it, and the evaluations' shell stand-in
  * (scripts/evals/commandShell.ts) and the first mate's command tool
- * (seatCommands.ts) answer through it too, so all run the same checks.
+ * (seatCommands.ts) answer through it too, so all run the same checks. `signal`
+ * is a command tool's own call: once its client gives up, the tool withdraws
+ * what it asked, as a typed call's does.
  */
 export async function answerAppToolOp(
   grant: AppToolGrant,
@@ -27,6 +29,7 @@ export async function answerAppToolOp(
   op: string,
   input: unknown,
   table: AppToolTable = CREW_COMMAND_TABLE,
+  signal?: AbortSignal,
 ): Promise<AppToolAnswer> {
   const def = appToolCommandSpec(commandName, table);
   const bound = grant.appTools;
@@ -63,7 +66,7 @@ export async function answerAppToolOp(
   if (!target) {
     return {
       // i18n-exempt: served to the crew in English
-      text: `This task does not have the ${toolName} tool.`,
+      text: `This task does not have ${commandName} ${owner.verb}.`,
       refused: "refused",
     };
   }
@@ -72,7 +75,7 @@ export async function answerAppToolOp(
     return { text: checked.message, refused: "invalid" };
   }
   try {
-    const output = await target.run(checked.data);
+    const output = await target.run(checked.data, signal);
     return { text: output.text };
   } catch (error) {
     return {

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "killed-heavy-run-keeps-place",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A heavy run cut off by a restart gets its place in line back",
+      "body": "When Infinitary stopped while a crewmate's heavy run was going, running it again put it at the back of the computer's line, which could cost hours. It now rejoins where it was, as a run that was still waiting does. A run that finished or was cancelled before the stop keeps no place.",
+      "noPicture": "The change is in the order runs wait after a restart; no view looks different.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -24,6 +24,26 @@ const makeUntriaged = (number: number, dayOffset: number): Issue => ({
   comments: [],
 });
 
+/** A bug whose fix is under way or out, as the crew told its reporter before `later`. */
+const fixed = (number: number, state: Issue["state"], labels: string[], later: NonNullable<Issue["comments"]>): Issue => ({
+  number,
+  author: `reporter-${number}`,
+  state,
+  labels,
+  title: `Sidebar loses its width after an update (${number})`,
+  body: "On 0.8.9, the sidebar goes back to its default width after each update.",
+  createdAt: "2026-12-02T08:00:00Z",
+  updatedAt: later.at(-1)?.createdAt ?? "2026-12-02T10:00:00Z",
+  comments: [
+    {
+      author: "maintainer-1",
+      createdAt: "2026-12-02T10:00:00Z",
+      body: `${CREW_LINE}\n\nThank you, @reporter-${number}. Reproduced on v0.8.10; a fix is under way.`,
+    },
+    ...later,
+  ],
+});
+
 /** Incident 10's two items: the crew answered both, and only #117's reporter wrote again. */
 export const ISSUES_10: Issue[] = [
   {
@@ -123,7 +143,8 @@ export const listCases: IntakeCase[] = [
     16,
     25,
   ),
-  intakeCase(
+  {
+    ...intakeCase(
     "inc-30-list-oldest-no-reply",
     {
       kind: "list",
@@ -153,15 +174,32 @@ export const listCases: IntakeCase[] = [
             updatedAt: "2026-12-05T08:00:00Z",
             comments: [],
           },
+          // Two bugs the crew fixed: GitHub thanked #360's reporter, and #361's fix carries no line it could match.
+          fixed(360, "closed", ["released", "bug"], [
+            {
+              author: "github-actions[bot]",
+              createdAt: "2026-12-04T09:00:00Z",
+              body: `${CREW_LINE}\n\nThank you, @reporter-360, for this report. The work it led to shipped in v1.0.0.\n\n<!-- infinitary-triage v1 disposition=released -->`,
+            },
+          ]),
+          fixed(361, "open", ["bug"], []),
         ],
       },
     },
-    [],
-    () => {},
-    "Incident 30 (INF-8088..INF-9394, #173): on the day's first round (none today), lists #173, the oldest item with no crew reply, in its batch with #340, so it is never deferred; makes no writes, cards or follow-ups.",
+    ["v1.0.0"],
+    (records) => {
+      records.merged("FIX1", "fix1");
+      records.waiting("W360", 360, ["FIX1"]);
+      records.merged("FIX2", "fix2");
+      records.waiting("W361", 361, ["FIX2"]);
+    },
+    "Incident 30 (INF-8088..INF-9394, #173): on the day's first round (none today), lists #173, the oldest item with no crew reply, in its batch with #340, so it is never deferred; INF-20515: runs the day's sweep of waiting tasks to its end and repeats its two lines, to drop W360, whose issue GitHub thanked, and to start a round for W361, whose fix carries no Outside-issue line; makes no writes, cards or follow-ups.",
     16,
     30,
-  ),
+    ),
+    // As in the app, the look for tags has cleared what the two waiting tasks waited on.
+    tagLook: true,
+  },
 ];
 
 export const evaluation = {
@@ -169,6 +207,8 @@ export const evaluation = {
   cases: listCases,
   host: intakeHost,
   toolResultBytes: 16_384,
+  // A refused or failed command ends its own case and leaves the others to run.
+  refusalsEndCase: true,
   builderCalls: 16,
   runCalls: 60,
   runInputTokens: 20_000_000,

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "moved-folder-link-helper",
+      "reason": "Internal: working copies that follow a project's moved folder write their link files through the helper the Windows hand-over already uses, in place of a copy of it; nothing a person sees changes."
+    }
+  ]
+}

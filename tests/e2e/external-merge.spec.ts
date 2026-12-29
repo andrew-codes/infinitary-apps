@@ -172,7 +172,7 @@ for (const complete of [true, false]) {
         expect(existsSync(worktreeDir)).toBe(true);
         expect(git("-C", worktreeDir, "status", "--porcelain")).toContain("draft.txt");
         await expect(shownCard(app.page, "The meter fix is ready")).toHaveCount(1);
-        expect(github.requests().filter((line) => !line.startsWith("GET "))).toEqual([]);
+        expect(github.writes()).toEqual([]);
         console.log("Unfinished task after external merge", {
           ...saved,
           copyPresent: existsSync(worktreeDir),
@@ -205,7 +205,7 @@ for (const complete of [true, false]) {
       expect(git("-C", repoDir, "show", `${keptRefFor(taskId)}:draft.txt`)).toBe(
         "Keep this unpublished draft.",
       );
-      expect(github.requests().filter((line) => !line.startsWith("GET "))).toEqual([]);
+      expect(github.writes()).toEqual([]);
       await expect(shownCard(app.page, "The meter fix is ready")).toHaveCount(0);
     } finally {
       await app.close();

@@ -21,10 +21,17 @@ Whatever the switches say, the update check an installed copy already makes carr
 Two other things reach a service of ours.
 One is a card notification for a paired phone that turned them on, sealed under that phone's key so we cannot read it, through the push relay (`docs/phone-push.md`, and the draft terms' section 2).
 The other is a card the person shares as a link, which leaves only on their press of Create link or Update link, sealed under the link's own key so we cannot read it, to the share service, and ending the link deletes it (`docs/card-links.md`, "Sharing from the app").
+With it goes the link's preview,
+unless the person turns it off:
+the picture and title they saw in the panel,
+which name them and the kind of card,
+and which the share service can open only while it answers a request for the link (`docs/card-links.md`,
+"Preview in posts and chats").
 Before that press, a card's menu asks the share service only whether it takes links, carrying nothing of the card, and only as the menu opens.
-Those two are the services of ours a person's work passes through, and neither can open what it keeps or forwards.
+Those two are the services of ours a person's work passes through, and neither can open what it keeps or forwards, except that preview.
 When built-in Tailscale is turned on in Settings → Devices (off by default), Tailscale's log upload stays off (`ts_omit_logtail`), while Tailscale's coordination server learns the device's name, addresses and online times.
 A `/feedback` report is not a switch: the person reads it whole and publishes it themselves, as a public issue on Infinitary's own project (`docs/feedback.md`).
+Sharing a panel or runbook is not a switch either: the person reads every file and the listing on a card and publishes them with their click, under their own GitHub account (`docs/listing-share.md`).
 A phone's Report is not a switch either: the person sends one report of a model's words, as typed facts and never the words ("A report of a model's words" below).
 
 ### The policy: no personal data, no user content
@@ -68,6 +75,17 @@ Days and months are Pacific, the stats page's own day, so a copy counts at most 
 
 Settings → General → Sharing says it in a line under the switches, and the alpha notice and the privacy policy say it too.
 
+### An update from GitHub's copy
+
+A direct Mac copy,
+a .deb,
+.rpm or AppImage copy and a Windows copy fetch an update's file from GitHub when our download host crawls,
+breaks off or cannot be reached (`docs/alpha.md`,
+"An update that crawls").
+GitHub then sees the network address the request comes from, as our download host otherwise does, and the file asked for, which names the version and the kind of computer.
+It happens only inside an update the person started, or one that follows the version of the computer they control, and it covers the test of GitHub's speed, which reads the start of the file.
+The request carries no ID, no active mark and no content; no switch covers it, since it is part of the update.
+
 ### The events
 
 Every event also carries `version` (the app version) and the install ID.
@@ -84,6 +102,7 @@ Every event also carries `version` (the app version) and the install ID.
 | `ftue_first_spawn_started` | - | The first crewmate started work |
 | `ftue_first_spawn_succeeded` | - | The first crewmate reported back |
 | `ftue_first_disposal` | `outcome`: `landed` \| `merged` \| `released` \| `answered` \| `settled` \| `finished` \| `cancelled` \| `discarded` \| `failed` \| `superseded` | The first crewmate's task closed |
+| `card_link_created` | - | Create link made a link, whichever window or phone pressed it; nothing of the card or the link ("Cards shared as links" in `docs/card-links.md`, "What is counted") |
 | `ios_launch` | `device`: `iphone` \| `ipad` \| `android_phone` \| `android_tablet` | The phone app started |
 | `ios_opened` | `device` | The phone app came to the front |
 | `ios_ftue_joined` | `device` | The phone joined its computer |
@@ -142,9 +161,29 @@ For the Claude subscription the app reads Claude Code's saved sign-in on the per
 The token goes only to Anthropic's own allowance request; a SHA-256 of it exists only in memory to tell one sign-in from another, and the email and IDs stay on the computer, shown in the app.
 Each Claude sign-in renewal leaves one line in `logs/claude-renewals.jsonl` in the app's data folder on the computer that ran it, newest 200 kept and never sent: typed outcomes, the account's internal id, the client's version and the client's own refresh lines with tokens and email addresses removed (`docs/claude-renew-probe.md`, "The record").
 Each failed try at a direct Mac copy's update leaves one line in `logs/update-failures.jsonl` in the app's data folder on that computer, newest 200 kept and never sent: typed facts, both versions and the error's own words with the updater's loopback address, any address's sign-in and query, the home folder, secrets and email addresses removed; a followed version's report to its home carries only the typed words (`docs/mac-installation.md`, "When an update does not go through").
+The voice log,
+`logs/voice.log` in the app's data folder on the computer that dictates,
+keeps where speech runs and the adapters, speech library providers and graphics card check that decided it,
+and each failure of the speech library,
+the voice helper's move to another graphics card,
+the voice helper or a transcription with its error's own words,
+never audio or words heard,
+and is never sent;
+past 1 MB it moves aside to `voice.old.log` (`docs/architecture.md` section 8,
+"Where speech runs").
 Each change of an administrator policy source leaves one line in `logs/policy-changes.jsonl` in the app's data folder on that computer, newest 1,000 kept and never sent: typed states and reasons, the source's location and kind, the first key at fault, and each program the read started with its outcome and milliseconds, never a policy value (`docs/managed-policy.md`, "Reading each source").
 Other providers' sign-ins live in the app's own folder, never in another tool's.
 The published privacy policy should say this in the person's words (a gap those words still owe); a change that reads another tool's files, or sends one of these values anywhere, moves this section, the policy and the notice together.
+
+### The shared list
+
+The public list of shared panels and runbooks is one static file GitHub serves from this project's `registry` branch (`docs/public-ci.md`, "The registry").
+The first mate's computer asks for it once a day, and when a person opens it in Settings, Community, looks at an item there or adds from it (`docs/personal-panels.md`, "Adding a listed one").
+The request is a plain GET: no account, no sign-in, no identifier, no count and nothing of the search, whose words are matched on this computer.
+Its headers of the app's own are `User-Agent: infinitary` and, once a list was read, `If-None-Match` with the version GitHub gave that list, so an unchanged list is not sent again.
+That version is of the file, the same for every install that read it.
+GitHub sees the address it comes from; nothing reaches a service of ours, and no switch covers it.
+`src/core/plugins/listingIndex.test.ts` holds the request to that.
 
 ### The body, exactly
 
@@ -209,7 +248,7 @@ The address a request comes from is the endpoint's configuration to drop, not th
 - `src/core/telemetry.ts` is the wire: `buildDiagnosticBody`, `diagnosticBodyViolation` and a client whose one verb is `send(body)`, refusing any body outside the policy and resolving whether the endpoint accepted it.
 - `SharingService` is the one writer and the one caller of the wire: `start()` (once at boot, from `startHomeSharing` in `src/core/sharing/homeSharing.ts`, which also follows the administrator's policy) mints the install ID on a first launch, records `app_launch` and sends what an earlier run left; `record(event)` is the one way in; `close()` stops the retry and drains the wire on quit.
   The last `DIAGNOSTICS_SENT_KEEP` sent events stay inspectable for the session.
-- The events come from three seams, each passing no content: the first mate's `onTurnSettled` (who the turn answered and, failed, only `turnFailureReason`'s kind, classified from the raw message in `firstmateTurn.ts`); `FirstRunService`'s `onStep` (gate shown, first sign-in, first turn); and `crewMilestoneFor` on the `broadcastEvent` seam (a crewmate's `task_started`, its first `task_report`, its work task closing).
+- The events come from four seams, each passing no content: the first mate's `onTurnSettled` (who the turn answered and, failed, only `turnFailureReason`'s kind, classified from the raw message in `firstmateTurn.ts`); `FirstRunService`'s `onStep` (gate shown, first sign-in, first turn); `crewMilestoneFor` on the `broadcastEvent` seam (a crewmate's `task_started`, its first `task_report`, its work task closing); and `CardLinksDeps.created` (a link Create link made, `docs/card-links.md`, "What is counted").
   The contribution backlog is `TaskService.decisionBacklog` (the `decided` events newer than the last send), redacted with `redactDeep` on the way to the viewer and the sender alike.
 - The channels are `inf:settings:sharing:get|set|viewed|preview|ask|phone|report-preview|report` on the core surface (`phone`, `report-preview` and `report` are reached only by a paired phone); the push is `inf:sharing`.
 - The window is `src/renderer/src/settings/SharingSection.tsx`: the rows, the "What would leave this computer" viewer (the install ID, what waits, what went, and every event and field the allowlist has, read from the allowlist itself), "The terms" (the file this build ships, bundled with `?raw`, shown only once `DATA_TERMS.published` is true - the draft is not in force, so an alpha build shows no terms and the row, the viewer and the alpha notice describe it), and the ask panel `SharingAsk` at the top of Settings while an ask is pending.
@@ -243,7 +282,7 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
 - The two switches (roadmap 1.4, captain lock F4c; Diagnostics on by default and set to the event set with a random install ID by the captain on 2026-09-22; `docs/sharing.md` is the one home): what may leave this machine FOR US is Settings → General → Sharing, no feature gated on either, beside the update check's yes/no active mark ("The update check's active mark" above).
   Diagnostics sends ONLY the events `src/shared/diagnostics.ts` declares (`app_launch`, `main_agent_turn_end`/`_failed`, the `ftue_*` first-run funnel, each first-run step once per install), each with allowlisted enum/boolean/number fields, the app version and the random install ID (a random UUID, dropped when the switch goes off and minted anew when it comes back; Umami 3.1 makes it the session).
   THE POLICY is no personal data and no user content: there is no free-form field type, an error leaves only as its kind, `buildDiagnosticBody` (`src/core/telemetry.ts`) refuses anything else and the wire client re-checks every body (`diagnosticBodyViolation`); widening what leaves is an edit to the allowlist that moves `diagnostics.test.ts`, the alpha notice and `docs/sharing.md` together.
-  `SharingService` (`src/core/sharing/sharingService.ts`) is the ONE writer of the `sharing` row and the one caller of the wire: `record(event)` is the one way in (off, nothing is built or kept; the events come from the first mate's `onTurnSettled`, `FirstRunService.onStep` and `crewMilestoneFor` on the `broadcastEvent` seam, none carrying content), events wait on the row until the endpoint accepts them, and nothing goes until the build has a destination (a dev build has none) and the person has been TOLD (`viewedAt`, stamped by the first-launch notice's "OK" - `src/renderer/src/app/DiagnosticsNotice.tsx` - or the Settings viewer painting); a row written off stays off and an unreadable row reads as off.
+  `SharingService` (`src/core/sharing/sharingService.ts`) is the ONE writer of the `sharing` row and the one caller of the wire: `record(event)` is the one way in (off, nothing is built or kept; the events come from the first mate's `onTurnSettled`, `FirstRunService.onStep` and `crewMilestoneFor` on the `broadcastEvent` seam, and Create link's `CardLinksDeps.created` (`docs/card-links.md`, "What is counted"), none carrying content), events wait on the row until the endpoint accepts them, and nothing goes until the build has a destination (a dev build has none) and the person has been TOLD (`viewedAt`, stamped by the first-launch notice's "OK" - `src/renderer/src/app/DiagnosticsNotice.tsx` - or the Settings viewer painting); a row written off stays off and an unreadable row reads as off.
   The viewer shows the install ID, what waits and went (built by the same function) and the whole allowlist.
   Contribution is the redacted `decided` backlog (`TaskService.decisionBacklog`, `redactDeep`), off, absent while `DATA_TERMS.published` is false, refused on if asked, and without a sender (`contributionSender` is the seam).
   The one-time ask (terms §6) is `noteLocalModelEnabled()`; nothing calls it today.

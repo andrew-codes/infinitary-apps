@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "swap-and-take-back-journeys",
+      "reason": "Tests only: the Claude account swap journey says someone is at the Mac, the take-back journey's scripted answers find the undo request when the replacement message shares its turn, and the journey chooser's own tests read each repository file once, so their Linux group ends inside its time limit. It changes only how the app is checked."
+    }
+  ]
+}

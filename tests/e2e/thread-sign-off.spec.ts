@@ -6,6 +6,15 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { heroShot } from "./pictures";
 import { promptInput } from "./prompt";
 import {
+  PUT_OFF_AHEAD_MS,
+  PUT_OFF_CAPTAIN_LINE,
+  PUT_OFF_CARD_TITLE,
+  PUT_OFF_CHOICES,
+  PUT_OFF_CREWMATE_LINE,
+  PUT_OFF_PROMPT_MARKER,
+  threadPutOff,
+} from "./scenarios/threadPutOff";
+import {
   SETTLED_CAPTAIN_LINE,
   SETTLED_CARD_TITLE,
   SETTLED_CHOICES,
@@ -189,6 +198,99 @@ test("a decision the captain's reply settled loses its choices, stays ended with
     });
 
     await closeEndedCard(page, SETTLED_CARD_TITLE);
+  } finally {
+    await launched.close();
+  }
+});
+
+/**
+ * A card the captain's reply asks to see later is put off until then (#1318:
+ * the captain replied under a crewmate's decision asking for it to come back
+ * in a couple of hours, and the card stayed in Waiting on you; INF-13176's
+ * plan, part put-off-by-reply).
+ */
+test("a decision the captain's reply asks to see later leaves Waiting on you, stays ended with the put-off line, and keeps its task open", async () => {
+  const launched = await launchApp({
+    withMockProvider: true,
+    scenarios: [threadPutOff],
+    userDataDir: scratchDir("infinitary-thread-put-off-"),
+  });
+  const { page } = launched;
+  try {
+    await promptInput(page).fill(`${PUT_OFF_PROMPT_MARKER} the report's export format`);
+    await promptInput(page).press("Enter");
+    await expect(shownCard(page, PUT_OFF_CARD_TITLE)).toBeVisible({ timeout: 30_000 });
+    const card = (await page.evaluate(() => window.infinitary.cards.list())).find(
+      (entry) => entry.title === PUT_OFF_CARD_TITLE,
+    );
+    if (!card?.taskId) throw new Error("the decision never reached the stack");
+    const taskId = card.taskId;
+    const detail = (): Promise<TaskDetail> =>
+      page.evaluate((id) => window.infinitary.tasks.detail(id), taskId);
+    const thread = () => page.evaluate((id) => window.infinitary.cards.thread(id), card.id);
+    const choice = (label: string) =>
+      shownCard(page, PUT_OFF_CARD_TITLE).getByRole("button", { name: label, exact: true });
+    for (const label of [...PUT_OFF_CHOICES, DECLINE_LABEL])
+      await expect(choice(label)).toBeVisible();
+    await expect.poll(async () => (await detail()).waitingCardId).toBe(card.id);
+    await expectCardSeen(page, PUT_OFF_CARD_TITLE);
+    const asked = Date.now();
+
+    const box = cardReply(page).field;
+    await box.click();
+    await box.fill(PUT_OFF_CAPTAIN_LINE);
+    await cardReply(page).send.click();
+
+    await expect
+      .poll(
+        async () => (await thread()).messages.some((line) => line.text === PUT_OFF_CREWMATE_LINE),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    // The mark ends the card in front of the captain: no choice is left to
+    // press, one Close stays, and the thread's app line says their reply put
+    // it off until a time about two hours from now.
+    await expectEndedCard(page, PUT_OFF_CARD_TITLE);
+    await page.screenshot({ path: test.info().outputPath("evidence", "put-off-after-answer.png") });
+    const ended = (await page.evaluate(() => window.infinitary.cards.list())).find(
+      (entry) => entry.id === card.id,
+    );
+    expect(ended?.actions).toEqual([]);
+    const fill = ended?.ended?.said?.a?.time;
+    expect(ended?.ended?.said?.m).toBe("cardEndedPutOffTimeLine");
+    const at = typeof fill === "object" && fill !== null && "time" in fill ? fill.time : NaN;
+    expect(at).toBeGreaterThanOrEqual(asked + PUT_OFF_AHEAD_MS);
+    expect(at).toBeLessThanOrEqual(Date.now() + PUT_OFF_AHEAD_MS);
+    for (const label of [...PUT_OFF_CHOICES, DECLINE_LABEL])
+      await expect(choice(label)).toHaveCount(0);
+    // The card left Waiting on you, and its answer task stays open for the
+    // card's return instead of closing as answered.
+    await expect.poll(async () => (await detail()).waitingCardId).toBeNull();
+    expect((await detail()).status).not.toBe("done");
+    // The mark on the interim line was refused and wrote nothing.
+    expect((await thread()).messages.map((line) => [line.who, line.text])).toEqual([
+      ["captain", PUT_OFF_CAPTAIN_LINE],
+      ["crewmate", PUT_OFF_CREWMATE_LINE],
+    ]);
+    // The release note's hero pair, taken from this After view; copied into
+    // release-notes/pictures from the run's output.
+    if (test.info().repeatEachIndex === 0) {
+      await heroShot(launched.app, page, {
+        region: shownEntry(page),
+        name: "reply-puts-off-a-card",
+        dir: test.info().outputPath("evidence"),
+      });
+    }
+    await test.info().attach("put-off-task", {
+      body: JSON.stringify(
+        { task: await detail(), card: ended, thread: (await thread()).messages },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+
+    await closeEndedCard(page, PUT_OFF_CARD_TITLE);
   } finally {
     await launched.close();
   }

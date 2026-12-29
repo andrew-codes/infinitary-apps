@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "clean-ui-runbook",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Get cleaner screens with the new Clean UI runbook",
+      "body": "Clean UI is a new built-in runbook with 19 practices for clear screens, such as plain words, one main action and no repeated facts. A crewmate changing what people see can open them, and a careful review of that change looks for the faults they name. It is on by default, and projects with no screens are served nothing. Your own runbooks can do the same: name the files a project must hold, or the files a change must touch, and the guidance reaches only that work.",
+      "picture": {
+        "dark": "clean-ui-runbook-dark.webp",
+        "light": "clean-ui-runbook-light.webp",
+        "alt": "Settings, Runbooks with Clean UI in the Built in list between Commit and PR naming and Programs, its switch on"
+      },
+      "docsSite": ["runbooks"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

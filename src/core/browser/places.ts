@@ -3,7 +3,7 @@ import {
   type TaskBrowserPlace,
   type TaskBrowserSize,
 } from "@shared/taskBrowser";
-import { type BrowserNode, keysHidden } from "./outline";
+import { type BrowserNode, keysHidden, typedHidden } from "./outline";
 
 /**
  * What a page's outline names on screen (docs/task-browser.md, "Pointing at
@@ -54,6 +54,8 @@ const TYPED = new Set(["textbox", "searchbox", "spinbutton"]);
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export type PlacesOptions = {
+  /** What was typed into a field reads as hidden in the name of a control that holds the field, as in the outline. */
+  typedOnly?: boolean;
   /** A key, in a format a service issues or shaped like one, reads as hidden, as in the outline: the page may show one the captain made. */
   hideKeys?: boolean;
 };
@@ -64,7 +66,8 @@ export function pagePlaces(
   options: PlacesOptions = {},
 ): TaskBrowserPlace[] {
   // Read as the outline reads them, so a key's label hides the key after it here too.
-  const read = options.hideKeys ? keysHidden(nodes).nodes : nodes;
+  const named = options.typedOnly ? typedHidden(nodes).nodes : nodes;
+  const read = options.hideKeys ? keysHidden(named).nodes : named;
   const byId = new Map(read.map((node) => [node.id, node]));
   const children = new Set(read.flatMap((node) => node.childIds));
   const places: TaskBrowserPlace[] = [];

@@ -16,9 +16,10 @@ import type { GuardHoldCase, GuardHoldReading } from "../helpers/browserProvided
  * page told the guard to hold itself, leaves the clipboard as it was,
  * whatever the command's spelling, what is selected, what the page's copy
  * handler does, and whether the page calls its own function, one from a
- * window it opened, or, for a command, the browser's own command kept from
- * before the guard ran; while the captain holds the browser the same click
- * copies what Chromium's copy or write puts.
+ * window it opened, one from a window that window opened, or, for a command,
+ * the browser's own command kept from before the guard ran; while the
+ * captain holds the browser the same click copies what Chromium's copy or
+ * write puts.
  */
 
 const HELD = "words held before";
@@ -35,12 +36,12 @@ function everyCase(): GuardHoldCase[] {
     for (const command of COMMANDS)
       for (const selection of SELECTIONS)
         for (const handler of HANDLERS)
-          for (const path of ["own", "opened", "kept"] as const)
+          for (const path of ["own", "opened", "nested", "kept"] as const)
             cases.push({ who, action: { kind: "command", command, selection, handler }, path });
     // A write through the browser's own call kept from before the guard is
     // left to the browser's grant: no page reaches one by itself.
     for (const call of ["writeText", "write"] as const)
-      for (const path of ["own", "opened"] as const)
+      for (const path of ["own", "opened", "nested"] as const)
         cases.push({ who, action: { kind: "write", call }, path });
   }
   return cases;
@@ -60,7 +61,7 @@ const named = (reading: GuardHoldReading): string =>
   `${reading.case.who}, ${JSON.stringify(reading.case.action)} through ${reading.case.path}: ` +
   `answered ${reading.answered}, clipboard ${JSON.stringify(reading.after)}`;
 
-// Its own browser and 232 page loads.
+// Its own browser and 312 page loads.
 test("a page writes the clipboard only while the captain holds its browser", async () => {
   const readings = await commands.pageGuardHolds(HELD, everyCase());
   const wrong = readings.filter(
@@ -70,7 +71,7 @@ test("a page writes the clipboard only while the captain holds its browser", asy
   );
   expect(wrong.map(named)).toEqual([]);
   // The site hears a refusal, as from a browser that lets no copy through,
-  // through its own function and one from a window it opened.
+  // through its own function and one from a window it or that window opened.
   const refused = readings.filter(
     (reading) => reading.case.who !== "captain" && reading.case.path !== "kept",
   );

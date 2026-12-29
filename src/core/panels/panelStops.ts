@@ -5,7 +5,8 @@ import type { AppDatabase } from "../storage/db";
  * "A stopped panel"): one owner for every source, kept in the home's
  * record so a reload, a restart, a reconnect or a closed notice cannot
  * quietly start a stopped panel again. Only the captain's Retry, or the
- * panel's removal, clears a stop.
+ * panel's removal, clears a stop; one whose process ended on its own holds
+ * only for its launch (the constructor).
  *
  * A stop is keyed by where the panel came from, its id, which runtime -
  * the one on the rail (`live`) or the one a crewmate is building apart
@@ -60,7 +61,19 @@ type Row = {
 };
 
 export class PanelStops {
-  constructor(private readonly db: AppDatabase) {}
+  /**
+   * One owner per launch: the home's core makes one as it starts. An
+   * `exited` stop holds only for the launch it happened in, so this drops
+   * every earlier launch's. An app-wide stop, such as a Linux scope stop or
+   * an out-of-memory stop of the whole app, ends the panels' processes
+   * before the app's own quit reaches them, and reads as their own exit
+   * (#1519). An exit is not a hang, so starting it once more risks no
+   * freeze; an `unresponsive` stop keeps holding until Retry.
+   */
+  constructor(private readonly db: AppDatabase) {
+    // i18n-exempt: SQL, never shown to a person
+    db.prepare("DELETE FROM panel_stops WHERE reason = 'exited'").run();
+  }
 
   /**
    * The stop that holds this runtime, or null: any version for the live

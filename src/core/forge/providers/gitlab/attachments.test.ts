@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { movingBoxBytes } from "../../../../../tests/helpers/mp4Fixture";
 import { type AttachmentDestination, AttachmentUploadError } from "../../attachments";
+import type { ForgeLocation } from "../../forge";
 import {
   GITLAB_PRIVATE_MEDIA_REFUSAL,
   GitLabAttachments,
   gitlabAttachmentUrl,
 } from "./attachments";
+import { GitLabForge } from "./gitlabForge";
 
 // INF-223 / accepted INF-132: GitLab's own multipart uploads to the confirmed
 // nested project; a private project's media must require sign-in; no fallback or blind replay.
@@ -53,6 +55,7 @@ function arrange(
   const readProject = vi.fn(async () => ({ ...project, ...options.project }));
   // The client's own read of the key after a 401: here GitLab no longer answers for it.
   const unauthorized = vi.fn(async (): Promise<"sign-in" | "permission"> => "sign-in");
+  const readFile = vi.fn(async (_path: string, _max: number) => new Uint8Array([1]));
   return {
     fetcher,
     readProject,
@@ -65,7 +68,9 @@ function arrange(
       readProject,
       fetch: fetcher,
       unauthorized,
+      readFile,
     }),
+    readFile,
   };
 }
 
@@ -244,5 +249,35 @@ describe("GitLab native evidence", () => {
       `https://github.com/user-attachments/assets/846dced7-16ad-44c0-b6f5-f0e5581165b2`,
     ])
       expect(gitlabAttachmentUrl(value)).toBeUndefined();
+  });
+});
+
+// INF-16716: someone else's story shows its pictures from the app's own copies. GitLab's API
+// serves an upload by its secret and name to a sign-in that may read the project.
+describe("reading a GitLab upload", () => {
+  it("asks the project's own API with the sign-in", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("picture"));
+    const forge = new GitLabForge(
+      {
+        host: "gitlab.com",
+        owner: "infinitary-labs/infinitary-test",
+        name: "evidence",
+      } as ForgeLocation,
+      { token: async () => "glpat-test-only", fetch: fetcher, apiBaseUrl: API },
+    );
+    const bytes = await forge.attachments?.download(`/uploads/${SECRET}/picture.png`, 1024);
+    expect(Buffer.from(bytes ?? []).toString()).toBe("picture");
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(String(url)).toBe(
+      `${API}/projects/infinitary-labs%2Finfinitary-test%2Fevidence/uploads/${SECRET}/picture.png`,
+    );
+    expect(init?.headers).toEqual({ Authorization: "Bearer glpat-test-only" });
+  });
+
+  it("refuses any other path before a request", async () => {
+    const { client, readFile } = arrange();
+    for (const url of ["/uploads/../../user", "https://evil.test/picture.png"])
+      await expect(client.download(url, 1024)).rejects.toThrow("not a GitLab upload");
+    expect(readFile).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ended-requests",
+      "reason": "A repo rule for this project's own checks: a requested phone, Android, journey or full check that still waits is cancelled once its change merged or its task closed; nothing in the app changes."
+    }
+  ]
+}

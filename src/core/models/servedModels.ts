@@ -28,6 +28,8 @@ export type ServedModel = {
   id: string;
   name?: string;
   speeds?: CrewSpeed[];
+  /** The account's list names OpenAI's Persistent reasoning level for it (`supported_reasoning_levels`). */
+  persistent?: true;
   /**
    * The provider's own picker leaves it out (a Codex row whose `visibility`
    * is not `list`, such as an internal review model). It is still served and
@@ -45,7 +47,8 @@ export type CatalogReadFailure =
   | "error";
 
 export type CatalogReadResult =
-  | { status: "ok"; models: ServedModel[] }
+  /** `clientVersion`: the version of the program whose own list this is, when one answered. */
+  | { status: "ok"; models: ServedModel[]; clientVersion?: string }
   | { status: "failed"; reason: CatalogReadFailure; detail?: string }
   | { status: "deferred" }
   /** Nothing to read here (Pi offline, a provider with no own list): no log. */
@@ -55,7 +58,7 @@ export type CatalogAccount = { accountId: string; providerId: string };
 
 export type CatalogReader = (account: CatalogAccount) => Promise<CatalogReadResult>;
 
-/** How one read settled: a deferred read could not start while its store was busy. */
+/** How one read settled: a deferred read could not start, or was ended, while its store was being rewritten. */
 export type CatalogReadSettled = CatalogReadResult["status"];
 
 export type ServedModelsOptions = {
@@ -89,7 +92,10 @@ export type ServedModelsOptions = {
 export const CATALOG_READ_CEILING_MS = 120_000;
 
 export class ServedModels {
-  private readonly latest = new Map<string, { models: ServedModel[]; at: number }>();
+  private readonly latest = new Map<
+    string,
+    { models: ServedModel[]; at: number; clientVersion?: string }
+  >();
   private readonly speedMetadata = new Map<string, { models: ServedModel[]; at: number }>();
   /** Each account and model's last served faster-request tier, keyed `account\nmodel`. */
   private readonly servedSpeeds = new Map<string, { speed: CrewSpeed; at: number }>();
@@ -98,7 +104,7 @@ export class ServedModels {
   private readonly announced = new Map<string, string>();
   /** When each account's last read that ran started; a deferred read is no try. */
   private readonly tried = new Map<string, number>();
-  /** Accounts whose last read could not start while a session held their store. */
+  /** Accounts whose last read could not start, or was ended, while a sign-in, sign-out or renewal rewrote their store. */
   private readonly deferred = new Set<string>();
   /** Why each account's last read that ran failed; a read that lands clears it. */
   private readonly failures = new Map<string, CatalogReadFailure>();
@@ -139,8 +145,8 @@ export class ServedModels {
   }
 
   /**
-   * Start again each read that was deferred because a session held its
-   * store and has not run since. Callers start it at a moment the store is
+   * Start again each read that was deferred because a sign-in, sign-out or
+   * renewal rewrote its store and has not run since. Callers start it at a moment the store is
    * more likely free (the next allowance read), never on a timer of its own.
    */
   retryDeferred(): Promise<void> {
@@ -164,7 +170,9 @@ export class ServedModels {
   }
 
   /** The account's last successful read this session, if one is in hand. */
-  read(accountId: string): { models: readonly ServedModel[]; at: number } | undefined {
+  read(
+    accountId: string,
+  ): { models: readonly ServedModel[]; at: number; clientVersion?: string } | undefined {
     return this.latest.get(accountId);
   }
 
@@ -173,6 +181,23 @@ export class ServedModels {
     const read = this.speedMetadata.get(accountId);
     if (!read || this.now() - read.at >= SPEED_FRESH_MS) return undefined;
     return read.models.find((model) => model.id === id)?.speeds;
+  }
+
+  /**
+   * Whether this account's last list, read within a day, names Persistent
+   * for the model: as speeds, a fallback catalog never offers it.
+   */
+  persistent(accountId: string, id: string): boolean {
+    const read = this.speedMetadata.get(accountId);
+    if (!read || this.now() - read.at >= SPEED_FRESH_MS) return false;
+    return read.models.find((model) => model.id === id)?.persistent === true;
+  }
+
+  /** Until when `persistent` holds for the model, or undefined when it does not. */
+  persistentUntil(accountId: string, id: string): number | undefined {
+    return this.persistent(accountId, id)
+      ? (this.speedMetadata.get(accountId)?.at ?? 0) + SPEED_FRESH_MS
+      : undefined;
   }
 
   speedExpiresAt(accountId: string, id: string): number | undefined {
@@ -252,7 +277,11 @@ export class ServedModels {
       this.fail(account, "unrecognised", verdict.detail, true);
       return "failed";
     }
-    this.latest.set(account.accountId, { models, at: this.now() });
+    this.latest.set(account.accountId, {
+      models,
+      at: this.now(),
+      ...(result.clientVersion ? { clientVersion: result.clientVersion } : {}),
+    });
     this.logged.delete(account.accountId);
     this.failures.delete(account.accountId);
     const line = `${account.providerId} model list read: ${models.length} model${models.length === 1 ? "" : "s"}`;
@@ -327,6 +356,7 @@ function dedupe(models: readonly ServedModel[]): ServedModel[] {
       id,
       ...(model.name?.trim() ? { name: cleanName(model.name) } : {}),
       ...(model.speeds ? { speeds: model.speeds } : {}),
+      ...(model.persistent ? { persistent: true as const } : {}),
       ...(model.hidden ? { hidden: true as const } : {}),
     });
   }

@@ -1,5 +1,7 @@
 import { type ForgeCheckState, isRedCheckState } from "@shared/checkSnapshot";
-import { encode } from "@toon-format/toon";
+import { WINDOW_SEARCH_ORDER } from "@shared/reviewWindow";
+import { TASK_LIST_ROW_KEYS } from "@shared/taskListRow";
+import { decode, encode } from "@toon-format/toon";
 
 /**
  * AXI output shaping for the bridged app-tool commands
@@ -40,7 +42,8 @@ type OmittedFieldEntry = {
   role?: string;
 };
 
-const TASK_LIST_ONLY_KEYS = new Set(["key", "status", "title", "waiting", "closed_reason"]);
+/** A list row's fields, from the one owner `taskListRow` writes them by; any other field marks a by-key overview. */
+const TASK_LIST_ONLY_KEYS = new Set<string>(TASK_LIST_ROW_KEYS);
 
 function cardFieldRole(field: "card" | "card_words", offerInCard: boolean): string {
   if (field === "card_words") {
@@ -85,9 +88,42 @@ function serializedLength(value: unknown): { as: "text" | "json"; chars: number 
 }
 
 /** Measured as `renderAppToolReply` prints a shaped answer: one TOON object with its help, and a newline. */
+function printedLength(shaped: ShapedAppAnswer): number {
+  return encode({ ...shaped.data, help: shaped.help }).length + 1;
+}
+
 function fitsShellWhole(shaped: ShapedAppAnswer): boolean {
-  const printed = encode({ ...shaped.data, help: shaped.help }).length + 1;
-  return printed <= SHELL_WHOLE_MAX_CHARACTERS - EARLIER_LEAD_ROOM;
+  return printedLength(shaped) <= SHELL_WHOLE_MAX_CHARACTERS - EARLIER_LEAD_ROOM;
+}
+
+/**
+ * Whether a review window's page prints whole through the shell once shaped
+ * (`shapeWindowAnswer`), as its pages are packed to (src/core/pi/windowPages.ts).
+ */
+export function windowPagePrintsWhole(commandName: string, rawText: string): boolean {
+  const shaped =
+    shapeWindowAnswer(commandName, "tasks", rawText) ??
+    shapeWindowAnswer(commandName, "conversation", rawText);
+  return shaped !== undefined && fitsShellWhole(shaped);
+}
+
+/**
+ * Whether a page of a task's history entries prints whole through the shell once shaped, and
+ * within `most` characters where the page has a size of its own (src/core/pi/taskEntryPages.ts).
+ */
+export function taskEntriesPagePrintsWhole(
+  commandName: string,
+  rawText: string,
+  most = Number.POSITIVE_INFINITY,
+): boolean {
+  const shaped = shapeTaskEntries(commandName, rawText);
+  return shaped !== undefined && fitsShellWhole(shaped) && printedLength(shaped) <= most;
+}
+
+/** Whether a tasks list prints whole through the shell once shaped, as a wide search page is packed to (src/core/pi/listPages.ts). */
+export function tasksListPrintsWhole(commandName: string, rawText: string): boolean {
+  const shaped = shapeTasksList(commandName, rawText);
+  return shaped !== undefined && fitsShellWhole(shaped);
 }
 
 function countBy(values: Iterable<string>): Record<string, number> {
@@ -114,6 +150,9 @@ const TASKS_MORE_LINE = /\nMore: read with next "([^"]+)" for the next page\.$/;
 const TASKS_OMITTED_LINE = /^([A-Za-z0-9_]+) as (text|json), (\d+) characters(?:, (.+))?$/;
 const TASKS_FIELD_PAGE =
   /^field ([A-Za-z0-9_]+) as (text|json), offset (\d+), nextOffset (\d+|none), length (\d+)\n/;
+const TASKS_ENTRIES_HEADING =
+  /^field ([A-Za-z0-9_]+), (?:no entries$|entries (\d+) to (\d+) of (\d+), newest first, length (\d+)\n)/;
+const TASKS_ENTRIES_MORE = /\nMore: read with next "([^"]+)" for the older entries\.$/;
 const TASKS_OVERVIEW_NOTE =
   // i18n-exempt: matches TASKS_QUERY_TOOL's English overview note
   "An overview: each field below is one read away with field; nextOffset continues it.";
@@ -220,7 +259,8 @@ function shapeTasksKeyOverview(
     omitted.set(field, {
       field,
       as,
-      chars,
+      // A resolution shown with its closing body as words is already named with its whole size.
+      chars: omitted.get(field)?.chars ?? chars,
       ...(field === "card" || field === "card_words"
         ? { role: cardFieldRole(field, offerInCard) }
         : {}),
@@ -244,8 +284,8 @@ function shapeTasksList(commandName: string, rawText: string): ShapedAppAnswer |
   const parsed = tryParseJson(jsonSlice);
   if (!parsed.ok || !Array.isArray(parsed.value)) return undefined;
 
-  // taskListRow already emits only the five list fields; keep rows as produced so
-  // nothing unexpected is silently dropped.
+  // taskListRow already emits only the list fields (TASK_LIST_ROW_KEYS); keep rows
+  // as produced so nothing unexpected is silently dropped.
   const rows = parsed.value.filter(isRecord);
 
   if (rows.length === 0) {
@@ -276,6 +316,33 @@ function shapeTasksList(commandName: string, rawText: string): ShapedAppAnswer |
     help.push(`Run \`${commandName} tasks --next ${nextCursor}\` for the next page`);
   }
   return { data, help };
+}
+
+/** A page of a history field's whole entries, newest first (`renderTaskEntries`). */
+function shapeTaskEntries(commandName: string, rawText: string): ShapedAppAnswer | undefined {
+  const heading = TASKS_ENTRIES_HEADING.exec(rawText);
+  const field = heading?.[1];
+  if (!heading || !field) return undefined;
+  // i18n-exempt: served to the crew in English
+  if (!heading[2]) return { data: { field, count: 0, entries: "0 entries" }, help: [] };
+  const more = TASKS_ENTRIES_MORE.exec(rawText);
+  const body = tryParseJson(rawText.slice(heading[0].length, more ? more.index : undefined));
+  if (!body.ok || !Array.isArray(body.value)) return undefined;
+  return {
+    data: {
+      field,
+      count: Number(heading[4]),
+      // i18n-exempt: served to the crew in English
+      shown: `${heading[2]} to ${heading[3]}, newest first`,
+      length: Number(heading[5]),
+      ...(more?.[1] ? { next: more[1] } : {}),
+      entries: body.value,
+    },
+    help: more?.[1]
+      ? // i18n-exempt: served to the crew in English
+        [`Run \`${commandName} tasks --next ${more[1]}\` for the older entries`]
+      : [],
+  };
 }
 
 function shapeTasksAnswer(
@@ -319,6 +386,8 @@ function shapeTasksAnswer(
       }
     }
   }
+  const entries = shapeTaskEntries(commandName, rawText);
+  if (entries) return entries;
   if (typeof params.field === "string") {
     const match = TASKS_FIELD_PAGE.exec(rawText);
     const field = match?.[1];
@@ -391,6 +460,8 @@ function shapeTasksAnswer(
   if (typeof params.key === "string" && !params.field) {
     return shapeTasksKeyOverview(commandName, params, rawText);
   }
+  const window = shapeWindowAnswer(commandName, "tasks", rawText);
+  if (window) return window;
   // A parked `tasks --key` answer read back via the bare command arrives with
   // empty params; detect a single-row key overview by its overview note or
   // non-list fields so it is never flattened by the list shaper.
@@ -398,6 +469,76 @@ function shapeTasksAnswer(
     return shapeTasksKeyOverview(commandName, params, rawText);
   }
   return shapeTasksList(commandName, rawText);
+}
+
+// A review window's page (`renderWindowTasks`, `renderConversationWindow`).
+const WINDOW_TASKS_HEADING = new RegExp(
+  // i18n-exempt: matches the heading served to the crew in English
+  `^(\\d+) tasks? updated from (\\S+) to (\\S+)(?:, rows (\\d+) to (\\d+))?, (?:newest first|${WINDOW_SEARCH_ORDER}):\\n`,
+);
+const WINDOW_ROUNDS_HEADING =
+  /^Your messages, presses and card lines from (\S+) to (\S+), newest first:\n/;
+
+/** A window page's summary, rows and next cursor, as its renderer wrote them. */
+function windowParts(
+  rawText: string,
+  heading: RegExpExecArray,
+): { summary?: unknown; rows: unknown[]; next?: string } | undefined {
+  const body = rawText.slice(heading[0].length);
+  const rowsAt = body.startsWith("[") ? 0 : body.indexOf("\n[") + 1;
+  if (rowsAt === 0 && !body.startsWith("[")) return undefined;
+  const head = body.slice(0, rowsAt).trim();
+  const after = body.slice(rowsAt);
+  const more = TASKS_MORE_LINE.exec(after);
+  const rows = tryParseJson(more ? after.slice(0, more.index) : after);
+  if (!rows.ok || !Array.isArray(rows.value)) return undefined;
+  const summary = head.startsWith("summary: ") ? tryParseJson(head.slice(9)) : undefined;
+  if (summary && !summary.ok) return undefined;
+  return {
+    ...(summary?.ok ? { summary: summary.value } : {}),
+    rows: rows.value,
+    ...(more?.[1] ? { next: more[1] } : {}),
+  };
+}
+
+/** A review window's page of tasks or of the person's rounds, as TOON with its next page. */
+function shapeWindowAnswer(
+  commandName: string,
+  verb: "tasks" | "conversation",
+  rawText: string,
+): ShapedAppAnswer | undefined {
+  const tasks = verb === "tasks" ? WINDOW_TASKS_HEADING.exec(rawText) : null;
+  const rounds = verb === "conversation" ? WINDOW_ROUNDS_HEADING.exec(rawText) : null;
+  const heading = tasks ?? rounds;
+  if (!heading) return undefined;
+  const parts = windowParts(rawText, heading);
+  if (!parts) return undefined;
+  const window = tasks
+    ? { since: tasks[2], until: tasks[3] }
+    : { since: heading[1], until: heading[2] };
+  const data: Record<string, unknown> = {
+    window,
+    ...(tasks
+      ? {
+          matching: Number(tasks[1]),
+          ...(tasks[4] ? { rows: `${tasks[4]} to ${tasks[5]}` } : {}),
+        }
+      : {}),
+    ...(parts.next ? { next: parts.next } : {}),
+    ...(parts.summary !== undefined ? { summary: parts.summary } : {}),
+    [tasks ? "tasks" : "rounds"]:
+      parts.rows.length === 0
+        ? // i18n-exempt: served to the crew in English
+          tasks
+          ? "0 matching tasks"
+          : "0 rounds"
+        : parts.rows,
+  };
+  const help = parts.next
+    ? // i18n-exempt: served to the crew in English
+      [`Run \`${commandName} ${verb} --next ${parts.next}\` for the next page`]
+    : [];
+  return { data, help };
 }
 
 function looksLikeTasksKeyOverview(rawText: string): boolean {
@@ -425,7 +566,8 @@ function shapeReadWorkflowAnswer(
   params: Record<string, unknown>,
   rawText: string,
 ): ShapedAppAnswer | undefined {
-  // Job log read: JSON `{ run, job, offset, nextOffset, totalLines, longLinesClipped, lines }`.
+  // Job log read: JSON `{ run, job, offset, nextOffset, totalLines, longLinesClipped, lines }`,
+  // or `{ run, job, path, bytes, sha256, totalLines }` for a log saved whole.
   const parsed = tryParseJson(rawText);
   if (
     parsed.ok &&
@@ -465,7 +607,7 @@ function shapeReadWorkflowAnswer(
 
     const runId = run.id ?? params.runId;
     const jobId = job.id ?? params.jobId;
-    const data: Record<string, unknown> = {
+    const read: Record<string, unknown> = {
       run: {
         id: run.id,
         name: run.name,
@@ -486,6 +628,16 @@ function shapeReadWorkflowAnswer(
         : notableSteps.length > 0
           ? { notable_steps: notableSteps }
           : {}),
+    };
+    if (typeof o.path === "string") {
+      return {
+        data: { ...read, path: o.path, totalLines, bytes: o.bytes },
+        // i18n-exempt: served to the crew in English
+        help: ["Search the file at path in your shell; it holds the whole log"],
+      };
+    }
+    const data: Record<string, unknown> = {
+      ...read,
       // i18n-exempt: served to the crew in English
       window:
         lines.length === 0 ? `0 lines of ${totalLines}` : `${offset}-${endLine} of ${totalLines}`,
@@ -500,6 +652,8 @@ function shapeReadWorkflowAnswer(
     const help: string[] = [];
     if (nextOffset !== null) {
       help.push(
+        // i18n-exempt: served to the crew in English
+        `Run \`${commandName} workflow --run-id ${runId} --job-id ${jobId} --save\` to save the whole log and search it, rather than paging`,
         // i18n-exempt: served to the crew in English
         `Run \`${commandName} workflow --run-id ${runId} --job-id ${jobId} --offset ${nextOffset}\` for the next log page`,
       );
@@ -564,12 +718,12 @@ function shapeReadWorkflowAnswer(
     if (failedJob && runId !== undefined) {
       help.push(
         // i18n-exempt: served to the crew in English
-        `Run \`${commandName} workflow --run-id ${runId} --job-id ${failedJob.id}\` to read the failed job's log`,
+        `Run \`${commandName} workflow --run-id ${runId} --job-id ${failedJob.id} --save\` to save the failed job's whole log and search it; without --save it answers a page`,
       );
     } else if (jobs.length > 0 && runId !== undefined) {
       help.push(
         // i18n-exempt: served to the crew in English
-        `Run \`${commandName} workflow --run-id ${runId} --job-id <id>\` to read a job's log`,
+        `Run \`${commandName} workflow --run-id ${runId} --job-id <id> --save\` to save a job's whole log and search it; without --save it answers a page`,
       );
     }
     return { data, help };
@@ -581,6 +735,20 @@ function shapeReadWorkflowAnswer(
 // ---------------------------------------------------------------------------
 // 3. check_change (`infinitary-change-axi check`)
 // ---------------------------------------------------------------------------
+
+/**
+ * A query's answer is already the table it prints (src/core/sql/agentSqlAnswers.ts),
+ * cut to its served size there: read back whole, it prints as written, so
+ * nothing here can push it past that size.
+ */
+function shapeSqlAnswer(rawText: string): ShapedAppAnswer | undefined {
+  try {
+    const value: unknown = decode(rawText);
+    return isRecord(value) ? { data: value, help: [] } : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function shapeCheckChangeAnswer(rawText: string): ShapedAppAnswer | undefined {
   const lines = rawText.split("\n");
@@ -612,6 +780,9 @@ function shapeCheckChangeAnswer(rawText: string): ShapedAppAnswer | undefined {
     ...(c.manual === true ? { manual: true } : {}),
     ...(c.expected === true ? { expected: true } : {}),
     ...(c.failureAllowed === true ? { failureAllowed: true } : {}),
+    ...(c.queued === true ? { queued: true } : {}),
+    ...(c.awaited === true ? { awaited: true } : {}),
+    ...(c.queued === true && typeof c.queuedAt === "number" ? { queuedAt: c.queuedAt } : {}),
   }));
 
   const changeObj = isRecord(facts.change) ? facts.change : undefined;
@@ -976,6 +1147,12 @@ export function shapeAppToolAnswer(
       break;
     case "note_progress":
       shaped = shapeNoteProgressAnswer(rawText);
+      break;
+    case "conversation":
+      shaped = shapeWindowAnswer(commandName, "conversation", rawText);
+      break;
+    case "sql":
+      shaped = shapeSqlAnswer(rawText);
       break;
   }
   if (shaped) return shaped;

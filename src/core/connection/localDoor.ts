@@ -165,12 +165,20 @@ export function readLocalDoor(dir: string): LocalDoorAddress | null {
  * the upgrade on `CONNECTION_PATH` carrying the key. The client shows no key
  * of its own: the door's key is what admits it.
  */
-export async function dialLocalDoor(dir: string, timeoutMs?: number): Promise<WebSocket> {
+export async function dialLocalDoor(
+  dir: string,
+  timeoutMs?: number,
+  refused?: (run: LocalDoorRun) => void,
+): Promise<WebSocket> {
   const door = readLocalDoor(dir);
   if (!door) throw new Error("The first mate on this computer is not open.");
   const socket = await pinnedSocket({ address: door.address }, door.pin, null, {
     relay: null,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  }).catch((error: unknown) => {
+    if (door.run && error instanceof Error && "code" in error && error.code === "ECONNREFUSED")
+      refused?.(door.run);
+    throw error;
   });
   const reached = new WebSocket(homeSocketUrl(door.address, CONNECTION_PATH), {
     createConnection: () => socket,

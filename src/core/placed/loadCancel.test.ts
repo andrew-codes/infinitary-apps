@@ -94,6 +94,12 @@ function setup(pids: number[], survives: (pid: number, signal: Signal) => boolea
   };
 }
 
+/** A cancel saves the run as over before its signal, on a disk the faked clock does not pass. */
+async function overSaved(line: LoadLine): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0);
+  await line.written();
+}
+
 describe("who may cancel or list a run", () => {
   // Rule: only the task that owns a run can cancel it or see it listed, whichever task asks
   // and whichever hold id it names. Bounded check: every asking task among three (one with a
@@ -216,6 +222,7 @@ describe("a group a termination signal does not end", () => {
     const run = await f.line.forTask("A").claim({ pid: 4302, demand: small });
     if (!run.id) throw new Error("the run holds a place");
     const answer = f.line.forTask("A").cancel(run.id);
+    await overSaved(f.line);
     await vi.advanceTimersByTimeAsync(4_900);
     expect(f.signals).toEqual([[4302, "SIGTERM"]]);
     await vi.advanceTimersByTimeAsync(200);
@@ -236,6 +243,7 @@ describe("a group a termination signal does not end", () => {
     const refused = expect(answer).rejects.toThrow(
       `The run ${run.id} took a kill signal and its group has not ended yet`,
     );
+    await overSaved(f.line);
     await vi.advanceTimersByTimeAsync(7_200);
     await refused;
     expect(f.line.snapshot().runs.map((each) => each.id)).toEqual([run.id]);
@@ -367,6 +375,7 @@ describe("a group left holding only exited processes (#1139)", () => {
       (value) => value,
       (error: Error) => error.message,
     );
+    await overSaved(f.line);
     await vi.advanceTimersByTimeAsync(7_500);
     return { run, answer: await settled, signals: f.signals, line: f.line };
   }

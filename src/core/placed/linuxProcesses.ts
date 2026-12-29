@@ -97,7 +97,7 @@ class ProcThread {
     };
     this.worker.on("error", end);
     this.worker.on("exit", end);
-    // An idle reader never keeps the process alive; a pass under way does, through its timer.
+    // An idle reader never keeps the process alive; a pass under way does (`read`).
     // Last: adding a "message" listener refs the worker's port again.
     this.worker.unref();
   }
@@ -105,16 +105,24 @@ class ProcThread {
   read(timeoutMs: number): Promise<Answer | undefined> {
     const id = ++this.lastId;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
+      // The limit is an `AbortSignal.timeout`, so a unit test reading through it
+      // counts it on its load clock (`requestDeadlinesOnLoadClock`). Its timer
+      // never holds the process open, so the worker does while a pass is under way.
+      const limit = AbortSignal.timeout(timeoutMs);
+      const atLimit = () => {
         this.waiting.delete(id);
         // A pass that does not end in time, such as one held by a program stuck in
         // the kernel, keeps its thread: the next pass starts on a new one.
         this.lost(this);
         void this.worker.terminate();
         resolve(undefined);
-      }, timeoutMs);
+      };
+      if (limit.aborted) return atLimit();
+      limit.addEventListener("abort", atLimit, { once: true });
+      this.worker.ref();
       this.waiting.set(id, (answer) => {
-        clearTimeout(timer);
+        limit.removeEventListener("abort", atLimit);
+        if (this.waiting.size <= 1) this.worker.unref();
         resolve(answer);
       });
       this.worker.postMessage(id);

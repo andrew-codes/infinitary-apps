@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "strip-leave-browser-test",
+      "reason": "Adds a browser test that the round a new message pushes out of the strip above the message box is gone once its leave has run, with or without a card coming up during it; nothing a person sees changes."
+    }
+  ]
+}

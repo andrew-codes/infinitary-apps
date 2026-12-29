@@ -2,10 +2,15 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { NovaEvent } from "../pi/bedrockVoice";
-import { MARKING_INSTRUCTIONS, MOVING_CALL_SETUP } from "../prompts/liveVoiceCall";
+import {
+  MARKING_INSTRUCTIONS,
+  MOVING_CALL_SETUP,
+  REPEATED_CALL_RESULT,
+} from "../prompts/liveVoiceCall";
 import { openGptLiveVoice } from "./gptLiveVoice";
 import { openNovaVoice } from "./novaVoice";
 import {
+  GEMINI_REPEATED_CALL,
   GROK_REALTIME,
   OPENAI_REALTIME,
   openGeminiVoice,
@@ -82,7 +87,13 @@ describe.each([
 
     const press = standIn.press("cards.go-to", "release note");
     await vi.waitFor(() => expect(pressed).toHaveLength(1), { timeout: 4_000 });
-    expect(pressed[0]).toEqual({ id: press, move: "cards.go-to", card: "release note" });
+    expect(pressed[0]).toEqual({
+      id: press,
+      move: "cards.go-to",
+      card: "release note",
+      fits: "release note",
+      asked: "release note",
+    });
 
     standIn.askForWork("Merge it.");
     await vi.waitFor(() => expect(work).toHaveLength(1), { timeout: 4_000 });
@@ -150,6 +161,115 @@ describe("Gemini Live", () => {
       functionResponses: { id: string; name: string }[];
     };
     expect(response.functionResponses[0]).toMatchObject({ id: "g-1", name: "press" });
+  });
+
+  // Google's FunctionResponse holds scheduling beside id, name and response; inside response it is ignored.
+  it("sends each result's scheduling beside its response, where Google reads it", async () => {
+    session = await openGeminiVoice({
+      url: gemini,
+      model: "gemini-live",
+      token: "one-session-token",
+      setup: MOVING_CALL_SETUP,
+      events: events(),
+    });
+    client?.send(
+      JSON.stringify({
+        toolCall: {
+          functionCalls: [
+            { id: "g-1", name: "press", args: { move: "cards.next" } },
+            { id: "g-2", name: "work", args: { request: "How many tasks are open?" } },
+          ],
+        },
+      }),
+    );
+    await vi.waitFor(() => expect(work).toHaveLength(1), { timeout: 4_000 });
+
+    session.sendResult("g-1", "Done: show the next card.", true);
+    session.sendResult("g-2", "Three tasks are open.", false);
+    await vi.waitFor(() => expect(sent.filter((message) => message.toolResponse)).toHaveLength(2));
+    const answered = sent
+      .filter((message) => message.toolResponse)
+      .map(
+        (message) =>
+          (message.toolResponse as { functionResponses: Record<string, unknown>[] })
+            .functionResponses[0],
+      );
+    expect(answered).toEqual([
+      {
+        id: "g-1",
+        name: "press",
+        response: { result: "Done: show the next card." },
+        scheduling: "WHEN_IDLE",
+      },
+      {
+        id: "g-2",
+        name: "work",
+        response: { result: "Three tasks are open." },
+        scheduling: "SILENT",
+      },
+    ]);
+  });
+
+  it("answers a call made again before the captain spoke without running it", async () => {
+    const traced: string[] = [];
+    session = await openGeminiVoice({
+      url: gemini,
+      model: "gemini-live",
+      token: "one-session-token",
+      setup: MOVING_CALL_SETUP,
+      events: { ...events(), provider: (event) => traced.push(event.type) },
+    });
+    const call = (id: string, name: string, args: Record<string, unknown>) =>
+      client?.send(JSON.stringify({ toolCall: { functionCalls: [{ id, name, args }] } }));
+    const responseTo = (id: string) =>
+      sent
+        .flatMap(
+          (message) =>
+            (message.toolResponse as { functionResponses?: Record<string, unknown>[] } | undefined)
+              ?.functionResponses ?? [],
+        )
+        .find((response) => response.id === id);
+
+    call("g-1", "press", { move: "card.press", button: "save", version: "offer/1" });
+    await vi.waitFor(() => expect(pressed).toHaveLength(1), { timeout: 4_000 });
+    session.sendResult(
+      "g-1",
+      'Pressed "Save the name". Say in a few words what you pressed.',
+      true,
+    );
+    call("g-2", "press", { version: "offer/1", button: "save", move: "card.press" });
+    call("g-2b", "press", { move: "card.press", button: "save", version: "offer/1" });
+    call("g-3", "work", { request: "Stop the sign-in fix." });
+    await vi.waitFor(() => expect(work).toHaveLength(1), { timeout: 4_000 });
+    call("g-4", "work", { request: "Stop the sign-in fix." });
+    await vi.waitFor(() => expect(responseTo("g-4")).toBeDefined(), { timeout: 4_000 });
+
+    // The first repeat of a spoken result is answered aloud, so the voice says
+    // what it did; a second is only added, and a repeat of work still under
+    // way waits for that work's own spoken result.
+    expect(responseTo("g-2")).toEqual({
+      id: "g-2",
+      name: "press",
+      response: { result: REPEATED_CALL_RESULT },
+      scheduling: "WHEN_IDLE",
+    });
+    expect(responseTo("g-2b")).toMatchObject({ name: "press", scheduling: "SILENT" });
+    expect(responseTo("g-4")).toMatchObject({ name: "work", scheduling: "SILENT" });
+    expect(pressed.map((one) => one.id)).toEqual(["g-1"]);
+    expect(work.map((one) => one.id)).toEqual(["g-3"]);
+    expect(traced.filter((type) => type === GEMINI_REPEATED_CALL)).toHaveLength(3);
+
+    // Gemini 3 and later say when the captain starts talking; Gemini 2.5 only writes out their words.
+    client?.send(JSON.stringify({ voiceActivity: { type: "ACTIVITY_START" } }));
+    call("g-5", "press", { move: "card.press", button: "save", version: "offer/1" });
+    await vi.waitFor(() => expect(pressed).toHaveLength(2), { timeout: 4_000 });
+    client?.send(
+      JSON.stringify({ serverContent: { inputTranscription: { text: "Stop the sign-in fix." } } }),
+    );
+    call("g-6", "work", { request: "Stop the sign-in fix." });
+    await vi.waitFor(() => expect(work).toHaveLength(2), { timeout: 4_000 });
+    expect(pressed.map((one) => one.id)).toEqual(["g-1", "g-5"]);
+    expect(work.map((one) => one.id)).toEqual(["g-3", "g-6"]);
   });
 });
 
@@ -239,7 +359,7 @@ describe("a call whose event names no tool", () => {
 
 /**
  * INF-15545, part voice-picks-buttons: the voice answers the card in front
- * with the same press tool, says the button as it presses, asks when unsure
+ * with the same press tool, says the button once its press ran, asks when unsure
  * which one, and leaves a button held for the captain's click to them.
  */
 describe("answering the card in front", () => {
@@ -260,19 +380,21 @@ describe("answering the card in front", () => {
     ]);
   });
 
-  it("tells the voice to answer by press, say the button of a press that runs, ask when unsure and leave click-only buttons to the click", () => {
+  it("tells the voice to answer by press, say a button only once its press ran, ask when unsure and leave click-only buttons to the click", () => {
     const instructions = MOVING_CALL_SETUP.instructions;
     expect(instructions).toContain(
       "to answer the card in front of the captain, call press, never work",
     );
+    // The captain's ask that Gemini 4 claims a press only when it calls one.
     expect(instructions).toContain(
-      'Say the button\'s words as a press runs, such as "Pressing Ship it.", for a button pressed at once or confirmed.',
+      "until its result comes, say nothing about pressing, picking or typing",
     );
+    expect(instructions).not.toContain("as a press runs");
     expect(instructions).toContain(
       "When you are unsure which button, option or question the captain means, ask before you press or pick.",
     );
     expect(instructions).toContain(
-      "card.press only gets it ready and presses nothing, so say nothing about it before that result comes.",
+      "When the captain asks for it, call press with card.press at once, before you say anything about it",
     );
     expect(instructions).toContain(
       'A button marked "stays the captain\'s click" is never pressed by voice',

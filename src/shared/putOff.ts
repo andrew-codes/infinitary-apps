@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  ANYTHING_ELSE_ANSWER,
+  CARD_MAX_ANSWERS,
+  CARD_REPLY_MAX_CHARS,
+  type CardAnswer,
+  cardAnswerSchema,
+} from "./cardAnswers.ts";
+import { cardNotesSchema } from "./cardNotes.ts";
+import { type StoredReviewModelPick, storedReviewModelPickSchema } from "./reviewModelPick.ts";
 
 /**
  * When a put-off choice comes back (INF-3846 piece 3, docs/card-authoring.md
@@ -23,6 +32,42 @@ export const putOffUntilSchema = z.discriminatedUnion("kind", [
 export type PutOffUntil = z.infer<typeof putOffUntilSchema>;
 
 /**
+ * What the captain left on a card when it was put off, given back when it
+ * comes back (INF-13176 part put-off-keeps-picks, docs/card-authoring.md
+ * "Not until"): the body's picks by question, the words in the card's own
+ * field, its queued notes and its review button's model pick, as its draft
+ * held them (`@shared/cardDrafts`), or a Not until click's sent answers and
+ * that model pick. It lives here rather than beside the draft's own schema
+ * because `./cards` reads this module.
+ */
+export const keptCardDraftSchema = z.strictObject({
+  answers: z.array(cardAnswerSchema).max(CARD_MAX_ANSWERS),
+  words: z.string().max(CARD_REPLY_MAX_CHARS).optional(),
+  notes: cardNotesSchema.optional(),
+  reviewModel: storedReviewModelPickSchema.optional(),
+});
+export type KeptCardDraft = z.infer<typeof keptCardDraftSchema>;
+
+/**
+ * A Not until click's sent answers, as the draft its card comes back with:
+ * the body's answers the captain sent with the click. The field's words
+ * (`anything_else`) went to the author with the click, and a skipped
+ * question sent only the card's own Default, so neither comes back as a
+ * pick. The review button's model pick rides only its own press, so the
+ * click passes it from the card's draft. Undefined when nothing is left.
+ */
+export function keptDraftOfAnswers(
+  answers: readonly CardAnswer[] | undefined,
+  reviewModel: StoredReviewModelPick | undefined,
+): KeptCardDraft | undefined {
+  const kept = (answers ?? []).filter(
+    (answer) => answer.name !== ANYTHING_ELSE_ANSWER && answer.skipped !== true,
+  );
+  if (kept.length === 0 && !reviewModel) return undefined;
+  return { answers: kept, ...(reviewModel ? { reviewModel } : {}) };
+}
+
+/**
  * A put-off the host keeps on a closed card's row (`cards.put_off_json`):
  * which choice the captain clicked, when, what brings the same card back,
  * the Automation rule waiting for it (absent for the captain's word) and
@@ -42,11 +87,13 @@ export const keptPutOffSchema = z.object({
   task: z.string().min(1).optional(),
   /**
    * When a move of the task's own reached it after the click, as a lane row
-   * other than a put-off card's own choice or reply, a standing notice or a
-   * row carrying on an earlier turn, such as a job's end
+   * other than a put-off card's own choice or reply, a standing or priority
+   * notice or a row carrying on an earlier turn, such as a job's end
    * (`PutOffs.noteRowsOut`, outside report #346). A put-off with it no
    * longer holds the task.
    */
   moved: z.number().int().nonnegative().optional(),
+  /** What the captain left on the card, absent when it held nothing (`keptCardDraftSchema`). */
+  draft: keptCardDraftSchema.optional(),
 });
 export type KeptPutOff = z.infer<typeof keptPutOffSchema>;

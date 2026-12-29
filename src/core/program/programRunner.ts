@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { availableParallelism } from "node:os";
+import { said } from "@shared/i18n/said";
 import { type IntelligenceBucket, intelligenceBucketSchema } from "@shared/modelSlots";
 import type { WorkShape, WorkShapeAsk } from "@shared/routingPolicy";
 import { shortTaskTitle } from "@shared/taskTitle";
@@ -8,6 +9,7 @@ import type { HostChildProcess, HostChildSpawner } from "../host";
 import type { CrewSupervisorOptions, FirstmateHooks } from "../orchestrator/crewSupervisorOptions";
 import type { TaskIntake } from "../orchestrator/intake";
 import { parseSpawnIntent, renderIntentBrief, type SpawnIntent } from "../orchestrator/intentBrief";
+import { questionsLostBy } from "../orchestrator/lostQuestions";
 import type { SettleOwners } from "../orchestrator/settleOwners";
 import type { TypedWake } from "../orchestrator/wakes";
 import {
@@ -125,8 +127,11 @@ export type ProgramHost = {
   spawner: HostChildSpawner | undefined;
   /** Files a part under the program, or says in words why it cannot. */
   filePart(program: TaskRecord, part: ProgramPartAsk): TaskRecord | { refused: string };
-  /** Closes a part whose result the program has read, done, its work kept. */
-  closePart(partId: string): Promise<void>;
+  /**
+   * A replayed call waits on a part already under way: closes it when its last report settled
+   * it before the quit, as the running app would have (`ReportSorting.replayProgramPart`).
+   */
+  replayPart(partId: string): Promise<void>;
   /** One tool-less typed read; null when no answer fit the schema. */
   ask(
     program: TaskRecord,
@@ -414,23 +419,12 @@ class RunningProgram {
       return;
     }
     this.waiters.set(part.id, [...(this.waiters.get(part.id) ?? []), call]);
-    // A part that reported its answer before a quit is closed on replay.
-    if (part.status === "active" && this.answered(part)) void this.host.closePart(part.id);
-  }
-
-  /**
-   * Whether the part's last report answers its call, by the report sort's
-   * own rule: none that names a check-back, whose work still runs; a result
-   * when it declared a shape, else a report that hands the turn to no one.
-   */
-  private answered(part: TaskRecord): boolean {
-    const last = this.host.tasks
-      .timeline(part.id)
-      .filter((event) => event.kind === "report")
-      .at(-1)?.data;
-    if (!last || last.checkBack !== undefined) return false;
-    if (part.shape?.result_schema) return last.result !== undefined;
-    return last.waitingOnCaptain === undefined && last.needsFirstmate === undefined;
+    if (part.status !== "active") return;
+    void this.host
+      .replayPart(part.id)
+      .catch((caught: unknown) =>
+        console.warn("[program] a part's last report could not be sorted:", caught),
+      );
   }
 
   private settledValue(part: TaskRecord): { value: unknown } | undefined {
@@ -487,12 +481,16 @@ class RunningProgram {
       return;
     }
     if (this.ended) return;
-    this.host.tasks.note(this.programId, `asked: ${cutText(prompt, 200)}`, {
-      news: false,
-      actor: "host",
-      // A journal event: compaction never folds an answer a replay takes back.
-      data: { programAsk: { hash, value: value ?? null }, journal: true } satisfies AskNote,
-    });
+    this.host.tasks.note(
+      this.programId,
+      said("recordNoteHostProgramAsked", { prompt: cutText(prompt, 200) }),
+      {
+        news: false,
+        actor: "host",
+        // A journal event: compaction never folds an answer a replay takes back.
+        data: { programAsk: { hash, value: value ?? null }, journal: true } satisfies AskNote,
+      },
+    );
     this.answer(call, value);
   }
 
@@ -857,7 +855,7 @@ export class CrewPrograms {
             status: "done",
             reason: "answered",
             actor: "host",
-            text: "answered - its program read its result",
+            said: said("recordClosedProgramRead"),
           })
           .catch((caught: unknown) => console.warn("[program] a part did not close:", caught))
           .finally(resolve);
@@ -907,11 +905,11 @@ export class CrewPrograms {
     const bound = program.shape?.program?.bound ?? 0;
     if (this.boundTold.get(program.id) === bound) return;
     this.boundTold.set(program.id, bound);
-    this.options.tasks.note(program.id, `held at its bound of ${bound} parts`, {
-      news: true,
-      actor: "host",
-      feed: true,
-    });
+    this.options.tasks.note(
+      program.id,
+      said("recordNoteHostProgramBound", { bound: String(bound) }),
+      { news: true, actor: "host", feed: true },
+    );
     const facts = {
       kind: "program-bound" as const,
       task: { id: program.id, title: program.title },
@@ -947,17 +945,21 @@ export class CrewPrograms {
    * empty one, null or "" - leaves nothing to ship. A thrown error, a result that does not fit, or a
    * `branch` naming no part that finished done closes it dropped as failed.
    * Either way it is heard once: by the active crewmate whose task waits on
-   * it, as that wait's end, else by the first mate.
+   * it, as that wait's end, else by the first mate; a question its close,
+   * or its drop of a part, took down unanswered is told to the first mate
+   * either way.
    */
   async finishProgram(program: TaskRecord, end: ProgramEnd): Promise<void> {
     const tasks = this.options.tasks;
+    const dropped: string[] = [];
     for (const part of tasks.graph.children(program.id)) {
       if (TaskService.isClosed(part) || !part.shape?.program_part) continue;
+      dropped.push(part.id);
       await this.host.settling.closing.closeTask(part.id, {
         status: "dropped",
         reason: "superseded",
         actor: "host",
-        text: "superseded - its program ended without waiting for it",
+        said: said("recordClosedProgramEnded"),
         feed: false,
       });
     }
@@ -990,12 +992,14 @@ export class CrewPrograms {
             : undefined;
     const current = tasks.get(program.id);
     if (!current || TaskService.isClosed(current)) return;
+    const close = (input: Parameters<TaskService["close"]>[1]) =>
+      this.host.settling.closing.closeAndPurge([program.id], () => tasks.close(program.id, input));
     if (error) {
-      tasks.close(program.id, {
+      close({
         status: "dropped",
         reason: "failed",
         actor: "host",
-        text: `its script stopped: ${error}`,
+        said: said("recordClosedScriptStopped", { error }),
         error,
       });
       this.host.retireCards(program.id, "failed", { keepNotes: false });
@@ -1011,16 +1015,17 @@ export class CrewPrograms {
         actor: "host",
         ...(result ? { declared: { result } } : {}),
       });
-      tasks.close(program.id, {
+      close({
         status: "done",
         reason: "finished",
         actor: "host",
-        text: "its script finished",
+        said: said("recordClosedScriptFinished"),
       });
       this.host.retireCards(program.id, "finished", { keepNotes: true });
     }
     this.boundTold.delete(program.id);
     this.host.broadcastCrewCounts();
+    const questions = [program.id, ...dropped].flatMap((id) => questionsLostBy(tasks, id));
     // The crewmate whose task waits on it hears its close as that wait's end (always-wait).
     const starter = this.starter(program);
     if (
@@ -1031,7 +1036,8 @@ export class CrewPrograms {
     ) {
       // The sweep ends that wait now, not at the next minute pass.
       void this.host.sweepGates(this.host.now());
-      return;
+      // That wait's end names no question, so the first mate still hears of a lost one.
+      if (questions.length === 0) return;
     }
     this.host.notifyOp(
       {
@@ -1043,6 +1049,7 @@ export class CrewPrograms {
           ...(error ? { error } : {}),
           ...(!error && value !== undefined && value !== null ? { result: value } : {}),
           ...(!error && branch ? { branch: branch.key || branch.id } : {}),
+          ...(questions.length ? { questions } : {}),
         },
       },
       "agent",

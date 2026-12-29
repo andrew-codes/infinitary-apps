@@ -440,6 +440,7 @@ test("the captain points at a task's running page by keys and by pointer, and it
     await expandDock(page, "now");
     await pressRow(page, task.key);
     await expect(recordCard(page)).toHaveAttribute("data-task-record", task.id);
+    await expectRecordBody(page);
     await taskFact(recordCard(page), "browser").locator("[data-browser-open]").click();
     const browser = view(page, task.id);
     await expect(browser).toHaveAttribute("data-browser-state", "watching");

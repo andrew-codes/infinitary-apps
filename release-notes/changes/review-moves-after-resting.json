@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "review-moves-after-resting",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A review that waited over two hours goes on with the newer version",
+      "body": "On a Mac, when a crewmate commits a newer version of a change whose review has been waiting for more than two hours, that same review now goes on to read it. Before, the review could end as failed though nothing in its working copy had changed, and a new reviewer had to start over.",
+      "noPicture": "No view changes; the review now goes on instead of ending as failed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

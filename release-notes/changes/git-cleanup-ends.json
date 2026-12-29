@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "git-cleanup-ends",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Git cleanup no longer repeats without end on a busy project",
+      "body": "On a project with many leftover file versions, git's cleanup could run again after every fetch without ever finishing the job, using part of a processor each time. The app now packs those leftovers, so the cleanup stops until there is new work for it. Nothing is deleted early.",
+      "noPicture": "The change is less work in the background; nothing on screen looks different.",
+      "noDocsSite": "No docs page describes the app's background git cleanup.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

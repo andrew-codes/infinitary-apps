@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merge-study-models",
+      "reason": "The training and scoring tools compare merge models offline. The app does not load these weights or change how it decides a merge."
+    }
+  ]
+}

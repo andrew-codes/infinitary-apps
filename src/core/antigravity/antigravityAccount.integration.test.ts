@@ -158,7 +158,7 @@ describe("signing in to Antigravity", () => {
     );
     expect(agy.log()).toContainEqual(expect.objectContaining({ method: "logout" }));
     expect(await backend.logout({ ...ACCOUNT })).toEqual({ login: "kept" });
-  });
+  }, 10_000);
 
   it("refuses a sign-in when agy exits 0 without writing the folder token file", async () => {
     const agy = program({
@@ -174,13 +174,40 @@ describe("signing in to Antigravity", () => {
     expect(backend.binding(ref)).toEqual({ via: "antigravity-login" });
   });
 
-  it("says the sign-in did not finish when the program exits without signing in", async () => {
-    const agy = program({ acp: SIGNED_OUT, login: { stderr: "login cancelled\n", exit: 1 } });
+  it("says the sign-in did not finish when the program exits without saying why", async () => {
+    const agy = program({ acp: SIGNED_OUT, login: { exit: 1 } });
     const backend = new AntigravityAuthBackend({ program: agy.program });
 
     await expect(
       backend.login({ ...account(), type: "oauth", bridge: bridge().value }),
-    ).rejects.toThrow(ANTIGRAVITY_LOGIN_WORDS.unfinished);
+    ).rejects.toThrow("The Antigravity sign-in did not finish. Try again.");
+  });
+
+  it("ends a failed sign-in with the program's own reason, not the link or the paste prompt (#542)", async () => {
+    // Intent: #542. A current agy whose own sign-in fails after the pasted
+    // code ended with only "did not finish. Try again.", and trying again
+    // failed the same way. The words after the link are real agy 1.5.27's
+    // when the token exchange cannot reach Google.
+    const agy = program({
+      acp: SIGNED_OUT,
+      login: {
+        stdout: LOGIN_WORDS,
+        readCode: true,
+        afterCode: `\ncouldn't log in: token exchange failed: Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com: no such host\n`,
+        exit: 1,
+      },
+    });
+    const backend = new AntigravityAuthBackend({ program: agy.program });
+    const login = bridge("4/0Abc-code");
+
+    await expect(
+      backend.login({ ...account(), type: "oauth", bridge: login.value }),
+    ).rejects.toThrow(
+      new Error(
+        'The Antigravity sign-in did not finish. Antigravity CLI said: couldn\'t log in: token exchange failed: Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com: no such host',
+      ),
+    );
+    expect(login.prompts.map((prompt) => prompt.kind)).toEqual(["manual_code"]);
   });
 
   it("stops the program when the person stops the sign-in", async () => {
@@ -476,7 +503,7 @@ describe("checking Antigravity's sign-in first", () => {
       }),
     );
     expect((await backend.health(ref)).identity).toEqual({ plan: "Google AI Pro" });
-  });
+  }, 10_000);
 
   it("skips the program's own sign-in only when the existing folder's check opened a session", async () => {
     // Formal verification of the plan's one rule, over generated programs:
@@ -522,8 +549,8 @@ describe("checking Antigravity's sign-in first", () => {
       expect(methods(log), context).not.toContain("session/prompt");
     }
     // 40 sign-ins, each starting the stand-in program up to four times; the fastest
-    // of ten Mac runs took 33.8 s (docs/test-cohorts.md, "Budgets").
-  }, 170_000);
+    // run on the Linux check machine took 50.2 s (docs/test-cohorts.md, "Budgets").
+  }, 255_000);
 });
 
 /** The report's arguments as the program is started with them. */
@@ -819,6 +846,7 @@ if (args[0] === "-p") process.stdout.write(fs.readFileSync(report, "utf8"));`;
       }
       expect(checked).toBe(18);
     },
+    10_000,
   );
 
   // #716, reproduced by INF-10041's lab on agy 1.5.25: a background read

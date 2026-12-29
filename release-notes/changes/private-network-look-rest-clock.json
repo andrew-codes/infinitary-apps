@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "private-network-look-rest-clock",
+      "reason": "The work helper's fifteen-second look at its own private-network address now runs on the background's shared five-second rest clock instead of a timer of its own, so the idle helper wakes less often. Nothing a person sees or does changes."
+    }
+  ]
+}

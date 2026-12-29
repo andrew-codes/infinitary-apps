@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseOption } from "../decisions/decisionModel";
 import {
   askComputerChoice,
@@ -16,7 +16,6 @@ import {
   readDepends,
   readDirected,
   readSignalPick,
-  readsHours,
   SIGNALS_VERSION,
   signalQuestions,
 } from "./computerChoice";
@@ -130,11 +129,11 @@ describe("the computer question", () => {
 });
 
 /**
- * INF-10678's signals, as INF-14679 and INF-14796 extend them (cc18): per computer,
- * whether it can run the task and what the directions say about running it
- * there now, by the local time and whether someone uses it; then which
- * direction decided and whether the answer depends on the clock or on
- * presence. The app combines those with each computer's room. A third
+ * INF-10678's signals, as INF-14679, INF-14796 and INF-16603's plan leave
+ * them (cc19): per computer, whether it can run the task and what the
+ * directions say about running it there now, by whether someone uses it and
+ * never by the time; then which direction decided and whether the answer
+ * depends on presence. The app combines those with each computer's room. A third
  * computer here is kept for urgent work, as INF-10679 plans.
  */
 describe("the computer signals", () => {
@@ -149,7 +148,7 @@ describe("the computer signals", () => {
   const answer = (value: string, outcome: "answered" | "abstained" | "failed" = "answered") => ({
     value,
     outcome,
-    version: "cc17-x",
+    version: "cc19-x",
     source: "anthropic-claude/claude-haiku-5-5",
   });
   /** Answers by question id, each answered unless it is unsure. */
@@ -188,13 +187,7 @@ describe("the computer signals", () => {
       "none",
       "unsure",
     ]);
-    expect(Object.keys(questions.when?.criteria ?? {})).toEqual([
-      "clock",
-      "someone",
-      "both",
-      "neither",
-      "unsure",
-    ]);
+    expect(Object.keys(questions.when?.criteria ?? {})).toEqual(["someone", "neither", "unsure"]);
     // A person's own model answers in one word, read as letters: each option survives that read.
     for (const question of Object.values(questions)) {
       const ids = Object.keys(question.criteria);
@@ -246,16 +239,17 @@ describe("the computer signals", () => {
     expect(pick([macBook, macMini], { canmacbook: "no", canmini: "no" })).toBeUndefined();
   });
 
-  // INF-14679 (3): a task can wait for the hours a direction gives a computer,
+  // INF-14679 (3), and the captain's answer on INF-16603's plan that directions keep
+  // "not while I am using it": a task can wait for a computer to be free of its person,
   // the captain's Start now starts it as before, and its own words win.
-  it("holds a task the directions allow only at another time, unless the captain started it or its own words need a computer", () => {
+  it("holds a task the directions keep off every computer for now, unless the captain started it or its own words need a computer", () => {
     const pick = (
       computers: ComputerChoiceComputer[],
       values: Record<string, string>,
       captainStart = false,
     ) => readSignalPick(computers, answers(values), { captainStart });
     const mini = { ...macMini, status: "room" as const };
-    // The Mac mini only after hours, the MacBook never: it holds for the Mac mini though it has room.
+    // The Mac mini only while nobody uses it, the MacBook never: it holds for the Mac mini though it has room.
     expect(pick([macBook, mini], { dirmacbook: "avoid", dirmini: "notnow" })).toMatchObject({
       computerId: macMini.computerId,
       mode: "hold",
@@ -267,11 +261,11 @@ describe("the computer signals", () => {
     });
     // The captain's Start now is never held: with none allowed, the usual rules choose.
     expect(pick([macBook, mini], { dirmacbook: "avoid", dirmini: "notnow" }, true)).toBeUndefined();
-    // The task's own words need the Mac mini: it starts there whatever the hours say.
+    // The task's own words need the Mac mini: it starts there whatever the directions say.
     expect(
       pick([macBook, mini], { canmini: "only", dirmacbook: "use", dirmini: "notnow" }),
     ).toMatchObject({ computerId: macMini.computerId, mode: "start" });
-    // The only computer, allowed only at other hours: it holds.
+    // The only computer, in use: it holds.
     expect(pick([mini], { dirmini: "notnow" })).toMatchObject({
       computerId: macMini.computerId,
       mode: "hold",
@@ -282,20 +276,18 @@ describe("the computer signals", () => {
     ).toMatchObject({ computerId: macMini.computerId, mode: "hold" });
   });
 
-  it("reads which direction decided, what it said of each computer, and whether that moves with the clock or presence", () => {
-    expect(readDepends(answers({ when: "clock" }))).toEqual({ clock: true, someone: false });
-    expect(readDepends(answers({ when: "someone" }))).toEqual({ clock: false, someone: true });
-    expect(readDepends(answers({ when: "both" }))).toEqual({ clock: true, someone: true });
-    expect(readDepends(answers({ when: "neither" }))).toEqual({ clock: false, someone: false });
-    expect(readDepends(answers({ when: "unsure" }))).toEqual({ clock: false, someone: false });
+  it("reads which direction decided, what it said of each computer, and when it is asked again", () => {
+    expect(readDepends(answers({ when: "someone" }))).toEqual({ notNow: false, someone: true });
+    expect(readDepends(answers({ when: "neither" }))).toEqual({ notNow: false, someone: false });
+    expect(readDepends(answers({ when: "unsure" }))).toEqual({ notNow: false, someone: false });
     // Not now holds only for now, whatever the when answer says.
     expect(readDepends(answers({ dirmini: "notnow", when: "neither" }))).toEqual({
-      clock: true,
+      notNow: true,
       someone: false,
     });
-    const sent = ["Code changes run on the Mac mini.", "Use the MacBook only after 6 PM."];
+    const sent = ["Code changes run on the Mac mini.", "Leave the MacBook alone while I use it."];
     expect(readBecause(answers({ because: "directionb" }), sent)).toBe(
-      "Use the MacBook only after 6 PM.",
+      "Leave the MacBook alone while I use it.",
     );
     expect(readBecause(answers({ because: "none" }), sent)).toBeUndefined();
     expect(readBecause(answers({ because: "directionc" }), sent)).toBeUndefined();
@@ -423,9 +415,8 @@ describe("the computer signals", () => {
     const { facts } = computerChoiceState(
       {
         ...input,
-        directions: ["Use the MacBook only after 6 PM."],
+        directions: ["Leave the MacBook alone while I use it."],
         computers: [macBook, { ...macMini, using: false }],
-        now: { at: Date.UTC(2026, 11, 15, 2, 30), zone: "America/Los_Angeles" },
       },
       SIGNALS_VERSION,
     );
@@ -436,30 +427,52 @@ describe("the computer signals", () => {
     expect(facts.computer_2).toBe(
       "Kun’s Mac mini (another computer of the person's); nobody is using it now",
     );
-    // INF-14679 (1): the person's local time, weekday and zone.
-    expect(facts.local_time).toBe("Mon, Dec 14, 6:30 PM PST");
-    expect(facts.time_zone).toBe("America/Los_Angeles (UTC-08:00)");
-    expect(facts.standing_directions).toBe("- directiona: Use the MacBook only after 6 PM.");
-    const earlier = computerChoiceState(
-      { ...input, now: { at: Date.UTC(2026, 11, 15, 2, 30), zone: "America/Los_Angeles" } },
-      COMPUTER_QUESTION_VERSION,
-    ).facts;
+    expect(facts.standing_directions).toBe("- directiona: Leave the MacBook alone while I use it.");
+    const earlier = computerChoiceState(input, COMPUTER_QUESTION_VERSION).facts;
     expect(earlier.task_priority).toBeUndefined();
-    expect(earlier.local_time).toBeUndefined();
     expect(earlier.computer_1).toBe(
       "Kun's MacBook Pro (this computer, the one Infinitary's window runs on); has room for about 3 more tasks like this; best model here anthropic-claude/claude-opus-5-5",
     );
   });
 
-  it("says it reads a direction's hours only with the use on and an answerer given the time", () => {
-    const models = (on: boolean, native?: boolean) => ({
-      allowsUse: () => on,
-      ...(native === undefined ? {} : { active: () => ({ native }) }),
-    });
-    expect(readsHours(models(true, false))).toBe(true);
-    expect(readsHours(models(true))).toBe(true);
-    expect(readsHours(models(true, true))).toBe(false);
-    expect(readsHours(models(false, false))).toBe(false);
+  // INF-16603's plan, the captain's words: "I don't think that setting should even affect
+  // the decision models in any way".
+  it("sends either answerer the same question whatever the time", async () => {
+    vi.useFakeTimers();
+    try {
+      const sent = async (native: boolean, at: number) => {
+        vi.setSystemTime(at);
+        let asked = "";
+        const chooser = computerChooser(
+          {
+            allowsUse: () => true,
+            active: () => ({ native }),
+            decide: async (caller, state, questions) => {
+              asked = JSON.stringify({ caller, state, questions });
+              return {};
+            },
+          },
+          { applying: () => [{ text: "Use the Mac mini only from 9 PM to 7 AM." }] as never },
+        );
+        await chooser.pick(
+          { id: "t1", title: "Fix the footer", prompt: "Fix it.", priority: 2 } as never,
+          { id: "ledger", name: "ledger" } as never,
+          { kind: "fix" },
+          [macBook, { ...macMini, using: false }],
+        );
+        return asked;
+      };
+      // Every quarter hour of a week, which holds each weekday and hour a range could name.
+      const start = Date.UTC(2026, 11, 14);
+      for (const native of [false, true]) {
+        const first = await sent(native, start);
+        expect(first).toContain("Fix the footer");
+        for (let quarter = 1; quarter < 7 * 24 * 4; quarter += 1)
+          expect(await sent(native, start + quarter * 15 * 60_000)).toBe(first);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks chat models the signals in one call, and native models the two questions", async () => {
@@ -487,7 +500,7 @@ describe("the computer signals", () => {
     };
     await askComputerChoice(models(false), "t1", input, new AbortController().signal);
     await askComputerChoice(models(true), "t2", input, new AbortController().signal);
-    // INF-14679 (3): one computer too, for the signals alone, which read the hours.
+    // INF-14679 (3): one computer too, for the signals alone, which can keep a task off it now.
     await askComputerChoice(
       models(false),
       "t3",
@@ -500,11 +513,11 @@ describe("the computer signals", () => {
       { ...input, computers: [macBook] },
       new AbortController().signal,
     );
-    expect(QUESTION_FOR).toEqual({ chat: "cc18", native: "cc13" });
+    expect(QUESTION_FOR).toEqual({ chat: "cc19", native: "cc13" });
     expect(asked).toEqual([
-      { together: true, versions: ["cc18"] },
+      { together: true, versions: ["cc19"] },
       { together: false, versions: ["cc13"] },
-      { together: true, versions: ["cc18"] },
+      { together: true, versions: ["cc19"] },
     ]);
   });
 
@@ -589,14 +602,14 @@ describe("what the directions said of each computer", () => {
   const answered = (value: string) => ({
     value,
     outcome: "answered" as const,
-    version: "cc17-x",
+    version: "cc19-x",
     source: "anthropic-claude/claude-haiku-5-5",
   });
 
   it("keeps the newest line naming a direction, dropping it once its quarter hour ends or the direction no longer applies", async () => {
     let at = Date.UTC(2026, 11, 15, 1, 50);
-    let texts = ["Use the Mac mini only after 6 PM."];
-    let when = "clock";
+    let texts = ["Leave the Mac mini alone while someone uses it."];
+    let when = "neither";
     let mini = "notnow";
     const models: ComputerChoiceModels = {
       allowsUse: () => true,
@@ -611,17 +624,17 @@ describe("what the directions said of each computer", () => {
     const chooser = computerChooser(
       models,
       { applying: () => texts.map((text) => ({ text })) as never },
-      { now: () => at, zone: () => "America/Los_Angeles" },
+      () => at,
     );
     await chooser.pick(record, repo, { kind: "fix" }, [macBook, macMini]);
     expect(chooser.directed()).toEqual([
       {
         computerId: macMini.computerId,
         says: "not-now",
-        direction: "Use the Mac mini only after 6 PM",
+        direction: "Leave the Mac mini alone while someone uses it",
       },
     ]);
-    // 2:00 UTC is the next local quarter hour: an answer read from the clock no longer holds.
+    // 2:00 UTC is the next local quarter hour: an answer that keeps work off for now no longer holds.
     at += 10 * 60_000;
     expect(chooser.directed()).toEqual([]);
     // So does one read from who uses a computer alone.
@@ -637,7 +650,7 @@ describe("what the directions said of each computer", () => {
     await chooser.pick(record, repo, { kind: "fix" }, [macBook, macMini]);
     at += 60 * 60_000;
     expect(chooser.directed()).toHaveLength(1);
-    texts = ["Use the Mac mini only after 7 PM."];
+    texts = ["While I am using the MacBook, run code work on the Mac mini."];
     expect(chooser.directed()).toEqual([]);
   });
 });

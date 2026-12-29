@@ -1,0 +1,21 @@
+{
+  "title": "Party planner",
+  "placement": { "x": "right", "y": "top" },
+  "integrations": [
+    {
+      "integration": "Club desk",
+      "actions": [
+        "send_letter",
+        "book_table",
+        "press_olives",
+        "order_flowers",
+        "rent_hall",
+        "print_menu",
+        "post_notice",
+        "invite_guest",
+        "hire_band"
+      ],
+      "why": "Gets the club ready for the summer party."
+    }
+  ]
+}

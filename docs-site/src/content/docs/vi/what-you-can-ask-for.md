@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "5750201927aca9d7"
-  "#a-change-to-a-project":
-    "89232d6daceb8748"
-  "#a-question-answered":
-    "874d102d02fd1a48"
-  "#a-plan-before-building":
-    "5e49c9f051684600"
-  "#research":
-    "906ba319089d713f"
-  "#a-schedule":
-    "09b345b0f338b280"
-  "#a-panel":
-    "77e772fef5b107b7"
-  "#a-subject-learned-across-days":
-    "7c1f1eb180129934"
-  "#a-small-project-for-fun":
-    "4ce25f7942517b2e"
-  "#a-look-at-a-computer-under-strain":
-    "902958c7348accca"
-  "#a-job-kept-running":
-    "cc1604b082ef3e64"
-  "#the-guidance-behind-these":
-    "13640fdeeae2b303"
 title: Những gì bạn có thể yêu cầu
 description: Các loại yêu cầu mà thuyền phó và thủy thủ đoàn của bạn đảm nhận, mỗi loại kèm một ví dụ và những gì bạn nhận lại.
 ---
@@ -67,6 +42,7 @@ Thẻ đề xuất nên hay không nên làm một thay đổi sẽ nói ngay c�
 
 Hãy yêu cầu một bản mẫu hoặc một bản phác thảo, và thẻ sẽ chứa một bản xem trước mà bạn có thể thử và điều chỉnh trước khi bất cứ thứ gì được xây dựng.
 Để so sánh, hãy yêu cầu nhiều bản mẫu đặt cạnh nhau, và nêu tên mô hình cho từng bản nếu bạn muốn: “Cho tôi xem hai cách làm trang đăng ký, một từ Claude và một từ Codex.”
+Mọi thẻ đều có thể mang hình thức bạn yêu cầu: hãy nhờ thuyền phó hoặc một thủy thủ làm thẻ biết chuyển động, phản hồi khi bạn nhấp hoặc theo giao diện bạn mô tả, và cả thẻ sẽ được dựng như vậy.
 Thuyền phó cũng tự lên kế hoạch trước tiên khi một yêu cầu chưa rõ ràng hoặc chạm đến nhiều màn hình.
 
 ## Nghiên cứu {#research}

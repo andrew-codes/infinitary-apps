@@ -223,7 +223,7 @@ describe("a live Claude builder's own scratch", () => {
     let caseFolder = "";
     const seen: { words: boolean; caseScratch: boolean }[] = [];
     api.answer((request, res) => {
-      const words = (request.body.system ?? []).map((part) => part.text ?? "").join("\n");
+      const words = JSON.stringify(request.body.messages ?? []);
       seen.push({
         words: words.includes("Your temporary folder is /evaluation/temp"),
         caseScratch: existsSync(join(caseFolder, "claude-code-tmp", clientScratch)),

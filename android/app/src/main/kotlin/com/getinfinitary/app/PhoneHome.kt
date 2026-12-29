@@ -2,6 +2,7 @@ package com.getinfinitary.app
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import com.getinfinitary.app.scene.CharacterReactions
 import com.getinfinitary.kit.AddressJoinSteps
@@ -33,6 +34,8 @@ import com.getinfinitary.kit.PinnedDialer
 import com.getinfinitary.kit.PhoneRequest
 import com.getinfinitary.kit.PhonePrivateNetwork
 import com.getinfinitary.kit.PhoneSettings
+import com.getinfinitary.kit.PhoneCommunity
+import com.getinfinitary.kit.communityHome
 import com.getinfinitary.kit.PhoneTailscaleBackend
 import com.getinfinitary.kit.PhoneTailscaleController
 import com.getinfinitary.kit.PhoneTailscaleJoin
@@ -64,6 +67,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,6 +90,8 @@ class PhoneHome(
     private val appVersion: String?,
     /** The Tailscale device: the Go library, or a journey's stand-in (`PhoneTailscaleStandIn`). */
     tailscaleBackend: PhoneTailscaleBackend = LibraryTailscale(),
+    /** What a dial round waits for after the lead before it dials the device: nothing, except in `TailscaleJourney`. */
+    private val tailscaleTurn: suspend () -> Unit = {},
     private val alerts: CardAlerts? = null,
     /** The system's question before a Secrets approval is signed or a computer that keeps a copy takes over. */
     val prompt: ApprovalPrompt = ApprovalPrompt(),
@@ -158,6 +164,7 @@ class PhoneHome(
     private val onScreen = PhoneOnScreen { (_screen.value as? Screen.Joined)?.session }
     private var google: Pair<PhoneSession, PhoneGoogle>? = null
     private val settings = mutableMapOf<PhoneSession, PhoneSettings>()
+    private val community = mutableMapOf<PhoneSession, PhoneCommunity>()
 
     /**
      * Google's row under Settings, Integrations, kept with the session rather than a window, so a waiting sign-in, its
@@ -178,6 +185,10 @@ class PhoneHome(
      */
     fun settings(session: PhoneSession): PhoneSettings? =
         if (session.isSample) null else settings.getOrPut(session) { PhoneSettings(session.settingsHome, SettingsScript.shared(context)) }
+
+    /** Settings' Community page, kept as the pages above are; the sample has it too, since its links need no computer. */
+    fun community(session: PhoneSession): PhoneCommunity =
+        community.getOrPut(session) { PhoneCommunity(session.communityHome, SettingsScript.shared(context)) }
 
     private fun closeGoogle() {
         google?.second?.close()
@@ -201,6 +212,7 @@ class PhoneHome(
     )
     private val tailscaleRoute = object : PhoneTailscaleRoute {
         override val enabled: Boolean get() = tailscale.enabled.value
+        override suspend fun lead() { super.lead(); tailscaleTurn() }
         override suspend fun proxy(waitMs: Long): PhoneTailscaleProxy? = tailscale.activeProxy(waitMs)
     }
     private val tailscaleReport = PhoneTailscaleReporter(scope)
@@ -298,7 +310,7 @@ class PhoneHome(
     }
 
     private fun session(mac: JoinedMac): PhoneSession {
-        val session = PhoneSession(mac, PinnedDialer({ mac.pin }, keys), scope, appVersion, tailscale = tailscaleRoute)
+        val session = PhoneSession(mac, PinnedDialer({ mac.pin }, keys), scope, appVersion, tailscale = tailscaleRoute, awake = SystemClock::elapsedRealtime)
         session.onMacChanged = { changed ->
             val next = _kept.value.update(changed)
             if (next != _kept.value) runCatching { store.write(next) }.onSuccess { _kept.value = next }
@@ -339,7 +351,7 @@ class PhoneHome(
     private fun removed(session: PhoneSession) {
         val mac = session.mac.value
         session.stop()
-        sessions.remove(mac.pin)?.let { secrets.remove(it); settings.remove(it) }
+        sessions.remove(mac.pin)?.let { secrets.remove(it); settings.remove(it); community.remove(it) }
         if (google?.first === session) closeGoogle()
         val next = _kept.value.forget(mac.pin)
         runCatching { store.write(next) }
@@ -544,7 +556,7 @@ class PhoneHome(
                 withContext(Dispatchers.IO) { store.write(next) }
                 _kept.value = next
                 // A computer joined again starts a new session on its new record.
-                sessions.remove(mac.pin)?.let { it.stop(); secrets.remove(it); settings.remove(it) }
+                sessions.remove(mac.pin)?.let { it.stop(); secrets.remove(it); settings.remove(it); community.remove(it) }
                 // The first character a person sees after joining greets them, as on the iPhone.
                 CharacterReactions.greetOnNextSight()
                 open(mac)
@@ -587,7 +599,7 @@ class PhoneHome(
         val next = _kept.value.forget(pin)
         runCatching { store.write(next) }
         _kept.value = next
-        sessions.remove(pin)?.let { it.stop(); secrets.remove(it); settings.remove(it) }
+        sessions.remove(pin)?.let { it.stop(); secrets.remove(it); settings.remove(it); community.remove(it) }
         if (google?.first?.mac?.value?.pin == pin) closeGoogle()
         val shown = (_screen.value as? Screen.Joined)?.session
         if (shown == null || shown.isSample || shown.mac.value.pin == pin) {
@@ -674,7 +686,7 @@ class PhoneHome(
         try {
             for (mac in _kept.value.all) {
                 val shown = (_screen.value as? Screen.Joined)?.session?.takeIf { onScreen.shown && !it.isSample && it.mac.value.pin == mac.pin }
-                val session = shown ?: PhoneSession(mac, PinnedDialer({ mac.pin }, keys), scope, appVersion, tailscale = tailscaleRoute)
+                val session = shown ?: PhoneSession(mac, PinnedDialer({ mac.pin }, keys), scope, appVersion, tailscale = tailscaleRoute, awake = SystemClock::elapsedRealtime)
                     .also { it.start() }
                 try {
                     val reached = withTimeoutOrNull(RESYNC_REACH_MS) { session.reach.first { it == PhoneReach.InReach } } != null
@@ -726,7 +738,9 @@ class PhoneHome(
 
     /**
      * Writes the widget's record of `session`, the computer shown, each time what Home shows of it changes: its board,
-     * its cards, its name or the app's colors. The sample writes nothing.
+     * its cards, its name or the app's colors. The sample writes nothing. The board changes at every push while the crew
+     * works, and the record is worked out over every task, so it is worked out and compared off the main thread, which
+     * `scope` runs on (docs/android.md, "The home screen widget").
      */
     private fun watchGlance(session: PhoneSession) {
         glancing?.cancel(); glancing = null
@@ -735,7 +749,7 @@ class PhoneHome(
         glancing = scope.launch {
             combine(session.taskBoard, session.cards, session.mac, glanceColors) { board, cards, mac, colors ->
                 board?.let { PhoneGlance.of(PhoneGlance.Computer(mac.pin, mac.name), it, cards, at = 0.0, colors = colors) }
-            }.distinctUntilChanged().collect { facts -> facts?.let { writer.shown(it, session.heardAt.value) } }
+            }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { facts -> facts?.let { writer.shown(it, session.heardAt.value) } }
         }
     }
 

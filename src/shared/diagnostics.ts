@@ -206,6 +206,11 @@ export const DIAGNOSTIC_EVENTS = {
       },
     },
   },
+  card_link_created: {
+    // i18n-exempt: Settings shows the catalog's settingsSharingEventCardLinkCreated; this copy documents the allowlist.
+    description: "A card was shared as a link with Create link, from this computer or a phone.",
+    fields: {},
+  },
   ios_launch: {
     description: "Phone: the Infinitary app started on a phone joined to this computer.",
     fields: { device },

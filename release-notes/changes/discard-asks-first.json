@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "discard-asks-first",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Every card button that discards a task asks first",
+      "body": "A button that would end a task without merging now reads Discard and asks you to confirm before anything happens, on every card, not only beside Merge. A card can no longer send your answers, or your Not now, into a discard.",
+      "noPicture": "The question and its two buttons are the ones a merge card's Discard already showed; only the cards that ask it changed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

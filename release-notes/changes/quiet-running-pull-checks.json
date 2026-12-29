@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "quiet-running-pull-checks",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A pull request's running checks no longer keep waking its crewmate",
+      "body": "While a pull request's checks ran, its crewmate could be told again and again that they were still running, and each answer used some of your subscription. It now hears once when a check fails and once when they all finish. If they run past two hours it is told once, and after that only when something changes.",
+      "noPicture": "Nothing on screen looks different: the crewmate is woken less often.",
+      "noDocsSite": "The docs site does not describe how often a crewmate hears about its checks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

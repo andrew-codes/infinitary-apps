@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "check-a-change-once",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates check a finished change once",
+      "body": "A crewmate now runs the tests that cover its change once, at the final version, and leaves the wide run to your project's own checks. It repeats a new test only when the test depends on timing, and it no longer saves test transcripts: the merge card quotes the results instead. When it finds another case of the bug it is fixing, it fixes that too rather than filing it for later. A changed screen still gets its Before and After pictures, and your project's own testing rules still win.",
+      "noPicture": "It changes how a crewmate works, not how anything looks.",
+      "noDocsSite": "The Rigor section already says that a crewmate at Default runs the tests that matter and shows pictures; no page describes repeats or saved transcripts.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

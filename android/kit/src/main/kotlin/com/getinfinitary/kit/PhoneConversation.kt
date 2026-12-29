@@ -44,6 +44,8 @@ data class PhoneConversationRound(
     val words: String?,
     /** Said on a call with the first mate, not typed (docs/live-voice.md). */
     val spoken: Boolean = false,
+    /** The call's turn it was asked in, which draws all its messages as one round (docs/live-voice/the-words.md). */
+    val callTurn: String? = null,
 ) {
     enum class Kind(val raw: String) {
         message("message"), choice("choice"), reply("reply");
@@ -150,6 +152,7 @@ data class PhoneConversationRound(
                 files = PhoneSentFile.list(f.raw("files")),
                 words = f.stringOr("words"),
                 spoken = f.has("spoken"),
+                callTurn = f.stringOr("callTurn"),
             )
         }
 
@@ -158,7 +161,7 @@ data class PhoneConversationRound(
             id = id, at = 0.0, kind = Kind.message, you = round.you, card = null, reply = round.reply?.let(::Reply), answer = null,
             through = false, typedAsMessage = false, takenBack = round.takenBack == true, replaces = null, askId = round.askId,
             sentAt = round.sentAt, sent = null, files = round.files.orEmpty(), words = round.words,
-            spoken = round.spoken == true,
+            spoken = round.spoken == true, callTurn = round.callTurn,
         )
     }
 }
@@ -181,6 +184,61 @@ data class PhoneConversationPage(
 object PhoneConversation {
     /** The plan's rounds at rest: the strip shows the last two. */
     const val roundsAtRest = 2
+
+    /**
+     * How many recorded rounds the strip reads (`STRIP_READ`, `src/renderer/src/app/strip.ts`): a call's turn may have sent
+     * several messages and pressed several buttons and still be one round.
+     */
+    const val roundsRead = 12
+
+    /** `rounds`, newest first, with each turn of a call as one round, newest first. */
+    fun shown(rounds: List<PhoneConversationRound>, turns: List<PhoneDrawnTurn>): List<PhoneShownRound> =
+        PhoneCallTurns.placed(rounds.asReversed(), turns).asReversed()
+
+    /** The key the record's round `id` draws under: its turn's, when a call's turn holds it. */
+    fun drawnUnder(id: String, shown: List<PhoneShownRound>): String = shown.firstOrNull { one -> one.parts.any { it.id == id } }?.id ?: id
+
+    /**
+     * The strip's rounds, newest first (`shownStrip`, `src/renderer/src/app/strip.ts`): the last two at rest. A card
+     * answered by voice stands under the bubble that asked for it, and those two rows are all the strip has room for.
+     */
+    fun strip(rounds: List<PhoneConversationRound>, turns: List<PhoneDrawnTurn>): List<PhoneShownRound> {
+        val strip = everyRow(rounds, turns)
+        val newest = strip.lastOrNull() ?: return emptyList()
+        val older = if (newest.press == null) strip.getOrNull(strip.size - roundsAtRest) else null
+        return listOfNotNull(newest, older?.copy(press = null))
+    }
+
+    /** Every row the strip could draw, oldest first (`everyRound`, `src/renderer/src/app/strip.ts`). */
+    private fun everyRow(rounds: List<PhoneConversationRound>, turns: List<PhoneDrawnTurn>): List<PhoneShownRound> {
+        val strip = mutableListOf<PhoneShownRound>()
+        for (round in shown(rounds, turns).asReversed()) {
+            val act = round.parts.lastOrNull()?.takeIf { !it.sentAsMessage && it.spoken }
+            val asked = if (act == null) -1 else strip.indexOfLast { one -> one.live?.turn?.presses.orEmpty().any { it in PhoneContract.voiceCardActs } }
+            if (asked >= 0) strip[asked] = strip[asked].copy(press = act) else strip += round
+        }
+        return strip
+    }
+
+    /**
+     * The strip above a box at rest beside a card's pager, where the last turn waits for the box's focus
+     * (docs/android/reading-nearly-full-screen.md): a live call's newest exchange while no message is newer, which a
+     * card answered by hand since leaves standing (`newestTurn`, `src/renderer/src/app/strip.ts`).
+     */
+    fun besideCard(rounds: List<PhoneConversationRound>, turns: List<PhoneDrawnTurn>, onCall: Boolean): List<PhoneShownRound> {
+        val newest = everyRow(rounds, turns).lastOrNull { it.isTurn || it.parts.lastOrNull()?.kind == PhoneConversationRound.Kind.message }
+        return listOfNotNull(newest?.takeIf { onCall && it.live != null })
+    }
+
+    /**
+     * What the reading clock waits on before the older round may dissolve: a call's turn once it closed with nothing under
+     * way, or once its recorded answer is complete; any other round by its own (`fadeKey`).
+     */
+    fun fadeKey(shown: PhoneShownRound): String? {
+        val live = shown.live
+        if (live != null) return shown.id.takeIf { live.turn.closed && !live.turn.working && !live.speaking }
+        return shown.round?.let(::fadeKey)?.let { if (shown.isTurn) shown.id else it }
+    }
 
     /** Newest first: a later time, then the greater id (`newerRound`). */
     fun newer(a: PhoneConversationRound, b: PhoneConversationRound): Boolean = if (a.at != b.at) a.at > b.at else a.id > b.id

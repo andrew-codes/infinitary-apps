@@ -1,0 +1,7 @@
+# A heavy run its task cancels by the run's id (docs/heavy-runs.md,
+# "Cancelling a run"): the real launcher and wrapper under Git Bash run
+# a native program and a Git Bash script, and each exits 143 with the
+# ended line. It writes only throwaway folders under the runner
+# account's temporary folder, and its cancel ends every program it starts.
+name: Cancel a heavy run by its id on Windows
+test: src/core/placed/loadCancel.windows.integration.test.ts

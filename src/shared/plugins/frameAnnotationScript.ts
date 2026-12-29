@@ -1,3 +1,5 @@
+import { BODY_PART_START } from "../cardNotes";
+
 /** Trusted bridge code: targets and offsets only. Comments never enter this document. */
 export const FRAME_ANNOTATION_SCRIPT = `
   var annotation = { enabled: false, mode: false, index: -1, current: null, queued: [], offered: false };
@@ -12,16 +14,55 @@ export const FRAME_ANNOTATION_SCRIPT = `
     if (!el || el.closest(words ? annotationWordsControl : annotationControl)) return null;
     return el.closest('[data-inf-target]');
   }
-  function annotationBoundary(el, offset) {
-    var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), node, remaining = offset;
+  // Selected words always have a part, since a phone's menu offers Annotate on any: the part around them, else
+  // the block the host marked outside every part, else the body itself (cardNoteParts, cardParts.ts).
+  function annotationWordsPart(node) {
+    var el = node.parentElement;
+    if (!el || el.closest(annotationWordsControl)) return null;
+    return el.closest('[data-inf-target],[data-inf-words]') || document.body;
+  }
+  function annotationAt(start) {
+    if (start === ${BODY_PART_START}) return document.body;
+    var found = document.querySelectorAll('[data-inf-target="' + start + '"],[data-inf-words="' + start + '"]');
+    return found.length === 1 ? found[0] : null;
+  }
+  function annotationStart(el) {
+    var start = el.getAttribute('data-inf-target') || el.getAttribute('data-inf-words');
+    return start === null ? ${BODY_PART_START} : Number(start);
+  }
+  // A part's text nodes as the host counts them (partTexts, cardNoteWhere.ts): no script's or style's, and the
+  // body's from its first words, since the served document opens its body with a line break the host never saw.
+  function annotationTexts(el) {
+    var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), node, texts = [];
     while ((node = walk.nextNode())) {
-      if (remaining <= node.textContent.length) return {node:node,offset:remaining};
-      remaining -= node.textContent.length;
+      if (/^(script|style)$/i.test(node.parentNode.nodeName)) continue;
+      if (el === document.body && !texts.length && !node.data.trim()) continue;
+      texts.push(node);
+    }
+    return texts;
+  }
+  // The pieces of text a range holds, each with the characters it takes.
+  function annotationPieces(range) {
+    var root = range.commonAncestorContainer;
+    return annotationTexts(root.nodeType === 1 ? root : root.parentElement).filter(function(node) { return range.intersectsNode(node); }).map(function(node) {
+      return { node: node, from: node === range.startContainer ? range.startOffset : 0, to: node === range.endContainer ? range.endOffset : node.length };
+    }).filter(function(piece) { return piece.to > piece.from; });
+  }
+  function annotationOffset(el, node, offset) {
+    var texts = annotationTexts(el), before = 0;
+    for (var i = 0; i < texts.length && texts[i] !== node; i++) before += texts[i].length;
+    return before + offset;
+  }
+  function annotationBoundary(el, offset) {
+    var texts = annotationTexts(el), remaining = offset;
+    for (var i = 0; i < texts.length; i++) {
+      if (remaining <= texts[i].length) return {node:texts[i],offset:remaining};
+      remaining -= texts[i].length;
     }
     return null;
   }
   function annotationRange(el, span) {
-    var last = span.endPart === undefined ? el : document.querySelector('[data-inf-target="' + span.endPart + '"]');
+    var last = span.endPart === undefined ? el : annotationAt(span.endPart);
     if (!last) return null;
     var start = annotationBoundary(el,span.start), end = annotationBoundary(last,span.end);
     if (!start || !end) return null;
@@ -32,7 +73,7 @@ export const FRAME_ANNOTATION_SCRIPT = `
     document.querySelectorAll('[data-inf-point-lit],[data-inf-point-queued]').forEach(function(el) { el.removeAttribute('data-inf-point-lit'); el.removeAttribute('data-inf-point-queued'); });
     var ranges = [], queued = [];
     function paint(note, pending) {
-      var el = document.querySelector('[data-inf-target="' + note.start + '"]');
+      var el = annotationAt(note.start);
       if (!el) return;
       if (note.span) { var range = annotationRange(el, note.span); if (range) (pending ? queued : ranges).push(range); }
       else el.setAttribute(pending ? 'data-inf-point-queued' : 'data-inf-point-lit', '');
@@ -56,8 +97,8 @@ export const FRAME_ANNOTATION_SCRIPT = `
     var range = span ? annotationRange(el, span) : null;
     if (span && !range) return;
     var rect = (range || el).getBoundingClientRect();
-    var text = range ? range.toString() : annotationWords(el) || el.getAttribute('alt') || el.getAttribute('aria-label') || 'Picture';
-    var note = { start: Number(el.getAttribute('data-inf-target')), kind: span ? 'text' : ({P:'paragraph',PRE:'code',BLOCKQUOTE:'quote',LI:'list item',DT:'list item',DD:'list item',TR:'table row',FIGURE:'figure',IMG:'picture',PICTURE:'picture',SVG:'drawing',CANVAS:'drawing',FIELDSET:'question',LABEL:'question',H1:'heading',H2:'heading',H3:'heading',H4:'heading',H5:'heading',H6:'heading'})[el.tagName] || 'question', excerpt: text.slice(0,240) };
+    var text = range ? annotationPieces(range).map(function(piece) { return piece.node.data.slice(piece.from, piece.to); }).join('') : annotationWords(el) || el.getAttribute('alt') || el.getAttribute('aria-label') || 'Picture';
+    var note = { start: annotationStart(el), kind: span ? 'text' : ({P:'paragraph',PRE:'code',BLOCKQUOTE:'quote',LI:'list item',DT:'list item',DD:'list item',TR:'table row',FIGURE:'figure',IMG:'picture',PICTURE:'picture',SVG:'drawing',CANVAS:'drawing',FIELDSET:'question',LABEL:'question',H1:'heading',H2:'heading',H3:'heading',H4:'heading',H5:'heading',H6:'heading'})[el.tagName] || 'question', excerpt: text.slice(0,240) };
     if (span) note.span = span;
     annotation.current = note; paintAnnotations();
     post({ type: 'annotate', document: documentId, target: note, focus: focusComment !== false, keys: keys === true, box: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right } });
@@ -73,7 +114,7 @@ export const FRAME_ANNOTATION_SCRIPT = `
   function queuedMark(event) {
     if (event.target.closest?.(annotationControl)) return null;
     for (var i = 0; i < annotation.queued.length; i++) {
-      var note = annotation.queued[i], el = document.querySelector('[data-inf-target="' + note.start + '"]');
+      var note = annotation.queued[i], el = annotationAt(note.start);
       var range = el && note.span ? annotationRange(el, note.span) : null;
       if (range && Array.from(range.getClientRects()).some(function(r) { return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom; })) return { el: el, span: note.span };
     }
@@ -96,14 +137,16 @@ export const FRAME_ANNOTATION_SCRIPT = `
     if (!annotation.enabled) return false;
     var selection = window.getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return false;
-    var range = selection.getRangeAt(0), el = annotationPart(range.startContainer, true);
-    var last = annotationPart(range.endContainer, true);
-    if (!el || !last) return false;
-    var prefix = document.createRange(); prefix.selectNodeContents(el); prefix.setEnd(range.startContainer,range.startOffset);
-    var start = prefix.toString().length;
-    prefix.selectNodeContents(last); prefix.setEnd(range.endContainer,range.endOffset);
-    var span = {start:start,end:prefix.toString().length};
-    if (last !== el) span.endPart = Number(last.getAttribute('data-inf-target'));
+    // The note runs from the first word to the last: three presses on a paragraph end the selection in the next
+    // block without taking a word of it, and Select all starts and ends on the body rather than in its words.
+    var pieces = annotationPieces(selection.getRangeAt(0)).filter(function(piece) { return piece.node.data.slice(piece.from, piece.to).trim() && annotationWordsPart(piece.node); });
+    if (!pieces.length) return false;
+    var first = pieces[0], end = pieces[pieces.length - 1];
+    var el = annotationWordsPart(first.node), last = annotationWordsPart(end.node);
+    // An end inside the other's block is counted in that block, since the host reads a start's block to its foot.
+    if (el.contains(last)) last = el; else if (last.contains(el)) el = last;
+    var span = {start:annotationOffset(el, first.node, first.from),end:annotationOffset(last, end.node, end.to)};
+    if (last !== el) span.endPart = annotationStart(last);
     annotation.offered = focusComment !== true;
     pickAnnotation(el, span, focusComment === true, keys);
     return true;
@@ -137,10 +180,12 @@ export const FRAME_ANNOTATION_SCRIPT = `
   // A lit part is a rounded tint reaching 4 px past its words on every side, inside the body's 4 px inset (the
   // card's own padding, here given to its top and foot too), so no edge cuts it and lighting moves no text; a queued
   // part's 2 px bar sits in that inset where its line starts, so it mirrors in a right-to-left language; a box-shadow
-  // has no logical side, so a queued picture's bar flips by :dir(rtl). The Mac and the phone draw both alike (INF-3746).
+  // has no logical side, so a queued picture's bar flips by :dir(rtl). A shadow takes its box's corners less its
+  // spread, so the picture's bar, spread in by --radius-s, keeps square ends on a rounded thumbnail and stops that far
+  // short of each corner. The Mac and the phone draw both alike (INF-3746).
   // A queued row's bar sits on its first cell: Chromium lays out a positioned ::before on a tr as one more cell
   // at the row's start, which pushed the row's own cells a column to the right (#1099).
   var annotationStyle = document.createElement('style');
-  annotationStyle.textContent = 'body:has([data-inf-target]){padding-block:var(--space-1)}[data-inf-point-lit]{background:var(--accent-dim)!important;border-radius:var(--radius-xs);box-shadow:0 0 0 3px var(--accent-dim),0 0 0 4px var(--line-2)}[data-inf-point-queued]:not(tr),tr[data-inf-point-queued]>:first-child{position:relative}[data-inf-point-queued]:not(tr)::before,tr[data-inf-point-queued]>:first-child::before{content:"";position:absolute;inset-inline-start:calc(-1 * var(--space-1));top:2px;bottom:2px;width:2px;border-radius:2px;background:var(--accent);pointer-events:none}img[data-inf-point-queued]{box-shadow:-4px 0 0 -2px var(--accent)}img[data-inf-point-queued]:dir(rtl){box-shadow:4px 0 0 -2px var(--accent)}::highlight(inf-point),::highlight(inf-point-reveal){background:var(--accent-dim);text-decoration:underline;text-decoration-color:var(--accent)}::highlight(inf-point-queued){text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px}';
+  annotationStyle.textContent = 'body:has([data-inf-target]){padding-block:var(--space-1)}[data-inf-point-lit]{background:var(--accent-dim)!important;border-radius:var(--radius-xs);box-shadow:0 0 0 3px var(--accent-dim),0 0 0 4px var(--line-2)}[data-inf-point-queued]:not(tr),tr[data-inf-point-queued]>:first-child{position:relative}[data-inf-point-queued]:not(tr)::before,tr[data-inf-point-queued]>:first-child::before{content:"";position:absolute;inset-inline-start:calc(-1 * var(--space-1));top:2px;bottom:2px;width:2px;background:var(--accent);pointer-events:none}img[data-inf-point-queued]{box-shadow:calc(-2px - var(--radius-s)) 0 0 calc(-1 * var(--radius-s)) var(--accent)}img[data-inf-point-queued]:dir(rtl){box-shadow:calc(2px + var(--radius-s)) 0 0 calc(-1 * var(--radius-s)) var(--accent)}::highlight(inf-point),::highlight(inf-point-reveal){background:var(--accent-dim);text-decoration:underline;text-decoration-color:var(--accent)}::highlight(inf-point-queued){text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px}';
   document.head.appendChild(annotationStyle);
 `;

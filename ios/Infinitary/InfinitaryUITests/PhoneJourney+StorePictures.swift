@@ -111,13 +111,14 @@ extension PhoneJourney {
 
     /// The wide layout's sidebar choice, as an iPad on its side shows it beside the stage.
     private func side(_ name: String) {
-        let choice = phoneSidebar(app).buttons[name]
+        let choice = phoneSidebarRail(name, in: phoneSidebar(app))
         XCTAssertTrue(choice.waitForPresence(timeout: 10), app.debugDescription)
         tapOnPhone(choice)
     }
 
     /// The shown card's body has drawn its words, so its picture never catches a body still loading.
     private func bodyShows(_ words: String) {
+        waitForShownBodyRevealed()
         let text = app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         XCTAssertTrue(text.waitForPresence(timeout: 30), app.debugDescription)
     }
@@ -125,6 +126,5 @@ extension PhoneJourney {
     /// The screen holds still around `element` before its picture, so no picture catches a view moving in.
     private func still(_ element: XCUIElement) async throws {
         waitForSteadyTarget(element)
-        try await Task.sleep(for: .seconds(2))
     }
 }

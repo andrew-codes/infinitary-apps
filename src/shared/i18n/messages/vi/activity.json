@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "Đã tạo hình ảnh",
+  "activityMadeAVideo": "Đã tạo video",
   "activityMadePicture": "Đã tạo hình ảnh: {path}",
+  "activityMadeVideo": "Đã tạo video: {path}",
   "activityPanelLinesLabel": "Các dòng hoạt động",
   "activitySearchedWebWith": "Đã tìm trên web bằng {source}: \"{query}\""
 }

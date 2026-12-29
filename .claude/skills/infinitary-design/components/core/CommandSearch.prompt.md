@@ -14,9 +14,10 @@ It is a combobox: the field keeps focus the whole time and names the chosen row 
 What is typed narrows the list to the commands whose words hold every typed word, in any order and case: a command's label, and the other words it is found by (release notes find Show what's new).
 
 **The rows.**
+Before any words are typed the list holds only the commands that can run now; typing finds every command.
 One row per command, in the catalog's order: its words at `--text-base`, `--fg-2`, and at the row's end its first key in one `KeyCap` (`⇧⌘L`), or nothing for a command chosen only by name.
 The chosen row has an `--accent-dim` fill and its words in `--fg-1`; it is the panel's only accent.
-A command that cannot run now stays on the list: its words in `--fg-3`, and under them, at `--text-sm` / `--fg-3`, the reason in a few plain words ("This is the only card", "A recording is running").
+A command that cannot run now, once words find it, says so: its words in `--fg-3`, and under them, at `--text-sm` / `--fg-3`, the reason in a few plain words ("This is the only card", "A recording is running").
 Choosing it runs nothing.
 No match leaves one quiet line, "No matches", at `--text-sm` / `--fg-3`.
 A panel's own commands follow the app's, each panel's under its title: the title as the uppercase tracked micro label (`--text-xs`, weight 500, `--tracking-label`, `--fg-3`) above its rows, never a row itself, and typing the panel's title finds them.

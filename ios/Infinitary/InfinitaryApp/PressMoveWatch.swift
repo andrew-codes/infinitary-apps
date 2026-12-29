@@ -8,8 +8,11 @@ import UIKit.UIGestureRecognizerSubclass
 /// press moment up, for a press and clicked what it went down on as the finger lifted (`FRAME_PRESS_SCRIPT`).
 ///
 /// It only watches: it never recognizes, never delays or cancels a touch, and lets every other gesture go on beside it.
+/// A panel's page also hears when the finger lifts without having moved that far (`tapped`): the person's own tap on the
+/// view, which no script in the page can make (docs/live-prototype-security.md, "Sound").
 final class PressMoveWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private let moved: () -> Void
+    private let tapped: (() -> Void)?
     /// The first finger down, the one the page takes for its primary pointer, and where it went down in the window.
     private weak var finger: UITouch?
     private var start: CGPoint = .zero
@@ -17,8 +20,9 @@ final class PressMoveWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// How far UIKit lets a press move and still be one, which WebKit's own press handling keeps too.
     private let tolerance = UILongPressGestureRecognizer().allowableMovement
 
-    init(moved: @escaping () -> Void) {
+    init(moved: @escaping () -> Void, tapped: (() -> Void)? = nil) {
         self.moved = moved
+        self.tapped = tapped
         super.init(target: nil, action: nil)
         cancelsTouchesInView = false
         delaysTouchesBegan = false
@@ -41,7 +45,11 @@ final class PressMoveWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
         moved()
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        // A finger told it moved went farther on the screen than a press may, as a column's scroll takes it: never a tap.
+        if !told, let finger, touches.contains(finger) { tapped?() }
+        lifted(touches)
+    }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
 
     /// The watched finger is done: the watch fails, as a gesture that never happened, and UIKit resets it for the next.

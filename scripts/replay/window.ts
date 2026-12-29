@@ -112,6 +112,7 @@ export function windowTables(
     inWindow(numberColumn(row, key), window);
   return {
     tasks: tables.tasks,
+    allowances: tables.allowances,
     cards: tables.cards.filter((row) => at("created_at")(row) || at("resolved_at")(row)),
     supervision_outcomes: tables.supervision_outcomes.filter(at("at")),
     captain_asks: tables.captain_asks.filter(at("at")),

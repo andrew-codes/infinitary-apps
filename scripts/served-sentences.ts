@@ -47,6 +47,8 @@ export type ServedReading = {
   systemPrompt: string;
   tools: unknown;
   commandHelp?: ServedCommandHelp[];
+  /** The seat's served call templates, each line whole (`src/core/axi/seatTemplates.generated.txt`). */
+  templates?: string[];
 };
 export type ServedSet = Record<string, ServedReading[]>;
 
@@ -139,6 +141,8 @@ function placedSentences(readings: ServedReading[]): Map<string, Placed & { read
       ...splitSentences(reading.systemPrompt).map((sentence) => ({ where: "prompt", sentence })),
       ...toolSentences(reading.tools),
       ...commandHelpSentences(reading.commandHelp),
+      // A template line is not a sentence: a placeholder's words, or its bare name, are the change.
+      ...(reading.templates ?? []).map((line) => ({ where: "call template", sentence: line })),
     ];
     for (const item of placed) {
       const key = `${item.where}\u0000${item.sentence}`;
@@ -268,6 +272,19 @@ function run(command: string, args: string[], cwd: string, env = process.env): s
   return result.stdout;
 }
 
+const TEMPLATES_FILE = "src/core/axi/seatTemplates.generated.txt";
+
+/** A seat's template lines from the generated list's text: the lines under its sections' headings. */
+export function templateLinesBySeat(list: string): Record<string, string[]> {
+  const seats: Record<string, string[]> = { Crewmate: [], "First mate": [] };
+  let seat: string | undefined;
+  for (const line of list.split("\n")) {
+    if (line.startsWith("## ")) seat = line.startsWith("## first mate") ? "First mate" : line.startsWith("## crewmate") ? "Crewmate" : undefined;
+    else if (seat && /^\s*-\s/.test(line)) seats[seat]?.push(line.trim());
+  }
+  return seats;
+}
+
 /** The budget tests' served text in a tree, read through the measurement hook. */
 function readServed(tree: string, scratch: string): ServedSet {
   const out = join(scratch, "served");
@@ -284,7 +301,13 @@ function readServed(tree: string, scratch: string): ServedSet {
     // so only a missing file means the measurement did not run.
     if (!existsSync(file))
       throw new Error(`No served text for ${seat} in ${tree}:\n${result.stdout}\n${result.stderr}`);
-    set[seat] = JSON.parse(readFileSync(file, "utf8")) as ServedReading[];
+    const templates = templateLinesBySeat(
+      existsSync(join(tree, TEMPLATES_FILE)) ? readFileSync(join(tree, TEMPLATES_FILE), "utf8") : "",
+    )[seat];
+    set[seat] = (JSON.parse(readFileSync(file, "utf8")) as ServedReading[]).map((reading) => ({
+      ...reading,
+      templates,
+    }));
   }
   return set;
 }

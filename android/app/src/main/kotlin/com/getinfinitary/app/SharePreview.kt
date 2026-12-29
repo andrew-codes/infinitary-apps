@@ -32,8 +32,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * takes only the page's drawn height and the words the author selects (`preview-selection`). The stylesheet the
  * computer builds the copy with comes from this page too (`phoneCard.stylesheet`), so the copy matches what it draws.
  */
-@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-internal class SharePreview(context: Context, private val assets: PhoneCardAssets) : PressWebView(context) {
+@SuppressLint("ViewConstructor")
+internal class SharePreview(context: Context, private val assets: PhoneCardAssets) : PressWebView(context, scrollsInside = true) {
     /** The page's height as it last drew, in dp. */
     var onDrawn: (Int) -> Unit = {}
     /** The words selected in the page, or empty once the selection clears. */
@@ -45,19 +45,9 @@ internal class SharePreview(context: Context, private val assets: PhoneCardAsset
     private var closed = false
     private val ready = CompletableDeferred<Unit>()
     private var shown: JsonObject? = null
+    private var revision = 0
 
     init {
-        settings.javaScriptEnabled = true
-        settings.allowFileAccess = false
-        settings.allowContentAccess = false
-        settings.domStorageEnabled = false
-        settings.setSupportZoom(false)
-        settings.builtInZoomControls = false
-        settings.setGeolocationEnabled(false)
-        settings.textZoom = 100
-        settings.safeBrowsingEnabled = false
-        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        overScrollMode = OVER_SCROLL_NEVER
         webViewClient = Client()
         WebViewCompat.addWebMessageListener(this, CardBody.BRIDGE, setOf(CardBody.ORIGIN)) { _, message, _, isMainFrame, reply ->
             if (isMainFrame) receive(message, reply)
@@ -79,12 +69,15 @@ internal class SharePreview(context: Context, private val assets: PhoneCardAsset
     /** Draws the finished page `{title, html, theme, colorTheme, language, textScale}`; the same page again draws nothing. */
     fun show(page: JsonObject) {
         if (closed || page == shown) return
+        revision++
         shown = page
         if (loaded) draw()
     }
 
     private fun draw() {
-        shown?.let { evaluateJavascript("window.phoneCard.preview(${PhoneJson.write(it)})", null) }
+        val page = shown ?: return
+        val version = JsonObject(page + ("revision" to JsonPrimitive(revision)))
+        evaluateJavascript("window.phoneCard.preview(${PhoneJson.write(version)})", null)
     }
 
     fun close() {
@@ -110,7 +103,7 @@ internal class SharePreview(context: Context, private val assets: PhoneCardAsset
         val id = asked["id"].numeric ?: return
         val payload = asked["message"]
         when (payload["type"].text) {
-            "drawn" -> onDrawn((payload["height"].numeric ?: 48.0).coerceIn(48.0, 100_000.0).toInt())
+            "drawn" -> if (payload["revision"].numeric?.toInt() == revision) onDrawn((payload["height"].numeric ?: 48.0).coerceIn(48.0, 100_000.0).toInt())
             "preview-selection" -> onSelection(payload["text"].text.orEmpty())
         }
         // Every ask is answered, so none of the page's promises waits; the page asks nothing else that native code does.

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "go-to-a-card-loose-words",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Find a card without typing its exact title",
+      "body": "Command search and Go to a card now find a card from a few of your own words, even in another form, such as disconnecting for a card about disconnect. They also read the card's task title, and list the cards holding the most of your words first. Questions inside an automation's card are listed and bring that card forward, and a card waiting off the stack says when it comes back.",
+      "picture": {
+        "dark": "go-to-a-card-loose-words-dark.webp",
+        "light": "go-to-a-card-loose-words-light.webp",
+        "alt": "Search open cards with disconnecting claude accounts typed, the card titled fix(accounts): disconnect one Claude account without signing out the others listed first"
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

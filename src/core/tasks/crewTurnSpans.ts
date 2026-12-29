@@ -1,11 +1,10 @@
 import { statSync } from "node:fs";
-import { userTextOf } from "@shared/servedFrame";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { TaskTimeSpan } from "@shared/taskTime";
-import { CLIENT_INTERRUPT_NOTICE, type FollowerRead, timeOf } from "../storage/sessionReader";
+import type { FollowerRead } from "../storage/sessionReader";
+import { type SessionTurnsRead, SessionTurnsReader, turnSpansOf } from "../storage/sessionTurns";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { FollowedSession } from "./crewTranscript";
-
-type JsonRecord = Record<string, unknown>;
 
 /**
  * How many session files' turns are kept at once, the least recently read let
@@ -16,86 +15,135 @@ type JsonRecord = Record<string, unknown>;
 const SPANS_KEPT_MAX = 2048;
 
 /**
- * A crewmate's turns, read from the sessions the app keeps for its task
- * (docs/task-record.md, "Where a task's time went"): each runs from a
- * message the crewmate was sent to the last line of the conversation before
- * the next one. The client's interrupt notice is nobody's message, so it
- * starts no turn. A line with no time of its own takes the newest time read
- * before it.
+ * How much of a session file the core reads between two turns of its event
+ * loop where no record process reads for it: about 15 ms of parsing.
  */
-export function turnSpansOf(entries: readonly JsonRecord[]): TaskTimeSpan[] {
-  const spans: TaskTimeSpan[] = [];
-  let open: TaskTimeSpan | null = null;
-  let clock = 0;
-  for (const entry of entries) {
-    const at = timeOf(entry) ?? clock;
-    clock = Math.max(clock, at);
-    if (entry.type === "compaction") {
-      if (open) open.to = Math.max(open.to, at);
-      continue;
-    }
-    if (entry.type !== "message") continue;
-    const message = entry.message as JsonRecord | undefined;
-    if (!message) continue;
-    if (message.role === "user") {
-      const text = userTextOf(message.content).trim();
-      if (CLIENT_INTERRUPT_NOTICE.test(text)) {
-        if (open) open.to = Math.max(open.to, at);
-        continue;
-      }
-      if (open) spans.push(open);
-      open = { from: at, to: at };
-      continue;
-    }
-    if (open) open.to = Math.max(open.to, at);
-  }
-  if (open) spans.push(open);
-  return spans.filter((span) => span.from > 0);
-}
+const OWN_STEP_BYTES = 4 * 1024 * 1024;
 
 /**
  * Every turn a task's crewmate took, across its kept sessions, oldest first.
- * The sessions are read through the transcript reader's followers
- * (`CrewTranscripts.sessions`), so no second copy of their entries is held;
- * only each file's turns are kept, with the inode and size its follower read
- * them at. A file still at that inode and size is not read again, even after
- * its follower was let go under the followers' cap; one that moved is read
- * through its follower, which parses only the lines added while it is held,
- * and its turns are worked out again when the follower's generation moved.
+ * Only each file's turns are kept, with the inode and size they were read
+ * at, and a file still at that inode and size is not read again. One that
+ * moved is read again by whichever way asked:
+ *
+ * - `of` reads on this thread, through the transcript reader's followers
+ *   (`CrewTranscripts.sessions`), so no second copy of their entries is
+ *   held. A follower let go under the followers' cap parses its whole file
+ *   again. `readAhead` takes the same lines in a slice at a time first, for
+ *   a close, whose own write reads through `of`.
+ * - `ahead` reads in the record process a step at a time (`turnsOf`), where
+ *   each file keeps its place, so a crewmate's session never parses here.
  */
 export class CrewTurnSpans {
   private readonly kept = new Map<string, KeptSpans>();
+  private readonly own = new SessionTurnsReader(OWN_STEP_BYTES);
+  /** The `ahead` read under way, which the next one follows: one file at a time. */
+  private line: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly sessions: (task: TaskRecord) => readonly FollowedSession[]) {}
+  constructor(
+    private readonly sessions: (task: TaskRecord) => readonly FollowedSession[],
+    /** One step of a file's turns off this thread; absent on a host with no record process. */
+    private readonly turnsOf?: (path: string) => Promise<SessionTurnsRead>,
+  ) {}
 
   of(task: TaskRecord): TaskTimeSpan[] {
-    return this.sessions(task)
-      .flatMap((session) => this.read(session))
-      .sort((a, b) => a.from - b.from);
+    return oldestFirst(this.sessions(task).map((session) => this.read(session)));
+  }
+
+  /**
+   * The same turns, read ahead of the row that shows them. A file is
+   * answered as it stood when its read ended, and one whose record process
+   * failed is read here instead, in steps that let the event loop run.
+   */
+  async ahead(task: TaskRecord): Promise<TaskTimeSpan[]> {
+    const spans: TaskTimeSpan[][] = [];
+    for (const { path } of this.sessions(task)) {
+      spans.push(this.unmoved(path) ?? (await this.inLine(() => this.readOff(path))));
+    }
+    return oldestFirst(spans);
+  }
+
+  private inLine<T>(run: () => Promise<T>): Promise<T> {
+    const answer = this.line.then(run);
+    this.line = answer.catch(() => undefined);
+    return answer;
+  }
+
+  private async readOff(path: string): Promise<TaskTimeSpan[]> {
+    // Another read ahead in the line may have read it since.
+    const held = this.unmoved(path);
+    if (held) return held;
+    const turnsOf = this.turnsOf;
+    const read =
+      (turnsOf && (await whole(() => turnsOf(path)).catch(() => undefined))) ??
+      (await whole(async () => {
+        await nextTurn();
+        return this.own.read(path);
+      }));
+    this.keep(path, { generation: null, file: read.file, spans: read.turns });
+    return read.turns;
+  }
+
+  /** The file's kept turns while it stands as they were read, now its most recently read. */
+  private unmoved(path: string): TaskTimeSpan[] | undefined {
+    const kept = this.kept.get(path);
+    if (!kept || !sameFile(kept.file, fileAt(path))) return undefined;
+    this.keep(path, kept);
+    return kept.spans;
+  }
+
+  /**
+   * Reads what `of` would read of the task's sessions, a slice at a time, so
+   * the next `of` parses only the lines written since; undefined when every
+   * file is as it was last read, so a caller need not wait.
+   */
+  readAhead(task: TaskRecord): Promise<void> | undefined {
+    const moved = this.sessions(task).filter((session) => !this.unmoved(session.path));
+    if (moved.length === 0) return undefined;
+    return (async () => {
+      for (const session of moved) this.keepRead(session.path, await session.readAhead());
+    })();
   }
 
   private read(session: FollowedSession): TaskTimeSpan[] {
-    let kept = this.kept.get(session.path);
-    if (kept) this.kept.delete(session.path);
-    if (!kept || !sameFile(kept.file, fileAt(session.path))) {
-      const { entries, generation, file } = session.read();
-      kept =
-        kept?.generation === generation
-          ? { ...kept, file }
-          : { generation, file, spans: turnSpansOf(entries) };
-    }
-    this.kept.set(session.path, kept);
+    return this.unmoved(session.path) ?? this.keepRead(session.path, session.read());
+  }
+
+  private keepRead(path: string, { entries, generation, file }: FollowerRead): TaskTimeSpan[] {
+    const kept = this.kept.get(path);
+    const spans = kept?.generation === generation ? kept.spans : turnSpansOf(entries);
+    this.keep(path, { generation, file, spans });
+    return spans;
+  }
+
+  private keep(path: string, kept: KeptSpans): void {
+    this.kept.delete(path);
+    this.kept.set(path, kept);
     if (this.kept.size > SPANS_KEPT_MAX) {
       const oldest = this.kept.keys().next().value;
       if (oldest !== undefined) this.kept.delete(oldest);
     }
-    return kept.spans;
   }
 }
 
 type FileAt = FollowerRead["file"];
 
-type KeptSpans = { generation: number; file: FileAt; spans: TaskTimeSpan[] };
+/** `generation` is the follower's the turns were worked out from; null when no follower read them. */
+type KeptSpans = { generation: number | null; file: FileAt; spans: TaskTimeSpan[] };
+
+/** A file's turns once its last step answers them. */
+async function whole(
+  step: () => Promise<SessionTurnsRead>,
+): Promise<Extract<SessionTurnsRead, { more: false }>> {
+  for (;;) {
+    const read = await step();
+    if (!read.more) return read;
+  }
+}
+
+function oldestFirst(files: readonly TaskTimeSpan[][]): TaskTimeSpan[] {
+  return files.flat().sort((a, b) => a.from - b.from);
+}
 
 function fileAt(path: string): FileAt {
   try {

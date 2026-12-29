@@ -314,7 +314,7 @@
   flex: none;
   width: 14px;
   height: 14px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-line, var(--line-2));
   border-radius: var(--radius-xs);
 }
 
@@ -381,7 +381,7 @@
   font: inherit;
   color: var(--fg-1);
   background: var(--bg-1);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-s);
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
@@ -414,7 +414,7 @@
   font-size: var(--text-sm);
   background: var(--bg-2);
   color: var(--fg-1);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-line, var(--line-2));
   border-radius: var(--radius-s);
   padding: var(--space-2);
 }

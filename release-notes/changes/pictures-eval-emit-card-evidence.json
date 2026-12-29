@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "pictures-eval-emit-card-evidence",
+      "reason": "Evaluation tooling only: in the before-and-after pictures evaluation, a card may show a picture or recording by the path its capture answered, as the app allows; nothing the app does or shows changes."
+    }
+  ]
+}

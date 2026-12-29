@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "status-dot-adherence-props",
+      "reason": "The design adherence lint now accepts StatusDot's declared nativeTitle and focusable props instead of warning on them, with a test tying the rule to the component's declared props; nothing in the app changes."
+    }
+  ]
+}

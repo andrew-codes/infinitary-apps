@@ -10,8 +10,9 @@ import { writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import Database from "better-sqlite3";
 import { KNOWLEDGE_DB_FILE } from "../storage/knowledgeStore";
+import { type Froms, movedJson, movedPath } from "./pathRules";
 import type { OutsideChange } from "./record";
-import { rewriteTaskFolders } from "./taskFolders";
+import { rewriteRecordPaths } from "./taskFolders";
 import type { GitLink } from "./tree";
 
 /**
@@ -25,41 +26,8 @@ import type { GitLink } from "./tree";
  * file (`storage/sessionRecordStore.ts`).
  */
 
-/**
- * The older folder by every path that names it: as the app named it, and as
- * the disk resolves it where a link lies on the way (`/var` and
- * `/private/var` on a Mac), since a path the app stored and one git stored
- * may each have taken either (./move.ts `pathsOf`).
- */
-export type Froms = readonly string[];
-
-export function movedPath(value: string, froms: Froms, to: string): string | undefined {
-  for (const from of froms) {
-    if (value === from) return to;
-    if (value.startsWith(`${from}${sep}`)) return `${to}${value.slice(from.length)}`;
-  }
-  return undefined;
-}
-
-export function movedJson(value: unknown, from: Froms, to: string): unknown {
-  if (typeof value === "string") return movedPath(value, from, to) ?? value;
-  if (Array.isArray(value)) return value.map((item) => movedJson(item, from, to));
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, movedJson(item, from, to)]),
-    );
-  return value;
-}
-
 /** The app's databases, relative to the folder: the move checks each one and rewrites the first. */
 export const DATABASES = ["firstmate.db", join("knowledge", KNOWLEDGE_DB_FILE)] as const;
-
-function columns(db: Database.Database, table: string): Set<string> {
-  const rows = db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as {
-    name: string;
-  }[];
-  return new Set(rows.map((row) => row.name));
-}
 
 function tables(db: Database.Database): string[] {
   return (
@@ -90,51 +58,19 @@ export class DatabaseCheckError extends Error {
 }
 
 /**
- * The whole-path columns of the main database (docs/saved-data-compatibility.md,
- * "The one-time move"): a project's folder, a task's project and working
- * copy and a Pi crewmate's session file. A task held on another computer
- * keeps its conversation file, which names that computer's file. Its project
- * folder and working copy name this Mac's, so they are rewritten with every
- * other task's (`rewriteTaskFolders`). A home that already moved is repaired
- * the next time it opens (`repairMovedTaskFolders`).
- */
-function rewriteMainDatabase(db: Database.Database, froms: Froms, to: string): void {
-  const update = (table: string, column: string, where = "1") => {
-    if (!columns(db, table).has(column)) return;
-    const statement = db.prepare(
-      `UPDATE ${table} SET ${column} = @to || substr(${column}, length(@from) + 1)
-       WHERE (${where}) AND (${column} = @from OR substr(${column}, 1, length(@prefix)) = @prefix)`,
-    );
-    for (const from of froms) statement.run({ from, to, prefix: `${from}${sep}` });
-  };
-  update("repos", "path");
-  rewriteTaskFolders(db, froms, to);
-  if (columns(db, "plugins").has("source")) update("plugins", "spec", "source = 'path'");
-  // Settings hold JSON: the Firstmate's own session file is one.
-  const settings = db.prepare("SELECT key, value FROM settings").all() as {
-    key: string;
-    value: string;
-  }[];
-  const write = db.prepare("UPDATE settings SET value = ? WHERE key = ?");
-  for (const row of settings) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(row.value);
-    } catch {
-      continue;
-    }
-    const moved = JSON.stringify(movedJson(parsed, froms, to));
-    if (moved !== JSON.stringify(parsed)) write.run(moved, row.key);
-  }
-}
-
-/**
  * Opens each database of the staged copy - which replays its committed
  * write-ahead log, so work the older app had not folded in yet comes over -
  * rewrites the main one's paths, folds the log in, and checks the result:
- * the same rows in every table, and SQLite's own check passes.
+ * the same rows in every table, and SQLite's own check passes. `fromSep` is
+ * the separator of the computer that wrote the paths: another kind of
+ * computer's on a home move from it (`pathRulesOf`).
  */
-export function rewriteDatabases(staged: string, from: Froms, to: string): string[] {
+export function rewriteDatabases(
+  staged: string,
+  from: Froms,
+  to: string,
+  fromSep: string = sep,
+): string[] {
   const rewritten: string[] = [];
   for (const name of DATABASES) {
     const path = join(staged, name);
@@ -143,7 +79,7 @@ export function rewriteDatabases(staged: string, from: Froms, to: string): strin
     try {
       const before = rowCounts(db);
       if (name === "firstmate.db") {
-        db.transaction(() => rewriteMainDatabase(db, from, to))();
+        db.transaction(() => rewriteRecordPaths(db, from, to, fromSep))();
         rewritten.push(name);
       }
       db.pragma("wal_checkpoint(TRUNCATE)");

@@ -1,4 +1,4 @@
-import { START_GO_REF, type TaskWriter } from "./taskWriter";
+import type { TaskWriter } from "./taskWriter";
 
 /**
  * Reads ahead, into the current projection, what a pass over these tasks
@@ -13,10 +13,9 @@ import { START_GO_REF, type TaskWriter } from "./taskWriter";
 export function readAheadLive(writer: TaskWriter, ids: readonly string[]): void {
   const projection = writer.projection;
   if (!projection) return;
-  const to = ids.filter((id) => !projection.linksTo.has(id));
-  for (const [id, links] of writer.links.listToEach(to)) projection.linksTo.set(id, links);
-  const from = ids.filter((id) => !projection.linksFrom.has(id));
-  for (const [id, links] of writer.links.listFromEach(from)) projection.linksFrom.set(id, links);
+  writer.links.prime(ids, writer.store);
+  // Outgoing waits and incoming lists already cached before this pass
+  // may still name ends whose row facts the link read did not supply.
   const asked = new Set(ids);
   const ends = new Set<string>();
   for (const id of ids) {
@@ -31,6 +30,6 @@ export function readAheadLive(writer: TaskWriter, ids: readonly string[]): void 
   const lines = writer.events.latestStopLines(unstopped);
   for (const id of unstopped) projection.stopLines.set(id, lines.get(id));
   const unread = ids.filter((id) => !projection.startGoes.has(id));
-  const goes = writer.events.latestAtForRefEach(unread, START_GO_REF);
+  const goes = writer.events.startGoAtEach(unread);
   for (const id of unread) projection.startGoes.set(id, goes.get(id));
 }

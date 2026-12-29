@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2538-czech-card-view-words",
+      "reason": "Adds the Czech words for the four messages the list-and-stack card view change added before Czech reached main, which the Czech language's own note and that change's own note cover, and reads that change's Activity line in Czech in its existing test."
+    }
+  ]
+}

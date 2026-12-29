@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "record-copy-case-ends",
+      "reason": "Test only: the case that fills a home's copy of a remote task record past what one copy may name now waits for the copy to end and adds a fixed count of files, where late writes once left it looping for good. Nothing in the app changes."
+    }
+  ]
+}

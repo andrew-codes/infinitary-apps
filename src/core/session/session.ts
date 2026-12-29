@@ -3,10 +3,15 @@ import type { ShellAuditBody } from "@shared/auditEvents";
 import type { CutOff } from "@shared/authFailure";
 import type { CrewSpeed, SpeedSelection } from "@shared/crewSpeed";
 import type { FmEvent } from "@shared/events";
-import type { Reasoning } from "@shared/reasoning";
+import type { PersistentSelection, persistentAskSchema, Reasoning } from "@shared/reasoning";
+import type { ContainerRuntime } from "@shared/runsIn";
 import type { SourceIdentity } from "@shared/selfSource";
+import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import type { ToolObservation } from "@shared/toolCompletion";
+import type { z } from "zod";
+import type { Start } from "../../../worker-environments/lib/files.ts";
 import type { RunbookSkillFiles, ServedRunbook } from "../../shared/runbooks";
+import type { JobOutput } from "../jobs/jobManager";
 import type { ServedInstructions, ServedState } from "../orchestrator/seat";
 import type { ModelRuntime } from "../pi/types";
 import type { BoundTool, CrewmateToolDelegate } from "./tools";
@@ -35,7 +40,7 @@ export type SessionBackend = "pi" | "claude" | "antigravity";
 /**
  * What a backend can honestly deliver on the control plane. Steer is the
  * axis that splits the field: the Firstmate role requires native mid-turn
- * steer (steer-only turns, captain rev-5); crewmates tolerate an explicit
+ * steer (a message never cuts its turn, captain rev-5); crewmates tolerate an explicit
  * followup-queue emulation (deliver as the next turn, surfaced honestly).
  * `steer: "none"` is deliberately not representable - it is never built.
  * A role states what it needs on its spec (`needs`), and a factory refuses
@@ -223,6 +228,8 @@ export type SessionBounds = {
     requestTimeoutMs?: number;
     /** One prompt, whole. */
     turnTimeoutMs?: number;
+    /** The app command the turn waits on now, by name, which its cut then names. */
+    waitingOn?: () => string | undefined;
   };
   request?: {
     maxOutputTokens?: number;
@@ -234,7 +241,25 @@ export type SessionBounds = {
 };
 
 /** Variables, and folders to put first on the search path, that a session's shell carries. */
-export type TaskShell = { env: Readonly<Record<string, string>>; path: readonly string[] };
+export type TaskShell = {
+  env: Readonly<Record<string, string>>;
+  path: readonly string[];
+  /**
+   * The program that stands in for `bash` when the task's commands run in an
+   * environment of its own: `enter -c <command>` (`TaskEnvironments`). With
+   * it, no command of the session starts on the computer itself.
+   */
+  enter?: string;
+  /** The files such a session's own file tools work on, when its working copy is in there too. */
+  inside?: InsideFiles;
+};
+
+export type InsideFiles = {
+  /** Starts a command inside, with no shell between. */
+  start: Start;
+  /** Puts inside what the app wrote in the task's folders since, for the session to find it there. */
+  give: () => Promise<void>;
+};
 
 /**
  * `maxContextTokens` is a ceiling; `belowPriceStep` summarizes before a
@@ -242,6 +267,10 @@ export type TaskShell = { env: Readonly<Record<string, string>>; path: readonly 
  * Neither leaves the backend's own trigger (`summaryCompaction`).
  */
 export type SessionCompaction = { maxContextTokens?: number; belowPriceStep?: true };
+
+/** What the task asks of Persistent for one request (`persistentAskSchema`); undefined asks nothing. */
+export type PersistentAsk = NonNullable<z.infer<typeof persistentAskSchema>> | undefined;
+export type { PersistentSelection };
 
 export type SessionSpec = {
   homeSource?: SourceIdentity;
@@ -268,6 +297,20 @@ export type SessionSpec = {
     requested: (model: { provider: string; id: string }) => CrewSpeed | Promise<CrewSpeed>;
     record: (model: { provider: string; id: string }, selection: SpeedSelection) => void;
   };
+  /**
+   * OpenAI's Persistent reasoning level for a crew session (docs/model-lists.md,
+   * "Persistent"): asked before each request, so a change reaches the open
+   * conversation at its next request. Absent sends every request as Pi built it.
+   */
+  persistent?: {
+    ask: (model: { provider: string; id: string }) => PersistentAsk | Promise<PersistentAsk>;
+    record: (
+      model: { provider: string; id: string; name?: string },
+      selection: PersistentSelection,
+    ) => void;
+    /** The session opens with Persistent in force, so its reasoning names Persistent from the start. */
+    opens?: true;
+  };
   thinking: { level: ThinkingLevel | "off"; perTurn?: boolean; quick?: boolean };
   /** The base prompt the role built, and the captain-owned text served after it. */
   instructions: { base: string; served?: ServedInstructions };
@@ -280,6 +323,12 @@ export type SessionSpec = {
    * build it; a computer that runs work refuses it.
    */
   fenced?: true;
+  /**
+   * The container runtime the session's commands run in, on the computer that
+   * runs it (docs/worker-environments.md, "In the app"): that computer opens
+   * the container before the session and refuses the open where it cannot.
+   */
+  runsIn?: ContainerRuntime;
   /**
    * The provider's own web search with the coding set (Claude's client
    * WebSearch, the Pi factory's Codex `web_search`): false takes it away, as
@@ -322,6 +371,11 @@ export type SessionSpec = {
    * no provider lists or stages a skill from it.
    */
   noRepositorySkills?: true;
+  /**
+   * Told which of the working copy's own instructions and skills this
+   * conversation goes without, each time it reads them and leaves one out.
+   */
+  projectFilesSkipped?: (files: readonly SkippedProjectFile[]) => void;
   runbookSkills?: RunbookSkillFiles[];
   /**
    * The runbooks the home served this session, whose text is in its
@@ -331,10 +385,9 @@ export type SessionSpec = {
   runbooks?: ServedRunbook[];
   tools: readonly BoundTool[];
   /**
-   * Bound app tools the session holds as task commands in its shell instead
-   * of in `tools`, when its runtime's switch serves commands
-   * (docs/axi-commands.md, "The switch"); absent, its shell is granted the
-   * bridged ones among `tools`, which it is also served.
+   * Bound app tools the session runs as commands, in its shell or through its
+   * command tool, and never among `tools` (docs/axi-commands.md); absent on a
+   * session that holds none, such as a one-shot question.
    */
   appCommands?: readonly BoundTool[];
   /**
@@ -356,6 +409,13 @@ export type SessionSpec = {
    * fold keeps its own prompt.
    */
   summaryInstructions?: string;
+  /**
+   * Told what each request of the conversation itself held, in tokens as the
+   * provider counted them: its whole input, cached or not. A client's own
+   * summary requests and a subagent's are left out, and a request with no
+   * count is not told.
+   */
+  onRequestTokens?: (tokens: number) => void;
   /**
    * How much a crewmate does without a person's yes, read at each client
    * start (docs/managed-policy.md, "Approval modes"): the person's Crew
@@ -406,8 +466,19 @@ export type SessionSpec = {
   callbacks?: CrewmateToolDelegate;
 };
 
-/** A background task a backend's own client runs (`background_work_changed`). */
-export type ClientBackgroundTask = { id: string; description: string };
+/** A background task a backend's own client runs, or ran and has not told its model of (`background_work_changed`). */
+export type ClientBackgroundTask = { id: string; description: string; ended?: ClientTaskEnd };
+
+/** How a client's background task ended, as the client says it. */
+export type ClientTaskEnd = {
+  /** `unseen`: the client no longer runs it and has not said how it ended. */
+  status: "completed" | "failed" | "stopped" | "unseen";
+  output?: JobOutput;
+  /** What the client says of it: a subagent's final answer, or a command's result in one line. */
+  summary?: string;
+  /** With `stopped`: this session's own interrupt or close stopped it, which the client never tells its model. */
+  by?: "interrupt" | "close";
+};
 
 /** A running background job out of the host's sight, as its runner names it (`background_work_changed`). */
 export type BackgroundJobName = { id: string; command: string };
@@ -428,6 +499,12 @@ export type SessionEvent =
        * A backend that cannot tell leaves it absent and says `unknown`.
        */
       turn?: "goes-on" | "unknown";
+      /**
+       * Pi's overflow recovery: it folded to send the refused request again.
+       * Pi sends it again once per input it reads, so a line steered into the
+       * turn now would earn it another fold (`CrewSessions.hearFold`).
+       */
+      retry?: true;
     }
   | {
       type: "background_work_changed";
@@ -435,7 +512,9 @@ export type SessionEvent =
       /**
        * The background tasks the backend's own client runs now and ends
        * with it, when it names them (a Claude session's): each by the id
-       * its model was given and what the model said it is. Whoever holds
+       * its model was given and what the model said it is. One that ended
+       * stays named, with its end, until the client has told its model, so
+       * a task no longer named is one its model knows ended. Whoever holds
        * the client keeps them, so the crewmate is told of each the client's
        * end or a stop cuts off (`CrewSupervisor`, `SessionHost`).
        */
@@ -499,9 +578,21 @@ export type SessionEvent =
       type: "model_served";
       model: { provider: string; id: string };
       fallback?: { from: { provider: string; id: string }; category?: string };
-    };
+    }
+  /**
+   * How a cut conversation (`cutForLateTurn`) came out at its first request.
+   * `answered`: the model answers in it, so it is the conversation now, under
+   * the session's own id. `refused`: it did not open or the provider refused
+   * it, and the session is back on the whole conversation; `inputLost` when
+   * the turn failed over it and what that turn read is not in the whole one.
+   */
+  | { type: "late_cut"; outcome: "answered" }
+  | { type: "late_cut"; outcome: "refused"; inputLost?: true };
 
 export type WritingModel = { model: string; modelEffort?: Reasoning["level"] };
+
+/** A steer whose turn ended before the client said whether it took it (`steersInQuestion`). */
+export type SteerInQuestion = { text: string; taken: Promise<boolean> };
 
 /** A live session. */
 export type ModelSession = {
@@ -559,8 +650,24 @@ export type ModelSession = {
    * recovery after a fold. A session without it takes a steer.
    */
   steerFirst?(text: string, images?: SessionImage[]): Promise<void>;
+  /**
+   * Moves each shell command the running turn waits on to the client's
+   * background, where it goes on and is announced when it ends, so a steer is
+   * read at once. Never a subagent. Answers whether any moved, so false from a
+   * client that moves a long one by itself; absent where a waiting command
+   * never holds a steer back.
+   */
+  backgroundCommands?(): Promise<boolean>;
   /** Steers accepted that no turn took in, taken idle at a turn's end. */
   takeUndeliveredSteers(): string[];
+  /**
+   * The steers a turn's end left with a live client that may still take each
+   * in a turn it starts by itself (Claude). Asking takes them out of
+   * `takeUndeliveredSteers`; `taken` then settles once for each: true when
+   * the client read it, false when it no longer can, so the owner delivers
+   * it again. An owner that never asks gets them back undelivered.
+   */
+  steersInQuestion?(): SteerInQuestion[];
   /** Honored when the spec asked for `thinking.perTurn`. */
   setThinkingLevel(level: ThinkingLevel): void;
   /**
@@ -588,6 +695,22 @@ export type ModelSession = {
    */
   cutSummary?(failure: string): boolean;
   /**
+   * A person's stop: the open turn, or the client's own, ends within
+   * `END_TURN_WAIT_MS` even when the backend ignores its stop, with no
+   * `turn_failed` for it. A backend that had to be let go of stays let go,
+   * so the owner opens the conversation again from its saved id. The bounds'
+   * watcher answers it for every backend (`BoundsWatcher`), so no backend
+   * implements it; an owner of an unwatched session has only `abort`.
+   */
+  endTurn?(): Promise<void>;
+  /**
+   * Lets go at once, for a turn that ignored its stop: nothing more is
+   * written to the saved conversation, `closed` resolves without waiting for
+   * what ignored the stop, and the open prompt may never settle. A backend
+   * whose `dispose` already does that leaves it out.
+   */
+  letGoNow?(): void;
+  /**
    * Stops the running turn where nothing it did is lost, for an update
    * (docs/alpha.md, "Saving work before an update"): once asked, no tool call starts and none is
    * handed to the client, a call already running finishes and its result
@@ -601,6 +724,14 @@ export type ModelSession = {
   stopSafely?(options?: SafeStopOptions): Promise<SafeStopOutcome>;
   /** Lets go of the live client at an idle boundary; the next prompt reattaches. */
   detach(): Promise<void>;
+  /**
+   * Goes on, from the next prompt, without the long tool answers and older
+   * app state its conversation holds (`lateTurnCut.ts`), at an idle boundary
+   * only. The saved conversation is never changed. Answers whether it cut:
+   * false when that would take too little off. `late_cut` says how the first
+   * request went.
+   */
+  cutForLateTurn?(): Promise<boolean>;
   /**
    * Lets go of the live client only while nothing of the conversation runs,
    * its client's own background work included, deciding that where the
@@ -639,6 +770,23 @@ export class StoppedBeforeStartError extends Error {
   constructor() {
     super("Infinitary stopped this turn to update before it started.");
     this.name = "StoppedBeforeStartError";
+  }
+}
+
+/**
+ * A prompt whose client the system refused to start for want of room for
+ * one more program (a full process table, memory or open files): no client
+ * ran, so no model read its words, and its owner sends them again once
+ * there is room. `code` is the system's code, read from the child's own
+ * error event, since a client library's wrapped error may not keep it.
+ */
+export class ClientStartShortage extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ClientStartShortage";
   }
 }
 

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "remote-login-lines-own-language",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Adding, joining and updating a computer reads in your language",
+      "body": "In a language other than English, the lines Infinitary shows while it adds, updates or removes a computer over Remote Login, and the reason one could not be added or updated, now read in your language, in Settings, Devices and in Activity. The lines that say a computer joined, and the joining screen at first launch, no longer mix in the English words computer and this computer. A computer that controls your first mate from elsewhere names the first mate's computer in those lines.",
+      "noPicture": "Every view keeps its layout and English stays word for word the same; only the words change in the other languages.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

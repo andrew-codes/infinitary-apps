@@ -44,6 +44,8 @@ export type HomeImagesOptions = {
     accounts: readonly Pick<AccountNow, "id" | "providerId" | "enabled" | "kind">[];
     allowance: QuotaSnapshotView | null;
   } | null;
+  /** Whether an account on a computer may serve the task's project (Use on, `AccountSelector.allows`). */
+  allows(machineId: string, accountId: string, taskId: string): boolean;
   /** The device ids of the computers that run work. */
   workComputers(): readonly string[];
   sessions: Partial<Record<"pi", SessionFactory>>;
@@ -79,17 +81,29 @@ export class HomeImages {
     return this.refusals.apply(now ? imageAccountsOf(now.accounts, now.allowance, this.now()) : []);
   }
 
+  /** The same accounts as the task's pictures may use them, each its Use on leaves out marked. */
+  private accountsFor(machineId: string, taskId: string): ImageAccount[] {
+    return this.accountsOn(machineId).map((account) =>
+      this.options.allows(machineId, account.id, taskId) ? account : { ...account, leftOut: true },
+    );
+  }
+
   /**
-   * Whether a crewmate session opening now on a computer is served
-   * `generate_image`: that computer has an account that is on, whose row's
-   * switch is on and, for Codex, whose plan is not Free. `rows` names the
+   * Whether the task's crewmate session opening now on a computer is served
+   * `generate_image`: that computer has an account that is on, whose Use on
+   * takes the task's project, whose row's switch is on and, for Codex,
+   * whose plan is not Free. `rows` names the
    * rows that computer can make pictures for: a computer that runs work
    * makes Grok pictures only once its hello lists `grok-pictures`. The
    * allowance is read at each call.
    */
-  served(machineId: string, rows: readonly ImageGenerationRow[] = IMAGE_GENERATION_ROWS): boolean {
+  served(
+    machineId: string,
+    taskId: string,
+    rows: readonly ImageGenerationRow[] = IMAGE_GENERATION_ROWS,
+  ): boolean {
     const choice = this.options.choice();
-    return this.accountsOn(machineId).some(
+    return this.accountsFor(machineId, taskId).some(
       (account) => rows.includes(account.row) && imageAccountServes(choice, account),
     );
   }
@@ -130,7 +144,7 @@ export class HomeImages {
     return generateImage(
       {
         choice: () => this.options.choice(),
-        accounts: () => this.accountsOn(LOCAL_MACHINE_ID),
+        accounts: () => this.accountsFor(LOCAL_MACHINE_ID, caller.taskId),
         bind: (account) =>
           this.options.bindAccount(
             account.id,

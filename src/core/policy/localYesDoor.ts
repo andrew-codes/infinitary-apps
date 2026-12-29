@@ -47,9 +47,10 @@ export type LocalYesDoorOptions = {
  * The door to a computer's yes (docs/managed-policy.md, "A yes on this
  * computer"): a loopback listener of its running process, whose port and key
  * it writes to `local-yes-door.json` in its data folder, readable by this
- * account alone. This computer's window, its notification and `work allow`,
- * `work end` and `work status` answer through it, and the home's update over
- * Remote Login (`work update --from-home`) asks through it. Like `infinitary-axi`'s
+ * account alone. A first mate’s `allow` and a work computer’s window,
+ * notification, `work allow`, `work end` and `work status` reach it there.
+ * The home's update over Remote Login (`work update --from-home`) asks
+ * through it. Like `infinitary-axi`'s
  * door (docs/axi-commands.md, "Never the crew's"), it reads which program
  * holds the other end of each request from the system's process table, and
  * refuses a program this run started, directly or through programs it

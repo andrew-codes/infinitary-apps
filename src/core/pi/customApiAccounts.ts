@@ -16,10 +16,12 @@ import {
   customApiConnectInputSchema,
   customApiInputSchema,
   customDefaultCacheRetention,
+  reportedProviderName,
   withListedLimits,
 } from "@shared/customApi";
 import type { CustomFileDefinition, CustomHomeConnection } from "@shared/customApiFile";
 import { customCheckRetry, customChecksAtOnce, runCustomChecks } from "@shared/customCheckPool";
+import { integrationsMcpKeyUnreadable } from "@shared/i18n/messages.generated";
 import type { WebSocket } from "ws";
 import type { AccountRef } from "../accounts/accountBackend";
 import {
@@ -64,20 +66,46 @@ import {
   createCustomApiTransport,
   readCustomApiDestination,
 } from "./customApiTransport";
-import { setCustomCacheRetention, setCustomCompaction } from "./customCompaction";
+import {
+  setCustomCacheRetention,
+  setCustomCompaction,
+  setCustomReportedProvider,
+} from "./customCompaction";
 import { createModelRuntime } from "./modelRuntime";
 import { OPENAI_API_URL, type OpenAiVoice, openOpenAiVoiceSocket } from "./openAiVoiceSocket";
 
 // This owner alone may read/write a custom key or secret header. Pi receives only an in-memory
 // availability marker; the literal credential never goes through its config
 // resolver, environment, request hooks, model definitions or session state.
+// A key given from Secrets (`customApiKeys.ts`) is the one exception: the file
+// names its entry under `kept` and holds no value.
 type Stored = {
   input: CustomApiInput;
+  kept?: CustomKept;
   credentialRevision: string;
   storageRevision: string;
   proofs: Record<string, CustomModelProof>;
   capabilities?: Record<string, CustomCapabilities>;
   reviewedCertificates: CustomApiView["certificates"];
+};
+/** The Secrets entries a connection's values are kept in; a secret header by its lower-case name. */
+export type CustomKept = { key?: string; headers?: Record<string, string> };
+/** Secrets, as this owner reads the values it keeps there. */
+export type CustomKeptValues = {
+  /** The value, or undefined while Secrets cannot give it. */
+  read(ref: string, of: { accountId: string; baseUrl: string }): Promise<string | undefined>;
+  forget(ref: string): void;
+};
+/** What a give reads of a saved connection, none of it secret. */
+export type CustomKeyFacts = Pick<CustomApiInput, "baseUrl" | "mode" | "protocol"> & {
+  headers: { name: string; secret: boolean }[];
+  models: string[];
+  hasKey: boolean;
+  tokenCommand: boolean;
+  /** Approved from a connection file or the first mate's computer, or held by it. */
+  followed: boolean;
+  held: boolean;
+  credentialRevision: string;
 };
 type Draft = Stored & {
   id: string;
@@ -85,6 +113,11 @@ type Draft = Stored & {
   failures: Map<string, CustomApiError>;
   /** The models whose check is in flight; several run at once (`runCustomChecks`). */
   checking: Set<string>;
+  /**
+   * Made for a kept secret the captain allowed (`draftWith`): its save cannot
+   * ask them to stop the crew first, so it lands beside a running request.
+   */
+  given?: true;
   /**
    * The reasoning levels this draft's last reading of the server's list named,
    * by model: what Find tries on a level field. A model the list did not name,
@@ -122,6 +155,11 @@ type Live = {
   ready?: ModelRuntime;
   waiters: Set<() => void>;
   active: number;
+  /** Its kept values are not in memory yet, or were replaced since (`unlock`). */
+  locked: boolean;
+  unlocking?: Promise<void>;
+  /** Counts each replacement of a kept value, so a read that began before it is not used. */
+  replacements: number;
   /** Its live voice connections, which end with it. */
   voices?: Set<WebSocket>;
   /** Its fresh check in flight (`recheck`); Disconnect aborts it. */
@@ -139,6 +177,9 @@ export class CustomApiAccountOwner {
   private readonly drafts = new Map<string, Draft>();
   private readonly live = new Map<string, Live>();
   private readonly limitListeners = new Set<(accountId: string) => void>();
+  private keptValues: CustomKeptValues | undefined;
+  /** A saved connection could not be read, so what it keeps in Secrets is not known. */
+  private unread = false;
 
   /**
    * `resolve` stands in for DNS in tests, for the address and the model list; policy still classifies every answer.
@@ -212,6 +253,8 @@ export class CustomApiAccountOwner {
     const input = customApiConnectInputSchema.parse(raw);
     let draft: Draft;
     try {
+      if (input.replaceAccountId)
+        await this.unlockCarried(this.requireLive(input.replaceAccountId), input);
       const { mode, exception } = await this.networkFor(input);
       const { addressException, homeChecks, ...rest } = input;
       const view = this.prepare(
@@ -318,24 +361,29 @@ export class CustomApiAccountOwner {
     const sameAddress = (previous: CustomApiInput) =>
       previous.baseUrl === input.baseUrl && previous.mode === input.mode;
     const previous = source?.input ?? original?.stored.input;
+    const previousKept = (source ?? original?.stored)?.kept;
+    // A value carried over stays the one Secrets keeps; a typed one leaves it.
+    const kept: CustomKept = {};
     if (input.tokenCommand && (input.key || input.noKey)) throw new CustomApiError("credential");
     // An allowance reader runs under the approval its token command's Save gives.
     if (input.allowanceReader && !input.tokenCommand) throw new CustomApiError("credential");
     if (!input.tokenCommand && !input.noKey && !input.key) {
       if (!previous || !sameAddress(previous)) throw new CustomApiError("credential");
       input.key = previous.key;
+      if (previousKept?.key) kept.key = previousKept.key;
     }
     // An empty secret value keeps the one saved under that name, at the same address only.
     input.headers = input.headers.map((header) => {
       if (!header.secret || header.value) return header;
-      const kept =
+      const name = header.name.toLowerCase();
+      const saved =
         previous && sameAddress(previous)
-          ? previous.headers.find(
-              (saved) => saved.secret && saved.name.toLowerCase() === header.name.toLowerCase(),
-            )
+          ? previous.headers.find((one) => one.secret && one.name.toLowerCase() === name)
           : undefined;
-      if (!kept) throw new CustomApiError("header");
-      return { ...header, value: kept.value };
+      if (!saved) throw new CustomApiError("header");
+      const ref = previousKept?.headers?.[name];
+      if (ref) kept.headers = { ...kept.headers, [name]: ref };
+      return { ...header, value: saved.value };
     });
     // A server that needs no key gets none, wherever it is.
     if (input.tokenCommand) {
@@ -414,6 +462,7 @@ export class CustomApiAccountOwner {
     // never counts for a new key, token command, secret value or storage choice.
     const draft: Draft = {
       input,
+      ...(kept.key || kept.headers ? { kept } : {}),
       credentialRevision:
         basis && credentialOf(basis.input) === credentialOf(input)
           ? basis.credentialRevision
@@ -562,6 +611,67 @@ export class CustomApiAccountOwner {
     this.drafts.delete(draftId);
   }
 
+  /** Names the Secrets entry a draft's key, or its header of this name, is kept in. */
+  keepIn(draftId: string, header: string | undefined, ref: string): void {
+    const draft = this.requireDraft(draftId);
+    draft.kept =
+      header === undefined
+        ? { ...draft.kept, key: ref }
+        : { ...draft.kept, headers: { ...draft.kept?.headers, [header.toLowerCase()]: ref } };
+  }
+
+  /** A draft of a saved connection with one value given: its key, or its secret header of this name. */
+  async draftWith(
+    accountId: string,
+    /** Its name now, so the settings a save keeps and the record it returns do not hold an earlier one. */
+    label: string,
+    header: string | undefined,
+    value: string,
+  ): Promise<CustomApiView> {
+    const live = this.requireLive(accountId);
+    const drafted = (): CustomApiInput => {
+      const { input } = live.stored;
+      // Blank values carry over the saved ones, where each is kept with them.
+      const headers = input.headers.map((one) => (one.secret ? { ...one, value: "" } : one));
+      const replacing = { ...input, label, headers, replaceAccountId: accountId };
+      if (header === undefined) return { ...replacing, key: value, noKey: false };
+      const at = headers.findIndex((one) => one.name.toLowerCase() === header.toLowerCase());
+      const given = { name: headers[at]?.name ?? header, value, secret: true };
+      return {
+        ...replacing,
+        key: "",
+        headers: at < 0 ? [...headers, given] : headers.with(at, given),
+      };
+    };
+    await this.unlockCarried(live, drafted());
+    const view = this.prepare(drafted());
+    if (view.draftId) this.requireDraft(view.draftId).given = true;
+    return view;
+  }
+
+  /** Checks every model of a draft, as Save does; throws the first failure. */
+  async checkAll(draftId: string): Promise<void> {
+    const draft = this.requireDraft(draftId);
+    if (!draft.input.models.length) throw new CustomApiError("limits");
+    let failed: CustomApiError | undefined;
+    await runCustomChecks(draft.input.models, {
+      atOnce: customChecksAtOnce(draft.input.mode),
+      signal: draft.abort.signal,
+      check: async (model) => {
+        await this.check(draftId, model.id);
+        const failure = draft.failures.get(model.id);
+        return failure
+          ? { result: failure, retry: customCheckRetry(failure), stop: true }
+          : { result: undefined };
+      },
+      finished: (_model, failure: CustomApiError | undefined) => {
+        failed ??= failure;
+      },
+    });
+    if (failed) throw failed;
+    if (!this.allChecked(draft)) throw new CustomApiError("incompatible");
+  }
+
   draftReplacement(draftId: string): string | undefined {
     return this.requireDraft(draftId).input.replaceAccountId;
   }
@@ -579,12 +689,13 @@ export class CustomApiAccountOwner {
     if (paused && draft.input.replaceAccountId)
       throw new Error("A paused candidate cannot replace a working connection.");
     const old = this.live.get(ref.accountId);
-    if (old?.active)
+    if (old?.active && !draft.given)
       throw new Error(
         "Wait for this connection's requests to finish before applying a replacement.",
       );
     const stored: Stored = {
       input: { ...draft.input, replaceAccountId: undefined },
+      ...(draft.kept ? { kept: draft.kept } : {}),
       credentialRevision: draft.credentialRevision,
       storageRevision: draft.storageRevision,
       proofs: { ...draft.proofs },
@@ -593,14 +704,19 @@ export class CustomApiAccountOwner {
     };
     this.write(ref, stored);
     if (old) {
-      // Apply only at the idle boundary checked by the vault's caller. Keep
-      // existing runtime closures alive; their next request reads this owner.
-      old.transport?.close();
+      // Keep existing runtime closures alive; their next request reads this owner.
+      // A request still running, which only a given value saves beside, ends on the one it began with.
+      if (!old.active) old.transport?.close();
       old.transport = undefined;
       old.tokenCommandFailed = undefined;
       old.stored.input.key = "";
       old.stored.input.headers = [];
+      const left = refsOf(old.stored.kept);
       old.stored = stored;
+      old.locked = false;
+      old.replacements++;
+      const named = refsOf(stored.kept);
+      for (const ref of left) if (!named.includes(ref)) this.keptValues?.forget(ref);
       // A replacement may no longer follow what held it; the reapply after every save holds it again if it does.
       old.followed = undefined;
       // Replacement preserves Pause and use choices; Resume is separate.
@@ -613,6 +729,8 @@ export class CustomApiAccountOwner {
         closed: false,
         waiters: new Set(),
         active: 0,
+        locked: false,
+        replacements: 0,
       });
     this.cancel(draftId);
   }
@@ -633,10 +751,121 @@ export class CustomApiAccountOwner {
         closed: false,
         waiters: new Set(),
         active: 0,
+        locked: refsOf(stored.kept).length > 0,
+        replacements: 0,
       });
     } catch {
       /* An unreadable private store stays unavailable, never invent a key. */
+      this.unread = true;
     }
+  }
+
+  /** Where the values given from Secrets are read, from the home's start on. */
+  keepValuesIn(values: CustomKeptValues): void {
+    this.keptValues = values;
+  }
+
+  /** Every Secrets entry a saved connection names; undefined while one could not be read. */
+  keptRefs(): string[] | undefined {
+    if (this.unread) return undefined;
+    return [...this.live.values()].flatMap((live) => refsOf(live.stored.kept));
+  }
+
+  /** The saved connections that name one of these entries. */
+  accountsKeeping(refs: readonly string[]): string[] {
+    return [...this.live]
+      .filter(([, live]) => refsOf(live.stored.kept).some((ref) => refs.includes(ref)))
+      .map(([id]) => id);
+  }
+
+  /**
+   * These entries hold a new value, which the next request reads. Its models'
+   * checks stand: the address, and what each model answers there, are the same.
+   */
+  valuesReplaced(refs: readonly string[]): void {
+    for (const id of this.accountsKeeping(refs)) {
+      const live = this.live.get(id);
+      if (!live) continue;
+      live.locked = true;
+      live.replacements++;
+      // A turn in flight ends on the value it began with.
+      if (!live.active) live.transport?.close();
+      live.transport = undefined;
+    }
+  }
+
+  /**
+   * Before a draft of it: reads its kept values only when the draft leaves
+   * one blank to carry over, so a value Secrets can no longer open never
+   * stops a new one from taking its place.
+   */
+  private async unlockCarried(
+    live: Live,
+    draft: Pick<CustomApiInput, "key" | "noKey" | "tokenCommand" | "headers">,
+  ): Promise<void> {
+    const { kept } = live.stored;
+    const key = kept?.key && !draft.key && !draft.noKey && !draft.tokenCommand;
+    const header = draft.headers.some(
+      ({ name, secret, value }) => secret && !value && kept?.headers?.[name.toLowerCase()],
+    );
+    if (key || header) await this.unlock(live);
+  }
+
+  /** Reads its kept values into memory, once until one is replaced. */
+  private async unlock(live: Live): Promise<void> {
+    if (!live.locked) return;
+    live.unlocking ??= this.readKept(live).finally(() => {
+      live.unlocking = undefined;
+    });
+    await live.unlocking;
+  }
+
+  private async readKept(live: Live): Promise<void> {
+    while (live.locked) {
+      const { kept, input } = live.stored;
+      const began = live.replacements;
+      const read = async (ref: string) => {
+        const value = await this.keptValues?.read(ref, {
+          accountId: live.ref.accountId,
+          baseUrl: input.baseUrl,
+        });
+        // Saved again while it was read, which can forget this entry: the loop reads the new one.
+        if (!value && live.replacements === began) throw new CustomKeyUnread();
+        return value ?? "";
+      };
+      const key = kept?.key ? await read(kept.key) : undefined;
+      const headers = new Map<string, string>();
+      for (const [name, ref] of Object.entries(kept?.headers ?? {}))
+        headers.set(name, await read(ref));
+      if (live.closed) throw new CustomApiError("closed");
+      if (live.replacements !== began) continue;
+      const now = live.stored.input;
+      if (key !== undefined) now.key = key;
+      now.headers = now.headers.map((header) => ({
+        ...header,
+        value: headers.get(header.name.toLowerCase()) ?? header.value,
+      }));
+      live.locked = false;
+    }
+  }
+
+  /** What a give reads of a saved connection; undefined once it is gone. */
+  keyFacts(accountId: string): CustomKeyFacts | undefined {
+    const live = this.live.get(accountId);
+    if (!live || live.closed) return undefined;
+    const { input, credentialRevision } = live.stored;
+    return {
+      baseUrl: input.baseUrl,
+      mode: input.mode,
+      protocol: input.protocol,
+      headers: input.headers.map(({ name, secret }) => ({ name, secret })),
+      models: input.models.map((model) => model.id),
+      hasKey: hasKey(live.stored),
+      tokenCommand: Boolean(input.tokenCommand),
+      followed: Boolean(input.file ?? input.home),
+      held: held(live),
+      credentialRevision,
+    };
   }
 
   view(accountId: string, label: string, enabled: boolean): CustomApiView {
@@ -704,6 +933,12 @@ export class CustomApiAccountOwner {
     if (live.rechecking) throw new Error("A connection check is already running.");
     const abort = new AbortController();
     live.rechecking = abort;
+    try {
+      await this.unlock(live);
+    } catch (error) {
+      if (live.rechecking === abort) live.rechecking = undefined;
+      throw error;
+    }
     const stored = live.stored;
     const failures = new Map<string, CustomApiError>();
     // A Disconnect or an applied replacement meanwhile ends this check.
@@ -753,8 +988,23 @@ export class CustomApiAccountOwner {
   openAiVoices(accountId: string): boolean {
     const live = this.live.get(accountId);
     if (!live || live.closed || !live.enabled || held(live)) return false;
-    const { baseUrl, key, tokenCommand } = live.stored.input;
-    return baseUrl === OPENAI_API_URL && Boolean(key) && !tokenCommand;
+    const { baseUrl, tokenCommand } = live.stored.input;
+    return baseUrl === OPENAI_API_URL && hasKey(live.stored) && !tokenCommand;
+  }
+
+  /**
+   * Why a connection to OpenAI's own host reaches no live voice, or nothing
+   * when it reaches them or points at another host.
+   */
+  openAiVoiceMiss(accountId: string): OpenAiVoiceMiss | undefined {
+    const live = this.live.get(accountId);
+    if (!live || live.closed || this.openAiVoices(accountId)) return undefined;
+    const { baseUrl, tokenCommand } = live.stored.input;
+    if (!onOpenAiHost(baseUrl)) return undefined;
+    if (baseUrl !== OPENAI_API_URL) return "custom-address";
+    if (tokenCommand) return "key-command";
+    if (!hasKey(live.stored)) return "no-key";
+    return live.enabled ? undefined : "paused";
   }
 
   /** Opens a live voice connection with this connection's own key, which never leaves this owner. */
@@ -764,6 +1014,7 @@ export class CustomApiAccountOwner {
     live.active++;
     let socket: WebSocket;
     try {
+      await this.unlock(live);
       const { key, headers } = live.stored.input;
       socket = await openOpenAiVoiceSocket({
         voice,
@@ -858,9 +1109,7 @@ export class CustomApiAccountOwner {
           ? live.stored.capabilities?.[model.id]
           : capabilitiesOf(input, model, catalog);
         const retention = model.cacheRetention ?? customDefaultCacheRetention(input.protocol);
-        if (
-          !(snapshot?.cacheRetentions ?? customCacheRetentions(input.protocol)).includes(retention)
-        )
+        if (!customCacheRetentions(input.protocol, snapshot).includes(retention))
           throw new CustomApiError("incompatible");
         if (snapshot) capabilities[model.id] = snapshot;
         models.push(model);
@@ -922,6 +1171,7 @@ export class CustomApiAccountOwner {
     live.closed = true;
     setCustomCompaction(live.ref.providerId, []);
     setCustomCacheRetention(live.ref.providerId, []);
+    setCustomReportedProvider(live.ref.providerId, []);
     live.rechecking?.abort();
     live.transport?.close();
     for (const socket of live.voices ?? []) socket.terminate();
@@ -936,6 +1186,7 @@ export class CustomApiAccountOwner {
     const live = this.live.get(accountId);
     await live?.runtime?.catch(() => undefined);
     this.live.delete(accountId);
+    for (const ref of refsOf(live?.stored.kept)) this.keptValues?.forget(ref);
   }
 
   async runtime(ref: AccountRef): Promise<ModelRuntime> {
@@ -984,6 +1235,13 @@ export class CustomApiAccountOwner {
         model.cacheRetention ?? customDefaultCacheRetention(input.protocol),
       ]),
     );
+    setCustomReportedProvider(
+      live.ref.providerId,
+      input.models.map((model) => [
+        model.id,
+        reportedProviderName(input.protocol, model.providerName),
+      ]),
+    );
     runtime.registerProvider(live.ref.providerId, {
       api: input.protocol,
       baseUrl: input.baseUrl,
@@ -993,6 +1251,7 @@ export class CustomApiAccountOwner {
           live.active++;
           try {
             await this.admit(live, signal);
+            await this.unlock(live);
             if (!this.proofMatches(live.stored, modelId)) throw new CustomApiError("incompatible");
             const candidate = this.candidate(live.stored, modelId);
             live.transport ??= createCustomApiTransport({
@@ -1143,7 +1402,7 @@ export class CustomApiAccountOwner {
       baseUrl: input.baseUrl,
       mode: input.mode,
       protocol: input.protocol,
-      keyPresent: !input.noKey && Boolean(input.key),
+      keyPresent: !input.noKey && hasKey(stored),
       ...(input.tokenCommand ? { tokenCommand: input.tokenCommand } : {}),
       ...(input.allowanceReader ? { allowanceReader: input.allowanceReader } : {}),
       ...(accountId && this.live.get(accountId)?.tokenCommandFailed
@@ -1192,6 +1451,7 @@ export class CustomApiAccountOwner {
           ...(failure?.reason ? { reason: failure.reason } : {}),
           ...(failure?.retryAfterMs !== undefined ? { retryAfterMs: failure.retryAfterMs } : {}),
           ...(failure?.settingsRefused ? { settingsRefused: true as const } : {}),
+          ...(failure?.cacheRefused ? { cacheRefused: true as const } : {}),
           ...(failure?.timedOutAt ? { timedOutAt: { ...failure.timedOutAt } } : {}),
         };
       }),
@@ -1210,8 +1470,21 @@ export class CustomApiAccountOwner {
   private write(ref: AccountRef, stored: Stored): void {
     const target = join(ref.dir, "custom-auth.json");
     const temporary = join(ref.dir, `.${revision()}.pending`);
+    const { kept, input } = stored;
+    const saved: Stored = kept
+      ? {
+          ...stored,
+          input: {
+            ...input,
+            key: kept.key ? "" : input.key,
+            headers: input.headers.map((header) =>
+              kept.headers?.[header.name.toLowerCase()] ? { ...header, value: "" } : header,
+            ),
+          },
+        }
+      : stored;
     try {
-      writeFileSync(temporary, JSON.stringify(stored), { mode: 0o600 });
+      writeFileSync(temporary, JSON.stringify(saved), { mode: 0o600 });
       chmodSync(temporary, 0o600);
       renameSync(temporary, target);
     } finally {
@@ -1272,8 +1545,8 @@ function homeAnchor(draft: Draft): string | undefined {
 }
 /**
  * The connection's name, compaction, allowance reader and every model line
- * with its name and prices: a Save that changes one of them saves it, and
- * checks again only what its credential or line changed.
+ * with its name, prices and provider name: a Save that changes one of them
+ * saves it, and checks again only what its credential or line changed.
  */
 function namedLinesOf(input: CustomApiInput): string {
   return JSON.stringify([
@@ -1285,6 +1558,7 @@ function namedLinesOf(input: CustomApiInput): string {
       model.name ?? null,
       model.cost ?? null,
       model.compaction ?? null,
+      model.providerName ?? null,
     ]),
   ]);
 }
@@ -1300,9 +1574,38 @@ function capabilitiesOf(
     : model.statedReasoning
       ? customStatedCapabilities(protocol, model.statedReasoning)
       : undefined;
-  if (!(snapshot?.cacheRetentions ?? customCacheRetentions(protocol)).includes(retention))
+  if (!customCacheRetentions(protocol, snapshot).includes(retention))
     throw new CustomApiError("incompatible");
   return snapshot;
+}
+/**
+ * Why a connection to OpenAI's host reaches no live voice (`LiveVoiceLock`),
+ * nearest first: one only turned off is one switch from the voices.
+ */
+export const OPENAI_VOICE_MISSES = ["paused", "no-key", "key-command", "custom-address"] as const;
+export type OpenAiVoiceMiss = (typeof OPENAI_VOICE_MISSES)[number];
+
+/** Whether an address is on OpenAI's own API host, whatever its path. */
+function onOpenAiHost(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).host === new URL(OPENAI_API_URL).host;
+  } catch {
+    return false;
+  }
+}
+
+/** Secrets could not give a connection its kept value; the turn or check that needed it says so. */
+class CustomKeyUnread extends CustomApiError {
+  constructor() {
+    super("credential");
+    this.message = integrationsMcpKeyUnreadable();
+  }
+}
+function refsOf(kept: CustomKept | undefined): string[] {
+  return [...(kept?.key ? [kept.key] : []), ...Object.values(kept?.headers ?? {})];
+}
+function hasKey({ input, kept }: Pick<Stored, "input" | "kept">): boolean {
+  return Boolean(input.key || kept?.key);
 }
 function held(live: Live): boolean {
   return live.followed === "changed" || live.followed === "missing";

@@ -17,7 +17,7 @@ import { mockProviderOverrideModelsJson } from "./mockModels";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { watchFirstCrewmateDismissal } from "./noteDismissalWitness";
 import { windowShot } from "./pictures";
-import { projectSettings, taskWorktrees } from "./projects";
+import { openAddProject, projectSettings, taskWorktrees } from "./projects";
 import { promptInput } from "./prompt";
 import { putInLine, startedLine, taskKey } from "./rails";
 import { MOCK_GITHUB_STORY } from "./scenarios/changeStory";
@@ -113,7 +113,7 @@ test("a fresh install signs in, adds a project, asks the first mate and merges i
     await test.step("project: a new project started in Settings is a git project on main", async () => {
       await page.getByRole("button", { name: "Settings", exact: true }).click();
       await page.getByRole("tab", { name: "Projects", exact: true }).click();
-      const add = page.locator("[data-add-project]");
+      const add = await openAddProject(page);
       await add.getByRole("button", { name: "New project", exact: true }).click();
       await add.getByLabel("Name", { exact: true }).fill(PROJECT);
       await add.getByRole("button", { name: "Start project" }).click();

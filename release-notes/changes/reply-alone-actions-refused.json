@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reply-alone-actions-refused",
+      "reason": "The first mate's thread line written without a card body that also names buttons is now refused in words to the first mate's model instead of having its buttons dropped; once it writes the line without them, or sends the card again with its body, the line and the card a person sees are as before."
+    }
+  ]
+}

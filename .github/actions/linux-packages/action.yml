@@ -16,6 +16,13 @@ inputs:
     description: The packages artifact's name (linux-packages for x64, linux-packages-arm64 for arm64)
     required: false
     default: linux-packages
+  fetched:
+    description: >-
+      Set once the job already fetched a first copy into path, to that
+      download's own download-path; the copy is checked, and fetched again
+      here only when damaged. Empty fetches it here
+    required: false
+    default: ''
   run-id:
     description: >-
       An earlier run of this project whose linux-packages artifact to fetch,
@@ -37,6 +44,7 @@ runs:
     # A download that fails outright is fetched again too.
     - id: first
       name: Fetch the Linux packages
+      if: inputs.fetched == ''
       continue-on-error: true
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
@@ -54,7 +62,7 @@ runs:
         PACKAGES: ${{ inputs.path }}
         SUMS: ${{ inputs.sums }}
         ATTEMPT: first
-        FINISHED: ${{ steps.first.outputs.download-path }}
+        FINISHED: ${{ inputs.fetched || steps.first.outputs.download-path }}
       run: node "$GITHUB_ACTION_PATH/../../../scripts/linux-package-sums.ts" check
     - id: again
       name: Fetch the Linux packages again

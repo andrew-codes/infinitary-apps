@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "slow-record-read-ends-alone",
+      "kind": "fix",
+      "area": "other",
+      "title": "Reviews of past work no longer fail while the disk is busy",
+      "body": "On a long history, a crewmate looking back over past work, such as the last week, could be refused because finding the tasks took too long while your computer's disk was busy. That refusal also failed whatever else was being looked up at the time, such as your search of earlier tasks. Finding the tasks now takes a fraction of a second, one slow lookup no longer fails the others, and a crewmate whose lookup still runs too long is told to ask for a shorter stretch.",
+      "noPicture": "Nothing on screen changes; lookups that could fail now answer.",
+      "noDocsSite": "No docs site page describes how a crewmate looks up past work or how long a lookup may take.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

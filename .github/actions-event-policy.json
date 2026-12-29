@@ -6,7 +6,8 @@
       "include": [
         ".github/workflows/careful-review-check.yml",
         ".github/workflows/check-file-flag.yml",
-        ".github/workflows/contributor-agreement.yml"
+        ".github/workflows/contributor-agreement.yml",
+        ".github/workflows/registry.yml"
       ],
       "exclude": []
     }

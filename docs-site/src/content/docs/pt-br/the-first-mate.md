@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "92b4fe206b063c18"
-  "#what-your-first-mate-does":
-    "445bb8c333154838"
-  "#what-it-leaves-to-the-crew":
-    "b5449effe754d86b"
-  "#talking-to-your-first-mate":
-    "112ae9108f936249"
-  "#take-back-a-message":
-    "582900af3a0f234f"
-  "#add-pictures-and-files":
-    "87bff9dba19626ee"
-  "#talk-instead-of-typing":
-    "3adc744187b46873"
-  "#call-your-first-mate":
-    "d48caadd371bf438"
-  "#answer-it-on-a-card":
-    "677d2fa50dbf1d37"
-  "#the-whole-conversation":
-    "4b139bdd46dd4da0"
-  "#choosing-its-model":
-    "1c170c380fa1cb10"
-  "#keep-its-computer-on":
-    "08c683de7b7b2fe4"
 title: O imediato
 description: Quem é o seu imediato, o que ele faz e o que não faz, como falar com ele e como escolher o modelo com que ele responde.
 ---
@@ -106,20 +81,54 @@ Para trocar a tecla ou desativar o ditado, use **Ditado** em [Ajustes → Geral]
 
 Em uma ligação, você fala com o seu imediato em voz alta, e ele responde em voz alta.
 Ele sabe qual cartão está à sua frente e faz o que você pede, como faria com uma mensagem digitada.
+Pergunte sobre esse cartão e ele responde com o que o cartão diz; quando a parte que ele ouve não diz, como o que um botão de um cartão longo vai fazer, ele consulta o cartão primeiro e responde em poucos segundos, em vez de dizer que não sabe.
 Numa chamada, ele também percorre seus cartões assim que você pede: o próximo cartão, o anterior ou o próximo novo, um cartão pelo título, rolar o cartão à sua frente, maximizá-lo, sua conversa e as abas de um cartão de tarefa, e deixar o cartão à sua frente de lado ou trazer todos os cartões de volta.
-Ele também responde por você o cartão da frente: escolhe opções, digita nos campos e na caixa de resposta, responde na conversa dele e aperta um botão dizendo o nome dele; um botão que espera o seu clique, como um merge, precisa do seu sim: o seu imediato acende o botão, lê o botão para você e pergunta se você tem certeza, e só aperta quando você diz sim em seguida.
+Ele também responde por você o cartão da frente: escolhe opções, digita nos campos e na caixa de resposta, responde na conversa dele e aperta um botão dizendo o nome dele.
+Ele só aperta um botão ou escolhe uma opção quando você pede exatamente o que ela faz.
+Quando você pede algo que nenhum deles faz, como só uma parte do que um botão faria, ele coloca suas palavras na conversa do cartão, e o seu imediato ou o tripulante dono do cartão age de acordo com elas, como você as disse.
+Um botão que espera o seu clique, como um merge, precisa do seu sim: o seu imediato acende o botão, lê o botão para você e pergunta se você tem certeza, e só aperta quando você diz sim em seguida.
 Qualquer outra coisa no meio, como outro cartão vindo para a frente ou o cartão mudando, apaga a luz e não aperta nada.
 Alguns botões continuam sendo o seu próprio clique mesmo assim: permitir sempre ou tornar um sim permanente, um merge passando por cima das regras do branch, um passo que você roda no Terminal, guardar ou trazer segredos e botões que abrem os Ajustes.
 Com os modelos ao vivo do Gemini e o Nova Sonic, que não marcam onde começam as suas falas, um botão que espera o seu clique continua sendo o seu clique.
 Numa chamada de um telefone, os botões que abrem os Ajustes, entregam a você o navegador de uma tarefa ou decidem um pedido de segredos esperam o seu clique no computador.
 Um cartão que você pede pelo título vem para a frente onde quer que esteja, mesmo que você o tenha deixado de lado ou que ele apareça dentro do cartão de uma automação.
+Você não precisa dizer o título exato: diga o cartão com suas próprias palavras, pela tarefa, pela chave da tarefa ou por onde ele está.
+Se as suas palavras servirem para mais de um cartão, ele pergunta qual você quer, e se nenhum servir, ele avisa e diz o mais próximo.
+Em uma chamada pelo computador, peça para ver os cartões em lista ou em pilha, ou para ver a conversa. Se as visualizações estiverem lado a lado, o foco do teclado vai para a coluna que você pedir.
+Em uma chamada pelo computador, peça também para ver uma parte do cartão à sua frente, como um título, uma seção recolhida, uma pergunta ou uma figura: essa parte vai para o topo do cartão e se abre se estava recolhida.
+Diga também palavras dessa parte, e seu imediato as destaca. Ele só move o cartão quando você pede para ver algo, e pergunta qual parte você quer quando duas servem.
 Isso funciona com todo modelo de voz ao vivo, menos o GPT-Live, que só conversa.
 
-Primeiro escolha um modelo de voz ao vivo em Ajustes → **Inteligência** → **Modelos** → **Voz ao vivo**.
-A lista mostra as vozes que os seus logins alcançam: o Grok Voice com uma assinatura do Grok, os modelos ao vivo do Gemini com uma chave do Gemini que você adiciona ali, o GPT-Live e o GPT-Realtime com uma [API personalizada](/pt-br/subscriptions-and-quota/#custom-api) que usa a sua chave da OpenAI em `https://api.openai.com/v1`, o Nova Sonic com uma conta do Amazon Bedrock e o Grok Voice pelo OpenRouter.
+Primeiro escolha um modelo de voz ao vivo em Ajustes → **Inteligência** → **Voz ao vivo**.
+A lista mostra todos os provedores pelos quais o Infinitary consegue manter uma ligação, tenha você feito login neles ou não:
+
+- **Grok**: o Grok Voice, com uma assinatura do Grok. Uma chave de API do Grok não o inclui.
+- **Google**: os modelos ao vivo do Gemini, com uma chave do Gemini que você adiciona ali. Ela fica separada da chave do Gemini para Decisões.
+- **OpenAI**: o GPT-Live e o GPT-Realtime, com uma [API personalizada](/pt-br/subscriptions-and-quota/#custom-api) que usa a sua chave da OpenAI em `https://api.openai.com/v1`. Uma assinatura do Codex não os inclui.
+- **Amazon Bedrock**: o Nova 2.5 Sonic e o Nova 2 Sonic, com um login do Amazon Bedrock que usa um perfil da AWS em uma região em que o Nova Sonic é oferecido.
+- **OpenRouter**: o Grok Voice pelo OpenRouter, com um login do OpenRouter.
+
+Cada voz que você pode escolher diz o que ela consegue fazer em uma ligação e quem paga por ela.
+Um provedor que você ainda não pode usar diz do que precisa, por que um login que você já tem não conta, e tem um botão que inicia o passo: um login em Inteligência, a chave do Gemini ou o formulário de API personalizada já preenchido para a OpenAI.
+As vozes dele aparecem assim que esse passo é concluído.
 A sua primeira escolha de cada provedor mostra o que vai para ele e quem cobra a ligação.
-Cada escolha faz então uma breve ligação de teste, e o modelo só fica se essa ligação funcionar.
-**Desativar as ligações**, no mesmo lugar, esquece a escolha.
+Cada escolha faz então uma breve ligação de teste, e o modelo só fica se essa ligação funcionar; se ele não ficar, a linha abaixo dele diz por quê.
+**Ligações desativadas**, no topo da lista, esquece a escolha.
+
+Abaixo da voz que você escolheu, **Como soa** define como as ligações soam:
+
+- **Voz**: uma das vozes próprias desse modelo. A primeira é a que as ligações usavam antes.
+- **Ritmo**: Mais lento, Padrão ou Mais rápido.
+- **Espera antes de responder**: Padrão, ou Mais longa se você faz pausas no meio de um pensamento.
+
+**Ouvir**, ao lado de **Voz**, toca alguns segundos dessa voz no ritmo que você escolheu.
+A primeira vez de cada voz e ritmo usa alguns segundos de uma ligação; a amostra fica guardada no computador onde o seu imediato vive, então ouvir de novo não custa nada.
+
+No Padrão, as ligações soam como sempre soaram.
+Uma voz que não tem um ajuste para a sua velocidade recebe nas instruções o pedido de manter o ritmo, e uma voz sem ajuste para quanto tempo espera avisa isso abaixo da sua linha.
+Uma mudança chega a uma ligação já em andamento na próxima pausa, e você também pode pedir ao seu imediato, por exemplo “fale um pouco mais devagar nas ligações daqui para a frente”.
+Quando você pede isso em uma ligação, o Gemini 4 Live às vezes diz que vai fazer e não muda nada; com essa voz, ajuste **Ritmo** nos Ajustes ou escreva o pedido ao seu imediato.
+Se um provedor recusar um ajuste, a ligação continua no Padrão e a linha abaixo da voz diz qual ajuste ele recusou.
 
 Para ligar, pressione o ícone de telefone no fim da caixa de mensagem vazia, ou pressione ⌥⌘C (Ctrl+Alt+C no Linux e no Windows).
 Durante a ligação:
@@ -131,6 +140,8 @@ Durante a ligação:
 
 Pressione **Encerrar ligação**, ou ⌥⌘C de novo, para desligar; Esc nunca encerra uma ligação.
 Se uma ligação cair ou não conseguir começar, uma linha abaixo da caixa de mensagem diz o porquê, com um botão para o que fazer em seguida.
+Toque em **Dispensar** para tirar a linha.
+Com **Mostrar cartões sobre outros apps** ligado em Ajustes → Teclado, você também pode ligar pela caixa de mensagem sob os cartões, até sobre um jogo em tela cheia. Essa chamada termina quando os cartões somem. Uma chamada da janela do Infinitary continua, e um pequeno selo no topo da tela a mostra enquanto outro app está na frente. Durante uma chamada, ⌃⇧M (Ctrl+Shift+M no Windows) silencia e reativa o microfone de qualquer app.
 Os apps de iPhone, iPad e Android ligam para o seu imediato do mesmo jeito, pelo seu computador ([iPhone e iPad](/pt-br/iphone-and-ipad/#talk-to-your-first-mate)).
 O que uma ligação envia, e para quem, está em [O que sai do seu computador](/pt-br/what-leaves-your-computer/#calls-with-your-first-mate).
 

@@ -10,12 +10,12 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import koffi from "koffi";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { cloneOrCopy } from "../scripts/clone-or-copy.ts";
 import {
   ARCHES,
@@ -25,13 +25,16 @@ import {
   type ManifestEntry,
   unpackTree,
 } from "../scripts/ensure-bundled-git.ts";
+import { hostEnv } from "../src/core/hostEnv";
+import { unsharedBytes as privateBytes } from "../src/core/workspace/macFiles";
 import { scratchDir } from "./helpers/scratchDirs";
 
 /**
- * `pnpm install` places the app's git (vendor/git) and the ONNX runtime files
- * (src/renderer/src/generated/ort) in every working copy of this project. On
- * a Mac each one is an APFS clone, so the copies share those blocks instead
- * of each holding its own; where cloning cannot run, a plain copy lands.
+ * `pnpm install` places the app's git (vendor/git), the ONNX runtime files
+ * (src/renderer/src/generated/ort) and Electron in every working copy of this
+ * project. On a Mac each one is an APFS clone, so the copies share those
+ * blocks instead of each holding its own; where cloning cannot run, a plain
+ * copy lands.
  * These run the install steps against real files and, on a Mac, read APFS's
  * own count of the bytes a file shares with no clone.
  */
@@ -39,28 +42,6 @@ import { scratchDir } from "./helpers/scratchDirs";
 const repoRoot = join(__dirname, "..");
 const isMac = process.platform === "darwin";
 const MIB = 1024 * 1024;
-
-let getattrlist: ((...args: unknown[]) => number) | undefined;
-
-/** The bytes of `file` no clone shares: APFS's ATTR_CMNEXT_PRIVATESIZE (macOS only). */
-function privateBytes(file: string): number {
-  getattrlist ??= koffi
-    .load("/usr/lib/libSystem.B.dylib")
-    .func(
-      "int getattrlist(const char *path, void *attrList, void *attrBuf, size_t attrBufSize, uint32_t options)",
-    );
-  // struct attrlist: bitmapcount, reserved, then common/vol/dir/file/fork groups.
-  const request = Buffer.alloc(24);
-  request.writeUInt16LE(5, 0);
-  request.writeUInt32LE(0x8000_0000, 4); // ATTR_CMN_RETURNED_ATTRS
-  request.writeUInt32LE(0x8, 20); // ATTR_CMNEXT_PRIVATESIZE, under FSOPT_ATTR_CMN_EXTENDED
-  const reply = Buffer.alloc(64);
-  // FSOPT_ATTR_CMN_EXTENDED | FSOPT_PACK_INVAL_ATTRS | FSOPT_NOFOLLOW
-  const status = getattrlist(file, request, reply, reply.length, 0x20 | 0x8 | 0x1);
-  if (status !== 0) throw new Error(`getattrlist ${file} answered ${status}`);
-  // length (4), the returned attribute set (20), then the private size.
-  return Number(reply.readBigUInt64LE(24));
-}
 
 function plantFolder(dir: string): Buffer {
   const program = randomBytes(MIB);
@@ -81,24 +62,24 @@ function expectSameFolder(copy: string, program: Buffer): void {
 }
 
 describe("cloneOrCopy", () => {
-  it("copies a folder whole, links kept as links, sharing the program's blocks on a Mac", () => {
+  it("copies a folder whole, links kept as links, sharing the program's blocks on a Mac", async () => {
     const dir = scratchDir("infinitary-clone-");
     const program = plantFolder(join(dir, "source"));
 
     cloneOrCopy(join(dir, "source"), join(dir, "copy"));
 
     expectSameFolder(join(dir, "copy"), program);
-    if (isMac) expect(privateBytes(join(dir, "copy", "bin", "tool"))).toBe(0);
+    if (isMac) expect(await privateBytes(join(dir, "copy", "bin", "tool"))).toBe(0);
   });
 
-  it("lands a plain copy when cloning cannot run", () => {
+  it("lands a plain copy when cloning cannot run", async () => {
     const dir = scratchDir("infinitary-clone-");
     const program = plantFolder(join(dir, "source"));
 
     cloneOrCopy(join(dir, "source"), join(dir, "copy"), { cp: "/usr/bin/false" });
 
     expectSameFolder(join(dir, "copy"), program);
-    if (isMac) expect(privateBytes(join(dir, "copy", "bin", "tool"))).toBeGreaterThan(0);
+    if (isMac) expect(await privateBytes(join(dir, "copy", "bin", "tool"))).toBeGreaterThan(0);
   });
 
   it("refuses a target that already exists", () => {
@@ -178,8 +159,8 @@ describe("ensure-bundled-git.ts", () => {
       expectPlacedGit(second, arch, entryFor(arch));
       expect(existsSync(join(cachedTreeDir(entryFor(arch), cacheDir), "bin", "git"))).toBe(true);
       if (isMac) {
-        expect(privateBytes(join(first, `darwin-${arch}`, "bin", "git"))).toBe(0);
-        expect(privateBytes(join(second, `darwin-${arch}`, "bin", "git"))).toBe(0);
+        expect(await privateBytes(join(first, `darwin-${arch}`, "bin", "git"))).toBe(0);
+        expect(await privateBytes(join(second, `darwin-${arch}`, "bin", "git"))).toBe(0);
       }
     }
   });
@@ -234,7 +215,92 @@ describe("copy-ort-assets.mjs", () => {
       expect(readFileSync(join(outDir, file)).equals(readFileSync(join(ortDist(), file)))).toBe(
         true,
       );
-      if (isMac) expect(privateBytes(join(outDir, file))).toBe(0);
+      if (isMac) expect(await privateBytes(join(outDir, file))).toBe(0);
     }
+  });
+});
+
+describe.runIf(isMac)("one unpacked Electron for every working copy", () => {
+  /** An installer that unpacks 8 MB, counts its unpacks and, as Electron's own does, stops at a complete install. */
+  const UNPACKS = `
+    const fs = require("fs");
+    const path = require("path");
+    const at = (...names) => path.join(__dirname, ...names);
+    if (fs.existsSync(at("path.txt")) && fs.existsSync(at("dist", "app", "binary"))) process.exit(0);
+    fs.appendFileSync(at("unpacked.log"), "x");
+    fs.mkdirSync(at("dist", "app"), { recursive: true });
+    fs.writeFileSync(at("dist", "app", "binary"), require("crypto").randomBytes(8 << 20), { mode: 0o755 });
+    fs.symlinkSync("binary", at("dist", "app", "current"));
+    fs.writeFileSync(at("path.txt"), "app/binary");
+  `;
+  let folder: string;
+  beforeEach(() => {
+    folder = scratchDir("infinitary-electron-shared-");
+  });
+
+  /** The install's own step, with a home of its own for the kept trees. */
+  const runStep = (project: string) =>
+    spawnSync(process.execPath, [join(repoRoot, "scripts", "ensure-electron-installed.mjs")], {
+      cwd: project,
+      encoding: "utf8",
+      env: { ...hostEnv(), HOME: join(folder, "home") },
+    });
+
+  function install(name: string, version = "1.0.0") {
+    const project = join(folder, name);
+    const electronDir = join(project, "node_modules", "electron");
+    mkdirSync(electronDir, { recursive: true });
+    writeFileSync(join(electronDir, "package.json"), JSON.stringify({ name: "electron", version }));
+    writeFileSync(join(electronDir, "install.js"), UNPACKS);
+    const result = runStep(project);
+    expect(result.status, result.stderr).toBe(0);
+    return {
+      electronDir,
+      binary: join(electronDir, "dist", "app", "binary"),
+      unpacked: existsSync(join(electronDir, "unpacked.log")),
+    };
+  }
+  const kept = () => join(folder, "home", "Library", "Caches", "infinitary", "electron");
+
+  it("unpacks a version once and clones it into every later copy", async () => {
+    const first = install("first");
+    const second = install("second");
+    expect([first.unpacked, second.unpacked]).toEqual([true, false]);
+    expect(readFileSync(second.binary).equals(readFileSync(first.binary))).toBe(true);
+    expect(statSync(second.binary).mode & 0o777).toBe(0o755);
+    expect(readlinkSync(join(dirname(second.binary), "current"))).toBe("binary");
+    expect(readFileSync(join(second.electronDir, "path.txt"), "utf8")).toBe("app/binary");
+    // Every block is shared: with the kept tree, and through it with the other copy.
+    expect(await privateBytes(first.binary)).toBe(0);
+    expect(await privateBytes(second.binary)).toBe(0);
+  });
+
+  it("gives another version its own tree, and removes one no install used for two weeks", () => {
+    install("first");
+    const [old] = readdirSync(kept());
+    const longAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    utimesSync(join(kept(), old ?? ""), longAgo, longAgo);
+    expect(install("second", "2.0.0").unpacked).toBe(true);
+    expect(readdirSync(kept())).toEqual([(old ?? "").replace("1.0.0", "2.0.0")]);
+  });
+
+  it("unpacks its own when the kept tree lost files", () => {
+    install("first");
+    const [tree] = readdirSync(kept());
+    rmSync(join(kept(), tree ?? "", "dist"), { recursive: true });
+    const second = install("second");
+    expect(second.unpacked).toBe(true);
+    expect(existsSync(second.binary)).toBe(true);
+    // What it unpacked is kept in the broken tree's place.
+    expect(install("third").unpacked).toBe(false);
+  });
+
+  it("never keeps an Electron a working copy already had, which may be signed", () => {
+    const first = install("first");
+    rmSync(kept(), { recursive: true });
+    writeFileSync(first.binary, "signed");
+    expect(runStep(join(folder, "first")).status).toBe(0);
+    expect(existsSync(kept())).toBe(false);
+    expect(readFileSync(first.binary, "utf8")).toBe("signed");
   });
 });

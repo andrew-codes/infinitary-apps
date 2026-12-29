@@ -1,11 +1,14 @@
 import { join } from "node:path";
+import type { PlacedRosterTask } from "@shared/work";
 import { describe, expect, it } from "vitest";
 import { computerSelectors } from "../../../tests/helpers/accountSelectors";
 import { freshDatabase } from "../../../tests/helpers/database";
-import { appPathsFor } from "../paths";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { appPathsFor, crewmatePlacedDir } from "../paths";
 import { PI_CONTROL_PROFILE } from "../pi/controlProfile";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
+import { PlacedLedger } from "./placedLedger";
 import { PlacedSessions } from "./placedSessions";
 import { WorkDevices } from "./workDevices";
 
@@ -20,9 +23,9 @@ const THERE = "work-computer";
 
 function contactWith(
   tasks: TaskService,
-  listed: { task: string; closed: boolean; accountId?: string }[],
+  listed: (Pick<PlacedRosterTask, "task" | "closed"> & Partial<PlacedRosterTask>)[],
+  paths = appPathsFor("/nowhere/infinitary-placed-roster"),
 ) {
-  const paths = appPathsFor("/nowhere/infinitary-placed-roster");
   const devices = new WorkDevices();
   let contact: (heard: { deviceId: string; contact: "in-reach" | "gone" }) => void = () => {};
   const asked: string[] = [];
@@ -34,13 +37,7 @@ function contactWith(
       return {
         tasksDir: join(paths.userData, "there", "tasks"),
         worktreesDir: join(paths.userData, "there", "worktrees"),
-        tasks: listed.map(({ task, closed, accountId }) => ({
-          task,
-          open: false,
-          closed,
-          seq: 0,
-          ...(accountId ? { accountId } : {}),
-        })),
+        tasks: listed.map((row) => ({ open: false, seq: 0, ...row })),
       };
     },
     onWorkDevice: (listener) => {
@@ -139,6 +136,30 @@ describe("a work computer's contact", () => {
       "inf:session:close t-elsewhere",
       "inf:session:roster",
     ]);
+  });
+
+  // INF-18772: a computer may still hold an ended stay's events (`stay-numbers.md`), whose
+  // numbers say nothing of the new stay's: a place moved past them would drop its events unheard.
+  it("moves a place past the events that computer let go of, and never past an ended stay's", async () => {
+    const tasks = new TaskService({ db: freshDatabase(), now: () => Date.now() });
+    const paths = appPathsFor(scratchDir("infinitary-placed-roster-"));
+    for (const id of ["t-lost", "t-back"]) {
+      seedTask(tasks, { id, title: id, status: "idle", deviceId: THERE });
+      // There, home and there again: its third stay.
+      for (const on of [THERE, null, THERE]) tasks.starts.beginStay(id, on);
+    }
+    const { reach } = contactWith(
+      tasks,
+      [
+        { task: "t-back", closed: false, seq: 98_371, kept: 98_371, stay: 1 },
+        { task: "t-lost", closed: false, seq: 40, kept: 40, stay: 3 },
+      ],
+      paths,
+    );
+    await reach();
+    const place = (id: string) => new PlacedLedger(crewmatePlacedDir(paths, id)).place().kept;
+    await expect.poll(() => place("t-lost")).toBe(40);
+    expect(place("t-back")).toBe(0);
   });
 
   // The claude-midtask answer "stay": after this Mac or that computer

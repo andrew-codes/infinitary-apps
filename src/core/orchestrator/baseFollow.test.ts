@@ -3,7 +3,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BatchRecord, EMPTY_BATCH_RECORD } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
+import { OwnPullHost } from "../../../tests/helpers/batchHost";
+import { BRANCH, home, REPO, TASK } from "../../../tests/helpers/ownBatchChangeHome";
+import { insertTask } from "../../../tests/helpers/prCiHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { standingApproval } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { LEFT_OUT_WORDS } from "../batches/combine";
 import { openInMemoryDatabase } from "../storage/db";
@@ -185,6 +189,40 @@ describe("following the part under it", () => {
     ).toBe(LEFT_OUT_WORDS.behindBase(facts.newer));
   });
 
+  // INF-18674: a review of another contributor's pull request, started in a working copy built
+  // on an earlier review's approved version, offers that pull request at its own version: the
+  // contributor's branch never held the earlier version, so nothing waits on it. One whose
+  // branch does hold an earlier version of that part is still behind it.
+  it("offers a contributor's pull request that holds no version of the part it started on", async () => {
+    const facts = chain();
+    const { tasks, later } = setup(facts);
+    run(facts.repo, "checkout", "-b", "contributor", "main");
+    const outside = commit(facts.repo, "pager.ts", "export const next = 1;\n", "feat: open next");
+    seedDelivery(tasks, later.id, {
+      checkTarget: {
+        id: "review-1",
+        kind: "github",
+        host: "github.com",
+        owner: "example",
+        name: "meter",
+        number: 1419,
+        headSha: outside,
+        headRepo: "contributor/meter",
+        base: "main",
+        branch: "new-badge",
+        method: "squash",
+        at: 1,
+        title: "feat: open the next new card",
+      },
+    });
+    expect(await followBase(tasks, later.id, outside)).toBeUndefined();
+    expect(tasks.get(later.id)?.shape?.built_on?.head).toBe(facts.first);
+    // Its branch holding the part's version it started on, but not the newer one, is behind.
+    expect(await followBase(tasks, later.id, facts.second)).toBe(
+      LEFT_OUT_WORDS.behindBase(facts.newer),
+    );
+  });
+
   it("moves the recorded base once the part's version holds the newer approved version", async () => {
     const facts = chain();
     const { tasks, later } = setup(facts);
@@ -251,5 +289,111 @@ describe("following the part under it", () => {
     expect(brief).toContain(`git diff ${facts.first} ${facts.second}`);
     expect(run(facts.repo, "diff", "--name-only", approvedBase, facts.second)).toBe("panel.ts");
     expect(brief).not.toContain("git merge-base");
+  });
+});
+
+// Intent: INF-17265's goal: "A conflict repair of a change its crewmate had built on another
+// task's unmerged version compares only that change's own files, so the declaration need not
+// name files other changes touched." INF-17102 was approved on another task's version it had
+// moved onto by itself, which sat on a practice version, then rebuilt on the default branch.
+describe("a repair of a change approved on another task's version no record names", () => {
+  /** `stacked` is the number of the change's own request, when it has one, on the other task's branch. */
+  function moved(stacked?: number) {
+    const repo = scratchDir("infinitary-moved-onto-");
+    run(repo, "init", "--initial-branch=main");
+    run(repo, "config", "user.name", "Ada Crew");
+    run(repo, "config", "user.email", "ada@example.com");
+    commit(repo, "readme.md", "meter\n", "chore: start the meter");
+    run(repo, "checkout", "-b", "practice");
+    commit(repo, "chart.ts", "export const chart = 1;\n", "feat: draw the chart");
+    run(repo, "checkout", "-b", "inf/csv-export");
+    const theirs = commit(repo, "export.ts", "export const csv = 1;\n", "feat: add the CSV export");
+    run(repo, "checkout", "-b", BRANCH);
+    const approved = commit(repo, "panel.ts", "export const panel = 1;\n", "feat: show the export");
+    run(repo, "checkout", "main");
+    const base = commit(repo, "license.md", "MIT\n", "docs: add the license");
+    run(repo, "checkout", "-b", "rebuilt");
+    run(repo, "cherry-pick", approved);
+    const repaired = run(repo, "rev-parse", "HEAD");
+    const more = commit(repo, "legend.ts", "export const legend = 1;\n", "feat: add a legend");
+    // The other task's version brought up to date, and the change replayed on it.
+    run(repo, "checkout", "-b", "newer", base);
+    run(repo, "cherry-pick", theirs);
+    const newer = run(repo, "rev-parse", "HEAD");
+    run(repo, "cherry-pick", approved);
+    const onNewer = run(repo, "rev-parse", "HEAD");
+    const host = new OwnPullHost(approved, BRANCH, stacked ?? 0);
+    if (stacked)
+      host.own = { title: "", body: "", base: "inf/csv-export", state: "open", merged: false };
+    host.mainHead = base;
+    host.branchTips.set("inf/csv-export", newer);
+    const at = home({ dir: repo, head: approved, forge: host });
+    insertTask(at.tasks, { id: "export01", repoId: REPO, branch: "inf/csv-export" });
+    const { target } = standingApproval();
+    const kept = (branch: string, head: string, prNumber?: number) =>
+      standingApproval({
+        target: { ...target, repoId: REPO, branch, prNumber },
+        approvedHead: head,
+      });
+    seedDelivery(at.tasks, "export01", {
+      headSha: theirs,
+      mergeAuthorization: kept("inf/csv-export", theirs),
+    });
+    seedDelivery(at.tasks, TASK, {
+      headSha: approved,
+      ...(stacked
+        ? {
+            prNumber: stacked,
+            prUrl: `https://github.com/acme/meter/pull/${stacked}`,
+            prBase: "inf/csv-export",
+          }
+        : {}),
+      mergeAuthorization: kept(BRANCH, approved, stacked),
+    });
+    const declare = (toHead: string, newBase = base) => {
+      at.forge.pushed = toHead;
+      return at.service.checkTool.checkForCrew(TASK, {
+        conflictRepair: {
+          fromHead: approved,
+          toHead,
+          newBase,
+          impact: "none",
+          changedPaths: [],
+          evidence: "The same change on the newer base.",
+          validation: "The unit tests.",
+        },
+      });
+    };
+    return { at, repaired, more, newer, onNewer, declare };
+  }
+
+  it("is accepted with no path named, though the approved version held the other changes' files", async () => {
+    const { at, repaired, declare } = moved();
+    expect(await declare(repaired)).toContain(
+      `Repair accepted: the captain's kept merge approval now covers ${repaired}`,
+    );
+    expect(at.tasks.get(TASK)?.delivery?.mergeAuthorization?.lineage).toMatchObject([
+      { toHead: repaired, impact: "none", changedPaths: [] },
+    ]);
+  });
+
+  // Intent: the independent review's finding on INF-18663: a request stacked on the other task's
+  // branch goes where that branch's work goes, so that task's version still is the change's base.
+  it("is accepted onto that task's newer version for a request stacked on its branch", async () => {
+    const { at, newer, onNewer, declare } = moved(21);
+    expect(await declare(onNewer, newer)).toContain(
+      `Repair accepted: the captain's kept merge approval now covers ${onNewer}`,
+    );
+    expect(at.tasks.get(TASK)?.delivery?.mergeAuthorization?.lineage).toMatchObject([
+      { toHead: onNewer, newBase: newer, impact: "none", changedPaths: [] },
+    ]);
+  });
+
+  it("is refused naming only the file the repair added", async () => {
+    const { at, more, declare } = moved();
+    expect(await declare(more)).toContain(
+      "these paths differ from the approved change and the declaration does not name them: legend.ts. Name",
+    );
+    expect(at.tasks.get(TASK)?.delivery?.mergeAuthorization?.lineage).toEqual([]);
   });
 });

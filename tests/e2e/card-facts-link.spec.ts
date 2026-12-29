@@ -15,7 +15,7 @@ import { launchApp } from "./launch";
 import { atRest, holdPointer } from "./layout";
 import { MOCK_MODEL_ID, MOCK_PROVIDER_ID } from "./mockModels";
 import { promptInput } from "./prompt";
-import { factsStrip, pushCards, showCard } from "./stack";
+import { factsStrip, pushCards, readAgain, showCard } from "./stack";
 import { focusOn } from "./windowKeys";
 
 /**
@@ -125,7 +125,8 @@ test("a press on the fact strip's pull request link opens it though the strip re
     const title = await facts.cell("checks").getAttribute("title");
     expect(title).toBe(checksRestWords(span, delivery.ciAt, took));
     // The host's next reading, a minute later.
-    const later = checksRestWords(span, delivery.ciAt + 60_000, took);
+    const laterAt = delivery.ciAt + 60_000;
+    const later = checksRestWords(span, laterAt, took);
     expect(later).not.toBe(title);
 
     // INF-92: the captain asked to repair repeated completion facts without
@@ -199,7 +200,14 @@ test("a press on the fact strip's pull request link opens it though the strip re
     const cards = await page.evaluate(() => window.infinitary.cards.list());
     const refreshed = cards.map((card) =>
       card.id === "card-meter-fix"
-        ? { ...card, body: card.body.replace(`title="${title}"`, `title="${later}"`) }
+        ? {
+            ...card,
+            body: readAgain(
+              card.body,
+              { words: checksRestWords(span, delivery.ciAt, took), at: delivery.ciAt },
+              { words: later, at: laterAt },
+            ),
+          }
         : card,
     );
     expect(refreshed).not.toEqual(cards);

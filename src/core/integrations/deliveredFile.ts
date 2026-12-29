@@ -5,6 +5,7 @@ import {
   mediaWords,
 } from "./binding";
 import type { IntegrationRow } from "./connectionNames";
+import { keptLabelOf } from "./rowFence";
 import type { IntegrationsServiceOptions } from "./serviceTypes";
 
 /**
@@ -22,9 +23,8 @@ export async function saveDeliveredFile(
   const files = options.files;
   if (caller.kind !== "task" || !files) throw new Error("only a task's crewmate can save a file.");
   const saved = await files.save(caller.taskId, file.name, file.bytes);
-  const label = row.connection.fence ?? row.binding.fence;
-  if (label && !row.connection.fence)
-    options.reads?.saved?.(caller.taskId, saved.file, label, (options.now ?? Date.now)());
+  const label = keptLabelOf(row);
+  if (label) options.reads?.saved?.(caller.taskId, saved.file, label, (options.now ?? Date.now)());
   return JSON.stringify({
     name: file.name,
     ...(file.type ? { type: file.type } : {}),

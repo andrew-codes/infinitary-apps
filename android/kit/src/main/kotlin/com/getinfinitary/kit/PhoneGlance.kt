@@ -266,8 +266,8 @@ sealed interface PhoneGlanceLink {
         }
 
         // URLEncoder writes a form's encoding, where a space is `+`; a path and this query take `%20`.
-        private fun escaped(text: String) = URLEncoder.encode(text, Charsets.UTF_8).replace("+", "%20")
+        private fun escaped(text: String) = URLEncoder.encode(text, Charsets.UTF_8.name()).replace("+", "%20")
 
-        private fun unescaped(text: String): String? = runCatching { URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8) }.getOrNull()
+        private fun unescaped(text: String): String? = runCatching { URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name()) }.getOrNull()
     }
 }

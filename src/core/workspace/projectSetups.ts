@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { Card, CardAnswer } from "@shared/cards";
 import { FIRSTMATE_CARD_META } from "@shared/cards";
 import { COMPUTER, HERE } from "@shared/deviceNames";
-import { type DeviceView, deviceTakesWork } from "@shared/devices";
+import { type DeviceView, deviceRunsWork, deviceTakesWork } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
 import { cardWordsMark, englishOf, type Said, said, saidMark, saidPart } from "@shared/i18n/said";
 import { AUTOMATIC_COMPUTER, AUTOMATIC_WORD } from "@shared/placement";
@@ -43,12 +42,14 @@ import {
 import { type Rigor, rigorSchema } from "@shared/rigor";
 import { signInPlace } from "@shared/signIns";
 import { AUTONOMY_WORDS, PROJECT_DELIVERY_WORDS, RIGOR_WORDS } from "@shared/vocabulary";
-import { resolveTakingWork } from "@shared/workComputer";
+import { resolveTakingWork, resolveWorkComputer } from "@shared/workComputer";
+import type { FolderComputers } from "../computers/folders";
 import type { CoreDispatch } from "../dispatcher";
 import { renderSignInRefusal, SignInRequiredError } from "../forge";
 import { escapeCardText } from "../orchestrator/cardText";
 import type { WakeFacts } from "../orchestrator/wakes";
-import { type LocatedProject, locateProject } from "./projectLocator";
+import { HELD, heldFoldersWords, pathKindWithin } from "./heldReads";
+import { type Located, type LocatedProject, locateProject } from "./projectLocator";
 import type { RepoRegistry } from "./repoRegistry";
 
 /**
@@ -77,6 +78,8 @@ export type ProjectSetupsOptions = {
   broadcast: (event: FmEvent) => void;
   /** The folder a relative or `~` path reads from; os.homedir() unless a test names one. */
   home?: string;
+  /** How long the folder check waits on a read macOS may hold for a person; `FOLDER_READ_LIMIT_MS` unless a test names one. */
+  folderReadLimitMs?: number;
   /**
    * How many runbooks a folder's own `.infinitary/runbooks/` brings at its
    * default branch (docs/project-files.md, "Runbooks"), which arrive off;
@@ -92,8 +95,34 @@ function specKey(spec: RepoSetupSpec): string {
     ? `clone:${spec.origin.trim()}`
     : spec.kind === "init"
       ? `init:${spec.name.trim()}`
-      : `adopt:${resolve(spec.path)}`;
+      : spec.computer !== undefined
+        ? `adopt:${spec.computer}:${spec.path.trim()}`
+        : `adopt:${resolve(spec.path)}`;
 }
+
+/**
+ * The computers that run work a folder may be added from (docs/fleet.md,
+ * "A folder on another computer"), bound once the computer port is up.
+ */
+export type SetupFolderComputers = {
+  /** Reads one now, or refuses in words that say what passes (`folderComputersOf`). */
+  at: FolderComputers;
+  /** Those in reach whose Infinitary bundles a folder, asked for folders with a similar name. */
+  reachable: () => readonly { id: string; name: string }[];
+  /** The home as every place names it, which names no other computer. */
+  homeName: () => string | undefined;
+};
+
+/**
+ * How long the missing-folder refusal waits for each computer's search. A
+ * computer nobody sits at can hold a search on a privacy prompt for its
+ * Documents folder, and the refusal must still come; a late answer names
+ * no folders there.
+ */
+export const FIND_ELSEWHERE_MS = 5_000;
+
+/** A folder with a similar name on a computer that runs work, for the missing-folder refusal. */
+type FoundElsewhere = { computer: string; path: string };
 
 /** Stable per-project token used to key a batch card's checkbox and setting controls. */
 export function setupRowToken(spec: RepoSetupSpec): string {
@@ -143,7 +172,101 @@ export class ProjectSetups {
    */
   private readonly waitingForSignIn = new Map<string, WaitingProjectSetup>();
 
+  private folderComputers: SetupFolderComputers | undefined;
+
   constructor(private readonly options: ProjectSetupsOptions) {}
+
+  /** The computers that run work a folder may be added from, once the computer port is up. */
+  bindFolders(computers: SetupFolderComputers): void {
+    this.folderComputers = computers;
+  }
+
+  /**
+   * The setup a proposal asks for: an adopt on the home reads a relative or
+   * `~` path from the home folder, as the captain would say it (docs/fleet.md,
+   * "A folder that is not there"); one naming another computer keeps its
+   * path as that computer reads it and names it by device id.
+   */
+  private specOf(asked: RepoSetupSpec, home: string): RepoSetupSpec {
+    if (asked.kind !== "adopt") return asked;
+    const { computer: named, ...rest } = asked;
+    const computer = named === undefined ? undefined : this.computerIdOf(named);
+    return computer === undefined
+      ? { ...rest, path: resolve(home, expandHome(rest.path, home)) }
+      : { ...rest, path: rest.path.trim(), computer };
+  }
+
+  /** The device id a proposal's computer names; undefined when it names the home. */
+  private computerIdOf(named: string): string | undefined {
+    const homeName = this.folderComputers?.homeName();
+    if (
+      named === RUNS_ON_THIS_MAC ||
+      named.trim().toLowerCase() === "home" ||
+      (homeName !== undefined && named.trim().toLowerCase() === homeName.trim().toLowerCase())
+    )
+      return undefined;
+    const id = resolveWorkComputer(
+      named,
+      this.options.devices().filter((device) => deviceRunsWork(device.kind)),
+    );
+    return id === RUNS_ON_THIS_MAC ? undefined : id;
+  }
+
+  /**
+   * What `repos.check` reads for a spec, a folder not there refused with the
+   * folders that have a similar name on every computer the home can ask.
+   */
+  private async checkSpec(spec: RepoSetupSpec, home: string): Promise<RepoSetupCheck> {
+    if (spec.kind !== "adopt") return this.options.repos.check(spec);
+    if (spec.computer === undefined) {
+      const limitMs = this.options.folderReadLimitMs;
+      const kind = await pathKindWithin(spec.path, limitMs);
+      if (kind === HELD) throw new Error(heldFoldersWords([spec.path], limitMs));
+      if (kind !== "folder") throw new Error(await this.missingFolder(spec.path, home));
+      return this.options.repos.check(spec);
+    }
+    const computer = spec.computer;
+    try {
+      return await this.options.repos.check(spec);
+    } catch (error) {
+      const found = await this.foundOn(
+        (this.folderComputers?.reachable() ?? []).filter((one) => one.id === computer),
+        basename(spec.path),
+      );
+      const similar = found.filter((one) => one.path !== spec.path);
+      throw new Error(
+        similar.length === 0
+          ? errorText(error)
+          : [errorText(error), ...elsewhereWords(similar)].join("\n"),
+      );
+    }
+  }
+
+  /** The folders named like `name` on each computer, each asked once; one that cannot answer names none. */
+  private async foundOn(
+    computers: readonly { id: string; name: string }[],
+    name: string,
+  ): Promise<FoundElsewhere[]> {
+    const at = this.folderComputers?.at;
+    if (!at || !name) return [];
+    const found = await Promise.all(
+      computers.map(async (computer) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const late = new Promise<string[]>((settle) => {
+            timer = setTimeout(() => settle([]), FIND_ELSEWHERE_MS);
+          });
+          const folders = await Promise.race([at(computer.id).folders.find(name), late]);
+          return folders.map((path) => ({ computer: computer.name, path }));
+        } catch {
+          return [];
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    return found.flat();
+  }
 
   /** The core's dispatcher, which the setup runs through as Settings' does. */
   bindDispatch(dispatch: CoreDispatch): void {
@@ -162,15 +285,8 @@ export class ProjectSetups {
       return this.proposeBatch(parsed, home);
     }
     const { delivery, autonomy, rigor, runsOn: runsOnAsk, work, ...asked } = parsed;
-    // A relative path reads from the home folder, as the captain would say it
-    // (docs/fleet.md, "A folder that is not there").
-    const spec: RepoSetupSpec =
-      asked.kind === "adopt"
-        ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
-        : asked;
-    if (spec.kind === "adopt" && !isFolder(spec.path))
-      throw new Error(this.missingFolder(spec.path, home));
-    const checked = await this.options.repos.check(spec);
+    const spec = this.specOf(asked, home);
+    const checked = await this.checkSpec(spec, home);
     if ("existing" in checked) {
       if (checked.existing.kind === "personal")
         throw new Error("Your personal workspace is already managed and cannot be added here.");
@@ -196,17 +312,11 @@ export class ProjectSetups {
     for (const entry of proposal.projects) {
       const { delivery, autonomy, rigor, runsOn: runsOnAsk, note, ...asked } = entry;
       const label = entryLabel(asked);
-      const spec: RepoSetupSpec =
-        asked.kind === "adopt"
-          ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
-          : asked;
-      if (spec.kind === "adopt" && !isFolder(spec.path)) {
-        refusals.push(`${label}: ${this.missingFolder(spec.path, home)}`);
-        continue;
-      }
       let checked: Awaited<ReturnType<ProjectSetupsOptions["repos"]["check"]>>;
+      let spec: RepoSetupSpec;
       try {
-        checked = await this.options.repos.check(spec);
+        spec = this.specOf(asked, home);
+        checked = await this.checkSpec(spec, home);
       } catch (error) {
         refusals.push(`${label}: ${errorText(error)}`);
         continue;
@@ -342,14 +452,8 @@ export class ProjectSetups {
       throw new Error(BATCH_HOST_REFUSAL);
     if (delivery === "queue-pr" && !this.options.repos.batchesOffered())
       throw new Error(BATCHES_OFF_REFUSAL);
-    const listed = runsHereOnly({ kind: "project", origin: checked.origin })
-      ? []
-      : this.options.devices();
+    const listed = this.options.devices();
     const computers = listed.filter(deviceTakesWork);
-    if (runsOnAsk && !checked.origin)
-      throw new Error(
-        `${checked.name} would be kept on ${HERE.this} only, so its tasks run there. Pass runsOn null.`,
-      );
     const resolved = runsOnAsk ? resolveTakingWork(runsOnAsk, listed) : runsOnAsk;
     const runsOn = resolved === RUNS_ON_THIS_MAC ? null : resolved;
     const item: ProjectSetupBatchItemOffer = {
@@ -359,7 +463,12 @@ export class ProjectSetups {
       // A folder a removed project left is linked whichever way it comes,
       // so it offers no fresh clone beside it (docs/fleet.md, "Adding a
       // removed project back").
-      ...(spec.kind === "adopt" && checked.origin && !checked.leftFolder
+      // A folder on another computer is copied whole, its changes not yet
+      // committed included, so it offers no clone that would leave them there.
+      ...(spec.kind === "adopt" &&
+      spec.computer === undefined &&
+      checked.origin &&
+      !checked.leftFolder
         ? // A clone picked instead keeps the name and task key the card shows.
           {
             clone: {
@@ -388,14 +497,14 @@ export class ProjectSetups {
     dropped = false,
   ): Promise<{ text: string; cardId: string }> {
     const { item, computers } = this.buildItemOffer(spec, checked, asks);
-    const runbooks =
-      spec.kind === "adopt"
-        ? await (this.options.runbooksIn?.(spec.path) ?? Promise.resolve(0)).catch(() => 0)
-        : 0;
-    const panels =
-      spec.kind === "adopt"
-        ? await (this.options.panelsIn?.(spec.path) ?? Promise.resolve(0)).catch(() => 0)
-        : 0;
+    // A folder on another computer is not here to read; its copy brings them off all the same.
+    const here = spec.kind === "adopt" && spec.computer === undefined;
+    const runbooks = here
+      ? await (this.options.runbooksIn?.(spec.path) ?? Promise.resolve(0)).catch(() => 0)
+      : 0;
+    const panels = here
+      ? await (this.options.panelsIn?.(spec.path) ?? Promise.resolve(0)).catch(() => 0)
+      : 0;
     const { token: _token, ...singleItem } = item;
     const offer: ProjectSetupOffer = {
       ...singleItem,
@@ -711,11 +820,14 @@ export class ProjectSetups {
    * for its last part, and the card to ask the captain on (docs/fleet.md,
    * "A folder that is not there").
    */
-  private missingFolder(path: string, home: string): string {
+  private async missingFolder(path: string, home: string): Promise<string> {
     const managed = this.options.repos
       .list()
       .map((repo) => ({ id: repo.id, name: repo.name, path: repo.path }));
-    return missingFolderWords(path, locateProject(basename(path), { managed, home }));
+    const elsewhere = await this.foundOn(this.folderComputers?.reachable() ?? [], basename(path));
+    const limitMs = this.options.folderReadLimitMs;
+    const located = await locateProject(basename(path), { managed, home, limitMs });
+    return missingFolderWords(path, located, elsewhere);
   }
 
   private broadcastAddFailure(name: string, text: string): void {
@@ -792,25 +904,45 @@ const CHOOSE_FOLDER_WORDS =
   "a Choose folder action (effect kind open, target projects, folder true), which opens the system's folder picker on the captain's computer and adds the folder they pick as a project";
 
 // i18n-exempt: a tool answer served to the first mate, not shown to a person
-const missingFolderWords = (path: string, found: readonly LocatedProject[]): string =>
-  found.length === 0
+const elsewhereWords = (found: readonly FoundElsewhere[]): string[] => [
+  "On other computers that run work, these folders have a similar name:",
+  ...found.map((folder) => `- On ${folder.computer}: ${folder.path}`),
+  "Propose one of those with project-setup adopt, its path and its computer by name: the home copies the folder into the projects folder, and the folder there stays as it is.",
+];
+
+// i18n-exempt: a tool answer served to the first mate, not shown to a person
+const missingFolderWords = (
+  path: string,
+  { found, held }: Located,
+  elsewhere: readonly FoundElsewhere[],
+): string =>
+  [
+    missingFolderLines(path, found, elsewhere),
+    ...(held.length > 0 ? [heldFoldersWords(held)] : []),
+  ].join("\n");
+
+// i18n-exempt: a tool answer served to the first mate, not shown to a person
+const missingFolderLines = (
+  path: string,
+  found: readonly LocatedProject[],
+  elsewhere: readonly FoundElsewhere[],
+): string =>
+  found.length === 0 && elsewhere.length === 0
     ? `No folder exists at ${path}, and no folder with a similar name was found. Ask the captain on one decision card with ${CHOOSE_FOLDER_WORDS}.`
     : [
-        `No folder exists at ${path}. These folders have a similar name:`,
-        ...found.map(
-          (folder) =>
-            `- ${folder.path}${folder.repoId ? ` (already one of the captain's projects, repo_id ${folder.repoId})` : ""}`,
-        ),
+        `No folder exists at ${path}.`,
+        ...(found.length > 0
+          ? [
+              "These folders here have a similar name:",
+              ...found.map(
+                (folder) =>
+                  `- ${folder.path}${folder.repoId ? ` (already one of the captain's projects, repo_id ${folder.repoId})` : ""}`,
+              ),
+            ]
+          : []),
+        ...(elsewhere.length > 0 ? elsewhereWords(elsewhere) : []),
         `Ask the captain on one decision card: offer each folder they may have meant as an action, and ${CHOOSE_FOLDER_WORDS}. Propose the folder they choose with project-setup.`,
       ].join("\n");
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -859,6 +991,7 @@ function fact(key: string, value: string, mono = false): string {
 }
 
 const NEW_PROJECT_LABEL = "A new project";
+const FACT = { folder: "Folder", from: "From", here: `On ${HERE.this}` };
 const STARTS_GIT_NOTE =
   "<p>It has no git yet, so adding it starts git in that folder with an empty first commit.</p>";
 
@@ -871,22 +1004,23 @@ function setupFacts(
   // A clone that finds the folder a removed project left links that folder,
   // so its card reads as a folder linked where it is.
   const folder = setup.kind === "adopt" ? setup.path : left;
-  const where =
-    folder !== undefined
+  const from = checked.from;
+  const where = from
+    ? [
+        fact(FACT.folder, from.folder, true),
+        fact(COMPUTER.One, from.computer),
+        ...(checked.origin ? [fact(FACT.from, checked.origin, true)] : []),
+        fact(FACT.here, "Copied into your projects folder"),
+      ]
+    : folder !== undefined
       ? [
-          fact("Folder", folder, true),
-          ...(checked.origin ? [fact("From", checked.origin, true)] : []),
-          ...(offer.clone ? [] : [fact(`On ${HERE.this}`, "Linked where it is")]),
+          fact(FACT.folder, folder, true),
+          ...(checked.origin ? [fact(FACT.from, checked.origin, true)] : []),
+          ...(offer.clone ? [] : [fact(FACT.here, "Linked where it is")]),
         ]
       : setup.kind === "clone"
-        ? [
-            fact("From", setup.origin, true),
-            fact(`On ${HERE.this}`, "Cloned into your projects folder"),
-          ]
-        : [
-            fact("From", NEW_PROJECT_LABEL),
-            fact(`On ${HERE.this}`, "Started in your projects folder"),
-          ];
+        ? [fact(FACT.from, setup.origin, true), fact(FACT.here, "Cloned into your projects folder")]
+        : [fact(FACT.from, NEW_PROJECT_LABEL), fact(FACT.here, "Started in your projects folder")];
   // The project it joins (INF-4220), or the key Firstmate asked for, as the
   // check normalized it; neither, and the app derives a key.
   const into = checked.project;
@@ -924,13 +1058,11 @@ function settingRows(
     `<option value="${escapeCardText(device.id)}"${device.id === proposed.runsOn ? " selected" : ""}>${escapeCardText(signInPlace({ ...device, onThisMac: device.onThisMac ?? false }).label)}</option>`;
   const macs = computers.filter((device) => !device.onThisMac);
   const users = computers.filter((device) => device.onThisMac);
-  const runsOn = checked.origin
-    ? row(
-        WORDS.runsOn,
-        `<select name="${fieldName(FIELDS.runsOn)}" aria-label="${WORDS.runsOn}" data-inf-options-only><option value="${AUTOMATIC_COMPUTER}"${proposed.runsOn === AUTOMATIC_COMPUTER ? " selected" : ""}>${AUTOMATIC_WORD}</option><option value="${RUNS_ON_THIS_MAC}"${proposed.runsOn === null ? " selected" : ""}>${HERE.This}</option>${macs.length > 0 ? `<optgroup label="Your ${COMPUTER.many}">${macs.map(option).join("")}</optgroup>` : ""}${users.length > 0 ? `<optgroup label="As another user">${users.map(option).join("")}</optgroup>` : ""}</select>`,
-        false,
-      )
-    : "";
+  const runsOn = row(
+    WORDS.runsOn,
+    `<select name="${fieldName(FIELDS.runsOn)}" aria-label="${WORDS.runsOn}" data-inf-options-only><option value="${AUTOMATIC_COMPUTER}"${proposed.runsOn === AUTOMATIC_COMPUTER ? " selected" : ""}>${AUTOMATIC_WORD}</option><option value="${RUNS_ON_THIS_MAC}"${proposed.runsOn === null ? " selected" : ""}>${HERE.This}</option>${macs.length > 0 ? `<optgroup label="Your ${COMPUTER.many}">${macs.map(option).join("")}</optgroup>` : ""}${users.length > 0 ? `<optgroup label="As another user">${users.map(option).join("")}</optgroup>` : ""}</select>`,
+    false,
+  );
   // The approved sketch's order: where it runs first, then its row's settings.
   return [
     landing,
@@ -1044,6 +1176,7 @@ export function setupCard(
       body: [
         `${cardWordsMark([titleSaid, startSaid, notNowSaid])}${saidMark(leadSaid, "p")}`,
         left ? saidMark(said("projectsSetupLeftFolder"), "p") : "",
+        elsewhereLine(checked),
         `<div class="inf-facts">${facts.join("")}</div>`,
         runbooksLine,
         startsGit,
@@ -1079,6 +1212,7 @@ export function setupCard(
           ? `<p>Your first mate asks to add the repository <b>${escapeCardText(offer.name)}</b> to your project <b>${escapeCardText(into.name)}</b>. Its tasks take the key ${escapeCardText(into.key)}. Nothing changes until you click ${WORDS.addInto}.</p>`
           : `<p>Your first mate asks to add <b>${escapeCardText(offer.name)}</b> to your projects. Nothing changes until you click ${WORDS.add}.</p>`,
       left ? saidMark(said("projectsSetupLeftFolder"), "p") : "",
+      elsewhereLine(checked),
       `<div class="inf-facts">${facts.join("")}</div>`,
       runbooksLine,
       startsGit,
@@ -1104,9 +1238,32 @@ export function setupCard(
   };
 }
 
+/**
+ * What adding a folder on another computer does there and here, worded on
+ * every surface the card is drawn on: the folder there stays as it is.
+ */
+function elsewhereLine(checked: CheckedProjectSetup): string {
+  if (!checked.from) return "";
+  const { computer, git, folderOrigin } = checked.from;
+  const copied = saidMark(
+    said(git ? "projectsSetupFolderElsewhere" : "projectsSetupFolderElsewherePlain", { computer }),
+    "p",
+  );
+  if (!folderOrigin) return copied;
+  return `${copied}${saidMark(
+    said("projectsSetupFolderOrigin", {
+      computer,
+      address: folderOrigin.url,
+      remote: folderOrigin.name,
+    }),
+    "p",
+  )}`;
+}
+
 /** One compact source string shown beside a row on the batch setup card. */
 function rowSource(item: ProjectSetupBatchItemOffer, checked: CheckedProjectSetup): string {
   if (item.setup.kind === "clone") return checked.leftFolder ?? item.setup.origin;
+  if (checked.from) return `${checked.from.computer}: ${checked.from.folder}`;
   if (item.setup.kind === "adopt") return checked.origin ?? item.setup.path;
   return NEW_PROJECT_LABEL;
 }
@@ -1153,6 +1310,7 @@ export function batchSetupCard(
         `<summary class="inf-muted" style="font-size: 12px; cursor: pointer"><span>${saidMark(said("projectsSetupBatchSuggested"), "span")}: ${escapeCardText(suggestedValues)}</span></summary>`,
         `<div style="margin-top: var(--space-2)">`,
         checked.leftFolder ? saidMark(said("projectsSetupLeftFolder"), "p") : "",
+        elsewhereLine(checked),
         `<div class="inf-facts">${facts.join("")}</div>`,
         startsGit,
         `<div style="margin-top: var(--space-2)">${settings.join("")}</div>`,

@@ -9,6 +9,7 @@ import {
   model,
   placedWorldHooks,
   said,
+  stops,
   world,
 } from "../../../tests/helpers/placedWorld";
 import { CONTRACT_CHANGES } from "../connection/contractChanges";
@@ -394,6 +395,7 @@ describe("a computer that runs work saving its crew's work before its update", (
         bootedAt: () => 0,
         home: { contract: aheadOf(PROTOCOL_VERSION) },
       });
+      stops.push(() => computers.dispose());
 
       updating = computers.update(at.deviceId, {});
       await updating;

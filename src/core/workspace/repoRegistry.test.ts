@@ -18,9 +18,9 @@ import { installSshHostName, sshAliasOf } from "@shared/forge";
 import { AUTOMATIC_COMPUTER } from "@shared/placement";
 import { BATCH_HOST_REFUSAL, BATCHES_OFF_REFUSAL, NO_CHECKS_REFUSAL } from "@shared/repos";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { freshDatabase as openInMemoryDatabase } from "../../../tests/helpers/database";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PERSONAL_WORKSPACE_NAME } from "../paths";
-import { openInMemoryDatabase } from "../storage/db";
 import { ProjectStore } from "../storage/projectStore";
 import { SettingsStore } from "../storage/settingsStore";
 import { APP_GIT_IDENTITY, git } from "./git";
@@ -289,11 +289,11 @@ describe("RepoRegistry.ensurePersonal", () => {
 
 /**
  * A project's Runs on (docs/helper.md, "Runs on"): a computer that runs work
- * by its id, or null for this Mac, kept with the project; the personal
- * workspace and a project with no origin run only here.
+ * by its id, or null for this Mac, kept with the project; only the personal
+ * workspace runs only here (INF-15297's approved plan, part B).
  */
 describe("RepoRegistry.setRunsOn", () => {
-  it("keeps where a project with an origin runs, and refuses one that runs only here", async () => {
+  it("keeps where a project runs, with an origin or none, and refuses the personal workspace", async () => {
     const { registry, workspaceDir } = setup();
     const elsewhere = scratchDir("infinitary-runs-on-");
     const origin = join(elsewhere, "origin.git");
@@ -308,15 +308,52 @@ describe("RepoRegistry.setRunsOn", () => {
     expect(registry.setRunsOn(repo.id, null).runsOn).toBeNull();
 
     const notes = await registry.setup({ kind: "init", name: "notes" });
-    expect(() => registry.setRunsOn(notes.repo.id, "mini-1")).toThrow(
-      "notes: Kept on this computer only, so its tasks run there.",
-    );
+    expect(notes.repo.origin).toBeNull();
+    expect(registry.setRunsOn(notes.repo.id, "mini-1").runsOn).toBe("mini-1");
     expect(registry.setRunsOn(notes.repo.id, null).runsOn).toBeNull();
     const personal = registry.ensurePersonal(workspaceDir);
     expect(() => registry.setRunsOn(personal.id, "mini-1")).toThrow(
       "The personal workspace stays on this computer.",
     );
     expect(registry.get(personal.id)?.runsOn).toBeNull();
+  });
+});
+
+/**
+ * Several accounts on one code host (docs/forge.md, "Several accounts on
+ * one host"): nothing is written while a host holds one account, and adding
+ * a second writes the account each project there used onto it, never onto
+ * a project on another host or one that already records its own.
+ */
+describe("RepoRegistry's record of a project's code-host account", () => {
+  it("writes the account every project on the host used once a second arrives, and keeps one already chosen", async () => {
+    const { registry } = setup();
+    const elsewhere = scratchDir("infinitary-accounts-");
+    const adopt = async (name: string, origin: string) => {
+      const dir = join(elsewhere, name);
+      execFileSync("git", ["init", "-q", "-b", "main", dir]);
+      execFileSync("git", ["-C", dir, "remote", "add", "origin", origin]);
+      return (await registry.setup({ kind: "adopt", path: dir })).repo;
+    };
+    const meterlab = await adopt("meterlab", "https://github.com/octo/meterlab.git");
+    const ledger = await adopt("ledger", "https://github.com/octo/ledger.git");
+    const notes = await adopt("notes", "https://gitlab.com/octo/notes.git");
+    expect(registry.list().map((repo) => repo.forgeAccount)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+
+    registry.knowForgeAccounts((host) => (host === "github.com" ? ["583231", "7310442"] : []));
+    registry.configure(ledger.id, { forgeAccount: "7310442" });
+    expect(registry.stampAccount("github.com", "583231")).toBe(1);
+
+    expect(registry.get(meterlab.id)?.forgeAccount).toBe("583231");
+    expect(registry.get(ledger.id)?.forgeAccount).toBe("7310442");
+    expect(registry.get(notes.id)?.forgeAccount).toBeUndefined();
+    expect(() => registry.configure(meterlab.id, { forgeAccount: "1000001" })).toThrow(
+      "No account with that number is signed in to github.com; sign it in first.",
+    );
   });
 });
 

@@ -1,3 +1,4 @@
+import { setCurrentLanguage } from "@shared/i18n/current";
 import * as m from "@shared/i18n/messages.generated";
 import type { UpdateStatus } from "@shared/update";
 import {
@@ -8,7 +9,7 @@ import {
   UPDATE_WORDS,
   UPDATE_WORK_WORDS,
 } from "@shared/updateWords";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { type UpdateStepPresses, updateStep } from "./updateStep";
 
 // INF-2073, the captain's direction A: the update line says what Check for updates found.
@@ -52,6 +53,52 @@ const reads = (status: UpdateStatus | null, pressed: Partial<UpdateStepPresses> 
 };
 
 describe("the update ladder", () => {
+  afterEach(() => setCurrentLanguage("en"));
+
+  // The ask: lines built on the desktop's short ages read in the window's language.
+  it("says in the window's language when it last checked", () => {
+    setCurrentLanguage("de");
+    expect(step(STATUS)?.line).toContain("Gerade geprüft.");
+    expect(step(STATUS, { now: NOW + 5 * 60_000 })?.line).toContain("Vor 5 Min. geprüft.");
+    setCurrentLanguage("ja");
+    expect(step(STATUS)?.line).toContain("たった今確認しました。");
+    expect(step(STATUS, { now: NOW + 5 * 60_000 })?.line).toContain("5分前に確認しました。");
+  });
+
+  // The ask: in every language, the update notice's and the Version row's line, buttons and
+  // problems read in that language, also when the status was kept from before a language change.
+  it("words what an English status says, and every button, in the window's language", () => {
+    setCurrentLanguage("de");
+    expect(reads(STATUS)).toEqual([
+      "Aktuell im Kanal „Stabil“. Gerade geprüft.",
+      null,
+      "Nach Updates suchen",
+    ]);
+    expect(reads(OFFERED)).toEqual([
+      "Version 0.1.31 ist verfügbar. Gerade geprüft. „Aktualisieren und neu starten“ sichert zuerst laufende Arbeit.",
+      "Nach Updates suchen",
+      "Aktualisieren und neu starten",
+    ]);
+    expect(step(OFFERED, { later: UPDATE_LATER })?.line).toContain(
+      "Das Update wartet, bis du es wieder wählst.",
+    );
+    expect(reads({ ...STATUS, phase: "error", problem: UPDATE_PROBLEMS.checkFailed })).toEqual([
+      "Es konnte nicht nach Updates gesucht werden.",
+      "Release-Seite öffnen",
+      "Erneut versuchen",
+    ]);
+    expect(
+      step({ ...STATUS, updateAvailable: false, problem: UPDATE_PROBLEMS.unknownInstallation }),
+    ).toMatchObject({
+      state: "unknown",
+      line: "Infinitary konnte nicht feststellen, wie diese Kopie installiert wurde. Installiere sie von der Release-Seite neu; deine gesicherte Arbeit bleibt erhalten.",
+      primary: { label: "Release-Seite öffnen" },
+    });
+    expect(step(OFFERED, { problem: UPDATE_PROBLEMS.unconfirmed })?.line).toContain(
+      "Das Update konnte nicht bestätigt werden.",
+    );
+  });
+
   it("says checking while a press reads, then what the read found and when", () => {
     expect(reads(STATUS, { checking: true })).toEqual([
       UPDATE_WORDS.checking,

@@ -41,7 +41,7 @@ class CardsRunJourney : Journey() {
         assertEquals(3, questions.size)
         requireVisible(By.res("card-title").text(title), "the run card", REACH_MS)
         for (question in questions) {
-            if (!waitUntil { drawn(question) }) fail("The run card on the phone does not draw the row asking \"$question\"\n${tree()}")
+            if (!CardNodes.waitUntil(WAIT_MS) { drawn(question) }) fail("The run card on the phone does not draw the row asking \"$question\"\n${tree()}")
         }
         picks(listOf(null, null, null), "501.crew_502.crew_503.crew")
         picture("run-card-rows")
@@ -54,20 +54,20 @@ class CardsRunJourney : Journey() {
         keyboardDown("after the presses on two rows")
 
         home("run-card-leave")
-        if (!waitUntil(15_000) { !drawn(questions[0]) }) fail("The first row is still drawn after its task closed\n${tree()}")
+        if (!CardNodes.waitUntil(15_000) { !drawn(questions[0]) }) fail("The first row is still drawn after its task closed\n${tree()}")
         keyboardDown("as the first row left")
         picks(listOf(keep, ask), "502.keep_503.ask")
         picture("run-card-after-a-row-left")
         keyboardDown("once the card settled after the first row left")
 
         home("run-card-revise")
-        if (!waitUntil(15_000) { drawn(revised) }) fail("The last row never drew its card's new words\n${tree()}")
+        if (!CardNodes.waitUntil(15_000) { drawn(revised) }) fail("The last row never drew its card's new words\n${tree()}")
         picks(listOf(keep, null), "502.keep_503.crew")
         picture("run-card-after-a-row-changed")
 
         reveal { CardNodes.bounds(instrumentation, "card-action-send") }
         val send = requireVisible(By.res("card-action-send").enabled(true), "Send my picks, enabled")
-        send.click()
+        send.tapWhenStill()
         assertTrue("Send my picks left the run card up\n${dump()}", waitForGone(By.res("card-title").text(title), 15_000))
         val rows = home("run-card-sent").getJSONArray("rows")
         val byIssue = (0 until rows.length()).map { rows.getJSONObject(it) }.associateBy { it.getInt("issue") }
@@ -95,7 +95,7 @@ class CardsRunJourney : Journey() {
     private fun picks(shown: List<String?>, drafted: String) {
         val expected = shown.map { pick -> Row(order, listOfNotNull(pick)) }
         var seen = emptyList<Row>()
-        if (!waitUntil(ROWS_MS) { rows().also { seen = it } == expected }) fail("The run card shows $seen, not $expected\n${tree()}")
+        if (!CardNodes.waitUntil(ROWS_MS) { rows().also { seen = it } == expected }) fail("The run card shows $seen, not $expected\n${tree()}")
         home("run-card-picks-$drafted")
     }
 
@@ -135,8 +135,8 @@ class CardsRunJourney : Journey() {
     private fun choose(label: String, row: Int) {
         val find = { radios().filter { it.label == label }.getOrNull(row) }
         val bounds = reveal { find()?.bounds } ?: run { fail("No \"$label\" on row ${row + 1}\n${tree()}"); error("unreachable") }
-        device.click(bounds.centerX(), bounds.centerY())
-        if (!waitUntil { find()?.let { CardNodes.picked(it, CardNodes.screen(instrumentation)) } == true })
+        device.tapWhenStill(bounds.centerX(), bounds.centerY())
+        if (!CardNodes.waitUntil(WAIT_MS) { find()?.let { CardNodes.picked(it, CardNodes.screen(instrumentation)) } == true })
             fail("The press left \"$label\" on row ${row + 1} unpicked\n${tree()}")
     }
 
@@ -151,8 +151,6 @@ class CardsRunJourney : Journey() {
     }
 
     private fun reveal(where: () -> Rect?): Rect? = CardNodes.reveal(device, where)
-
-    private fun waitUntil(timeout: Long = WAIT_MS, test: () -> Boolean): Boolean = CardNodes.waitUntil(timeout, test)
 
     private fun tree(): String = CardNodes.tree(instrumentation)
 

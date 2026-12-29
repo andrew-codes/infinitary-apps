@@ -31,11 +31,10 @@ import { ownWork } from "./reviewCopy";
 
 // Integration budget (docs/test-cohorts.md): real git on every case, about
 // forty gits a case, 48 cases at the home and 72 on a computer that runs
-// work, in four lanes at once. Each side's sweep is one test, so its budget is
-// five times that sweep's fastest of three runs on a busy Mac mini: 22 s at
-// the home and 36 s on the computer.
-const HOME_BUDGET = 110_000;
-const THERE_BUDGET = 185_000;
+// work, in four lanes at once. Each test is one side's cases for one kind,
+// move forward and edit (at most 12 cases), so its budget covers that group,
+// not the side's whole sweep, which took over 100 s on the Linux runners.
+vi.setConfig({ testTimeout: 90_000 });
 
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
@@ -74,7 +73,14 @@ function cases(side: "home" | "there"): Case[] {
         for (const edit of [false, true])
           for (const merged of [false, true])
             for (const readsPast of contracts(kind))
-              all.push({ kind, refreshed, ownCommits, edit, merged, readsPast });
+              all.push({
+                kind,
+                refreshed,
+                ownCommits,
+                edit,
+                merged,
+                readsPast,
+              });
   return all;
 }
 
@@ -93,7 +99,10 @@ function named(c: Case): string {
 function expected(c: Case): UnmergedWork {
   const builderInCopy = c.merged ? 0 : BUILDER_COMMITS + (c.refreshed ? 1 : 0);
   const ownOnly = c.kind !== "follow-on" && c.readsPast;
-  return { dirty: c.edit, unlandedCommits: c.ownCommits + (ownOnly ? 0 : builderInCopy) };
+  return {
+    dirty: c.edit,
+    unlandedCommits: c.ownCommits + (ownOnly ? 0 : builderInCopy),
+  };
 }
 
 /** A project where it lives, with one commit on `main`, and the home's clone of it. */
@@ -198,7 +207,10 @@ function recordOf(
   if (kind === "built-on")
     return {
       id: task,
-      shape: { kind: "work", built_on: { task: builder, branch: `inf/${builder}`, head: headSha } },
+      shape: {
+        kind: "work",
+        built_on: { task: builder, branch: `inf/${builder}`, head: headSha },
+      },
       delivery: {},
       ...where,
     } as TaskRecord;
@@ -211,7 +223,19 @@ function recordOf(
   } as TaskRecord;
 }
 
-/** Every case, split into lanes that each run on a project of their own, so one lane's merge never reaches another's main line. */
+/** The group a case runs in, and the title of its tests. */
+function standing(c: Case): string {
+  return `for a ${c.kind} ${c.refreshed ? "moved forward" : "at its start"} with ${c.edit ? "an edit" : "no edit"}, in every combination of own commits, merge and contract`;
+}
+
+/** Every case, each in the one group its standing names. */
+function groups(side: "home" | "there"): Map<string, Case[]> {
+  const by = new Map<string, Case[]>();
+  for (const c of cases(side)) by.set(standing(c), [...(by.get(standing(c)) ?? []), c]);
+  return by;
+}
+
+/** A group's cases, split into lanes that each run on a project of their own, so one lane's merge never reaches another's main line. */
 async function inLanes(
   all: Case[],
   run: (lane: Case[], index: number) => Promise<void>,
@@ -225,75 +249,90 @@ async function inLanes(
 const LANES = 4;
 
 describe("a close and discard hold only on the work a task made past the version it started on", () => {
-  it.concurrent("holds at the home, for every combination of kind, builder commits, move forward, own commits, edit and merge", {
-    timeout: HOME_BUDGET,
-  }, async () => {
-    await inLanes(cases("home"), async (lane, index) => {
-      const { home } = await project();
-      const workspace = new WorkspaceService(
-        appPathsFor(scratchDir("infinitary-review-copy-rule-home-")),
-        { pool: false },
-      );
-      const made = new Map<string, TaskWorkspace>();
-      const side: Side = {
-        builder: async (task) => (await workspace.createTaskWorktree(task, home)).cwd,
-        startFrom: async (task, _builder, headSha, previousHead) => {
-          const copy = await workspace.createTaskWorktree(task, home, { headSha, previousHead });
-          made.set(task, copy);
-          return copy.cwd;
-        },
-        read: async (record) => {
-          const copy = made.get(record.id);
-          return copy ? workspace.taskWorkStatus(copy, { strict: true }) : null;
-        },
-        record: (task, builder, kind, headSha, cwd) =>
-          recordOf(task, builder, kind, headSha, { worktreeDir: cwd }),
-        own: (record, work) => ownWork(record, work, undefined),
-      };
-      let n = 0;
-      for (const c of lane) await checkCase(c, `h${index}-${++n}`, side);
-    });
-  });
-
-  it.concurrent("holds on a computer that runs work, for every combination of kind, builder commits, move forward, own commits, edit, merge and contract", {
-    timeout: THERE_BUDGET,
-  }, async () => {
-    await inLanes(cases("there"), async (lane, index) => {
-      const { origin } = await project();
-      const dataDir = scratchDir("infinitary-review-copy-rule-there-");
-      const copies = new WorkingCopies(dataDir, { pool: false });
-      const older = CONTRACT_CHANGES.names.filter((name) => name !== "working-copy-unpushed");
-      const records = new Map<string, TaskRecord>();
-      const placed = {
-        current: copiesThere({ dataDir, copies, records: (id) => records.get(id) }),
-        older: copiesThere({ dataDir, copies, records: (id) => records.get(id), changes: older }),
-      };
-      let n = 0;
-      for (const c of lane) {
-        const there = c.readsPast ? placed.current : placed.older;
-        const side: Side = {
-          builder: async (task) => (await copies.prepare(task, { origin })).dir,
-          startFrom: async (task, builder, headSha, previousHead) =>
-            (
-              await copies.prepare(task, undefined, undefined, {
-                task: builder,
+  // The groups run one after another, each group's two sides at once.
+  for (const [title, group] of groups("home"))
+    describe(title, () => {
+      const onThere = groups("there").get(title) ?? [];
+      it.concurrent("holds at the home", async () => {
+        await inLanes(group, async (lane, index) => {
+          const { home } = await project();
+          const workspace = new WorkspaceService(
+            appPathsFor(scratchDir("infinitary-review-copy-rule-home-")),
+            { pool: false },
+          );
+          const made = new Map<string, TaskWorkspace>();
+          const side: Side = {
+            builder: async (task) => (await workspace.createTaskWorktree(task, home)).cwd,
+            startFrom: async (task, _builder, headSha, previousHead) => {
+              const copy = await workspace.createTaskWorktree(task, home, {
                 headSha,
-                ...(previousHead ? { previousHead } : {}),
-              })
-            ).dir,
-          read: (record) => there.status(record.id),
-          record: (task, builder, kind, headSha) => {
-            const record = recordOf(task, builder, kind, headSha, { deviceId: THERE });
-            records.set(task, record);
-            return record;
-          },
-          own: (record, work) =>
-            ownWork(record, work, {
-              unpushed: (taskId, pushed) => there.unpushedThere(taskId, pushed),
+                previousHead,
+              });
+              made.set(task, copy);
+              return copy.cwd;
+            },
+            read: async (record) => {
+              const copy = made.get(record.id);
+              return copy ? workspace.taskWorkStatus(copy, { strict: true }) : null;
+            },
+            record: (task, builder, kind, headSha, cwd) =>
+              recordOf(task, builder, kind, headSha, { worktreeDir: cwd }),
+            own: (record, work) => ownWork(record, work, undefined),
+          };
+          let n = 0;
+          for (const c of lane) await checkCase(c, `h${index}-${++n}`, side);
+        });
+      });
+
+      it.concurrent("holds on a computer that runs work", async () => {
+        await inLanes(onThere, async (lane, index) => {
+          const { origin } = await project();
+          const dataDir = scratchDir("infinitary-review-copy-rule-there-");
+          const copies = new WorkingCopies(dataDir, { pool: false });
+          const older = CONTRACT_CHANGES.names.filter((name) => name !== "working-copy-unpushed");
+          const records = new Map<string, TaskRecord>();
+          const placed = {
+            current: copiesThere({
+              dataDir,
+              copies,
+              records: (id) => records.get(id),
             }),
-        };
-        await checkCase(c, `t${index}-${++n}`, side);
-      }
+            older: copiesThere({
+              dataDir,
+              copies,
+              records: (id) => records.get(id),
+              changes: older,
+            }),
+          };
+          let n = 0;
+          for (const c of lane) {
+            const there = c.readsPast ? placed.current : placed.older;
+            const side: Side = {
+              builder: async (task) => (await copies.prepare(task, { origin })).dir,
+              startFrom: async (task, builder, headSha, previousHead) =>
+                (
+                  await copies.prepare(task, undefined, undefined, {
+                    task: builder,
+                    headSha,
+                    ...(previousHead ? { previousHead } : {}),
+                  })
+                ).dir,
+              read: (record) => there.status(record.id),
+              record: (task, builder, kind, headSha) => {
+                const record = recordOf(task, builder, kind, headSha, {
+                  deviceId: THERE,
+                });
+                records.set(task, record);
+                return record;
+              },
+              own: (record, work) =>
+                ownWork(record, work, {
+                  unpushed: (taskId, pushed) => there.unpushedThere(taskId, pushed),
+                }),
+            };
+            await checkCase(c, `t${index}-${++n}`, side);
+          }
+        });
+      });
     });
-  });
 });

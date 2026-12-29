@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "crew-microphone-stopped",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "On a Mac, a crewmate's program that opens your microphone is stopped",
+      "body": "Once you let Infinitary use the microphone for dictation and calls, macOS gave the same yes to every program your crewmates ran. Now Infinitary stops such a program as soon as macOS says it opened the microphone or asked to, and names it in the task's Activity. It acts just after the microphone opens, not before, and needs an administrator account on that Mac. Your own dictation and calls, and a site you allowed in the crew's browser, go on as before.",
+      "picture": {
+        "dark": "crew-microphone-stopped-dark.webp",
+        "light": "crew-microphone-stopped-light.webp",
+        "alt": "A task's Activity with the line Infinitary stopped recorder: it tried to use the microphone"
+      },
+      "noDocsSite": "No page covers what a Mac lets a crewmate's program reach; the crew's browser page covers sites only, which this leaves as they were.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

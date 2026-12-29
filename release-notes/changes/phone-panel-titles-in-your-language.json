@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "phone-panel-titles-in-your-language",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Panel titles on your phone read in its language",
+      "body": "On the iPhone, iPad and Android apps, the titles of Infinitary's own panels on the Panels tab, such as Knowledge, Automation and Batches, read in the phone's language. Before, they were always in English.",
+      "noPicture": "Only the words of the panel titles change; the panels keep their place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "firstmate-checks-before-not-checked",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate finds out before saying it has not checked",
+      "body": "When you ask your first mate something its own reads cannot answer, including in a card's thread, it now starts a crewmate's read to find out and tells you what it started. Before, it could reply that it had not checked, even when a crewmate could have found the answer.",
+      "noPicture": "This changes what the first mate does before it answers, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

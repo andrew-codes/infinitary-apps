@@ -17,6 +17,7 @@ it("reuses compaction statements while reading fresh history and parameters", ()
     const tasks = new TaskService({ db, now: () => 1000 });
     seedTask(tasks, { id: "checks", title: "Check the fix", status: "running" });
     seedTask(tasks, { id: "review", title: "Review the fix", status: "running" });
+    tasks.noteProgress("checks", "The check started.");
     const events = new TaskEventStore(db);
     const read = (taskId: string, limit: number, at: number) => ({
       total: events.countFor(taskId),
@@ -44,7 +45,9 @@ it("reuses compaction statements while reading fresh history and parameters", ()
     });
     tasks.noteProgress("review", "The build passed.");
     const all = events.listFor("review");
-    const ordinary = all.filter((event) => event.kind !== "steered" && !event.data?.journal);
+    const ordinary = all.filter(
+      (event) => !["created", "dispatched", "steered"].includes(event.kind) && !event.data?.journal,
+    );
 
     const prepare = vi.spyOn(db, "prepare");
     try {
@@ -76,8 +79,10 @@ it("seeks compactable candidates after reopening saved data and keeps every exem
   const tasks = new TaskService({ db: before, now: () => 1000 });
   seedTask(tasks, { id: "checks", title: "Check the fix", status: "running" });
   seedTask(tasks, { id: "review", title: "Review the fix", status: "running" });
+  tasks.noteProgress("checks", "The check started.");
   const stored = new TaskEventStore(before);
-  const ordinary = stored.listFor("checks");
+  // The line it was filed with stays: it holds the start policy its Timeline tab reads.
+  const ordinary = stored.listFor("checks").filter((event) => event.kind === "progress");
   for (const kind of [
     "decided",
     "steered",

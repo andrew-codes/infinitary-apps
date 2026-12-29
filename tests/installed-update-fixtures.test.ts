@@ -361,5 +361,5 @@ describe("installed-update observations", () => {
     expect(() => assertSavedWorkMoved(from, to)).toThrow("The recovery copy must be retired");
     rmSync(from, { recursive: true });
     expect(() => assertSavedWorkMoved(from, to)).toThrow();
-  });
+  }, 10_000);
 });

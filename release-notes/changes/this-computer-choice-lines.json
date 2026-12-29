@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "this-computer-choice-lines",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Automatic's choice of this computer reads in your language",
+      "body": "When Automatic starts a task on the computer where your first mate lives, the task's Activity and its Computer choice in Details now say this computer in lowercase and in the language you chose, without a Noted prefix. A window on another computer says the line in its language too, naming your first mate's computer.",
+      "picture": {
+        "dark": "this-computer-choice-lines-dark.webp",
+        "light": "this-computer-choice-lines-light.webp",
+        "alt": "A task record's Activity tab, among its other lines, saying Automatic chose this computer because it can run this project and had room to start"
+      },
+      "noDocsSite": "No docs site page quotes the Activity line or the Computer choice row that says which computer Automatic chose.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "repair-base-approved-work",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Your approval of one change no longer brings in another change you did not approve",
+      "body": "When a crewmate moved a change you had approved onto another task's work, your approval could move with it even if you had never approved that other work or had withdrawn your approval of it. Both could then merge. Your approval now moves only onto work already approved for the same branch; otherwise the crewmate is told what to build on instead.",
+      "noPicture": "Nothing on screen changes: the app refuses the move instead of accepting it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

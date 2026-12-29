@@ -1,3 +1,4 @@
+import { carriedWrite } from "@shared/liveValidation";
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { Rigor } from "@shared/rigor";
 import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
@@ -33,7 +34,9 @@ export type CommittedVersion = { head: string; at: number };
  * review at that version clears the effect (`effectsAwaitingClearance`). A
  * review started or a verdict recorded since the newest such effect was
  * asked has read it, so a review that left it uncleared owes nothing more
- * until the builder asks again.
+ * until the builder asks again. A write approved at an earlier version
+ * waits on a review of the version it starts at, and a review recorded at
+ * that version has read it.
  */
 export function carefulReviewOwed(input: {
   rigor: Rigor | undefined;
@@ -59,11 +62,22 @@ export function carefulReviewOwed(input: {
   };
   if (committed && !reviewCoversHead(delivery, committed.head) && !readSince(committed.at))
     return { head: committed.head };
-  // A newer commit makes an effect asked at an older version one that can never start.
+  // A newer commit makes an effect asked at an older version one that can
+  // never start, except a carried write (INF-16179), which waits on a
+  // review of the version it starts at. A review of the task since it was
+  // asked may have read only that older version, so the write counts as
+  // read once a review is recorded at this version; the builder's report
+  // times say nothing of when the version was committed.
   const head = committed?.head ?? delivery?.validationHead;
-  const waiting = effectsAwaitingClearance(delivery?.liveValidation, head);
+  const validation = delivery?.liveValidation;
+  const waiting = effectsAwaitingClearance(validation, head);
   if (!head || !waiting.length) return undefined;
-  if (readSince(Math.max(...waiting.map((permission) => permission.at)))) return undefined;
+  const read = waiting.every((permission) =>
+    carriedWrite(permission.request) && permission.request.head !== head
+      ? validation?.reviews.some((review) => review.head === head && review.at >= permission.at)
+      : readSince(permission.at),
+  );
+  if (read) return undefined;
   return { head, effects: waiting.map((permission) => permission.request.id) };
 }
 
@@ -135,7 +149,7 @@ function owedWords(owed: CarefulReviewOwed): { lead: string; none: string; refus
     };
   // i18n-exempt: crew status served to the first mate, stays English
   return {
-    lead: `${effectList(owed.effects)} asked at ${head}, which only a review at that version clears`,
+    lead: `${effectList(owed.effects)} waiting at ${head}, which only a review at that version clears`,
     none: "and no review open",
     refused: "and ",
   };

@@ -44,6 +44,10 @@ vi.mock("../workspace/gitProcess", async (importOriginal) =>
   (await import("../../../tests/helpers/trackedGit")).trackedGitProcess(importOriginal),
 );
 
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.3 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
+
 fakeCrewTimersEachTest();
 
 const TITLE = "The meter reads true";

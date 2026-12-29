@@ -1,0 +1,3 @@
+`inf:working-copy:revision`'s optional `ownEarlier` names each of `batchBases` that carried earlier versions of the counted change which did not merge there, with how many changes that version carried and the places of those earlier versions among them.
+Where the count reads from such a version, the computer first takes those earlier versions' commits out of it, as the batch's combine does, so their files count as the change's own in `changeLines`.
+A home sends it only to a computer that lists this change; an older computer counts from that version as it stands, without those files, as before.

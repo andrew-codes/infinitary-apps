@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-launch-path-owners",
+      "reason": "Internal: the phone check runs every part only for the files every part runs from launch to Home's first card; Settings' sheet, a call's voice moves and what the build bundles but no part draws name their own parts, and a check refuses a file whose identifiers a part's journey names unless that part owns it. It changes only how the project is checked; nothing a person sees changes."
+    }
+  ]
+}

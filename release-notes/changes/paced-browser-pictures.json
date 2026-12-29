@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "paced-browser-pictures",
+      "reason": "Internal: the first mate's computer can send a small view paced pictures of a task's browser, a sharp still of a resting page and the focused field's kind, which no phone app asks for yet; desktop windows get the same pictures as before."
+    }
+  ]
+}

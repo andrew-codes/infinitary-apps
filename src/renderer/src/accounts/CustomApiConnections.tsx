@@ -24,7 +24,6 @@ import {
   type CustomHomeConnection,
   customHomeDefinition,
 } from "@shared/customApiFile";
-import { HERE } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import { type DeviceSignIns, signInPlace, wordedPlace } from "@shared/signIns";
 import { useFirstMatePlace } from "../devices/useFirstMatePlace";
@@ -478,7 +477,10 @@ export function ComputerCustomConnection({
       {...(pauseOff ? { pauseOff } : {})}
       {...(useOn ? { useOn } : {})}
       disconnect={{
-        warning: m.accountsCustomApiDisconnectRemote({ who: place.who, here: HERE.This }),
+        warning: m.accountsCustomApiDisconnectRemote({
+          who: place.who,
+          here: m.placeThisComputerLead(),
+        }),
         label: m.accountsCustomApiDisconnect(),
         run: () => {
           setError("");

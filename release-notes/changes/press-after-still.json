@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "press-after-still",
+      "reason": "Internal: a press right after a sharp picture of a page in a task's browser could land in another site's frame on that page; it now waits until the pointer is where the page shows it. Only a small view asks for these pictures, and no released app does yet."
+    }
+  ]
+}

@@ -488,11 +488,12 @@ export class ProjectPanels {
     const arg = `${PROJECT_PANEL_CONSENT}${id}#${read.head}`;
     this.cards.raise({
       id: projectPanelCardId(id),
-      title: panelConsentTitle(offer.panel.title, repo.name, Boolean(update)),
+      title: panelConsentTitle(offer.panel.title, { project: repo.name }, Boolean(update)),
       meta: `${repo.name} ${read.head.slice(0, 12)}`,
       body: panelConsentBody({
         source: {
           author: repo.name,
+          project: true,
           spec: `${this.at(named.folder)} at ${read.head.slice(0, 12)}`,
           folder: false,
         },
@@ -581,8 +582,8 @@ export class ProjectPanels {
     const panelsOn = this.options.panelsOn?.() ?? true;
     this.cards?.line(
       earlier
-        ? panelUpdatedLine(kept.panel.title, repo.name, commit.slice(0, 12), panelsOn)
-        : panelAddedLine(kept.panel.title, repo.name, panelsOn),
+        ? panelUpdatedLine(kept.panel.title, { project: repo.name }, commit.slice(0, 12), panelsOn)
+        : panelAddedLine(kept.panel.title, { project: repo.name }, panelsOn),
     );
     this.changed();
   }

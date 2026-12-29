@@ -282,6 +282,28 @@ describe("host cards", () => {
     cards.dispose();
   });
 
+  // The card for a project that uses one of several accounts on a host (#2834)
+  // names that account, which its button signs in beside the one already there.
+  it("names the account the waiting project uses", () => {
+    const { make } = setup();
+    const cards = make();
+    const id = forgeSignInCardId("github.com", "dev-mini");
+    cards.hostCards.addForgeSignInCard(id, "github.com", "GitHub (octo-work)", 0, {
+      there: {
+        deviceId: "dev-mini",
+        project: "meter",
+        place: { label: "on Mac mini", where: "Mac mini", who: "your Mac mini" },
+        account: "583231",
+      },
+    });
+    expect(cards.get(id)?.actions[0]?.effect).toEqual({
+      kind: "open",
+      target: "projects",
+      forgeSignInOn: { deviceId: "dev-mini", host: "github.com", account: "583231" },
+    });
+    cards.dispose();
+  });
+
   it("asks a computer that runs work to sign in where its project lives, once under its id", () => {
     const { make } = setup();
     const cards = make();

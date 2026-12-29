@@ -52,6 +52,7 @@ export function cardMutationText(mutation: CardMutation): string {
         mutation.unchanged?.length
           ? `The card itself is unchanged (${mutation.unchanged.join(", ")}).`
           : "",
+        leftOutWords(mutation.leftOut ?? []),
       ]);
   }
 }
@@ -82,6 +83,64 @@ export function heldLineWords(mutation: CardMutation): string {
  */
 export function ownCardLineWords(write: OwnCardWrite): string {
   return write.line ? lineWords(write.line, write.stillOpen) : "";
+}
+
+/**
+ * Whether a write added a thread line alone that ends no question: on someone
+ * else's card, a comment (INF-8644), or a clarification once that card closed.
+ */
+export function isCommentLine(mutation: CardMutation): boolean {
+  return (
+    mutation.effect === "reply-only" &&
+    mutation.replyId !== undefined &&
+    mutation.answered === undefined &&
+    mutation.alreadyAnswered === undefined
+  );
+}
+
+// i18n-exempt: a receipt served only to the agent that wrote the line
+const ANSWERING_DID_NOTHING =
+  "Your answering true did nothing: a line on someone else's card marks no answer.";
+
+/**
+ * What a line on someone else's card was sent with and left out
+ * (`CardMutation.leftOut`), so its writer never takes the card for changed
+ * or the captain's question for answered.
+ */
+function leftOutWords(leftOut: readonly string[]): string {
+  const parts = leftOut.filter((part) => part !== "answering");
+  // i18n-exempt: a receipt served only to the agent that wrote the line
+  return [
+    parts.length
+      ? `Without expected_revision a write on someone else's card adds only its line, so the ${parts.join(", ")} you sent were left out; to change the card, read it and send it again naming expected_revision, the revision you read.`
+      : "",
+    leftOut.includes("answering")
+      ? `${ANSWERING_DID_NOTHING} Name answers_message when your line answers the captain's message in this thread.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * What answering true did on the first mate's comment line on someone else's
+ * card, and the messages typed to it in the main message box that the line
+ * leaves open, each with no answering card up and no work running. Told only
+ * "a comment; it ends no question", a first mate took such a line for its
+ * answer, and the message got its retry (INF-16917). `markSaid` leaves out
+ * what the host's own receipt already says (`leftOutWords`).
+ */
+export function answeringOnCommentWords(
+  open: readonly { id: string; excerpt: string }[],
+  markSaid = false,
+): string {
+  const mark = markSaid ? "" : ANSWERING_DID_NOTHING;
+  const left = open.map(
+    (ask) =>
+      // i18n-exempt: a receipt served only to the first mate
+      ` Your line does not answer the captain's message ${ask.id} ("${ask.excerpt}"), typed to you in the main message box, which is still open: send your own card with answering true to answer it.`,
+  );
+  return `${mark}${left.join("")}`.trim();
 }
 
 /** What the thread line a write added does to the captain's questions. */

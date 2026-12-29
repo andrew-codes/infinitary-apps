@@ -89,7 +89,7 @@ export const decisionRecordSchema = z.object({
     })
     .nullable(),
   disposition: z.object({
-    outcome: z.enum(["clean", "failed", "unreported"]),
+    outcome: z.enum(["clean", "failed", "unreported", "interrupted"]),
     /** The failure, redacted at capture. */
     error: z.string().nullable(),
     /** What happened to the inbox rows the decision consumed. */
@@ -168,8 +168,9 @@ const lineTotalsSchema = z.object({
 
 /**
  * The net text lines a change adds and deletes at a reviewed version, as the
- * host read them (`WorkspaceService.changeLines`, the merge card's reading;
- * docs/delivery-rigor.md, "A review handoff on the record"): `added` and
+ * host read them (`WorkspaceService.changeLines`, from where the review's
+ * checklist starts; docs/delivery-rigor.md, "A review handoff on the
+ * record"): `added` and
  * `deleted` count the files the project does not mark generated, and
  * `generated` the ones its `.gitattributes` marks `linguist-generated`,
  * absent when none changed. For reading only: nothing holds, caps, wakes or

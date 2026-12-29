@@ -30,6 +30,11 @@ const UPDATE_CHANNEL = {
   prefix: "",
 } as const;
 
+const REASONING_SAVE = {
+  fallback: "Could not save reasoning. Please try again.",
+  prefix: "",
+} as const;
+
 // Only requests whose caught rejection is shown directly to the captain.
 // Other channels retain their existing error contract.
 export const REQUEST_COPY = {
@@ -37,10 +42,9 @@ export const REQUEST_COPY = {
   // The first mate's computer's channel, changed from a window that controls it.
   "inf:home-update:channel": UPDATE_CHANNEL,
   "inf:models:speed:set": { fallback: "Could not save crew speed. Please try again.", prefix: "" },
-  "inf:models:reasoning:set": {
-    fallback: "Could not save reasoning. Please try again.",
-    prefix: "",
-  },
+  "inf:models:reasoning:set": REASONING_SAVE,
+  // Persistent is a reasoning choice too, saved on its own channel.
+  "inf:models:reasoning:persistent:set": REASONING_SAVE,
   "inf:automation:save": {
     fallback: "Could not save this automation. Please try again.",
     prefix: "",
@@ -69,6 +73,8 @@ export const REQUEST_COPY = {
     fallback: "Could not read your repos. Please try again.",
     prefix: "",
   },
+  // A computer's row shows its refused sign-out itself, such as a computer out of reach.
+  "inf:forges:sign-out": { fallback: m.settingsForgeSignOutFailed(), prefix: "" },
   "inf:accounts:custom:review": {
     fallback: "Could not review this server address. Please try again.",
     prefix: "Could not review this server address: ",
@@ -141,6 +147,7 @@ export const REQUEST_COPY = {
   "inf:devices:invite": { fallback: "Could not make a link. Please try again.", prefix: "" },
   "inf:devices:remove": { fallback: "Could not remove this device. Please try again.", prefix: "" },
   "inf:devices:rename": { fallback: m.settingsSaveFailed(), prefix: "" },
+  "inf:devices:set-hours": { fallback: m.settingsSaveFailed(), prefix: "" },
   "inf:devices:add": {
     fallback: `Could not add this ${COMPUTER.one}. Please try again.`,
     prefix: "",
@@ -233,7 +240,11 @@ export const REQUEST_COPY = {
   "inf:settings:runbooks:apply": { fallback: m.projectFilesApplyFailed(), prefix: "" },
   "inf:settings:project-panels:set": { fallback: m.settingsSaveFailed(), prefix: "" },
   "inf:settings:project-panels:apply": { fallback: m.projectFilesApplyFailed(), prefix: "" },
+  "inf:settings:share": { fallback: m.listingShareFailed(), prefix: "" },
   "inf:settings:runbooks:remove": { fallback: m.settingsSaveFailed(), prefix: "" },
+  "inf:settings:added-panels:remove": { fallback: m.settingsSaveFailed(), prefix: "" },
+  "inf:settings:added:update": { fallback: m.settingsSaveFailed(), prefix: "" },
+  "inf:settings:added:turn-on": { fallback: m.settingsSaveFailed(), prefix: "" },
   "inf:settings:personal-resources:set": {
     fallback: "Could not save your instructions and skills setting. Please try again.",
     prefix: "",
@@ -284,6 +295,9 @@ export const REQUEST_COPY = {
   },
   "inf:retention:kept-files:set": { fallback: m.settingsSaveFailed(), prefix: "" },
   "inf:retention:kept-files:remove": { fallback: m.settingsSaveFailed(), prefix: "" },
+  "inf:retention:set-aside:remove": { fallback: m.settingsGeneralSetAsideFailed(), prefix: "" },
+  // Stop shows why it asked nothing, in the first mate's language.
+  "inf:app:stop-command": { fallback: m.settingsCommandStopFailed(), prefix: "" },
   "inf:app:open-kept-files": { fallback: m.settingsRunbooksOpenFailed(), prefix: "" },
   "inf:keyboard:save": {
     fallback: "Could not save these keys. Please try again.",
@@ -295,6 +309,7 @@ export const REQUEST_COPY = {
   "inf:integrations:sign-in": INTEGRATION_SIGN_IN,
   "inf:integrations:other-account": INTEGRATION_SIGN_IN,
   "inf:integrations:sign-in-again": INTEGRATION_SIGN_IN,
+  "inf:integrations:discord": INTEGRATION_SIGN_IN,
 } as const;
 
 type ReadableRequestChannel = keyof typeof REQUEST_COPY;

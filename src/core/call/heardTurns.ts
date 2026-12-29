@@ -13,8 +13,12 @@ type Turn = { who: Speaker; text: string; start: number; end: number; taken: boo
 
 type Sentence = { start: number; end: number; ended: boolean };
 
-/** Words of one speaker closer than this are one turn, even with the other's words between them. */
-const SAME_TURN_MS = 1_000;
+/**
+ * Words of one speaker closer than this are one turn, even with the other's
+ * words between them; so a voice answer the captain cuts inside it answered
+ * nothing (`callTurns.ts`).
+ */
+export const SAME_TURN_MS = 1_000;
 
 /** A pause this long ends what the captain was saying, unless the voice invited them to go on. */
 export const MID_REQUEST_MS = 2_000;

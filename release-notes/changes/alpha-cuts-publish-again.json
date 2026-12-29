@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "alpha-cuts-publish-again",
+      "reason": "Release workflow fix: alpha runs skipped their Linux, Windows, desktop and signed installer jobs behind the stable-only Play job and ended green without publishing; those jobs now name their own needs' results, and a run that publishes nothing with no failed job now fails. Nothing in the app changes."
+    }
+  ]
+}

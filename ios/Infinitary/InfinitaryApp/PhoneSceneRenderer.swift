@@ -62,6 +62,8 @@ final class PhoneSceneRenderer: NSObject, @unchecked Sendable {
     /// Each crewmate's light as it eases toward the lit project (`PhoneFocusLight`), and when it last moved, on the
     /// display's clock: the light eases in real time, even while an open summary holds the scene's clock.
     private var lights: [String: Double] = [:]
+    /// The last frame's crew while `lights` is empty, everyone at full light.
+    private var restful: [PhoneSceneMotion.Glyph] = []
     private var lightAt: Double?
     private var lightMoving = false
     private let cache = CharacterPainter.Cache()
@@ -255,7 +257,7 @@ final class PhoneSceneRenderer: NSObject, @unchecked Sendable {
         if let meteors {
             CharacterMeteors.drawSky(meteors, at: CGPoint(x: roster.homeX, y: roster.height / 2), scale: PhoneSceneRoster.ringScale, palette: palette, near: false, in: &pen)
         }
-        PhoneCrewPainter.draw(frame, roster: roster, now: now, still: still, in: &pen, palette: palette)
+        PhoneCrewPainter.draw(frame, roster: roster, now: now, still: still, in: &pen, palette: palette, inspected: input.bracketed?.task)
         var firstmate = pen
         firstmate.translateBy(x: roster.homeX - 140, y: roster.height / 2 - 140)
         CharacterPainter.draw(pose, in: &firstmate, size: CGSize(width: 280, height: 280), cache: cache, palette: palette, source: input.source)
@@ -273,12 +275,19 @@ final class PhoneSceneRenderer: NSObject, @unchecked Sendable {
 extension PhoneSceneRenderer {
     /// The frame with each crewmate's light eased toward the lit project and folded into its alpha; nothing moves.
     fileprivate func lit(_ frame: PhoneSceneMotion.Frame, project: String?, byComputer: Bool, elapsed: Double, duration: Double) -> PhoneSceneMotion.Frame {
-        let key = { (task: PhoneTask) in byComputer ? PhoneSceneRoster.computerID(task) : task.projectId }
-        lightMoving = PhoneFocusLight.step(frame.glyphs.map { ($0.task.id, key($0.task)) }, lit: project, state: &lights,
-                                           elapsed: elapsed, duration: duration)
-        guard lights.values.contains(where: { $0 != 1 }) else { return frame }
+        // With nothing in light and nothing easing back, everyone keeps full light: only who was drawn is remembered, so
+        // the next project lit eases from there.
+        if project == nil, lights.isEmpty { restful = frame.glyphs; lightMoving = false; return frame }
+        if lights.isEmpty { for glyph in restful { lights[glyph.mate.id] = 1 } }
+        restful = []
+        lightMoving = PhoneFocusLight.step(frame.glyphs.map { ($0.mate.id, byComputer ? PhoneSceneRoster.computerID($0.mate.task) : $0.mate.task.projectId) },
+                                           lit: project, state: &lights, elapsed: elapsed, duration: duration)
+        guard lights.values.contains(where: { $0 != 1 }) else {
+            if project == nil { lights = [:]; restful = frame.glyphs }
+            return frame
+        }
         var drawn = frame
-        for i in drawn.glyphs.indices { drawn.glyphs[i].alpha *= lights[drawn.glyphs[i].task.id] ?? 1 }
+        for i in drawn.glyphs.indices { drawn.glyphs[i].alpha *= lights[drawn.glyphs[i].mate.id] ?? 1 }
         return drawn
     }
 }

@@ -1,64 +1,73 @@
 import * as m from "@shared/i18n/messages.generated";
 import type { Slot } from "@shared/modelSlots";
-import type { ModelSwitchView, SwitchMiss, SwitchOptions } from "@shared/modelSwitch";
+import {
+  type ModelSwitchView,
+  SWITCH_MISS_MESSAGES,
+  type SwitchLevel,
+  type SwitchModel,
+  type SwitchOptions,
+} from "@shared/modelSwitch";
 import { useCallback, useRef, useState } from "react";
 import { type CascadeItem, MenuCascade } from "../design/core/MenuCascade";
 import type { RowMenuItem } from "../design/core/MenuPanel";
 import { SlotBadge, SlotBars, slotWords } from "../design/quota/SlotBadge";
 
-/** Why a model cannot take the task now, in the menu's words. */
-const MISS_WORDS: Record<SwitchMiss, () => string> = {
-  provider: () => m.recordModelMenuMissProvider(),
-  unserved: () => m.recordModelMenuMissUnserved(),
-  kept: () => m.recordModelMenuMissKept(),
-  unplaced: () => m.recordModelMenuMissUnplaced(),
-  spent: () => m.recordModelMenuMissSpent(),
-  pictures: () => m.recordModelMenuMissPictures(),
-  context: () => m.recordModelMenuMissContext(),
-};
-
 export type ModelPick = { model: string } | { level: Slot };
 
+/** What a menu shows beyond the record's: a model's tag in place of its provider, and each level's Auto words. */
+export type ModelMenuMarks = {
+  tag?: (model: SwitchModel) => { kind: string; words: string } | undefined;
+  autoDetail?: (auto: NonNullable<SwitchLevel["auto"]>) => string;
+  autoNone?: string;
+};
+
 /**
- * The menu's items from what the host listed (`inf:task:switch-options`):
- * one row per Difficulty level, its badge's bars beside its word and a
- * check on the level chosen, each opening Auto, which names the app's pick
- * there now, then each model placed there, the running one tagged Running,
- * a check on the one chosen and a dim one saying why it cannot take the
- * task. `tier` is the level the task runs at, which a choice that names no
- * level means.
+ * A model menu's items from what the host listed (`inf:task:switch-options`,
+ * or a review button's `inf:cards:review-models`): one row per Difficulty
+ * level, its badge's bars beside its word and a check on the level chosen,
+ * each opening Auto, which names the app's pick there now, then each model
+ * placed there with its provider or its tag, a check on the one chosen and
+ * a dim one saying why it cannot take the run. `chosen.level` is the level
+ * a choice that names no level means. A pick also hands over the level and
+ * the model's name it was made at.
  */
 export function modelMenuItems(
-  options: Extract<SwitchOptions, { ok: true }>,
-  tier: Slot | null,
-  pick: (to: ModelPick) => void,
+  levels: readonly SwitchLevel[],
+  chosen: { level: Slot | null | undefined; model?: string | undefined },
+  pick: (to: ModelPick, at: { level: Slot; name?: string }) => void,
+  marks: ModelMenuMarks = {},
 ): CascadeItem[] {
-  const level = options.chosen.level ?? tier;
-  const named = options.chosen.model;
-  return options.levels.map((each) => {
-    const here = level === each.level;
+  const named = chosen.model;
+  return levels.map((each) => {
+    const here = chosen.level === each.level;
     const models: RowMenuItem[] = each.models.map((model) => {
-      const chosen = here && named === model.key;
+      const isChosen = here && named === model.key;
+      const tag = marks.tag?.(model);
       return {
         id: `model:${each.level}:${model.key}`,
         label: model.name,
-        chosen,
+        chosen: isChosen,
         trailing: (
           <span
-            data-menu-model-tag={options.running === model.key ? "running" : "provider"}
+            data-menu-model-tag={tag?.kind ?? "provider"}
             style={{
               fontSize: "var(--text-xs)",
-              color: options.running === model.key ? "var(--accent)" : "var(--fg-3)",
+              color: tag ? "var(--accent)" : "var(--fg-3)",
             }}
           >
-            {options.running === model.key ? m.recordModelMenuRunning() : model.provider}
+            {tag?.words ?? model.provider}
           </span>
         ),
-        ...(model.miss ? { disabled: true, detail: MISS_WORDS[model.miss]() } : {}),
-        // The task's current choice changes nothing: its pick only closes the menu.
-        ...(chosen ? {} : { onSelect: () => pick({ model: model.key }) }),
+        ...(model.miss ? { disabled: true, detail: m[SWITCH_MISS_MESSAGES[model.miss]]() } : {}),
+        // The current choice changes nothing: its pick only closes the menu.
+        ...(isChosen
+          ? {}
+          : {
+              onSelect: () => pick({ model: model.key }, { level: each.level, name: model.name }),
+            }),
       };
     });
+    const levelChosen = here && named === undefined;
     return {
       id: `level:${each.level}`,
       label: slotWords(each.level),
@@ -70,11 +79,17 @@ export function modelMenuItems(
           {
             id: `auto:${each.level}`,
             label: m.recordModelMenuAuto(),
-            chosen: here && named === undefined,
+            chosen: levelChosen,
             ...(each.auto
-              ? { detail: m.recordModelMenuAutoPick({ model: each.auto.name }) }
-              : { disabled: true, detail: m.recordModelMenuAutoNone() }),
-            ...(here && named === undefined ? {} : { onSelect: () => pick({ level: each.level }) }),
+              ? {
+                  detail:
+                    marks.autoDetail?.(each.auto) ??
+                    m.recordModelMenuAutoPick({ model: each.auto.name }),
+                }
+              : { disabled: true, detail: marks.autoNone ?? m.recordModelMenuAutoNone() }),
+            ...(levelChosen
+              ? {}
+              : { onSelect: () => pick({ level: each.level }, { level: each.level }) }),
           },
           ...(models.length > 0 ? [{ separator: true as const }, ...models] : []),
         ],
@@ -179,7 +194,17 @@ export function RecordModelValue({
     options === null
       ? [{ id: "reading", label: m.recordModelMenuReading(), disabled: true }]
       : options.ok
-        ? modelMenuItems(options, tier, pick)
+        ? modelMenuItems(
+            options.levels,
+            { level: options.chosen.level ?? tier, model: options.chosen.model },
+            pick,
+            {
+              tag: (each) =>
+                options.running === each.key
+                  ? { kind: "running", words: m.recordModelMenuRunning() }
+                  : undefined,
+            },
+          )
         : [
             {
               id: "unread",

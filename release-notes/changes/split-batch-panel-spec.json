@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-batch-panel-spec",
+      "reason": "Test-only: the Batches panel journeys move into three specs and a shared fixtures file with no change to what any test checks."
+    }
+  ]
+}

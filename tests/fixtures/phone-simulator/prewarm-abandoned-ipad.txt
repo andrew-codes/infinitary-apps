@@ -1,0 +1,9 @@
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-22 20:32:28.363 Df SpringBoard[2019:3835] [com.apple.SpringBoard:Wallpaper] [SBPosterBoardUpdateManager _schedulerQueue_submitTaskRequestForUpdate] About to submit posters task: [com.apple.springboard.posterboardupdate.prewarm:211759FC-C447-43FB-AD7F-6D9501F01BC9]
+2026-12-22 20:32:28.541 Df SpringBoard[2019:3835] [com.apple.SpringBoard:Wallpaper] [SBPosterBoardUpdateManager _schedulerQueue_submitTaskRequestForUpdate] Successfully submitted posters task: [com.apple.springboard.posterboardupdate.prewarm:211759FC-C447-43FB-AD7F-6D9501F01BC9], error: (null)
+2026-12-22 20:35:55.024 E  SpringBoard[2019:63cd] [com.apple.BackgroundSystemTasks:BGSTFramework] System task launch acknowledgment failed for <BGNonRepeatingSystemTask: com.apple.springboard.posterboardupdate.prewarm> (error: Error Domain=_DASBGSystemTaskHelperErrorDomain Code=2 "(null)" UserInfo={currentState=1, expectedState=2})
+2026-12-22 20:35:55.024 Df SpringBoard[2019:63cd] [com.apple.BackgroundSystemTasks:BGSTFramework] Cancelling and resubmitting com.apple.springboard.posterboardupdate.prewarm due to a failed launch acknowledgment
+2026-12-22 20:35:55.257 Df SpringBoard[2019:63cd] [com.apple.BackgroundSystemTasks:BGSTFramework] Canceled pre-running task com.apple.springboard.posterboardupdate.prewarm
+2026-12-22 20:35:55.261 E  SpringBoard[2019:63cd] [com.apple.BackgroundSystemTasks:BGSTFramework] submitTaskRequest failed for com.apple.springboard.posterboardupdate.prewarm
+2026-12-22 20:35:55.261 E  SpringBoard[2019:63cd] [com.apple.BackgroundSystemTasks:BGSTFramework] Failed to submit task request com.apple.springboard.posterboardupdate.prewarm (Error Domain=BGSystemTaskSchedulerErrorDomain Code=3 "(null)")

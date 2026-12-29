@@ -5,7 +5,7 @@
       "kind": "fix",
       "area": "tasks",
       "title": "A task's own Activity lines read in your language",
-      "body": "On a task's Activity tab, the lines about the task itself now read in the app's language: that it was created, which crewmate started it and on which model, a move to another model, your replies and the crew's, and a pull request opened or merged. When you open a card's line, its recommended button's mark and the Decline button read in your language too. Before, they always read in English. The lines about checks, and a few lines about a task's status and links, still read in English.",
+      "body": "On a task's Activity tab, the lines about the task itself now read in the app's language: that it was created, which crewmate started it and on which model, a move to another model, your replies and the crew's, and a pull request opened or merged. When you open a card's line, its recommended button's mark and the Decline button read in your language too. Before, they always read in English. A few lines about a task's status and links still read in English.",
       "picture": {
         "dark": "record-activity-event-lines-language-dark.webp",
         "light": "record-activity-event-lines-language-light.webp",

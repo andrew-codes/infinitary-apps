@@ -27,6 +27,7 @@ const SHAPES: readonly { row: Omit<Row, "id">; place: Place }[] = [
   { row: { kind: "google" }, place: "connection" },
   { row: { kind: "stand-in" }, place: "connection" },
   { row: { kind: "mcp" }, place: "connection" },
+  { row: { kind: "panel" }, place: "connection" },
   { row: { kind: "inbox" }, place: "inbox" },
 ];
 
@@ -79,7 +80,7 @@ describe("where each connection draws in Settings -> Integrations", () => {
         checked += 1;
       }
     }
-    // 1 + 8 + 64 + 512 + 4096 lists.
-    expect(checked).toBe(4681);
+    // 1 + 9 + 81 + 729 + 6561 lists.
+    expect(checked).toBe(7381);
   });
 });

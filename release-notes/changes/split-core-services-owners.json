@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-core-services-owners",
+      "reason": "Move parts of the core's startup wiring out of src/core/services.ts into the folders that own them, and add tests that hold what a start does with the last run's leftovers; each part is built in the same order and nothing a person sees changes."
+    }
+  ]
+}

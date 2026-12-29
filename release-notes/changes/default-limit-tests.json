@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "default-limit-tests",
+      "reason": "Tests only: a test run migrates its in-memory database once and shares the copy, and test files that run real git or other programs get time limits sized to their measured work on Linux; nothing in the app changes."
+    }
+  ]
+}

@@ -62,6 +62,15 @@ describe("the settings a panel may change in this window", () => {
     ...more,
   });
 
+  // A panel changes dictation on the pressing computer only when both ends know that route (docs/view.md).
+  it("hands a panel local speech controls only with a first mate that can target this window", () => {
+    const speech = ["dictation", "voice-model"];
+    expect(
+      viewPanelChanges(studio({ panelSettings: true, windowDictation: true }), speech),
+    ).toEqual(speech);
+    expect(viewPanelChanges(studio({ panelSettings: true }), speech)).toEqual([]);
+  });
+
   it("is the whole grant in the first mate's computer's own window", () => {
     expect(viewPanelChanges(null, granted)).toEqual(granted);
   });

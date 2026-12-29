@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { type Query, query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import type { FmUsage } from "@shared/events";
 import type { ModelSession, SessionEvent, SessionSpec } from "../session/session";
-import type { ClaudeAccessSettings } from "./claudeAccess";
+import type { ClientClaudeAccess } from "./claudeAccess";
 import { readClaudeWorkSettings } from "./claudeAccess";
 import { resolveClaudeExecutable } from "./claudeCli";
 import { ClaudeClientExit } from "./claudeClientProcess";
 import type { ClaudeNormalizeResult, ClaudeTurnFailure } from "./claudeEvents";
 import { claudeModelName } from "./claudeModels";
+import { withoutProxyAddresses } from "./claudeNetwork";
 import { claudeRequestedMode } from "./claudePermissionMode";
 import {
   CLAUDE_CONTROL_PROFILE,
@@ -19,6 +20,7 @@ import {
   userMessage,
 } from "./claudeQueryCore";
 import { claudeSessionOptions } from "./claudeSessionOptions";
+import { type HandedSettings, handedSettings } from "./claudeSettingsFile";
 
 /**
  * The question's one-shot on Claude: ONE query, its one answer read off it,
@@ -39,6 +41,7 @@ export class ClaudeOneShotSession extends ClaudeQueryCore<SessionEvent> implemen
   private turn: { resolve: () => void; reject: (error: Error) => void } | undefined;
   private query: Query | undefined;
   private input: MessageQueue | undefined;
+  private flags: HandedSettings | undefined;
   private asked = false;
   /** A result arrived: the client exits on its own once its input ends. */
   private answered = false;
@@ -56,7 +59,7 @@ export class ClaudeOneShotSession extends ClaudeQueryCore<SessionEvent> implemen
     /** Hands the account's store back; the lease ignores a second call. */
     private readonly releaseLease: () => void,
     /** The person's own token command, address and gateway headers, read as the session opened. */
-    private readonly access?: ClaudeAccessSettings,
+    private readonly access?: ClientClaudeAccess,
   ) {
     super(spec.owner);
   }
@@ -101,18 +104,20 @@ export class ClaudeOneShotSession extends ClaudeQueryCore<SessionEvent> implemen
     try {
       const configDir = configDirFor(this.deps, this.accountId);
       const policy = await readClaudeWorkSettings(this.deps.resolveWorkSettings, configDir);
-      // Abort and dispose settle the turn and return the lease while settings are pending.
-      if (!this.turn) return;
       const options = claudeSessionOptions({
         spec: this.spec,
         env: this.env,
         configDir,
         executable: resolveClaudeExecutable(this.env),
-        stderr: (data) => this.deps.log?.(data.trimEnd()),
+        stderr: (data) => this.deps.log?.(withoutProxyAddresses(this.env)(data).trimEnd()),
         exit,
         ...(this.access ? { access: this.access } : {}),
         mode: claudeRequestedMode(policy, "app-tools"),
       });
+      this.flags = await handedSettings(options.settings);
+      // Abort and dispose settle the turn and return the lease while settings are pending.
+      if (!this.turn) return void this.flags.remove();
+      options.settings = this.flags.settings;
       query = (this.deps.query ?? sdkQuery)({ prompt: input, options });
     } catch (caught) {
       if (this.turn) {
@@ -260,6 +265,7 @@ export class ClaudeOneShotSession extends ClaudeQueryCore<SessionEvent> implemen
   }
 
   private release(): void {
+    void this.flags?.remove();
     this.releaseLease();
     this.markClosed();
   }

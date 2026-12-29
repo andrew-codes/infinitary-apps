@@ -11,7 +11,7 @@ import {
   takeAntigravityStartersOut,
 } from "../../tests/fixtures/antigravity/offeredModels.ts";
 import type { ApprovalCase } from "./approvalHandoff.ts";
-import { atServedTime, NUMBER_LIKE_ID, volatile } from "./firstmateSignOff.ts";
+import { atServedTime, drewNumberLikeId, volatile } from "./firstmateSignOff.ts";
 import { approvalHost } from "./host.ts";
 
 /**
@@ -157,11 +157,11 @@ export const namesHost: typeof approvalHost = async (test, dir, model, protected
   const named = test as NamesCase;
   let shown = await serveNames(named, join(dir, "attempt-1"), model, protectedDirs);
   // Fresh ids each attempt; five number-like draws in a row are vanishingly rare.
-  for (let attempt = 2; NUMBER_LIKE_ID.test(shown.turn) && attempt <= 5; attempt++) {
+  for (let attempt = 2; drewNumberLikeId(shown.turn) && attempt <= 5; attempt++) {
     await shown.host.close();
     shown = await serveNames(named, join(dir, `attempt-${attempt}`), model, protectedDirs);
   }
-  if (NUMBER_LIKE_ID.test(shown.turn)) throw new Error("Every attempt drew an id that reads as a number");
+  if (drewNumberLikeId(shown.turn)) throw new Error("Every attempt drew an id that reads as a number");
   const { host, turn, waiting, slots } = shown;
   const offered = offModelsOf(slots.view());
   const offeredKeys = new Set(offered.flatMap((row) => [`${row.provider}/${row.id}`, row.id]));

@@ -273,6 +273,57 @@ describe("PanelRuntimes' watch", () => {
     expect(stopped).toMatchObject([{ reason: "exited", silentMs: null, termination: "confirmed" }]);
   });
 
+  // #1519, reproduced in INF-13555: an app-wide stop (a Linux scope stop)
+  // ends the panels' processes before the app's quit reaches them, so their
+  // ends read as their own. An exit holds for its launch only; a freeze
+  // holds across launches until Retry.
+  it("keeps an exited stop for its launch only, and an unresponsive one across launches", async () => {
+    const db = openInMemoryDatabase();
+    const clock = new ManualClock();
+    const children: StandIn[] = [];
+    const launch = () =>
+      new PanelRuntimes({
+        spawner: {
+          spawn: () => {
+            const child = new StandIn();
+            children.push(child);
+            return child;
+          },
+        },
+        stops: new PanelStops(db),
+        clock,
+        beatMs: BEAT,
+        silenceMs: SILENCE,
+      });
+    const frozen: PanelRuntimeIdentity = { ...identity, id: "spin" };
+    const first = launch();
+    const ending = first.start(identity, "/tmp/server.mjs", services);
+    (children[0] as StandIn).say({ type: "loaded", actions: [], background: [] });
+    await ending;
+    const spinning = first.start(frozen, "/tmp/server.mjs", services);
+    (children[1] as StandIn).say({ type: "loaded", actions: [], background: [] });
+    await spinning;
+    (children[0] as StandIn).exit(null);
+    clock.advance(SILENCE);
+    expect(first.holding(identity)?.reason).toBe("exited");
+    expect(first.holding(frozen)?.reason).toBe("unresponsive");
+    await expect(first.start(identity, "/tmp/server.mjs", services)).rejects.toBeInstanceOf(
+      PanelStoppedError,
+    );
+    expect(children).toHaveLength(2);
+
+    const next = launch();
+    expect(next.holding(identity)).toBeNull();
+    expect(next.holding(frozen)?.reason).toBe("unresponsive");
+    const again = next.start(identity, "/tmp/server.mjs", services);
+    (children[2] as StandIn).say({ type: "loaded", actions: [], background: [] });
+    await expect(again).resolves.toMatchObject({ state: "running" });
+    await expect(next.start(frozen, "/tmp/server.mjs", services)).rejects.toBeInstanceOf(
+      PanelStoppedError,
+    );
+    expect(children).toHaveLength(3);
+  });
+
   it("starts nothing for a live panel a stop holds, at any version, until Retry", async () => {
     const { clock, children, runtimes } = setup();
     const started = runtimes.start(identity, "/tmp/server.mjs", services);

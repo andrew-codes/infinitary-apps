@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "ask-card-view",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Ask your first mate to show waiting cards as a list or a stack",
+      "body": "Ask to see all your waiting cards at once, or switch back to one card at a time. Each computer remembers its own view.",
+      "noPicture": "The new way to switch is a request to the first mate; both views and the switch look the same as before.",
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

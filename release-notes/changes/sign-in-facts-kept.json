@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "sign-in-facts-kept",
+      "reason": "Asking which sign-in serves a project no longer lists the sign-in folder and reads each sign-in file every time: the app keeps what each file says beside its secret values while the file's own stat is unchanged. A sign-in added, changed, removed or made unreadable still shows at once; it takes less processor time, and nothing on screen changes."
+    }
+  ]
+}

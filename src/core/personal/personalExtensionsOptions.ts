@@ -6,8 +6,10 @@ import type { PanelAskLine, PanelCaller, PanelIntegrationsReach } from "../integ
 import type { PanelRuntimes } from "../panels/panelRuntimes";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { InstalledRoot } from "./framedPanels";
+import type { OfferedPanelsHost } from "./offeredPanels";
 import type { PanelKeptFiles } from "./panelKeptFiles";
 import type { PanelMountsHolder } from "./panelMounts";
+import type { PanelPresses } from "./panelPresses";
 import type { PanelFailingReadsOptions } from "./panelReadCounting";
 import type { PersonalStore } from "./personalStore";
 
@@ -93,12 +95,23 @@ export type PersonalExtensionsOptions = {
     subscribe: (listener: () => void) => () => void;
   };
   /**
+   * What the integrations hear of the actions panels offer
+   * (docs/integrations.md, "A panel's own actions"), and why the panels are
+   * off; absent, a panel's offers reach no one.
+   */
+  offers?: Pick<OfferedPanelsHost, "changed" | "own" | "offReason">;
+  /**
    * The files the captain's own panels keep for their pages to show
    * (docs/personal-panels.md, "Files a panel shows"); absent, a keep is refused.
    */
   keptFiles?: PanelKeptFiles;
   /** The reads of the captain's own panels that keep failing; absent, nothing is counted. */
   failingReads?: PanelFailingReadsOptions;
+  /**
+   * The panels the captain has pressed in, whose pages may start sound with
+   * no press of their own (`PanelPresses`); absent, every page waits for one.
+   */
+  presses?: Pick<PanelPresses, "has" | "note" | "forget">;
 };
 
 /** A panel whose `server.ts` the app refused, as the first mate hears the captain asked to update it. */

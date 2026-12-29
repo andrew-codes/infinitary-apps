@@ -99,6 +99,7 @@ function links(
 ) {
   const decides: Decide[] = [];
   const creates: string[] = [];
+  let shares = 0;
   const fetcher: typeof fetch = async (input, init) => {
     if (service.unreachable) throw new TypeError("fetch failed");
     const url = new URL(String(input));
@@ -125,8 +126,11 @@ function links(
     readFile: () => undefined,
     now: () => Date.now(),
     emit: () => {},
+    created: () => {
+      shares += 1;
+    },
   });
-  return { links: made, decides, creates };
+  return { links: made, decides, creates, shares: () => shares };
 }
 
 /** The look a window sends with a press: the card's version its preview showed, as the Share panel sends it. */
@@ -179,6 +183,110 @@ describe("cards shared as links", () => {
     expect(text).not.toContain("sk-ant-");
     expect(copy?.author).toBe("Sam");
     expect(text).toContain("rounds tax twice");
+  });
+
+  // The ask: a path the panel hides is hidden whole when part of it reads as a key. `xai-demo` is an ordinary folder,
+  // so the author can still show the path; the part that reads as a key stays hidden even then.
+  it("sends a path holding a key's form as one hidden detail, and never the key once the path is shown", async () => {
+    const shop = card("card-demo", "Tidy the demo folder");
+    const cards = new Map([
+      ["card-demo", { ...shop, body: "<p>Update /Users/sam/xai-demo/README.md tonight?</p>" }],
+    ]);
+    const { links: shared } = links(cards);
+    const preview = shared.preview("card-demo", CHOICES, LOOK);
+    if (!preview.ok) throw new Error(`preview refused: ${preview.refusal}`);
+    const [detail, ...others] = preview.preview.details;
+    expect(others).toEqual([]);
+    expect(detail).toMatchObject({
+      kind: "path",
+      text: `/Users/sam/${HIDDEN}/README.md`,
+      shown: false,
+    });
+
+    const link = await created(shared, "card-demo");
+    const { card: copy } = await served(link.url);
+    expect(copy?.html).toContain(`>Update ${HIDDEN} tonight?</p>`);
+
+    const show = { ...CHOICES, show: [detail?.id ?? ""] };
+    const updated = await shared.update(link.id, show, seenLook(shared, "card-demo", show));
+    expect(updated.ok).toBe(true);
+    const { card: again } = await served(link.url);
+    expect(again?.html).toContain(`>Update /Users/sam/${HIDDEN}/README.md tonight?</p>`);
+  });
+
+  // The ask: a value that follows a sensitive name is listed and hidden before a card's link is created. The words may be
+  // ordinary ones, so the author can show each again.
+  it("sends no value that follows a sensitive name, until the author shows it", async () => {
+    const printer = card("card-printer", "The label printer needs a new sign-in");
+    const body =
+      "<p>I started it again.</p><pre><code>export PRINTER_API_KEY=plum-harbor-4471\n" +
+      "print-server --token cobalt-lantern-82 --port 631\npassword: maple-staircase-19</code></pre>";
+    const cards = new Map([["card-printer", { ...printer, body }]]);
+    const { links: shared } = links(cards);
+    const preview = shared.preview("card-printer", CHOICES, LOOK);
+    if (!preview.ok) throw new Error(`preview refused: ${preview.refusal}`);
+    const { details } = preview.preview;
+    expect(details.map(({ kind, text }) => [kind, text]).sort()).toEqual([
+      ["key", "cobalt-lantern-82"],
+      ["key", "maple-staircase-19"],
+      ["key", "plum-harbor-4471"],
+    ]);
+
+    const link = await created(shared, "card-printer");
+    const { card: copy } = await served(link.url);
+    expect(copy?.html).toContain(
+      `export PRINTER_API_KEY=${HIDDEN}\nprint-server --token ${HIDDEN} --port 631\npassword: ${HIDDEN}<`,
+    );
+    expect(JSON.stringify(copy)).not.toMatch(/4471|lantern|staircase/);
+
+    const token = details.find(({ text }) => text === "cobalt-lantern-82");
+    const show = { ...CHOICES, show: [token?.id ?? ""] };
+    const updated = await shared.update(link.id, show, seenLook(shared, "card-printer", show));
+    expect(updated.ok).toBe(true);
+    const { card: again } = await served(link.url);
+    expect(again?.html).toContain(
+      `export PRINTER_API_KEY=${HIDDEN}\nprint-server --token cobalt-lantern-82 --port 631\npassword: ${HIDDEN}<`,
+    );
+  });
+
+  // No shared card's script runs, in the panel or on the web (docs/card-links.md, "Where a card's own scripts run"), and
+  // what a script holds is code no finder reads well: here a pattern's quote hides where a string starts.
+  it("sends no words of a card's own script, and still says the card carries one", async () => {
+    const base = card("card-chart", "Pick a chart for the weekly totals");
+    const body =
+      `<script id="draw">const q=/"/g;const c={password:"maple-staircase-19"};draw(c)</script>` +
+      `<button onclick="signIn('cobalt-lantern-82')">Draw it</button><p>Bars or a line?</p>`;
+    const { links: shared } = links(new Map([["card-chart", { ...base, body }]]));
+    const preview = shared.preview("card-chart", CHOICES, LOOK);
+    if (!preview.ok) throw new Error(`preview refused: ${preview.refusal}`);
+    expect(preview.preview).toMatchObject({ scripts: true, details: [] });
+    expect(preview.preview.html).not.toMatch(/maple|cobalt|draw\(c\)/);
+
+    const { card: copy } = await served((await created(shared, "card-chart")).url);
+    expect(copy?.html).toContain(">Bars or a line?</p>");
+    expect(copy?.html).toContain('<script id="draw"></script>');
+    expect(copy?.html).not.toMatch(/maple|cobalt|draw\(c\)/);
+  });
+
+  // The panel lists a detail as hidden, so the copy hides it wherever it stands: here after a picture on the same line,
+  // whose own quotes must not shift where the style's next string starts.
+  it("hides a value a style writes after a picture, and keeps the picture and the style's rules", async () => {
+    const photo = `data:image/jpeg;base64,${PHONE_PHOTO.toString("base64")}`;
+    const base = card("card-banner", "The banner photo is cropped");
+    const style = (value: string) =>
+      `.b::after{content:"password: ${value}"}.c::after{content:"token: ${value}";color:red}`;
+    const body = `<style>.a{background:url("${photo}")}${style("maple-19")}</style><p>Keep it?</p>`;
+    const { links: shared } = links(new Map([["card-banner", { ...base, body }]]));
+    const preview = shared.preview("card-banner", CHOICES, LOOK);
+    if (!preview.ok) throw new Error(`preview refused: ${preview.refusal}`);
+    expect(preview.preview.details.map(({ text, count }) => [text, count])).toEqual([
+      ["maple-19", 2],
+    ]);
+    expect(preview.preview.pictures).toHaveLength(1);
+
+    const { card: copy } = await served((await created(shared, "card-banner")).url);
+    expect(copy?.html).toContain(style(HIDDEN));
+    expect(copy?.html).toContain('.a{background:url("data:image/jpeg;base64,');
   });
 
   // The ask: sharing opens to alpha builds first, for trying it out, and stays off stable builds until the service opens
@@ -335,6 +443,30 @@ describe("cards shared as links", () => {
     const made = await shared.create("card-tax", CHOICES, seenLook(shared, "card-tax"));
     expect(made.ok).toBe(true);
     expect(creates).toHaveLength(1);
+  });
+
+  // INF-16627, the captain's choice "Yes: a Diagnostics event per share, under its install ID": one card_link_created
+  // per link Create link makes, whichever window or phone pressed it, since every one reaches this create.
+  it("counts one share for each link Create link makes, and none for a refusal, a card's second press or Update link", async () => {
+    const cards = new Map([["card-tax", card("card-tax", "Checkout rounds tax twice")]]);
+    const { links: shared, shares } = links(cards);
+    const stale = seenLook(shared, "card-tax");
+    const revised = card("card-tax", "Checkout rounds tax twice");
+    cards.set("card-tax", { ...revised, body: `${revised.body}<p>The key was revoked.</p>` });
+    expect(await shared.create("card-tax", CHOICES, stale)).toEqual({
+      ok: false,
+      refusal: "changed",
+    });
+    expect(shares()).toBe(0);
+
+    const link = await created(shared, "card-tax");
+    expect(shares()).toBe(1);
+    const again = await shared.create("card-tax", CHOICES, seenLook(shared, "card-tax"));
+    expect(again.ok && again.link.id).toBe(link.id);
+    cards.set("card-tax", { ...revised, body: `${revised.body}<p>Rotated again.</p>` });
+    const updated = await shared.update(link.id, CHOICES, seenLook(shared, "card-tax"));
+    expect(updated.ok && updated.link.version).toBe(2);
+    expect(shares()).toBe(1);
   });
 
   it("lists a picture the markup carries inline, sends it without its metadata, and leaves it out when asked", async () => {

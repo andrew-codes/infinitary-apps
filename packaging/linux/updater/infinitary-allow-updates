@@ -12,6 +12,7 @@
 # version, which the updater itself checks, and this command's own `off`,
 # with no password, and nothing else. The rule is written beside
 # its place under a name sudo skips (one with a dot), checked with visudo,
+# written again without its requiretty line when visudo refuses it with that line,
 # then moved into place and the whole configuration checked again, so a rule
 # sudo would refuse never stands. `off` removes the account's rule. Removing
 # the package removes every rule this command wrote
@@ -86,25 +87,53 @@ fi
 mkdir -p "$RULES"
 next="$(mktemp "$RULES/.infinitary-XXXXXX")"
 trap 'rm -f "$next"' EXIT
-cat > "$next" <<EOF
+# The rule, with its requiretty line when the first word is tty. A classic sudo
+# set to require a terminal needs that line for the app's `sudo -n` calls,
+# which have none; sudo-rs, Ubuntu 26.04's sudo, never requires one, has no
+# requiretty setting and refuses the whole rule with it (issue #1464).
+write_rule() {
+  chmod 0600 "$next"
+  {
+    cat <<EOF
 $MARK for $user
 # Written by $SELF on $user's yes. It lets $user install the Infinitary
 # version they chose, once published and newer than the installed one,
 # with no password. Turn it off in Infinitary's Settings or with: sudo $SELF off
 # Removing the infinitary package removes it.
-Defaults!$UPDATER !requiretty
-$user ALL=(root) NOPASSWD: $UPDATER check, $UPDATER stable *, $UPDATER alpha *, $SELF off
 EOF
-chmod 0440 "$next"
-if ! visudo -c -q -f "$next" >/dev/null 2>&1; then
-  echo "visudo refused the rule, so nothing changed." >&2
+    if [ "${1:-}" = tty ]; then
+      echo "Defaults!$UPDATER !requiretty"
+    fi
+    echo "$user ALL=(root) NOPASSWD: $UPDATER check, $UPDATER stable *, $UPDATER alpha *, $SELF off"
+  } > "$next"
+  chmod 0440 "$next"
+}
+# visudo's own first lines for a refusal, then the command's sentence.
+refused() {
+  printf '%s\n' "$1" | head -n 3 >&2
+  echo "$2" >&2
   exit 5
+}
+write_rule tty
+if ! visudo -c -q -f "$next" >/dev/null 2>&1; then
+  write_rule
+  if ! said="$(visudo -c -q -f "$next" 2>&1)"; then
+    refused "$said" "visudo refused the rule, so nothing changed."
+  fi
 fi
 mv -f "$next" "$rule"
-if ! visudo -c -q >/dev/null 2>&1; then
+# The whole configuration, read from the file this computer's sudo reads:
+# sudo-rs reads /etc/sudoers-rs when it exists. It is named with -f, as
+# visudo-rs otherwise also refuses an /etc/sudoers that is not mode 0440, and
+# Ubuntu 26.04's sudo-common installs it as 0644, which sudo-rs itself reads;
+# whether this sudo reads the rule at all is the next check's.
+sudoers=/etc/sudoers
+if [ -e /etc/sudoers-rs ] && visudo --version 2>/dev/null | grep -q visudo-rs; then
+  sudoers=/etc/sudoers-rs
+fi
+if ! said="$(visudo -c -q -f "$sudoers" 2>&1)"; then
   rm -f "$rule"
-  echo "visudo refused this computer's sudo rules with Infinitary's, so nothing changed." >&2
-  exit 5
+  refused "$said" "visudo refused this computer's sudo rules with Infinitary's, so nothing changed."
 fi
 # A sudo that does not read its folder never lets the rule stand.
 if ! sudo -n -l -U "$user" "$UPDATER" check >/dev/null 2>&1; then

@@ -11,6 +11,7 @@ import type {
   SessionImage,
   SessionRenewal,
   SessionResume,
+  SteerInQuestion,
   ThinkingLevel,
 } from "./session";
 
@@ -38,9 +39,15 @@ import type {
  * was sent (`cutSummary`): the reply then runs under a fresh request clock
  * and the same whole-turn backstop; a
  * prompt that goes on after it (a steer the backend still held, answered in
- * a turn of its own) starts both clocks again. What happens to a backend
- * that does not answer the cut is the backend's own hygiene.
+ * a turn of its own) starts both clocks again. A backend that does not
+ * answer a bound's cut keeps its turn open: only a person's stop ends it
+ * (`ModelSession.endTurn`), which waits `END_TURN_WAIT_MS` for the backend
+ * and then settles the prompt itself. So a session that closes with its
+ * prompt still open stays watched until that prompt ends.
  */
+
+/** How long a turn a person stopped has to end by itself before it is ended for it. */
+export const END_TURN_WAIT_MS = 5_000;
 
 /** The host's one clock, as the watcher and a backend's own upkeep ride it (the ticker, or a test's). */
 export type SessionClock = Pick<Ticker, "now" | "register">;
@@ -54,13 +61,15 @@ export function requestTimeoutErrorMessage(timeoutMs: number): string {
   return `Request timed out after ${timeoutMs}ms`;
 }
 
-/** The failure line a turn reports when the whole-turn backstop cut it. */
-export function turnTimeoutErrorMessage(timeoutMs: number): string {
+/**
+ * The failure line a turn reports when the whole-turn backstop cut it, and
+ * the app command it waited on then: `commandWaitedOn` reads the name back.
+ */
+export function turnTimeoutErrorMessage(timeoutMs: number, waitedOn?: string): string {
   const minutes = timeoutMs / 60_000;
-  if (minutes >= 1 && Number.isInteger(minutes)) {
-    return `Turn timed out after ${minutes} minutes`;
-  }
-  return `Turn timed out after ${timeoutMs}ms`;
+  const limit = minutes >= 1 && Number.isInteger(minutes) ? `${minutes} minutes` : `${timeoutMs}ms`;
+  // i18n-exempt: a failure code `plainProblem` puts in the person's words
+  return `Turn timed out after ${limit}${waitedOn ? ` waiting on the app command ${waitedOn}` : ""}`;
 }
 
 /**
@@ -83,20 +92,51 @@ export function outputCapErrorMessage(maxOutputTokens: number): string {
 
 type WatchedBounds = NonNullable<SessionBounds["watched"]>;
 
-/** What one watched session's two clocks read. */
+/** What one watched session's two clocks read, over a prompt's turn and one the client starts by itself. */
 class Watch {
   private promptOpen = false;
+  /** The open turn is one the client started by itself, which can begin before the last prompt settled. */
+  private continuing = false;
   private promptStartedAt = 0;
   private requestStartedAt = 0;
   private toolsInFlight = 0;
   /** A bound cut the running turn; nothing is checked until it closes. */
   private cut = false;
+  /** Called once no turn is open. */
+  private idle: (() => void)[] = [];
 
   constructor(
     private readonly session: ModelSession,
     private readonly bounds: WatchedBounds,
     private readonly clock: SessionClock,
   ) {}
+
+  /** Calls `tell` once no turn is open, before it returns when none is. */
+  whenIdle(tell: () => void): void {
+    if (this.promptOpen) this.idle.push(tell);
+    else tell();
+  }
+
+  get open(): boolean {
+    return this.promptOpen;
+  }
+
+  /** Nothing more of the open turn arrives: a turn the client started itself has no caller to settle it. */
+  over(): void {
+    this.continuing = false;
+    this.closed();
+  }
+
+  private closed(): void {
+    this.promptOpen = false;
+    for (const tell of this.idle.splice(0)) tell();
+  }
+
+  /** A closed session's own turn ends with it; `drop` waits for a prompt still open, which its caller settles. */
+  sessionClosed(drop: () => void): void {
+    if (this.continuing) this.over();
+    this.whenIdle(drop);
+  }
 
   promptStarted(): void {
     const now = this.clock.now();
@@ -108,10 +148,20 @@ class Watch {
   }
 
   promptEnded(): void {
-    this.promptOpen = false;
+    if (!this.continuing) this.closed();
   }
 
   observe(event: SessionEvent): void {
+    if (event.type === "continuation_started") {
+      this.continuing = true;
+      this.promptStarted();
+      return;
+    }
+    if (event.type === "continuation_ended") {
+      this.continuing = false;
+      this.closed();
+      return;
+    }
     if (!this.promptOpen) return;
     switch (event.type) {
       case "request_started":
@@ -139,7 +189,7 @@ class Watch {
     if (!this.promptOpen || this.cut) return;
     const { requestTimeoutMs = 0, turnTimeoutMs = 0 } = this.bounds;
     if (turnTimeoutMs > 0 && now - this.promptStartedAt >= turnTimeoutMs) {
-      this.cutWith(turnTimeoutErrorMessage(turnTimeoutMs));
+      this.cutWith(turnTimeoutErrorMessage(turnTimeoutMs, this.bounds.waitingOn?.()));
     } else if (
       requestTimeoutMs > 0 &&
       this.toolsInFlight === 0 &&
@@ -164,6 +214,10 @@ class Watch {
  * for a prompt's boundaries, which start and stop its clocks.
  */
 class WatchedSession implements ModelSession {
+  /** Settles the open prompt whatever its backend does. */
+  private settlePrompt: (() => void) | undefined;
+  private ending: Promise<void> | undefined;
+
   constructor(
     private readonly inner: ModelSession,
     private readonly watch: Watch,
@@ -180,12 +234,55 @@ class WatchedSession implements ModelSession {
   async prompt(text: string, images?: SessionImage[], order?: string): Promise<void> {
     // A prompt the session refuses (one is already running) moves no clock.
     if (this.inner.isStreaming()) return this.inner.prompt(text, images, order);
+    await this.watched(() => this.inner.prompt(text, images, order));
+  }
+
+  /** Runs a prompt under the clocks, over once it settles or a person's stop ends it. */
+  private async watched<T>(prompt: () => Promise<T>): Promise<T | undefined> {
     this.watch.promptStarted();
     try {
-      await this.inner.prompt(text, images, order);
+      return await new Promise<T | undefined>((resolve, reject) => {
+        this.settlePrompt = () => resolve(undefined);
+        prompt().then(resolve, reject);
+      });
     } finally {
+      this.settlePrompt = undefined;
       this.watch.promptEnded();
     }
+  }
+
+  endTurn(): Promise<void> {
+    this.ending ??= this.stopTurn().finally(() => {
+      this.ending = undefined;
+    });
+    return this.ending;
+  }
+
+  private async stopTurn(): Promise<void> {
+    if (!this.watch.open) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => {
+      timer = setTimeout(() => resolve("late"), END_TURN_WAIT_MS);
+    });
+    const ended = new Promise<"ended">((resolve) => this.watch.whenIdle(() => resolve("ended")));
+    // The turn ends whatever the stop answers, a throw of its own included.
+    void (async () => this.inner.abort())().catch(() => {});
+    const outcome = await Promise.race([ended, late]);
+    clearTimeout(timer);
+    if (outcome === "ended") return;
+    try {
+      this.letGoNow();
+    } catch (caught) {
+      // i18n-exempt: a log line, not shown
+      console.warn("[session] a stopped turn's session did not let go cleanly:", caught);
+    }
+    this.settlePrompt?.();
+    this.watch.over();
+  }
+
+  letGoNow(): void {
+    if (this.inner.letGoNow) this.inner.letGoNow();
+    else this.inner.dispose();
   }
 
   async promptOrJoin(
@@ -198,12 +295,8 @@ class WatchedSession implements ModelSession {
       return undefined;
     }
     if (this.inner.isStreaming()) return this.inner.promptOrJoin(text, images, order);
-    this.watch.promptStarted();
-    try {
-      return await this.inner.promptOrJoin(text, images, order);
-    } finally {
-      this.watch.promptEnded();
-    }
+    const join = this.inner.promptOrJoin.bind(this.inner);
+    return this.watched(() => join(text, images, order));
   }
 
   resume(): SessionResume | undefined {
@@ -246,12 +339,20 @@ class WatchedSession implements ModelSession {
       : this.inner.steer(text, images);
   }
 
+  async backgroundCommands(): Promise<boolean> {
+    return (await this.inner.backgroundCommands?.()) ?? false;
+  }
+
   hasUnreadPrompt(): boolean {
     return this.inner.hasUnreadPrompt?.() ?? false;
   }
 
   takeUndeliveredSteers(): string[] {
     return this.inner.takeUndeliveredSteers();
+  }
+
+  steersInQuestion(): SteerInQuestion[] {
+    return this.inner.steersInQuestion?.() ?? [];
   }
 
   setThinkingLevel(level: ThinkingLevel): void {
@@ -333,14 +434,16 @@ export class BoundsWatcher {
     this.unregister ??= this.clock.register("session-bounds", TICK_PERIOD_MS, (now) => {
       for (const watched of this.live) watched.check(now);
     });
-    void session.closed().then(() => {
+    const drop = () => {
       unsubscribe();
       this.live.delete(watch);
       if (this.live.size === 0) {
         this.unregister?.();
         this.unregister = undefined;
       }
-    });
+    };
+    const closed = () => watch.sessionClosed(drop);
+    void session.closed().then(closed, closed);
     return new WatchedSession(session, watch);
   }
 }

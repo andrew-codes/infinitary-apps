@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-every-provider",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "title": "Live voice lists every voice you can use and what each needs",
+      "body": "Settings → Intelligence → Models → Live voice now lists every provider Infinitary can call through: Grok, Google, OpenAI, Amazon Bedrock and OpenRouter. A voice you can already use is a choice you pick in place, with what it can do on a call and what it costs. A provider you have not connected says what it needs, why a sign-in you have does not count, such as a Codex subscription or a Grok API key, and offers one button to connect it. The list updates as soon as you sign in or add a key, and Call with no voice picked opens it.",
+      "picture": {
+        "dark": "live-voice-every-provider-dark.webp",
+        "light": "live-voice-every-provider-light.webp",
+        "alt": "Settings, Live voice: Calls off picked, Grok ready with Grok Voice, and Google, OpenAI, Amazon Bedrock and OpenRouter each saying what they need with a button to connect"
+      },
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

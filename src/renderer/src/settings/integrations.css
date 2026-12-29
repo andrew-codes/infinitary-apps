@@ -573,3 +573,6 @@
   font-size: var(--text-sm);
   color: var(--fg-2);
 }
+.fm-private-sites-head + .fm-private-sites-foot {
+  border-top: 0;
+}

@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "review-model-menu",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Choose the model that critiques a plan or reviews a change",
+      "body": "Critique on a plan card and Review carefully on a merge card now have a small arrow beside their words. It opens a menu with Auto, then each level and its models, the same shape as a task's own model menu. Auto lets the app choose as before. A level or model you pick shows in the button, such as Critique with Grok 5 Heavy, and starts nothing until you press it; choose Auto again or press Delete on the arrow to clear it. Option-Command-2 opens the menu from the keyboard. The iPhone, iPad and Android apps press these buttons as Auto.",
+      "picture": {
+        "dark": "review-model-menu-dark.webp",
+        "light": "review-model-menu-light.webp",
+        "alt": "A plan card's Critique button with its arrow opened: a menu with Auto checked, then On demand, Hard, Normal and Simple, and Hard's models Grok 5 Heavy and a used-up Grok 5 Mini."
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

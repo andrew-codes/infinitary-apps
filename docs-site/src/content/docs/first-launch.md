@@ -25,16 +25,35 @@ Three choices follow, each saying what it does:
 - **Another computer**: your first mate runs on another computer, and you control it from this one.
 - **One already running**: you connect to a first mate that already runs on another computer, and control it from here.
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running above the message box." width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running above the message box." width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running." width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running." width="995" height="650" />
 
 Pick a choice to open it.
 From the keyboard, Tab reaches each choice, the arrow keys move between them, and Enter or Space opens one.
 **‹ Where I live**, above an opened choice, takes you back to all three.
 Under the choices, your first mate says you can move it to another computer later, in Settings → Devices.
 
-The message box at the bottom takes no typing yet and reads "connect a subscription first".
+The message box is not on screen yet; it appears once you have connected a subscription.
 Nothing else works until a subscription can answer your first mate.
+
+### On a computer your organization manages
+
+On a computer your organization manages, the first launch may offer fewer than three choices.
+
+If your organization turned remote access off, **This computer** is the only choice.
+Under it, in place of the line about moving your first mate later, your organization's line reads:
+
+> Set by your organization · Connections from other devices: Off.
+> Only this computer's window and command line reach your first mate.
+
+<img class="picture-dark" src="/pictures/first-launch-remote-off-dark.webp" alt="The first launch on a managed computer: the first mate, its welcome words and the question of where it should live, over one choice, This computer, with the line Set by your organization · Connections from other devices: Off under it." width="924" height="497" />
+<img class="picture-light" src="/pictures/first-launch-remote-off-light.webp" alt="The first launch on a managed computer: the first mate, its welcome words and the question of where it should live, over one choice, This computer, with the line Set by your organization · Connections from other devices: Off under it." width="924" height="497" />
+
+If your organization allows only some kinds of connection, the first launch offers the choices those kinds allow.
+**This computer** is always offered.
+**Another computer** and **One already running** are offered only when your organization allows other computers' windows.
+The line about moving your first mate later shows only when your organization allows work on other computers.
+When a choice or that line is left out, your organization's line names the allowed kinds.
 
 ## Connect a subscription
 

@@ -1,4 +1,4 @@
-"Projects folder": one line under Add project, at the foot of the Projects list box in Settings -> Projects, where the person chooses the folder the first mate clones into and starts new projects in.
+"Projects folder": one line among Add project's choices, shown once Add project is open, at the foot of the Projects list box in Settings -> Projects, where the person chooses the folder the first mate clones into and starts new projects in.
 ```jsx
 <ProjectsFolderLine folder={{path:"~/Library/Application Support/infinitary/fleet",custom:false}}/>   // the app's own folder
 <ProjectsFolderLine folder={{path:"/Users/ana/code",custom:true}}/>                                         // a folder she chose

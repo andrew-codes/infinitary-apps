@@ -27,8 +27,8 @@ export type DecisionCards = z.infer<typeof decisionCardsSchema>;
  * newer home's value never chooses for an older reader (docs/saved-data-compatibility.md).
  */
 export function decisionCardsOf(value: unknown): DecisionCards {
-  const parsed = decisionCardsSchema.safeParse(value);
-  return parsed.success ? parsed.data : "ask";
+  // Compared, not parsed: every project read asks, and a missing value's refused parse builds an error each time.
+  return DECISION_CARDS.find((known) => known === value) ?? "ask";
 }
 
 /**

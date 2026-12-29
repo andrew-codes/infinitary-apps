@@ -109,6 +109,9 @@ const KEY = ["day", "task_id", "provider", "model", "model_source", "cost_source
 // i18n-exempt: SQL, never shown.
 export const PRICED_RECORD = "(cost > 0 OR (cost = 0 AND cost_source = 'listed-prices'))";
 
+/** The Firstmate's own conversation keeps its usage under this task id (orchestrator/homeFirstmate.ts). */
+export const FIRSTMATE_USAGE_TASK_ID = "firstmate";
+
 /** The ledger rows after one id, summed by day and key: what a fold adds. */
 const LEDGER_DAYS = `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day,
        task_id, provider, model, model_source, cost_source,

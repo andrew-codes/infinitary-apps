@@ -269,6 +269,13 @@ describe("ObserveService", () => {
     usage.record({ taskId: "single", model: { provider: "xai", id: "grok" }, usage: {}, at: 4000 });
     seedTask(tasks, taskRow({ id: "single", title: "Single" }));
     expect((await service.detail("single")).model).toBe("xai/grok");
+    // A zero estimate from a turn that named no model is unknown usage, never free.
+    usage.record({ taskId: "unknown", usage: { cost: 0 }, at: 5000 });
+    seedTask(tasks, taskRow({ id: "unknown", title: "Unknown" }));
+    const unknown = await service.detail("unknown");
+    expect(unknown.model).toBeNull();
+    expect(unknown.usage).toMatchObject({ records: 1, priced: 0, reported: { input: 0 } });
+    expect(unknown.usage?.cost).toBeUndefined();
   });
 
   it("refuses list and detail when the gate is off", async () => {

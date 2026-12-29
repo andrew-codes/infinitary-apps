@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-trace-keeps-every-end",
+      "reason": "An alpha build's call trace on the first mate's computer now keeps the line saying when and why each call ended, with the provider's close code and reason or what failed, however long the call ran; the trace is a local diagnostic file nobody sees in the app, so nothing a person sees or does changes."
+    }
+  ]
+}

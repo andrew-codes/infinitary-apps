@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "scale-check-quiet-looks",
+      "reason": "Test-only: the scale check now seeds usage ledger readings for waiting crewmates and reviewers, so it measures the pass that sends quiet looks. Nothing a person sees changes."
+    }
+  ]
+}

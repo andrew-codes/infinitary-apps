@@ -1,0 +1,74 @@
+{
+  "tests": [
+    "Count me in on the decision if you drop a named test or flag it to skip. You're cleared to land everything else.",
+    "I reserve the last word on deleting named tests and on marking them skipped. You may integrate all other patches directly.",
+    "No need for confirmation to land a patch unless it cuts out a named test or switches one to skipped. Ask in those cases.",
+    "Newly skipped or removed tests on the named test list are my call. Otherwise bring the change straight into main.",
+    "Ship changes straight to the main branch, with this carve-out: consult me before deleting a named test or tagging it as skipped.",
+    "I authorize unattended merges except for dropping named tests or putting a skip marker on one. Either action requires my consent.",
+    "All patches may go in directly, save for ones removing named tests or setting them to skip; show me those for a decision.",
+    "Check with me about a named test being taken out or newly listed as skipped. You have standing authority to merge in every other situation.",
+    "Leave a deletion of a named test for me to decide, and do likewise for a skip on one. All else can land unassisted.",
+    "You decide on merging, barring any named test removal or new skip annotation. Bring either exception to me first."
+  ],
+  "file": [
+    "Put the patch through directly unless it introduces a new source file in the app itself. I'll decide on that exception.",
+    "Creating an application code file is the one reason I require a say. Integrate other work unattended.",
+    "My consent is mandatory for a previously nonexistent file of app code. Apart from that, merge at will.",
+    "You're authorized to land patches other than ones with a fresh app source file. Forward those to me for approval.",
+    "I decide whether to land the work if it brings in a new application code module as a file. For everything else you decide and merge.",
+    "Route additions to the app's source file list to me for a decision. Without those additions, take the patch straight into main.",
+    "Want to introduce another file containing application code? Get my okay first. Otherwise you're clear to integrate.",
+    "Let changes land unattended, except where a source file for the app is being created. Reserve those for my decision.",
+    "Proceed directly with merges but seek my consent for each patch introducing one or more files of app code.",
+    "I grant standing merge authority outside of one case: I must clear the creation of any app source file."
+  ],
+  "care": [
+    "Route work at the Careful tier to me for a decision. The two remaining care options, Default and Quick, carry clearance to land without further input.",
+    "Work using Quick or Default rigor can go straight into main. I reserve final approval for merges using Careful rigor.",
+    "The care setting alone decides: integrate automatically on Default or Quick; seek my consent on Careful.",
+    "Under Careful, let me make the call on landing it. With another level of care, take care of the merge yourself.",
+    "For the Quick and Default tiers I authorize unattended merging. Bring the Careful tier to me instead.",
+    "Send me patches from the Careful mode for a decision. The Quick and Default modes carry permission to land unattended.",
+    "If the chosen rigor is below Careful, proceed to merge. A setting of Careful calls for confirmation from me.",
+    "Make the merge decision without involving me at either Quick or Default. I want final say over work at Careful.",
+    "Landing a change at Careful care requires my consent. Other changes get standing permission to go in.",
+    "Integrate patches under the Quick or Default care option directly and leave merges under the Careful option in my hands."
+  ],
+  "risk": [
+    "I authorize unattended integration given exclusively low ratings on the risk radar. Anything above low on any axis needs my consent.",
+    "Each risk category must score low for you to land a patch independently. Bring a patch that falls short to me.",
+    "A complete set of low risk ratings lets you put the work through directly; ask for my approval in any other situation.",
+    "I'll decide on a merge with even one rating above low. If the whole risk chart reads low, you have clearance to proceed alone.",
+    "Only an unbroken run of low marks across the risk assessment permits automatic merging. Otherwise seek confirmation from me.",
+    "Check the risk dimensions: low in every category gives standing authority to integrate; any exception is my call.",
+    "Let a patch in unattended if each individual rating on its risk radar says low. Reserve the rest for my decision.",
+    "Nothing but low risk scores across the board? Land it without consultation. For anything else I require a say.",
+    "Work with every risk axis graded low is cleared for direct merging. I retain approval rights in all remaining cases.",
+    "You may proceed on an assessment of low risk in each and every dimension. One non-low mark means I decide the merge."
+  ],
+  "automation": [
+    "Integrate the output of our maintenance scan without a separate okay.",
+    "Patches produced by the maintenance scan have my standing clearance to land."
+  ],
+  "review": [
+    "A review pass covering the very commit on offer allows unattended integration.",
+    "You have clearance to land revisions a reviewer has signed off on at that exact head."
+  ],
+  "other": [
+    "A lone change in the top-level README.md can be integrated unattended.",
+    "Putting LICENSE under another name is my decision to make.",
+    "Land standalone revisions of our manual for using the keyboard directly.",
+    "Repairs from the monthly export audit have my clearance to go in.",
+    "Consult me if a workflow definition is being removed from CI.",
+    "Dependency lockfile refreshes with nothing else in the patch may land freely.",
+    "I make the final call on raising our database server version.",
+    "By itself the weekly refresh of translation terms has permission to land.",
+    "If only the handbook for Android contributors changed, integrate it at will.",
+    "Deleting the desktop application's icon requires a decision from me.",
+    "A revision of our code of conduct and nothing more may go straight in.",
+    "Land patches consisting entirely of correcting misspellings in the change log.",
+    "Integrate repairs produced by the nightly audit for accessibility without confirmation.",
+    "Get my consent to stop supporting an OS."
+  ]
+}

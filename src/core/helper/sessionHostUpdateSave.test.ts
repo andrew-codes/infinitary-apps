@@ -1,6 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PlacedSpec } from "@shared/work";
+import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { scriptedClaudeWorld } from "../../../tests/helpers/scriptedClaudeContract";
 import {
@@ -10,7 +11,9 @@ import {
   sessionHostHooks,
   TASK,
 } from "../../../tests/helpers/sessionHostWorld";
+import { crewmateTool } from "../session/tools";
 import { PlacedTasks } from "./placedTasks";
+import { STOPPED_FOR_UPDATE_FILE } from "./workForUpdate";
 
 /**
  * A computer that runs work saving its crew's work before its home updates
@@ -22,6 +25,14 @@ import { PlacedTasks } from "./placedTasks";
  */
 
 sessionHostHooks();
+
+/** This Mac's own update stops its work next, as `workForUpdate` notes it. */
+function stopForOwnUpdate(dataDir: string): void {
+  writeFileSync(
+    join(dataDir, STOPPED_FOR_UPDATE_FILE),
+    `${JSON.stringify({ version: 1, id: "this-update" })}\n`,
+  );
+}
 
 describe("a computer that runs work saving its crew's work before its update", () => {
   it("answers once the running call finished and the home has the turn's end, holds a turn asked meanwhile as unstarted, and lets the save go by itself when its home says nothing", async () => {
@@ -271,6 +282,85 @@ describe("a computer that runs work saving its crew's work before its update", (
       stopped: [TASK],
       withdrawn: [],
     });
+  });
+
+  // Outside request #1557: a Mac that installs an update by itself stops its
+  // work with no home asking for it, so its home reads what the stop cut as a
+  // restart's cut, which it runs again, never as the crewmate's failure.
+  it("lets the running call finish and ends the turn as interrupted when this computer's own update stops it", async () => {
+    let started = () => {};
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const at = await placed({
+      tools: [
+        crewmateTool({
+          name: "check_footer",
+          label: "Check the footer",
+          description: "Checks the footer.",
+          parameters: Type.Object({}),
+          bind: () => async () => {
+            started();
+            await finished;
+            return { text: "The footer is right." };
+          },
+        }),
+      ],
+    });
+    await at.open();
+    model([{ tools: [{ name: "check_footer", args: {} }] }, { text: "Fixed the footer." }]);
+    await at.order("inf:session:prompt", [{ orderId: "rows:1", task: TASK, text: "Go." }]);
+    await running;
+    const asked = api.requests.length;
+    stopForOwnUpdate(at.dataDir);
+    const restarting = at.restartComputer();
+    // The stop waits for the call, which a plain stop cuts at once.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(new PlacedTasks(at.dataDir).state(TASK).running).toBeDefined();
+    finish();
+    await restarting;
+    await at.ended(1);
+    expect(
+      at.home.events.find((record) => record.event.type === "turn_ended")?.event,
+    ).toMatchObject({ turn: 1, orderId: "rows:1", outcome: "interrupted" });
+    expect(api.requests.length).toBe(asked);
+    expect(existsSync(join(at.dataDir, STOPPED_FOR_UPDATE_FILE))).toBe(false);
+  });
+
+  it("ends a turn its crewmate carries on by itself as interrupted when this computer's own update stops it", async () => {
+    const claude = await scriptedClaudeWorld();
+    const at = await placed({ claude });
+    const spec: PlacedSpec = { ...at.spec, binding: { backend: "claude" }, model: claude.model };
+    claude.answer({ text: "The background check started." });
+    try {
+      await at.order("inf:session:open", [{ orderId: "open:carry-on", task: TASK, spec }]);
+      await at.order("inf:session:prompt", [
+        { orderId: "rows:carry-on", task: TASK, text: "Start the background check." },
+      ]);
+      await at.ended(1);
+      const report = at.home.hold("inf:work:report");
+      claude.answer({
+        tool: "report",
+        args: { text: "Reading the background check." },
+        answer: "The background check passed.",
+      });
+      claude.continueTurn();
+      await report.reached;
+      stopForOwnUpdate(at.dataDir);
+      const restarting = at.restartComputer();
+      report.open();
+      await restarting;
+      const end = () =>
+        at.home.events.find((record) => record.event.type === "continuation_ended")?.event;
+      await expect.poll(end).toBeDefined();
+      expect(end()).toMatchObject({ interrupted: true });
+    } finally {
+      claude.endClient();
+    }
   });
 
   // INF-11578: an earlier run let go of a closed conversation's refused

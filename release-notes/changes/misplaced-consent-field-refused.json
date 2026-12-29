@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "misplaced-consent-field-refused",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A consent card built wrong no longer reaches you",
+      "body": "A crewmate could put up a card asking for your yes with that yes written in the wrong place. Pressing Allow then kept nothing, so the work stayed held, and with Decide automatically on, the app could press Allow for you. The app now sends such a card back to its author with the reason, so the one you see keeps your yes and waits for you.",
+      "noPicture": "The faulty card no longer appears, so there is nothing new on screen to show.",
+      "noDocsSite": "No page describes how a crewmate marks the yes on its card.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

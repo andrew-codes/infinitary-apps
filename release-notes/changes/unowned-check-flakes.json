@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unowned-check-flakes",
+      "reason": "Fixes five causes of failed project checks: a desktop journey's focus race, an Android journey's timing assumption about a late Tailscale dial, the phone checks' wait for a wallpaper prewarm the simulator gave up, a phone journey's label read across a reorder, and the Play listing capture's adb link drops; nothing a person using the app sees changes."
+    }
+  ]
+}

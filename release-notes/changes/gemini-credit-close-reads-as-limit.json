@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "gemini-credit-close-reads-as-limit",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Live voice says a Gemini model is limited when its Google project runs out of credit",
+      "body": "When the Google project behind your Gemini key had no prepaid credit or quota left, picking a Gemini model in Settings → Intelligence → Models → Live voice ended in a test call that said the model could not be reached, as if your connection had failed. Now the line says the model is limited right now, as it does for any other account limit.",
+      "noPicture": "The change is the words of the existing line under the Live voice row, which a hero picture of one short line would not show better than the note.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

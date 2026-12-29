@@ -20,7 +20,7 @@ import { cardBody } from "./frames";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { heroShot, regionShot } from "./pictures";
-import { factsStrip, pushCards, showCard, shownEntry } from "./stack";
+import { factsStrip, pushCards, readAgain, showCard, shownEntry } from "./stack";
 import { pressKey, untilFocused } from "./windowKeys";
 
 /** Nightly session audit finding 3: a failed merge check must carry the
@@ -179,13 +179,19 @@ test("failed merge checks carry head-bound verdicts with keyboard-readable evide
     // same strip with its checks read a minute later, in the words the host
     // writes for that reading (INF-2456).
     const checks = factsStrip(cardBody(launched.page, "The meter fix is ready")).cell("checks");
-    const title = await checks.getAttribute("title");
-    const later = checksRestWords(checksSpanOf(delivery), delivery.ciAt + 60_000);
+    const title = checksRestWords(checksSpanOf(delivery), delivery.ciAt);
+    await expect(checks).toHaveAttribute("title", title);
+    const laterAt = delivery.ciAt + 60_000;
+    const later = checksRestWords(checksSpanOf(delivery), laterAt);
     expect(later).not.toBe(title);
     const cards = await launched.page.evaluate(() => window.infinitary.cards.list());
     const refreshed = cards.map((card) => ({
       ...card,
-      body: card.body.replace(`title="${title}"`, `title="${later}"`),
+      body: readAgain(
+        card.body,
+        { words: title, at: delivery.ciAt },
+        { words: later, at: laterAt },
+      ),
     }));
     expect(refreshed).not.toEqual(cards);
     await pushCards(launched.app, refreshed);

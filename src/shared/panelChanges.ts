@@ -17,7 +17,8 @@ import type { ActionName } from "./actions";
  * may change does widen how far the app goes on its own, each by the
  * captain's choice of the setting on that card: a project's merging without
  * asking (`autonomy`), choosing on its crew's decision cards
- * (`decisionCards`) or with no checks required (`requireChecks`), a lifted
+ * (`decisionCards`), leaving no note when work merges on its own
+ * (`mergeNotes`) or with no checks required (`requireChecks`), a lifted
  * cost limit, and an automation's prompt, which runs as the captain's
  * scheduled words. Where a project's code lives or is pushed never changes
  * from a panel (`personal/panelChange.ts`).
@@ -48,10 +49,12 @@ export const PANEL_CHANGES = {
   "private-site-allow": ["consent", "Widens what every task browser may reach"],
   "device-remove": ["destructive", "Removes a computer and the work it holds"],
   "device-rename": true,
+  "device-hours": true,
   "device-ability": [
     "consent",
     "Decides whether another computer may control your first mate or take work",
   ],
+  "device-scheduler": ["consent", "Decides whether heavy runs on a computer wait their turn"],
   "device-update": ["other-computer", "Installs a new version on another computer"],
   "device-sign-in": ["credential", "Signs another computer in to a subscription"],
   "device-address": ["not-a-setting", "A link carries every address; nothing is chosen"],
@@ -118,6 +121,7 @@ export const PANEL_CHANGES = {
   "crew-slots-reset": true,
   "model-pins": true,
   "decision-model": true,
+  "live-voice-style": true,
   "refresh-usage": true,
   "account-rename": true,
   "account-pause": true,
@@ -159,6 +163,7 @@ export const PANEL_CHANGES = {
   "crew-labels": true,
   "crew-grouping": true,
   "side-by-side-views": true,
+  "card-view": true,
   "ambient-music": true,
   // Saves only: panelChange.ts refuses a panel's `remove`, since a panel never deletes.
   "ambient-own-style": true,
@@ -228,4 +233,14 @@ export const PANEL_CHANGE_NAMES: readonly PanelChangeName[] = (
 
 export function isPanelChange(name: string): name is PanelChangeName {
   return (PANEL_CHANGE_NAMES as readonly string[]).includes(name);
+}
+
+/**
+ * A setting's label message, `panelChange` and its catalog name in
+ * PascalCase: `theme` is `panelChangeTheme`. Each is a message with no
+ * blanks, like the one its type names; `pluginInstaller.test.ts` holds every
+ * allowed name to its message.
+ */
+export function panelChangeLabel(name: PanelChangeName): "panelChangeTheme" {
+  return `panelChange${name.replace(/(^|-)([a-z])/g, (_, __, letter: string) => letter.toUpperCase())}` as "panelChangeTheme";
 }

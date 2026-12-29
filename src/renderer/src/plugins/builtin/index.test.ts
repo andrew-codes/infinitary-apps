@@ -66,7 +66,7 @@ describe("the built-in plugin", () => {
     expect(recordTemplate('x"><b>').html).toContain('data-task-id="x&quot;&gt;&lt;b&gt;"');
   });
 
-  it("offers General, Appearance, Panels, Keyboard, Projects, Intelligence, Usage, Secrets, Devices, then the gated Observe tab", () => {
+  it("offers General, Appearance, Panels, Keyboard, Projects, Intelligence, Usage, Secrets, Devices, Community, then the gated Observe tab", () => {
     const host = appLikeHost();
     const remove = registerBuiltinPlugin(host);
     const sections = orderSettingsSections(host.settingsSections.list());
@@ -83,6 +83,7 @@ describe("the built-in plugin", () => {
       ["integrations", "Integrations", "wide"],
       ["secrets", "Secrets", "wide"],
       ["devices", "Devices", "wide"],
+      ["community", "Community", "wide"],
       ["observe", "Observe", "wide"],
     ]);
     expect(sections.find((section) => section.id === "observe")?.enabled).toBeTypeOf("function");
@@ -272,99 +273,6 @@ describe("startGatedPanels reconnect re-asks (INF-9434)", () => {
     expect(host.sidePanels.get("batches-panel")).toBeUndefined();
     useShellStore.getState().applyThisMac({ role: "home", left: null, caughtUp: 2 });
     await settle();
-    expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
-    expect(getRunbooks).toHaveBeenCalledTimes(2);
-  });
-
-  it("re-asks Knowledge and Batches when a home window regains its link after refused first asks", async () => {
-    const { knowledgeEnabled, getRunbooks } = stubWindowWithRefusedFirstAsks();
-    useShellStore.setState({ thisMac: { role: "home", left: null } });
-    const host = appLikeHost();
-    registerBuiltinPlugin(host);
-
-    stop = startGatedPanels(host);
-    await settle();
-    expect(host.sidePanels.get("knowledge")).toBeUndefined();
-    expect(host.sidePanels.get("batches-panel")).toBeUndefined();
-
-    useShellStore.getState().applyThisMac({ role: "home", left: null, linkBack: 1 });
-    await settle();
-    expect(host.sidePanels.get("knowledge")?.title).toBe("Knowledge");
-    expect(host.sidePanels.get("batches-panel")?.title).toBe("Batches");
-    expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
-    expect(getRunbooks).toHaveBeenCalledTimes(2);
-
-    // Unchanged linkBack does not re-ask either gate.
-    useShellStore.getState().applyThisMac({ role: "home", left: null, linkBack: 1 });
-    await settle();
-    expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
-    expect(getRunbooks).toHaveBeenCalledTimes(2);
-  });
-
-  // INF-13045: a view's link that drops within its grace stays in reach and
-  // only raises linkBack, so a refused first ask left Batches out for good.
-  it("re-asks Knowledge and Batches when a view's link comes back while it stays in reach", async () => {
-    const { knowledgeEnabled, getRunbooks } = stubWindowWithRefusedFirstAsks();
-    const inReach = {
-      role: "view" as const,
-      // i18n-exempt: a test's stand-in computer name, never drawn for a person
-      name: "Studio",
-      address: "studio.local",
-      joinedAt: 1_000,
-      contact: "in-reach" as const,
-      readOnly: null,
-      heardAt: 1_500,
-      caughtUp: 0,
-    };
-    useShellStore.setState({ thisMac: inReach });
-    const host = appLikeHost();
-    registerBuiltinPlugin(host);
-
-    stop = startGatedPanels(host);
-    await settle();
-    expect(host.sidePanels.get("knowledge")).toBeUndefined();
-    expect(host.sidePanels.get("batches-panel")).toBeUndefined();
-
-    useShellStore.getState().applyThisMac({ ...inReach, heardAt: 2_000, linkBack: 1 });
-    await settle();
-    expect(host.sidePanels.get("knowledge")?.title).toBe("Knowledge");
-    expect(host.sidePanels.get("batches-panel")?.title).toBe("Batches");
-    expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
-    expect(getRunbooks).toHaveBeenCalledTimes(2);
-
-    // Hearing from it again with linkBack unchanged asks neither gate.
-    useShellStore.getState().applyThisMac({ ...inReach, heardAt: 2_500, linkBack: 1 });
-    await settle();
-    expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
-    expect(getRunbooks).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps re-asking Knowledge and Batches when a view of another computer comes back in reach", async () => {
-    const { knowledgeEnabled, getRunbooks } = stubWindowWithRefusedFirstAsks();
-    const lost = {
-      role: "view" as const,
-      // i18n-exempt: a test's stand-in computer name, never drawn for a person
-      name: "Studio",
-      address: "studio.local",
-      joinedAt: 1_000,
-      contact: "lost" as const,
-      readOnly: null,
-      heardAt: 1_500,
-      caughtUp: 0,
-    };
-    useShellStore.setState({ thisMac: lost });
-    const host = appLikeHost();
-    registerBuiltinPlugin(host);
-
-    stop = startGatedPanels(host);
-    await settle();
-    expect(host.sidePanels.get("knowledge")).toBeUndefined();
-    expect(host.sidePanels.get("batches-panel")).toBeUndefined();
-
-    useShellStore.getState().applyThisMac({ ...lost, contact: "in-reach", heardAt: 2_000 });
-    await settle();
-    expect(host.sidePanels.get("knowledge")?.title).toBe("Knowledge");
-    expect(host.sidePanels.get("batches-panel")?.title).toBe("Batches");
     expect(knowledgeEnabled).toHaveBeenCalledTimes(2);
     expect(getRunbooks).toHaveBeenCalledTimes(2);
   });

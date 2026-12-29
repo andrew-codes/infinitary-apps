@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "work-run-start-waits-folder-antigravity",
+      "reason": "Tests only: the folder and Antigravity journeys give a run they just started the same time for the app's own start that the SSH journeys give theirs."
+    }
+  ]
+}

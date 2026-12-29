@@ -25,7 +25,7 @@ extension PhoneCards {
             showNew(); messageContext.showOnHome = next
             return await landed { voiceFront == next }
         case "cards.go-to":
-            return await goTo(move.card ?? "")
+            return await goTo(move)
         case "message.scroll-card-down", "message.scroll-card-up":
             guard let front = voiceFront, voiceHooks.card == front, let scroll = voiceHooks.scroll else { return .refused(No.noCard) }
             messageContext.showOnHome = front
@@ -40,7 +40,7 @@ extension PhoneCards {
             guard let front = card, voiceFront != nil else { return .refused(No.noCard) }
             guard PhoneCardPane.hasBack(front, PhoneCardPane.messages(front, session)) else { return .refused(No.noThread) }
             messageContext.showOnHome = front.id
-            sides[front.id, default: PhoneCardSide()].turned.toggle()
+            desks.desk(front.id, session).side.turned.toggle()
             return .ran(card: front.id)
         case "cards.minimize":
             guard let front = voiceFront, voiceHooks.card == front, let putAside = voiceHooks.putAside else { return .refused(No.noCard) }
@@ -85,15 +85,18 @@ extension PhoneCards {
         return .ran(card: front.id)
     }
 
-    /// Brings forward the open card whose title holds most of the spoken words, wherever it stands, as the Mac's
-    /// window does: put aside it comes back, held back by the project focus it is let through.
-    private func goTo(_ spoken: String) async -> PhoneVoiceMoved {
+    /// Brings forward the card the call named, by its id, wherever it stands, as the Mac's window does: put aside it
+    /// comes back, held back by the project focus it is let through.
+    private func goTo(_ move: PhoneVoiceMove) async -> PhoneVoiceMoved {
         typealias No = PhoneVoiceMoveRefusal
-        guard !PhoneVoiceMoves.words(spoken).isEmpty else { return .refused(No.sayWhichCard) }
+        guard move.cardID != nil || !(move.card ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .refused(No.sayWhichCard)
+        }
         let open = session.cards.filter { !$0.isPast && $0.value["ended"] == .null }
-        let words = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let id = PhoneVoiceMoves.goTo(spoken, among: open.map { ($0.id, $0.title) }),
-              let target = open.first(where: { $0.id == id }) else { return .refused(No.noTitleMatches(words)) }
+        guard let id = PhoneVoiceMoves.goTo(move, among: open.map { ($0.id, $0.title) }),
+              let target = open.first(where: { $0.id == id }) else {
+            return .refused(No.notOnThisScreen(move.card ?? move.cardID ?? ""))
+        }
         if target.awaiting != nil && target.sentBackAt == nil { return .refused(No.waitsOnItsAuthor(target.title)) }
         let from = target.minimized ? "aside" : stack.contains(where: { $0.id == id }) ? nil : "held-back"
         messageContext.openCard(id, in: session)

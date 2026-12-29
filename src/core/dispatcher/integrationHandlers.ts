@@ -10,7 +10,7 @@ type IntegrationHandlers = {
 
 /** The core dispatcher validates requests and authority before these calls. */
 export function integrationHandlers(
-  services: Pick<CoreServices, "integrations" | "integrationInbox">,
+  services: Pick<CoreServices, "integrations" | "integrationInbox" | "integrationDiscord">,
   signInReturns: SignInReturns | undefined,
   say: (text: string) => void,
 ): IntegrationHandlers {
@@ -19,6 +19,14 @@ export function integrationHandlers(
     "inf:integrations:list": () => services.integrations.view(),
     "inf:integrations:add": (server, how) =>
       services.integrations.add("mcp", server, how?.signIn === true, how?.attempt, how?.app),
+    "inf:integrations:discord": async (request) => {
+      if (request.ask === "add")
+        return services.integrations.add("discord", { token: request.token });
+      if (request.ask === "token")
+        await services.integrationDiscord.replaceToken(request.id, request.token);
+      else await services.integrationDiscord.chooseYou(request.id, request.member);
+      return { view: services.integrations.changed() };
+    },
     "inf:integrations:sign-in-again": (id) => services.integrations.signInAgain(id),
     "inf:integrations:sign-in-page": (only) => services.integrations.openSignInPage(only?.attempt),
     "inf:integrations:sign-in": async (kind, consent, target) => {

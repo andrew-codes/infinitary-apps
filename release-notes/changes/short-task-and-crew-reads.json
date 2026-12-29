@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "short-task-and-crew-reads",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate reads less to answer you",
+      "body": "When your first mate looks back at a task, it now gets the newest reports and events first and reads further back only when it needs to. A finished task shows your choice, your answers and the card's own words without the page markup around them. A look at the whole crew gives one short line for each crewmate that is running, waiting or needs attention, and a count of the rest. Its conversation fills more slowly, so it folds less often and keeps more of what you said.",
+      "noPicture": "This changes what the first mate reads, not how any view looks.",
+      "noDocsSite": "No docs site page describes how the first mate reads its task record.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

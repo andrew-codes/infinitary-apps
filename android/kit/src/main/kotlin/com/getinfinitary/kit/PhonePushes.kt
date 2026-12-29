@@ -366,8 +366,9 @@ class PhonePushes(private val effects: PhonePushEffects) {
 
     companion object {
         /**
-         * The cards an alert may stand for: on the computer's stage, as the computer's `onStage` reads it, not ended, and
-         * with a newest version no one has seen anywhere.
+         * The cards an alert may stand for: on the computer's stage, as the computer's `onStage` reads it, not a past
+         * card, and with a newest version no one has seen anywhere. An ended card standing in for its task's closing note is
+         * one until it is read.
          */
         fun due(cards: List<PhoneCard>): Set<String> =
             cards.filter { (it.awaiting == null || it.sentBackAt != null) && !it.isPast && !it.currentUpdateSeen }.map { it.id }.toSet()

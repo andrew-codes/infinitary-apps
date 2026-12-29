@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "app-store-record-0-38-0",
+      "reason": "Release work: the approved App Store listing record binds the localized What's New text to iPhone and iPad version 0.38.0, build 81.1, without changing app behavior."
+    }
+  ]
+}

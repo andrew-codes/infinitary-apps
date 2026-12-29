@@ -85,7 +85,7 @@ const GOAL = "Change the meter's export so old readers still open it.";
 const BRIEFS: readonly (string | undefined)[] = [
   undefined,
   `${GOAL}\n\nCurrent task policies: {"delivery":{"value":"direct-pr","source":"project"}}.`,
-  `${GOAL}\n\n${alreadyAllowedWords({ allowances: [TAKEN] }, "crewmate", "github_write")}`,
+  `${GOAL}\n\n${alreadyAllowedWords({ allowances: [TAKEN] }, "crewmate", "infinitary-forge-axi write")}`,
 ];
 
 function firstTurn(

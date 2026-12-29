@@ -1,0 +1,85 @@
+name: outside-start
+
+# Starts an outside pull request's checks once a review passed its exact
+# version, and reruns its failed or cancelled ones (docs/outside-intake.md,
+# "Check starts"; scripts/intake/start-checks.mjs holds the whole rule). No
+# model runs here. It starts when a review's pass is written, when main's run
+# ends and on a timer, which GitHub often fires hours late. While a version
+# waits only for room, or a run it started has not ended and may need a rerun,
+# the job stays and looks every 10 minutes, since the end of an automatic alpha
+# raises no event; after five hours it starts itself again. Started by hand
+# with a pull request's number, it is a dry run that writes what it would do,
+# and why, to the job summary and starts nothing.
+#
+# It decides when a stranger's code runs, so it runs only from this project's
+# default branch, checks out only its own scripts, never a pull request's
+# code, reads what a contributor wrote as data, uses no secret beyond its own
+# token, and runs on GitHub's own machines. That token's one write is Actions
+# runs: it can merge, push, comment and label nothing, though it starts
+# failed-checks.yml, which can comment and label. GITHUB_STARTS in
+# scripts/intake/sending.mjs turns it off.
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: The pull request number to read, as a dry run that starts nothing; none looks at every pull request and starts what may start
+        required: false
+        type: number
+
+# A read of the project; the job names the write it needs.
+permissions:
+  contents: read
+
+jobs:
+  start:
+    # Anyone can write a comment that wakes this; the script judges whose pass counts.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issue_comment' ||
+       (github.event.issue.pull_request && contains(github.event.comment.body, '<!-- infinitary-review-pass v1 sha=')))
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || github.event_name == 'workflow_run' && 'Main push' || github.event_name == 'issue_comment' && 'Pull request comment' || 'Every 15 minutes' }} · Start reviewed outside checks
+    # Two at once could each see room for one more version, so one waits for
+    # the other. A dry run writes nothing and waits for none. It stands on the
+    # job, so a comment that skips the job never pushes out one that waits.
+    concurrency:
+      group: outside-start${{ inputs.pull && format('-dry-{0}', inputs.pull) || '' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/batch-pull.mjs
+            scripts/check-file-flag.mjs
+            scripts/ci-job-names.mjs
+            scripts/failed-checks.mjs
+            scripts/intake-labels.mjs
+            scripts/intake/sending.mjs
+            scripts/intake/start-checks.mjs
+            scripts/triage-mark.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          PULL: ${{ inputs.pull }}
+        with:
+          retries: 3
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {startChecks} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/intake/start-checks.mjs`).href);
+            await startChecks({github, context, core, pullNumber: process.env.PULL});

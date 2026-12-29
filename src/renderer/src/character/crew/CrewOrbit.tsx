@@ -15,7 +15,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useThemeColorsDrawn } from "../../app/colorTheme";
-import { useCommandKeys } from "../../app/keyHints";
 import { motionToken } from "../../design/motion";
 import { litTask, useLitTaskId } from "../../plugins/point/litTask";
 import { requestCharacterReceive, requestCharacterSendoff } from "../emoteSignal";
@@ -30,53 +29,34 @@ import { onPixelRatioChange } from "../pixelRatio";
 import { prefersReducedMotion } from "../reducedMotion";
 import { stageClock, stageRateTarget } from "../stageClock";
 import { catchUp } from "./catchUp";
-import { CLUSTER_LAYOUT, ComputerOrbits, HOME_COMPUTER } from "./computers";
+import { ComputerOrbits, HOME_COMPUTER } from "./computers";
 import "./computers.css";
 import "./scene.css";
-import { drawMeteorSky, type MeteorFrame } from "../meteors";
-import { drawSupernovaBlast, type SupernovaFrame } from "../supernova";
-import { drawWarpBackdrop, type WarpFrame } from "../warp";
+import { ComputerPages } from "./ComputerPages";
 import { CrewSummary } from "./CrewSummary";
-import {
-  type CrewColors,
-  drawConstellation,
-  drawCrewmate,
-  drawDependencyLink,
-  drawGalaxyDust,
-  drawPacket,
-  drawStarJoin,
-  type Rgb,
-} from "./crewmate";
+import { type CanvasBox, layerOf, paintFrame, readCrewColors, sceneBox } from "./crewCanvas";
+import type { CrewColors } from "./crewmate";
+import { followCrewPointer, GLYPH_TARGET_CLASS } from "./crewPointer";
 import { type FocusLightInput, type FocusLightState, lightFrame, restedLight } from "./focusLight";
-import {
-  type Box,
-  CREW_HOVER,
-  crewHit,
-  inCrewZone,
-  placeCrewSummary,
-  type SummaryRoom,
-} from "./hover";
+import { type Box, CREW_HOVER, inCrewZone, placeCrewSummary, type SummaryRoom } from "./hover";
 import { markOf, programMarks, stageMarks } from "./marks";
 import { crewMeteors } from "./meteors";
 import { CREW_MODEL_LABEL, crewModelLabelPlacement, crewModelLabelsVisible } from "./modelLabels";
 import type { CrewOrbit as CrewOrbitModel, OrbitFrame } from "./orbit";
-import { CROWDED_PLANES } from "./orbitalPlanes";
 import { crewRush } from "./rush";
+import { type Camera, type CameraFrame, keepCameraPoint, sameRoom } from "./sceneCamera";
 import {
-  boundCamera,
-  type Camera,
-  type CameraFrame,
-  keepCameraPoint,
-  sameRoom,
-} from "./sceneCamera";
-import { followSceneBrowsing, followSceneCamera } from "./sceneCameraInput";
-import {
+  CREW_FIT,
   FRAME_SCENE_OFFSET_CSS,
   frameScene,
   frameSceneScaleCss,
-  type SceneReach,
+  roomKeyOf,
+  sceneGlide,
+  sceneHeightFit,
+  sceneHeightFitCss,
   sceneReach,
 } from "./sceneFrame";
+import { publishFormation, publishStagePlay } from "./stageReadings";
 import {
   CREW_STATE_WORD,
   crewStateWordPlacement,
@@ -106,7 +86,8 @@ import "./stateWords.css";
 // new pixel ratio paints that settled frame again at the new sharpness.
 //
 // The model (./orbit.ts) owns every position; this component only paints
-// what it hands back and forwards the Firstmate-side cues it raises to the
+// what it hands back (./crewCanvas.ts), says what it painted
+// (./stageReadings.ts) and forwards the Firstmate-side cues it raises to the
 // character's side channel (../emoteSignal.ts), the way fleet moments reach
 // the emotes - never through React state. Model names are a separate DOM
 // layer following these exact frames.
@@ -120,10 +101,8 @@ import "./stateWords.css";
 // Both loops read the one stage clock (../stageClock.ts), and this component
 // is what watches the pointer for it (FI3-398): over an occupied orbit
 // the stage eases to a tenth of its speed, and on a crewmate it pauses and
-// that crewmate's summary opens beside it. The crew canvases ignore the
-// pointer, so pointing is a hit test (./hover.ts) against the painted frames,
-// run on pointer movement only: a crewmate drifting under a still pointer
-// triggers nothing. A click on the crewmate being read opens its task.
+// that crewmate's summary opens beside it. ./crewPointer.ts says which
+// crewmate the pointer is on.
 
 export type CrewOrbitProps = {
   model: CrewOrbitModel;
@@ -166,220 +145,10 @@ const NO_FOCUS: FocusLightInput = { project: null, projectOf: () => undefined };
 
 /** Clear air between a summary and the edge of where it may sit, px. */
 const SUMMARY_MARGIN_PX = 8;
-/** The class a crewmate's name button takes while it stands in for its glyph. */
-const GLYPH_TARGET_CLASS = "fm-computer-crew-target";
-const targetId = (target: Element | null) =>
-  target?.getAttribute("data-crew-model-name") ?? target?.getAttribute("data-crew-mark") ?? null;
 
 function writeStyle(element: HTMLElement, property: string, value: string): void {
   if (element.style.getPropertyValue(property) !== value)
     element.style.setProperty(property, value);
-}
-
-function parseRgb(color: string, fallback: Rgb): Rgb {
-  const c = color.trim();
-  if (c[0] === "#" && c.length >= 7) {
-    const n = Number.parseInt(c.slice(1, 7), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  const m = c.match(/[\d.]+/g);
-  return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : fallback;
-}
-
-type Layer = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
-/** A crew canvas's size, CSS px, centered on the Firstmate. */
-type CanvasBox = { width: number; height: number };
-
-function layerOf(canvas: HTMLCanvasElement | null, box: CanvasBox): Layer | null {
-  if (!canvas) return null;
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.round(box.width * dpr);
-  const h = Math.round(box.height * dpr);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { canvas, ctx };
-}
-
-/** Clear both layers and paint a frame's crew and packets on them. */
-function paintFrame(
-  near: Layer,
-  far: Layer,
-  box: CanvasBox,
-  frame: OrbitFrame,
-  colors: CrewColors,
-  now: number,
-  inspected: string | null,
-  warp: WarpFrame | null,
-  supernova: SupernovaFrame | null,
-  meteors: MeteorFrame | null,
-): void {
-  near.ctx.clearRect(0, 0, box.width, box.height);
-  far.ctx.clearRect(0, 0, box.width, box.height);
-  const cx = box.width / 2;
-  const cy = box.height / 2;
-  // A warp's wormhole and stars lie behind every crewmate and the character.
-  if (warp) {
-    const seated = new Set(frame.programs.flatMap((p) => p.nodes.map((n) => n.id)));
-    const riders = frame.crew.filter(
-      (cm) =>
-        cm.phase === "orbiting" &&
-        (cm.computerId ?? HOME_COMPUTER) === HOME_COMPUTER &&
-        !seated.has(cm.id) &&
-        (cm.star ?? 0) < 0.5,
-    ).length;
-    drawWarpBackdrop(
-      far.ctx,
-      warp,
-      cx,
-      cy,
-      { acc: colors.accent, hot: colors.hot, boost: colors.boost },
-      riders,
-    );
-  }
-  // So do a supernova's blast and a meteor fidget's sky, which reach through the crew's orbits.
-  const lightOf = (heat: number) => ({
-    wire: [0, 1, 2].map(
-      (i) =>
-        (colors.accent[i] as number) +
-        ((colors.hot[i] as number) - (colors.accent[i] as number)) * heat,
-    ) as [number, number, number],
-    bg: colors.bg ?? [5, 7, 13],
-    boost: colors.boost,
-  });
-  if (supernova) drawSupernovaBlast(far.ctx, supernova, cx, cy, lightOf(supernova.heat));
-  if (meteors) drawMeteorSky(far.ctx, meteors, cx, cy, lightOf(meteors.heat), false);
-  // The large fleet's star dust lies along the galaxy's arms, behind every crewmate.
-  if (frame.galaxy) drawGalaxyDust(far.ctx, frame.galaxy.dust, cx, cy, colors);
-  const byId = new Map(frame.crew.map((cm) => [cm.id, cm]));
-  // A constellation lies flat at its mark's depth, under the crew it seats.
-  for (const program of frame.programs)
-    drawConstellation(program.depth >= 0.5 ? near.ctx : far.ctx, program, cx, cy, colors);
-  // The hairline joining the fixed stars lies under them (INF-3634).
-  for (const join of frame.starJoins ?? []) {
-    const from = byId.get(join.fromId);
-    const to = byId.get(join.toId);
-    if (from && to) drawStarJoin(near.ctx, from, to, cx, cy, colors);
-  }
-  for (const link of frame.links) {
-    const from = byId.get(link.fromId);
-    const to = byId.get(link.toId);
-    if (!from || !to) continue;
-    drawDependencyLink(
-      near.ctx,
-      from,
-      to,
-      cx,
-      cy,
-      colors,
-      inspected === from.id || inspected === to.id,
-      link.kind,
-    );
-  }
-  for (const cm of frame.crew) {
-    // The far leg goes behind the character; a spark still inside the
-    // core (early travel) stays in front, where the eyes' light lives.
-    const inFront = cm.depth >= 0.5 || cm.spark > 0.7;
-    const ctx = inFront ? near.ctx : far.ctx;
-    drawCrewmate(ctx, cm, cx, cy, colors, now);
-  }
-  for (const p of frame.packets) drawPacket(near.ctx, p, cx, cy, colors);
-  // The storm's nearest streaks fall in front of the crew and the first mate.
-  if (meteors) drawMeteorSky(near.ctx, meteors, cx, cy, lightOf(meteors.heat), true);
-}
-
-/** The home formation's square, and the window height it keeps for the activity line and input. */
-export const CREW_FIT = { extentPx: 560, reservePx: 224 } as const;
-
-/**
- * How far a short window shrinks the crowded formation (CSS): 1 down to a
- * window CREW_FIT.reservePx taller than the formation, then less.
- */
-export function crewWindowFit(extent: number = CREW_FIT.extentPx): string {
-  return `min(1, (100vh - ${CREW_FIT.reservePx}px) / ${extent}px)`;
-}
-
-/**
- * How far the scene shrinks for the window's height (`OrbitFrame.scene`
- * with several computers): the short-window fit as at home, and less when
- * the window is shorter than the wings, never under the floor. With one
- * computer the original small ring stays at scale 1 and the crowded
- * formation takes the short-window fit as it blends in. The width is the
- * room the open panels leave (./sceneFrame.ts).
- */
-export function sceneHeightFit(
-  frame: Pick<OrbitFrame, "scene" | "planeBlend">,
-  height: number,
-  extent: number = CREW_FIT.extentPx,
-): number {
-  const room = height - CREW_FIT.reservePx;
-  const need = frame.scene;
-  if (!need) return 1 + frame.planeBlend * (Math.min(1, room / extent) - 1);
-  return Math.max(
-    CLUSTER_LAYOUT.minFit,
-    Math.min(1, room / extent, room / (2 * Math.max(1, need.halfHeight))),
-  );
-}
-/** `sceneHeightFit` for the stylesheet, so a still frame keeps fitting as the window changes. */
-export function sceneHeightFitCss(
-  need: OrbitFrame["scene"],
-  extent: number = CREW_FIT.extentPx,
-): string {
-  if (!need) return `calc(1 + var(--crew-plane-blend, 0) * (${crewWindowFit(extent)} - 1))`;
-  const room = `(100vh - ${CREW_FIT.reservePx}px)`;
-  const height = Math.round(2 * Math.max(1, need.halfHeight));
-  return `max(${CLUSTER_LAYOUT.minFit}, min(1, ${room} / ${extent}px, ${room} / ${height}px))`;
-}
-
-/**
- * The room and the reach as the scene's own glide has reached them
- * (./scene.css): the px each rail holding an expanded panel takes, and how
- * far the scene reaches each side. The stylesheet fits and slides the scene
- * from the same values, so the hit tests read what is drawn.
- */
-function sceneGlide(wrap: HTMLElement | null): { rails: SceneReach; reach: SceneReach } {
-  if (!wrap) return { rails: { left: 0, right: 0 }, reach: { left: 0, right: 0 } };
-  const styles = getComputedStyle(wrap);
-  const read = (name: string) => {
-    const value = Number.parseFloat(styles.getPropertyValue(name));
-    return Number.isFinite(value) ? value : 0;
-  };
-  return {
-    rails: { left: read("--crew-room-left"), right: read("--crew-room-right") },
-    reach: { left: read("--crew-reach-left"), right: read("--crew-reach-right") },
-  };
-}
-
-/** The rails' room as the stylesheet sets it, before the scene's glide. */
-function roomKeyOf(wrap: HTMLElement | null): string {
-  if (!wrap) return "";
-  const styles = getComputedStyle(wrap);
-  return `${styles.getPropertyValue("--crew-stage-rail-left")}:${styles.getPropertyValue("--crew-stage-rail-right")}`;
-}
-
-/**
- * The crew canvases' size: the window - under the rails and the input - and
- * never less than the formation's square or, with several computers, than
- * the scene itself reaches, so a wing is never clipped. One computer's crew
- * get the same room: no box holds a crewmate in, so one circling or a moon
- * past the formation's square is still drawn whole.
- */
-export function sceneBox(
-  need: { halfWidth: number; halfHeight: number } | undefined,
-  viewport: { width: number; height: number },
-  extent: number,
-): CanvasBox {
-  const round = (value: number) => Math.ceil(value / 32) * 32;
-  return {
-    width: round(Math.max(viewport.width, 2 * (need?.halfWidth ?? 0), extent)),
-    height: round(
-      Math.max(viewport.height - CREW_FIT.reservePx, 2 * (need?.halfHeight ?? 0), extent),
-    ),
-  };
 }
 
 /** A cluster's name under its seat, counter-scaled like every label. */
@@ -822,197 +591,26 @@ export function CrewOrbit({
         (wrap.contains(target) || layerRef.current?.contains(target) || target.contains(wrap))
       );
     };
-    // The formation's box is re-measured on layout changes and at most every
-    // quarter second of movement, so a sweep never forces a layout per event;
-    // while the scene glides it is measured on every move.
-    let rect: DOMRect | null = null;
-    let measuredAt = 0;
-    let gliding = false;
-    const invalidate = () => {
-      rect = null;
-    };
-    const leave = () => {
-      pointerRef.current = null;
-      dismissedRef.current = null;
-      setHovered(null);
-    };
-    const onBareStage = (target: EventTarget | null): target is Element =>
-      onStage(target) &&
-      !layerRef.current?.contains(target) &&
-      !target.closest(".fm-row-summary-layer, .fm-crew-summary-layer");
-    const stopCamera = followSceneCamera({
-      stage: onBareStage,
-      frame: () => cameraFrame.current,
-      current: (frame) => camera.current ?? frame.rest,
-      change: (next) => {
-        chooseCamera(next);
-        invalidate();
-        leave();
-      },
-      invalidate,
+    const stop = followCrewPointer({
+      onStage,
+      wrapRef,
+      layerRef,
+      interactiveRef,
+      viewRef,
+      cameraFrame,
+      camera,
+      paintedCenter,
+      chooseCamera,
+      pointerRef,
+      dismissedRef,
+      hoveredRef,
+      setHovered,
+      nameRefs,
+      markRefs,
+      onOpenRef,
     });
-    const focusTarget = (target: HTMLElement) => {
-      const frame = cameraFrame.current;
-      if (!frame) return;
-      const box = target.getBoundingClientRect();
-      const room = frame.room;
-      const dx =
-        box.left < room.left
-          ? room.left - box.left
-          : box.right > room.right
-            ? room.right - box.right
-            : 0;
-      const dy =
-        box.top < room.top
-          ? room.top - box.top
-          : box.bottom > room.bottom
-            ? room.bottom - box.bottom
-            : 0;
-      if (dx || dy) {
-        const current = camera.current ?? frame.rest;
-        chooseCamera(
-          boundCamera(frame, { ...current, x: current.x + dx, y: current.y + dy }),
-          frame,
-        );
-        invalidate();
-      }
-    };
-    const stopBrowsing = followSceneBrowsing({
-      interactive: () => interactiveRef.current,
-      wrap: () => wrapRef.current,
-      reveal: focusTarget,
-    });
-    const onMove = (e: PointerEvent) => {
-      const wrap = wrapRef.current;
-      if (!wrap || !onStage(e.target)) {
-        leave();
-        return;
-      }
-      const real = performance.now();
-      if (!rect || gliding || real - measuredAt > 250) {
-        rect = wrap.getBoundingClientRect();
-        measuredAt = real;
-      }
-      const center = camera.current ? paintedCenter.current : null;
-      const x = e.clientX - (center?.x ?? rect.left + rect.width / 2);
-      const y = e.clientY - (center?.y ?? rect.top + rect.height / 2);
-      pointerRef.current = { x, y, movedAt: real };
-      const view = viewRef.current;
-      // A name is part of its crewmate: pointing at it points at the crewmate.
-      // A glyph target is only the keyboard's way to a crewmate: it keeps at
-      // least 24 px where a crowded galaxy draws crew closer than that, so
-      // the pointer takes the nearest painted crewmate under it instead.
-      const named = e.target.closest("[data-crew-model-name], [data-crew-mark]");
-      const glyphTarget = named?.classList.contains(GLYPH_TARGET_CLASS) ?? false;
-      const own = targetId(named);
-      let id =
-        (named && !glyphTarget) || !view
-          ? own
-          : (crewHit(stageMarks(view.frame), x, y, view.scale, hoveredRef.current) ?? own);
-      if (dismissedRef.current) {
-        if (id === dismissedRef.current) id = null;
-        else dismissedRef.current = null;
-      }
-      setHovered(id);
-    };
-    // Entering anything that is not the stage lets go, even where no further
-    // movement would say so (a panel's own frame swallows it).
-    const onOver = (e: PointerEvent) => {
-      if (!onStage(e.target)) leave();
-    };
-    const onVisibility = () => {
-      if (document.hidden) leave();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !hoveredRef.current) return;
-      dismissedRef.current = hoveredRef.current;
-      setHovered(null);
-    };
-    // A press on the crewmate being read is for the crewmate, not a tap on
-    // the character it happens to be passing in front of.
-    let landed: string | null = null;
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || !e.isPrimary) return;
-      landed = null;
-      const wrap = wrapRef.current;
-      const view = viewRef.current;
-      if (!wrap || !view || !onBareStage(e.target)) return;
-      const named = e.target.closest("[data-crew-model-name], [data-crew-mark]");
-      if (named && !named.classList.contains(GLYPH_TARGET_CLASS)) return;
-      const box = wrap.getBoundingClientRect();
-      // Measured from where the stage is painted, as a pointer's move is.
-      const center = camera.current ? paintedCenter.current : null;
-      landed =
-        crewHit(
-          stageMarks(view.frame),
-          e.clientX - (center?.x ?? box.left + box.width / 2),
-          e.clientY - (center?.y ?? box.top + box.height / 2),
-          view.scale,
-          null,
-        ) ?? targetId(named);
-      if (landed) e.stopPropagation();
-    };
-    // Preserve native button focus unless a different button covers the painted crew or program mark.
-    const onPress = (e: MouseEvent) => {
-      if (e.button !== 0 || !landed || !(e.target instanceof Element)) return;
-      const target = e.target.closest(`.${GLYPH_TARGET_CLASS}`);
-      if (!target || targetId(target) === landed) return;
-      const button =
-        nameRefs.current.get(landed) ?? markRefs.current.get(landed)?.querySelector("button");
-      if (!button) return;
-      e.preventDefault();
-      button.focus({ preventScroll: true });
-    };
-    // A press on a glyph target opens the crewmate it landed on, which is the
-    // target's own unless a neighbour's target covers that crewmate.
-    const onClick = (e: MouseEvent) => {
-      if (e.detail === 0) return;
-      const id = landed;
-      landed = null;
-      if (!id || !onBareStage(e.target)) return;
-      if (e.target.closest(`.${GLYPH_TARGET_CLASS}`)) e.stopPropagation();
-      onOpenRef.current?.(id);
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerover", onOver, { passive: true });
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("click", onClick, true);
-    window.addEventListener("mousedown", onPress, true);
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("pointerleave", leave);
-    window.addEventListener("blur", leave);
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("resize", invalidate);
-    const scene = wrapRef.current;
-    const glideStarts = (e: TransitionEvent) => {
-      if (e.target !== scene) return;
-      gliding = true;
-      rect = null;
-    };
-    const glideEnds = (e: TransitionEvent) => {
-      if (e.target !== scene) return;
-      gliding = false;
-      rect = null;
-    };
-    scene?.addEventListener("transitionrun", glideStarts);
-    scene?.addEventListener("transitionend", glideEnds);
-    scene?.addEventListener("transitioncancel", glideEnds);
     return () => {
-      stopCamera();
-      stopBrowsing();
-      scene?.removeEventListener("transitionrun", glideStarts);
-      scene?.removeEventListener("transitionend", glideEnds);
-      scene?.removeEventListener("transitioncancel", glideEnds);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerover", onOver);
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("click", onClick, true);
-      window.removeEventListener("mousedown", onPress, true);
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerleave", leave);
-      window.removeEventListener("blur", leave);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("resize", invalidate);
+      stop();
       // Nobody is watching the pointer any more: the stage runs at full speed.
       stageClock.target = 1;
     };
@@ -1228,25 +826,7 @@ export function CrewOrbit({
               }
             : null,
         );
-      const rate = String(Math.round(stageClock.rate * 1000) / 1000);
-      if (near.canvas.dataset.stageRate !== rate) near.canvas.dataset.stageRate = rate;
-      const travel = String(Math.round(frame.travel * 100) / 100);
-      if (near.canvas.dataset.crewTravel !== travel) near.canvas.dataset.crewTravel = travel;
-      const warpName = warp?.variant ?? "";
-      if ((near.canvas.dataset.crewWarp ?? "") !== warpName) {
-        if (warpName) near.canvas.dataset.crewWarp = warpName;
-        else delete near.canvas.dataset.crewWarp;
-      }
-      const blast = supernova ? "playing" : "";
-      if ((near.canvas.dataset.crewSupernova ?? "") !== blast) {
-        if (blast) near.canvas.dataset.crewSupernova = blast;
-        else delete near.canvas.dataset.crewSupernova;
-      }
-      const sky = meteors?.variant ?? "";
-      if ((near.canvas.dataset.crewMeteors ?? "") !== sky) {
-        if (sky) near.canvas.dataset.crewMeteors = sky;
-        else delete near.canvas.dataset.crewMeteors;
-      }
+      publishStagePlay(near.canvas, stageClock.rate, frame.travel, warp, supernova, meteors);
       if (shownRef.current) placeSummary();
       placeLit();
       const present = new Set<string>();
@@ -1303,68 +883,8 @@ export function CrewOrbit({
         }
       }
       if (wordRef.current) placeWord();
-      // An identical dataset write still queues a MutationObserver record, so
-      // every per-frame DOM write compares first: a resting frame touches no DOM.
-      if (near.canvas.dataset.formation !== frame.formation) {
-        near.canvas.dataset.formation = frame.formation;
-      }
+      publishFormation(near.canvas, frame);
       const blend = String(frame.planeBlend);
-      if (near.canvas.dataset.planeBlend !== blend) near.canvas.dataset.planeBlend = blend;
-      // A formation no longer in the full galaxy can still be gliding back to its orbits.
-      const whole = new Set<string>(),
-        gliding = new Set<string>();
-      for (const c of frame.crew) {
-        if (!c.galaxy) continue;
-        (c.galaxy.blend >= 1 ? whole : gliding).add(c.computerId ?? HOME_COMPUTER);
-      }
-      const galaxies = [...whole].sort().join(" "),
-        moving = [...gliding].sort().join(" ");
-      if (near.canvas.dataset.largeFleet !== galaxies) near.canvas.dataset.largeFleet = galaxies;
-      if (near.canvas.dataset.glidingFleets !== moving) near.canvas.dataset.glidingFleets = moving;
-      // Every crewmate on the stage counts on its plane; one names it only once
-      // it has arrived and orbits there.
-      const planeCounts = CROWDED_PLANES.map(() => 0);
-      const planeCrew: string[][] = CROWDED_PLANES.map(() => []);
-      for (const c of frame.crew) {
-        if (c.phase === "leaving" || c.plane === undefined) continue;
-        planeCounts[c.plane] = (planeCounts[c.plane] ?? 0) + 1;
-        // A fixed star keeps its plane but hangs off it (INF-3634).
-        if (c.phase === "orbiting" && (c.star ?? 0) < 0.5) planeCrew[c.plane]?.push(c.id);
-      }
-      const counts = planeCounts.join(",");
-      if (near.canvas.dataset.planeCounts !== counts) near.canvas.dataset.planeCounts = counts;
-      const orbiting = planeCrew.map((ids) => ids.join(" ")).join("|");
-      if (near.canvas.dataset.planeCrew !== orbiting) near.canvas.dataset.planeCrew = orbiting;
-      // Each task with parts by the rings its parts circle on and its gem's
-      // share finished, and the parts whose crewmate circles its mark, so a
-      // journey reads the programs it painted.
-      const constellation = frame.programs
-        // i18n-exempt: a journey's reading, never shown.
-        .map((p) => `${p.id}=rings:${p.rings.length} gem:${p.gem.toFixed(2)}`)
-        .join("|");
-      if (near.canvas.dataset.constellation !== constellation)
-        near.canvas.dataset.constellation = constellation;
-      const seated = frame.programs.flatMap((p) => p.nodes.map((n) => n.id)).join(" ");
-      if (near.canvas.dataset.constellationCrew !== seated)
-        near.canvas.dataset.constellationCrew = seated;
-      // Each wait and review arrow drawn, both ends on the stage as `paintFrame`
-      // requires, so a journey reads the arrows it painted.
-      const arrows = frame.links
-        .filter(
-          (link) =>
-            frame.crew.some((c) => c.id === link.fromId) &&
-            frame.crew.some((c) => c.id === link.toId),
-        )
-        .map((link) => `${link.kind}:${link.fromId}>${link.toId}`)
-        .join(" ");
-      if (near.canvas.dataset.crewArrows !== arrows) near.canvas.dataset.crewArrows = arrows;
-      // The fixed stars that have reached their places (INF-3634), so a journey reads the pin off the stage.
-      const stars = frame.crew
-        .filter((c) => (c.star ?? 0) > 0.99)
-        .map((c) => c.id)
-        .sort()
-        .join(" ");
-      if (near.canvas.dataset.crewStars !== stars) near.canvas.dataset.crewStars = stars;
       if (wrapRef.current?.style.getPropertyValue("--crew-plane-blend") !== blend) {
         wrapRef.current?.style.setProperty("--crew-plane-blend", blend);
       }
@@ -1395,20 +915,7 @@ export function CrewOrbit({
           real - lastRead.current > 400)
       ) {
         paintedTheme.current = shownColors;
-        // Live theme switches re-paint: the wire tokens follow data-theme and the color theme.
-        const cs = getComputedStyle(near.canvas);
-        const accent = cs.getPropertyValue("--wire-accent") || cs.getPropertyValue("--accent");
-        const hot = cs.getPropertyValue("--wire-hot") || cs.getPropertyValue("--hot");
-        colorsRef.current = {
-          accent: parseRgb(accent, colorsRef.current.accent),
-          hot: parseRgb(hot, colorsRef.current.hot),
-          quiet: parseRgb(
-            cs.getPropertyValue("--fg-3"),
-            colorsRef.current.quiet ?? [148, 156, 168],
-          ),
-          bg: parseRgb(cs.getPropertyValue("--bg-0"), colorsRef.current.bg ?? [5, 7, 13]),
-          boost: Number.parseFloat(cs.getPropertyValue("--wire-boost")) || 1,
-        };
+        colorsRef.current = readCrewColors(near.canvas, colorsRef.current);
         lastRead.current = real;
       }
       paintFrame(
@@ -1688,29 +1195,13 @@ export function CrewOrbit({
         </div>
       </div>
       {computers && computers.pages > 1 && (
-        <nav
-          className="fm-computer-pages"
-          aria-label={byProject ? m.crewProjectGroups() : m.crewWorkComputers()}
-          style={{ top: extent / 2 + Math.min(248, (viewportHeight - CREW_FIT.reservePx) / 2) }}
-        >
-          <ComputerPageButton
-            command="computers.previous"
-            disabled={computers.page === 0 || !interactive}
-            onClick={() => computers.setPage(computers.page - 1)}
-          >
-            {byProject ? m.crewPreviousProjects() : m.crewPreviousComputers()}
-          </ComputerPageButton>
-          <span dir="ltr">
-            {computers.page + 1} / {computers.pages}
-          </span>
-          <ComputerPageButton
-            command="computers.next"
-            disabled={computers.page + 1 === computers.pages || !interactive}
-            onClick={() => computers.setPage(computers.page + 1)}
-          >
-            {byProject ? m.crewNextProjects() : m.crewNextComputers()}
-          </ComputerPageButton>
-        </nav>
+        <ComputerPages
+          computers={computers}
+          byProject={byProject}
+          interactive={interactive}
+          extent={extent}
+          viewportHeight={viewportHeight}
+        />
       )}
       {/* The lit crewmate's brackets (INF-237): the summary's brackets alone. */}
       {litCrewId && (
@@ -1733,44 +1224,5 @@ export function CrewOrbit({
       <div ref={summaryStageRef} style={{ display: "contents" }} />
       {summaryLayer && summaryHost ? createPortal(summaryLayer, summaryHost) : null}
     </div>
-  );
-}
-
-/**
- * A page arrow of the crew ring's computers: its words, then the key of the
- * command that does the same, drawn inside it as a text button's key is
- * (docs/keyboard.md, "Key hints").
- */
-function ComputerPageButton({
-  command,
-  disabled,
-  onClick,
-  children,
-}: {
-  command: "computers.previous" | "computers.next";
-  disabled: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const {
-    keys,
-    "aria-keyshortcuts": ariaKeys,
-    "data-key-command": keyCommand,
-  } = useCommandKeys(command);
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      aria-keyshortcuts={ariaKeys}
-      data-key-command={keyCommand}
-    >
-      {children}
-      {keys && (
-        <span className="fm-computer-pages-key" data-button-key="" aria-hidden="true">
-          {keys}
-        </span>
-      )}
-    </button>
   );
 }

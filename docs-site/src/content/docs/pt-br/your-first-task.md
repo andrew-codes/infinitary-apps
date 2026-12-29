@@ -1,21 +1,4 @@
 ---
-source:
-  start:
-    "63f61c5cb7a186c3"
-  "#1-say-what-you-want":
-    "b50c11d9c34edf40"
-  "#2-your-first-mate-takes-it":
-    "d40fcd89239331ef"
-  "#3-a-crewmate-does-the-work":
-    "974293cbde085de0"
-  "#4-the-merge-card":
-    "e2cebaa298c2fa5b"
-  "#5-merge-it":
-    "a002dae10d49ad94"
-  "#6-after-the-merge":
-    "77229c584df7e6f0"
-  "#merging-without-asking":
-    "9370703c65490bd4"
 title: Sua primeira tarefa
 description: Um passo a passo de uma tarefa, de digitar o que você quer até mesclar a mudança.
 ---
@@ -49,6 +32,7 @@ Todo pedido ganha um registro em Tarefas, à direita da janela.
 O tripulante trabalha na própria cópia de trabalho do seu projeto, então seus arquivos ficam como estão.
 Enquanto trabalha, ele orbita o seu imediato no meio da janela.
 Com mais de 48 tripulantes, as duas órbitas se desenrolam numa galáxia que gira devagar.
+Com mais de 96, a galáxia vira uma rede de pontos de luz que gira devagar, com cada tripulante ligado aos vizinhos mais próximos do mesmo projeto.
 Linhas curtas sobre o que ele está fazendo aparecem em Atividade, à esquerda.
 
 Você não precisa ficar olhando.

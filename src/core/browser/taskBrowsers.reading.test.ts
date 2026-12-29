@@ -9,9 +9,9 @@ import {
   PNG,
 } from "../../../tests/helpers/taskBrowserStandIn";
 import { addressKind } from "./addresses";
+import { TASK_BROWSER_COMMAND_MS } from "./browserRecord";
 import { NOTHING_CHANGED_LINE } from "./changes";
 import type { GuardRefusal } from "./connectionGuard";
-import { TASK_BROWSER_COMMAND_MS } from "./crewmateCommands";
 import { type BrowserNode, REF_FROM_EARLIER_PAGE, REF_PATTERN, refusedRefWords } from "./outline";
 import { TASK_BROWSER_IDLE_MS } from "./taskBrowsers";
 
@@ -338,7 +338,7 @@ describe("a task's own browser", () => {
       }),
     ).toBe(false);
     expect((await browser.inspect({})).text).toContain(
-      "- skyfare.example: it asked for a passkey, which this browser does not have, so it told the site at once that none is available. Look on the page for another way, such as a password or a code; a sign-in is still the captain's to make (emit_card browser_handoff).",
+      "- skyfare.example: it asked for a passkey, which this browser does not have, so it told the site at once that none is available. Look on the page for another way, such as a password or a code; a sign-in is still the captain's to make (infinitary-card-axi emit browser_handoff).",
     );
   });
 

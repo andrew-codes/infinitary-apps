@@ -1,0 +1,9 @@
+{
+  "id": "self-improvement",
+  "name": "Self-improvement",
+  "description": "Brings a weekly crew review that proposes changes to your setup, and a planning card where your first mate helps you choose reviews for each project.",
+  "firstmate": "guide.md",
+  "firstmateWhen": "a run of a Self-improvement automation, the captain's picks on a planning or review card it brought, and a code project added while it is on.",
+  "skills": "skills",
+  "startsOff": true
+}

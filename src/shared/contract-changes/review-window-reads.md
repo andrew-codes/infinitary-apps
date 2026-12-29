@@ -1,0 +1,3 @@
+`inf:work:tasks`'s `input` carries `since` and `until`, a review window in milliseconds: the home lists only tasks updated inside it, newest first, each row with its decisions, rule and token use there, and answers a first page's `summary` of the window's token use.
+`inf:work:conversation` reads the captain's own messages, card button presses and card lines in a review window from the home's record, a page from `before`.
+A home without this change drops the window and would list tasks outside it, and lacks the conversation read, so a computer that runs work refuses both in words before sending them.

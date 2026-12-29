@@ -7,6 +7,7 @@ import { useShellStore } from "../app/store";
 import { useProjectTags } from "../app/useProjectTags";
 import { Button, Input } from "../design";
 import { ProjectTagCheck } from "./ProjectTagCheck";
+import { RowTitle } from "./RowTitle";
 import { SettingError } from "./settingRows";
 
 /**
@@ -101,12 +102,9 @@ export function ProjectTags({
 
   return (
     <div ref={box} data-project-tags={projectId}>
-      {tags.length === 0 && phase.kind === "rest" && (
-        <div
-          data-project-tags-empty
-          style={{ ...ROW_STYLE, fontSize: "var(--text-xs)", color: "var(--fg-3)" }}
-        >
-          {m.settingsProjectsTagsEmpty()}
+      {!suggesting && (
+        <div style={ROW_STYLE}>
+          <RowTitle title={m.settingsProjectsTagsLabel()} />
         </div>
       )}
       {tags.map((tag) =>
@@ -240,11 +238,19 @@ export function ProjectTags({
           }
         />
       ) : (
-        <div style={suggesting ? { ...ROW_STYLE, justifyContent: "flex-start" } : ROW_STYLE}>
+        <div style={ROW_STYLE}>
+          {suggesting && (
+            <div data-project-tags-empty="">
+              <RowTitle
+                title={m.settingsProjectsTagsLabel()}
+                note={`${m.settingsProjectsTagsEmpty()} ${m.settingsProjectsTagsSuggestHint()}`}
+              />
+            </div>
+          )}
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {suggesting && (
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
                 data-tag-suggest
                 pending={suggest.busy}
@@ -267,14 +273,16 @@ export function ProjectTags({
               {m.settingsProjectsTagsAdd()}
             </Button>
           </span>
-          {suggesting && (
+          {suggesting && (suggest.held || suggest.refusal) && (
             <div style={{ flexBasis: "100%" }}>
-              <div
-                data-tag-suggest-line
-                style={{ fontSize: "var(--text-xs)", color: "var(--fg-3)" }}
-              >
-                {suggest.held ?? m.settingsProjectsTagsSuggestHint()}
-              </div>
+              {suggest.held && (
+                <div
+                  data-tag-suggest-line
+                  style={{ fontSize: "var(--text-xs)", color: "var(--fg-3)" }}
+                >
+                  {suggest.held}
+                </div>
+              )}
               <SettingError error={suggest.refusal} surface="project-tags-suggest" />
             </div>
           )}

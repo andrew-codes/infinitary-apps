@@ -1,18 +1,25 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { strictestOf } from "@shared/managedPolicy";
 import { describe, expect, it } from "vitest";
 import { LIST_RULES } from "../../../tests/fixtures/policyListRules";
 import { NOT_STARTED, TIMED_OUT } from "../../../tests/fixtures/policyProgramAnswers";
+import { SAMPLE_VALUES } from "../../../tests/fixtures/policySamples";
+import { signingKey } from "../../../tests/helpers/policyAddressStandIn";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
+  addressesOf,
   POLICY_REGISTRY_KEY,
   type PolicyIo,
   type PolicyPlaces,
   type ProgramAnswer,
   policyPlacesFor,
   powershellEnv,
+  readLocalPolicy,
   readPolicySources,
   registryObject,
+  sourceOf,
   systemPolicyIo,
 } from "./readPolicy";
 
@@ -168,6 +175,39 @@ describe("the policy file and its drop-in folder", () => {
       },
     ]);
   });
+});
+
+// The bug: macOS adds `_manualProfile` to the managed preferences of a profile
+// installed by hand, and Settings listed it as a setting this version does
+// not apply, as if the administrator had mistyped a key
+// (docs/managed-policy.md, "How each source holds a value").
+describe("the mark macOS adds to a profile installed by hand", () => {
+  type Kind = Parameters<typeof sourceOf>[0];
+  // A misspelled key, and one an administrator set aside with an underscore.
+  const WRITTEN = ["disableBrowsr", "_disableDiagnostics"];
+  const LISTED: Record<Kind, string[]> = {
+    "mac-profile": WRITTEN,
+    "mac-profile-user": WRITTEN,
+    "windows-machine": ["_manualProfile", ...WRITTEN],
+    "windows-user": ["_manualProfile", ...WRITTEN],
+    file: ["_manualProfile", ...WRITTEN],
+    "drop-in": ["_manualProfile", ...WRITTEN],
+  };
+
+  it.each(Object.entries(LISTED) as [Kind, string[]][])(
+    "lists every unknown key of a %s source, the mark too unless it is a Mac profile",
+    (kind, listed) => {
+      // macOS 26.6.2's own two keys as it left them for the admin guide's sample.
+      const source = sourceOf(kind, "a policy source", {
+        _manualProfile: true,
+        PayloadUUID: "EFD7980E-C6AB-42AA-B0DB-FCC3134E27B2",
+        disableBrowser: true,
+        disableBrowsr: true,
+        _disableDiagnostics: true,
+      });
+      expect(source.unknownKeys).toEqual(listed);
+    },
+  );
 });
 
 // The approved policy-locked-switches plan: Diagnostics' and the person's
@@ -672,6 +712,208 @@ describe("where each system reads", () => {
     expect(places.folders).toEqual(["/scratch/policy"]);
     expect(places.profiles?.folder).toBe(join("/scratch/policy", "Managed Preferences"));
     expect(places.registry).toBeUndefined();
+  });
+});
+
+// Each profile is a source of the keys it sets (docs/managed-policy.md,
+// "Sources"): macOS 26 writes the account's file as the computer's profile
+// merged over the account's own, and Settings named the account's profile
+// too on every row only the computer's profile locks.
+describe("a computer profile and this account's, which macOS merges into the account's file", () => {
+  const FOLDER = "/Library/Managed Preferences";
+  const ACCOUNT = "admin";
+  const COMPUTER_FILE = join(FOLDER, "com.getinfinitary.infinitary.plist");
+  const ACCOUNT_FILE = join(FOLDER, ACCOUNT, "com.getinfinitary.infinitary.plist");
+
+  /**
+   * The admin guide's sample profile as macOS 26.6.2 left it, in both
+   * folders, once installed for the computer: its settings payload's keys,
+   * its PayloadUUID, and macOS's own mark for a profile installed by hand.
+   */
+  const INSTALLED: Record<string, unknown> = {
+    _manualProfile: true,
+    ...SAMPLE_VALUES,
+    PayloadUUID: "EFD7980E-C6AB-42AA-B0DB-FCC3134E27B2",
+  };
+
+  /** One key's value changed: a switch turned the other way, a list or set of lists one shorter, another profile's PayloadUUID. */
+  const changed = (value: unknown): unknown => {
+    if (typeof value === "boolean") return !value;
+    if (typeof value === "string") return "3C9E1F2A-5B7D-4E8F-A1B2-C3D4E5F60718";
+    if (Array.isArray(value)) return value.slice(1);
+    return Object.fromEntries(Object.entries(value as object).slice(1));
+  };
+
+  /** A file in one folder: absent, unreadable, or what it holds. */
+  type File = { name: string; held: Record<string, unknown> | "unreadable" | null };
+  const FILES: File[] = [
+    { name: "absent", held: null },
+    { name: "unreadable", held: "unreadable" },
+    { name: "the sample", held: INSTALLED },
+    {
+      name: "the sample in reverse key order",
+      held: Object.fromEntries(Object.entries(INSTALLED).reverse()),
+    },
+    ...Object.keys(INSTALLED).flatMap((key): File[] => {
+      const { [key]: value, ...rest } = INSTALLED;
+      return [
+        { name: `without ${key}`, held: rest },
+        { name: `${key} changed`, held: { ...INSTALLED, [key]: changed(value) } },
+      ];
+    }),
+    { name: "with updateChannel added", held: { ...INSTALLED, updateChannel: "stable" } },
+  ];
+
+  /** plutil as the reader runs it: a file's JSON, or exit 1 for a file it cannot convert. */
+  function profileIo(files: Record<string, File["held"]>): PolicyIo {
+    return {
+      readText: async (path) => (files[path] == null ? null : ""),
+      list: async () => null,
+      run: async (_program, args) => {
+        const held = files[args.at(-1) ?? ""];
+        return held && held !== "unreadable"
+          ? { code: 0, stdout: `${JSON.stringify(held, null, 2)}\n` }
+          : { code: 1, stdout: "" };
+      },
+      plutil: "/usr/bin/plutil",
+      reg: "C:\\Windows\\System32\\reg.exe",
+      powershell: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    };
+  }
+
+  type Held = File["held"];
+  const read = (computer: Held, account: Held) =>
+    readLocalPolicy(
+      { profiles: { folder: FOLDER, user: ACCOUNT } },
+      profileIo({ [COMPUTER_FILE]: computer, [ACCOUNT_FILE]: account }),
+    );
+  /** Each file as a source of its own, read whole with no other beside it. */
+  const readWhole = async (computer: Held, account: Held) => [
+    ...(await read(computer, null)).sources,
+    ...(await read(null, account)).sources,
+  ];
+
+  it("reads from the account's file only what the computer's file does not hold, and the strictest policy is the same either way", async () => {
+    const wrong: unknown[] = [];
+    for (const computer of FILES)
+      for (const account of FILES) {
+        const { sources } = await read(computer.held, account.held);
+        const beside = typeof computer.held === "object" ? computer.held : null;
+        const own =
+          beside && account.held && account.held !== "unreadable"
+            ? Object.entries(account.held).filter(
+                ([key, value]) => JSON.stringify(value) !== JSON.stringify(beside[key]),
+              )
+            : null;
+        const expected = await readWhole(
+          computer.held,
+          own ? (own.length > 0 ? Object.fromEntries(own) : null) : account.held,
+        );
+        const whole = await readWhole(computer.held, account.held);
+        if (
+          JSON.stringify(sources) !== JSON.stringify(expected) ||
+          JSON.stringify(strictestOf(sources)) !== JSON.stringify(strictestOf(whole))
+        )
+          wrong.push({ computer: computer.name, account: account.name, sources, expected });
+      }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  /**
+   * The account's file as macOS 26.6.2 wrote it on a Mac with a profile
+   * installed for the computer and another for the account, in either order:
+   * every key of both, the computer's value alone where both set one.
+   */
+  const merged = (computer: Held, account: Held): Held =>
+    computer || account ? { ...(account as object), ...(computer as object) } : null;
+
+  /** Every profile that leaves each key out or gives it one of its values, and no profile. */
+  const profilesOf = (keys: Record<string, unknown[]>, uuid: string): Held[] => [
+    null,
+    ...Object.entries(keys).reduce<Record<string, unknown>[]>(
+      (profiles, [key, values]) =>
+        profiles.flatMap((held) => [held, ...values.map((value) => ({ ...held, [key]: value }))]),
+      [{ _manualProfile: true, PayloadUUID: uuid }],
+    ),
+  ];
+  const COMPUTER_UUID = "EFD7980E-C6AB-42AA-B0DB-FCC3134E27B2";
+  const ACCOUNT_UUID = "9F6B2A34-1C5D-4E7F-8A90-B1C2D3E4F506";
+
+  it("names each key of two merged profiles under the one that sets it, the computer's where both do, and never loosens the policy", async () => {
+    // A switch with a value of the wrong type, which makes its profile
+    // unreadable, a list, named lists, and a misspelled key.
+    const KEYS = {
+      disableBrowser: [true, false, "yes"],
+      allowedApprovalModes: [["auto", "ask"], ["ask"]],
+      autoReview: [{ hard_deny: ["Pushing to a release branch"] }, { allow: ["Running tests"] }],
+      disableBrowsr: [true, false],
+    };
+    const settingsOf = (held: Held) =>
+      Object.fromEntries(Object.entries(held ?? {}).filter(([key]) => key in KEYS));
+    const sourceOfKeys = (kind: string, set: Record<string, unknown>) => {
+      const { disableBrowsr, ...values } = set;
+      return set.disableBrowser === "yes"
+        ? { kind, state: "unreadable", values: {}, misspelled: false }
+        : { kind, state: "read", values, misspelled: disableBrowsr !== undefined };
+    };
+    const wrong: unknown[] = [];
+    for (const computer of profilesOf(KEYS, COMPUTER_UUID))
+      for (const account of profilesOf(KEYS, ACCOUNT_UUID)) {
+        const file = merged(computer, account);
+        const { sources } = await read(computer, file);
+        const ofComputer = settingsOf(computer);
+        const ofAccount = Object.fromEntries(
+          Object.entries(settingsOf(account)).filter(([key]) => !(key in ofComputer)),
+        );
+        const expected = [
+          ...(computer ? [sourceOfKeys("mac-profile", ofComputer)] : []),
+          ...(account && (!computer || Object.keys(ofAccount).length > 0)
+            ? [sourceOfKeys("mac-profile-user", ofAccount)]
+            : []),
+        ];
+        const named = sources.map(({ kind, state, values, unknownKeys }) => ({
+          kind,
+          state,
+          values,
+          misspelled: unknownKeys.includes("disableBrowsr"),
+        }));
+        const withBothWhole = [...sources, ...(await readWhole(computer, file))];
+        if (
+          !isDeepStrictEqual(named, expected) ||
+          !isDeepStrictEqual(strictestOf(sources), strictestOf(withBothWhole))
+        )
+          wrong.push({ computer, account, named, expected });
+      }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  it("follows the policy addresses two merged profiles name as with both files whole, and names the account's only where it adds an address key", async () => {
+    const [one, two] = [signingKey().publicKey, signingKey().publicKey];
+    const KEYS = {
+      policyAddress: ["https://policy.example.test/a.json", "https://policy.example.test/b.json"],
+      policyKeys: [[one], [one, two]],
+      policyRefreshMinutes: [30, 240],
+    };
+    const plain = (addresses: ReturnType<typeof addressesOf>) =>
+      addresses.map(({ keys, ...rest }) => ({
+        ...rest,
+        keys: keys.map((key) => key.export({ format: "der", type: "spki" }).toString("base64")),
+      }));
+    const wrong: unknown[] = [];
+    for (const computer of profilesOf(KEYS, COMPUTER_UUID))
+      for (const account of profilesOf(KEYS, ACCOUNT_UUID)) {
+        if (!computer || !account) continue;
+        const file = merged(computer, account);
+        const { sources, addresses } = await read(computer, file);
+        const whole = addressesOf(await readWhole(computer, file));
+        const adds = Object.keys(account).some((key) => !(key in (computer as object)));
+        if (
+          !isDeepStrictEqual(plain(addresses), plain(whole)) ||
+          sources.some(({ kind }) => kind === "mac-profile-user") !== adds
+        )
+          wrong.push({ computer, account, sources, addresses: plain(addresses) });
+      }
+    expect(wrong.slice(0, 3)).toEqual([]);
   });
 });
 

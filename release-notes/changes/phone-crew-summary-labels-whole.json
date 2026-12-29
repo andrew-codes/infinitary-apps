@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-crew-summary-labels-whole",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A crewmate's summary on a phone shows its labels whole in every language",
+      "body": "In the iPhone, iPad and Android apps, the labels down the side of a crewmate's summary, such as FORTSCHRITT in German or MAINTENANT in French, now show whole, and every value starts at one edge beside them. At a very large text size, a label with no room ends in an ellipsis. Before, Android cut the last letters with no mark, and the iPhone broke the word onto a second line, in languages such as German, French, Spanish, Portuguese (Brazil) and Russian.",
+      "picture": {
+        "dark": "phone-crew-summary-labels-whole-dark.webp",
+        "light": "phone-crew-summary-labels-whole-light.webp",
+        "alt": "A crewmate's summary on an Android phone in German. The labels AUFGABE, PROJEKT, JETZT and FORTSCHRITT each show whole in a side column, and the values beside them start at one edge."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out a crewmate's summary; only the width of its labels changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

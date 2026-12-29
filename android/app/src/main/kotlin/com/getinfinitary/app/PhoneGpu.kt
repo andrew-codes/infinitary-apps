@@ -4,10 +4,9 @@ import android.opengl.EGL14
 import android.opengl.GLES20
 
 /**
- * What this phone's GPU can hold. A frosted surface draws the screen under it, card bodies included, inside an offscreen
- * layer, where Android gives a WebView a scratch surface as tall as the WebView; a body taller than the GPU's largest
- * texture gets none, and Android ends the app in its render thread. Home keeps the frost only while every card body it
- * keeps fits.
+ * What this phone's GPU can hold. A frosted surface copies each WebView under it from the WebView's own layer, and one
+ * taller than the GPU's largest texture fits no layer, so Android's renderer would draw it again inside the frost's
+ * layer. Home keeps the frost only while every card body it keeps fits. [ClippedWebView] keeps the app open either way.
  */
 object PhoneGpu {
     /** The smallest largest texture OpenGL ES 2 promises, used until the GPU answers or when it cannot. */

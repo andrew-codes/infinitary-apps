@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "chrome-engine-probe-split",
+      "reason": "Moves the Chrome engine's probe cases on the person's own browser and on Chrome's starts and profiles into files of their own, and their shared site into a test helper, without changing app behavior or coverage."
+    }
+  ]
+}

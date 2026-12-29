@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "claude-opus-sonnet-5-6-listed",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Claude Opus 5.6 and Sonnet 5.6 show in Models before Claude's list loads",
+      "body": "Models now lists Claude Opus 5.6 and Claude Sonnet 5.6 even before Infinitary has read your Claude account's own list, or when that read fails. They start in no level; Claude Opus 5.5 and Claude Sonnet 5.5 stay the high and medium starters, and your saved model placements stay as you chose them.",
+      "noPicture": "Models shows the same rows it shows once Claude's list is read; the fix keeps them there while the list loads or after a failed read.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

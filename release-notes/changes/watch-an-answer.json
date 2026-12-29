@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "watch-an-answer",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Run an automation when a read's answer changes",
+      "body": "Each connected service with a read, such as GitHub, GitLab, Bitbucket, Google or an MCP server's read-only tools, now offers Its answer changes under When something happens. Name the read, such as a GitHub path, and your first mate hears only when its answer differs, with the lines that were added and how many went. Infinitary reads GitHub and GitLab every minute and Bitbucket and Google every 5 minutes, waits as long as each service asks, and by default waits 15 minutes after a run before it looks again. A read that asks you first is read only once you turn the automation on.",
+      "picture": {
+        "dark": "watch-an-answer-dark.webp",
+        "light": "watch-an-answer-light.webp",
+        "alt": "Settings, Automation's When with Its answer changes picked, its Read, Input, Tell when and After a run fields under it"
+      },
+      "docsSite": ["automation", "integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

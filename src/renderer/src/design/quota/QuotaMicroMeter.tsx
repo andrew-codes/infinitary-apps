@@ -99,7 +99,7 @@ export function QuotaMicroMeter({
           position: "relative",
           display: "block",
           height: 3,
-          borderRadius: 2,
+          borderRadius: "calc(2px * var(--corners, 1))",
           background: "var(--bg-3)",
         }}
       >
@@ -110,7 +110,7 @@ export function QuotaMicroMeter({
             top: 0,
             bottom: 0,
             width: `${fill}%`,
-            borderRadius: 2,
+            borderRadius: "calc(2px * var(--corners, 1))",
             background: color,
             opacity: stale ? 0.4 : 1,
             transition: "width var(--dur-slow) var(--ease-drift)",

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "slow-git-starts-tasks",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Tasks start even when Git is slow",
+      "body": "On a computer where programs start slowly, such as some Windows PCs, a task could stop with \"The operation was aborted\" about 10 seconds after it began, and a started task's conversation could fail to open again. Infinitary now gives each Git step its own time to answer and asks Git less, so slow steps no longer add up to a failed start. If Git does not answer at all, the start still stops after about 10 seconds, and it now says that Git took too long.",
+      "noPicture": "No screen changes: the task starts instead of failing with an error.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

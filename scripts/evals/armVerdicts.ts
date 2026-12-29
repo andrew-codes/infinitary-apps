@@ -109,7 +109,7 @@ export type SeatReading = {
 
 /**
  * The rule a round of the first mate's own evaluations is read by (docs/account-evaluation.md,
- * "Tools or commands"). A first mate case passes on some runs and misses on others in either mode,
+ * "Reading a recorded comparison"). A first mate case passes on some runs and misses on others in either mode,
  * so a rule that compares a few runs case by case fails two identical modes more often than it
  * passes them; this one allows for that variation and says how much it still sees.
  *

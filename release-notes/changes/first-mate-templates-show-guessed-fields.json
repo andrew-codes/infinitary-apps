@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "first-mate-templates-show-guessed-fields",
+      "reason": "Changes only what the first mate is told in alpha builds, where its tools are commands: the call templates of its task, crew and project-search commands now show the fields its calls guessed at or left out, under the names the tools already take. No tool, field or view changes."
+    }
+  ]
+}

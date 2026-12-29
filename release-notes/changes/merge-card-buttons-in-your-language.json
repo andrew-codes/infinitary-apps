@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-buttons-in-your-language",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card's own buttons and status line show in your language",
+      "body": "On a merge card, the Not now, Review carefully and Merge anyway buttons, the checks' state, why a failed check failed, the rigor level and whether merging closes the task now show in your language. Before, they stayed in English in every language.",
+      "picture": {
+        "dark": "merge-card-buttons-in-your-language-dark.webp",
+        "light": "merge-card-buttons-in-your-language-light.webp",
+        "alt": "A merge card in German with failed checks: the line Überprüfungen fehlgeschlagen, the reason Schlägt auch auf dem Hauptbranch fehl, the level Sorgfalt: Schnell, the line Die Aufgabe geht nach diesem Zusammenführen weiter, and the buttons Nicht jetzt, Sorgfältig prüfen and Trotzdem zusammenführen."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

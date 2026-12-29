@@ -1,14 +1,46 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { OWN_IDENTITY } from "@shared/codeNames";
 import { afterEach, describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { JoinedHome } from "../devices/joinedHome";
 import { createLocalYes } from "../policy/localYes";
 import { LOCAL_YES_CREW_REFUSED, LocalYesDoorServer } from "../policy/localYesDoor";
 import { serviceLabel } from "./background";
-import { runCli } from "./cli";
+import { type CliContext, runCli } from "./cli";
 import { helperWords } from "./words";
+
+/** The command on a computer with no service manager: its exit code and what it said. */
+async function run(dataDir: string, args: string[], held: Partial<CliContext> = {}) {
+  const out = new PassThrough();
+  let text = "";
+  out.on("data", (chunk) => {
+    text += String(chunk);
+  });
+  const code = await runCli(args, {
+    version: "0.8.18",
+    place: {
+      packaged: false,
+      flavor: "dev",
+      spelling: OWN_IDENTITY,
+      dataDir,
+      folderSpelling: OWN_IDENTITY,
+      move: null,
+      retired: false,
+    },
+    launcher: { executable: "/usr/bin/infinitary", args: [] },
+    serviceManager: null,
+    homeDir: scratchDir("infinitary-cli-yes-user-"),
+    backgroundEnv: {},
+    env: {},
+    stdin: new PassThrough(),
+    stdout: out,
+    stopSignal: () => new Promise(() => {}),
+    ...held,
+  });
+  return { code, text };
+}
 
 /**
  * Review INF-4743 of INF-4260's piece 10: a Windows PC's work runs as a
@@ -57,6 +89,34 @@ describe("the work's run on a Windows PC with no home joined", () => {
 });
 
 /**
+ * INF-17717: the run's own watch on its crash files kept Windows from deleting
+ * them, so a removed PC's Task Scheduler task stayed and started the run every
+ * minute (docs/crash-file.md). Here the work folder is the real one a removal
+ * noted as not finished; Windows' own refusal is crashFile.windows' to show.
+ */
+describe("a run that finishes a removal", () => {
+  it("lets go of its own folder before it deletes any of it, and deletes all of it", async () => {
+    const dataDir = join(scratchDir("infinitary-cli-removed-"), "work");
+    const crashFiles = join(dataDir, "chromium", "Crashpad");
+    mkdirSync(crashFiles, { recursive: true, mode: 0o700 });
+    mkdirSync(join(dataDir, "accounts"));
+    new JoinedHome(dataDir).leave({ name: "MacBook Pro", reason: "removed", at: 0 }, []);
+    const there = () => [crashFiles, join(dataDir, "accounts")].map((path) => existsSync(path));
+    const asLetGo: boolean[][] = [];
+    const { code } = await run(dataDir, ["run"], {
+      letGoOfFolder: async () => {
+        asLetGo.push(there());
+      },
+    });
+    expect({ code, asLetGo, after: there() }).toEqual({
+      code: 0,
+      asLetGo: [[true, true]],
+      after: [false, false],
+    });
+  });
+});
+
+/**
  * INF-10846's approved plan: on a computer whose own policy asks for a yes,
  * `work status` names each ask waiting, `work allow` and `work end` answer
  * the running work through its door, and the door refuses a program the
@@ -85,35 +145,6 @@ describe("answering the yes at this computer from a terminal", () => {
   afterEach(() => {
     for (const door of doors.splice(0)) door.close();
   });
-
-  async function run(dataDir: string, args: string[]) {
-    const out = new PassThrough();
-    let text = "";
-    out.on("data", (chunk) => {
-      text += String(chunk);
-    });
-    const code = await runCli(args, {
-      version: "0.8.18",
-      place: {
-        packaged: false,
-        flavor: "dev",
-        spelling: OWN_IDENTITY,
-        dataDir,
-        folderSpelling: OWN_IDENTITY,
-        move: null,
-        retired: false,
-      },
-      launcher: { executable: "/usr/bin/infinitary", args: [] },
-      serviceManager: null,
-      homeDir: scratchDir("infinitary-cli-yes-user-"),
-      backgroundEnv: {},
-      env: {},
-      stdin: new PassThrough(),
-      stdout: out,
-      stopSignal: () => new Promise(() => {}),
-    });
-    return { code, text };
-  }
 
   it("names what waits, allows the only device asking, and ends its yes", async () => {
     const { dataDir, yes } = await computer(false);

@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import type { WorkShape } from "@shared/routingPolicy";
+import { conversationOf } from "../session/tokenFile";
 import type { AppDatabase } from "./db";
 import { ensureRepoProject, ensureScratchProject, SCRATCH_PROJECT_ID } from "./projectStore";
 import { TaskDeliveryStore } from "./taskDeliveryStore";
 import { splitTurn } from "./taskExecutionStore";
 import { splitPolicies } from "./taskPolicyStore";
-import { conversationOf } from "./taskSessionStore";
 
 /**
  * The task record's migrations (task-system design P0 and INF-1296), in the

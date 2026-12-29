@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "outside-review-hears-own-base",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Outside pull request reviews no longer chase an earlier review's version",
+      "body": "When your crew reviews contributors' pull requests one after another, a review whose pull request never built on an earlier one is no longer told to rebuild on, wait for or report about that earlier pull request when it moves, loses its approval or closes.",
+      "noPicture": "Nothing on screen changes; only the messages a review crewmate gets change.",
+      "noDocsSite": "The docs site does not describe the messages a review crewmate gets about an earlier review.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

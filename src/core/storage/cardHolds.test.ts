@@ -10,6 +10,7 @@ import { movingBoxBytes } from "../../../tests/helpers/mp4Fixture";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { type MediaProbe, verifyCardImages } from "../pi/cardImages";
 import { readSoundClip } from "../soundFormat";
+import { atOnce } from "../turnParts";
 import { readDemoVideo } from "../videoFormat";
 import { taskCardRowsWithHolds } from "./cardHolds";
 import { CardStore } from "./cardStore";
@@ -75,7 +76,7 @@ describe("taskCardRowsWithHolds: what each card holds for the Files tab", () => 
     const store = new CardStore(openInMemoryDatabase());
     store.upsert(card("c1", 1000, verified));
 
-    const [row] = taskCardRowsWithHolds(store, "t1");
+    const [row] = atOnce(taskCardRowsWithHolds(store, "t1"));
     const [picture, demoPoster] = verified.pictures;
     const src = (id: string | undefined, kind: string) => {
       const found = verified.body.match(new RegExp(`app-frame://${kind}/${id}\\.[a-z0-9]+`));
@@ -156,7 +157,7 @@ describe("taskCardRowsWithHolds: what each card holds for the Files tab", () => 
     const revised = await keep('<img src="shots/gauge.png" alt="The gauge back at 1.5 bar">');
     store.upsert(card("c1", 1000, { ...revised, files: [fileOf(letter, "landlord-letter.txt")] }));
 
-    const [row] = taskCardRowsWithHolds(store, "t1");
+    const [row] = atOnce(taskCardRowsWithHolds(store, "t1"));
     expect(row?.files?.map((file) => file.name)).toEqual(["landlord-letter.txt"]);
     expect(row?.pictures?.map((picture) => [picture.alt, picture.sha256])).toEqual([
       ["The gauge back at 1.5 bar", sha256(gauge)],
@@ -187,7 +188,7 @@ describe("taskCardRowsWithHolds: what each card holds for the Files tab", () => 
     store.upsert(card("older", 1000, { title: "The first draft", files }));
     store.resolve("older", "done");
 
-    const rows = taskCardRowsWithHolds(store, "t1");
+    const rows = atOnce(taskCardRowsWithHolds(store, "t1"));
     expect(rows.map((row) => [row.id, row.state, row.files?.map((file) => file.name)])).toEqual([
       ["merge", "open", ["landlord-letter.txt"]],
       ["older", "closed", ["landlord-letter.txt"]],

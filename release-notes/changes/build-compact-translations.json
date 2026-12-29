@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "build-compact-translations",
+      "reason": "Each translation now compiles to strings and short functions, so the project's build needs about 1 GB less memory; every language reads the same words and the app looks and behaves the same."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "panel-sound-after-restart",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A panel you have pressed in plays its sound after a restart",
+      "body": "A panel you have pressed in once may play sound on its own from then on, such as a timer's alarm. After the app restarted or its window reloaded, the panel could stay silent until you pressed in it again. Now it plays without another press.",
+      "noPicture": "Nothing on screen changes; a panel you have pressed in before is heard again after a restart.",
+      "noDocsSite": "The docs site does not describe when a panel's own code may play sound; this fix makes it work as the app already promised.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

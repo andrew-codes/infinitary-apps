@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-thread-keeps-new-lines",
+      "kind": "fix",
+      "area": "devices",
+      "title": "On Android, a new line in a card's thread no longer goes missing",
+      "body": "When you opened a card on a slow connection while its author was writing, their newest line could vanish from the card's thread and stay away until the next one. It now stays.",
+      "noPicture": "A card's thread looks as it did; a line that could vanish from it now stays.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

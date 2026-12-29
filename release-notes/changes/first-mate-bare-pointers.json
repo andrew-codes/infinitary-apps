@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "first-mate-bare-pointers",
+      "reason": "Internal: the first mate's fixed instructions drop repeated parameter pointers and one repeated sentence, so they fit their measured budget again; nothing a person sees changes."
+    }
+  ]
+}

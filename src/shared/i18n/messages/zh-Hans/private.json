@@ -1,0 +1,17 @@
+{
+  "privateDetailsFocusAddress": "已隐藏的网络地址。按 {key} 显示。",
+  "privateDetailsFocusEmail": "已隐藏的电子邮件地址。按 {key} 显示。",
+  "privateDetailsFocusKey": "已隐藏的密钥。按 {key} 显示。",
+  "privateDetailsFocusSecret": "已隐藏的机密。按 {key} 显示。",
+  "privateDetailsOutsideAddress": "[已隐藏的网络地址]",
+  "privateDetailsOutsideEmail": "[已隐藏的电子邮件地址]",
+  "privateDetailsOutsideKey": "[已隐藏的密钥]",
+  "privateDetailsPointAddress": "已隐藏的网络地址。点按即可显示。",
+  "privateDetailsPointEmail": "已隐藏的电子邮件地址。点按即可显示。",
+  "privateDetailsPointKey": "已隐藏的密钥。点按即可显示。",
+  "privateDetailsPointSecret": "已隐藏的机密。点按即可显示。",
+  "privateDetailsSecretGone": "已隐藏的机密。其值已不再保留。",
+  "privateDetailsStandInAddress": "地址 {number}",
+  "privateDetailsStandInEmail": "邮箱 {number}",
+  "privateDetailsStandInKey": "密钥 {number}"
+}

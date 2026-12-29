@@ -6,19 +6,27 @@ import type {
 } from "@shared/afterMerge";
 import { currentCheckStatus } from "@shared/checkSnapshot";
 import { withoutHoldWords } from "@shared/holds";
-import { englishOf, type Said, said } from "@shared/i18n/said";
-import { plainProblemSaid } from "@shared/plainProblem";
+import { englishOf, type Said, type SaidPart, said } from "@shared/i18n/said";
+import { mergeHoldSaid, settleProblemSaid } from "@shared/plainProblem";
+import { QUIET_MERGE_WORDS } from "../prompts/quietMergeWords";
 import type { MergeWait } from "../storage/taskRecords";
 import { CLOSE_EVENT_KIND } from "../tasks/taskCloses";
 import { captainMergeCard } from "../tasks/taskDeliveries";
 import { SETTLE_FOLD } from "../tasks/taskFeed";
 import { TaskService } from "../tasks/taskService";
-import { keptFeedSaid } from "./mergeAuthorization";
+import { keptFeedSaid, openWorkPart } from "./mergeAuthorization";
 import type { MergeIssuer } from "./mergeIssuerWords";
+import { localConflictFills } from "./settleCardFacts";
 import type { SettleOutcome, SettleServiceHost } from "./settleHost";
 import type { MergeActor } from "./settleRefusals";
 import { cannotMergeSaid, placeOf } from "./settleWords";
 import type { TaskClose } from "./taskClose";
+
+/** What a settle's feed line reads of its outcome. */
+type FeedOutcome = Pick<
+  SettleOutcome,
+  "ok" | "text" | "problem" | "plain" | "plainSaid" | "refusal" | "followup"
+>;
 
 /**
  * The feed line for a settle the captain clicked. An outcome with no raw
@@ -27,10 +35,7 @@ import type { TaskClose } from "./taskClose";
  * vocabulary's error row, `plainProblem`), and the raw text stays on the
  * task's timeline.
  */
-export function settleFeedLine(
-  mode: "merge-pr" | "land" | "discard",
-  result: { ok: boolean; text: string; problem?: string; plain?: string; followup?: string },
-): string {
+export function settleFeedLine(mode: "merge-pr" | "land" | "discard", result: FeedOutcome): string {
   const line = settleFeedSaid(mode, result);
   return typeof line === "string" ? line : englishOf(line);
 }
@@ -41,11 +46,15 @@ export function settleFeedLine(
  */
 export function settleFeedSaid(
   mode: "merge-pr" | "land" | "discard",
-  result: { ok: boolean; text: string; problem?: string; plain?: string; followup?: string },
+  result: FeedOutcome,
 ): string | Said {
+  const hold = mode === "discard" || result.ok ? undefined : heldBy(result);
+  if (hold) return cannotMergeSaid(hold);
   // A hold's sentence tells an agent how it passes; his line leaves it out.
-  if (!result.problem && !result.plain) return withoutHoldWords(result.text);
-  const plain = result.problem ? plainProblemSaid(result.problem) : (result.plain as string);
+  const plain = result.problem
+    ? settleProblemSaid(result.problem)
+    : (result.plainSaid ?? result.plain);
+  if (!plain) return withoutHoldWords(result.text);
   if (mode === "discard") {
     if (!result.ok) return said("settleCouldNotDiscard", { problem: plain });
     return result.followup
@@ -53,6 +62,16 @@ export function settleFeedSaid(
       : said("settleDiscardedPullOpen", { problem: plain });
   }
   return cannotMergeSaid(plain);
+}
+
+/** The hold that refused a merge, as a catalog line; a raw failure or a reason only in English has none. */
+function heldBy(result: FeedOutcome): string | SaidPart | undefined {
+  if (result.problem) return undefined;
+  if (result.plainSaid) return result.plainSaid;
+  // The refusal carries its tasks as facts, so the line can name them; its text could only be read as words.
+  if (result.refusal?.refused === "waits-on" || result.refusal?.refused === "children-open")
+    return openWorkPart(result.refusal);
+  return result.plain ? undefined : mergeHoldSaid(result.text);
 }
 
 /**
@@ -86,6 +105,8 @@ export class SettleReports {
       }
       return;
     }
+    if (result.localConflict)
+      this.settleLine(taskId, said("mergeLocalConflict", localConflictFills(result.localConflict)));
     this.host.tasks.note(taskId, result.text, {
       news: true,
       data: { refused: mode, ...(result.problem ? { problem: result.problem } : {}) },
@@ -128,6 +149,7 @@ export class SettleReports {
     // says what it means, the raw text is kept on the task's timeline one
     // click deeper, and the wake carries it verbatim for the Firstmate.
     this.recordRefusal(taskId, mode, result);
+    if (result.localConflict) return;
     // The click's line on the task's record gives way to its outcome
     // (`SETTLE_FOLD`, INF-1845). A merge that closed the task already has
     // its line: the close's own ("Merged #709 on GitHub"), and so has a
@@ -148,6 +170,7 @@ export class SettleReports {
           currentCheckStatus(record?.delivery),
           record?.delivery?.pullReview,
           result.refusal,
+          result.asked,
         ),
       );
     // Contention settled nothing: the attempt that owns the task says what became of it.
@@ -310,7 +333,10 @@ export class SettleReports {
           issuer: result.issuer,
           task: { id: taskId, title },
           chose,
-          outcome: result.text,
+          outcome:
+            result.ok && this.host.askEnding.leavesNoNote(taskId)
+              ? `${result.text} ${QUIET_MERGE_WORDS}`
+              : result.text,
           // A clicked merge that did not go through shows the captain no
           // card of the host's own (INF-2913): the wake says so.
           ...(clicked && !result.ok && !chose.startsWith("discard")

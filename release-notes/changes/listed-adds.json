@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "listed-adds",
+      "kind": "feature",
+      "area": "firstmate",
+      "title": "Ask your first mate to add a panel or runbook someone shared",
+      "body": "Your first mate can look through the public list of panels and runbooks people share, and offers a match when you ask it to find or build one. The card names the author's GitHub account and what the item reaches, read from its files. Nothing is added until you press Add it, and only the exact version that was listed goes in.",
+      "picture": {
+        "dark": "listed-adds-dark.webp",
+        "light": "listed-adds-light.webp",
+        "alt": "A card asking to add a shared runbook: its From row names the author's GitHub account, the repository and the listing, above Add it and Don't add."
+      },
+      "docsSite": ["panels", "runbooks", "what-leaves-your-computer"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

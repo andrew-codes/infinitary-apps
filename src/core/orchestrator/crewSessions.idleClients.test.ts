@@ -86,7 +86,7 @@ describe("a waiting Claude crewmate's client", () => {
     supervisor.watch.startWatchdog(ticker, repeat);
     const ended = clock.now;
     try {
-      expect(looks.map((look) => look.everyMs)).toEqual([15_000]);
+      expect(looks.map((look) => look.everyMs)).toEqual([15_000, 30_000]);
       const [look] = looks;
       clock.now = ended + minutes(1) - 1;
       look?.run();

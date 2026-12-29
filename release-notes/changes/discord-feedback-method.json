@@ -1,0 +1,7 @@
+{
+  "entries": [],
+  "exclusions": [{
+    "id": "discord-feedback-method",
+    "reason": "Internal: how this project's own maintainers answer its Discord feedback forums - a method page, two rule texts, a check script and a trial. Nothing in the app changes."
+  }]
+}

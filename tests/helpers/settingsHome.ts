@@ -1,6 +1,7 @@
 import type { Card } from "@shared/cards";
 import { type SecretEntryInput, type SecretsView, secretsNamed } from "@shared/secrets";
 import type { HostSecretsRecovery } from "../../src/core/host";
+import type { FreshAuthentication } from "../../src/core/secrets/approvals";
 import type { SecretClipboard } from "../../src/core/secrets/clipboard";
 import { httpSecretBroker } from "../../src/core/secrets/httpBroker";
 import { ProtectedSecrets } from "../../src/core/secrets/protected";
@@ -29,7 +30,11 @@ export const TASK_TITLES: Record<string, string> = {
 };
 export const CALENDAR = secretsNamed([INPUT.label]);
 
-export function fixture() {
+/**
+ * `authentication` replaces the counting confirmation, as with the real
+ * Windows adapter over a stand-in for Windows Hello.
+ */
+export function fixture(options: { authentication?: FreshAuthentication } = {}) {
   const custody = disposableCustody();
   const dir = scratchDir("secrets-settings-");
   const cards: Raised[] = [];
@@ -38,6 +43,8 @@ export function fixture() {
   const ended: { task: string; receipt: EndedUseReceipt }[] = [];
   let confirmation: () => boolean | Promise<boolean> = () => true;
   let confirms = 0;
+  let changes = 0;
+  let toldOfCards = 0;
   let canConfirm = true;
   /** The administrator's `disableSecretsWithoutAsking`, as the home's policy reads it. */
   let alwaysOff = false;
@@ -75,7 +82,7 @@ export function fixture() {
       environment: () => ({}),
       now: () => now,
       standing: () => !alwaysOff,
-      authentication: {
+      authentication: options.authentication ?? {
         available: async () => canConfirm,
         confirm: async () => {
           confirms += 1;
@@ -102,7 +109,10 @@ export function fixture() {
       settled: (task, receipt) => {
         ended.push({ task, receipt });
       },
-      changed: () => {},
+      changed: () => {
+        changes += 1;
+        toldOfCards = cards.length;
+      },
       taskTitle: (task) => TASK_TITLES[task],
       now: () => now,
       alwaysOff: () => alwaysOff,
@@ -165,6 +175,10 @@ export function fixture() {
       return protectedOwner;
     },
     confirms: () => confirms,
+    /** How often the windows were told to read Secrets again. */
+    changes: () => changes,
+    /** How many cards had been drawn when the windows were last told. */
+    toldOfCards: () => toldOfCards,
     /** Whether the system can confirm the person at all, as `FreshAuthentication.available` answers. */
     canConfirm: (value: boolean) => {
       canConfirm = value;

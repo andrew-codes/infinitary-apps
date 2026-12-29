@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "share-links-unlimited",
+      "reason": "Internal: the app follows the share service when it says it counts no open links for one first mate, and the Share panel and the phone apps' Share sheets then say links in use without a limit. The service says so only for a first mate its operator set, so everyone else keeps 10 open links and sees no change."
+    }
+  ]
+}

@@ -4,7 +4,9 @@ import { type HomeLinkConnection, HomeOutOfReachError } from "@core/devices/home
 import type { JoinedHome } from "@core/devices/joinedHome";
 import { STOPPED_RUN_WAIT_MS } from "@core/helper/lock";
 import type { KickOutcome } from "@core/helper/runAgent";
+import { UNASKED_STOP_EXIT } from "@core/helper/unaskedStop";
 import type { HostNotifications, HostPanelCapture, HostPresence } from "@core/host";
+import type { SecretClipboard } from "@core/secrets/clipboard";
 import { AskedInstall } from "@core/update/homeUpdate";
 import type { UpdateChecker } from "@core/update/updateChecker";
 import type { CommandNotice } from "@shared/commandNotice";
@@ -28,9 +30,11 @@ import {
   ownWindowAskedSchema,
 } from "@shared/ownWindow";
 import { type ShellPreferences, shellPreferencesSchema } from "@shared/preferences";
+import { SECRET_COPY_WORDS } from "@shared/secrets";
 import type { UpdateStatus } from "@shared/update";
 import type { WindowKeyReminders } from "@shared/windowAnswer";
 import {
+  type CommandEnd,
   commandNotice,
   entryWaitMs,
   type JoinedRun,
@@ -39,11 +43,14 @@ import {
   startsOverOnStop,
 } from "./besideRun";
 import type { CommandStarter } from "./commandStarter";
+import { EndedStarts } from "./endedStarts";
 import { launchMarks } from "./launchMarks";
 import { type OwnedRun, sameRun } from "./runCommand";
 import type { RunStatus } from "./runStatus";
+import { startReading } from "./startReading";
 import { LocalWindow, type LocalWindowOptions } from "./view/localWindow";
 import { answerOwnApp, OWN_APP } from "./view/ownApp";
+import { PairedClipboard } from "./view/pairedClipboard";
 import { ViewLook } from "./view/viewLook";
 import { ViewNotices } from "./view/viewNotices";
 import type { PreferenceSource } from "./windowSize";
@@ -74,11 +81,9 @@ const SHARED_OWN_LIST = contractChange("shared-own-list");
 const BESIDE_RUN_READ_MS = 1_000;
 
 /**
- * How long a command that runs gets to answer the window before the window
- * says it does not (INF-4622): its door never opened, or it welcomed the
- * window and never answered its first asks. Counted after the window's own
- * wait to join, so a first start that updates a large saved-data file has
- * time; the notice goes the moment the command answers.
+ * A recorded startup step gets this long from its own start. Otherwise the
+ * wait counts silence since trying to join or reconnect, or since a welcome
+ * whose first asks remain unanswered.
  */
 const ANSWER_WAIT_MS = 30_000;
 
@@ -120,6 +125,18 @@ export type BesideOptions = {
   ) => Promise<{ archive: string; key: string } | "cancelled" | "no-window">;
   /** A picture of one panel as this program's window draws it (`HostPanelCapture`). */
   capturePanel?: HostPanelCapture["capturePanel"];
+  /**
+   * This program's own Copy value writer (`HostCapabilities.secrets.clipboard`),
+   * which writes on the person's own display for a first mate that cannot
+   * (`window-secret-copy.md`); absent, such a copy writes nothing.
+   */
+  secretClipboard?: SecretClipboard;
+  /**
+   * Lets the first mate's Windows prompt take the front from this program,
+   * and answers the native handle of the window it belongs to
+   * (`window-confirmation-owner.md`); absent or null where none is open.
+   */
+  confirmationWindow?: () => number | null;
   /**
    * Whether this window installs an update itself, for a first mate that
    * cannot replace the copy with no window (docs/alpha.md, "Saving work
@@ -186,6 +203,14 @@ const KICKED_ENDINGS: ReadonlySet<CommandNotice["ending"]> = new Set([
   "restart",
 ]);
 
+/** Whether the job owes this end a start: those, and a stop signal nobody asked for, never a stop that was asked. */
+function owesStart(end: CommandEnd): boolean {
+  return (
+    KICKED_ENDINGS.has(end.ending) ||
+    (end.ending === "signal" && end.exitCode === UNASKED_STOP_EXIT)
+  );
+}
+
 export class BesideWindow {
   /** The followed look and keys, which the window's size steps and installed keys read. */
   readonly preferences: PreferenceSource;
@@ -204,6 +229,7 @@ export class BesideWindow {
   private joined: JoinedRun | null;
   /** When the window first saw that no command runs, for an end whose record names no time. */
   private stoppedAt: number | null = null;
+  private readonly endedStarts = new EndedStarts();
   /** Since when a command that runs has not answered this window; null once it answers or ends. */
   private unansweredSince: number | null = null;
   /**
@@ -212,6 +238,9 @@ export class BesideWindow {
    * Restart it and Start it here, acts on this run alone.
    */
   private unansweredRun: OwnedRun | null = null;
+  private restarts = 0;
+  private lastStall: { run: OwnedRun; step: NonNullable<CommandNotice["start"]>["step"] } | null =
+    null;
   private shown: CommandNotice | null = null;
   /** The notice asked for last, which `shown` stands in for while Restart it's starter has not answered. */
   private wanted: CommandNotice | null = null;
@@ -229,10 +258,13 @@ export class BesideWindow {
   private answering: Promise<void> | null = null;
   private welcomed = false;
   private closed = false;
-  /** Start it here is stopping a command that does not answer: nothing else is sent until the app starts again. */
+  /**
+   * Start it here is stopping a command that does not answer, or letting the background job and
+   * its run go: nothing else is sent until the app starts again.
+   */
   private recovering = false;
-  /** Whether the notice Start it here is stopping a run under was the window's own. */
-  private recoveringByWindow = false;
+  /** The notice while Start it here is letting a run or its job go, before the app starts again. */
+  private recoveringNotice: CommandNotice = { state: "waiting", ending: "not-answering" };
   /** The app was to start again on its own while a recovery could still act: it does once that settled. */
   private relaunchDeferred = false;
   /** Reads the records again while they say nothing of whose run a silent one is (`notAnswering`). */
@@ -276,6 +308,13 @@ export class BesideWindow {
    * of the new home, which the command left for it.
    */
   private moved = false;
+  /**
+   * The Copy value this window wrote for its first mate, which it clears
+   * after `SECRET_COPY_SECONDS`, on the first mate's ask and as the window
+   * closes, even when the first mate can no longer ask (docs/secrets.md,
+   * "Copying a value").
+   */
+  private readonly secretCopy: PairedClipboard | undefined;
 
   /** Whether this window starts the command itself, so leaving it lets nothing start it again. */
   get startsCommand(): boolean {
@@ -312,6 +351,10 @@ export class BesideWindow {
     const { beside } = options;
     this.asked = new AskedInstall(options.updates);
     this.startedAt = beside.startedAt ?? null;
+    // The first mate's own view says what is copied; the window's clear has nothing to tell.
+    this.secretCopy = beside.secretClipboard
+      ? new PairedClipboard(beside.secretClipboard, () => {})
+      : undefined;
     this.joined = joinedRun(beside.status());
     this.look = new ViewLook(beside.look, (value) =>
       options.broadcast("inf:shell:preferences", value),
@@ -399,14 +442,18 @@ export class BesideWindow {
   private async firstWelcome(): Promise<void> {
     try {
       await this.window.ready(this.options.localWindow?.readyMs);
-      if (this.window.inReach()) await this.answering;
-      else if (!this.closed) {
-        console.warn("[shell] the command's first mate has not welcomed the window yet");
-        this.away();
+      if (this.window.inReach()) {
+        await this.answering;
+        return;
       }
     } finally {
       this.letHeldGo();
     }
+    if (this.closed) return;
+    console.warn("[shell] the command's first mate has not welcomed the window yet");
+    // Failed dials can already have started the reader during the initial wait.
+    if (this.timer) this.read();
+    else this.away();
   }
 
   /**
@@ -429,9 +476,23 @@ export class BesideWindow {
     return this.window.dispatch(channel, rawArgs, viewer);
   }
 
-  /** The notice over the window, while no command runs. */
+  /** The notice over the window while its command is starting, silent or stopped. */
   notice(): CommandNotice | null {
     return this.shown;
+  }
+
+  commandDetails() {
+    if (this.shown?.ending !== "not-answering") return null;
+    if (this.shown.start) return this.shown.start;
+    const now = this.options.now();
+    const run = this.options.beside.status().run;
+    const step = sameRun(run, this.unansweredRun) ? run?.progress?.step : undefined;
+    return {
+      phase: "not-answering" as const,
+      step,
+      restarts: this.restarts,
+      elapsed: Math.max(0, Math.floor((now - (this.unansweredSince ?? now)) / 1000)),
+    };
   }
 
   dictationEnabled(): boolean {
@@ -487,6 +548,29 @@ export class BesideWindow {
     void this.window.dispatch("inf:window:someone-here", [someoneHere]).catch(() => {});
   }
 
+  /** A step can advance between the last poll and a press that would end the run. */
+  private stillStalled(): boolean {
+    const shown = this.shown?.start;
+    if (!shown) return true;
+    const current = this.options.beside.status();
+    if (
+      !current.run ||
+      !sameRun(this.unansweredRun, current.run) ||
+      current.run.progress?.step !== shown.step ||
+      this.window.inReach()
+    )
+      return false;
+    const now = this.options.now();
+    const reading = startReading(
+      current.run,
+      now,
+      this.answerWaitMs(),
+      now - (this.unansweredSince ?? now),
+      this.restarts,
+    );
+    return reading?.phase === shown.phase;
+  }
+
   /**
    * Start it here: this window starts again as the computer's own first
    * mate. Only once the notice offers it, and never while a command runs
@@ -498,11 +582,25 @@ export class BesideWindow {
     // A command that runs and does not answer is stopped first, never run beside, and nothing else
     // - a second press, Restart it or a join - is sent while it is being stopped.
     if (this.shown.ending === "not-answering") {
+      if (!this.stillStalled()) return false;
       const byWindow = this.shown.byWindow === true;
+      const step = this.shown.start?.step;
       this.recovering = true;
-      this.recoveringByWindow = byWindow;
+      this.recoveringNotice = {
+        state: "waiting",
+        ending: "not-answering",
+        ...(byWindow ? { byWindow } : {}),
+      };
       this.show(this.wanted);
-      void this.stopUnanswered(byWindow);
+      void this.stopUnanswered(byWindow, step !== undefined && step !== "connected");
+      return true;
+    }
+    // Asked for in the background again, the run would only end or fail as it just did.
+    if (this.shown.background || this.shown.macStartDiagnostic?.kind === "never-ran") {
+      this.recovering = true;
+      this.recoveringNotice = { state: "waiting", ending: this.shown.ending, byWindow: true };
+      this.show(this.wanted);
+      void this.leaveBackground();
       return true;
     }
     if (this.options.beside.status().running !== false) return false;
@@ -537,6 +635,7 @@ export class BesideWindow {
     if (
       this.shown?.ending !== "not-answering" ||
       this.shown.byWindow !== true ||
+      !this.stillStalled() ||
       !starter ||
       this.restart?.settled === false ||
       this.recovering
@@ -547,6 +646,12 @@ export class BesideWindow {
     // start. Its starter ends that one alone, and a welcome from it, reconnecting, is not the one
     // started again.
     const outgoing = this.unansweredRun;
+    this.restarts++;
+    this.endedStarts.startOver(outgoing);
+    this.lastStall =
+      outgoing && this.shown.start?.phase === "stalled"
+        ? { run: outgoing, step: this.shown.start.step }
+        : null;
     const restart = {
       from: outgoing,
       startedBefore: this.startedAt,
@@ -574,6 +679,7 @@ export class BesideWindow {
       // its notice, its buttons away, through every reading of the records.
       restart.settled = true;
       restart.refused = outcome !== "restarted";
+      if (restart.refused) this.lastStall = null;
       if (this.closed || this.restart !== restart) return;
       if (this.relaunchAfterRecovery()) return;
       const status = this.options.beside.status();
@@ -755,6 +861,7 @@ export class BesideWindow {
     this.stopReading();
     this.stopOwnerLater();
     this.notices.stop();
+    this.secretCopy?.close();
     this.window.close();
   }
 
@@ -836,14 +943,45 @@ export class BesideWindow {
           kind: "secrets-recovery",
           paths: choose ? await choose(ask.step) : "no-window",
         };
-      } else
-        answer = { kind: "choose-files", paths: await chooseFiles({ multiple: ask.multiple }) };
+      } else if (ask.kind === "secret-copy")
+        answer = { kind: "secret-copy", written: await this.writeSecretCopy(ask) };
+      else if (ask.kind === "confirmation-window")
+        answer = {
+          kind: "confirmation-window",
+          window: this.options.beside.confirmationWindow?.() ?? null,
+        };
+      else answer = { kind: "choose-files", paths: await chooseFiles({ multiple: ask.multiple }) };
     } catch (error) {
       answer = { kind: "failed", message: (error as Error).message };
     }
     await this.window.dispatch("inf:own-window:answer", [id, answer]).catch(() => {
       // The first mate left: its ask ended with the connection.
     });
+  }
+
+  /**
+   * Copy value's write or clear for the first mate, with this program's own
+   * writer (`window-secret-copy.md`): the value is taken once by the ask's
+   * token, written, and zero-filled. A write that may have changed the
+   * clipboard throws, so the first mate ends the copy `unknown`.
+   */
+  private async writeSecretCopy(
+    ask: Extract<OwnWindowAsk, { kind: "secret-copy" }>,
+  ): Promise<boolean> {
+    if (ask.step === "clear") {
+      await this.secretCopy?.clear();
+      return false;
+    }
+    if (!this.secretCopy || !ask.token) return false;
+    const { value } = await this.window.dispatch("inf:own-window:secret-copy", [ask.token]);
+    const bytes = Buffer.from(value, "base64");
+    try {
+      const failed = await this.secretCopy.write("beside", bytes);
+      if (failed === SECRET_COPY_WORDS.unknown) throw new Error(failed);
+      return failed === null;
+    } finally {
+      bytes.fill(0);
+    }
   }
 
   /**
@@ -965,10 +1103,37 @@ export class BesideWindow {
     // Records that cannot be read say nothing of whose run it is, an owned run whose reading of
     // force stops is not running yet cannot be ended so, and one whose reading or helper stopped
     // since no longer can: they are read again while the notice stands.
-    if (starter && this.unansweredRun !== null) this.ownerLater();
+    if (starter && this.unansweredRun !== null && this.window.inReach()) this.ownerLater();
+    const run = status.run;
+    const now = this.options.now();
+    const reading =
+      run && sameRun(run, this.unansweredRun) && !this.window.connection()
+        ? startReading(
+            run,
+            now,
+            this.answerWaitMs(),
+            now - (this.unansweredSince ?? now),
+            this.restarts,
+          )
+        : undefined;
+    // Opening the door starts a fresh wait. Silence after it is not evidence of a refused dial.
+    const start =
+      reading?.phase === "unreachable" && !sameRun(run, this.window.refusedRun())
+        ? undefined
+        : reading;
+    if (start && (start.phase === "moving" || start.phase === "connecting"))
+      return { state: "waiting", ending: "not-answering", start };
+    if (
+      start?.phase === "stalled" &&
+      own &&
+      this.lastStall?.step === start.step &&
+      !sameRun(this.lastStall.run, run)
+    )
+      start.repeat = true;
     return {
       state: "stopped",
       ending: "not-answering",
+      ...(start ? { start } : {}),
       ...(own ? { byWindow: true as const } : {}),
       // Naming no run, its Start it here stops nothing: the app starting again joins whichever does.
       ...(this.unansweredRun === null ? { retries: true as const } : {}),
@@ -1032,9 +1197,12 @@ export class BesideWindow {
    * time is never joined in its own place: the notice offers Start it here
    * again. Only the run its notice names is stopped, by its process and
    * start: another that holds the folder since, started by hand or again,
-   * keeps going, and the app starting again joins it.
+   * keeps going, and the app starting again joins it. Where that run was
+   * stuck on a startup step (`startup`) and its force stop ended it, the
+   * job's next run would stop on the same step and take the folder first, so
+   * the window lets the job go as for a background start that did not last.
    */
-  private async stopUnanswered(byWindow: boolean): Promise<void> {
+  private async stopUnanswered(byWindow: boolean, startup: boolean): Promise<void> {
     const { starter, stopCommand } = this.options.beside;
     const target = this.unansweredRun;
     // Ended by force through its own agent's starter, whose job may start the run again: the window
@@ -1056,15 +1224,58 @@ export class BesideWindow {
     // only once that run let the folder go, so it is never joined again in its own place.
     else if (target && stopCommand?.(target)) await this.released(target);
     if (this.closed) return;
-    // The run named still holds the folder, or the records cannot say it let it go: the window
-    // never joins it again in place of starting here, and its notice offers Start it here again.
-    if (target && !this.letGo(this.options.beside.status(), target)) {
-      this.recovering = false;
-      if (this.relaunchAfterRecovery()) return;
-      this.show(this.wanted);
+    if (forced && startup) {
+      await this.leaveBackground(true);
       return;
     }
-    this.options.relaunch({ startHere: true, ...(forced ? { letGoJob: true } : {}) });
+    // The run named still holds the folder, or the records cannot say it let it go: the window
+    // never joins it again in place of starting here, and its notice offers Start it here again.
+    this.opensHere(!target || this.letGo(this.options.beside.status(), target), forced);
+  }
+
+  /**
+   * Start it here's end: the app starts again as this computer's own first mate where the folder is
+   * `free`, and otherwise the window goes back to what its last reading of the records asks for.
+   */
+  private opensHere(free: boolean, letGoJob: boolean): void {
+    if (free) {
+      this.options.relaunch({ startHere: true, ...(letGoJob ? { letGoJob: true } : {}) });
+      return;
+    }
+    this.recovering = false;
+    if (!this.relaunchAfterRecovery()) this.show(this.wanted);
+  }
+
+  /**
+   * Start it here once the background start did not last: the job is let go
+   * first, since its next start would take the folder this window is about to
+   * open, and the app starts again as this computer's own first mate only once
+   * the agent's run let the folder go. Which program holds the folder is
+   * decided by its lock either way. A job that would not go, or one whose run
+   * this window ended by force (`forced`), is let go again by the window
+   * starting here, once it holds the folder.
+   */
+  private async leaveBackground(forced = false): Promise<void> {
+    const { starter, stopCommand, status, ownedRun } = this.options.beside;
+    let kept = forced;
+    await starter?.stop({ forget: false, run: null }).catch((error: unknown) => {
+      kept = true;
+      console.warn(`[shell] could not let the background job go: ${(error as Error).message}`);
+    });
+    // launchd answers before the run it stops has gone, and Task Scheduler stops none.
+    // A run on its way out can have taken its note away and hold the lock still, which reads as
+    // unknown: never as a folder let go.
+    await this.readUntil((read) => read.running !== null);
+    const now = status();
+    const left = now.running === true ? (ownedRun?.(now) ?? null) : null;
+    if (left && stopCommand?.(left)) {
+      await this.released(left);
+      // systemd forces a run out only after 20 s, and so may launchd: longer than one such wait.
+      if (!this.letGo(status(), left)) await this.released(left);
+    }
+    if (this.closed) return;
+    const last = status();
+    this.opensHere(left ? this.letGo(last, left) : last.running !== null, kept);
   }
 
   /** Whether Restart it or Start it here sent a stop or start that can still act. */
@@ -1106,11 +1317,18 @@ export class BesideWindow {
   }
 
   /** Waits, as long as a command waits for a stopped run, until `run` let the folder go. */
-  private async released(run: OwnedRun): Promise<void> {
+  private released(run: OwnedRun): Promise<void> {
+    return this.readUntil((status) => this.letGo(status, run));
+  }
+
+  /** Reads the records until `done`, for as long as a command waits for a stopped run. */
+  private async readUntil(
+    done: (status: Pick<RunStatus, "running" | "run">) => boolean,
+  ): Promise<void> {
     const waitMs = this.options.beside.stopWaitMs ?? STOPPED_RUN_WAIT_MS;
     const readings = Math.ceil(waitMs / BESIDE_RUN_READ_MS);
     for (let read = 0; read < readings && !this.closed; read++) {
-      if (this.letGo(this.options.beside.status(), run)) return;
+      if (done(this.options.beside.status())) return;
       await new Promise((resolve) => setTimeout(resolve, BESIDE_RUN_READ_MS));
     }
   }
@@ -1128,6 +1346,8 @@ export class BesideWindow {
     // run opened: never the run replaced, or one started by hand meanwhile.
     this.welcomedOn = this.window.connection();
     const status = this.options.beside.status();
+    const owned = this.options.beside.ownedRun?.(status) ?? null;
+    this.endedStarts.welcome(sameRun(this.welcomedOn?.run, owned) ? owned : null);
     this.settleRestart(status);
     this.settleStart(status);
     this.restarting = false;
@@ -1145,6 +1365,8 @@ export class BesideWindow {
       if (!answered || this.reading !== reading) return answered;
       // A later drop of this same command is counted anew, and one that answered is read no more.
       this.reading = null;
+      this.restarts = 0;
+      this.lastStall = null;
       this.unansweredSince = null;
       if (this.window.inReach() && !this.moved) this.stopReading();
       // A first mate that answered after its notice went up, or after Restart it was pressed over
@@ -1266,6 +1488,7 @@ export class BesideWindow {
   /** The first mate is out of reach: read whether its command still runs, until it is back. */
   private away(): void {
     if (this.closed || this.timer) return;
+    this.stopOwnerLater();
     this.read();
     this.timer = setInterval(() => this.read(), BESIDE_RUN_READ_MS);
     this.timer.unref?.();
@@ -1325,6 +1548,19 @@ export class BesideWindow {
       this.options.relaunch();
       return;
     }
+    this.endedStarts.read(status, beside.ownedRun?.(status) ?? null, now());
+    // Up through the starts still to come, each of which would otherwise take it down: only a
+    // welcome does.
+    if (beside.starter && this.endedStarts.keepsEnding && !this.window.connection()) {
+      this.unansweredSince = null;
+      this.show({
+        state: "stopped",
+        ending: "crashed",
+        byWindow: true,
+        background: this.backgroundOn(),
+      });
+      return;
+    }
     let end = runEnd(status, this.joined);
     // The command this window started has not welcomed it yet: an end
     // recorded before it started is an earlier command's, and the window
@@ -1347,14 +1583,19 @@ export class BesideWindow {
         if (!open) this.countUnanswered(status);
       } else this.unansweredSince = null;
       const since = this.unansweredSince;
-      const silent =
+      const showRun =
         status.running === true &&
         since !== null &&
-        now() - since >= this.answerWaitMs() &&
+        // A modal notice would take the keys from the composer while the first send is held.
+        ((!this.held &&
+          !open &&
+          status.run?.progress &&
+          !sameRun(status.run, this.welcomedOn?.run)) ||
+          now() - since >= this.answerWaitMs()) &&
         (!open || (sameRun(this.unansweredRun, open.run) && sameRun(open.run, joinedRun(status))));
-      if (silent) this.restarting = false;
+      if (showRun) this.restarting = false;
       this.show(
-        silent ? this.notAnswering(status) : this.restarting ? this.restartingNotice() : null,
+        showRun ? this.notAnswering(status) : this.restarting ? this.restartingNotice() : null,
       );
       return;
     }
@@ -1373,7 +1614,7 @@ export class BesideWindow {
     // to start the run directly before it says the first mate stopped. Once a start comes, the
     // window waits for it to welcome it as for any start; one that never ran says so.
     const kickStarter = beside.starter?.kick;
-    if (notice?.state === "stopped" && kickStarter && KICKED_ENDINGS.has(notice.ending)) {
+    if (notice?.state === "stopped" && kickStarter && owesStart(end)) {
       if (!this.kick) {
         const kick: { result: KickOutcome | null } = { result: null };
         this.kick = kick;
@@ -1412,12 +1653,27 @@ export class BesideWindow {
       neverStarted && this.macStartDiagnostic?.startedAt === started
         ? this.macStartDiagnostic.result
         : null;
+    // A start this window asked for that ended, or never came, before it welcomed the window.
+    const didNotLast =
+      notice?.state === "stopped" &&
+      (owesStart(end) || end.ending === "signal") &&
+      (started !== null || this.endedStarts.endedUnwelcomed);
     // Beside the program this window starts, the notice speaks of the person's first mate.
     this.show(
       notice && beside.starter
-        ? { ...notice, byWindow: true, ...(diagnostic ? { macStartDiagnostic: diagnostic } : {}) }
+        ? {
+            ...notice,
+            byWindow: true,
+            ...(diagnostic ? { macStartDiagnostic: diagnostic } : {}),
+            ...(didNotLast ? { background: this.backgroundOn() } : {}),
+          }
         : notice,
     );
+  }
+
+  /** Only launchd's starter asks for a direct start (`CommandStarter.kick`), so it alone names a Mac. */
+  private backgroundOn(): NonNullable<CommandNotice["background"]> {
+    return this.options.beside.starter?.kick ? "mac" : "other";
   }
 
   private show(shown: CommandNotice | null): void {
@@ -1429,19 +1685,18 @@ export class BesideWindow {
       this.restart?.settled === false
         ? this.restartingNotice()
         : this.recovering
-          ? {
-              state: "waiting" as const,
-              ending: "not-answering" as const,
-              ...(this.recoveringByWindow ? { byWindow: true as const } : {}),
-            }
+          ? this.recoveringNotice
           : shown;
     this.wanted = shown;
     const was = this.shown;
     if (
+      JSON.stringify(was?.start) === JSON.stringify(notice?.start) &&
       was?.state === notice?.state &&
       was?.ending === notice?.ending &&
+      was?.held === notice?.held &&
       was?.byWindow === notice?.byWindow &&
       was?.retries === notice?.retries &&
+      was?.background === notice?.background &&
       JSON.stringify(was?.macStartDiagnostic) === JSON.stringify(notice?.macStartDiagnostic)
     )
       return;

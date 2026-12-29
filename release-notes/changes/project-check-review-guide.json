@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "project-check-review-guide",
+      "reason": "Repository documentation only: explains how to trace check failures and compare their cost; app behavior and published help are unchanged."
+    }
+  ]
+}

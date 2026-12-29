@@ -407,7 +407,7 @@ describe("a kept merge held by the branch rules (INF-4360)", () => {
     const click = await world.settle.reportCardSettle(TASK, "merge-pr");
     expect(approvalOf(world)?.waiting?.on).toBe("protected");
     expect(click.text).toContain(REFUSAL);
-    expect(click.text).toContain(`prepare check_change skipRules at ${HEAD}`);
+    expect(click.text).toContain(`prepare infinitary-change-axi check skipRules at ${HEAD}`);
     expect(click.text).toContain("a review before merging (main)");
     expect(click.text).toContain("Never ask the captain to get an approval");
     expect(click.text).not.toContain("never bypasses");
@@ -431,7 +431,9 @@ describe("a kept merge held by the branch rules (INF-4360)", () => {
     expect(world.wakes).toEqual([
       expect.objectContaining({
         kind: "settled",
-        outcome: expect.stringContaining(`prepare check_change skipRules at ${HEAD}`),
+        outcome: expect.stringContaining(
+          `prepare infinitary-change-axi check skipRules at ${HEAD}`,
+        ),
       }),
     ]);
   });
@@ -493,7 +495,7 @@ describe("a kept merge held by a review the host requires (INF-8759)", () => {
     });
     const click = await world.settle.reportCardSettle(TASK, "merge-pr");
     expect(approvalOf(world)?.waiting?.on).toBe("review");
-    expect(click.text).toContain(`prepare check_change skipRules at ${HEAD}`);
+    expect(click.text).toContain(`prepare infinitary-change-axi check skipRules at ${HEAD}`);
     expect(click.text).toContain("a code owner's review (main)");
   });
 

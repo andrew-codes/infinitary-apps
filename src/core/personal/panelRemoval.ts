@@ -34,6 +34,8 @@ export type PanelRemovalDeps = {
     confirm?: OffPanel,
   ) => Promise<{ removed: boolean; keptSharedState?: boolean }>;
   clearPanel: (id: string) => void;
+  /** Forgets the captain's press in the panel (`PersonalExtensions.forgetPressed`). */
+  forgetPress: (source: RemovablePanelSource, id: string) => void;
   runbookOwnsLayout?: (id: string) => boolean;
   broadcastEvent: (event: FmEvent) => void;
   /** A task's key and title, to name the one building a panel. */
@@ -57,6 +59,7 @@ export async function removePanel(
   if (panel.source === "installed") {
     const taken = await deps.uninstallPlugin(id, confirmed);
     if (!taken.removed) return { removed: false, why: "unknown" };
+    deps.forgetPress("installed", id);
     if (!taken.keptSharedState && !keepsLayout()) deps.clearPanel(id);
     deps.broadcastEvent({ type: "personalized", text: panelRemovedLine(panel.title, panel.by) });
     return {
@@ -77,6 +80,7 @@ export async function removePanel(
     };
   }
   if (!result.removed) return { removed: false, why: "unknown" };
+  deps.forgetPress("yours", id);
   if (!result.keptSharedState && !keepsLayout()) deps.clearPanel(id);
   deps.broadcastEvent({ type: "personalized", text: personalPanelRemovedLine(panel.title) });
   return {
@@ -93,6 +97,7 @@ export type PanelRemovalParts = {
     snapshot: () => PersonalSnapshot;
     offPanel: (id: string, source: RemovablePanelSource) => Promise<OffPanel | null>;
     remove: (id: string, confirm?: OffPanel) => Promise<PersonalRemoval>;
+    forgetPressed: (source: RemovablePanelSource, id: string) => void;
   };
   pluginInstaller: {
     uninstallPanel: (
@@ -120,6 +125,7 @@ export function panelRemovalDeps(parts: PanelRemovalParts): PanelRemovalDeps {
     clearPanel: (id) => {
       parts.preferences.clearPanel(id);
     },
+    forgetPress: (source, id) => parts.personal.forgetPressed(source, id),
     broadcastEvent: parts.broadcastEvent,
     task: (id) => {
       const task = parts.tasks.get(id);

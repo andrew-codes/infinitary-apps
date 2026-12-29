@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "e463f02983938130"
-  "#share-a-card":
-    "4e31fa48fac0f0a7"
-  "#after-you-share":
-    "3ddb13ffc16c7402"
-  "#what-people-with-the-link-can-do":
-    "cf608332f2306fd0"
-  "#what-came-in-from-the-link":
-    "684ca5c38af7a9cb"
-  "#free-links":
-    "f0e2ca74a5aec849"
-  "#sealed-so-we-cannot-read-it":
-    "2d608dd67a1b25da"
 title: Partager une carte sous forme de lien
 description: Envoyez une carte à qui vous voulez, sous forme de page web qu’on peut lire, où l’on peut voter et laisser des notes, voyez ce qu’on y a dit dans Infinitary, et mettez fin au lien quand vous avez terminé.
 ---
@@ -22,8 +7,6 @@ Vous pouvez partager une carte sous forme de lien.
 Toute personne qui a le lien voit la carte sur une page web, dessinée comme Infinitary la dessine, sur un ordinateur ou un téléphone.
 Elle peut voter sur ses options et ses boutons et laisser des notes sur ses mots et ses images, en direct avec tous ceux qui ont le lien, et vous voyez ce qu’on y a dit sur la carte dans Infinitary.
 Il n’y a ni comptes ni autorisations : le lien est l’accès.
-
-Le partage fonctionne dans les versions alpha et stables à partir de 0.8.20.
 
 ## Partager une carte {#share-a-card}
 
@@ -36,7 +19,7 @@ Rien ne quitte votre ordinateur tant que vous n’appuyez pas sur **Créer le li
 Le panneau montre la page que les gens verront, et ce que vous pouvez changer avant qu’elle parte :
 
 - **Mots à masquer** : sélectionnez des mots dans la page et appuyez sur **Masquer les mots sélectionnés**, ou saisissez-les. Ils sont masqués partout où ils apparaissent.
-- **Informations privées trouvées** : les chemins de fichiers, les noms de vos ordinateurs, les adresses e-mail et les adresses réseau sont masqués jusqu’à ce que vous les affichiez. Les clés et les jetons ne sont jamais affichés.
+- **Informations privées trouvées** : les chemins de fichiers, les noms de vos ordinateurs, les adresses e-mail et les adresses réseau sont masqués jusqu’à ce que vous les affichiez. Il en va de même pour une valeur qui suit un nom comme `API_KEY=`, `token:` ou `--password`, listée comme **Mot de passe ou clé possible**, car il peut s’agir de texte ordinaire. Les clés et les jetons dans un format qu’Infinitary connaît ne sont jamais affichés.
 - **Images** : le texte contenu dans une image n’est pas détecté, alors excluez une image qui montre quelque chose de privé. Les images perdent leurs métadonnées cachées, comme l’endroit où elles ont été prises.
 - **Votre nom sur la page** : facultatif. Personne ne le vérifie.
 - **Durée du lien** : combien de jours le lien reste actif.
@@ -46,6 +29,17 @@ Les fichiers joints restent sur votre ordinateur, et la page n’en indique que 
 Une carte qui exécute ses propres scripts n’affiche qu’une page d’avertissement sur le web, et le panneau le dit avant que vous créiez le lien.
 
 Les cartes qui se connectent, paient, ouvrent un secret ou demandent votre consentement ne peuvent pas être partagées, pas plus que les cartes qu’Infinitary soulève lui-même.
+
+## Aperçu dans les publications et les discussions {#preview-in-posts-and-chats}
+
+Quand vous publiez un lien, les apps affichent avec lui une image et un titre.
+Le panneau de partage montre exactement ce qu’elles afficheront : votre nom, si la carte demande un avis ou est à lire, combien de choix elle propose et jusqu’à quand elle est ouverte, jamais un mot de la carte.
+Toute personne qui voit le lien les voit, les apps peuvent les conserver après la fin du lien, et notre service de partage peut les lire pendant qu’il répond à une demande du lien.
+
+Désactivez **Aperçu dans les publications et les discussions** pour afficher la même image que tous les autres liens ; le lien suivant commence avec votre dernier choix.
+Une carte qui exécute des scripts affiche toujours cette image.
+Pour ajouter un aperçu à un lien déjà créé, appuyez sur **Mettre à jour le lien**, puis copiez de nouveau le lien, car son adresse a changé.
+Le panneau ne propose cela que lorsque notre service de partage accepte les aperçus.
 
 ## Après le partage {#after-you-share}
 
@@ -86,6 +80,8 @@ Pendant votre première semaine de partage, la limite est de 3 liens d’au plus
 
 La carte est scellée sur votre ordinateur avec une clé qui fait partie du lien, après le `#`.
 Les navigateurs n’envoient jamais cette partie, donc le service de partage ne garde que ce qu’il ne peut pas ouvrir.
+La première fois qu’un navigateur ouvre un lien, sa page le signale, et le service de partage compte un lecteur, sans adresse et sans rien qui nomme le lien ou le navigateur.
+L’image et le titre de **Aperçu dans les publications et les discussions** sont la seule partie qu’il peut lire, et seulement pendant qu’il répond à une demande du lien.
 Voir [Ce qui quitte votre ordinateur](/fr/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Une organisation peut désactiver le partage avec `disableCardSharing` ; voir [Gérer Infinitary dans votre organisation](/fr/manage-in-your-organization/).

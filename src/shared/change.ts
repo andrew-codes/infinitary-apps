@@ -126,6 +126,8 @@ export type ChangeVersion = z.infer<typeof changeVersionSchema>;
 
 export const changeReceiptSchema = z.object({
   outcome: z.enum(["merged", "discarded", "closed"]),
+  /** A click names who asked, not whether this request landed the sent version. */
+  origin: z.enum(["app", "found", "unknown"]).optional(),
   reason: taskClosedReasonSchema.optional(),
   head: z.string().optional(),
   sha: z.string().optional(),
@@ -142,10 +144,16 @@ export const changeReceiptSchema = z.object({
    * autonomy or a standing direction: true then, and false for any other
    * merge, such as one found already made on the host or one that put in a
    * push made after the approval. Project files read a true one as the
-   * captain's (docs/project-files.md, "Which text runs"). Absent on a
-   * receipt an app older than it wrote, which `by` speaks for.
+   * captain's (docs/project-files.md, "Which text runs"). Older receipts
+   * acquire this bit once when the record upgrades.
    */
   approved: z.boolean().optional(),
+  /**
+   * The repository's Show a note when work merges on its own was off as this
+   * merge was recorded (docs/card-authoring.md, "Merge notes turned off"):
+   * later turns of the switch never change it.
+   */
+  quiet: z.literal(true).optional(),
   at: z.number().nullable(),
 });
 export type ChangeReceipt = z.infer<typeof changeReceiptSchema>;

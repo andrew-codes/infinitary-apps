@@ -3,6 +3,7 @@ import {
   accountOf,
   createWindowsFreshAuthentication,
   HELLO_AVAILABILITY,
+  HELLO_UNANSWERED,
   parameterizedIid,
   type WindowsAuthenticationApi,
 } from "./windowsFreshAuthentication";
@@ -44,6 +45,17 @@ describe("Windows fresh authentication", () => {
     expect(await confirm?.available()).toBe(true);
     expect(await confirm?.confirm("Allow Deploy key")).toBe(true);
     expect(asked).toEqual(["hello:Allow Deploy key:window"]);
+  });
+
+  // Intent: INF-16010's plan, part words-outside: the dialog's reason carries no email, network address or key while
+  // the window hides them (docs/private-details.md, "Words the system draws").
+  it("asks with stand-ins for the details the window hides", async () => {
+    const { api, asked } = windows({ availability: HELLO_AVAILABILITY.available, hello: VERIFIED });
+    const confirm = createWindowsFreshAuthentication({ window }, api);
+    expect(await confirm?.confirm("Copy the GitHub token for sam.lee@northwind.example?")).toBe(
+      true,
+    );
+    expect(asked).toEqual(["hello:Copy the GitHub token for [hidden email address]?:window"]);
   });
 
   it("never falls back to the password after a dismissed Hello", async () => {
@@ -108,6 +120,75 @@ describe("Windows fresh authentication", () => {
     expect(await second).toBe(false);
     expect(await third).toBe(true);
     expect(order).toEqual(["start:first", "end:first", "start:second", "start:third", "end:third"]);
+  });
+});
+
+// Intent: #791 (INF-12094's reproduction, fix direction 2): a run with no window shows its prompt
+// over the window opened beside it. That window can close as the prompt goes out, and must not
+// cost the person the prompt they had before.
+describe("a prompt shown over another program's window", () => {
+  it.each(["unstarted", HELLO_UNANSWERED] as const)(
+    "stands on its own where Windows answers %s over that window",
+    async (over) => {
+      const asked: string[] = [];
+      const api: WindowsAuthenticationApi = {
+        helloAvailability: async () => HELLO_AVAILABILITY.available,
+        helloVerify: async (_reason, window) => {
+          asked.push(window ? "over the window" : "alone");
+          return window ? over : VERIFIED;
+        },
+        passwordConfirm: async () => false,
+        passwordSet: async () => undefined,
+      };
+      const confirm = createWindowsFreshAuthentication({}, api)?.over?.(async () => 264_502);
+      expect(await confirm?.confirm("Allow")).toBe(true);
+      expect(asked).toEqual(["over the window", "alone"]);
+    },
+  );
+
+  it("asks nothing again after the person dismissed it there", async () => {
+    const { api, asked } = windows({
+      availability: HELLO_AVAILABILITY.available,
+      hello: CANCELED,
+      password: true,
+    });
+    const confirm = createWindowsFreshAuthentication({}, api)?.over?.(async () => 264_502);
+    expect(await confirm?.confirm("Allow")).toBe(false);
+    expect(asked).toEqual(["hello:Allow:window"]);
+  });
+});
+
+describe("an unanswered Windows Hello prompt", () => {
+  // Intent: #1591 (INF-13822's reproduction): an unanswered Hello prompt held every later
+  // confirmation with no limit, and a prompt still asked for a PIN after its ask ended.
+  it("comes down when its confirmation ends, and one that ended while waiting is never shown", async () => {
+    const shown: string[] = [];
+    const api: WindowsAuthenticationApi = {
+      helloAvailability: async () => HELLO_AVAILABILITY.available,
+      // As Windows does after IAsyncInfo.Cancel: the prompt answers as not verified.
+      helloVerify: (reason, _window, ended) => {
+        shown.push(reason);
+        if (reason !== "stuck") return Promise.resolve(VERIFIED);
+        return new Promise((resolve) =>
+          ended?.addEventListener("abort", () => resolve(CANCELED), { once: true }),
+        );
+      },
+      passwordConfirm: async () => true,
+      passwordSet: async () => undefined,
+    };
+    const confirm = createWindowsFreshAuthentication({}, api);
+    const stuckEnds = new AbortController();
+    const queuedEnds = new AbortController();
+    const stuck = confirm?.confirm("stuck", stuckEnds.signal);
+    const queued = confirm?.confirm("queued", queuedEnds.signal);
+    const next = confirm?.confirm("next", new AbortController().signal);
+    while (shown.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    queuedEnds.abort();
+    stuckEnds.abort();
+    expect(await stuck).toBe(false);
+    expect(await queued).toBe(false);
+    expect(await next).toBe(true);
+    expect(shown).toEqual(["stuck", "next"]);
   });
 });
 

@@ -522,7 +522,13 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
    * `retry-exempt-status-codes` input leaves out.
    */
   it("asks GitHub again after a server error in every chooser step that reads its lists", () => {
-    const steps = chooserSteps().filter((step) => step.uses?.startsWith("actions/github-script@"));
+    // The wait after a failed timing fetch asks the artifact service with
+    // fetch(), not GitHub's client, and reads no list.
+    const steps = chooserSteps().filter(
+      (step) =>
+        step.uses?.startsWith("actions/github-script@") &&
+        step.name !== "Wait until GitHub's artifact service answers",
+    );
     expect(steps.map((step) => step.id)).toEqual([
       "timing-run",
       "hosted-timing-run",
@@ -904,5 +910,179 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     expect(unlisted.placement.timingSource).toBe("conservative");
     expect(unlisted.placement.linux).toEqual(pc.linux);
     expect(placedFiles(unlisted.placement)).toEqual(hostedRequest().toSorted());
+  });
+
+  /**
+   * Run 51685590471, a branch check, ran no journey: the chooser's fetch of
+   * the newest passing verification's journey times ended with "Connect
+   * Timeout Error (attempted address: api.github.com:443)", since
+   * download-artifact sends a request once when the connection fails. The
+   * times only place the parts, so a lost connection waits for the artifact
+   * service and fetches again, and a second loss chooses with no times. The
+   * chooser's own steps run in order, from finding the timing run to
+   * choosing, with each fetch answering as `fetches` says in turn: "whole"
+   * lands both lanes' results, "lost" lands the first lane's and then
+   * fails, as a connection lost partway does.
+   */
+  const chooseWithFetches = async (fetches: Array<"whole" | "lost">) => {
+    const journeys = loadYamlFile(".github/workflows/journeys.yml") as {
+      jobs: Record<string, { steps: Step[] }>;
+    };
+    const files = ["tests/e2e/record-controls.spec.ts", "tests/e2e/action-gate.spec.ts"];
+    const inputs = chooserInputs(journeys.jobs["choose-journeys"], {
+      inputs: { files: files.join(" "), platforms: "linux", mac_all: false, base: "HEAD" },
+      // The PC's runners: the chooser reads no hosted batch's times, which
+      // the hosted tests above cover.
+      vars: { LINUX_RUNNER: "shell-pc-linux" },
+    });
+    const verify = { id: 51600000001, conclusion: "success", html_url: "https://example.test/run" };
+    const artifacts = [
+      { id: 11, name: "e2e-results-parallel", expired: false },
+      { id: 12, name: "e2e-results-desktop", expired: false },
+    ];
+    const results = (file: string, duration: number) =>
+      JSON.stringify({
+        suites: [
+          { file, specs: [{ file, tests: [{ results: [{ duration, status: "passed" }] }] }] },
+        ],
+      });
+    const landed = {
+      "e2e-results-parallel": results("record-controls.spec.ts", 90_000),
+      "e2e-results-desktop": results("action-gate.spec.ts", 120_000),
+    };
+    const github = {
+      rest: {
+        actions: {
+          listWorkflowRuns: async () => ({ data: [verify] }),
+          listWorkflowRunArtifacts: async () => artifacts,
+        },
+      },
+      paginate: Object.assign(async (method: () => Promise<unknown>) => method(), {
+        iterator: async function* (method: () => Promise<{ data: unknown }>) {
+          yield await method();
+        },
+      }),
+    };
+    const summary = { addRaw: () => summary, write: async () => undefined };
+    const temp = scratchDir("timing-fetch-chooser-");
+    const done: Record<string, { outcome: string; outputs: Record<string, string> }> = {};
+    const answers = [...fetches];
+    const ran: string[] = [];
+    let failed = false;
+    let output: string | undefined;
+    const bash = (step: Step, env: Record<string, string>) =>
+      spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", String(step.run)], {
+        cwd: root,
+        env: { ...hostEnv(), ...env, RUNNER_TEMP: temp },
+        encoding: "utf8",
+      });
+    const steps = chooserSteps();
+    for (const step of steps.slice(0, steps.findIndex((each) => each.id === "select") + 1)) {
+      const status = { success: !failed, failure: failed, always: true, cancelled: false };
+      const condition = step.if ?? "";
+      const runs = !step.if
+        ? !failed
+        : workflowValue(
+            /\b(success|failure|always|cancelled)\(/.test(condition)
+              ? condition
+              : `success() && (${condition.replace(/^\$\{\{\s*|\s*\}\}$/g, "")})`,
+            { inputs, steps: done },
+            status,
+          ) === true;
+      if (!runs) continue;
+      ran.push(step.name ?? step.id ?? String(step.uses));
+      const outputs: Record<string, string> = {};
+      let ok = true;
+      if (step.id === "timing-run") {
+        await githubScript(String(step.with?.script), ["core", "github", "context"])(
+          { setOutput: (name: string, value: unknown) => (outputs[name] = String(value)), summary },
+          github,
+          { repo: { owner: "example", repo: "project" } },
+        );
+      } else if (step.id === "linux-timing-runs") {
+        // No passing main run kept Linux observations: the step leaves its
+        // folder and jobs file empty.
+        mkdirSync(join(temp, "linux-journey-times"));
+        writeFileSync(join(temp, "linux-journey-jobs.json"), "[]");
+      } else if (step.uses?.startsWith("actions/download-artifact@")) {
+        expect(workflowString(String(step.with?.["artifact-ids"]), { steps: done })).toBe("11,12");
+        expect(workflowString(String(step.with?.["run-id"]), { steps: done })).toBe(
+          String(verify.id),
+        );
+        const into = workflowString(String(step.with?.path), { runner: { temp } });
+        const answer = answers.shift();
+        expect(answer, `${step.name} fetches only as often as the scenario answers`).toBeDefined();
+        ok = answer === "whole";
+        for (const artifact of ok ? artifacts : artifacts.slice(0, 1)) {
+          const folder = downloadArtifactFolder(step, into, artifact.name, artifacts.length);
+          mkdirSync(folder, { recursive: true });
+          writeFileSync(
+            join(folder, "e2e-results.json"),
+            landed[artifact.name as keyof typeof landed],
+          );
+        }
+      } else if (step.name === "Wait until GitHub's artifact service answers") {
+        // The wait itself runs against a stand-in for the results service in
+        // tests/artifact-fetch-patience.test.ts; here the service answers at once.
+        expect(step.with?.script).toContain("process.env.ACTIONS_RESULTS_URL");
+      } else if (step.id === "select") {
+        const env = Object.fromEntries(
+          Object.entries(step.env ?? {}).map(([name, value]) => [
+            name,
+            workflowString(value, { inputs }),
+          ]),
+        );
+        const githubOutput = join(temp, "github-output");
+        writeFileSync(githubOutput, "");
+        const result = bash(step, { ...env, GITHUB_OUTPUT: githubOutput });
+        expect(result.status, result.stderr).toBe(0);
+        output = readFileSync(githubOutput, "utf8");
+      } else {
+        const result = bash(step, { GITHUB_STEP_SUMMARY: join(temp, "summary.md") });
+        expect(result.status, result.stderr).toBe(0);
+      }
+      if (step.id) done[step.id] = { outcome: ok ? "success" : "failure", outputs };
+      if (!ok && step["continue-on-error"] !== true) failed = true;
+    }
+    expect(answers, "every answer the scenario gave was fetched").toEqual([]);
+    const placement = output
+      ? (JSON.parse(readFileSync(join(temp, "placement.json"), "utf8")) as {
+          unmeasured: string[];
+        })
+      : undefined;
+    const linux = JSON.parse(output?.match(/^linux=(.*)$/m)?.[1] ?? "null") as {
+      include: { files: string }[];
+    } | null;
+    return {
+      failed,
+      ran,
+      output,
+      unmeasured: placement?.unmeasured,
+      chosen: linux?.include.flatMap((part) => part.files.split(" ")).toSorted(),
+      files: files.toSorted(),
+    };
+  };
+
+  it("chooses a branch's journeys when GitHub loses the connection while fetching their times", async () => {
+    const whole = await chooseWithFetches(["whole"]);
+    const once = await chooseWithFetches(["lost", "whole"]);
+    const twice = await chooseWithFetches(["lost", "lost"]);
+    const wait = "Wait until GitHub's artifact service answers";
+    const noTimes = "Choose with no journey times";
+    // A fetch that works waits for nothing and fetches once.
+    expect(whole.failed).toBe(false);
+    expect(whole.ran.filter((name) => name === wait || name === noTimes)).toEqual([]);
+    expect(whole.unmeasured).toEqual([]);
+    expect(whole.chosen).toEqual(whole.files);
+    // One lost connection waits, fetches again and places as if nothing was lost.
+    expect(once.failed).toBe(false);
+    expect(once.ran.filter((name) => name === wait || name === noTimes)).toEqual([wait]);
+    expect(once.output).toBe(whole.output);
+    // Two lost connections choose the same journeys with no times, not the
+    // lane whose results landed before the second loss.
+    expect(twice.failed).toBe(false);
+    expect(twice.ran.filter((name) => name === wait || name === noTimes)).toEqual([wait, noTimes]);
+    expect(twice.unmeasured?.toSorted()).toEqual(twice.files);
+    expect(twice.chosen).toEqual(whole.chosen);
   });
 });

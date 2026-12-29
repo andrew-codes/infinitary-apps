@@ -1,3 +1,4 @@
+import { type Said, said, saidPart } from "@shared/i18n/said";
 import type { IntegrationAllowance } from "@shared/writeAsk";
 import { type IntegrationYeses, scopeOf } from "../yeses/integrationYeses";
 import type { IntegrationAskStore } from "./askStore";
@@ -95,18 +96,24 @@ export function placedLine(
   placed: PlacedCall & { spec: { name: string }; view: { name: string } },
   answer: IntegrationAnswer,
   unknown: true | undefined,
-): string {
+): Said {
   const { request, yes } = placed;
-  const action = placed.spec.name;
   const name = placed.view.name;
-  // i18n-exempt: a timeline line in the record's English, as the allowance's own line is
   const ended = unknown
-    ? "it was sent once without a card and its outcome is unknown; it is not sent again."
+    ? saidPart("recordNoteHostJobCallUnknown")
     : answer.confirm
-      ? `${name} stopped to ask first, so it waits for the captain's card.`
+      ? saidPart("recordNoteHostJobCallAsks", { connection: name })
       : answer.refused
-        ? "it was refused and nothing ran."
-        : "it ran once without a card.";
-  // i18n-exempt: a timeline line in the record's English, as the allowance's own line is
-  return `A decision model placed ${action} on ${name} (${request.method} ${request.project} ${request.path}) inside the job the captain allowed on card ${yes.card} for ${yes.words}; ${ended}`;
+        ? saidPart("recordNoteHostJobCallRefused")
+        : saidPart("recordNoteHostJobCallRan");
+  return said("recordNoteHostJobCallPlaced", {
+    action: placed.spec.name,
+    connection: name,
+    method: request.method,
+    project: request.project,
+    path: request.path,
+    card: yes.card,
+    words: yes.words,
+    ended,
+  });
 }

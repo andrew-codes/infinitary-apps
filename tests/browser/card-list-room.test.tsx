@@ -7,13 +7,15 @@ import { answerStack } from "./stack";
 import { openWindow } from "./window";
 
 /**
- * The Waiting on you list on a laptop's window (the captain's screenshot of
+ * The card list on a laptop's window (the captain's screenshot of
  * "on my new macbook this UI is bugged out"): its surface, the put-aside
  * line included, keeps within the stage's room, so the pager under it is
  * never drawn over the list, folded or open; and a first mate card put
  * aside and folded draws no row, so it widens no key column. Once drawn,
  * its row's projects and First mate stay whole and every row's key and
- * title line up (#311).
+ * title line up (#311). The list is headed Open cards, and a row says its
+ * card's title alone, never the task's after it (INF-17677): these tasks are
+ * named otherwise than their cards, and a row's words hold no task's name.
  */
 
 const WAITING = [
@@ -31,6 +33,8 @@ const WAITING = [
   "Keep the old export format?",
 ];
 const ASIDE = ["Rename the settings rows?", "Drop the beta flag?"];
+/** What every seeded task's name starts with (tests/helpers/browserHomes/card-list-room.ts). */
+const TASK_WORDS = "Work behind";
 const FIRSTMATE = "Which project should the font fix land in";
 
 /**
@@ -83,6 +87,14 @@ test("the card list keeps within the stage's room and sizes its key column to th
   await expect.poll(() => list()?.querySelectorAll('[role="option"]').length).toBe(WAITING.length);
   await expect.poll(() => asideLine()?.textContent).toBe(`${ASIDE.length + 1} put aside`);
 
+  // Section: the head names the list, and each row draws its card's title and no other.
+  const drawnTitles = (rows: string) =>
+    [...document.querySelectorAll<HTMLElement>(`[data-card-list-resting] ${rows}`)].map(
+      (row) => row.querySelector("[data-list-row-title]")?.parentElement?.textContent,
+    );
+  expect(document.querySelector("[data-card-list-title]")?.textContent).toBe("Open cards");
+  expect(drawnTitles('[role="option"]')).toEqual(WAITING);
+
   // Section: folded, the surface ends above the pager, though its rows scroll.
   const rows = list()?.querySelector<HTMLElement>('[role="listbox"]');
   if (!rows) throw new Error("The window drew no listbox");
@@ -100,6 +112,12 @@ test("the card list keeps within the stage's room and sizes its key column to th
   // key is whole, and every row, waiting or put aside, keeps one key column.
   await userEvent.click(asideLine() as HTMLButtonElement);
   await expect.poll(() => firstmateKey()?.textContent).toMatch(/ · First mate$/);
+  const asideWords = [
+    ...document.querySelectorAll<HTMLElement>("[data-card-list-resting] [data-list-aside-row]"),
+  ].map((row) => row.textContent ?? "");
+  for (const title of ASIDE)
+    expect(asideWords.filter((words) => words.includes(title))).toHaveLength(1);
+  expect(asideWords.filter((words) => words.includes(TASK_WORDS))).toEqual([]);
   const key = firstmateKey();
   if (!key) throw new Error("The open fold drew no first mate row");
   expect(key.scrollWidth, "the first mate row's key is drawn whole").toBeLessThanOrEqual(

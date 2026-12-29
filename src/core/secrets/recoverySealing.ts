@@ -1,3 +1,4 @@
+import * as m from "@shared/i18n/messages.generated";
 import { askedFromAView, askingView } from "../askedFromAView";
 import type { FreshAuthentication, LocalApprovals } from "./approvals";
 import type { ProtectedAuthority } from "./authority";
@@ -10,6 +11,7 @@ import {
   type RecoveryFiles,
   sealRecovery,
 } from "./recoveryArchive";
+import { approveRecovery, type RecoveryWindow, writeBackup } from "./recoveryWindow";
 import type { SecretVault } from "./vault";
 
 export type RecoverySave = "saved" | "partial" | "cancelled" | "unavailable";
@@ -58,21 +60,31 @@ export class RecoverySealing {
    * Fresh confirmation covers one export, not later uses or a reusable grant.
    */
   async backupRecovery(
-    write: (files: RecoveryFiles) => Promise<RecoverySave>,
+    destination: ((files: RecoveryFiles) => Promise<RecoverySave>) | RecoveryWindow,
   ): Promise<RecoveryBackup> {
     return this.host.change(async () => {
       const ready = this.ready;
       if (!ready || !(await this.host.current())) return "unavailable";
-      let confirmed = false;
-      try {
-        confirmed =
-          (await this.host.authentication?.confirm(
-            "Save an encrypted Secrets recovery archive and its separate recovery key.",
-          )) === true;
-      } catch {
-        // Failed or cancelled native confirmation authorizes no export.
+      let write: (files: RecoveryFiles) => Promise<RecoverySave>;
+      if (typeof destination !== "function") {
+        const signed = await approveRecovery(
+          destination,
+          "backup-recovery",
+          () => ready.authority.authority,
+          this.host.now,
+        );
+        if (!signed) return "refused";
+        write = (files) => writeBackup(destination, signed.id, files);
+      } else {
+        write = destination;
+        let confirmed = false;
+        try {
+          confirmed = (await this.host.authentication?.confirm(m.secretsLocalBackup())) === true;
+        } catch {
+          // Failed or cancelled native confirmation authorizes no export.
+        }
+        if (!confirmed) return "refused";
       }
-      if (!confirmed) return "refused";
       if (!(await this.host.current())) return "unavailable";
       const contents = await this.recoveryContents(ready);
       if (!contents) return "unavailable";
@@ -115,32 +127,7 @@ export class RecoverySealing {
         .filter((item) => !item.counted)
         .map(({ computer: _, brought: __, copied: ___, ...item }) => item),
     };
-    try {
-      const entries = await ready.vault.recoveryEntries();
-      if (!entries) throw new Error("Secrets could not be listed.");
-      for (const entry of entries) {
-        const opened = await ready.vault.open(entry.ref);
-        try {
-          if (!opened || opened.entry.revision !== entry.revision)
-            throw new Error("A secret changed while it was read.");
-          contents.values.push({
-            ref: entry.ref,
-            label: entry.label,
-            discoverable: entry.discoverable,
-            ...(entry.environment !== undefined ? { environment: entry.environment } : {}),
-            ...(entry.forProgram ? { forProgram: true as const } : {}),
-            ...(entry.consumer ? { consumer: entry.consumer } : {}),
-            value: opened.value.toString("base64"),
-          });
-        } finally {
-          opened?.value.fill(0);
-        }
-      }
-      return contents;
-    } catch {
-      clearRecovery(contents);
-      return undefined;
-    }
+    return collectRecoveryValues(ready.vault, contents);
   }
 
   /**
@@ -262,5 +249,39 @@ export class RecoverySealing {
         return "unavailable" as const;
       return seal(files, home, pass.lock, authority?.devices ?? []);
     });
+  }
+}
+
+/** Both the archive and a confirmed keyring copy must carry every intact value. */
+export async function collectRecoveryValues(
+  vault: SecretVault,
+  contents: RecoveryContents,
+): Promise<RecoveryContents | undefined> {
+  try {
+    const entries = await vault.recoveryEntries();
+    if (!entries) throw new Error("Secrets could not be listed.");
+    for (const entry of entries) {
+      const opened = await vault.open(entry.ref);
+      try {
+        if (!opened || opened.entry.revision !== entry.revision)
+          throw new Error("A secret changed while it was read.");
+        contents.values.push({
+          ref: entry.ref,
+          label: entry.label,
+          discoverable: entry.discoverable,
+          ...(entry.environment !== undefined ? { environment: entry.environment } : {}),
+          ...(entry.forProgram ? { forProgram: true as const } : {}),
+          ...(entry.consumer ? { consumer: entry.consumer } : {}),
+          ...(entry.source ? { source: entry.source } : {}),
+          value: opened.value.toString("base64"),
+        });
+      } finally {
+        opened?.value.fill(0);
+      }
+    }
+    return contents;
+  } catch {
+    clearRecovery(contents);
+    return undefined;
   }
 }

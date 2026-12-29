@@ -244,7 +244,7 @@ it("routes a cold resume to a new shell before delivering its first prompt", asy
     });
   });
   await at.inReach(task);
-  const { session } = await at.home().supervisor.sessions.resumeTask(task);
+  const { session } = await at.home().supervisor.sessions.resumeTask(task, "lane-resume");
   if (!session) throw new Error("The home did not accept the replacement conversation.");
   expect(grants().browserRevocation()?.token).toBe("legacy-revocation");
   await expect(session.steer("Also check the heading.")).rejects.toBeInstanceOf(NotOpenThere);
@@ -332,7 +332,7 @@ it("starts a prepared copy on a restricted legacy worker and replaces a key clos
     if (channel === "inf:session:roster" && reconnecting) {
       expect(result).toMatchObject({
         tasks: expect.arrayContaining([
-          { task, open: false, closed: false, seq: 0, workingCopy: true },
+          { task, open: false, closed: false, seq: 0, workingCopy: true, stay: 1 },
         ]),
       });
       trace.push("copy-only roster");

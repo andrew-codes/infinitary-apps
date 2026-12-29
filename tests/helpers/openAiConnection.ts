@@ -11,11 +11,13 @@ const PROVIDER = "fm-custom-0123456789abcdef";
  * A saved connection under `accountsDir`, as Settings keeps one, for OpenAI's
  * own address unless `baseUrl` names another. Its Save checks a model at that
  * address, which no test may reach, so the saved file is written directly.
+ * `input` replaces saved fields, such as a key from a command instead of a typed one.
  */
 export function seedOpenAiConnection(
   accountsDir: string,
   accountId: string,
   baseUrl = "https://api.openai.com/v1",
+  input: Record<string, unknown> = {},
 ): AccountRef {
   const dir = join(accountsDir, PROVIDER, accountId);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -35,6 +37,7 @@ export function seedOpenAiConnection(
         allowStorageDefault: false,
         storageApproved: false,
         models: [{ id: "gpt-6-luna", context: 200_000, output: 32_000 }],
+        ...input,
       },
       credentialRevision: "a".repeat(32),
       storageRevision: "b".repeat(32),

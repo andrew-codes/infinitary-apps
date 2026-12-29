@@ -1,0 +1,86 @@
+/* The one scroll bar (design skill readme, "Scroll bars"): every scroller in
+   the window, a card's page and a panel's page draws it, and no other sheet
+   styles a scroll bar (scripts/scroll-bars.ts). A constant bar on a Mac whose
+   own bars hide would add something to look at, so the root carries
+   `data-bars-take-room` only while the system's bars take room
+   (src/shared/scrollBars.ts). */
+:root {
+  /* The strip a bar takes from its scroller, for a view that gives it room
+     inside padding it already has; 0px while the system draws its own bars. */
+  --bar-room: 0px;
+}
+/* High contrast keeps the system's bars. */
+@media not (forced-colors: active) {
+  :root[data-bars-take-room] {
+    --bar-room: 12px;
+  }
+}
+/* In a layer, so any bar a person's own panel or card styles wins whatever
+   its selector. The drawn bar is the thumb's background, which that person's
+   own `background` replaces whole. The `:where` is needed: Chromium
+   never draws the pointer state of a plain `*::-webkit-scrollbar-thumb:hover`. */
+@layer scroll-bars {
+  @media not (forced-colors: active) {
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-track,
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    /* The background fills the thumb inside its border: the rest of the strip
+       is that clear border, still taking the press (Chromium gives a thumb no
+       padding). The inline end is the bar's outer side in either direction,
+       since a bar stands at its scroller's inline end. */
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-thumb {
+      min-width: 32px;
+      min-height: 32px;
+      border: 0 solid transparent;
+      border-inline-start-width: calc(12px - var(--bar-width, 3px));
+      background: linear-gradient(var(--bar-color, var(--fg-3)), var(--bar-color, var(--fg-3)))
+        no-repeat;
+    }
+    :where(
+        :root[data-bars-take-room],
+        :root[data-bars-take-room] *
+      )::-webkit-scrollbar-thumb:horizontal {
+      border-inline-start-width: 0;
+      border-block-start-width: calc(12px - var(--bar-width, 3px));
+    }
+    :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-thumb:hover,
+    :where(
+        :root[data-bars-take-room],
+        :root[data-bars-take-room] *
+      )::-webkit-scrollbar-thumb:active {
+      border-inline-start-width: calc(12px - max(8px, var(--bar-width, 3px)));
+      background-image: linear-gradient(
+        var(--bar-color-hover, var(--fg-2)),
+        var(--bar-color-hover, var(--fg-2))
+      );
+    }
+    :where(
+        :root[data-bars-take-room],
+        :root[data-bars-take-room] *
+      )::-webkit-scrollbar-thumb:horizontal:hover,
+    :where(
+        :root[data-bars-take-room],
+        :root[data-bars-take-room] *
+      )::-webkit-scrollbar-thumb:horizontal:active {
+      border-inline-start-width: 0;
+      border-block-start-width: calc(12px - max(8px, var(--bar-width, 3px)));
+    }
+    /* A panel's page that scrolls its own list says so (data-inf-scrolls):
+       while it does, that list's bar is the one to see, and the panel around
+       it keeps the strip but draws nothing in it. */
+    :root[data-bars-take-room]
+      [data-side-panel-body]:has(iframe[data-frame-scrolls])::-webkit-scrollbar-thumb {
+      background: none;
+    }
+  }
+}

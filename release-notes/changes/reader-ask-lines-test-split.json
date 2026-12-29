@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-ask-lines-test-split",
+      "reason": "The test that types every reply shape under each kind of card and checks how another task's record reads it now runs as eight tests, each with its own home, instead of one that came near its time limit on a slow machine; it types the same replies and makes the same checks, and nothing a person sees changes."
+    }
+  ]
+}

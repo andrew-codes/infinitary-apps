@@ -68,7 +68,11 @@ A search runs on the crewmate's own computer, on that computer's own accounts, a
 For a crewmate here the home runs it (`homeWebSearch`, `src/core/search/homeWebSearch.ts`): a plan row runs on the account the account policy picks (`selectForSpawn`), and a crewmate's own row on its own account when this home holds it.
 On a computer that runs work the search runs there, beside the crewmate (`besideWebSearch`, `src/core/helper/besideWebSearch.ts`): its plan rows bind that computer's own accounts as its conversations do (`bindHere`), and a row with no account there is skipped.
 That computer asks its home `inf:work:web-search-choice` before each search and again before each row, which answers the list as it stands and the model each plan row searches with, since only the home knows which models work may use.
-The home picks that model from that computer's own pool for the task, as routing builds it from that computer's sign-ins with Use on applied (`HomeWebSearchOptions.poolThere`), never from the home's own accounts; a computer whose pool cannot be read is answered no model, so its plan rows are skipped.
+The home picks that model from that computer's own pool for the task,
+as routing builds it from that computer's sign-ins with Use on applied and the levels read as a start reads them (`HomeWebSearchOptions.poolThere`),
+never from the home's own accounts;
+a computer whose pool cannot be read is answered no model,
+so its plan rows are skipped.
 An unanswered ask reads every row as off, so the search sends nothing.
 What a plan row's search spent there is booked at the home with `inf:work:web-search-usage`, on the account and model it ran on there.
 
@@ -85,6 +89,7 @@ Pressing one opens a form on the list with one hidden field for its API key, whi
 Add keeps the key in Secrets as a hidden entry of the `web-search` consumer (`searchKeys`, `src/core/search/searchKeys.ts`), a key the app keeps for its own service (`docs/secrets.md`, "App services"), and saves only that entry's reference with the service in `web-search-services`; the key is never in a settings file and never comes back to the window.
 The service becomes a row after the others it was added after, before Exa Free, with its own switch, starting on.
 Adding the same service again replaces its key and forgets the old one.
+A secret already kept there can be the key instead, given with one Allow after one search with it (`docs/secrets.md`, "The other places a key goes").
 A home that keeps no Secrets offers no service to add.
 
 Each row has a Remove button, which asks on its row; Remove service drops the row and its switch and forgets the key in Secrets, and Keep service leaves it.

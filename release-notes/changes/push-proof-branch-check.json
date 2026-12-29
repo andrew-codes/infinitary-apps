@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "push-proof-branch-check",
+      "reason": "Repository-only change to how this repository's own changes are checked: a push's proof is now the branch check's code checks on GitHub, not a local check:changed run before the push, so crewmates stop waiting in the local heavy-run line for it; nothing in the Infinitary app changes."
+    }
+  ]
+}

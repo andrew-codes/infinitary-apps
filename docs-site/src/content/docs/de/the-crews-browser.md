@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "97a4321c6dc93ec5"
-  "#a-tasks-own-browser":
-    "3ee678d55900e96f"
-  "#how-it-finds-pages":
-    "07592330cd06580f"
-  "#watch-it-work":
-    "5c437ad4a0b07294"
-  "#take-control":
-    "80e0d46038b47f19"
-  "#point-at-a-place-on-the-page":
-    "510b7d8da72dba9b"
-  "#when-a-page-needs-you":
-    "00899ce5117f2c30"
-  "#signed-in-sites":
-    "bdf09ef89570d32c"
-  "#private-sites":
-    "06be0830f254c7a1"
-  "#purchases-and-bookings-are-yours":
-    "9ddf67213f52de9a"
-  "#files-and-downloads":
-    "e5a532ba7dfc59d5"
-  "#on-your-other-computers":
-    "3c5b77fe6edff70f"
 title: Der Browser der Crew
 description: Ein Crewmitglied kann für seine Aufgabe Websites in einem eigenen Browser öffnen. Sieh ihm zu, übernimm die Steuerung, wenn eine Seite dich braucht, und entscheide, welche deiner Anmeldungen spätere Aufgaben nutzen dürfen.
 ---
@@ -48,10 +23,10 @@ Ist auf diesem Computer Google Chrome oder Microsoft Edge installiert, läuft de
 Google lehnt die Anmeldung in einem Browser ab, der in eine App eingebaut ist; für eine Google-Anmeldung im Browser einer Aufgabe braucht dieser Computer daher Google Chrome, und ohne Chrome sagt das die Zeile unter dem Adressfeld.
 Auf einem Computer, den deine Organisation verwaltet, kann ihr Administrator Chrome oder Edge vorschreiben: Dann startet jeder Browser mit einem frischen Profil unter der Browserrichtlinie der Organisation, und ist keiner nutzbar, öffnet sich der Browser nicht, und das Crewmitglied und der Browser-Tab sagen, warum.
 Sein Fenster bleibt minimiert, und die Bilder, die das Crewmitglied von der Seite macht, holen es nie auf deinen Bildschirm.
-Es kann kurz erscheinen, wenn eine Website eine zweite Seite öffnet, und unter Linux auch, wenn der Browser startet.
-Nichts, was eine Seite verlangt, öffnet sich in deinem eigenen Browser oder in einer anderen App.
-Auch eine Anmeldung, die eine App auf deinem Computer öffnen will, etwa einen Authenticator, wird abgelehnt.
-Wenn du die Steuerung hast, sagt es dir die Zeile unter der Adressleiste: Melde dich anders an, etwa mit einem Code.
+Es kann kurz erscheinen, wenn eine Website eine zweite Seite öffnet; unter Linux laufen Chrome und Edge ohne Fenster, sodass nichts erscheint.
+Nichts, was eine Seite verlangt, öffnet sich von selbst in deinem eigenen Browser oder in einer anderen App.
+Eine Anmeldung, die eine App auf deinem Computer erreichen will, etwa einen Authenticator, wird abgelehnt, solange das Crewmitglied steuert.
+Wenn du die Steuerung hast, fragt dich zuerst die Zeile über der Seite, oder sie sagt, dass die Seite eine andere App öffnen wollte.
 
 Der Browser eines Crewmitglieds darf Folgendes öffnen:
 
@@ -61,6 +36,7 @@ Der Browser eines Crewmitglieds darf Folgendes öffnen:
 
 Solange das Crewmitglied steuert, sagt der Browser Nein, wenn eine Seite deine Kamera, dein Mikrofon, die Zwischenablage oder Mitteilungen verlangt.
 Eine Website, die einen Passkey verlangt, erfährt, dass es keinen gibt, und bietet deshalb einen anderen Weg an, etwa ein Passwort oder einen Code.
+Unter Linux gilt das auch, während du steuerst; eine Website, bei der du dich mit einem Sicherheitsschlüssel anmeldest, braucht dort also ihren anderen Weg.
 Braucht eine Seite eine Anmeldung, einen Code oder eine Zahlung, fragt das Crewmitglied dich ([weiter unten](#when-a-page-needs-you)).
 
 Der Browser stoppt, wenn das Crewmitglied ihn schließt, wenn du **Browser stoppen** drückst, wenn seine Aufgabe geschlossen wird, nach 30 Minuten ohne Nutzung, solange niemand zusieht, oder wenn Infinitary beendet wird.
@@ -114,11 +90,17 @@ Solange du die Steuerung hast:
 - du kannst eine Webadresse ins Adressfeld tippen oder einfügen, in das dich ein Klick oder ⌥⌘L (Strg+Alt+L unter Linux und Windows) bringt, und sie mit Enter öffnen; nichts hält fest, was du dort tippst, also muss ein Anmeldelink aus deinen E-Mails nie durch eine Karte;
 - eine Website, die über https nicht antwortet, oder ein Link, der zu einfachem http führt, bietet in der Zeile unter dem Adressfeld **Über http öffnen** an; dein Klick öffnet diese Website über http, bis du die Steuerung zurückgibst, das Feld zeigt dort **Nicht sicher**, und das Crewmitglied öffnet Websites weiterhin nur über https;
 - fragt dich eine Seite, die deine Kamera, dein Mikrofon, die Zwischenablage oder Mitteilungen verlangt, in einer Zeile über der Seite, mit **Einmal erlauben** und **Nicht jetzt**, und „Steuerung zurückgeben“ nimmt zurück, was du erlaubt hast;
+- fragt dich eine Anmeldung, die eine App auf diesem Computer erreichen will, etwa einen Authenticator, in derselben Zeile, mit **Einmal erlauben** und **Nicht jetzt**: Bei einer App, die auf einem Port lauscht, startest du die Anmeldung nach dem Erlauben neu, und beim eigenen Link eines Authenticators, etwa dem von Okta Verify oder Microsoft Authenticator, öffnet „Einmal erlauben“ die App auf diesem Computer, wo sie dich vielleicht um eine Bestätigung bittet; ein Link, der einen Befehl ausführt, den Computer durchsucht oder eine Netzwerkfreigabe öffnet, und jeder App-Link auf einem Computer, der Arbeit für einen anderen ausführt, bekommt nur eine Zeile, dass die Seite eine andere App öffnen wollte; „Steuerung zurückgeben“ nimmt einen erlaubten Port zurück;
 - öffnet eine Seite, die eine Datei verlangt, die eigene Dateiauswahl von Infinitary für dich.
+  Bei einer Seite auf dem Computer deines ersten Offiziers wählst du die Datei auf dem Computer aus, den du gerade benutzt.
 
 Nachdem du die Steuerung zurückgegeben hast, sieht sich das Crewmitglied die Seite neu an.
 Was du in die Felder der Seite getippt hast, liest es nicht: Sie erscheinen als ausgefüllt, ihre Worte bleiben verborgen.
-Ein Bild der Seite macht es nur mit einem Grund, den es angibt und der in der Aktivität der Aufgabe steht, und nie von einer Seite, die enthält, was du getippt hast.
+Ein Bild der Seite macht es nur mit einem Grund, den es angibt und der in der Aktivität der Aufgabe steht, und nie von einer Seite, die enthält, was du getippt hast, oder einen Schlüssel zeigt, etwa einen neuen API-Schlüssel oder Wiederherstellungscodes.
+
+Zeigt die Seite einen neuen Schlüssel oder Code, setz in der Zeile unter der Adresse das Häkchen bei **Diese Seite vor dem Crewmitglied verbergen**, bevor du **Steuerung zurückgeben** drückst.
+Das Crewmitglied liest dann nichts von dieser Seite, bis es sie neu lädt, auch wenn es eine andere Seite öffnet und zurückkommt.
+Jedes Mal, wenn du die Steuerung übernimmst, ist das Häkchen zuerst nicht gesetzt.
 
 ## Auf eine Stelle der Seite zeigen {#point-at-a-place-on-the-page}
 
@@ -196,6 +178,7 @@ Die Liste steht unter **Private Websites** in den Einstellungen → **Integratio
 
 Eine eingetragene Website öffnet sich über https oder http, von jeder Seite aus, wie in einem gewöhnlichen Browser.
 Sie erreicht nie ein Programm, das nur innerhalb des Computers selbst lauscht.
+Ein Link zu einer eingetragenen Website in einer Karte oder ihrem Verlauf öffnet sich ebenfalls in deinem Standardbrowser, über https oder http ([Links in einer Karte](/de/cards-and-decisions/#links-in-a-card)).
 
 ## Käufe und Buchungen sind deine Sache {#purchases-and-bookings-are-yours}
 
@@ -217,6 +200,8 @@ Ihre Schaltfläche nennt deinen Teil, etwa „Open browser and pay“, neben ein
 ## Dateien und Downloads {#files-and-downloads}
 
 Eine Datei, die eine Seite herunterlädt, auch eine, die du herunterlädst, während du die Steuerung hast, wird bei den Nachweisen der Aufgabe gespeichert, und die Aktivität der Aufgabe vermerkt jede einzelne.
+Enthält eine solche Datei einen Schlüssel, etwa einen, den du gerade erstellt hast, während du die Steuerung hattest, bekommt das Crewmitglied eine Kopie mit verborgenem Schlüssel und legt dir die ganze Datei zum Sichern auf eine Karte.
+Das gilt für Textdateien, etwa eine Tabelle mit Schlüsseln oder eine Einstellungsdatei, und für Dateien, die nur Schlüssel enthalten; in ein PDF, ein Archiv oder ein Bild schaut Infinitary nicht hinein.
 Verlangt eine Seite eine Datei, kann das Crewmitglied ihr nur eine Datei aus der Arbeitskopie der Aufgabe geben.
 Eine Datei, die es nicht hat, musst du geben: Es fragt dich auf einer Karte, die dir den Browser übergibt.
 

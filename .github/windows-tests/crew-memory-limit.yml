@@ -1,0 +1,5 @@
+# Task programs under one memory ceiling (docs/windows.md): real Node
+# programs in real nested jobs, refused past a 256 MiB crew limit while
+# the test's own process is not. It holds at most about 600 MiB.
+name: Hold task programs under the crew job's memory limit
+test: src/core/placed/windowsCrew.integration.test.ts

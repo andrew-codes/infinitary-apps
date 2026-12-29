@@ -1,0 +1,11 @@
+reviewed ar/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed de/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed es/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed fr/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed ja/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed ko/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed pt-br/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed ru/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed vi/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed zh-hans/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3
+reviewed zh-hant/share-a-card.md start read=003e97e3b5ec267d lines=5d6dc4d3

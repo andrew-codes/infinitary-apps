@@ -9,7 +9,7 @@ import { CustomApiError } from "./customApiPolicy";
 import { customApiStream } from "./customApiStream";
 import type { CustomApiTransport } from "./customApiTransport";
 import { observeRequests } from "./requestObserver";
-import { guardSummaries } from "./summaryLimit";
+import { guardSummaries, summaryAtLimit } from "./summaryLimit";
 import type { ModelRuntime } from "./types";
 
 const model: Model<"openai-completions"> = {
@@ -203,7 +203,7 @@ it("caps a summary below the raised limit the summary guard asks for", async () 
   // `guardSummaries` raises a summary to the connection's own output limit
   // while the first mate's session model carries the seat's 8,192-token per-reply copy.
   const catalog = { ...model, maxTokens: 32_768 };
-  const { runtime } = chatServer("length", "stop", undefined, catalog);
+  const { limits, runtime } = chatServer("length", "stop", undefined, catalog);
   const observed = observeRequests(runtime, () => 12_000);
   const guard = guardSummaries(observed.runtime);
   const seat = { ...model, provider: "fm-custom-0123456789abcdef", maxTokens: 8_192 };
@@ -212,6 +212,39 @@ it("caps a summary below the raised limit the summary guard asks for", async () 
     .result();
   expect(result.stopReason).toBe("stop");
   expect(observed.requests.map((request) => request.maxTokens)).toEqual([12_000, 32_768]);
+  // Issue #984: the server is sent those limits, not the seat's 8,192 twice.
+  expect(limits).toEqual([12_000, 32_768]);
+});
+
+// Issue #984's cap fix, over every pair of answers the stand-in gives, with first budgets below,
+// between and above the seat's 8,192 and the connection's 32,768. A reply is sent the seat's cap
+// and a summary the connection's own limit, after a smaller first try when there is one. The
+// conversation ends when a summary was cut at that whole limit or refused as too large, and never
+// for a smaller first try that was cut and then followed by some other failure.
+it("sends each limit whole and ends the conversation only on a summary failed at it", async () => {
+  const catalog = { ...model, maxTokens: 32_768 };
+  const seat = { ...model, provider: "fm-custom-0123456789abcdef", maxTokens: 8_192 };
+  const finishes = ["stop", "length", "refused", "too-large"] as const;
+  for (const summary of [false, true])
+    for (const budget of [undefined, 3_072, 12_000, 32_768, 40_000])
+      for (const first of finishes)
+        for (const second of finishes) {
+          const caseName = `${summary ? "summary" : "reply"}, ${budget}: ${first}, ${second}`;
+          const { limits, runtime } = chatServer(first, second, undefined, catalog);
+          const observed = observeRequests(runtime, () => budget);
+          await guardSummaries(observed.runtime)
+            .runtime.streamSimple(seat, context, summary ? { cacheRetention: "none" } : undefined)
+            .result();
+          const smaller = summary && budget !== undefined && budget < 32_768;
+          const retried = smaller && (first === "length" || first === "refused");
+          const whole = summary ? 32_768 : 8_192;
+          const sent = smaller ? (retried ? [budget, whole] : [budget]) : [whole];
+          expect(limits, caseName).toEqual(sent);
+          const last = retried ? second : first;
+          expect(observed.requests.some(summaryAtLimit), caseName).toBe(
+            summary && (last === "too-large" || (last === "length" && limits.at(-1) === whole)),
+          );
+        }
 });
 
 it("ends with a capped summary that ran out of time, with no second request", async () => {

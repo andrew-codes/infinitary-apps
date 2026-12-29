@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-github-replies-on",
+      "reason": "This changes only how this project answers its own outside issues: its GitHub workflow now posts three kinds of plain bug replies itself. People who use the app see no difference."
+    }
+  ]
+}

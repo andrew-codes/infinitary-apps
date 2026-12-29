@@ -50,3 +50,6 @@ export function presentationMarkdownText(value: string): string {
 export function presentationCommandMarkdown(command: string): string {
   return command.split("\n").map(presentationMarkdownText).join("\\\n");
 }
+
+/** A host's web editor changes line endings, not the person's words. */
+export const presentationLines = (text: string): string => text.replaceAll("\r\n", "\n");

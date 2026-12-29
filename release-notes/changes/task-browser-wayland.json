@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-wayland",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "The crew's browser works on Linux desktops that use Wayland",
+      "body": "On a Linux desktop that uses Wayland, a task's built-in browser could take no pictures, did not scroll, and its view stayed blank while you watched it. A crewmate's click inside a part of a page that comes from another site, such as a payment form, did not reach it either. Pictures, scrolling, the view and those clicks now work there as they do on other computers. One thing still does not: dragging an item into, out of or inside such a part of a page.",
+      "noPicture": "The view now shows the page as it already does on every other computer; only its blank state on such a desktop is gone.",
+      "noDocsSite": "The crew's browser page already says the crewmate takes pictures, scrolls and clicks and that you can watch it; this fix makes that hold on such a desktop.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

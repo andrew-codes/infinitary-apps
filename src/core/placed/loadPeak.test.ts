@@ -1,14 +1,14 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { type LoadJournalEntry, LoadLine, type LoadPeak, PEAK_WAIT_MS } from "./loadLine";
+import { LoadLine, type LoadPeak, PEAK_WAIT_MS } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
 
 // INF-10486 part run-peak-line, the captain's pick "callers can size later runs from what
 // they used" (#740: a busy Linux work computer booked about 65 GiB for runs that used about
-// 16.6 GiB). The line keeps each running run's highest summed resident memory, writes it in
+// 16.6 GiB). The line keeps the most memory each running run's programs held, writes it in
 // the run's exited and release journal entries, and answers it to the run's wrapper when its
 // program ends (docs/heavy-runs.md, "Asking and running" and "The journal").
 // Fixture: recorded Mac ps rows: a crewmate's shell (4210) runs the outer wrapper (4301),
@@ -64,17 +64,14 @@ async function started() {
   line.observe(reading, rows);
   const run = await line.forTask("INF-10498").claim({ pid: GROUP, demand });
   if (run.state !== "running" || !run.id) throw new Error("the run starts at its first claim");
-  const journal = (): LoadJournalEntry[] =>
-    readFileSync(join(dir, "journal.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((text) => JSON.parse(text) as LoadJournalEntry);
+  const journal = () => readLoadJournal(dir);
   return {
     line,
     signals,
     id: run.id,
     journal,
-    release: () => journal().find((entry) => entry.event === "release" && entry.hold === run.id),
+    release: async () =>
+      (await journal()).find((entry) => entry.event === "release" && entry.hold === run.id),
     /** A fresh reading: the group, at this size, only while it lives. */
     read: (rssKib: number) => {
       rows = live ? [...wrapper(), ...group(rssKib)] : wrapper();
@@ -102,7 +99,7 @@ async function started() {
 
 describe("a run's measured peak", () => {
   // Rule: when a declared run's program has ended and its group with it, the peak its wrapper
-  // reads is the peak its release entry writes, and both are the highest summed resident memory
+  // reads is the peak its release entry writes, and both are the most its programs held in any
   // of the readings that listed its group while it held its place, with their count.
   // Bounded check: every order of two fresh readings (1.5 GiB and 3 GiB), the group's end, a
   // reading taken before that end but landing after it (2.5 GiB), and the wrapper's request,
@@ -160,10 +157,10 @@ describe("a run's measured peak", () => {
       const expected =
         peakKib === undefined ? { readings: 0 } : { peakBytes: peakKib * kib, readings };
       expect(answer).toEqual({ id: f.id, demand, ...expected, ended: true });
-      const release = f.release();
+      const release = await f.release();
       expect(release).toMatchObject(expected);
       expect(release?.peakBytes).toBe(answer?.peakBytes);
-      expect(f.journal().filter((entry) => entry.event === "release")).toHaveLength(1);
+      expect((await f.journal()).filter((entry) => entry.event === "release")).toHaveLength(1);
     });
 
   it("says a run that ended before any reading was not measured", async () => {
@@ -171,8 +168,8 @@ describe("a run's measured peak", () => {
     f.end();
     const answer = await f.line.forTask("INF-10498").peak(CALLER);
     expect(answer).toEqual({ id: f.id, demand, readings: 0, ended: true });
-    expect(f.release()).toMatchObject({ readings: 0 });
-    expect(f.release()).not.toHaveProperty("peakBytes");
+    expect(await f.release()).toMatchObject({ readings: 0 });
+    expect(await f.release()).not.toHaveProperty("peakBytes");
   });
 
   it("writes the peak so far when the program exits and waits for a group the program left running", async () => {
@@ -180,7 +177,7 @@ describe("a run's measured peak", () => {
     const f = await started();
     f.read(3 * 1024 * 1024);
     f.leaveHelper(7980);
-    expect(f.journal().find((entry) => entry.event === "exited")).toMatchObject({
+    expect((await f.journal()).find((entry) => entry.event === "exited")).toMatchObject({
       residentBytes: 7980 * kib,
       peakBytes: 3 * gib,
       readings: 2,
@@ -194,7 +191,7 @@ describe("a run's measured peak", () => {
       readings: 2,
       ended: false,
     });
-    expect(f.release()).toBeUndefined();
+    expect(await f.release()).toBeUndefined();
   });
 
   // Review finding peak-loses-cancel-reason: the wrapper's request can see a cancelled run's
@@ -217,8 +214,8 @@ describe("a run's measured peak", () => {
     });
     await vi.advanceTimersByTimeAsync(200);
     expect(await cancelled).toEqual({ id: f.id, state: "running", signal: "TERM" });
-    expect(f.release()).toMatchObject({ why: "its task cancelled it", peakBytes: 2 * gib });
-    expect(f.journal().filter((entry) => entry.event === "release")).toHaveLength(1);
+    expect(await f.release()).toMatchObject({ why: "its task cancelled it", peakBytes: 2 * gib });
+    expect((await f.journal()).filter((entry) => entry.event === "release")).toHaveLength(1);
   });
 
   it("answers another task as if the run did not exist", async () => {
@@ -228,7 +225,7 @@ describe("a run's measured peak", () => {
     await expect(f.line.forTask("INF-24").peak(CALLER)).rejects.toThrow(
       "This task has no run started by that process in this computer's line.",
     );
-    expect(f.release()).toBeUndefined();
+    expect(await f.release()).toBeUndefined();
   });
 });
 

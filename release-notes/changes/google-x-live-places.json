@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "google-x-live-places",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Google and X content now leaves every place your crew works from",
+      "body": "Some words from Google and X could outlast their 30 days, or Delete Google content and Delete X content: a message still waiting for a crewmate, a task's timeline, a question Google asked on a card, a note you pointed at one, and a picture saved from X. They now go with the rest. A card whose question is gone says so. Delete's answer and Google's notice also say that old copies, such as what a move to another computer left behind, stay until they are removed.",
+      "noPicture": "The rows look as they did; the change is what a delete reaches and one sentence in its answer.",
+      "docsSite": [
+        "integrations"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

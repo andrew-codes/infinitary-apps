@@ -4,13 +4,16 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import * as m from "../../src/shared/i18n/messages.generated";
 import type { CallLive } from "../../src/shared/liveVoice";
-import { seedGrokVoicePicked } from "../helpers/liveVoiceHome";
+import { cardInFront, seedGrokVoicePicked } from "../helpers/liveVoiceHome";
 import { scratchDir } from "../helpers/scratchDirs";
+import { DICTATION_KEY, holdPastTheHold, voiceSettled } from "./dictation";
 import { type LaunchedApp, launchApp } from "./launch";
 import { startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
-import { shownCard } from "./stack";
-import { focusOn, pressKey, runFromSearch } from "./windowKeys";
+import { joinByLink } from "./replacedPage";
+import { provideSpeech, waitForSpeechCapture } from "./speech";
+import { cardReply, shownCard } from "./stack";
+import { focusOn, pressKey, pressWindowKey, runFromSearch } from "./windowKeys";
 
 /**
  * A call with the first mate from another computer (docs/live-voice.md, "From
@@ -22,7 +25,7 @@ import { focusOn, pressKey, runFromSearch } from "./windowKeys";
  * the first mate's computer alone, which hears this window and knows its card,
  * its words reach this window and not the first mate's own, a second call is
  * refused while one is on, and a connection that drops ends the call at both
- * ends with this window's microphone no longer allowed and its line saying
+ * ends with this window's microphone no longer allowed with dictation off, and its line saying
  * "The call dropped" (the captain's pick when a link drops mid-call: end the
  * call and say so), until a new call starts once the first mate's computer is
  * back.
@@ -72,9 +75,7 @@ async function press(control: Locator): Promise<void> {
 /** Joins `view` to `home`, as a link pasted in Devices does; joining starts the window over. */
 async function joinTo(view: Page, home: Page): Promise<void> {
   const invite = await home.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
-  await view.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(view, invite.link);
   await expect(contactOf(view)).toHaveAttribute("data-remote-control", "in-reach");
 }
 const contactOf = (view: Page) => view.locator("[data-remote-control]");
@@ -109,21 +110,81 @@ test("another computer holds the same call with its own card, and loses it with 
   let air: LaunchedApp | undefined;
   try {
     // No voice address of its own: a call this window opened itself would reach a closed port.
+    const transcript = "Shelter Bay";
     air = await launchApp({
       useAppMediaPermissions: true,
+      voiceTranscript: transcript,
       env: { INFINITARY_DEVICE_NAME: "MacBook Air" },
     });
     const view = air.page;
+    const airApp = air.app;
     await joinTo(view, pro.page);
+    // Dictation in every window (docs/composer.md): a hold stays local and writes into the focused reply, never the call.
+    await test.step("dictate a reply on the other computer, then leave only calls allowed to use its microphone", async () => {
+      await expect(shownCard(view, CARDS.harbour)).toBeVisible();
+      await provideSpeech(view);
+      await voiceSettled(view);
+      const reply = cardReply(view);
+      await focusOn(reply.field);
+      await view.keyboard.down(DICTATION_KEY);
+      await waitForSpeechCapture(view);
+      await holdPastTheHold(view);
+      await view.keyboard.up(DICTATION_KEY);
+      await expect(reply.field).toHaveValue(`${transcript} `);
+      await expect(reply.field).toBeFocused();
+      await expect(promptInput(view)).toHaveValue("");
+      expect(voice.urls).toHaveLength(0);
+      await view.evaluate(async () => {
+        const settings = window.infinitary.settings;
+        await settings.setDictation({ ...(await settings.getDictation()), enabled: false });
+      });
+      // The call uses the fake device alone, not the worklet supplying speech for dictation.
+      await view.reload();
+      await expect(shownCard(view, CARDS.harbour)).toBeVisible();
+      expect(await microphoneOpens(view)).toBe(false);
+      expect(
+        (await pro.page.evaluate(() => window.infinitary.settings.getDictation())).enabled,
+      ).toBe(true);
+    });
     await listen(pro.page);
     await listen(view);
+
+    // INF-16350: Live voice lists every provider wherever the person picks one.
+    await test.step("Settings here lists every provider the first mate's computer can call through", async () => {
+      await pressWindowKey(airApp, ",", ["meta"]);
+      const tab = view.locator('[role="tab"][id$="-tab-subscriptions"]');
+      await press(tab);
+      const group = view.locator('[data-slot-group="live-voice"]');
+      await expect(
+        group.getByRole("radio", {
+          name: m.settingsLiveVoiceLine({ model: "Grok Voice", provider: "Grok" }),
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+      await expect(group.locator("[data-live-voice-source]")).toHaveCount(5);
+      // A run on a chosen data folder offers no Secrets (docs/secrets.md), so Google says it
+      // cannot keep a key here and offers no step; the other three each offer theirs.
+      await expect
+        .poll(() =>
+          group
+            .locator("[data-live-voice-unlock]")
+            .evaluateAll((buttons) =>
+              buttons.map((button) => button.getAttribute("data-live-voice-unlock")),
+            ),
+        )
+        .toEqual(["openai", "bedrock", "openrouter"]);
+      await expect(group.locator('[data-live-voice-source="gemini"]')).toContainText(
+        m.settingsLiveVoiceWhyNoStorage(),
+      );
+      await pressKey(tab, "Escape");
+      await expect(promptInput(view)).toBeVisible();
+    });
 
     await test.step("Call opens the call from here, on this window's card", async () => {
       await expect(shownCard(view, CARDS.harbour)).toBeVisible();
       await press(callButton(view));
       await expect(callRow(view)).toHaveAttribute("data-call-row", "live");
       expect(voice.urls).toHaveLength(1);
-      await expect.poll(() => voice.instructions()).toContain(CARDS.harbour);
+      await expect.poll(() => voice.instructions()).toContain(cardInFront(CARDS.harbour));
       expect(await microphoneOpens(view)).toBe(true);
     });
 
@@ -137,10 +198,10 @@ test("another computer holds the same call with its own card, and loses it with 
         .toContainEqual(
           expect.objectContaining({ kind: "words", who: "first-mate", text: "Two names fit." }),
         );
-      await runFromSearch(air!.app, view, "cards.next");
+      await runFromSearch(airApp, view, "cards.next");
       await expect(shownCard(view, CARDS.tide)).toBeVisible();
-      await expect.poll(() => voice.instructions()).toContain(CARDS.tide);
-      expect(voice.instructions()).not.toContain(CARDS.harbour);
+      await expect.poll(() => voice.instructions()).toContain(cardInFront(CARDS.tide));
+      expect(voice.instructions()).not.toContain(cardInFront(CARDS.harbour));
       expect(await heard(pro.page)).toEqual([]);
       await view.screenshot({ path: test.info().outputPath("call-from-another-computer.png") });
     });

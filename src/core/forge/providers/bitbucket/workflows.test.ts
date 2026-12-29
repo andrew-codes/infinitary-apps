@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { failedRunJobs, runFinished } from "../../../orchestrator/runWatch";
+import { WorkflowEvidenceService } from "../../../orchestrator/workflowEvidence";
+import type { TaskService } from "../../../tasks/taskService";
+import type { RepoRegistry } from "../../../workspace/repoRegistry";
 import type { ForgeWorkflows } from "../../workflows";
 import { BitbucketForge } from "./bitbucketForge";
 
@@ -65,13 +68,17 @@ const steps = {
   ],
 };
 
-function standIn(logLocation: string | null) {
+/** `now` answers the pipeline and the step's log as they stand, for a test that reruns it. */
+function standIn(
+  logLocation: string | null,
+  now = () => ({ pipeline, log: "\u001b[32m+ pnpm test\u001b[0m\nFAIL notes.test.ts\n" }),
+) {
   const sent: { url: string; key: string | null }[] = [];
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
     sent.push({ url, key: new Headers(init?.headers).get("Authorization") });
     const path = url.startsWith(API) ? url.slice(API.length) : url;
-    if (path === `${REPO}/pipelines/57`) return Response.json(pipeline);
+    if (path === `${REPO}/pipelines/57`) return Response.json(now().pipeline);
     if (path === `${REPO}/pipelines/${encodeURIComponent(PIPELINE)}/steps?pagelen=100`)
       return Response.json(steps);
     if (
@@ -80,7 +87,7 @@ function standIn(logLocation: string | null) {
     )
       return logLocation
         ? new Response(null, { status: 307, headers: { location: logLocation } })
-        : new Response("\u001b[32m+ pnpm test\u001b[0m\nFAIL notes.test.ts\n");
+        : new Response(now().log);
     if (url === LOG_STORE) return new Response("+ pnpm test\nFAIL notes.test.ts\n");
     return Response.json({ type: "error" }, { status: 404 });
   });
@@ -88,7 +95,7 @@ function standIn(logLocation: string | null) {
     { kind: "bitbucket", host: "bitbucket.org", owner: "field-team", name: "field-notes", dir: "" },
     { token: async () => KEY, apiBaseUrl: API, fetch: fetcher },
   );
-  return { workflows: forge.workflows, sent };
+  return { forge, workflows: forge.workflows, sent };
 }
 
 describe("Bitbucket Pipelines for the crewmate's evidence tools", () => {
@@ -151,5 +158,37 @@ describe("Bitbucket Pipelines for the crewmate's evidence tools", () => {
       message: expect.stringContaining("offers no download of a pipeline's artifacts"),
     });
     expect(sent).toEqual([]);
+  });
+
+  // INF-18500's approved plan, part logs-once, "the same for GitLab's and Bitbucket's log
+  // readers. Confirm that a rerun gives a job a new number": on Bitbucket it does not, a
+  // step keeping its place, so the kept log must not outlive the rerun.
+  it("reads a finished step's log once for every page, and again once the pipeline was rerun", async () => {
+    let current = { pipeline, log: "+ pnpm test\nFAIL notes.test.ts\n" };
+    const { forge, sent } = standIn(null, () => current);
+    Object.assign(forge, { signInStamp: () => "bitbucket.org {7c1f} 1766700000000" });
+    const service = new WorkflowEvidenceService({
+      tasks: {
+        get: () => ({ id: "task-1", repoId: "repo-1", worktreeDir: "/unused" }),
+      } as unknown as TaskService,
+      repos: {
+        get: () => ({
+          path: "/unused",
+          origin: "https://bitbucket.org/field-team/field-notes.git",
+        }),
+      } as unknown as RepoRegistry,
+      forgeFor: () => forge,
+    });
+    const line = async (offset: number) =>
+      JSON.parse(await service.read("task-1", { runId: 57, jobId: 2, offset, limit: 1 })).lines[0];
+    expect([await line(1), await line(2)]).toEqual(["+ pnpm test", "FAIL notes.test.ts"]);
+    const logs = () => sent.filter((entry) => entry.url.endsWith("/log")).length;
+    expect(logs()).toBe(1);
+    current = {
+      pipeline: { ...pipeline, run_number: 3, completed_on: "2026-11-19T18:21:07.530Z" },
+      log: "+ pnpm test\n14 passed\n",
+    };
+    expect(await line(2)).toBe("14 passed");
+    expect(logs()).toBe(2);
   });
 });

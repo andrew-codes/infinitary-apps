@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "one-call-handover",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate starts a plain fix in one step",
+      "body": "Ask for one plain fix or change in a project your first mate knows, and it starts the work with a single call instead of reading its guides first. The crewmate gets your message whole, exactly as you wrote it. A task title that runs long is now cut at a word instead of being sent back.",
+      "noPicture": "This changes how the first mate starts work, not how any view looks.",
+      "noDocsSite": "No docs site page describes the calls the first mate makes to start work.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -5,21 +5,21 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { isBridgedAppTool } from "../src/core/axi/appToolRegistry";
-import {
-  DISTINCTIVE_BRIDGED_APP_TOOLS,
-  keepAppToolMentions,
-  renderKeptAppToolMentions,
-  withAppToolWords,
-} from "../src/core/axi/appToolWords";
-import { browserCommands, browserRules } from "../src/core/axi/browserCommands";
+import { DISTINCTIVE_BRIDGED_APP_TOOLS } from "../src/core/axi/appToolWords";
+import { BROWSER_RULES, browserCommands } from "../src/core/axi/browserCommands";
 import { claudeCrewmateTools } from "../src/core/claude/claudeTaskTools";
-import { mergeWriteRefusal } from "../src/core/forge/apiWriteGuard";
+import { MERGE_WRITE_REFUSAL } from "../src/core/forge/apiWriteGuard";
 import { renderBriefKnowledge } from "../src/core/knowledge/context";
-import { crewmateAnswerAsk } from "../src/core/orchestrator/answerDelivery";
+import { CREWMATE_ANSWER_ASK } from "../src/core/orchestrator/answerDelivery";
 import { captainWordsCards } from "../src/core/orchestrator/captainOverrides";
-import { threadSteerPreamble } from "../src/core/orchestrator/captainWakes";
-import { standingWithoutWrite } from "../src/core/orchestrator/cardYeses";
+import {
+  THREAD_APP_CARD_PREAMBLE,
+  THREAD_STEER_PREAMBLE,
+} from "../src/core/orchestrator/captainWakes";
+import { STANDING_WITHOUT_WRITE } from "../src/core/orchestrator/cardYeses";
+import { REBUILD_WORDS } from "../src/core/orchestrator/changeRebuild";
 import { foldRecoveryText } from "../src/core/orchestrator/crewFolds";
+import { waitingReplyNote } from "../src/core/orchestrator/crewmateCardChecks";
 import {
   notYourProgramRefusal,
   programStartedAnswer,
@@ -41,29 +41,30 @@ import {
 } from "../src/core/orchestrator/intentBrief";
 import { notStandingWords } from "../src/core/orchestrator/keptWriteYes";
 import {
-  coveredBatchStep,
-  coveredOutsideLeftOutStep,
+  COVERED_BATCH_STEP,
+  COVERED_OUTSIDE_LEFT_OUT_STEP,
 } from "../src/core/orchestrator/mergeAuthorization";
 import { mergeCardAnswer } from "../src/core/orchestrator/mergeCardSteps";
+import { renderPlanCritiqueBrief } from "../src/core/orchestrator/planCritiqueWords";
 import { unknownWaitRefusal, wholeAsksReceipt } from "../src/core/orchestrator/reportIntake";
-import { reviewCardRules } from "../src/core/orchestrator/reportWakes";
+import { REVIEW_CARD_RULES } from "../src/core/orchestrator/reportWakes";
 import { foldStandingWords, restartStandingWords } from "../src/core/orchestrator/restartStanding";
 import { renderSideEffectSection } from "../src/core/orchestrator/sideEffectBrief";
-import { guidanceMarkWords, renderWake, type WakeFacts } from "../src/core/orchestrator/wakes";
+import { GUIDANCE_MARK_WORDS, renderWake, type WakeFacts } from "../src/core/orchestrator/wakes";
 import { seedWorkspaceSkills } from "../src/core/personal/workspaceSkills";
-import { crewmateToolsFor } from "../src/core/pi/crewmateTaskTools";
+import { CREWMATE_TOOLS } from "../src/core/pi/crewmateTaskTools";
 import { createCrewmateTools } from "../src/core/pi/crewmateTools";
 import { renderCaptureText, renderPlaceText } from "../src/core/pi/panelTools";
 import {
   buildCrewmateSystemPrompt,
-  buildFirstmateSystemPrompt,
   type CrewmateBackend,
   type CrewmateComputers,
   type CrewmateProcedureFacts,
 } from "../src/core/pi/piResources";
-import { rigorSafety } from "../src/core/prompts/validationResources";
+import { RIGOR_SAFETY } from "../src/core/prompts/validationResources";
 import { BUILTIN_RUNBOOK_ORDER, Runbooks } from "../src/core/runbooks/runbooks";
 import { CHANGE_RECOVERY, changeRecoveryCheck } from "../src/core/session/workRecovery";
+import { deliveredAsk } from "../src/core/tasks/reportEntry";
 import { seedTask } from "../src/core/tasks/seedTask";
 import type { AlreadyAllowed } from "../src/shared/captainAllowances";
 import type { WorkInvokeChannel } from "../src/shared/ipc";
@@ -75,10 +76,9 @@ import { crewmateToolDelegate } from "./helpers/crewmateToolDelegate";
  * INF-9584 part 3 (`served-words`): every served mention of a bridged crewmate
  * app tool goes through one words helper (`src/core/axi/appToolWords.ts`).
  *
- * When rendered in `"commands"` mode, no bare bridged snake_case tool name may
- * appear in any crewmate served surface (prompts, tool descriptions/parameters,
- * runbooks, skills, briefs, wakes, or refusals). When rendered in `"tools"`
- * mode, the helper names the tools as today, and first mate text stays on tools.
+ * No bare bridged snake_case tool name may appear in any crewmate served
+ * surface (prompts, tool descriptions/parameters, runbooks, skills, briefs,
+ * wakes, or refusals): a crewmate reaches every one only as a command.
  */
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -236,6 +236,129 @@ function unknownCloseCardWords(): string {
   throw new Error("closing an unknown card was not refused");
 }
 
+/** The refusal a crewmate's new card carrying a reply gets while the captain's reply under another card waits, read from the card service itself. */
+function waitingReplyEmitWords(): string {
+  const { tasks, make } = cardServiceSetup();
+  seedTask(tasks, { id: "t1", title: "Fix the pin", status: "idle" });
+  const cards = make();
+  try {
+    const first = cards.emitCrewmateCard(
+      "t1",
+      { title: "The pin moved", body: "<p>It moved.</p>", actions: [] },
+      "m",
+    );
+    cards.closeOut({ kind: "crewmate", taskId: "t1" }, "report");
+    cards.addMessage(first, "captain", "Why did it move?");
+    cards.emitCrewmateCard(
+      "t1",
+      {
+        id: "pin-answer",
+        title: "The pin moved on purpose",
+        body: "<p>On purpose.</p>",
+        actions: [],
+        reply: "It moved on purpose.",
+      },
+      "m",
+    );
+  } catch (refused) {
+    return (refused as Error).message;
+  } finally {
+    cards.dispose();
+  }
+  throw new Error("a new card carrying a reply was not refused");
+}
+
+/**
+ * The refusals a revision of someone else's card gets when only its thread
+ * takes words: the card has closed, or a choice on it carries an effect. Read
+ * from the card service itself; the first mate and crewmates both meet them.
+ */
+function contributionRefusalWords(): string[] {
+  const { tasks, make } = cardServiceSetup();
+  seedTask(tasks, { id: "t1", title: "Fix the pin", status: "idle" });
+  seedTask(tasks, { id: "t2", title: "Fix the footer", status: "idle" });
+  const cards = make();
+  const other = { actor: "crewmate", taskId: "t2" } as const;
+  const words = { title: "Pins", body: "<p>Pins.</p>", actions: [] };
+  const refusal = (mutation: ReturnType<typeof cards.contribute>) => {
+    if (mutation.effect !== "refused" || !mutation.refusal)
+      throw new Error(`not refused: ${mutation.effect}`);
+    return mutation.refusal;
+  };
+  try {
+    const card = (actions: { id: string; label: string; effect?: unknown }[]) => {
+      const id = cards.emitCrewmateCard(
+        "t1",
+        { title: "The pin moved", body: "<p>It moved.</p>", actions } as never,
+        "m",
+      );
+      cards.closeOut({ kind: "crewmate", taskId: "t1" }, "idle");
+      return id;
+    };
+    const opened = card([
+      { id: "open", label: "Open browser", effect: { kind: "open", target: "browser" } },
+    ]);
+    const effect = refusal(
+      cards.contribute(
+        other,
+        { ...words, id: opened },
+        { expectedRevision: cards.cardRead(opened)?.revision },
+      ),
+    );
+    const closing = card([]);
+    const revision = cards.cardRead(closing)?.revision;
+    cards.close(closing, { kind: "crewmate", taskId: "t1" }, "answered elsewhere");
+    const closed = refusal(
+      cards.contribute(other, { ...words, id: closing }, { expectedRevision: revision }),
+    );
+    return [effect, closed];
+  } finally {
+    cards.dispose();
+  }
+}
+
+/** The refusal the first mate's close of a crewmate's card gets, read from the card service itself. */
+function notYoursCloseWords(): string {
+  const { tasks, make } = cardServiceSetup();
+  seedTask(tasks, { id: "t1", title: "Fix the pin", status: "idle" });
+  const cards = make();
+  try {
+    const id = cards.emitCrewmateCard(
+      "t1",
+      { title: "The pin moved", body: "<p>It moved.</p>", actions: [] },
+      "m",
+    );
+    cards.closeOut({ kind: "crewmate", taskId: "t1" }, "idle");
+    cards.close(id, { kind: "firstmate" });
+  } catch (refused) {
+    return (refused as Error).message;
+  } finally {
+    cards.dispose();
+  }
+  throw new Error("the first mate's close of a crewmate's card was not refused");
+}
+
+/** A plan critique's brief as its critic reads it. */
+function planCritiqueBriefWords(): string {
+  return renderPlanCritiqueBrief({
+    planTitle: "Move the pin",
+    goal: "Move the pin.",
+    userWords: "move the pin",
+    thread: [],
+    card: { file: "plan.html" },
+    plannerReport: "The plan is up.",
+    plannerKey: "INF-7",
+  });
+}
+
+/** The mark a report's needs_firstmate carries when it arrives cut. */
+const CUT_ASK_MARK = () => deliveredAsk("x".repeat(5000), "needs_firstmate", "INF-1").delivered;
+
+/** A host whose task has a captain's reply waiting on its author, for the note a held completion card adds. */
+const THREAD_ANSWER_HOST = {
+  cards: { threadAwaitingAuthor: () => true },
+} as unknown as Parameters<typeof waitingReplyNote>[0];
+
 /**
  * What the captain already allowed, as a crewmate reads it: the standing
  * override (with holds it passes, and with only its standing words once the
@@ -301,11 +424,9 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
         name: `crewmate prompt (${runtime ?? "unplaced"}, ${kind ? `${kind.delivery}/${kind.rigor}` : "unknown"})`,
         text: buildCrewmateSystemPrompt(
           runtime,
-          "/tmp/evidence",
-          "/tmp/card-bodies",
+          true,
           true,
           kind,
-          "/tmp/temp",
           COMPUTERS,
           true,
           true,
@@ -318,7 +439,7 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
     }
   }
 
-  for (const tool of crewmateToolsFor()) {
+  for (const tool of CREWMATE_TOOLS) {
     if (!isBridgedAppTool(tool.name)) continue;
     surfaces.push({ name: `crewmate tool ${tool.name} description`, text: tool.description });
     surfaces.push({
@@ -505,12 +626,6 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
     name: "renderFollowupBrief",
     text: renderFollowupBrief(followup, "queue-pr"),
   });
-  surfaces.push({
-    name: "renderFollowupBrief (filed kept, read by its crewmate)",
-    text: renderKeptAppToolMentions(
-      keepAppToolMentions(() => renderFollowupBrief(followup, "queue-pr")),
-    ),
-  });
 
   for (const facts of CREWMATE_WAKES) {
     surfaces.push({ name: `wake ${facts.kind}`, text: renderWake({ facts }) });
@@ -518,7 +633,7 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
   for (const facts of BATCH_REPAIR_REFUSED) {
     surfaces.push({ name: `wake ${JSON.stringify(facts)}`, text: renderWake({ facts }) });
   }
-  surfaces.push({ name: "threadSteerPreamble", text: threadSteerPreamble() });
+  surfaces.push({ name: "threadSteerPreamble", text: THREAD_STEER_PREAMBLE });
   surfaces.push({ name: "idleThreadNudgeText", text: idleThreadNudgeText(undefined, true) });
   surfaces.push({
     name: "idleNoteNudgeText",
@@ -552,9 +667,9 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
     name: "crewmateRestartText",
     text: crewmateRestartText({ restart: { from: "pi", changed: "context" }, taskKey: "INF-1" }),
   });
-  surfaces.push({ name: "rigorSafety", text: rigorSafety() });
-  surfaces.push({ name: "reviewCardRules", text: reviewCardRules() });
-  surfaces.push({ name: "guidanceMarkWords", text: guidanceMarkWords() });
+  surfaces.push({ name: "rigorSafety", text: RIGOR_SAFETY });
+  surfaces.push({ name: "reviewCardRules", text: REVIEW_CARD_RULES });
+  surfaces.push({ name: "guidanceMarkWords", text: GUIDANCE_MARK_WORDS });
   surfaces.push({
     name: "foldRecoveryText",
     text: foldRecoveryText({
@@ -581,8 +696,36 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
   expect(captainCards).toContain("for the rest");
   surfaces.push({ name: "captainWordsCards", text: captainCards });
   surfaces.push({ name: "unknownCloseCardRefusal (crewmate)", text: unknownCloseCardWords() });
+  surfaces.push({ name: "emit_card waiting-reply refusal", text: waitingReplyEmitWords() });
+  surfaces.push({ name: "waitingReplyNote", text: waitingReplyNote(THREAD_ANSWER_HOST, "t1") });
+  surfaces.push({ name: "threadAppCardPreamble", text: THREAD_APP_CARD_PREAMBLE });
+  for (const [at, text] of contributionRefusalWords().entries())
+    surfaces.push({ name: `contribution refusal ${at}`, text });
+  surfaces.push({ name: "renderPlanCritiqueBrief", text: planCritiqueBriefWords() });
+  surfaces.push({ name: "deliveredAsk cut mark", text: CUT_ASK_MARK() });
   surfaces.push({ name: "BATCH_SENT_BACK_WORDS.reproof", text: BATCH_SENT_BACK_WORDS.reproof });
   surfaces.push({ name: "BATCH_SENT_BACK_WORDS.outside", text: BATCH_SENT_BACK_WORDS.outside });
+  const rebuildRefusals: Record<keyof typeof REBUILD_WORDS, string> = {
+    beside: REBUILD_WORDS.beside(["head"]),
+    same: REBUILD_WORDS.same("inf/fix-pin"),
+    notCheckedOut: REBUILD_WORDS.notCheckedOut("inf/fix-pin-2", "inf/fix-pin"),
+    workGoesInto: REBUILD_WORDS.workGoesInto("main"),
+    another: REBUILD_WORDS.another("inf/other-task"),
+    selected: REBUILD_WORDS.selected("inf/fix-pin"),
+    ownRequest: REBUILD_WORDS.ownRequest("PR #12", "inf/fix-pin"),
+    changed: REBUILD_WORDS.changed(),
+    bindings: REBUILD_WORDS.bindings("inf/fix-pin-2", "the folder is locked."),
+    notRestored: REBUILD_WORDS.notRestored("inf/fix-pin", "inf/fix-pin-2", "the folder is locked."),
+    approved: REBUILD_WORDS.approved("inf/fix-pin", undefined),
+    moved: REBUILD_WORDS.moved("inf/fix-pin", "a".repeat(40), "inf/fix-pin-2"),
+    movedLocal: REBUILD_WORDS.movedLocal("inf/fix-pin", "a".repeat(40), "inf/fix-pin-2"),
+    folderGone: REBUILD_WORDS.folderGone,
+    timeline: REBUILD_WORDS.timeline("inf/fix-pin", "a".repeat(40), "inf/fix-pin-2"),
+    elsewhere: REBUILD_WORDS.elsewhere("inf/fix-pin-2", "inf/fix-pin"),
+  };
+  for (const [name, text] of Object.entries(rebuildRefusals)) {
+    surfaces.push({ name: `REBUILD_WORDS.${name}`, text });
+  }
   surfaces.push({
     name: "renderResultShapeSection",
     text: renderResultShapeSection({ type: "object", properties: { ok: { type: "boolean" } } }),
@@ -592,16 +735,16 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
     counts: { personal: 2, findings: 3, sources: 1 },
   });
   if (briefKnowledge) surfaces.push({ name: "renderBriefKnowledge", text: briefKnowledge });
-  surfaces.push({ name: "browserRules", text: Object.values(browserRules()).join("\n") });
+  surfaces.push({ name: "browserRules", text: Object.values(BROWSER_RULES).join("\n") });
   for (const [cmdName, cmd] of Object.entries(browserCommands())) {
     surfaces.push({ name: `browserCommands.${cmdName}`, text: cmd.description });
   }
-  surfaces.push({ name: "mergeWriteRefusal", text: mergeWriteRefusal() });
-  surfaces.push({ name: "crewmateAnswerAsk", text: crewmateAnswerAsk() });
-  surfaces.push({ name: "standingWithoutWrite", text: standingWithoutWrite() });
+  surfaces.push({ name: "mergeWriteRefusal", text: MERGE_WRITE_REFUSAL });
+  surfaces.push({ name: "crewmateAnswerAsk", text: CREWMATE_ANSWER_ASK });
+  surfaces.push({ name: "standingWithoutWrite", text: STANDING_WITHOUT_WRITE });
   surfaces.push(...allowedSurfaces());
-  surfaces.push({ name: "coveredBatchStep", text: coveredBatchStep() });
-  surfaces.push({ name: "coveredOutsideLeftOutStep", text: coveredOutsideLeftOutStep() });
+  surfaces.push({ name: "coveredBatchStep", text: COVERED_BATCH_STEP });
+  surfaces.push({ name: "coveredOutsideLeftOutStep", text: COVERED_OUTSIDE_LEFT_OUT_STEP });
   surfaces.push({
     name: "mergeCardAnswer",
     text: mergeCardAnswer({
@@ -646,8 +789,8 @@ async function collectCrewmateSurfaces(): Promise<Surface[]> {
 }
 
 describe("served crewmate text names app tools through one helper (INF-9584 part 3)", () => {
-  it("refuses any bare bridged tool name in crewmate served text when commands mode is active", async () => {
-    const surfaces = await withAppToolWords("commands", () => collectCrewmateSurfaces());
+  it("refuses any bare bridged tool name in crewmate served text", async () => {
+    const surfaces = await collectCrewmateSurfaces();
     const leaks: string[] = [];
     for (const { name, text } of surfaces) {
       expect(typeof text, `${name} should produce a string`).toBe("string");
@@ -663,13 +806,14 @@ describe("served crewmate text names app tools through one helper (INF-9584 part
     }
     expect(
       leaks,
-      "crewmate served text contains bare bridged tool names in commands mode instead of using appTool()",
+      "crewmate served text contains bare bridged tool names instead of using appTool()",
     ).toEqual([]);
   });
 
-  it("names the write in its reader's words in the Already allowed list, standing override and kept write's hold", () => {
-    const read = (surfaces: Surface[]) => surfaces.map((surface) => surface.text).join("\n");
-    const commands = read(withAppToolWords("commands", allowedSurfaces));
+  it("names the write as its command in the Already allowed list, standing override and kept write's hold", () => {
+    const commands = allowedSurfaces()
+      .map((surface) => surface.text)
+      .join("\n");
     expect(commands).toContain(
       "for a write infinitary-forge-axi write would keep, name the entry's card as its allowance",
     );
@@ -678,33 +822,39 @@ describe("served crewmate text names app tools through one helper (INF-9584 part
     );
     expect(commands).toContain("or infinitary-forge-axi write names as its allowance a yes");
     expect(commands).not.toContain("github_write");
-
-    const tools = read(withAppToolWords("tools", allowedSurfaces));
-    expect(tools).toContain("for a write github_write would keep, name the entry's card");
-    expect(tools).toContain(
-      "a validation effect or a write github_write would keep that these words cover",
-    );
-    expect(tools).toContain("or github_write names as its allowance a yes");
-
-    // A brief written now for a reader whose words are not known yet reads in that reader's words.
-    const kept = read(keepAppToolMentions(allowedSurfaces));
-    expect(renderKeptAppToolMentions(kept, "commands")).toBe(commands);
-    expect(renderKeptAppToolMentions(kept, "tools")).toBe(tools);
   });
 
-  it("preserves tool names in tools mode and leaves first mate prompts on tools", async () => {
-    const toolSurfaces = await withAppToolWords("tools", () => collectCrewmateSurfaces());
-    const joined = toolSurfaces.map((surface) => surface.text).join("\n");
-    expect(joined).toContain("emit_card");
-    expect(joined).toContain("check_change");
-    expect(joined).toContain("show_merge_card");
-    expect(joined).toContain("note_progress");
-    expect(joined).toContain("lint_panel");
+  it("names reply and tasks as the crewmate's commands in the thread-answer texts, the plan critique brief and the cut mark", () => {
+    const commands = {
+      emit: waitingReplyEmitWords(),
+      note: waitingReplyNote(THREAD_ANSWER_HOST, "t1"),
+      preamble: THREAD_APP_CARD_PREAMBLE,
+      critique: planCritiqueBriefWords(),
+      mark: CUT_ASK_MARK(),
+    };
+    expect(commands.emit).toContain(
+      "or answer it with infinitary-card-axi reply on its card_id and emit this card without reply.",
+    );
+    expect(commands.note).toContain("answer it now with infinitary-card-axi reply, in one line");
+    expect(commands.preamble).toContain(
+      "with infinitary-card-axi reply(card_id, text) - prose only",
+    );
+    expect(commands.critique).toContain("read with infinitary-task-axi tasks by that key");
+    expect(commands.mark).toContain(
+      "the whole is on this report: infinitary-task-axi tasks key INF-1 field reports]",
+    );
+  });
 
-    // First mate keeps its tools whole even if commands mode is active.
-    const fmTools = buildFirstmateSystemPrompt("pi");
-    const fmUnderCommands = withAppToolWords("commands", () => buildFirstmateSystemPrompt("pi"));
-    expect(fmUnderCommands).toBe(fmTools);
-    expect(fmUnderCommands).toContain("emit_card");
+  it("names the first mate's own commands in the texts it reads too: the close and contribution refusals and the cut mark", () => {
+    const seat = [notYoursCloseWords(), ...contributionRefusalWords(), CUT_ASK_MARK()];
+    const [close, , , mark] = seat;
+    expect(close).toContain(
+      "write on its thread with infinitary-card-axi emit under its full id carrying a reply alone",
+    );
+    expect(mark).toContain("infinitary-task-axi tasks key INF-1 field reports]");
+    for (const text of seat) {
+      expect([...text.matchAll(BARE_TOOL_RE)].map((match) => match[1])).toEqual([]);
+      expect([...text.matchAll(PLAIN_TOOL_MENTION_RE)].map((match) => match[0])).toEqual([]);
+    }
   });
 });

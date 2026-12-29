@@ -1,23 +1,26 @@
 import { createHash } from "node:crypto";
-import { isAbsolute } from "node:path";
 import type { ApprovalMode } from "@shared/approvalMode";
 import { HERE } from "@shared/deviceNames";
 import { type Said, said, saidLine } from "@shared/i18n/said";
 import { type CrewSearch, crewSearchFor } from "@shared/providers";
 import type { SourceIdentity } from "@shared/selfSource";
 import { ROUTED_SEARCH } from "@shared/webSearch";
+import { appTool } from "../axi/appToolWords";
+import {
+  CREW_COMMAND_TOOL,
+  type HeldCommands,
+  heldCommandTool,
+  READER_RECORD_REFUSALS,
+} from "../axi/crewCommandTool";
+import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import {
   appCommandsNote,
   appToolTextTokens,
-  appToolWordsFor,
   splitAppCommands,
   unservedToolTokens,
-} from "../axi/appToolSwitch";
-import { appTool, withAppToolWords } from "../axi/appToolWords";
-import { CREW_COMMAND_TOOL, type HeldCommands, heldCommandTool } from "../axi/crewCommandTool";
-import { APP_COMMAND_TOOL_NAME } from "../axi/names";
+} from "../axi/servedAppCommands";
 import { type AppPaths, crewmateSessionsDir } from "../paths";
-import { crewmateToolsFor } from "../pi/crewmateTaskTools";
+import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 import {
   buildCrewmateSystemPrompt,
   type CrewmateComputers,
@@ -33,6 +36,7 @@ import { sourceContext, sourceIdentity } from "../selfSource/resolve";
 import { serveAnswerFiles } from "../session/answerFiles";
 import { automaticCompaction } from "../session/compaction";
 import { CREWMATE_RETRIES } from "../session/conversationRules";
+import { onceOnDisk } from "../session/onceOnDisk";
 import type { OpenReads } from "../session/openReads";
 import {
   ANTIGRAVITY_TOKEN,
@@ -47,8 +51,10 @@ import {
   type TaskShell,
   type ThinkingLevel,
 } from "../session/session";
+import { isFileToken } from "../session/tokenFile";
 import { type BoundTool, bindTools, type CrewmateToolDelegate } from "../session/tools";
 import { approvalOwner, type MergeIssuer, mergeApprover } from "./mergeIssuerWords";
+import { crossingTold, type MovePath } from "./moveCrossing";
 import { type RestartStanding, restartStandingWords } from "./restartStanding";
 
 export { type CrewmateComputers, type CrewmateProcedureFacts, crewmateProcedureFor };
@@ -80,6 +86,12 @@ export type CrewmateSpec = CrewmateToolDelegate & {
    * watchdog may answer (INF-2603); a computer that runs work keeps its own.
    */
   openReads?: OpenReads;
+  /**
+   * Resolves once everything the app saved before it is asked is on the disk
+   * (`OnDisk`), which each answer that is not a read waits for; a computer that
+   * runs work has its answers from this Mac, which waits there (`PlacedRequests`).
+   */
+  onDisk?: () => Promise<void>;
   /** The task worktree the crewmate operates in. */
   cwd: string;
   /**
@@ -149,25 +161,32 @@ export type CrewmateSpec = CrewmateToolDelegate & {
    * Codex account that may make pictures when the session opens.
    */
   images?: true;
+  /**
+   * It is served `generate_video` and its line (docs/video-generation.md):
+   * set only while the Video generation switch is on and its computer has a
+   * Grok subscription that may make videos when the session opens.
+   */
+  videos?: true;
   /** What its shell carries: its task's commands (docs/axi-commands.md). */
   shell?: TaskShell;
   /**
-   * Its runtime's switch serves it the bridged app tools as task commands in
-   * its shell instead of tools (docs/axi-commands.md, "The switch"); the
-   * opener sets it only where its shell is granted them.
-   */
-  appCommands?: true;
-  /**
-   * Its `appCommands` run through its command tool over the tools it holds,
+   * The app's commands run through its command tool over the tools it holds,
    * since it has no task channel: an unsafe data reader, which has no shell,
    * or a crewmate whose computer opened none (docs/axi-commands.md, "With no
-   * task channel"). The opener sets it with `appCommands`.
+   * task channel"). Absent, they run in its shell. The opener sets it
+   * (`withAppCommands`).
    */
   appCommandTool?: true;
   /** This task's state a bare command shows, where its command tool runs here. */
   appHome?: HeldCommands["home"];
   /** This computer supports the declared heavy-run command. */
   load?: boolean;
+  /**
+   * Its computer's System resource scheduler is off: the load command stays
+   * for cancel, but it reads no words on declaring a run (docs/heavy-runs.md,
+   * "When the scheduler is off").
+   */
+  schedulerOff?: boolean;
   /** Its shell has `infinitary-stops-axi`, here or on the computer it runs on (docs/leftover-programs.md). */
   stops?: boolean;
   /** A local protected owner granted the closed Secrets command; not secret authority. */
@@ -187,7 +206,8 @@ const CLAUDE_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 /**
  * The recorded resume token, read by the backend that will reopen it: a Pi
- * session file is an absolute `.jsonl` path, a Claude session a uuid, an
+ * session file is an absolute `.jsonl` path in the form of the computer that
+ * wrote it (`isFileToken`), a Claude session a uuid, an
  * Antigravity conversation its id after `antigravity:`. A
  * token of the wrong shape (a record another backend wrote) reopens
  * nothing, so the crewmate starts a fresh conversation rather than failing
@@ -199,7 +219,7 @@ export function crewmateResume(
 ): SessionResume | undefined {
   if (!token) return undefined;
   if (backend === "pi") {
-    return isAbsolute(token) && token.endsWith(".jsonl")
+    return isFileToken(token) && token.endsWith(".jsonl")
       ? { backend: "pi", sessionFile: token }
       : undefined;
   }
@@ -287,7 +307,7 @@ export type CrewmateRestart =
   | { from: string; changed: "unopenable" }
   /** The earlier one reached its model's context limit and could not go on (`CrewRenewals.recoverContext`). */
   | { from: string; changed: "context" }
-  /** The provider kept refusing its requests the same way, and the first mate restarted it (`CrewRenewals.unstick`). */
+  /** Refused until another try could not help, by its provider or by the app's own custom reply rules, and the first mate restarted it (`CrewRenewals.unstick`). */
   | { from: string; changed: "refused" }
   /**
    * The app, or the computer that runs work it ran on, stopped unexpectedly
@@ -322,9 +342,33 @@ export type CrewmateRestart =
       changed: "computer";
       to: string;
       leftBehind?: { on: string; head: string };
+      /**
+       * The computer a move in reach left, and whether it was the first
+       * mate's own, so its words name what stayed there and what ended
+       * there from the crossing map (`crossingTold`); a restart an older
+       * build saved has none and names neither. `inContainer`: the task's
+       * commands run in a container, so it had one there.
+       */
+      left?: { on: string; home?: true; inContainer?: true };
       /** The first mate arrived on the computer whose work service ran it, and took the work over (docs/devices.md, "The work already there"). */
       joined?: true;
     };
+
+const UNSAVED = "unsaved:";
+
+/**
+ * The `from` of a restart whose earlier conversation the record never named,
+ * such as one whose first turn failed before its backend gave an id: `at`
+ * keeps each restart's once-name its own.
+ */
+export function unsavedConversation(at: number): string {
+  return `${UNSAVED}${at}`;
+}
+
+/** Whether a restart's `from` names no saved conversation (`unsavedConversation`). */
+export function isUnsavedConversation(from: string): boolean {
+  return from.startsWith(UNSAVED);
+}
 
 /**
  * The task timeline's line for a renewed conversation: what changed, and that
@@ -407,7 +451,7 @@ export function crewmateRestartText(input: {
       : restart.changed === "context"
         ? "your earlier conversation reached the model's context limit, so you continue in a new one."
         : restart.changed === "refused"
-          ? "the provider refused your earlier conversation's requests the same way several times in a row, so the first mate restarted you in a new one."
+          ? "another try in your earlier conversation would likely have been refused again, so the first mate restarted you in a new one."
           : restart.changed === "repair"
             ? // i18n-exempt: served to the crewmate, never shown to a person
               `${mergeApprover(restart.issuer)} approved your change, and while it waited to merge your earlier conversation ended. Something now needs the approved change repaired, so you continue in a new conversation that repairs it.`
@@ -417,12 +461,12 @@ export function crewmateRestartText(input: {
               : restart.changed === "moved"
                 ? `your task moved to ${restart.to}, which cannot reopen a conversation another provider held, so you continue in a new one.`
                 : restart.changed === "computer" && restart.leftBehind
-                  ? `your task moved to ${restart.to} while ${restart.leftBehind.on}, where it ran, was out of reach, so nothing came from ${restart.leftBehind.on}. Your working copy starts at commit ${restart.leftBehind.head.slice(0, 7)}, the newest of your commits that the computer the first mate lives on held, and your task folders hold only what that computer had of them. What only ${restart.leftBehind.on} held stays there: commits after that one, edits you had not committed, files git did not track, and the evidence and card bodies you wrote there. Check your working copy against your record before you act, and redo what it lacks. When ${restart.leftBehind.on} is back, the app keeps that copy and tells you where it is. Paths in your earlier messages and your brief name the folders on ${restart.leftBehind.on}, so use the ones your instructions name now.`
+                  ? `your task moved to ${restart.to} while ${restart.leftBehind.on}, where it ran, was out of reach, so nothing came from ${restart.leftBehind.on}. Your working copy starts at commit ${restart.leftBehind.head.slice(0, 7)}, the newest of your commits that the computer the first mate lives on held, and your task folders hold only what that computer had of them.${crossingWords("away", restart.leftBehind.on)} Check your working copy against your record before you act, and redo what it lacks. When ${restart.leftBehind.on} is back, the app keeps that copy and tells you where it is. Paths in your earlier messages and your brief name the folders on ${restart.leftBehind.on}, so use the ones your messages name now.`
                   : restart.changed === "computer" && restart.joined
                     ? // i18n-exempt: served to the crewmate, never shown to a person
-                      `your first mate moved to ${restart.to}, the computer your task already ran on, and took over the work that computer ran for it. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your instructions name now. Paths in your earlier messages and your brief that name your task's folders name the old ones, so use the ones your instructions name now.`
+                      `your first mate moved to ${restart.to}, the computer your task already ran on, and took over the work that computer ran for it. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your messages name now. Paths in your earlier messages and your brief that name your task's folders name the old ones, so use the ones your messages name now.`
                     : restart.changed === "computer"
-                      ? `your task moved to ${restart.to}, where your working copy, your evidence, your card bodies and your handed files were moved with it, in the folders your instructions name now. Paths in your earlier messages and your brief name the folders on the computer it left, so use the ones your instructions name now.`
+                      ? `your task moved to ${restart.to}, where your working copy, your evidence, your card bodies and your handed files were moved with it, in the folders your messages name now. Paths in your earlier messages and your brief name the folders on the computer it left, so use the ones your messages name now.${restart.left ? crossingWords(restart.left.home ? "home" : "computer", restart.left.on, restart.left.inContainer) : ""}`
                       : restart.changed.includes("prompt")
                         ? // i18n-exempt: served to the crewmate, never shown to a person
                           `${promptChangeWords(restart.parts)}. ${kept}`
@@ -443,6 +487,25 @@ export function crewmateRestartText(input: {
     ...(standing ? [standing] : []),
     "The message that brought you back follows.",
   ].join("\n\n");
+}
+
+/**
+ * What a move left on the computer it left, as the crossing map tells it on
+ * that path (`crossingTold`): what stays there, and what ended there or
+ * ends once that computer is back. Empty when the map tells neither.
+ */
+function crossingWords(path: MovePath, on: string, inContainer?: true): string {
+  const { stayed, ended } = crossingTold(path, inContainer);
+  // i18n-exempt: served to the crewmate, never shown to a person
+  const endedWords =
+    path === "away"
+      ? `What ends on ${on} once it is back: ${ended.join("; ")}.`
+      : `What ended on ${on} when your task left it: ${ended.join("; ")}.`;
+  // i18n-exempt: served to the crewmate, never shown to a person
+  return [
+    ...(stayed.length ? [` What stays on ${on}: ${stayed.join("; ")}.`] : []),
+    ...(ended.length ? [` ${endedWords}`] : []),
+  ].join("");
 }
 
 /**
@@ -476,37 +539,34 @@ function crewmateLanguage(): CrewmateLanguage {
 export const CREWMATE_PICTURES_LINE =
   "You can make pictures with your `generate_image` tool, through the person's Codex plan or Grok subscription and counted on its allowance: use it when your work needs a picture, and look at each one before you use it.";
 
+/** The one line a crewmate served `generate_video` reads (docs/video-generation.md). */
+// i18n-exempt: served to a crewmate model
+export const CREWMATE_VIDEOS_LINE =
+  "You can make short videos with your `generate_video` tool, through the person's Grok subscription and counted on its allowance, where one can cost dozens of times what a picture does: make one only when the work needs a video, and look at its pictures before you use it.";
+
 export function crewmateSessionSpec(
   paths: AppPaths,
   spec: CrewmateSpec,
   binding: SessionBinding,
 ): SessionSpec {
-  // An unsafe data reader has no shell, so it is served commands only through its command tool.
-  const commands = spec.appCommands === true && (!spec.fenced || spec.appCommandTool === true);
-  return withAppToolWords(appToolWordsFor(commands), () =>
-    servedCrewmateSpec(paths, spec, binding, commands),
-  );
-}
-
-function servedCrewmateSpec(
-  paths: AppPaths,
-  spec: CrewmateSpec,
-  binding: SessionBinding,
-  commands: boolean,
-): SessionSpec {
   const resume = crewmateResume(spec.resumeToken, binding.backend);
   // Every tool it binds, wrapped as it is answered, before the prompt names
-  // the commands it holds; the words mode names them in each description.
+  // the commands it holds.
   // The routed `web_search` is bound only where its words name it, so the
   // tool and the words a session is served always agree (docs/web-search.md).
-  // `generate_image` likewise, only where its line is served (docs/image-generation.md).
+  // `generate_image` and `generate_video` likewise, only where their lines are
+  // served (docs/image-generation.md, docs/video-generation.md).
   const { onWebSearch: _routed, ...unrouted } = spec;
-  const { onGenerateImage: _pictures, ...searched } =
-    spec.search?.tool === ROUTED_SEARCH.tool ? spec : unrouted;
-  const bound = bindTools(
-    crewmateToolsFor(),
-    spec.images ? { ...searched, onGenerateImage: spec.onGenerateImage } : searched,
-  );
+  const {
+    onGenerateImage: _pictures,
+    onGenerateVideo: _videos,
+    ...searched
+  } = spec.search?.tool === ROUTED_SEARCH.tool ? spec : unrouted;
+  const bound = bindTools(CREWMATE_TOOLS, {
+    ...searched,
+    ...(spec.images ? { onGenerateImage: spec.onGenerateImage } : {}),
+    ...(spec.videos ? { onGenerateVideo: spec.onGenerateVideo } : {}),
+  }).map((tool) => onceOnDisk(tool, spec.onDisk));
   const served = spec.openReads ? spec.openReads.serve(bound) : bound;
   // An answer too long to read whole goes to a file beside the crewmate's
   // shell; a computer that runs work saves its own (`SessionHost`).
@@ -514,20 +574,21 @@ function servedCrewmateSpec(
     spec.tempDir !== undefined && spec.machineId === LOCAL_MACHINE_ID
       ? serveAnswerFiles(served, spec.tempDir)
       : served;
-  const split = commands ? splitAppCommands(answered) : undefined;
+  const split = splitAppCommands(answered);
   // With no task channel its commands run through a tool of its own over the
   // tools they carry, its long answers saved as theirs are; a reader's reads
   // no file, its answers reach it whole, since its fence refuses that folder,
-  // and its bare command shows no task state, which a reader on tools cannot read.
+  // and its bare command shows no task state, which its fence keeps from it.
   const toolName = binding.backend === "claude" ? CREW_COMMAND_TOOL : APP_COMMAND_TOOL_NAME;
   const held =
-    split && spec.appCommandTool
+    spec.fenced || spec.appCommandTool
       ? heldCommandTool(
           {
             tools: split.commands,
             files: !spec.fenced,
             shell: !spec.fenced,
             ...(spec.appHome && !spec.fenced ? { home: spec.appHome } : {}),
+            ...(spec.fenced ? { refused: READER_RECORD_REFUSALS } : {}),
           },
           spec.cwd,
         )
@@ -538,31 +599,27 @@ function servedCrewmateSpec(
       : held
         ? [held]
         : [];
-  const tools = split ? [...split.kept, ...carried] : answered;
-  const commandsNote = split
-    ? appCommandsNote(
-        split.commands,
-        held ? { kind: "tool", name: toolName, files: !spec.fenced } : { kind: "shell" },
-      )
-    : undefined;
+  const tools = [...split.kept, ...carried];
+  const commandsNote = appCommandsNote(
+    split.commands,
+    held ? { kind: "tool", name: toolName, files: !spec.fenced } : { kind: "shell" },
+  );
   const instructions =
     buildCrewmateSystemPrompt(
       binding.backend,
       // An unsafe data reader writes no file, so it is told of no folder to
       // write in: its card bodies go inline and it keeps no evidence.
-      spec.fenced ? undefined : spec.evidenceDir,
-      spec.fenced ? undefined : spec.cardBodiesDir,
+      !spec.fenced,
       // A task on another computer is granted its command by that computer's
       // own task channel, beside its shell there.
       spec.browser !== undefined &&
         (spec.shell !== undefined || spec.machineId !== LOCAL_MACHINE_ID),
       spec.procedure,
-      spec.fenced ? undefined : spec.tempDir,
       spec.computers,
       // Its integrations' command rides the same channel, here or there.
       spec.integrations !== undefined &&
         (spec.shell !== undefined || spec.machineId !== LOCAL_MACHINE_ID),
-      spec.load,
+      spec.load ? (spec.schedulerOff ? "off" : true) : undefined,
       spec.runbookText,
       // Secrets uses run here, or there when the home decides them for that
       // computer (docs/secrets.md, "On a computer that runs work"); a computer
@@ -591,9 +648,11 @@ function servedCrewmateSpec(
       spec.noRepositorySkills,
       spec.fenced ? undefined : spec.approvalMode,
       held ? toolName : undefined,
+      spec.guides === true,
     ) +
     (commandsNote ? `\n\n${commandsNote}` : "") +
     (spec.images && spec.onGenerateImage ? `\n\n${CREWMATE_PICTURES_LINE}` : "") +
+    (spec.videos && spec.onGenerateVideo ? `\n\n${CREWMATE_VIDEOS_LINE}` : "") +
     (spec.machineId === LOCAL_MACHINE_ID
       ? `\n${sourceContext(spec.source, spec.source && sourceIdentity(spec.source))}`
       : "\nThe executing computer supplies its own Infinitary source facts separately. If absent, its source is unknown; never reuse a path from another computer.");
@@ -613,6 +672,14 @@ function servedCrewmateSpec(
           },
         }
       : {}),
+    ...(spec.persistent
+      ? {
+          persistent: {
+            ask: spec.persistent,
+            record: (model, selection) => spec.onPersistent?.(model, selection),
+          },
+        }
+      : {}),
     ...(spec.model ? { model: spec.model } : {}),
     thinking: {
       level: spec.thinkingLevel ?? CREWMATE_THINKING,
@@ -624,7 +691,7 @@ function servedCrewmateSpec(
     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),
     ...(spec.noRepositorySkills ? { noRepositorySkills: true as const } : {}),
     tools,
-    ...(split ? { appCommands: split.commands } : {}),
+    appCommands: split.commands,
     ...(held ? { appCommandTool: true as const } : {}),
     ...(spec.shell ? { shell: spec.shell } : {}),
     ...(spec.browserEligible ? { browserEligible: true as const } : {}),
@@ -652,13 +719,10 @@ function servedCrewmateSpec(
     },
     // Crew turns are long by design: no time bound, the provider's retries.
     bounds: { request: { retries: CREWMATE_RETRIES } },
-    // Automatic's point for what this session was served: one served commands
-    // summarizes after the same work as one served tools.
+    // Automatic's point comes sooner by the tool schemas this session is spared.
     // Its command tool is served in their place, so its own text counts against them.
     compaction: automaticCompaction(
-      split
-        ? Math.max(0, unservedToolTokens(split.commands, commandsNote) - appToolTextTokens(carried))
-        : 0,
+      Math.max(0, unservedToolTokens(split.commands, commandsNote) - appToolTextTokens(carried)),
     ),
   };
 }

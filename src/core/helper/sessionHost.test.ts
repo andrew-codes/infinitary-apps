@@ -1,5 +1,13 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+import { UseOnLeftOut } from "@shared/accountUseOn";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import { fenceClosing, fenceOpening } from "@shared/outsideData";
 import {
@@ -9,8 +17,20 @@ import {
   workRequests,
 } from "@shared/work";
 import { describe, expect, it, vi } from "vitest";
+import {
+  closes,
+  type Emit,
+  opens,
+  result,
+  says,
+} from "../../../tests/helpers/claudeCrewmateScript";
 import { expectBytesEqual } from "../../../tests/helpers/expectBytes";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { scriptedClaudeWorld } from "../../../tests/helpers/scriptedClaudeContract";
+import {
+  scriptedClaudeFactory,
+  scriptedClaudeQuery,
+} from "../../../tests/helpers/scriptedClaudeQuery";
 import {
   api,
   MODEL,
@@ -21,12 +41,16 @@ import {
   sessionHostHooks,
   TASK,
 } from "../../../tests/helpers/sessionHostWorld";
+import { APP_COMMAND_TOOL_NAME } from "../axi/names";
+import { CLAUDE_STEER_PRIORITY } from "../claude/claudeSessionOptions";
 import { CONTRACT_CHANGES } from "../connection/contractChanges";
+import type { SecretsCommand } from "../secrets/requests";
 import { answersDir, savedAnswerText } from "../session/answerFiles";
 import { compactionNow, SESSION_COMPACTION } from "../session/compaction";
 import type { ConversationFacts } from "../session/conversationRules";
-import type { SessionEvent, SessionSpec } from "../session/session";
+import type { ModelSession, SessionEvent, SessionSpec } from "../session/session";
 import { PlacedTasks } from "./placedTasks";
+import type { SessionHostOptions } from "./sessionHostOptions";
 import { PLACED_REQUEST_WAIT_MS } from "./toolWait";
 
 /**
@@ -60,7 +84,11 @@ describe("a conversation held on a computer that runs work", () => {
         expect.objectContaining({
           type: "tool_observation",
           // Whether the call failed crosses to the home (`repetition-outcome.md`).
-          fact: expect.objectContaining({ kind: "completed", toolName: "tasks", failed: false }),
+          fact: expect.objectContaining({
+            kind: "completed",
+            toolName: APP_COMMAND_TOOL_NAME,
+            failed: false,
+          }),
         }),
       );
   });
@@ -160,7 +188,7 @@ describe("a conversation held on a computer that runs work", () => {
       );
       const ended = at.home.events.find(
         (record) =>
-          record.event.type === "tool_end" && record.event.toolName === "revise_required_action",
+          record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
       )?.event;
       expect(sent).toHaveLength(1);
       expect(sent[0]?.request).toMatchObject({
@@ -214,10 +242,11 @@ describe("a conversation held on a computer that runs work", () => {
       typeof result?.content === "string"
         ? result.content
         : result?.content?.map((block) => block.text ?? "").join("\n");
-    expect(served).toBe(savedAnswerText(path, answer));
+    expect(served).toContain(savedAnswerText(path, answer));
     expect(
       at.home.events.find(
-        (record) => record.event.type === "tool_end" && record.event.toolName === "github_read",
+        (record) =>
+          record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
       )?.event,
     ).toMatchObject({ isError: false });
   });
@@ -290,7 +319,8 @@ describe("a conversation held on a computer that runs work", () => {
       });
       expect(
         at.home.events.find(
-          (record) => record.event.type === "tool_end" && record.event.toolName === "report",
+          (record) =>
+            record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
         )?.event,
       ).toMatchObject({ isError: false });
     },
@@ -316,7 +346,8 @@ describe("a conversation held on a computer that runs work", () => {
       expect(input?.snapshot).toBe(true);
       expect(
         at.home.events.find(
-          (record) => record.event.type === "tool_end" && record.event.toolName === "tasks",
+          (record) =>
+            record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
         )?.event,
       ).toMatchObject({ isError: false });
     },
@@ -343,9 +374,9 @@ describe("a conversation held on a computer that runs work", () => {
 
     const served = api.requests.at(-1)?.body;
     expect(JSON.stringify(served?.system)).toContain("You are a crewmate on another Mac.");
-    expect(served?.tools?.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(["emit_card", "report", "note_progress", "file_followup", "tasks"]),
-    );
+    const offered = served?.tools?.map((tool) => tool.name);
+    expect(offered).toContain(APP_COMMAND_TOOL_NAME);
+    expect(offered).not.toContain("report");
 
     // Each callback once, as the computer itself, after every event before it.
     expect(at.home.effects.map((effect) => effect.channel)).toEqual([
@@ -360,9 +391,7 @@ describe("a conversation held on a computer that runs work", () => {
     expect(at.home.actors.length).toBeGreaterThan(0);
     for (const actor of at.home.actors)
       expect(actor).toEqual({ kind: "device", deviceId: at.deviceId });
-    const reportStart = at.home.events.find(
-      (record) => record.event.type === "tool_start" && record.event.toolName === "report",
-    );
+    const reportStart = at.home.events.findLast((record) => record.event.type === "tool_start");
     expect(at.home.effects[1]?.after).toBeGreaterThanOrEqual(reportStart?.seq ?? Number.NaN);
 
     expect(at.home.events.map((record) => record.seq)).toEqual(
@@ -381,10 +410,16 @@ describe("a conversation held on a computer that runs work", () => {
     });
     // What the home keeps, the computer forgets: its outbox holds nothing kept
     // but the newest event's line, which keeps the newest number on disk
-    // whatever state.json says, so a start never numbers an event the home holds (#740).
+    // whatever state.json says, so a start never numbers an event the home holds (#740),
+    // after the state the trim carries, which counts the turn's end (INF-17462).
     const outbox = join(placedTaskFolders(join(at.dataDir, "tasks"), TASK).root, "outbox.jsonl");
     const newest = at.home.events.at(-1);
-    await expect.poll(() => readFileSync(outbox, "utf8")).toBe(`${JSON.stringify(newest)}\n`);
+    await expect
+      .poll(() => readFileSync(outbox, "utf8").split("\n").at(-2))
+      .toBe(JSON.stringify(newest));
+    const [carried, ...rest] = readFileSync(outbox, "utf8").trimEnd().split("\n");
+    expect(rest).toEqual([JSON.stringify(newest)]);
+    expect(JSON.parse(carried ?? "")).toMatchObject({ state: { turn: 1, seq: newest?.seq } });
   });
 
   // INF-14680, from INF-14670's approved plan: a computer that runs work
@@ -439,6 +474,94 @@ describe("a conversation held on a computer that runs work", () => {
     expect(heard).toEqual([false, true, false]);
   });
 
+  // INF-17878's approved plan: a waiting command moves to the background on work computers too.
+  it("asks its own session to move a waiting command, once an order, and says when it cannot", async () => {
+    const at = await placed();
+    const factory = (
+      at.host() as unknown as {
+        options: { factories: { pi: { open: (spec: never) => Promise<ModelSession> } } };
+      }
+    ).options.factories.pi;
+    const open = factory.open.bind(factory);
+    let asked = 0;
+    vi.spyOn(factory, "open").mockImplementationOnce(async (spec) =>
+      Object.assign(await open(spec), {
+        backgroundCommands: async () => {
+          asked += 1;
+          return true;
+        },
+      }),
+    );
+    await at.open();
+    const move = (id: string) =>
+      at.order("inf:session:background", [{ orderId: `background:${id}`, task: TASK }]);
+    expect(await move("1")).toEqual({ moved: true });
+    expect(await move("1")).toEqual({ moved: true });
+    expect(asked).toBe(1);
+
+    const plain = await placed();
+    await plain.open();
+    expect(
+      await plain.order("inf:session:background", [{ orderId: "background:2", task: TASK }]),
+    ).toEqual({ moved: false });
+  });
+
+  // INF-17878's review: a client that never answers held every later order of its task.
+  it("delivers the next steer when the client never answers the move", async () => {
+    let emit: Emit = () => {};
+    const query = scriptedClaudeQuery({
+      onInput: (message, say) => {
+        emit = say;
+        if (message.priority === CLAUDE_STEER_PRIORITY) return;
+        opens(say, message);
+        say(says.toolCall("waiting", "Bash"));
+      },
+    });
+    const world = await scriptedClaudeWorld();
+    const factory = scriptedClaudeFactory({
+      configDir: scratchDir("background-order-"),
+      query: query.factory,
+    });
+    const at = await placed({ claude: { ...world, factory } });
+    const spec: PlacedSpec = { ...at.spec, binding: { backend: "claude" }, model: world.model };
+    await at.order("inf:session:open", [{ orderId: "open:held", task: TASK, spec }]);
+    await at.order("inf:session:prompt", [
+      { orderId: "rows:held", task: TASK, text: "Run the checks." },
+    ]);
+    await expect
+      .poll(() => at.home.events.some(({ event }) => event.type === "tool_start"))
+      .toBe(true);
+    let reached = () => {};
+    const asked = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    Object.assign(query.harness().query, {
+      backgroundTasks: () => {
+        reached();
+        return new Promise<boolean>(() => {});
+      },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const moved = at.order("inf:session:background", [
+        { orderId: "background:held", task: TASK },
+      ]);
+      await asked;
+      const steered = at.order("inf:session:steer", [
+        { orderId: "steer:held", task: TASK, text: "Your heavy run is past its ask." },
+      ]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      vi.useRealTimers();
+      expect(await moved).toEqual({ moved: false });
+      expect(await steered).toEqual({ delivered: true });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(JSON.stringify(query.harness().inputs.at(-1))).toContain("past its ask");
+    closes(emit, result({ cost: 0.01, input: 10, output: 2 }));
+    await at.ended(1);
+  });
+
   it("answers an order it already applied as it did, without doing it again", async () => {
     const at = await placed();
     const opened = await at.open();
@@ -462,12 +585,14 @@ describe("a conversation held on a computer that runs work", () => {
   it("rebinds an idle conversation when a later open names a tool it lacked (INF-398)", async () => {
     const at = await placed();
     const opened = await at.open();
-    model([{ text: "Started." }, { text: "Has the tool." }]);
+    const change = {
+      tools: [{ name: "open_change", args: { title: "feat: count presses", presentation: 1 } }],
+    };
+    model([change, { text: "Started." }, change, { text: "Has the tool." }]);
     await at.order("inf:session:prompt", [{ orderId: "rows:1", task: TASK, text: "Start." }]);
     await at.ended(1);
-    expect(api.requests.at(-1)?.body.tools?.map((tool) => tool.name)).not.toContain(
-      "prepare_change",
-    );
+    const asked = () => at.home.effects.map((effect) => effect.channel);
+    expect(asked()).toEqual([]);
     const held = await at.open();
     expect(held.state.sessionId).toBe(opened.state.sessionId);
     expect(held.state.resume).toBeTruthy();
@@ -478,7 +603,7 @@ describe("a conversation held on a computer that runs work", () => {
         task: TASK,
         spec: {
           ...at.spec,
-          tools: [...at.spec.tools, "prepare_change"],
+          tools: [...at.spec.tools, "open_change"],
           resume: held.state.resume,
         },
       },
@@ -486,7 +611,7 @@ describe("a conversation held on a computer that runs work", () => {
     expect(again.state?.resume).toBe(held.state.resume);
     await at.order("inf:session:prompt", [{ orderId: "rows:2", task: TASK, text: "Continue." }]);
     await at.ended(2);
-    expect(api.requests.at(-1)?.body.tools?.map((tool) => tool.name)).toContain("prepare_change");
+    expect(asked()).toEqual(["inf:work:open-change"]);
   });
 
   // The captain's answer on the audit stream's review: a computer that runs
@@ -660,6 +785,160 @@ describe("a conversation held on a computer that runs work", () => {
     ).rejects.toThrow("The renewal could not be read.");
   });
 
+  // `account-use-on.md`: an open refused because every account there that could serve it leaves the
+  // task's project out says so beside why, so the home says its own Use on wait.
+  it("says an open left nothing here because Use on there leaves the task's project out", async () => {
+    const at = await placed();
+    const { options } = at.host() as unknown as { options: SessionHostOptions };
+    vi.spyOn(options, "bind").mockRejectedValueOnce(new UseOnLeftOut());
+    const answer = await at.order("inf:session:open", [
+      { orderId: `open:${TASK}:1`, task: TASK, spec: { ...at.spec, notOpened: true } },
+    ]);
+    expect(answer).toEqual({ notOpened: new UseOnLeftOut().message, leftOut: true });
+    expect(at.opened).toEqual([]);
+  });
+
+  // docs/helper.md, "Its working copies": the conversation works in the task's own working copy
+  // there, so an open before that copy is made starts none.
+  it("opens nothing for a task with no working copy there yet, and opens once it has one", async () => {
+    const at = await placed({ copies: true });
+    await expect(at.open()).rejects.toThrow("This task has no working copy here yet.");
+    expect(at.opened).toEqual([]);
+    mkdirSync(join(at.dataDir, "worktrees", TASK), { recursive: true });
+    await at.order("inf:session:open", [{ orderId: `open:${TASK}:2`, task: TASK, spec: at.spec }]);
+    expect(at.opened).toHaveLength(1);
+  });
+
+  // docs/helper.md, "Crew speed on the executing computer": the newest open's opt-in makes that
+  // computer ask its home for the speed of each request, and the home's timeline hears what went.
+  it("asks the home each request's crew speed while the newest open names it, and tells the home what it sent", async () => {
+    const at = await placed();
+    at.home.route("inf:work:speed", async (request) =>
+      (request.model as { id: string }).id === "gpt-6.1-sol" ? "fast" : "standard",
+    );
+    at.home.answer("inf:work:speed-note", { ok: true });
+    const asked = () =>
+      at.home.effects
+        .filter(({ channel }) => channel.startsWith("inf:work:speed"))
+        .map(({ channel, request: { model, selection } }) => ({ channel, model, selection }));
+    await at.order("inf:session:open", [
+      { orderId: `open:${TASK}:1`, task: TASK, spec: { ...at.spec, speed: true } },
+    ]);
+    const speed = at.opened[0]?.speed;
+    const sol = { provider: "openai-codex", id: "gpt-6.1-sol" };
+    expect(await speed?.requested(sol)).toBe("fast");
+    // The request names its model by its catalog entry, whose label stays on that computer.
+    const labelled = { ...sol, name: "GPT-6.1 Sol" };
+    speed?.record(labelled, { requested: "fast", sent: "fast" });
+    const heard = [
+      { channel: "inf:work:speed", model: sol, selection: undefined },
+      {
+        channel: "inf:work:speed-note",
+        model: sol,
+        selection: { requested: "fast", sent: "fast" },
+      },
+    ];
+    await expect.poll(asked).toEqual(heard);
+
+    // The home opens the conversation still held without the opt-in: it asks and tells nothing more.
+    await at.order("inf:session:open", [{ orderId: `open:${TASK}:2`, task: TASK, spec: at.spec }]);
+    expect(at.opened).toHaveLength(1);
+    expect(await speed?.requested(sol)).toBe("standard");
+    speed?.record(sol, { requested: "standard", sent: "standard" });
+    await at.order("inf:session:roster", []);
+    expect(asked()).toEqual(heard);
+  });
+
+  // src/shared/contract-changes/persistent-reasoning.md: that computer asks its home for the task's
+  // Persistent before each request, and tells the home what each request sent.
+  it("asks the home whether a request goes at Persistent, and tells the home what it sent", async () => {
+    const at = await placed();
+    const until = Date.UTC(2026, 11, 24, 18);
+    at.home.answer("inf:work:persistent", { until });
+    at.home.answer("inf:work:persistent-note", { ok: true });
+    await at.order("inf:session:open", [
+      { orderId: `open:${TASK}:1`, task: TASK, spec: { ...at.spec, persistent: true } },
+    ]);
+    const persistent = at.opened[0]?.persistent;
+    const sol = { provider: "openai-codex", id: "gpt-6.1-sol" };
+    expect(await persistent?.ask(sol)).toEqual({ until });
+    persistent?.record(sol, { sent: "persistent", until });
+    await expect
+      .poll(() =>
+        at.home.effects
+          .filter(({ channel }) => channel.startsWith("inf:work:persistent"))
+          .map(({ channel, request: { model, selection } }) => ({ channel, model, selection })),
+      )
+      .toEqual([
+        { channel: "inf:work:persistent", model: sol, selection: undefined },
+        {
+          channel: "inf:work:persistent-note",
+          model: sol,
+          selection: { sent: "persistent", until },
+        },
+      ]);
+  });
+
+  // docs/secrets.md, "On a computer that runs work": that computer binds the run, its home decides
+  // the use and is asked once for its values, and the task's receipt there keeps the home's answer.
+  it("asks the home to decide a Secrets use and for its values, and keeps how it ended for the task", async () => {
+    const granted: (SecretsCommand | undefined)[] = [];
+    const at = await placed({
+      commands: {
+        grant: (_task, tools) => {
+          granted.push(tools.secrets);
+          return { shell: { env: {}, path: [] } };
+        },
+        grantAppTools: () => ({ env: {}, path: [] }),
+        close: () => {},
+      },
+    });
+    const { options } = at.host() as unknown as { options: SessionHostOptions };
+    options.secretRunsDir = scratchDir("infinitary-placed-secret-runs-");
+    at.home.route("inf:work:secret-use", async (request) => ({
+      receipt: {
+        request: "use-1",
+        state: (request.input as { op: string }).op === "inject" ? "waiting" : "denied",
+      },
+    }));
+    at.home.answer("inf:work:secret-take", { state: "denied" });
+    await at.order("inf:session:open", [
+      {
+        orderId: `open:${TASK}:1`,
+        task: TASK,
+        spec: { ...at.spec, secrets: true, secretUses: true },
+      },
+    ]);
+    const cwd = realpathSync(at.dataDir);
+    const script = join(cwd, "upload.sh");
+    writeFileSync(script, 'curl -H "Authorization: Bearer $KEY" https://example.com/upload\n');
+    expect(
+      await granted[0]?.inject({
+        id: "upload-1",
+        reason: "Upload the built site",
+        cwd,
+        argv: ["/bin/sh", script],
+        env: { KEY: "deploy-key" },
+      }),
+    ).toMatchObject({ request: "use-1", state: "waiting" });
+    // The status read is the use's last request, asked once its receipt is kept.
+    await expect
+      .poll(() =>
+        at.home.effects.map(({ channel, request }) => [
+          channel,
+          (request.input as { op: string } | undefined)?.op ?? request.request,
+        ]),
+      )
+      .toEqual([
+        ["inf:work:secret-use", "inject"],
+        ["inf:work:secret-take", "use-1"],
+        ["inf:work:secret-use", "status"],
+      ]);
+    expect(new PlacedTasks(at.dataDir).secretReceipts(TASK)).toEqual([
+      { request: "use-1", state: "denied" },
+    ]);
+  });
+
   // INF-5438 finding 1: an open asked only to reattach never creates or
   // replaces a conversation there; it answers that a new one is needed, so
   // the home routes first (`reattach-only-open.md`).
@@ -727,6 +1006,34 @@ describe("a conversation held on a computer that runs work", () => {
     expect(answer).not.toHaveProperty("state");
     const roster = await at.order("inf:session:roster", []);
     expect(roster.tasks.find((entry) => entry.task === TASK)?.open).not.toBe(true);
+  });
+
+  // INF-17555: a saved attachment that cannot be removed "is tried again later". A home from before
+  // the answer named one takes any answer for a removal, so it hears the failure itself.
+  it("names a saved attachment that stays, and refuses the order of a home that would take it for removed", async () => {
+    const file = "0123456789abcdef-invoice-2214.pdf";
+    const order = async (homeChanges: readonly string[]) => {
+      const at = await placed({ homeChanges });
+      const { temp } = placedTaskFolders(join(at.dataDir, "tasks"), TASK);
+      // Stands in on every system for a file another program holds open: a folder with something in it is not removed.
+      mkdirSync(join(temp, "handover", file), { recursive: true });
+      writeFileSync(join(temp, "handover", file, "held"), "made-up bytes");
+      return at.order("inf:session:delete-outside", [
+        {
+          orderId: "outside:1",
+          task: TASK,
+          kinds: [{ label: "google-data", until: 1, note: "Deleted." }],
+          legacy: [],
+          files: [file],
+        },
+      ]);
+    };
+    expect(await order(["outside-files-stay"])).toEqual({
+      status: "unchanged",
+      files: [],
+      stays: [file],
+    });
+    await expect(order([])).rejects.toThrow(file);
   });
 
   // Intent: INF-311's accepted whole-call deadline includes waiting for prior events.
@@ -1171,7 +1478,8 @@ describe("a conversation held on a computer that runs work", () => {
     expect(at.home.effects[0]?.request).toMatchObject({ input: { title, presentation: 2 } });
     expect(at.home.effects[0]?.request).not.toHaveProperty("input.around");
     const ends = at.home.events.filter(
-      (record) => record.event.type === "tool_end" && record.event.toolName === "open_change",
+      (record) =>
+        record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
     );
     expect(ends.map((record) => record.event)).toMatchObject([{ isError: true }, {}]);
     expect(JSON.stringify(api.requests.at(-1)?.body?.messages)).toContain(

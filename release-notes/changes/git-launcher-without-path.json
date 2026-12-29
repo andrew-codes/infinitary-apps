@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "git-launcher-without-path",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Tools a crewmate runs on a Mac find git even when they clear its environment",
+      "body": "Some tools, such as secrets scanners, start git without passing on any settings. In a crewmate's shell on a Mac, git then answered that it was not found, and a scan could read nothing and still end as if clean. Git now runs for those tools as it does in your own terminal.",
+      "noPicture": "Nothing on screen changes; only commands a crewmate runs behave differently.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

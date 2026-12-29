@@ -5,7 +5,7 @@ Keep principles, rules no check enforces, and pointers here; feature behavior li
 ## What this project is
 
 Infinitary is an Electron desktop app with iPhone, iPad and Android companions: a first mate and crew run on the person’s own computer and model subscriptions.
-No Infinitary account is needed, and the person’s work never passes through us readable (`docs/phone-push.md`, `docs/sharing.md`).
+No Infinitary account is needed, and the person’s work never passes through us readable, except a shared link’s preview they saw before sending it (`docs/phone-push.md`, `docs/sharing.md`, `docs/card-links.md`).
 Vision and interaction: `.claude/skills/infinitary-design/readme.md`.
 
 ## Principles (captain; the record is `docs/principles.md`)
@@ -24,13 +24,14 @@ Vision and interaction: `.claude/skills/infinitary-design/readme.md`.
 - **Cover every setup or name the reason for excluding it; write rules about what every computer keeps once** (`docs/principles.md`, `docs/helper.md`, "A new feature").
 - **Assume nobody visits the first mate's computer**: give the captain full control from another computer's Infinitary window (`docs/principles.md`, 2026-12-20).
 - **Only a click updates the home first; other computers and apps only catch up** (`docs/principles.md`).
-- **The captain decides and the fleet does the work** (`docs/required-actions.md`).
+- **The captain decides and grants permission; the fleet does the work, every mechanical step included** (`docs/principles.md`, `docs/required-actions.md`).
 
 ## Rules no check will stop you from breaking
 
+- **Antigravity.** Follow the [harness rule](docs/antigravity-client.md#googles-terms) when changing anything that may affect Antigravity.
 - **Signing.** Never package with release `electron-builder.yml`; leave `pnpm dev`, `pnpm codesign:local` and `pnpm package:mac` to the person (`docs/local-code-signing.md`, "In a crewmate's working copy").
 - **Sign-ins.** No real Claude sign-in or home folders in tests or probes; use `tests/e2e/launch.ts` (`docs/e2e-contracts.md`, `docs/claude-client.md`) and follow the [lab-copy safeguards](docs/testing.md#copying-a-real-record-for-a-lab-run).
-- **Tests.** Get the captain’s approval before weakening, skipping or deleting existing tests; never run the full journey suite locally or call an edited test a flake.
+- **Tests.** Get the captain’s approval before weakening, skipping or deleting existing tests; never run the full journey suite locally, call an edited test a flake or crash an app on purpose on a Mac someone uses (`docs/testing.md`, "A crash on purpose").
 - **Pictures.** Photograph changed views before the first edit and after; show old and new rule wording side by side (`docs/testing.md`, "Capturing pictures of a change").
 - **Architecture.** Escalate contradictions with recorded decisions as `needs-decision` (`docs/architecture.md` §14).
 - **Vision.** Align with `STRATEGY.md`; edit it only on the captain’s deliberate ask or approval.
@@ -47,12 +48,13 @@ Vision and interaction: `.claude/skills/infinitary-design/readme.md`.
 2. Put every user-facing word in the catalog in all languages, following the vocabulary (`docs/i18n.md`, "Translating"). Text served to a model stays English.
 3. Add a release note for visible work or a reasoned exclusion for internal work in `release-notes/changes/`; follow the docs-site coverage rules (`docs/release-notes.md`, "The ledger").
 4. Use the generator, never hand-edit generated files (`docs/testing.md`).
-5. Run `pnpm check:changed` bare (it takes its own load place) after the final file change and before every push; any later change makes that proof stale, and after a rebase that brings in only others' changes it re-checks only what the rebase changed, which is the push's proof (`docs/testing.md`, "After a rebase"); a declared conflict repair runs focused tests on the clashing files and its branch checks instead (`docs/testing.md`, "A conflict repair's gate").
-6. An edited test file needs three passing runs with no retries: unit files locally, journeys through the branch check's own journeys run at the final version, and phone parts through the requests in `docs/testing.md`, "What a task branch requests", made once at the final version.
+5. A push's proof is its branch check's code checks on GitHub (`Branch push · Code checks (Linux)`), never a local run; run `pnpm check:quick` before each push except a conflict repair on a batch or practice version (`docs/testing.md`, "A conflict repair's gate").
+6. An edited test file needs three passing runs with no retries: unit files in the branch check (locally only those `pnpm test:repeats` names), journeys and phone parts as `docs/testing.md`, "What a task branch requests", says, once at the final version.
+   A conflict repair, such as a rebuild the batch line asks for, takes its own gate instead: before running anything, read `docs/testing.md`, "A conflict repair's gate", and run only what it names.
 7. This project merges in batches: a change is a task's pushed branch with no pull request of its own (`docs/testing.md`, "The swept batch").
 8. Commit subjects are `type(scope): summary` (`CONTRIBUTING.md`). Final reports carry Intent, What changed, Verified, Risk, Not done (`docs/delivery-rigor.md`).
 9. Label each piece on plans, merge cards and reports: repo rule (our repositories only) or app change (all users).
-   Lead reports, plans and merge cards for outside issues or pull requests with the outside request (`docs/outside-intake.md`, "The outside request first").
+   For outside issues or pull requests, lead those with the outside request; a fix's squash message carries `Outside-issue: #N` (`docs/outside-intake.md`, "The outside request first").
 
 ## Where the ground truth lives
 

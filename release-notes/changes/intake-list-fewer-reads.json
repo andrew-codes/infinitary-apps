@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-list-fewer-reads",
+      "reason": "Repo rule only: this repository's own outside-intake list step reads a workflow comment only where it can change the list, so a day's first round fits one task's GitHub reads; changes scripts/intake and docs/outside-intake.md, no app code or user-facing behavior."
+    }
+  ]
+}

@@ -5,6 +5,12 @@ import { createServer, type Server } from "node:http";
 import { delimiter, dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hostEnv } from "../src/core/hostEnv";
+import {
+  ActionsCacheStandIn,
+  cachePaths,
+  type RunnerKind,
+  runnerFolders,
+} from "./helpers/actionsCacheStandIn";
 import { claimedPort } from "./helpers/claimedPort";
 import { npmRegistryStandIn, pnpmInstall } from "./helpers/npmRegistryStandIn";
 import { loadYamlFile, workflowString, workflowValue } from "./helpers/releaseWorkflows";
@@ -16,8 +22,9 @@ import { scratchDir } from "./helpers/scratchDirs";
  * two checks failed before any project step ran.
  * .github/actions/pnpm keeps the version package.json pins in the Actions
  * cache instead. These run its own shell steps as a runner does, against a
- * stand-in for the registry, and carry only the folder its cache path names
- * from one runner to the next, as the cache does.
+ * stand-in for the registry, and carry what its cache paths name from one
+ * runner to the next as the Actions cache does: only to a runner that names
+ * the same paths.
  *
  * Its last step gives pnpm's own downloads on a GitHub-hosted machine the
  * waits the project's job images give them, after a batch's hosted Linux
@@ -39,10 +46,18 @@ type Step = {
 };
 const { runs } = loadYamlFile(".github/actions/pnpm/action.yml") as {
   runs: {
-    steps: [pnpm: Step, restore: Step, fetch: Step, save: Step, link: Step, waits: Step];
+    steps: [
+      pnpm: Step,
+      restore: Step,
+      fetch: Step,
+      save: Step,
+      place: Step,
+      link: Step,
+      waits: Step,
+    ];
   };
 };
-const [record, restore, fetch, save, link, waits] = runs.steps;
+const [record, restore, fetch, save, place, link, waits] = runs.steps;
 
 /** The pnpm package as npm publishes it: package/package.json and its commands under package/bin. */
 function makePackage(folder: string, version: string, claims = version): Buffer {
@@ -122,14 +137,18 @@ describe(".github/actions/pnpm", () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  /** One runner: its own temporary folder and checkout, as a fresh machine starts with. */
-  function runner(name: string, packageJson: Record<string, unknown>) {
-    const temp = join(folder, name, "temp");
-    const checkout = join(folder, name, "checkout");
-    mkdirSync(temp, { recursive: true });
-    mkdirSync(checkout, { recursive: true });
-    writeFileSync(join(checkout, "package.json"), JSON.stringify(packageJson, null, 2));
-    return { temp, checkout };
+  /**
+   * One runner of `kind`: its own temporary folder and a checkout in its
+   * workspace, as a fresh machine starts with.
+   */
+  function runner(
+    name: string,
+    packageJson: Record<string, unknown>,
+    kind: RunnerKind = "GitHub's Linux machine",
+  ) {
+    const { temp, workspace } = runnerFolders(join(folder, name), kind);
+    writeFileSync(join(workspace, "package.json"), JSON.stringify(packageJson, null, 2));
+    return { temp, checkout: workspace, workspace };
   }
 
   /** The environment a runner gives a composite action's bash step. */
@@ -192,8 +211,21 @@ describe(".github/actions/pnpm", () => {
   function runRecord(temp: string, checkout: string) {
     const output = join(temp, "record-output");
     writeFileSync(output, "");
-    const result = runStep(record, checkout, { RUNNER_TEMP: temp, GITHUB_OUTPUT: output });
+    const result = runStep(record, checkout, {
+      RUNNER_TEMP: temp,
+      GITHUB_WORKSPACE: checkout,
+      GITHUB_OUTPUT: output,
+    });
     return { result, outputs: values(written(output)) };
+  }
+
+  /** The step that moves the saved or restored package to where it runs from. */
+  function runPlace(workspace: string, context: Record<string, unknown>) {
+    const result = runStep(place, workspace, {
+      ...stepEnv(place, context),
+      GITHUB_WORKSPACE: workspace,
+    });
+    expect(result.status, result.stderr).toBe(0);
   }
 
   /** The expression contexts the later steps read, after `record` and the restore. */
@@ -201,9 +233,10 @@ describe(".github/actions/pnpm", () => {
     outputs: Record<string, string>,
     registry: string,
     state: { hit: boolean; fetch?: "success" | "failure" | "skipped" },
+    os = "Linux",
   ) {
     return {
-      runner: { os: "Linux" },
+      runner: { os },
       inputs: { "working-directory": ".", registry },
       steps: {
         pnpm: { outputs },
@@ -255,13 +288,14 @@ describe(".github/actions/pnpm", () => {
     expect(outputs).toEqual({
       version: "9.9.9",
       dir: join(temp, "pnpm", "9.9.9"),
+      kept: ".actions-cache/pnpm/9.9.9",
       home: join(temp, "pnpm", "home"),
     });
-    // pnpm's home, which its store follows, is outside the folder the cache saves.
+    // pnpm's home, which its store follows, is outside the folder it runs from.
     expect(relative(outputs.dir ?? "", outputs.home ?? "").startsWith("..")).toBe(true);
     const context = contexts(outputs, "https://registry.npmjs.org", { hit: false });
     expect(workflowString(restore.with?.key ?? "", context)).toBe("pnpm-Linux-9.9.9");
-    expect(workflowString(restore.with?.path ?? "", context)).toBe(outputs.dir);
+    expect(workflowString(restore.with?.path ?? "", context)).toBe(outputs.kept);
     expect(save.with).toEqual(restore.with);
 
     // This project's own package.json, as every job runs it.
@@ -293,23 +327,40 @@ describe(".github/actions/pnpm", () => {
 
   it("waits out a registry outage on a version's first download, keeps it, and runs it", async () => {
     server = await standIn({ "9.9.9": makePackage(folder, "9.9.9") }, 2);
+    const cache = new ActionsCacheStandIn();
     const { temp, checkout } = runner("first", { packageManager: "pnpm@9.9.9" });
     const { outputs } = runRecord(temp, checkout);
 
     const missed = contexts(outputs, server.registry, { hit: false });
     expect(workflowValue(fetch.if ?? "", missed)).toBe(true);
-    const fetched = await runFetch(temp, { ...stepEnv(fetch, missed), RUNNER_TEMP: temp });
+    const fetched = await runFetch(temp, {
+      ...stepEnv(fetch, missed),
+      RUNNER_TEMP: temp,
+      GITHUB_WORKSPACE: checkout,
+    });
     expect(fetched.status, fetched.stderr).toBe(0);
     expect(server.asked).toEqual(Array(3).fill("/pnpm/-/pnpm-9.9.9.tgz"));
     expect(fetched.stderr).toContain("gave HTTP 504");
 
-    // Saved at once, from the folder the next runner restores into.
-    expect(workflowValue(save.if ?? "", { ...missed, ...fetchedAs("success", missed) })).toBe(true);
-    const dir = outputs.dir ?? "";
-    const kept = join(folder, "cache");
-    cpSync(dir, kept, { recursive: true });
+    // Saved at once, the package alone.
+    const saved = { ...missed, ...fetchedAs("success", missed) };
+    expect(workflowValue(save.if ?? "", saved)).toBe(true);
+    expect(
+      cache.save(
+        workflowString(save.with?.key ?? "", saved),
+        cachePaths(workflowString(save.with?.path ?? "", saved)),
+        checkout,
+      ),
+    ).toEqual([
+      ".actions-cache/pnpm/9.9.9/package/bin/pnpm.mjs",
+      ".actions-cache/pnpm/9.9.9/package/bin/pnpx.cjs",
+      ".actions-cache/pnpm/9.9.9/package/package.json",
+    ]);
 
-    const placed = runLink(temp, missed);
+    runPlace(checkout, saved);
+    // Nothing of it is left in the checkout for the job's own steps to find.
+    expect(existsSync(join(checkout, ".actions-cache"))).toBe(false);
+    const placed = runLink(temp, saved);
     const home = outputs.home ?? "";
     expect(placed.path).toEqual([home]);
     expect(placed.env).toEqual({ PNPM_HOME: home });
@@ -322,14 +373,64 @@ describe(".github/actions/pnpm", () => {
     server = undefined;
     const second = runner("second", { packageManager: "pnpm@9.9.9" });
     const next = runRecord(second.temp, second.checkout).outputs;
-    expect(workflowString(restore.with?.key ?? "", contexts(next, "", { hit: true }))).toBe(
-      "pnpm-Linux-9.9.9",
-    );
-    cpSync(kept, next.dir ?? "", { recursive: true });
+    const asked = contexts(next, "", { hit: true });
+    expect(
+      cache.restore(
+        workflowString(restore.with?.key ?? "", asked),
+        cachePaths(workflowString(restore.with?.path ?? "", asked)),
+        second.checkout,
+      ),
+    ).toEqual({ hit: true, matched: "pnpm-Linux-9.9.9" });
     const hit = contexts(next, await nothingListening(), { hit: true });
     expect(workflowValue(fetch.if ?? "", hit)).toBe(false);
     expect(workflowValue(save.if ?? "", hit)).toBe(false);
+    runPlace(second.checkout, hit);
+    expect(existsSync(join(second.checkout, ".actions-cache"))).toBe(false);
     const restored = runLink(second.temp, hit);
+    expect(restored.path).toEqual([next.home]);
+    expect(command(next.home ?? "", "pnpm", ["--version"])).toBe("stand-in pnpm --version");
+  });
+
+  // Main's pnpm-macOS entry was saved on the placement service's virtual
+  // Macs, and the Mac lanes of a batch, on GitHub's Macs, each fetched pnpm
+  // from the registry and saved an entry of their own under the same key:
+  // the Actions cache ties an entry to its paths as written, and those named
+  // each runner's own temporary folder (docs/testing.md, "One cache path on
+  // every runner").
+  it("runs on GitHub's Mac the package a virtual Mac saved, asking the registry nothing", async () => {
+    server = await standIn({ "9.9.9": makePackage(folder, "9.9.9") });
+    const cache = new ActionsCacheStandIn();
+    const main = runner("main", { packageManager: "pnpm@9.9.9" }, "a virtual Mac");
+    const ours = runRecord(main.temp, main.checkout).outputs;
+    const missed = contexts(ours, server.registry, { hit: false }, "macOS");
+    const fetched = await runFetch(main.temp, {
+      ...stepEnv(fetch, missed),
+      RUNNER_TEMP: main.temp,
+      GITHUB_WORKSPACE: main.checkout,
+    });
+    expect(fetched.status, fetched.stderr).toBe(0);
+    const saved = { ...missed, ...fetchedAs("success", missed) };
+    cache.save(
+      workflowString(save.with?.key ?? "", saved),
+      cachePaths(workflowString(save.with?.path ?? "", saved)),
+      main.checkout,
+    );
+
+    await server.close();
+    server = undefined;
+    const lane = runner("lane", { packageManager: "pnpm@9.9.9" }, "GitHub's Mac");
+    const next = runRecord(lane.temp, lane.checkout).outputs;
+    const asked = contexts(next, await nothingListening(), { hit: true }, "macOS");
+    expect(
+      cache.restore(
+        workflowString(restore.with?.key ?? "", asked),
+        cachePaths(workflowString(restore.with?.path ?? "", asked)),
+        lane.checkout,
+      ),
+    ).toEqual({ hit: true, matched: "pnpm-macOS-9.9.9" });
+    expect(workflowValue(fetch.if ?? "", asked)).toBe(false);
+    runPlace(lane.checkout, asked);
+    const restored = runLink(lane.temp, asked);
     expect(restored.path).toEqual([next.home]);
     expect(command(next.home ?? "", "pnpm", ["--version"])).toBe("stand-in pnpm --version");
   });
@@ -339,13 +440,17 @@ describe(".github/actions/pnpm", () => {
     const { temp, checkout } = runner("first", { packageManager: "pnpm@9.9.9" });
     const { outputs } = runRecord(temp, checkout);
     const missed = contexts(outputs, server.registry, { hit: false });
-    const fetched = await runFetch(temp, { ...stepEnv(fetch, missed), RUNNER_TEMP: temp });
+    const fetched = await runFetch(temp, {
+      ...stepEnv(fetch, missed),
+      RUNNER_TEMP: temp,
+      GITHUB_WORKSPACE: checkout,
+    });
     expect(fetched.status).not.toBe(0);
     // It downloaded and unpacked the package, and refused it for its version.
     expect(server.asked).toEqual(["/pnpm/-/pnpm-9.9.9.tgz"]);
-    expect(readFileSync(join(outputs.dir ?? "", "package", "package.json"), "utf8")).toContain(
-      '"version": "9.9.8"',
-    );
+    expect(
+      readFileSync(join(checkout, outputs.kept ?? "", "package", "package.json"), "utf8"),
+    ).toContain('"version": "9.9.8"');
     expect(workflowValue(save.if ?? "", { ...missed, ...fetchedAs("failure", missed) })).toBe(
       false,
     );
@@ -359,6 +464,7 @@ describe(".github/actions/pnpm", () => {
     const fetched = await runFetch(temp, {
       ...stepEnv(fetch, missed),
       RUNNER_TEMP: temp,
+      GITHUB_WORKSPACE: checkout,
       // On a runner the wait is ten minutes; here it ends after the first try.
       FETCH_PATIENCE_SECONDS: "0",
     });
@@ -369,7 +475,7 @@ describe(".github/actions/pnpm", () => {
 
   // The project's own pnpm, twice (docs/test-cohorts.md, "Budgets").
   it("gives pnpm's own downloads on a GitHub-hosted machine waits it reads", {
-    timeout: 20_000,
+    timeout: 25_000,
   }, async () => {
     const hosted = { runner: { os: "Linux", environment: "github-hosted" } };
     expect(workflowValue(waits.if ?? "", hosted)).toBe(true);

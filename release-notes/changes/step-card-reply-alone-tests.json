@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "step-card-reply-alone-tests",
+      "reason": "Internal: a journey's scripted first mate and a unit test answer on a step's card with a reply alone, as the app now requires, and the test selection list names a new test among the readers of the placed copies' split owners. Nothing a person sees changes."
+    }
+  ]
+}

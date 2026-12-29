@@ -22,7 +22,12 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { SAVED_DATA_REFUSAL_TITLE } from "../../src/core/storage/savedDataCompatibility";
 import { LET_GO_JOB_ARG, START_HERE_ARG } from "../../src/main/besideRun";
-import { RUN_MARKER, RunMarkerSchema, windowProfileDir } from "../../src/main/runCommand";
+import {
+  RUN_MARKER,
+  RUN_WORDS,
+  RunMarkerSchema,
+  windowProfileDir,
+} from "../../src/main/runCommand";
 import { TOLD_THE_PERSON } from "../../src/main/runReopen";
 import { COMMAND_STOP_WORDS } from "../../src/renderer/src/settings/commandStopWords";
 import { runLabelOf } from "../../src/shared/codeNames";
@@ -43,10 +48,14 @@ import {
   type LaunchedApp,
   launchApp,
 } from "./launch";
+import { resizeWindow } from "./layout";
 import { writeMockClaudeClient } from "./mockClaudeClient";
 import { mockModelsJson } from "./mockModels";
 import { SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
+import { windowShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { activityFrame, expandDock } from "./rails";
+import { joinByLink, untilWelcomed } from "./replacedPage";
 import {
   HELD_MOVE_TURN_MARKER,
   HELD_MOVE_TURN_REPORT,
@@ -60,6 +69,7 @@ import {
 import { settingRow, settingsSection } from "./settings";
 import { showCard, shownCard } from "./stack";
 import { MAC_ONLY_TAG } from "./tags";
+import { virtualMacSwitches } from "./virtualMac";
 import { focusOn, pressKey, runFromSearch } from "./windowKeys";
 
 /**
@@ -292,6 +302,116 @@ test("the window starts the command in the background, quits alone, and stops it
       await showCard(opened.page, CARD_TITLE);
       await expect(noticeOver(opened.page)).toHaveCount(0);
       expect(standIn.runs(LABEL)).toHaveLength(3);
+    } finally {
+      await opened.close();
+    }
+  } finally {
+    await provider.close();
+  }
+});
+
+/**
+ * The approved plan for a stop signal nobody asked for (docs/run.md, "A stop nobody asked for"):
+ * a program that stops everything on a port stopped Infinitary with it, and it stayed down.
+ * Promised result: after a stop signal the app did not ask for, the run ends with 143, its service
+ * manager starts it again and the window beside it joins the new one; the first mate hears once of
+ * each stop, with the turn it cut; the third within an hour stays stopped, the window says why, and
+ * Start it here starts it again. Data: the throwaway data folder above, and a crewmate whose first
+ * step the mock provider holds open (heldMoveTurn). Completion: the service manager's record of
+ * each run and exit, the first mate's requests, Activity and the notice.
+ */
+test("a stop signal nobody asked for is followed by a new start, and the third in an hour stays stopped", async () => {
+  test.setTimeout(300_000);
+  const provider = await startMockProvider({ scenarios: [heldMoveTurn] });
+  try {
+    const userDataDir = seededDataDir(provider.port);
+    const homeDir = scratchDir("infinitary-window-starts-run-home-");
+    standIn = serviceManagerStandIn(homeDir);
+    const manager = standIn;
+    const env = { ...manager.env, INFINITARY_WINDOW_STARTS_RUN: "1" };
+    const title = `${HELD_MOVE_TURN_MARKER} on the release checklist`;
+    const opened = await launchApp({ userDataDir, homeDir, env });
+    try {
+      const { page } = opened;
+      await resizeWindow(opened.app, page, { width: 1280, height: 900 });
+      await showCard(page, CARD_TITLE);
+
+      // Section: a crewmate's turn runs, and another program signals the run.
+      const input = promptInput(page);
+      await expect(input).toBeEnabled();
+      await input.fill(`${SPAWN_PROMPT_MARKER} ${title}`);
+      await input.press("Enter");
+      await expect.poll(() => provider.heldRequests(), { timeout: 60_000 }).toBeGreaterThan(0);
+      const signalled = async (run: number) => {
+        await expect
+          .poll(() => (existsSync(join(userDataDir, RUN_MARKER)) ? commandPid(userDataDir) : 0), {
+            timeout: 60_000,
+          })
+          .toBe(manager.runs(LABEL)[run - 1]);
+        // Each run says so once its first mate has started. The notice and the card below cannot tell
+        // for a run Start it here began, since that press takes the notice away at once, and a signal
+        // that comes before Electron is ready ends the run as a quit does, with 0.
+        await expect
+          .poll(
+            () =>
+              manager
+                .said(LABEL)
+                .split("\n")
+                .filter((line) => line === RUN_WORDS.started).length,
+            { timeout: 60_000 },
+          )
+          .toBe(run);
+        await expect(noticeOver(page)).toHaveCount(0, { timeout: 60_000 });
+        await expect(shownCard(page, CARD_TITLE)).toBeVisible({ timeout: 60_000 });
+        const pid = manager.runs(LABEL)[run - 1] ?? 0;
+        expect(await manager.signal(LABEL, "SIGTERM", pid)).toBe("sent");
+        await expect.poll(() => manager.exits(LABEL).length, { timeout: 60_000 }).toBe(run);
+      };
+      await signalled(1);
+      expect(manager.exits(LABEL)).toEqual([143]);
+
+      // Section: the service manager starts it again, and the first mate hears what was cut.
+      await expect.poll(() => manager.runs(LABEL).length, { timeout: 60_000 }).toBe(2);
+      const STOP_WORDS = "A stop signal (SIGTERM) ended Infinitary on this computer";
+      const told = () =>
+        provider
+          .requestBodies()
+          .filter((body) => body.includes(STOP_WORDS))
+          .at(-1) ?? "";
+      await expect.poll(told, { timeout: 60_000 }).toContain("It was number 1 within an hour");
+      expect(told()).toMatch(
+        /It cut these turns, whose guidance runs again by itself: [^.]*on the release checklist/,
+      );
+      await expandDock(page, "activity");
+      await expect(activityFrame(page).getByText(m.feedStopUnasked())).toBeVisible({
+        timeout: 60_000,
+      });
+
+      // Section: the second comes back too; the third stays stopped, and the window says why.
+      await signalled(2);
+      await expect.poll(() => manager.runs(LABEL).length, { timeout: 60_000 }).toBe(3);
+      await signalled(3);
+      expect(manager.exits(LABEL)).toEqual([143, 143, 0]);
+      await expect(noticeOver(page)).toHaveAttribute("data-command-stopped", "stopped", {
+        timeout: 60_000,
+      });
+      await expect(noticeOver(page).getByRole("alertdialog")).toContainText(
+        m.commandNoticeWindowHeld(),
+      );
+      await windowShot(page, test.info().outputPath("held-after-three-stops.png"));
+      expect(manager.running(LABEL)).toBe(false);
+      expect(manager.runs(LABEL)).toHaveLength(3);
+
+      // Section: Start it here starts it, and the count starts anew.
+      await pressKey(
+        noticeOver(page).getByRole("button", { name: COMMAND_NOTICE_WORDS.startHere }),
+        "Enter",
+      );
+      await expect.poll(() => manager.runs(LABEL).length, { timeout: 60_000 }).toBe(4);
+      await signalled(4);
+      expect(manager.exits(LABEL)).toEqual([143, 143, 0, 143]);
+      await expect.poll(() => manager.runs(LABEL).length, { timeout: 60_000 }).toBe(5);
+      await expect(noticeOver(page)).toHaveCount(0, { timeout: 60_000 });
     } finally {
       await opened.close();
     }
@@ -678,7 +798,9 @@ function launcherSwitch(arg: string): boolean {
       "--enable-gpu-benchmarking",
       "--disable-lcd-text",
       "--disable-gpu",
-    ].includes(arg) || /^--(inspect|remote-debugging-port|force-device-scale-factor)=/.test(arg)
+      ...virtualMacSwitches(),
+    ].includes(arg) ||
+    /^--(inspect|remote-debugging-port|force-device-scale-factor|host-resolver-rules)=/.test(arg)
   );
 }
 
@@ -711,7 +833,7 @@ test("Start it here on saved data from a newer version asks the background job n
     const env = { ...standIn.env, INFINITARY_WINDOW_STARTS_RUN: "1" };
 
     // Section: the window registers the job, which starts the command; the window quits and the
-    // command is stopped through its supervisor, leaving the job registered.
+    // command is stopped as its service manager stops it, leaving the job registered.
     let opened = await launchApp({ userDataDir, homeDir, env });
     let first: number;
     try {
@@ -720,7 +842,7 @@ test("Start it here on saved data from a newer version asks the background job n
     } finally {
       await opened.close();
     }
-    expect(await standIn.signal(LABEL, "SIGTERM", first)).toBe("sent");
+    expect(await standIn.stop(LABEL, first)).toBe("sent");
     await expect.poll(() => standIn?.running(LABEL), { timeout: 60_000 }).toBe(false);
     await expect.poll(() => existsSync(join(userDataDir, RUN_MARKER))).toBe(false);
 
@@ -769,10 +891,7 @@ test("Start it here on a folder joined to another computer opens the view and as
     const name = { INFINITARY_DEVICE_NAME: "MacBook Air" };
     const view = await launchApp({ userDataDir, homeDir, env: name });
     opened.push(view);
-    // Joining starts the window over, so its answer may never return to this page.
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -888,21 +1007,8 @@ test("a computer added by its address while closed lets the run's Start at login
     // Section: this computer's own first mate, in the command its window started, starts at login.
     const own = await launchApp({ userDataDir, homeDir, env });
     opened.push(own);
-    // The window draws before the command it started welcomes it (docs/run.md, "Drawn before
-    // the first welcome"), and General reads Start at login once, when it opens: a read before
-    // the welcome is refused as out of reach and leaves the switch disabled.
-    await expect
-      .poll(
-        () =>
-          own.page.evaluate(() =>
-            window.infinitary.presence.get().then(
-              () => true,
-              () => false,
-            ),
-          ),
-        { timeout: 60_000 },
-      )
-      .toBe(true);
+    // General reads Start at login only once, so it opens once the command answers the window.
+    await untilWelcomed(own.page);
     await openGeneral(own);
     const login = settingRow(own.page, "start-at-login").getByRole("switch");
     await expect(login).toBeEnabled();

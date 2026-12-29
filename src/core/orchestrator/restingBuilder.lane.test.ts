@@ -16,7 +16,7 @@
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { describe, expect, it, vi } from "vitest";
 import { fakeCrewTimersEachTest, tick } from "../../../tests/helpers/crewHarness";
-import { APPROVED, approved } from "../../../tests/helpers/crewHarnessGit";
+import { APPROVED, approved, REPAIRED } from "../../../tests/helpers/crewHarnessGit";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { recoverAtBoot } from "../bootRecovery";
 import { JobEnds, memoryJobRows } from "../session/conversationRules";
@@ -24,6 +24,7 @@ import { UsageStore } from "../storage/usageStore";
 import type { TaskService } from "../tasks/taskService";
 import { SUPERVISOR_STEER } from "./crewRuntime";
 import { quietLookWait } from "./quietLook";
+import { RunWatcher } from "./runWatch";
 import { Ticker } from "./ticker";
 import type { WakeFacts } from "./wakes";
 
@@ -112,6 +113,7 @@ describe("a resting builder's lane (INF-10951)", () => {
         }),
         supervisor: h.supervisor,
         inbox: h.inbox,
+        sweepRead: Promise.resolve(),
         now: () => Date.now(),
         broadcastEvent: () => {},
       });
@@ -238,6 +240,49 @@ describe("a resting builder's lane (INF-10951)", () => {
     await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(h.prompts + 1));
     expect(h.crewmate.promptCalls.at(-1)).toContain("INF-2763");
     expect(notes(h.tasks, h.taskId, "restingKept")).toEqual([]);
+    h.supervisor.disposeAll();
+  });
+
+  // INF-18094: INF-17716's crewmate pushed a repair, had not declared it, and waited for a run
+  // whose pass was kept to the timeline. At the approved version that pass still asks nothing.
+  it.each([
+    ["wakes the builder", "a pushed repair the approval does not cover", REPAIRED, 1],
+    ["stays quiet", "the approved version", APPROVED, 0],
+  ] as const)("%s when a watched run passes at %s", async (_does, _at, headSha, woken) => {
+    const h = await resting();
+    const now = Date.now();
+    const run = 51759434281;
+    seedDelivery(h.tasks, h.taskId, {
+      headSha,
+      runWatches: [
+        { runId: run, name: "ci", attempt: 1, since: now, nextAt: now, failureSeen: false },
+      ],
+    });
+    await new RunWatcher({
+      tasks: h.tasks,
+      inbox: h.inbox,
+      read: async () => ({
+        run: {
+          id: run,
+          name: "ci",
+          headSha,
+          branch: "inf/meter",
+          attempt: 1,
+          status: "completed",
+          conclusion: "success",
+          url: `https://github.com/octo/meter/actions/runs/${run}`,
+        },
+        list: { jobs: [], total: 0, complete: true },
+      }),
+      steer: (taskId, wake) => h.supervisor.steer.steerInternal(taskId, wake, SUPERVISOR_STEER),
+    }).poll(now);
+    await vi.waitFor(() =>
+      expect(
+        h.crewmate.promptCalls.length - h.prompts + notes(h.tasks, h.taskId, "restingKept").length,
+      ).toBe(1),
+    );
+    expect(h.crewmate.promptCalls).toHaveLength(h.prompts + woken);
+    expect(notes(h.tasks, h.taskId, "restingKept")).toEqual(woken ? [] : ["run-watch"]);
     h.supervisor.disposeAll();
   });
 

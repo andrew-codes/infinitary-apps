@@ -16,8 +16,10 @@ Among cards of the same kind, those about more urgent tasks come first, then the
 - **Show the next card**: ⇧⌘] (Ctrl+Shift+] on Linux and Windows).
 - **Show the previous card**: ⇧⌘[ (Ctrl+Shift+[ on Linux and Windows).
 
-To find a card directly, open command search with ⌘K (Ctrl+K on Linux and Windows) and type part of its title, project or task key.
+To find a card directly, open command search with ⌘K (Ctrl+K on Linux and Windows) and type a few words from its title, its task's title, its project or its task key; they need not match exactly, so disconnecting finds a card about disconnect.
+Cards holding the most of your words come first, then those holding fewer.
 Select the card under **Cards** and press Enter to bring it forward, even if you put it aside or your project focus holds it back.
+A question inside an automation's card brings that card forward, and a card waiting off the stack says when it comes back.
 Choose **Go to a card** in command search to list all open cards without typing a filter.
 
 A task with a card waiting for you is listed under Waiting on you in Tasks.
@@ -37,6 +39,7 @@ Point at a project, or move to it with Tab, to see its summary; clicking it open
 ## The list
 
 To see every waiting card at once, press **List** in the switch to the left of the card numbers, or ⇧⌘U (Ctrl+Shift+U on Linux and Windows).
+You can also ask your first mate to switch between the list and the stack.
 The switch has three parts, **List**, **Stack** and **Conversation**, and lights the view you see; ⌥⌘← and ⌥⌘→ show the view on its left or right.
 At rest it shows only the view you are on; the other two appear when the pointer or the keyboard reaches it.
 Each card becomes one row, in the same order as the stack, with its kind, its task key, its title and when it arrived; a blue dot marks a card you have not read, and an orange dot marks one whose crewmate is working now (replacing the blue dot while its title stays bright and bold).
@@ -117,9 +120,17 @@ To fold the thread back into the card, press ⌘\ (Ctrl+\ on Linux and Windows).
 The card stays in its place while its author works on your reply.
 A crewmate redraws its card once, when it has finished.
 
+Before anyone replies under a crewmate's card, a **working** line shows above its field while that crewmate works, with what it is doing now.
+Press that line to see the crewmate's conversation.
+
 When your words in a thread decide what a decision card asks, its author can mark its answer as settling the card.
 The card's choices go, and it stays in front of you marked "Settled by your reply" with what was decided and one **Close**.
 Your words are kept as the card's answer, so the same question is not asked again.
+
+When your words in a thread ask to see a card again later, such as in two hours, tomorrow morning or once other work is done, its author can put the card off until then.
+The card leaves Waiting on you, and the same card comes back by itself at that moment with its choices.
+Your picks and anything you typed come back with it.
+If you had seen it, it stays in front of you marked "Put off until 4:30 PM by your reply", or whatever brings it back, with one **Close**.
 
 ## Pointing at part of a card
 
@@ -173,8 +184,11 @@ On a decision, the work waiting on that decision stays held until you answer or 
 - **Put card aside**: ⇧⌘M (Ctrl+Shift+M on Linux and Windows).
 - **Put every card aside or bring them back**: ⌥⇧⌘M (Ctrl+Alt+Shift+M on Linux and Windows).
 
+While a project is in focus, **Put every card aside or bring them back** brings back only that project's cards and your first mate's own; choose **All projects** to bring back every card put aside.
+
 To bring a card back, click its task in Tasks.
 Your first mate puts a card aside only when you ask it to, and can bring one card or every card back.
+You can name the card in your own words, even a closed one, which comes back read-only; when your words fit more than one card, it asks which you mean.
 A card shown inside an automation's card moves with that card.
 
 ## Maximizing a card
@@ -192,6 +206,7 @@ Each reason you want a card gone has one way:
 - **Settled elsewhere**: type where it was settled and press **Decline**. The card closes, and its author reads that work and goes on from it without redoing or undoing it.
 - **No longer applies**: type why and press **Decline**. The card closes, and its author drops the question.
 - **Not yet**: press **Put aside**. The card hides, and its work still waits on you.
+- **Later**: in the thread, say when you want to see it again. Its author puts it off, and it comes back by itself then.
 - **Talk it over**: type your words and press **Chat**. The card stays open while its author answers, revises or withdraws it.
 - **Seen and done with**: press **Close** on an ended card, or **Got it** on a note. The card leaves your screen and the record stays unchanged.
 
@@ -214,9 +229,11 @@ It works the same in a past card, in [the whole conversation](/the-first-mate/#t
 
 ## Links in a card
 
-A web address in a card opens in your default browser when you click it, tap it or press Enter on it.
+A web address in a card opens in your default browser when you click it, middle-click it, tap it or press Enter on it.
 That includes an address a crewmate wrote as plain words, such as a step that says to open a sign-in page, on your computer and on your iPhone or iPad.
 It takes addresses that start with https://, and http:// addresses on your own computer.
+It also takes an http:// address to a site on your [Private sites](/the-crews-browser/#private-sites) list, such as a preview another of your computers shows at `http://macbook:8300/` once `macbook` is listed.
+An address written as numbers, such as `http://192.168.1.20:8300/`, stays as words.
 A long address wraps inside the card.
 An address the app cannot open stays as words, in the card and in its thread, so it never looks like a link that does nothing.
 An address in a card's thread, in your replies and in the crew's, opens the same way.
@@ -228,6 +245,28 @@ Click or tap **Copy**, or press Tab to reach it and press Enter, and the whole b
 The button reads **Copied** for a moment.
 Nothing is sent: you paste the text where you want it.
 **Copy** works the same on your computer, in a window on another computer, on your iPhone, iPad and Android phone, and on a past card.
+
+## A card that uses your camera or microphone
+
+Some cards use your camera or microphone, such as a small game that follows your movements or a sound toy that hears you.
+The card asks first: a row above it says what it wants, with **Allow** and **Not now**.
+Nothing turns on until you pick **Allow**, and after **Not now** the card cannot ask again until you open it again.
+While it runs, the row shows what is on and for how long, with **Stop** and, when you have more than one, a choice of camera or microphone.
+When the row is out of sight, the top bar shows it, with a button that stops it.
+
+It turns off when you pick **Stop**, when you close the card, put it aside or move to another one, when you open Settings, when the window is hidden, and when your computer locks or sleeps.
+It never turns back on by itself: the next time, the card asks again.
+A call with your first mate, or dictation, takes the microphone from the card, and afterwards the row offers to turn it on again.
+
+Infinitary keeps no pictures or sound from a card.
+Once you have allowed it, the card sends something only when you press something in it.
+
+On a Mac, macOS also asks once whether Infinitary may use the camera, the first time you pick **Allow** for a card that wants it.
+A website you allow the camera in the [crew's browser](/the-crews-browser/) can bring up the same question.
+That yes covers every program Infinitary starts, so Infinitary stops a crewmate's program that opens the camera or microphone and names it in the task's Activity.
+It acts just after the program opened it, not before, and only on an administrator account.
+
+A card on your phone, a card in a web browser, a past card and a card shared as a link can use neither.
 
 ## Sharing a card
 
@@ -241,7 +280,9 @@ When a change is ready, its crewmate brings a merge card.
 It tells the change's story: why, what changed, and what was checked.
 
 **Before and After pictures.**
-Each screen the change touches shows how it looked before and how it looks after, side by side.
+Each screen the change touches shows as one picture split by a line, Before on the left and After on the right.
+Move the pointer across it, or drag it sideways with a finger, and the line follows; on the keyboard, the arrow keys move it.
+**Side by side** above a picture shows that screen's Before and After next to each other instead.
 A new screen shows only After.
 Click a picture to see it larger, and to [point at a place on it](#pointing-at-a-picture).
 In the larger view, the arrow keys or the arrows at its sides go through every picture on the card, so a screen's Before and After are one key apart.
@@ -261,6 +302,14 @@ When the card's words need the room, two or more files fold to one row that name
 A PDF, a recording, a picture or a sound also has **View**, which opens it in the app's own viewer over the window: page or zoom a PDF with the arrow keys and + or -, play a recording with Space, save it from there, and press Esc to close.
 A file in the change comes from the version on offer, and the row says when a file was made from an earlier version.
 
+**Someone else's pull request.**
+A merge card about a pull request someone else opened says whose it is in its top line, such as **@octo-crew's pull request**.
+Everything else reads as it does for your own.
+When its author raised it with Infinitary's Careful review, the Review line shows their record, which the app reads from the pull request's description and cannot confirm; your crew's own review always comes first.
+When their own Infinitary wrote the pull request's story, it is on the card too, in a closed fold under your crew's, titled **@octo-crew's own story**.
+The words are theirs and the app has not checked them; the card's risk dots and review stay your crew's.
+When their record already covers the version on offer, **Review carefully** asks once more before it starts another review.
+
 **The buttons.**
 **Merge the pull request** merges it, **Review carefully** asks for an independent review first, and **Discard** asks for confirmation before ending the task without merging.
 Your work stays saved.
@@ -277,9 +326,26 @@ A reply naming a reviewer asks that person for review; it does not mark the draf
 
 A plan card that is ready to approve has a **Critique** button left of its main button.
 Press it to have an independent reviewer read the plan before you approve it: it reads the card, your words and the planner's report, never the planner's conversation, and looks at whether the plan's direction and shape are right.
-Nothing is approved or closed, and the card stays up with a Critique line that says which model is reading it.
-When the critique is done, the line counts its findings by how serious they are, and the planner revises the same card: it changes the plan where it agrees, asks you where only your choice settles it, and folds the findings into the card.
+Nothing is approved or closed.
+The card leaves your stack at once and the next card comes up; its thread and the feed say the critique started, and the planner's row says which model is reading the plan.
+The card comes back once the critique is in and the planner has answered it, or at once if the critique could not run; you can still open it early from its task's row or record, from command search, on a phone, on a call or by asking the first mate, and approve it.
+A Critique line at the end of the card, just above its buttons, says how the critique stands: it counts the findings by how serious they are, and the planner revises the same card: it changes the plan where it agrees, asks you where only your choice settles it, and folds the findings into the card.
 After the plan changes, the button reads **Critique again**.
+Decide automatically and swiping never press it.
+
+**Critique**, **Advise** and **Review carefully** each have a small arrow beside their words that chooses the model doing the review.
+**Auto**, the default, lets the app choose as before; a level or a model you pick shows in the button, such as **Critique with Grok 5 Heavy**, and starts nothing until you press the button.
+Choose **Auto** again, or press Delete on the arrow, to clear it.
+
+## Get advice on a review's findings
+
+When an independent review needs your choice, its **Review finding** card has an **Advise** button left of its main button.
+Press it to have another model weigh the findings before you answer: it reads the change, the card, your words and the reports, never the reviewer's or the builder's conversation, and says for each question whether the finding is correct, which option it would pick and whether a better one is missing.
+Nothing is answered or closed.
+The card leaves your stack and comes back once the reviewer has answered the advice, or at once if the advice could not run; you can open it early the same ways as a plan away for its critique.
+The reviewer revises the same card: it moves its recommendation, adds an option or withdraws a finding where it agrees, says why where it does not, and folds the advice into the card.
+If the review has already closed, the card shows the advice as it was given.
+After the card changes, the button reads **Advise again**.
 Decide automatically and swiping never press it.
 
 ## Things only you can do
@@ -315,7 +381,12 @@ A step that needs an administrator, such as rebuilding a Mac's system, shows its
 In Infinitary's window on a computer the step names, **Run in Terminal** opens the command in your own terminal there.
 Your terminal shows the command again and runs it only when you press Return; closing the window runs nothing.
 How it ended comes back to the card's thread with the end of its output, and a step that is done when its command succeeds completes on its own.
-In a window on another computer, or on your phone, the card says where to press **Run in Terminal**.
+When the step names your first mate’s Mac or Linux computer, you can also choose **Run over SSH** in a window on another computer.
+Check the computer, account and command, enter the administrator password if needed, then choose **Run command**.
+Only sudo receives that password, not the command or your first mate.
+The card learns whether the command succeeded, not its output.
+You need an SSH key that signs you in from this computer, and Remote Login on the Mac or an SSH server on Linux.
+On a Windows target, on your phone or without SSH, use **Copy** and run the command yourself.
 If you ran the command yourself, choose **I ran it myself** on the card, in any window or on your phone, and the step completes on your word.
 When a crewmate needs such a step before anything is approved, such as a disk report only an administrator can run, the step's own card comes up at once, and the crewmate's card says it is up now.
 

@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 
 /**
  * Reading a database's write-ahead log as plain bytes (docs/devices.md,
@@ -23,6 +23,14 @@ const FRAME_HEADER_BYTES = 24;
 const MAGIC_LITTLE = 0x377f0682;
 const MAGIC_BIG = 0x377f0683;
 
+/**
+ * The most one piece of the log holds. SQLite starts a log over in its old
+ * file, whose length stays that of the longest it was, so a file of a
+ * gigabyte can hold a few frames worth reading: the pieces end at the first
+ * frame that is not the log's own.
+ */
+const PIECE_BYTES = 256 * 1024;
+
 /** Where a reading of one log stopped: the next read starts there. */
 export type WalPlace = {
   salt1: number;
@@ -40,8 +48,10 @@ export type WalReading =
   | {
       kind: "frames";
       place: WalPlace;
-      /** Each page written by a commit since the place, its latest image only, in page order. */
+      /** Each page written by a commit since the place, its latest image only, in page order; empty for a reading that asked only for the end. */
       pages: Map<number, Buffer>;
+      /** How many pages those commits wrote, each counted once. */
+      written: number;
       /** The database's size in pages after the last commit read; 0 when no commit was read. */
       dbPages: number;
     }
@@ -85,23 +95,49 @@ function headerPlace(header: Buffer): WalPlace | null {
   };
 }
 
-function readAt(fd: number, offset: number, length: number): Buffer {
-  const buffer = Buffer.alloc(length);
+/** Fills `into` from `offset` on, and answers the part the file had bytes for. */
+function readAt(fd: number, offset: number, into: Buffer): Buffer {
   let done = 0;
-  while (done < length) {
-    const read = readSync(fd, buffer, done, length - done, offset + done);
+  while (done < into.length) {
+    const read = readSync(fd, into, done, into.length - done, offset + done);
     if (read === 0) break;
     done += read;
   }
-  return buffer.subarray(0, done);
+  return into.subarray(0, done);
 }
+
+/** The bytes from `offset` to the file's end, cut into whole frames; each is good until the next is asked for. */
+function* framesFrom(fd: number, offset: number, frameBytes: number): Generator<Buffer> {
+  const piece = Buffer.allocUnsafe(Math.floor(PIECE_BYTES / frameBytes) * frameBytes);
+  for (let from = offset; ; from += piece.length) {
+    const read = readAt(fd, from, piece);
+    for (let at = 0; at + frameBytes <= read.length; at += frameBytes)
+      yield read.subarray(at, at + frameBytes);
+    if (read.length < piece.length) return;
+  }
+}
+
+/** A copy in memory of its own: one from Node's shared pool would keep a whole pool block for each page held. */
+function ownCopy(data: Buffer): Buffer {
+  const copy = Buffer.allocUnsafeSlow(data.length);
+  data.copy(copy);
+  return copy;
+}
+
+const NO_IMAGE = Buffer.alloc(0);
 
 /**
  * Reads the log at `walPath` from `place`: every frame up to the last valid
  * commit, checked against its salts and running checksum. With no place it
- * reads from the log's first frame.
+ * reads from the log's first frame. It reads no more than a piece past the
+ * first frame that fails. `want` is "end" for a reader after the place alone:
+ * no page's image is then held, however many the log has.
  */
-export function readWal(walPath: string, place: WalPlace | null): WalReading {
+export function readWal(
+  walPath: string,
+  place: WalPlace | null,
+  want: "pages" | "end" = "pages",
+): WalReading {
   let fd: number;
   try {
     fd = openSync(walPath, "r");
@@ -109,40 +145,41 @@ export function readWal(walPath: string, place: WalPlace | null): WalReading {
     return place ? { kind: "restarted", place: null } : { kind: "none" };
   }
   try {
-    const size = fstatSync(fd).size;
-    const header = headerPlace(readAt(fd, 0, HEADER_BYTES));
+    const header = headerPlace(readAt(fd, 0, Buffer.allocUnsafe(HEADER_BYTES)));
     if (!header) return place ? { kind: "restarted", place: null } : { kind: "none" };
     if (place && (header.salt1 !== place.salt1 || header.salt2 !== place.salt2))
       return { kind: "restarted", place: header };
     const from = place ?? header;
     const frameBytes = FRAME_HEADER_BYTES + from.pageSize;
-    const tail = size > from.offset ? readAt(fd, from.offset, size - from.offset) : Buffer.alloc(0);
-    const pending: [number, Buffer][] = [];
+    const pending = new Map<number, Buffer>();
     const pages = new Map<number, Buffer>();
     let sum = from.sum;
-    let committed = { offset: from.offset, sum: from.sum };
+    let offset = from.offset;
+    let committed = { offset, sum };
     let dbPages = 0;
-    for (let at = 0; at + frameBytes <= tail.length; at += frameBytes) {
-      const frame = tail.subarray(at, at + frameBytes);
+    for (const frame of framesFrom(fd, from.offset, frameBytes)) {
       if (frame.readUInt32BE(8) !== from.salt1 || frame.readUInt32BE(12) !== from.salt2) break;
+      const image = frame.subarray(FRAME_HEADER_BYTES);
       sum = walChecksum(frame.subarray(0, 8), sum, from.bigEndian);
-      sum = walChecksum(frame.subarray(FRAME_HEADER_BYTES), sum, from.bigEndian);
+      sum = walChecksum(image, sum, from.bigEndian);
       if (sum[0] !== frame.readUInt32BE(16) || sum[1] !== frame.readUInt32BE(20)) break;
       const pgno = frame.readUInt32BE(0);
       if (pgno === 0) break;
-      pending.push([pgno, Buffer.from(frame.subarray(FRAME_HEADER_BYTES))]);
+      offset += frameBytes;
+      pending.set(pgno, want === "pages" ? ownCopy(image) : NO_IMAGE);
       const commitPages = frame.readUInt32BE(4);
       if (commitPages > 0) {
         for (const [number, data] of pending) pages.set(number, data);
-        pending.length = 0;
+        pending.clear();
         dbPages = commitPages;
-        committed = { offset: from.offset + at + frameBytes, sum };
+        committed = { offset, sum };
       }
     }
     return {
       kind: "frames",
-      place: { ...from, offset: committed.offset, sum: committed.sum },
-      pages: new Map([...pages].sort(([a], [b]) => a - b)),
+      place: { ...from, ...committed },
+      pages: want === "pages" ? new Map([...pages].sort(([a], [b]) => a - b)) : new Map(),
+      written: pages.size,
       dbPages,
     };
   } finally {

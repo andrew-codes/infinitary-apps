@@ -6,6 +6,7 @@
  */
 
 import { frameThemeRule } from "@shared/colorThemes";
+import { BARS_TAKE_ROOM_ATTRIBUTE } from "@shared/scrollBars";
 
 export type CaptureTheme = "dark" | "light";
 
@@ -24,6 +25,18 @@ export type CaptureFrame = { css: string; bodyHtml: string; width: number; heigh
 
 function escapeAttribute(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+}
+
+/**
+ * Where the panel stood: a scroll bar's look, its side and the room it takes
+ * come from the root's marks and the rail around the panel
+ * (`design/styles.css`), and the panel's own markup carries neither.
+ */
+export type CapturePlace = { rail: string | null; barsTakeRoom: boolean; dir: string | null };
+
+function rootMarks(place?: CapturePlace): string {
+  const dir = place?.dir ? ` dir="${escapeAttribute(place.dir)}"` : "";
+  return `${dir}${place?.barsTakeRoom ? ` ${BARS_TAKE_ROOM_ATTRIBUTE}=""` : ""}`;
 }
 
 /** The window's color theme rule as its sheet holds it, and the base it was laid on. */
@@ -53,10 +66,11 @@ export function buildFrameCaptureHtml(
   theme: CaptureTheme,
   colorTheme?: string | null,
   colorSheet?: CaptureColorSheet | null,
+  place?: CapturePlace,
 ): string {
   const css = frame.css.replaceAll("</style", "<\\/style");
   return `<!doctype html>
-<html data-theme="${theme}">
+<html data-theme="${theme}"${rootMarks(place)}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:;">
@@ -81,6 +95,7 @@ export function buildCaptureHtml(input: {
   colorTheme?: string | null;
   /** The window's color theme sheet, as the window laid it. */
   colorSheet?: CaptureColorSheet | null;
+  place?: CapturePlace;
   width: number;
   height: number;
 }): string {
@@ -97,11 +112,11 @@ export function buildCaptureHtml(input: {
       if (!frame) return "";
       const frameWidth = Math.max(1, Math.round(frame.width));
       const frameHeight = Math.max(1, Math.round(frame.height));
-      return `<iframe srcdoc="${escapeAttribute(buildFrameCaptureHtml(frame, theme, input.colorTheme, input.colorSheet))}" style="border:0;display:block;width:${frameWidth}px;height:${frameHeight}px"></iframe>`;
+      return `<iframe srcdoc="${escapeAttribute(buildFrameCaptureHtml(frame, theme, input.colorTheme, input.colorSheet, input.place))}" style="border:0;display:block;width:${frameWidth}px;height:${frameHeight}px"></iframe>`;
     },
   );
   return `<!doctype html>
-<html data-theme="${theme}">
+<html data-theme="${theme}"${rootMarks(input.place)}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:;">
@@ -123,7 +138,7 @@ html, body {
 </style>
 </head>
 <body data-theme="${theme}">
-${panelHtml}
+${input.place?.rail ? `<div data-rail="${escapeAttribute(input.place.rail)}" style="display:contents">${panelHtml}</div>` : panelHtml}
 </body>
 </html>
 `;

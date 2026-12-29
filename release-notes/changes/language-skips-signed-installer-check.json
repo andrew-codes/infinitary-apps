@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "language-skips-signed-installer-check",
+      "reason": "Internal release workflow change: an alpha no longer runs the five-copy signed installer check when the packaging file's Mac language list is the only guarded setting that changed. Nothing in the app changes."
+    }
+  ]
+}

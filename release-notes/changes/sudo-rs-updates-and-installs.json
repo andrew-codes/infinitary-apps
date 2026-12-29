@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "sudo-rs-updates-and-installs",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Linux computers that use sudo-rs explain updates that need the password again",
+      "body": "On a Linux computer that uses sudo-rs, an update after updates with no password were turned off now says the computer asks for your password for updates again, instead of quoting sudo's words as a stopped update. Updating a work computer over its connection under an account that sudo-rs does not let run anything as an administrator now says that account cannot install software there, instead of saying the package could not be fetched.",
+      "noPicture": "Both messages are ones the app already shows with the classic sudo; this fix makes them appear on computers that use sudo-rs.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

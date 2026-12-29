@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-long-address-test-whole-body",
+      "reason": "The browser test that keeps an address longer than the bridge can carry as words now waits until the card body has loaded whole before it reads the later paragraphs, so it no longer reads them too early when the browser pauses before them; only a test changes, and nothing a person sees."
+    }
+  ]
+}

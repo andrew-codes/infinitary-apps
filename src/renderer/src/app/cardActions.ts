@@ -55,11 +55,17 @@ import { openReaderSheet } from "../settings/AllowanceReaderSheet";
 import { arrivalOf } from "../settings/accountArrival";
 import { landingOf } from "../settings/settingsLanding";
 import { askWrapped } from "../settings/wrappedAsk";
+import { askThread } from "./askThread";
 import { readCardsAgain } from "./cardsReadAgain";
 import { picturesRefusal, takePictures, takesAnyFiles, takesPictureSets } from "./composer";
 import { pressesSoFar } from "./presses";
 import { messageProjectFilter } from "./projectFocus";
 import { pickProjectFolder } from "./projectFolder";
+import {
+  homeTakesReviewModels,
+  type StoredReviewModelPick,
+  savedReviewModelPicks,
+} from "./reviewModelPicks";
 import { savedCardAnswers } from "./savedCardAnswers";
 import { withoutKey } from "./stack";
 import { noteCardPress } from "./stageCleared";
@@ -78,6 +84,10 @@ export type CardSlice = {
    * INF-2710).
    */
   cardAnswers: Record<string, FrameAnswers>;
+  /** The model picked on each card's review button menu, kept as its answers are (./reviewModelPicks.ts). */
+  reviewModelPicks: Record<string, StoredReviewModelPick>;
+  /** Sets a card's review model pick, or clears it back to Auto. */
+  setReviewModelPick: (cardId: string, pick: StoredReviewModelPick | null) => void;
   /**
    * Cards as threads (phase 1): each card's messages, oldest first, read
    * once when the card comes up and kept live by the core's own push.
@@ -375,6 +385,7 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
     pendingCardActions: {},
     cardActionErrors: {},
     cardAnswers: savedCardAnswers(),
+    reviewModelPicks: savedReviewModelPicks(),
     threads: {},
     threadsLoaded: {},
     replyDrafts: {},
@@ -503,6 +514,12 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
             sentAnswers = answers;
             sent = { answers: sentAnswers, ...carried };
           }
+          // A review button's model pick rides its own press only
+          // (docs/delivery-rigor.md, "Choosing the model that reviews").
+          const picked = get().reviewModelPicks[cardId];
+          if (picked?.actionId === actionId && homeTakesReviewModels(thisMac)) {
+            sent = { answers: sentAnswers ?? [], ...carried, reviewModel: picked.pick };
+          }
         }
         if (folderButton) {
           const pick = await pickProjectFolder();
@@ -543,16 +560,12 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
         if (!opensBrowser && anythingElseOf(sentAnswers) !== undefined) {
           set((s) => ({ replyDrafts: withoutKey(s.replyDrafts, cardId) }));
         }
-        // Critique answers nothing either: the plan stays up for its choice
-        // while its critique runs (docs/delivery-rigor.md, "Critiquing a plan").
-        const critiques = offered.actions.some(
-          (action) => action.id === actionId && action.critique === true,
-        );
         // Acceptance closes only the chosen offer, never a newer offer the
-        // core already reissued under the same card id.
+        // core already reissued under the same card id. Critique and Advise
+        // leave too: the core sends the card away until the critique or
+        // advice is in (docs/delivery-rigor.md, "Critiquing a plan").
         if (
           !opensBrowser &&
-          !critiques &&
           get().pendingCardActions[cardId] === request &&
           get().cards.find((card) => card.id === cardId)?.offerId === offered.offerId
         ) {
@@ -642,6 +655,12 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
     },
     setCardAnswers: (cardId, answers) =>
       set((s) => ({ cardAnswers: { ...s.cardAnswers, [cardId]: answers } })),
+    setReviewModelPick: (cardId, pick) =>
+      set((s) => ({
+        reviewModelPicks: pick
+          ? { ...s.reviewModelPicks, [cardId]: pick }
+          : withoutKey(s.reviewModelPicks, cardId),
+      })),
     closeCard: (cardId, mounted) => {
       const thisMac = get().thisMac;
       if (isView(thisMac) && changesOff(thisMac)) {
@@ -713,13 +732,10 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       // Claim the slot before the round trip so a re-render mid-flight does
       // not fire a second read for the same card.
       set((s) => ({ threads: { ...s.threads, [cardId]: [] } }));
-      void window.infinitary.cards
-        .thread(cardId)
-        .then((thread) => get().applyThread(thread.cardId, thread.messages))
-        .catch(() => {
-          // An unreadable thread still releases the current card body.
-          set((s) => ({ threadsLoaded: { ...s.threadsLoaded, [cardId]: true } }));
-        });
+      void askThread(get, cardId, () => window.infinitary.cards.thread(cardId)).catch(() => {
+        // An unreadable thread still releases the current card body.
+        set((s) => ({ threadsLoaded: { ...s.threadsLoaded, [cardId]: true } }));
+      });
     },
     applyThread: (cardId, messages) =>
       // The thread paints at once; where its card sits is the core's, which
@@ -916,13 +932,11 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
                 ],
               }
             : text;
-        const thread = await window.infinitary.cards.reply(cardId, payload, submission);
+        await askThread(get, cardId, () =>
+          window.infinitary.cards.reply(cardId, payload, submission),
+        );
         // The reply left with its marked pictures: this window keeps none of them.
         forgetMarked(cardId, []);
-        // Paint it before anything else is awaited: the card stays on the
-        // stage now, so a later line the core pushes (its author's answer)
-        // must not be overwritten by this older reading.
-        get().applyThread(thread.cardId, thread.messages);
         // A Firstmate-thread reply is also a first accepted captain turn.
         void get().loadFirstRun();
       } catch (caught) {

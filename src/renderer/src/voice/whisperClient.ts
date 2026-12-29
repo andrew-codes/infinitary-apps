@@ -1,4 +1,4 @@
-import { RecognizerClient, type RecognizerPlace } from "@shared/voiceRecognizer";
+import { RecognizerClient, RecognizerError, type RecognizerPlace } from "@shared/voiceRecognizer";
 
 /**
  * Where this window's recordings are transcribed (docs/architecture.md
@@ -33,19 +33,44 @@ const inWindow = new RecognizerClient((events) => {
   };
 });
 
+/**
+ * Keeps a failure of the window's recognizer in the voice log, which the
+ * main process writes, then fails as before. The helper's failures are
+ * logged in the main process itself.
+ */
+const loggedInWindow =
+  (request: "warm-up" | "transcription") =>
+  (error: unknown): never => {
+    // The channel takes 4,000 characters; a library's error is far shorter.
+    const message = (error instanceof Error ? error.message : String(error)).slice(0, 4000);
+    void window.infinitary.voice.windowFailure({ request, message }).catch(() => {});
+    throw error;
+  };
+
 /** Loads the model and primes WebGPU once per recognizer. Safe to call repeatedly. */
 export async function warmUpWhisper(): Promise<void> {
   if ((await recognizerPlace()) === "helper") {
     await window.infinitary.voice.warmUp();
     return;
   }
-  await inWindow.warmUp();
+  await inWindow.warmUp().catch(loggedInWindow("warm-up"));
 }
 
-/** Transcribes 16kHz mono PCM to text. */
+/** Transcribes 16kHz mono PCM to text; a failure the window words itself is a `RecognizerError` with its reason. */
 export async function transcribeAudio(audio: Float32Array): Promise<string> {
   if ((await recognizerPlace()) === "helper") {
-    return (await window.infinitary.voice.transcribe(audio)).text;
+    const answer = await window.infinitary.voice.transcribe(audio);
+    if ("failure" in answer) throw new RecognizerError(answer.failure, answer.failure);
+    return answer.text;
   }
-  return inWindow.transcribe(audio);
+  return inWindow.transcribe(audio).catch(loggedInWindow("transcription"));
+}
+
+/**
+ * Ends the in-window recognizer now, as Dictation off does, so a pass still
+ * running stops using the graphics card (#1686). The voice helper is the
+ * main process's to end, which Dictation off also does.
+ */
+export function releaseWhisper(): void {
+  inWindow.release();
 }

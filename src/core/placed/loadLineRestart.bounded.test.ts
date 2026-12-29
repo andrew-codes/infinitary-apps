@@ -153,6 +153,7 @@ async function play(events: readonly Event[]): Promise<void> {
     seen.push(event);
     if (event === "restart") {
       line.dispose();
+      await line.written();
       for (const run of expected.live) groups.delete(run.pid);
       expected.restart();
       step(10_000);

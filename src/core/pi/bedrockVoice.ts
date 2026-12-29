@@ -4,6 +4,7 @@ import {
   type InvokeModelWithBidirectionalStreamOutput,
 } from "@aws-sdk/client-bedrock-runtime";
 import { fromIni } from "@aws-sdk/credential-provider-ini";
+import { NOVA_VOICE_REGIONS } from "@shared/liveVoice";
 import { computerRoots } from "../trustedRoots";
 import { bedrockEndpoint, savedBedrockAddress } from "./bedrock";
 import { bedrockProfileFailure } from "./bedrockProfile";
@@ -14,8 +15,7 @@ import { bedrockProfileFailure } from "./bedrockProfile";
  * requests are, so no credential leaves this module.
  */
 
-/** The regions AWS serves Nova Sonic from. */
-const NOVA_REGIONS = new Set(["us-east-1", "us-west-2", "eu-north-1", "ap-northeast-1"]);
+const NOVA_REGIONS: ReadonlySet<string> = new Set(NOVA_VOICE_REGIONS);
 
 /** One message of the stream, as Bedrock carries it in either direction. */
 export type NovaEvent = Record<string, Record<string, unknown>>;
@@ -38,6 +38,24 @@ export function bedrockVoicePlace(
   const saved = savedBedrockAddress(env);
   if (!region || !profile || !saved || saved.address || !NOVA_REGIONS.has(region)) return;
   return { region, profile };
+}
+
+/** Why an account's saved settings open no Nova stream (`LiveVoiceLock`). */
+export type BedrockVoiceMiss = "no-profile" | "region" | "custom-address";
+
+/**
+ * Why `bedrockVoicePlace` finds no place for an account whose saved settings
+ * it can read: no AWS profile (a Bedrock key alone), an organization's own
+ * address, or a region Nova Sonic is not served from.
+ */
+export function bedrockVoiceMiss(
+  env: Record<string, string> | undefined,
+): BedrockVoiceMiss | undefined {
+  if (!env || bedrockVoicePlace(env)) return undefined;
+  if (!env.AWS_PROFILE) return "no-profile";
+  if (savedBedrockAddress(env)?.address) return "custom-address";
+  if (env.AWS_REGION && !NOVA_REGIONS.has(env.AWS_REGION)) return "region";
+  return undefined;
 }
 
 async function* asChunks(sent: AsyncIterable<NovaEvent>) {

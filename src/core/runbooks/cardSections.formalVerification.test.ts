@@ -452,6 +452,15 @@ Ran the meter's unit tests three times\\.`);
       lookup,
     );
     const [two] = filledSections([{ id: "formal-verification", data: TWO_RULES }], lookup);
+    const [five] = filledSections(
+      [
+        {
+          id: "formal-verification",
+          data: { rules: Array.from({ length: 5 }, () => TWO_RULES.rules[0] as Rule) },
+        },
+      ],
+      lookup,
+    );
     expect(one?.foot?.label.en).toBe("Formal verification");
     expect(one?.foot?.label.de).toBe("Formale Verifikation");
     expect(one?.foot?.label.vi).toBe("Xác minh hình thức");
@@ -460,6 +469,11 @@ Ran the meter's unit tests three times\\.`);
     expect(one?.foot?.value.de).toBe("1 Regel");
     expect(one?.foot?.value.vi).toBe("1 quy tắc");
     expect(two?.foot?.value.vi).toBe("2 quy tắc");
+    // Czech words one, two to four, and five or more rules three ways.
+    expect(one?.foot?.label.cs).toBe("Formální verifikace");
+    expect(one?.foot?.value.cs).toBe("1 pravidlo");
+    expect(two?.foot?.value.cs).toBe("2 pravidla");
+    expect(five?.foot?.value.cs).toBe("5 pravidel");
     // The strip's hover words give each rule, then its label and what the check covered.
     expect(one?.foot?.rest).toBe(
       "Loading a saved meter reading gives back exactly the reading that was saved, unit included. Property test: 2,000 cases tried.",
@@ -467,6 +481,7 @@ Ran the meter's unit tests three times\\.`);
     expect(Object.keys(one?.foot?.value ?? {}).sort()).toEqual(
       [
         "ar",
+        "cs",
         "de",
         "en",
         "es",

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-overlay-call",
+      "kind": "feature",
+      "area": "firstmate",
+      "title": "Call your first mate from cards over other apps",
+      "body": "With Show cards over other apps on, the message box under the cards now has Call, so you can talk with your first mate over a full-screen game. A call started there ends when the cards go away. A call from Infinitary's window goes on, and a small chip at the top of the screen shows its time while another app is in front. During a call, Control+Shift+M (Ctrl+Shift+M on Windows) mutes and unmutes from any app; you can change the key in Settings, under Keyboard.",
+      "picture": {
+        "dark": "live-voice-overlay-call-dark.webp",
+        "light": "live-voice-overlay-call-light.webp",
+        "alt": "The call's chip at the top of the screen, showing a blue dot and the call's time, 0:00"
+      },
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

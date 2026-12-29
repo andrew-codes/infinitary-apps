@@ -1,0 +1,11 @@
+reviewed ar/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed de/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed es/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed fr/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed ja/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed ko/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed pt-br/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed ru/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed vi/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed zh-hans/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f
+reviewed zh-hant/subscriptions-and-quota.md #reasoning-on-your-own-server read=c07bb400dfd26567 lines=90189fa2,a2ace89c,170c6eb1,eda9a77f

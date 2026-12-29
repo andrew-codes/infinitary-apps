@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "rest-label-follows-its-value",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "An explanation you are reading stays beside what it explains",
+      "body": "While a button's name or a value's explanation shows, such as the one beside Spend on a task's Info tab, it now moves with that button or value when the row wraps, the page scrolls or a value beside it refreshes. Before, it could stay where the value had been, far from it.",
+      "noPicture": "A still of the label beside its value looks the same as before; the fix is in what happens when the value moves while the label shows.",
+      "noDocsSite": "The documentation site does not describe where these labels sit; it stays true.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

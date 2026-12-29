@@ -97,6 +97,8 @@ fun PhoneSheet(
         // repeats once the window has focus; a control the content focused, such as Your computer's Leave the sample,
         // keeps it. A focused control that leaves, as a page's rows do when another page opens, hands the focus back to
         // the sheet, so the keys still reach it.
+        PhoneMotion.Keyboard()
+        PhoneMotion.Signal(state) { !state.isAnimationRunning }
         val window = LocalWindowInfo.current
         val focusManager = LocalFocusManager.current
         SideEffect { inside.value = focusManager }

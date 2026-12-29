@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { PlacedSecretBringAnswer, PlacedSecretBringInput } from "@shared/workSecrets";
 import {
   boundFrom,
+  fromPage,
   type SecretBringCommand,
   type SecretBringRequest,
   type SecretBringStarted,
@@ -12,7 +13,7 @@ import {
 } from "../secrets/bring";
 import type { SourceOutput } from "../secrets/bringOutput";
 import { type BringRead, readBrought } from "../secrets/bringRead";
-import { bindSource } from "../secrets/bringSource";
+import { type BoundBring, bindSource, type TaskPageKeys } from "../secrets/bringSource";
 import { SECRET_BRING_WORDS } from "../secrets/commandWords";
 import {
   type PreparedRecipient,
@@ -37,6 +38,8 @@ export type SecretBringsThereOptions = {
    * `secret-bring-uses-elsewhere`; absent, a bring with `uses` is refused.
    */
   keysRunsDir?: () => string | undefined;
+  /** The keys the task's own browser here hides, or the words saying why none can be brought. */
+  pageKeys?: () => TaskPageKeys | { refused: string };
 };
 
 /** A program bound here for kept keys, and the output its one run captured. */
@@ -77,6 +80,19 @@ export class SecretBringsThere implements Required<SecretBringCommand> {
       state: "unavailable",
       help,
     });
+    if (fromPage(copied.from)) {
+      const keys = this.pageKeys();
+      if ("refused" in keys) return unavailable(keys.refused);
+      const page = await keys
+        .bind(copied.from.source.page)
+        .catch(() => ({ refused: SECRET_BRING_WORDS.pageUnread }));
+      if ("refused" in page) return unavailable(page.refused);
+      return this.ask(copied, page, {
+        tool: page.site,
+        reads: "value",
+        secrets: copied.from.secrets,
+      });
+    }
     const keysDir = this.options.keysRunsDir?.();
     if (copied.from.uses && !keysDir) return unavailable(SECRET_BRING_WORDS.usesNotThere);
     const bound = await bindSource(copied.from.source, this.options.environment(), cwd).catch(
@@ -94,6 +110,20 @@ export class SecretBringsThere implements Required<SecretBringCommand> {
       }
     }
     const { source: _source, uses: _uses, ...from } = copied.from;
+    return this.ask(copied, bound, from, unlock);
+  }
+
+  private pageKeys(): TaskPageKeys | { refused: string } {
+    return this.options.pageKeys?.() ?? { refused: SECRET_BRING_WORDS.pagesNotHere };
+  }
+
+  /** Asks the home to raise its card for a source bound here, then follows it to its press. */
+  private async ask(
+    copied: Pick<SecretBringRequest, "id" | "reason">,
+    source: BoundBring,
+    from: Extract<PlacedSecretBringInput, { op: "bring" }>["from"],
+    unlock?: Unlock,
+  ): Promise<SecretBringStarted> {
     let answer: PlacedSecretBringAnswer;
     try {
       answer = await this.options.home({
@@ -101,7 +131,7 @@ export class SecretBringsThere implements Required<SecretBringCommand> {
         id: copied.id,
         reason: copied.reason,
         from,
-        source: bound,
+        source,
         ...(unlock ? { unlock: unlock.recipient.facts } : {}),
       });
     } catch (error) {
@@ -238,14 +268,22 @@ export class SecretBringsThere implements Required<SecretBringCommand> {
     return encoded(read);
   }
 
+  /** Reads the page key the home's card showed off this task's own browser, or nothing when it moved. */
+  private async readPage(source: BoundBring): Promise<SourceOutput | undefined> {
+    if (source.kind !== "page") return undefined;
+    const keys = this.pageKeys();
+    return "refused" in keys ? undefined : keys.read(source).catch(() => undefined);
+  }
+
   /**
    * Runs or reads the source the home's card showed, once, and encodes only
    * the names the home asked for. The base64 strings cannot be filled with
    * zeros; every buffer behind them is.
    */
   private async read(run: Run): Promise<Delivered> {
+    const source = boundFrom(run.source);
     const read = await readBrought(
-      boundFrom(run.source),
+      source,
       this.options.environment(),
       this.lifetime,
       {
@@ -253,6 +291,7 @@ export class SecretBringsThere implements Required<SecretBringCommand> {
         ...(run.trim ? { trim: run.trim } : {}),
         names: run.names,
       },
+      await this.readPage(source),
     ).catch(() => ({ failed: {} }) as const);
     return encoded(read);
   }

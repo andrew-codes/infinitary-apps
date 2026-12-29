@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { BatchesOptions } from "../../src/core/batches/batches";
 import { type Combined, type CombineInput, LEFT_OUT_WORDS } from "../../src/core/batches/combine";
 import {
+  ForgeBranchMissing,
   type ForgeChange,
   type ForgeCheck,
   ForgeError,
@@ -48,12 +49,19 @@ export class BatchHostForge extends FakeForge {
   };
   /** The batch branch's version, as last pushed. */
   batchHead = "";
+  /** The default branch's newest commit. */
+  mainHead = BATCH_BASE;
+  /** Other tasks' pushed branches, by name, each at its newest commit. */
+  readonly branchTips = new Map<string, string>();
   /** The host's words for failing each merge with a passing error, such as its server error. */
   mergeFails?: string;
   readonly attachments = {
     destination: async () => METER_DESTINATION,
     upload: async () => {
       throw new Error("No upload expected");
+    },
+    download: async () => {
+      throw new Error("No download expected");
     },
   };
 
@@ -78,11 +86,10 @@ export class BatchHostForge extends FakeForge {
 
   async branchHead(branch: string): Promise<string> {
     this.calls.push(`branchHead ${branch}`);
-    if (!this.pushed)
-      throw new ForgeError(
-        "refused",
-        "The story's branch has not been confirmed on GitHub. Push the reviewed version first.",
-      );
+    if (branch === "main") return this.mainHead;
+    const tip = this.branchTips.get(branch);
+    if (tip) return tip;
+    if (!this.pushed) throw new ForgeBranchMissing("GitHub");
     return this.pushed;
   }
   private batchChange(): ForgeChange | null {
@@ -234,10 +241,18 @@ export function standInGit(
   forge: BatchHostForge,
   /** Tasks whose change no longer combines. */
   conflicting: ReadonlySet<string> = new Set(),
-): Required<Pick<BatchesOptions, "combine" | "push" | "landed" | "branchName" | "builtOnVersion">> {
+): Required<
+  Pick<
+    BatchesOptions,
+    "combine" | "push" | "landed" | "branchName" | "builtOnVersion" | "leftovers" | "unnamedBase"
+  >
+> {
   return {
     // No change here is rebuilt on an open batch's version.
     builtOnVersion: async () => undefined,
+    // Nor moved onto another task's version its record does not name; its real git is
+    // unnamedBase.bounded.test.ts.
+    unnamedBase: async () => undefined,
     combine: async (input: CombineInput): Promise<Combined> => {
       let head = BATCH_BASE;
       const members: BatchMember[] = [];
@@ -257,5 +272,7 @@ export function standInGit(
     },
     landed: async (input) => new Map(input.members.map((member) => [member.taskId, member.commit])),
     branchName: () => "infinitary-batch/3fa9c1d2",
+    // Its real git is leftovers.test.ts.
+    leftovers: async () => [],
   };
 }

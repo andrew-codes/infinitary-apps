@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "wrapped-long-history",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Wrapped reads a long history without failing",
+      "body": "On a long history, opening Wrapped could stop after 10 seconds with \"Couldn't read your numbers\". Wrapped now reads in short steps, so it finishes, and a crewmate's start no longer waits behind the whole read. If a read still fails, Wrapped tries once more by itself, then says why and offers Try again.",
+      "picture": {
+        "dark": "wrapped-long-history-dark.webp",
+        "light": "wrapped-long-history-light.webp",
+        "alt": "Wrapped in Usage saying it could not read the numbers because reading them took too long, with a Try again button, beside the picture's options."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -58,6 +58,7 @@ const CREW_COMMANDS = [
   "infinitary-load-axi",
   "infinitary-panel-axi",
   "infinitary-secrets-axi",
+  "infinitary-share-axi",
   "infinitary-stops-axi",
   "infinitary-task-axi",
 ] as const;
@@ -345,10 +346,14 @@ export async function verifyPowerShellTaskCommands(options: {
 
   const dir = scratchDir("infinitary-windows-ps-");
   const dataDir = join(dir, "data");
-  const line = new LoadLine({ stateFile: join(dir, "load.json") });
+  const shellGroups = new ShellGroups();
+  // As the app opens its line: a run joins only when its launcher claimed the shell's job.
+  const line = new LoadLine({
+    stateFile: join(dir, "load.json"),
+    owners: { shells: (group) => shellGroups.of(group) },
+  });
   line.observe(ADMIT_READING, null);
   const fresh = setInterval(() => line.observe(ADMIT_READING, null), 1_000);
-  const shellGroups = new ShellGroups();
   const channel = await AxiChannel.open({
     spawner: forkChildProcess(await bundleAxiProcess()),
     binDir: axiBinDir,
@@ -462,6 +467,14 @@ export async function verifyPowerShellTaskCommands(options: {
       diagnostics: async () => ({ text: "ok" }),
       similar: async () => ({ text: "none" }),
       draft: async () => ({ text: "drafted" }),
+    },
+    share: {
+      items: async () => ({ data: { items: [] } }),
+      check: async () => ({ text: "ok" }),
+      draft: async () => ({ text: "drafted" }),
+      withdraw: async () => ({ text: "drafted" }),
+      status: async () => ({ text: "none" }),
+      finish: async () => ({ text: "none" }),
     },
   });
   const env = withTaskShell(hostEnv(), grant);

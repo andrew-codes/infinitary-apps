@@ -1,7 +1,24 @@
 import { rm } from "node:fs/promises";
+import { dirname } from "node:path";
 import { git } from "./git";
 
 export type ObjectFormat = "sha1" | "sha256";
+
+/** An unborn repository may have no commit id to infer this from. Only a new project or an older sender leaves the format to Git. */
+export async function initRepository(
+  dir: string,
+  format: ObjectFormat | undefined,
+  kind: "bare" | "workspace" | "project",
+): Promise<void> {
+  await git(dirname(dir), [
+    "init",
+    "--quiet",
+    ...(kind === "bare" ? ["--bare"] : kind === "workspace" ? ["--initial-branch=main"] : []),
+    ...(format ? [`--object-format=${format}`] : []),
+    "--",
+    dir,
+  ]);
+}
 
 /**
  * Removes the repository at `dir` when it was made in another object format

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "cards-use-a-macs-camera",
+      "kind": "feature",
+      "area": "cards",
+      "title": "On a Mac, cards can use your camera",
+      "body": "A card on a Mac can now use the camera as well as the microphone. macOS asks once whether Infinitary may use the camera. Infinitary itself asks only when you first pick Allow for a card that wants it, and a website you allow the camera in your crew's browser can bring up the same question. That yes also covers programs your crewmates run, so Infinitary stops such a program as soon as macOS says it opened the camera, and names it in the task's Activity. It acts just after the camera opens, not before, and needs an administrator account on that Mac.",
+      "picture": {
+        "dark": "cards-use-a-macs-camera-dark.webp",
+        "light": "cards-use-a-macs-camera-light.webp",
+        "alt": "A card with a row above its body: Camera on, the time and Stop, and the camera's picture in the card."
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,377 @@
+{
+
+  "ar": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "de": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "es": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "fr": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "ja": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "ko": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "pt-br": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "ru": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "vi": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "zh-hans": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  },
+
+  "zh-hant": {
+
+    "start": "d3d868fc33767f98",
+
+    "#infinitary-is-not-answering": "f1b213c28810d512",
+
+    "#a-subscription-needs-you-to-sign-in-again": "f42f9260cfecf48f",
+
+    "#your-plans-allowance-ran-out": "108937aeccdbd442",
+
+    "#your-first-mate-is-not-answering": "4f666f25cfbb3037",
+
+    "#a-crewmate-is-waiting": "47e1936c22c00c35",
+
+    "#the-checks-failed-on-a-pull-request": "573940ba47c96c3d",
+
+    "#another-computer-is-out-of-reach": "d9438a4e80f53599",
+
+    "#a-computer-is-listed-twice": "289823aac24ea8ee",
+
+    "#the-window-stops-answering": "a961dd55a956a04f",
+
+    "#infinitary-could-not-start": "82b30c6b83923d17",
+
+    "#reset-from-a-terminal": "196f96bf9df428dd",
+
+    "#macos-asks-about-files-or-folders": "7c06a741bff39792",
+
+    "#claude-code-is-missing": "c6c5482eb9430d5e",
+
+    "#still-stuck": "0226f3408ff7aff0"
+
+  }
+
+}

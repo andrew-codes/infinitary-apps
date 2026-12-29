@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: 在你的组织中管理 Infinitary
 description: 面向管理员。通过 Mac 配置描述文件、Windows 组策略或策略文件，在你管理的电脑上关闭船员的浏览器、远程访问、诊断以及个人自己的用量报告，限制船员的浏览器打开的网站和登录的账户，在其他设备操作某台电脑之前先征得许可，限制船员自行处理的范围，在船员的每项操作之前运行你自己的钩子，限制船员连接的 MCP 服务器、读取的技能以及操作手册和面板的来源，并把用量、错误和审计日志发送到你自己的收集器。
 ---
@@ -132,6 +59,7 @@ description: 面向管理员。通过 Mac 配置描述文件、Windows 组策略
 - 另一台电脑上的窗口，或手机、平板电脑，操作住在那里的大副。
 
 那个人可以在那台电脑上的 Infinitary 窗口里回答，也可以在带有“**允许**”和“**暂不**”的系统通知中回答；在没有屏幕的电脑上，则在终端中用 `work allow` 和 `work end` 回答。
+要允许窗口或手机控制没有屏幕的大副，请在大副电脑的终端中运行 `infinitary allow`。
 船员启动的程序无法回答。
 许可会写明提出请求的设备，持续 8 小时，除非那个人提前在设置中或用 `work end` 结束它。
 更新每次都会询问，并写明那里的版本和将要更新到的版本。
@@ -457,6 +385,10 @@ sudo install -m 644 managed-policy.json /etc/infinitary/managed-policy.json
 把某个键设为 `false` 的位置，永远不会重新开启另一个位置关闭的内容，所以解除一项设置的唯一办法，是从每个设置了它的位置删除它。
 对于 `allowedApprovalModes`，只有每个设置了这个键的位置都列出的模式才保持允许；`autoReview` 则会合并所有位置的规则，`hooks` 会合并所有位置的钩子。
 
+在 Mac 上，整台电脑的描述文件和某个账户的描述文件都设置的键是唯一的例外。
+macOS 只为该账户保留电脑的值，即使它更宽松，也不合并任何列表，所以 Infinitary 永远看不到账户的值。
+请把更严格的值放进电脑的描述文件；只有账户的描述文件设置的键，仍然对该账户生效。
+
 一个存有策略却无法完整读取的位置，例如不是有效 JSON 的文件，或类型不对的值，会被视为关闭了每个部分，并且只允许“**先询问**”。
 设置会指出这个位置，方便你看清要修正哪里。
 
@@ -523,8 +455,11 @@ printf '{"policy":"%s","signature":"%s"}' "$(base64 < policy.json | tr -d '\n')"
 - 远程访问关闭后，设置 → “**设备**”会说明你的组织已关闭它，并且不提供任何配对方式。
   已配对的设备仍会列出，策略解除后会重新连接，无需再次配对。
   这个人的 iPhone 或 iPad 会把被管理的电脑显示为无法联系。
+  首次启动时，大副的住处只提供“**这台电脑**”这一个选项，下方是你的组织的那一行（请参阅[首次启动](/zh-hans/first-launch/#on-a-computer-your-organization-manages)）。
 - 只允许部分类型的远程连接时，设置 → “**设备**”会列出你的组织允许的类型，并且只提供添加这些类型。
   已配对电脑的类型被排除在外时，它的“**可以控制你的大副**”或“**可以接工作**”开关显示为关闭，并注明原因是你的组织。
+  首次启动时只提供这些类型允许的选项：“**这台电脑**”始终会提供，“**另一台电脑**”和“**一台已在运行的电脑**”只有在允许 `computer-windows` 时才会提供。
+  只有在允许 `work-computers` 时，才会显示说明以后可以搬走大副的那一行。
 - 诊断关闭后，它在设置 → “**通用**”中的那一行会显示“**关闭**”以及设置它的位置，取代开关。
 - 用量报告关闭后，它在设置 → “**智能**”中的那一行同样显示“**关闭**”，对于已保存的连接只提供“**移除**”。
 - 需要许可时，它的那一行会写明这条规则，并列出每个仍然有效的许可，旁边有“**结束全部许可**”。

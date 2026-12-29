@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: インストール
 description: Mac、Linux、Windows 用の安定版 Infinitary をダウンロードするか、iPhone と iPad 用を App Store で入手します。
 ---
@@ -61,7 +46,6 @@ Infinitary は、乗組員のコマンドを、アプリとデスクトップの
 ## iPhone と iPad の場合 {#on-iphone-and-ipad}
 
 iPhone と iPad 版の Infinitary は [App Store](https://apps.apple.com/app/infinitary/id6838484382) で入手できます。
-新しいバージョンをいち早く試すには、[help@getinfinitary.com にメールして TestFlight に参加してください](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request)。
 コンピューターに接続する方法は、[iPhone と iPad](/ja/iphone-and-ipad/) を参照してください。
 
 ## 必要なもの {#what-you-need}
@@ -77,12 +61,17 @@ iPhone と iPad 版の Infinitary は [App Store](https://apps.apple.com/app/inf
 ## 最初の起動 {#your-first-launch}
 
 1. Infinitary を開きます。
-   ウインドウに歓迎のメッセージと、プロバイダーごとのボタンが表示されます。
-2. プロバイダーを選び、求められる方法でサインインします：ブラウザで行う、コードを入力する、またはキーを貼り付ける、のいずれかです。
-3. サブスクリプションが応答できるようになると、メッセージ欄が開き、一等航海士の準備が整います。
+   一等航海士があなたを迎え、どこに住めばよいかを尋ねます。
+2. 一等航海士を使っているコンピューターに置くには、**このコンピューター** を選びます。
+   プロバイダーごとのボタンが表示されます。
+3. プロバイダーを選び、求められる方法でサインインします：ブラウザで行う、コードを入力する、またはキーを貼り付ける、のいずれかです。
+4. サブスクリプションが応答できるようになると、メッセージ欄が開き、一等航海士の準備が整います。
 
 一等航海士は、できるだけ電源が入ったままのコンピューターにセットアップしてください。
 ほかのデバイスを使うには、一等航海士が起動している必要があります。
+電源が入ったままの別のコンピューターに住まわせるには、代わりに **別のコンピューター** を選びます。
+一等航海士がすでに別のコンピューターで動いている場合は、**すでに動いているもの** を選ぶと、使っているコンピューターから操作できます。
+それぞれの選択肢については、[初回起動](/ja/first-launch/)を参照してください。
 
 あとで Infinitary をアップデートまたは削除するには、[Infinitary のアップデートと削除](/ja/update-and-remove/)を参照してください。
 うまくいかないことがあれば、[ヘルプ](/ja/get-help/)を参照してください。

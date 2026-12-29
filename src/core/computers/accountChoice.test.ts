@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { computerSelectors } from "../../../tests/helpers/accountSelectors";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { type AccountDecisionInput, DecisionStore } from "../storage/decisionStore";
-import { AccountSelectors, SelectionMarks } from "./accountChoice";
+import { AccountSelectors, SelectionMarks, selectorsAttachment } from "./accountChoice";
 
 /**
  * The captain's ask, applied on a computer that runs work by the same
@@ -146,6 +146,61 @@ describe("where work waiting on a spent account there could move", () => {
     const at = selectorsFor(signIns).selectors.at(DEVICE);
     expect(at.runOutTarget(PROVIDER, "max", OPUS, "home")).toBeUndefined();
     expect(at.runOutTarget(PROVIDER, "max", OPUS, "acme")).toBe("seat");
+  });
+
+  // INF-17071's plan (#657): a carry-on move asks the crew's account surface,
+  // by the keys the crew names a computer's accounts with.
+  it("names the account a carry-on move takes there by its key, for the work's own project", () => {
+    const signIns = there([spent, claude("seat", { useOn: ["acme"] }), claude("pro")], {
+      max: 0,
+      seat: 95,
+      pro: 40,
+    });
+    const attachment = selectorsAttachment(
+      selectorsFor(signIns, { "task-acme": "acme" }).selectors,
+    );
+    expect(attachment.runOutTarget?.("task-acme", PROVIDER, `max@${DEVICE}`, OPUS)).toBe(
+      `seat@${DEVICE}`,
+    );
+    expect(attachment.runOutTarget?.("task-home", PROVIDER, `max@${DEVICE}`, OPUS)).toBe(
+      `pro@${DEVICE}`,
+    );
+  });
+
+  // docs/quota.md, "A hold on one model": the held model's lane waits on its account, so no move lands there.
+  it("passes over an account there that holds the work's own model, until the hold ends", () => {
+    const holding = (resetsAt: number) =>
+      claude("seat", { modelHolds: [{ model: OPUS, since: NOW - 60_000, resetsAt }] });
+    const over = (accounts: AccountView[]) =>
+      selectorsAttachment(selectorsFor(there(accounts, { max: 0, seat: 95, pro: 40 })).selectors);
+    const target = (accounts: AccountView[]) =>
+      over(accounts).runOutTarget?.("task-home", PROVIDER, `max@${DEVICE}`, OPUS);
+    const held = holding(NOW + 3_600_000);
+
+    expect(target([spent, held, claude("pro")])).toBe(`pro@${DEVICE}`);
+    expect(target([spent, held])).toBeUndefined();
+    expect(target([spent, holding(NOW - 1)])).toBe(`seat@${DEVICE}`);
+
+    const onlyHeld = (accounts: AccountView[], model = OPUS) =>
+      over(accounts).onlyHeld?.("task-home", PROVIDER, model, DEVICE);
+    expect(onlyHeld([spent, held])).toBe(true);
+    expect(onlyHeld([spent, held, claude("pro")])).toBe(false);
+    expect(onlyHeld([spent])).toBe(false);
+  });
+
+  // docs/quota.md, "Which account serves": an ordinary pick only prefers an account free of the hold.
+  it("binds an account that holds the model for a start only when no other has room", async () => {
+    const held = claude("seat", {
+      modelHolds: [{ model: OPUS, since: NOW - 60_000, resetsAt: NOW + 3_600_000 }],
+    });
+    const start = (accounts: AccountView[], room: Record<string, number>) =>
+      selectorsFor(there(accounts, room))
+        .selectors.at(DEVICE)
+        .selectForSpawn("task-home", PROVIDER, { model: OPUS });
+
+    expect(await start([held, claude("pro")], { seat: 95, pro: 40 })).toBe("pro");
+    expect(await start([held, claude("pro")], { seat: 95, pro: 0 })).toBe("seat");
+    expect(await start([held], { seat: 95 })).toBe("seat");
   });
 
   it("offers nothing when no other account there serves with allowance left", () => {

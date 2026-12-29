@@ -6,7 +6,7 @@ Infinitary's Codex crewmates and the first mate on Codex run through Pi, never t
 
 ## Finding the client
 
-Infinitary ships no Codex CLI, as it ships no Claude client (`docs/claude-client.md`): the person installs and updates it.
+Infinitary ships no Codex CLI, as it ships no Claude client (`docs/claude-client.md`): the person installs it through Subscriptions or on their own and updates it separately.
 `checkCodexCli` (`src/core/codex/codexCli.ts`) looks for `codex` on the host search path, then in the installers' usual folders, then through the login shell, and reads its `--version` on every use, since the person may update it between two uses.
 A use needs version 0.143.0 or later (`CODEX_SAVED_RESET_FLOOR` in `src/shared/savedResets.ts`): 0.141 added the request that uses a reset, and 0.143 each reset's id and expiry, which pick the one that expires first.
 A missing CLI is refused in words that say to install Codex or use the reset on chatgpt.com, and an older one, or one whose version cannot be read, in words that say to update it.

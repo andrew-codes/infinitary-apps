@@ -1,0 +1,6 @@
+# A run that keeps its crash files deleting the folder they are in, in a
+# real Electron (docs/crash-file.md): Windows refused while the run watched
+# that folder, so a removed PC's Task Scheduler entry stayed. It writes only
+# throwaway folders and its Electron ends with it.
+name: Delete the folder of a run that keeps its crash files
+test: src/main/crashFile.windows.integration.test.ts

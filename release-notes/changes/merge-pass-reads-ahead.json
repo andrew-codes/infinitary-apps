@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "merge-pass-reads-ahead",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "The app pauses less when it opens after your computer restarts",
+      "body": "When the app opens, it checks each approved change that waits to merge. It now reads what those checks need in the background first, then checks the changes one at a time. Your window and phone keep answering meanwhile, even right after the computer itself restarted, when nothing the checks read is in memory yet. Each change still merges or waits by the same rules.",
+      "noPicture": "Nothing on screen changes; the merge check reaches the same decisions behind the same view.",
+      "provenance": {
+        "origin": "change"
+      },
+      "noDocsSite": "No docs site page describes how the app reads approved changes as it opens, and every view shows the same as before."
+    }
+  ]
+}

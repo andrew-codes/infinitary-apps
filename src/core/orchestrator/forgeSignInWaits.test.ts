@@ -11,6 +11,7 @@
  * words through the real classifier (`forgeAuthRequired`).
  */
 import type { Card } from "@shared/cards";
+import { accountWaitTarget } from "@shared/forgeAccounts";
 import { forgeSignInCardId } from "@shared/forges";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -295,5 +296,41 @@ describe("the sign-in card a waiting task raised", () => {
       expect(signInCard(ctx)?.title).toBe(onFile ? "Sign in to GitHub" : undefined);
       ctx.supervisor.disposeAll();
     }
+  });
+  // The review of several accounts on one host: a task waiting for one account raises a card
+  // named for that account's number, which must come down the same way.
+  it("for one of several accounts comes down once no task waits for that account", async () => {
+    const ctx = setup(fakeCrewmate());
+    const target = accountWaitTarget("github.com", "7310442");
+    const card = forgeSignInCardId(target);
+    const hold = async (title: string) => {
+      const { taskId } = await ctx.supervisor.intake.commission({
+        title,
+        intent: intentOf(`update ${title} on GitHub`),
+        startAfter: { at: Date.now() + 3_600_000 },
+      });
+      ctx.tasks.placement.setGate(taskId, {
+        kind: "captain",
+        ref: `forge-sign-in:${target}`,
+        reason: "waiting for GitHub (octo-work) sign-in",
+      });
+      return taskId;
+    };
+    const first = await hold("atlas");
+    const second = await hold("charts");
+    ctx.supervisor.cards.hostCards.addForgeSignInCard(
+      card,
+      "github.com+a1b2c3d4e5f60718",
+      "GitHub (octo-work)",
+      0,
+      { reauth: false, here: true },
+    );
+    await tick();
+    drop(ctx, first);
+    await tick();
+    expect(ctx.supervisor.cards.get(card)?.title).toContain("octo-work");
+    drop(ctx, second);
+    await tick();
+    expect(ctx.supervisor.cards.get(card)).toBeUndefined();
   });
 });

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "language-sweep-at-rest",
+      "reason": "Internal: the browser tests' language sweep waits until a screen has stopped drawing before it reads its overflow, so a run no longer misses a line that arrives a few frames later. Test code only; nothing a person sees changes."
+    }
+  ]
+}

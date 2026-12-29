@@ -2,10 +2,11 @@
 // A unit test runs in memory under vitest's 5 s default: it may not start a
 // child process, drive real git, or sleep on a real clock - so it imports
 // neither node:child_process, node:timers/promises, nor a product module
-// whose one job is to spawn (workspace/git, sql/forkChildProcess, devices/ssh,
+// whose one job is to spawn (workspace/git, programThread, sql/forkChildProcess, devices/ssh,
 // devices/sshConnections, devices/relay, devices/dnsSd), nor a test helper
 // that drives real git (crewHarnessGit, placedWorld, phoneScene, homeMoveHarness, workTakeoverWorld, handedOverCopy,
-// combineHost, and the journeys' projectSeed, knowledgeSeed, usage and savePoints). A test that needs one of those is an integration test:
+// combineHost, statusProject, and the journeys' projectSeed, knowledgeSeed, usage and savePoints) or a real sshd and ssh
+// (sshServer, remoteLoginHome). A test that needs one of those is an integration test:
 // biome.json's unit-cohort override lists it as an exclusion,
 // vitest.config.ts reads that same list into the integration project, and
 // the file states a budget sized to its measured work. A type-only import
@@ -23,9 +24,11 @@ or {
   not $source <: within JsImport() as $import where { $import <: r"(?s)import\s+type\s.*" } ,
   not $source <: within JsExport() as $export where { $export <: r"(?s)export\s+type\s.*" } ,
   $source <: or {
+    // mergeReviewsHarness's onGitHub sets up every task's project with a real git init.
+    r"[\"'][^\"']*/helpers/mergeReviewsHarness(?:\.ts)?[\"']",
     r"[\"'](?:node:)?(?:child_process|timers/promises)[\"']",
-    r"[\"'](?:\.{1,2}/|@core/)(?:[^\"']*/)?(?:git|forkChildProcess|customApiToken|ssh|sshConnections|relay|dnsSd)(?:\.ts)?[\"']",
-    r"[\"'][^\"']*/(?:helpers|e2e)/(?:crewHarnessGit|computerMoveHome|placedWorld|phoneScene|homeMoveHarness|workTakeoverWorld|handedOverCopy|combineHost|projectSeed|knowledgeSeed|usage|savePoints)(?:\.ts)?[\"']"
+    r"[\"'](?:\.{1,2}/|@core/)(?:[^\"']*/)?(?:git|programThread|forkChildProcess|customApiToken|ssh|sshConnections|relay|dnsSd)(?:\.ts)?[\"']",
+    r"[\"'][^\"']*/(?:helpers|e2e)/(?:crewHarnessGit|computerMoveHome|placedWorld|phoneScene|homeMoveHarness|workTakeoverWorld|handedOverCopy|combineHost|sshServer|remoteLoginHome|projectSeed|knowledgeSeed|usage|savePoints|statusProject)(?:\.ts)?[\"']"
   },
   register_diagnostic(span=$source, message="A unit test runs in memory: it may not start a child process, drive real git or sleep on a real clock. Fake the dependency or inject a clock, or make the file an integration test - add it to the exclusions of biome.json's unit-cohort override and give it a budget sized to its measured work (docs/test-cohorts.md).")
 }

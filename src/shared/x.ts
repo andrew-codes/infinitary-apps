@@ -62,5 +62,5 @@ export const X_DATA_FENCE = "x-data";
 export const X_DATA_KEPT_DAYS = 30;
 
 /** What a person calls X's words a pass replaces: the Data row's and the note's word. */
-// i18n-exempt: matched by its English words and shown through the catalog's settingsOutsideDataXContent
+// i18n-exempt: saved in English and shown through the catalog's settingsOutsideDataXContent
 export const X_CONTENT = "X content";

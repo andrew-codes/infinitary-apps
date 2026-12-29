@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "testflight-phone-checks-once",
+      "reason": "Release tooling: a TestFlight release of a commit whose phone checks an earlier release already passed does not run them again; the app does not change."
+    }
+  ]
+}

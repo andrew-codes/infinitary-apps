@@ -12,7 +12,17 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
-import { expandDock, nowFrame, openRecord, pressRow, recordCard, recordTab } from "./rails";
+import {
+  expandDock,
+  nowFrame,
+  openGroup,
+  openRecord,
+  pressRow,
+  recordCard,
+  recordTab,
+  taskKeyLinks,
+} from "./rails";
+import { shownCard } from "./stack";
 import { commandSearch, focusOn, pressKey, pressWindowKey, runFromSearch } from "./windowKeys";
 
 const MINUTE = 60_000;
@@ -203,6 +213,8 @@ test("a task's Timeline tab, next to Info, draws where its time went in every la
         ["checks", "15m"],
         ["review", "15m"],
         ["waiting-on-you", "15m"],
+        ["waiting-on-work", "0m"],
+        ["waiting-for-start", "0m"],
         ["waiting-in-line", "15m"],
         ["merging", "10m"],
         ["nothing-recorded", "10m"],
@@ -245,6 +257,7 @@ test("a task's Timeline tab, next to Info, draws where its time went in every la
       await expect(timeline(page)).toBeVisible();
       const search = commandSearch(page);
       await pressWindowKey(app, "k", ["meta"]);
+      await search.field.fill(m.commandCardsShowTimeline());
       await expect(search.row("cards.show-timeline").locator("[data-command-refusal]")).toHaveText(
         m.refuseThatTabIsAlreadyShown(),
       );
@@ -296,6 +309,195 @@ test("an open task's Timeline runs to now and says it is still open", async () =
       (el) => Number.parseFloat(el.style.insetInlineStart) + Number.parseFloat(el.style.width),
     );
     expect(reach).toBeCloseTo(100, 1);
+  } finally {
+    await launched.close();
+  }
+});
+
+/**
+ * Tasks two hours ago, a minute's step each on the app's own writers: a chart
+ * on request behind the pier's survey, which is done at 40, its start asked
+ * for at 60 and taken at 75; and two steps only the person can do, one whose
+ * card came up at 40 and was put off at 55, and one still behind open work.
+ */
+function seedWaits(userDataDir: string) {
+  const db = openDatabase(userDataDir);
+  let clock = T0;
+  const now = () => clock;
+  const setClock = (minutes: number) => {
+    clock = at(minutes);
+  };
+  const tasks = new TaskService({ db, strict: true, now });
+  const cards = new CardService({
+    now,
+    tasks,
+    cardStore: new CardStore(db),
+    syncCaptainGate: () => {},
+    closeAnsweredTask: () => false,
+    settleFacts: () => undefined,
+    followupNotice: () => undefined,
+    broadcastCrewCounts: () => {},
+    broadcastEvent: () => {},
+    broadcastCards: () => {},
+    broadcastThread: () => {},
+  });
+  const file = (id: string, title: string, extra: Partial<Parameters<typeof seedTask>[1]> = {}) =>
+    seedTask(tasks, {
+      id,
+      title,
+      intent: { goal: `${title}.`, userWords: `${title}.` },
+      status: "queued",
+      ...extra,
+    });
+  file("pier", "Survey the pier");
+  file("quay", "Survey the quay", { startPolicy: "on-request" });
+  file("office", "Plan the harbour chart", { status: "completed" });
+  const chart = file("chart", "Chart the harbour", {
+    startPolicy: "on-request",
+    blockedBy: ["pier"],
+  });
+  const step = (id: string, title: string, behind: string) => {
+    tasks.delivery.declareRequiredActions(
+      "office",
+      {
+        cardId: `card-${id}`,
+        offerId: `offer-${id}`,
+        actions: [
+          {
+            id,
+            target: "the harbour office",
+            title,
+            consequence: "Until then the chart cannot be published.",
+            instructions: ["Sign the chart at the harbour office."],
+            criterion: "The harbour office has the signed chart.",
+            prerequisites: [behind],
+            completion: { kind: "manual", label: "I signed it" },
+          },
+        ],
+      },
+      true,
+    );
+    const row = tasks
+      .listOpen()
+      .find((each) => each.delivery?.captainAction?.requirements[0]?.action.id === id);
+    if (!row) throw new Error("the step was not filed");
+    return { id: row.id, key: row.key };
+  };
+  const putOff = step("sign", "Sign the pier's chart", "pier");
+  const held = step("sign-quay", "Sign the quay's chart", "quay");
+  setClock(40);
+  tasks.close("pier", { status: "done", reason: "answered", actor: "crewmate" });
+  cards.presentRequiredAction(putOff.id);
+  setClock(55);
+  const shown = cards.get(`card-fm-required-action-${putOff.id}`);
+  if (!shown) throw new Error("the step's card was not kept");
+  cards.resolve(shown, "defer", "defer");
+  tasks.delivery.deferCaptainAction(putOff.id);
+  setClock(60);
+  tasks.updateFields("chart", { startPolicy: "when-ready" }, "captain");
+  setClock(75);
+  tasks.starts.dispatch("chart", {
+    workspace: { repoDir: "", worktreeDir: "", branch: "" },
+    accountId: null,
+    assignee: "crewmate 7",
+  });
+  setClock(100);
+  tasks.close("chart", { status: "done", reason: "answered", actor: "crewmate" });
+  // The card service orders its stack on the next turn of the loop; stop it before the database closes.
+  cards.dispose();
+  db.close();
+  return { chart: { id: chart.id, key: chart.key }, putOff, held };
+}
+
+/** Each of the four waiting lanes' totals, in minutes. */
+const waitsOf = async (page: Page) =>
+  Object.fromEntries(
+    await Promise.all(
+      ["waiting-on-you", "waiting-on-work", "waiting-for-start", "waiting-in-line"].map(
+        async (name) =>
+          [
+            name,
+            Math.floor(Number(await lane(page, name).getAttribute("data-total-ms")) / MINUTE),
+          ] as const,
+      ),
+    ),
+  );
+
+/**
+ * The approved plan for outside request #1840, "Full split: every clock says
+ * why, with two more rows": a task's clock says whether other work held it,
+ * it waited for Start or it stood in line, and a step only the person can do
+ * waits on work or on them, never for a Start it does not have.
+ */
+test("a task's Timeline tells why it waited, and a step only you can do waits on work, then on you", async () => {
+  const userDataDir = scratchDir("infinitary-task-timeline-waits-");
+  const { chart, putOff, held } = seedWaits(userDataDir);
+  const launched = await launchApp({ userDataDir });
+  try {
+    const { app, page } = launched;
+    await resizeWindow(app, page, { width: 1280, height: 860 });
+    await expandDock(page, "now");
+
+    await test.step("a blocked task's wait is told apart by what held it", async () => {
+      await openGroup(page, "landed");
+      await openRecord(page, chart.key, chart.id);
+      await recordTab(page, "timeline").click();
+      await expect(timeline(page)).toBeVisible();
+      expect(await waitsOf(page)).toEqual({
+        "waiting-on-you": 0,
+        "waiting-on-work": 40,
+        "waiting-for-start": 60,
+        "waiting-in-line": 15,
+      });
+      await focusOn(lane(page, "working"));
+      for (let press = 0; press < 4; press += 1) await page.keyboard.press("ArrowDown");
+      await expect(lane(page, "waiting-on-work")).toBeFocused();
+      await expect(lane(page, "waiting-on-work")).toHaveAccessibleName(
+        m.taskTimeLaneRead({ lane: "Waiting on other work", duration: "40m" }),
+      );
+      await page.keyboard.press("ArrowDown");
+      await expect(lane(page, "waiting-for-start")).toHaveAccessibleName(
+        m.taskTimeLaneRead({ lane: "Waiting for Start", duration: "1h 0m" }),
+      );
+    });
+
+    await test.step("a step put off still waits on you, from when its card came up", async () => {
+      await openGroup(page, "waiting");
+      await pressRow(page, putOff.key);
+      await taskKeyLinks(
+        shownCard(page, "Sign the pier's chart").locator("[data-card-head] [data-card-key]"),
+      )
+        .first()
+        .click();
+      await expect(recordCard(page)).toHaveAttribute("data-task-record", putOff.id);
+      await recordTab(page, "timeline").click();
+      await expect(timeline(page)).toBeVisible();
+      const waits = await waitsOf(page);
+      expect(waits).toMatchObject({
+        "waiting-on-work": 40,
+        "waiting-for-start": 0,
+        "waiting-in-line": 0,
+      });
+      expect(waits["waiting-on-you"]).toBeGreaterThanOrEqual(80);
+    });
+
+    await test.step("a held step names the work it waits on, never a Start it does not have", async () => {
+      await openGroup(page, "backlog");
+      await openRecord(page, held.key, held.id);
+      await expect(recordCard(page)).toHaveAttribute("data-task-record", held.id);
+      await recordTab(page, "info").click();
+      const box = recordCard(page).locator("[data-record-attention]");
+      await expect(box).toContainText(m.taskWaitNotStarted({ task: "" }).trim());
+      await expect(box).not.toContainText(m.taskWaitBacklog());
+      await recordTab(page, "timeline").click();
+      const waits = await waitsOf(page);
+      expect(waits).toMatchObject({
+        "waiting-on-you": 0,
+        "waiting-for-start": 0,
+        "waiting-in-line": 0,
+      });
+      expect(waits["waiting-on-work"]).toBeGreaterThanOrEqual(120);
+    });
   } finally {
     await launched.close();
   }

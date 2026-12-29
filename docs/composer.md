@@ -150,6 +150,8 @@ A round is one thing the captain did and what came back: a message and the reply
   Neither carries quotation marks.
   Each line is one line; a line too long for its row ends on the last whole word that fits beside an ellipsis, never part way through a word, and resting on a cut line shows its whole text.
   The cut follows the row's width as the window or a side rail changes it, the line keeps all its words for a reader, and only a first word too wide for the row is cut part way (`src/renderer/src/design/core/wholeWords.ts`).
+  Lines that share a row, such as a card round's name and words, are cut together in the room the row gives each, and cut again when something joins the row, such as the working mark.
+  A line mixing both reading directions ends on the last whole word drawn before the ellipsis, wherever that word stands in the text.
   A press anywhere on a round opens the conversation (below) at that round, unless it ended a drag that selected words, so no press on the strip opens a card: a card opens from its tile in the conversation (INF-6623's plan, the captain's Approve and build: "always open up the conversation first"); the captain's words take no Tab stop and draw no underline or focus ring.
   Each round has one Tab stop, a button that opens the conversation at its round: a message's reply line, the older one included, or a card round's name (below); it takes the focus ring and no other chrome; the working words are not a button.
   While a card or another stack entry is up, only the newest round shows, so a card keeps about the room it had with one round.
@@ -160,15 +162,36 @@ A round is one thing the captain did and what came back: a message and the reply
   A line typed under the first mate's own card is also a message: its row keeps the reply line under it.
   On a card round the card's name is the round's button: it opens the conversation at that round like the rest of the row, takes the reply line's label on rest, and lights with its round, never on its own; in a message round that names a card the name is plain text.
   Putting a card aside, a card taken down, and a choice its author or its script made are not rounds, as in the conversation.
-  The strip reads the conversation's newest rounds (`inf:conversation:thread`, as many as it shows) again whenever a message, a reply, the cards, a card's thread or the project focus change, and shows that page's rounds, a message among them keeping the window's live reply line and the Reverted mark from either source, while a message sent since the read shows first at once (`stripRounds`, `src/shared/conversation.ts`).
+  The strip reads the conversation's newest rounds (`inf:conversation:thread`,
+  the newest 12,
+  since a call's turn may hold several) again whenever a message,
+  a reply,
+  the cards,
+  a card's thread or the project focus change,
+  and shows that page's rounds,
+  a message among them keeping the window's live reply line and the Reverted mark from either source,
+  while a message sent since the read shows first at once (`stripRounds`,
+  `src/shared/conversation.ts`).
   Under a project focus the page holds only the rounds about that project and those about no project, so a message about another project leaves the strip at the next read (`docs/project-focus.md`, "The conversation").
   A home that cannot answer that read shows messages alone, as before.
+- **A call's turn.**
+  One exchange of a call is one round, live and recorded (`TurnRound`, `strip.ts`; what its lines show is in `docs/live-voice/the-words.md`).
+  Its bubble and line are the message round's,
+  with its words in `--fg-3` while they may change or no request took them,
+  and a line that keeps its end in sight,
+  fading over 24 px at its cut start,
+  while more words come.
+  The row of a card answer the voice gave in it stands under its bubble, 2 px apart, in the bubble of a card round; its card name opens the conversation at that answer.
+  A turn with such a row is 68 px tall and takes the room of both rounds, so the older round leaves for it, and with a card up it keeps the row; once a newer round comes, it draws without it.
+  While the voice says an older turn's answer, that round stands at full strength, after it dissolved too.
+  Its mark spins while a request of the turn is open, on the older round too.
 - **Working.**
   While the first mate's busy signal is up (`firstmate_state`), the newest round's mark turns `--hot`, the ember the app uses for work in flight, over `--dur-fast` and spins one steady turn every 2 seconds; no dots show.
   Working never takes a reply's place: an operational wake leaves the reply on screen with its own mark spinning beside it.
   A message with no reply yet shows the spinning mark and "Working…" in `--fg-3` where its reply will go.
   When the busy signal falls, the mark eases on to its next resting sixth of a turn over `--dur-med` as it fades back to `--accent`; the older round's mark never spins.
-  A card round has no reply line, so while it is the newest round its row starts with the same spinning mark, with no words, and stays 22 px; the mark leaves when the busy signal falls (INF-6365's review, the captain's choice: "Spin the first mate's mark beside your card answer").
+  A card round has no reply line, so while it is the newest round its row starts with the same spinning mark, at least 8 px before the card's glyph, with no words, and stays 22 px.
+  The mark leaves when the busy signal falls (INF-6365's review, the captain's choice: "Spin the first mate's mark beside your card answer").
   The phone draws the same spinning mark (`MessageComposer.swift`); card threads keep their own working words.
   Before its turn has started, and after a turn that closed with no words where nothing took effect, the first mate's line is absent and the captain's words stand alone.
 - **The reply line.**
@@ -202,6 +225,7 @@ A round is one thing the captain did and what came back: a message and the reply
   A taken-back message draws Reverted in `--fg-3` before its bubble, which drops to 4% with its words struck in `--fg-3`.
   Its line is the undo turn's closing words: that turn reads no message, so the core keeps its line on the message taken back and sends `firstmate_reply` with that message's `askId` (`TakeBacks.replyTargets`), and a window draws it on whichever round holds that message.
   A message withdrawn before any turn read it gets a typed line from the core (`withdrawn` on the reply, `TakeBacks`), which the window words Reverted before your first mate read it; a message a turn was reading keeps no line until the undo turn's arrives.
+  A message whose turn the captain interrupted gets one too (`interrupted` on the reply), worded Interrupted.
   A line whose `askId` names neither round is not drawn.
   A round from a core without the change carries no `askId` or `sentAt`, and draws no revert icon.
   The iPhone and iPad app offers the same take back and replacement: the revert icon beside the newest bubble, and a long press on it for Revert your last message and Edit your last message, which recalls the words as Up does (`docs/ios.md`, "Talk and tasks").
@@ -222,15 +246,32 @@ A round is one thing the captain did and what came back: a message and the reply
   Fading does not move focus, change the draft, or read the reply out again.
   The saved rounds are the two newest shown `captain_asks` rows, which leave out a message a call's finished request replaced (`shownAsk`; "The conversation" below), and the reply lines kept beside them (`TaskService.capture.setAskReply`, migration 68), read as the window opens and again after a spoken message (`inf:conversation:last-turn`, the older round as its `previous`).
 - **The conversation.**
-  Pressing a round, or Enter or Space on its reply line or a card round's name, opens the conversation at that round from whichever view the stage shows (INF-6337's plan, the captain's Approve and build: "a thread that has everything the user directly interacted with", "a place for people to find their recent cards"); it lands on the round pressed, centered and outlined in `--accent` for a moment.
+  Pressing a round,
+  or Enter or Space on its reply line or a card round's name,
+  opens the conversation at that round from whichever view the stage shows (INF-6337's plan,
+  the captain's Approve and build:
+  "a thread that has everything the user directly interacted with",
+  "a place for people to find their recent cards");
+  it lands on the round pressed,
+  a call's turn no request took included,
+  centered and outlined in `--accent` for a moment.
   It is the stage's third view, beside the list and the stack (INF-10197's approved plan; [`docs/renderer.md`](renderer.md), "The center views"), never an entry of the stack: the pager counts cards only and paging never lands on it.
   The window holds it in memory only (`conversation` in the stack slice, `stack.ts`, `ConversationCard.tsx`), so a restart opens none, and opening and reading it tell the first mate nothing.
   It is 720 px wide until dragged, carries a quiet Conversation heading and two views, Everything and Cards, and no kind chip, buttons or reply row; the shared minus or Esc closes it and the view it stood over shows again.
-  While it is shown the lines above the input are not drawn, and the message box stays where it stands with a card up and is its field: a message sent there joins its foot as it is sent, and the first mate's reply follows.
+  While it is shown the lines above the input are not drawn,
+  but for a call's live turn beside the Cards view,
+  which holds no words,
+  and the message box stays where it stands with a card up and is its field:
+  a message sent there joins its foot as it is sent,
+  and the first mate's reply follows.
   There is one conversation: opening it again shows it at the round asked.
   Everything holds the captain's acts oldest at the top and the newest at the foot: their messages with the first mate's whole reply as written, unboxed beside its mark; a press of a card's own button as a small tile naming the card, then "Chose" and the button's words; and a line typed under a card as its tile, the line, and the card author's first answer under it.
   A day line separates days, a time shows where the minute changes, the captain's words are whole in the grey bubble, and a problem reads in `--danger`.
   A message taken back draws Reverted before its struck bubble, as on the strip; a replacement draws an Edited mark under its bubble that unfolds the words it replaced (`takenBack` and `replaces` on a message round).
+  A call's turn draws as one round under one key,
+  the messages it sent in one bubble with every answer the record keeps,
+  and during a call the live turn is drawn there too,
+  in the inks of the strip (`docs/live-voice/the-words.md`).
   A call's spoken request that finished the message before it is the exception: the message it replaced is left out of the strip and the conversation, and the request draws no Edited mark (`docs/live-voice.md`, "The bridge").
   Cards lists the cards waiting on the captain first, those put aside included and those still waiting on their author's first close-out left out, newest first, then the cards they answered, newest first, each once with what they last did and when.
   Under a project focus both views keep to it: Everything reads only the rounds about the focused project and those about no project, Waiting on you leaves out the cards the stack holds back, and All projects brings every round back (`docs/project-focus.md`, "The conversation").
@@ -251,9 +292,15 @@ A round is one thing the captain did and what came back: a message and the reply
 - **Motion.**
   A new round rises 6 px into place over `--dur-med`, the rounds that stay glide up to their new places over `--dur-med`, the newest eases to the older round's strength, and the round pushed out leaves over `--dur-fast`; the working words leave over `--dur-fast` and the reply rises 4 px in over `--dur-med`.
   Under reduced motion the durations are zero, so every move is a cut, and the working mark turns ember and stands still.
-  A screen reader hears the newest reply once as it arrives, never the working words or the older round.
+  A screen reader hears the newest reply once as it arrives, never the working words or the older round, and a call's turn once as each of its lines settles.
+  A call's line that settles crosses from its newest words to its start once, over `--dur-med`.
 - **Room.**
-  A message round is 44 px tall and a lone card row 22 px; the two rounds are 10 px apart and the newest is 10 px above the input's top edge, in the slot hung from that edge, so it never moves the input; the notices stay under the input.
+  A message round is 44 px tall,
+  a lone card row 22 px and a call's turn with a card answer 68 px;
+  the two rounds are 10 px apart and the newest is 10 px above the input's top edge,
+  in the slot hung from that edge,
+  so it never moves the input;
+  the notices stay under the input.
   The lane is each shown round's height and its 10 px: 108 px with two message rounds, 76 px with a message and a card row, and 54 px with one message (`lastTurnLane`, `promptGeometry.ts`).
   The stage's air already held one 22 px line and its gap there, so while a turn shows the rest of the lane (`lastTurnRise`) rides in `--prompt-rise`: the first mate and the card lift by half of it, a tall card's cap shrinks by all of it, and the input's own growth gives up as much.
   An expanded panel beside the input always clears the whole 108 px lane, so a message coming or dissolving never moves it.
@@ -283,11 +330,15 @@ A round is one thing the captain did and what came back: a message and the reply
   Trim it, or paste the long part so it goes as a file.”
   File previews are transport context, not typed input; even four previews can accompany a full typed draft.
   Recall restores file chips; a failed send preserves them.
-- The first mate's reads reach only a project's folder, never the retained paste file: it carries the preview and pointer verbatim into `user_words` and tells the crewmate to read the whole file.
+- The first mate's reads reach only a project's folder,
+  never the retained paste file:
+  the app copies the preview and pointer with the message into new work whose call leaves `user_words` out,
+  the first mate keeps them verbatim in any `user_words` it writes,
+  and it tells the crewmate to read the whole file.
   When characters were cut, the first mate's copy carries one more line under the pointer (`CUT_FILE_FIRSTMATE_HINT` in `src/core/overflow.ts`): only the part above reached it, so when the ask needs the rest it starts a crewmate from the message and never asks for the text again.
   That line is the rule's one home in what the first mate is served.
   The first mate's copy is a message from the main box, a reply on a card the first mate answers, and the files any choice carries to the first mate, including a choice on a crewmate's card that the app carries out or that closes an answer task; a crewmate's copy has no line, since a crewmate opens the file.
-  Records display that text plainly, the line included.
+  Records display that text plainly, the line included; words the app copies into new work leave the line out.
 
 ## Files
 
@@ -380,9 +431,11 @@ A home lists `sent-files` before a view gets `files` and `words` on a thread lin
 
 ## Voice
 
-Settings → General has one **Dictation** row: the key button, then the switch.
-Dictation defaults on with right ⌥, and with right Ctrl on Linux, where right Alt types accented letters.
-Click the key and press right ⌥, right ⌘ or right ⌃ (right Alt, right Super or right Ctrl on Linux); Esc cancels.
+Settings → General and settings search offer **Dictation** in every desktop window: the key button, then the switch.
+The computer at the microphone downloads, warms and runs its own speech model, even when the window controls a first mate running elsewhere with no window.
+No dictation audio crosses that connection; a field takes the words as it takes typing.
+Dictation defaults on with right ⌥ on a Mac and right Ctrl on Linux and Windows, where right Alt types accented letters.
+Click the key and press right ⌥, right ⌘ or right ⌃ (right Alt, right Super or right Ctrl on Linux and Windows); Esc cancels.
 The hint follows the saved key.
 A tap of the key starts talking and the next press stops it; a hold talks until it is released (`followDictationKey`, `src/renderer/src/app/dictationKey.ts`).
 Right ⌥ starts talking the moment it goes down.
@@ -392,11 +445,32 @@ Another key pressed once a hold has started talking drops what the hold recorded
 A key the window takes before the page, such as ⌘L or a size key, never reaches the page, and Chromium then holds back every key's release until the next key goes down, so the window tells the page that it took a key, never which (`inf:keyboard:taken`), and the press ends there.
 The window losing focus ends a press too, so a right ⌘+Tab to another app records nothing.
 Off disables the picker but keeps its key, leaves key events alone, and changes the hint to "message your first mate".
-The core persists both choices across launches.
-Off discards capture and pending transcription, hides voice notices, and denies microphone access in the main process, except to a window while it holds a call with the first mate (`docs/live-voice.md`, "Audio").
+The computer keeps the key, switch and whether it has already asked for microphone access in `dictation.json` beside `models/` (`ComputerDictation`).
+Its local core keeps them while running, even beside a command or while the window shows another first mate; with no local core the shell keeps them itself.
+Off discards capture and pending transcription,
+ends the speech model wherever it runs (the voice helper or the window's worker) so a pass still running frees the graphics card or processor,
+hides voice notices,
+and denies microphone access in the main process,
+except to a window while it holds a call with the first mate (`docs/live-voice.md`,
+"Audio") or a card's allowed capture (`docs/live-prototype-security.md`,
+"Camera and microphone").
 While a call is on, the dictation key dictates nothing: it mutes and unmutes the call (`docs/live-voice.md`, "Mute").
 The downloaded model stays; an already-running download finishes quietly. macOS retains any permission previously given.
-A computer with no graphics card its speech library can run on has no dictation: the hint reads "message your first mate" and the key does nothing, as on a Mac without WebGPU (`docs/architecture.md` section 8, "Where speech runs").
+A computer with no graphics card that can run the speech model,
+one without 16-bit shader work included,
+has no dictation:
+the hint reads "message your first mate" and the key does nothing,
+as on a Mac without WebGPU (`docs/architecture.md` section 8,
+"Where speech runs" and "A graphics card without 16-bit shaders").
+A recording the graphics card has no memory for says so under the input,
+that dictation needs about 2.5 GB of graphics card memory and you can still type,
+after the voice helper has tried another card where the computer has one (`docs/architecture.md` section 8,
+"A graphics card too small for the model").
+Where only a recording shows that the card cannot run the model, the line says dictation cannot run on this computer's graphics card;
+any other failed recording says it could not be transcribed.
+A transcription that outlasts its time limit ends the speech model and shows the could-not-transcribe line (`shellTranscribeFailed`);
+the next press starts a fresh one (`docs/architecture.md` section 8,
+"Model lifecycle").
 
 Microphone access is a line under the input, never a card (design skill `components/voice/VoiceInput.prompt.md`, "Under the pill").
 Each hold reads macOS's answer without asking (`inf:voice:mic-access`, `systemPreferences.getMediaAccessStatus`) before the microphone opens.
@@ -408,7 +482,13 @@ On Linux the lines name the desktop instead of macOS, and access off says to tur
 Any other failure to open the microphone keeps the line that says it is unavailable and you can still type.
 A line about access stays through later holds until one works, and the window reads macOS again when it comes back, so access turned on in System Settings takes the line down without a restart.
 The macOS prompt carries the app's own sentence (`NSMicrophoneUsageDescription` in `electron-builder.yml`, which the local app's config inherits).
-Since macOS asks once for dictation and calls alike, the sentence says that dictation turns speech into text on this computer, that a call sends it to the live voice model the person picked (`docs/live-voice.md`), and that Infinitary never keeps the sound.
+Since macOS asks once for dictation,
+calls and cards alike,
+the sentence says that dictation turns speech into text on this computer,
+that a call sends it to the live voice model the person picked (`docs/live-voice.md`),
+that a card sends what it hears only when the person presses something in it (`docs/live-prototype-security.md`,
+"Camera and microphone"),
+and that Infinitary never keeps the sound.
 A "Microphone access" card an earlier version raised comes down at the next launch.
 Development and e2e runs stand in for macOS's answer with `INFINITARY_MIC_ACCESS`; the e2e launcher sets `granted` unless a spec names another.
 
@@ -458,6 +538,24 @@ Esc drops the mark and keeps the draft, so Enter sends it as a new message; a se
 The mark stays while the draft is edited, even once the minute ends, and goes with a send or an emptied field; Up marks nothing past the minute, for a send the core refused, or on a view whose changes are off.
 A send the core did not take puts everything back in an empty composer; if the captain has started a new draft, that draft is never overwritten, and the unsent turn waits in `lastSent` for Up.
 
+A send that is made while the disk does not confirm the save is no failed send:
+the first mate acts on it,
+so the field stays empty and the line under the input says "This change is made,
+but the disk did not confirm it was saved.
+A power cut could undo it."
+The same line says so for any other change the window asked,
+such as a card's press,
+a panel's or a setting's (`inf:save:unconfirmed`,
+`asMade` in `src/core/dispatcher/onceOnDisk.ts`):
+the change stays shown,
+and nothing asks for it again.
+A press answers before the work it starts is saved,
+such as adding a project,
+so every window and phone is told when that work's save is not confirmed.
+Settings has no message box, so there the line stands at the foot of the window (`SettingsSaveNotice`),
+as it does on each page of the phone layout that covers the message box (`PhoneSaveNotice`).
+It stays until it is dismissed or another line takes its place, and a phone says it in its change notice.
+
 ## At launch
 
 The window opens with the main message enabled and focused in its first frame, unless a card is in front (`docs/keyboard.md`, "Where focus lands"), so a person can type at once, in every preset.
@@ -493,7 +591,57 @@ Thread messages render with `white-space: pre-wrap`, so a multi-line reply keeps
 ## Tests
 
 - Files: `src/shared/attachments.test.ts` (classes, paths), `src/core/attachments.test.ts` (copies, picker import, symlinks), `attachments/intake.test.ts` (drops, batches, cancel, late results), and `tests/e2e/file-drop.spec.ts` (real disk-backed Files through the preload bridge, the picker handler, a card reply).
-- The last turn: `src/core/orchestrator/replyLine.test.ts` (the closing words first, a words-only turn's words included, the typed fallbacks, no line when the turn closed with no words and nothing took effect), `firstmateAgent.reply.test.ts` ("FirstmateAgent reply line": the closing words of the turn's last request, never ones written before the newest message was read, an own card's thread answer on the line too, a words-only turn's words with the answer check still retrying, sent before busy falls, kept beside the message, a failure's words, an operational wake leaves it alone), `settingsMigrations.test.ts` (migration 68), `store.test.ts` ("the last turn above the input", an undo line beside the message it names), `LastTurn.test.tsx` (what each bubble says, the revert icon with no words, a taken-back message's marks), `firstmateAgent.takeBack.test.ts` (the undo turn's line on the message taken back), `conversationRead.test.ts` (a taken-back message and a replacement's earlier words), `composer.test.ts` ("replacing the last message": Up inside the minute marks the draft, Enter sends the replacement, Esc keeps the words, no mark past the minute or for a refused send), `tests/e2e/take-back.spec.ts` (the revert icon, Up then Enter, the command and the conversation's marks, with a scripted first mate), `tests/browser/last-turn-whole-words.test.tsx` (at every width from the default window down to a third of it, both lines end on a whole word with the bubble hugging its words), and `tests/e2e/last-turn.spec.ts` (renderer lane: your message at once, the working bubble, the reply in its place, the input never moving, the keyboard reaching the reply, the closing words as the reply, a card's title, `Started:` and `Filed` when a turn closes with no words, the pair back after a relaunch, a whole turn under reduced motion with the character standing still, a mid-turn message receiving its own reply, and both bubbles reachable below a tallest card at the minimum window).
+- The last turn:
+  `src/core/orchestrator/replyLine.test.ts` (the closing words first,
+  a words-only turn's words included,
+  the typed fallbacks,
+  no line when the turn closed with no words and nothing took effect),
+  `firstmateAgent.reply.test.ts` ("FirstmateAgent reply line":
+  the closing words of the turn's last request,
+  never ones written before the newest message was read,
+  an own card's thread answer on the line too,
+  a words-only turn's words with the answer check still retrying,
+  sent before busy falls,
+  kept beside the message,
+  a failure's words,
+  an operational wake leaves it alone),
+  `settingsMigrations.test.ts` (migration 68),
+  `store.test.ts` ("the last turn above the input",
+  an undo line beside the message it names),
+  `LastTurn.test.tsx` (what each bubble says,
+  the revert icon with no words,
+  a taken-back message's marks),
+  `firstmateAgent.takeBack.test.ts` (the undo turn's line on the message taken back),
+  `conversationRead.test.ts` (a taken-back message and a replacement's earlier words),
+  `composer.test.ts` ("replacing the last message":
+  Up inside the minute marks the draft,
+  Enter sends the replacement,
+  Esc keeps the words,
+  no mark past the minute or for a refused send),
+  `tests/e2e/take-back.spec.ts` (the revert icon,
+  Up then Enter,
+  the command and the conversation's marks,
+  with a scripted first mate),
+  `tests/browser/last-turn-whole-words.test.tsx` (at every width from the default window down to a third of it,
+  both lines end on a whole word with the bubble hugging its words),
+  `tests/browser/last-turn-card-round-words.test.tsx` (a card round's name and words end on whole words at every width,
+  before and after the working mark arrives,
+  in both reading directions and in Arabic that goes on in English),
+  `tests/browser/last-turn-leave.test.tsx` (the round a new message pushes out is gone once its leave has run,
+  a card coming up during the leave included),
+  and `tests/e2e/last-turn.spec.ts` (renderer lane:
+  your message at once,
+  the working bubble,
+  the reply in its place,
+  the input never moving,
+  the keyboard reaching the reply,
+  the closing words as the reply,
+  a card's title,
+  `Started:` and `Filed` when a turn closes with no words,
+  the pair back after a relaunch,
+  a whole turn under reduced motion with the character standing still,
+  a mid-turn message receiving its own reply,
+  and both bubbles reachable below a tallest card at the minimum window).
 - Unit: `composerKeys.test.ts` (the whole Enter table, composing with every modifier; the shell keys, their ranges and joined kills; fence edge cases; the undo keys), `composerHistory.test.ts` (runs, lines, steps, redo, the smallest change), `src/shared/composer.test.ts` (trim, chip boundaries, line endings, the limit band at both limits, words, the hint form that fits), `dictation.test.ts` (each hint's forms), `voiceInput.test.ts` (transcript at the caret; chips inside the shell), `composer.test.ts` ("the multi-line composer") and `stackActions.test.ts` (a reply's lines and its limit), `CardThread.test.tsx` (a message keeps its line breaks), `promptGeometry.test.ts`.
 - E2E: `tests/e2e/multiline-composer.spec.ts` (application lane: the long paste's chip and its file, and the shell keys with undo and Ctrl+P), `tests/browser/waiting-pastes.test.tsx` (a long paste's and a text file's chip open whole, what Remove from message takes, and the exact text sent, in the main box, a card's reply and the Crewmate tab), `tests/e2e/waiting-pastes-keys.spec.ts` (the same reader by keys in the real window), `tests/browser/multiline-composer.test.tsx` (keys, fence, a short paste inline, recall, and undo and redo by the run and by the line while something else leaves the page, read from the turns the window sends), `tests/browser/multiline-composer-smallest.test.tsx` (at the smallest window a tall draft stays in view and clear of the card, as order between measured boxes), `tests/browser/voice-prompt-focus.test.tsx` (a click on send leaves the prompt focused for the next turn), `tests/browser/composer-safety.test.tsx` (PR 1's never-lose-a-draft, and an input method's Enter that never sends, read from the turns the window sends), `tests/e2e/now-panel.spec.ts` (at the narrowest stage the empty hint stays on its one line), `tests/browser/return-hint-narrow.test.tsx` (at the narrowest box, every language's return hint names Emacs's Ctrl+X m whole on its one line), `tests/e2e/card-threads.spec.ts` (a reply past the limit sends nothing; the reply field keeps its empty height on the first character and grows one line at a time; a reply typed over two lines with Shift+Enter keeps them in the thread; a reply's typing undoes and redoes as one run), `tests/browser/card-threads.test.tsx` (a reply takes a whole set of pictures and refuses one past the shared size with the shared notice, and a reply typed over two lines with Shift+Enter shows both), the desktop lane's `voice-prompt-focus.spec.ts` (a transcript at the caret mid-draft, the draft visible while recording), the desktop lane's `voice-fields.spec.ts` (the dictation key writes into a card's reply by a hold and a note's comment by taps, at their caret with the focus kept, and Esc while the reply records abandons it and keeps the draft; both voice journeys supply their speech through `tests/e2e/speech.ts`), `src/renderer/src/app/store.voice.test.ts` (a recording into the focused field never touches the main message, and a field that leaves first hands its words to the main message), `tests/browser/stage-reveals-reply-focus.test.tsx` (after a reply by Enter or by Chat, the next reply is typed straight into the field), `tests/browser/waiting-pictures.test.tsx` (a waiting picture's thumbnail at its shape, its peek on a mouse rest and on Tab and gone on leaving and Esc, the second of two opening at 2 / 2, Esc back to the thumbnail, Remove from message, and the same chip in a card's reply and the Crewmate tab), `tests/e2e/waiting-pictures-keys.spec.ts` (Tab, Enter, the arrows, Esc and Space on a waiting picture in the real window), and `tests/browser/crewmate-tab-files.test.tsx` (the Crewmate tab's box sends chosen pictures and files with nothing typed, keeps them on a refusal, and takes a whole set of pictures beside marked ones, or, on a view of a home that takes no whole set, only the pictures the marks leave room for).
 - Not automated: a real input method.

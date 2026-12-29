@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reply-alone-reach-refused",
+      "reason": "The first mate's thread line written without a card body that also names live reads, views or files is now refused in words to the first mate's model instead of having them dropped; once it writes the line without them, the line and the card a person sees are as before."
+    }
+  ]
+}

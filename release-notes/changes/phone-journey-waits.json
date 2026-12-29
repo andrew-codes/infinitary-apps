@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-journey-waits",
+      "reason": "Only the repository's phone journeys, their checks and the test signals they read change. The released apps show the same screens and accept the same gestures."
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { APP_GIT_IDENTITY, git } from "../../src/core/workspace/git.ts";
 
 export const OWNER_REPO = "example-org/infinitary";
 export const ISSUES_URL = `https://github.com/${OWNER_REPO}/issues`;
+export const PULLS_URL = `https://github.com/${OWNER_REPO}/pull`;
 
 export const INTAKE_DIRECTION_ID = "d:d-evalintake";
 
@@ -174,10 +175,10 @@ export function standInGithub(folder: string, releases: Release[], issues: Issue
     labels: i.labels.map((name) => ({ name })),
     user: { login: i.author, type: i.authorType ?? "User" },
     author_association: association(i.author),
-    created_at: i.createdAt ?? "2026-12-01T12:00:00Z",
-    updated_at: i.updatedAt ?? i.createdAt ?? "2026-12-01T12:00:00Z",
+    created_at: i.createdAt ?? "2026-11-25T12:00:00Z",
+    updated_at: i.updatedAt ?? i.createdAt ?? "2026-11-25T12:00:00Z",
     comments: i.comments?.length ?? 0,
-    closed_at: i.state === "closed" ? (i.closedAt ?? i.updatedAt ?? i.createdAt ?? "2026-12-01T12:00:00Z") : null,
+    closed_at: i.state === "closed" ? (i.closedAt ?? i.updatedAt ?? i.createdAt ?? "2026-11-25T12:00:00Z") : null,
     html_url: i.pullRequest ? `https://github.com/${OWNER_REPO}/pull/${i.number}` : `${ISSUES_URL}/${i.number}`,
     ...(i.pullRequest
       ? {
@@ -293,6 +294,13 @@ export function standInGithub(folder: string, releases: Release[], issues: Issue
       if (query.get("direction") === "desc") all.reverse();
       return answer(200, paged(all, query), input.fields);
     }
+    const oneComment = path.match(new RegExp(`^${repo}/issues/comments/(\\d+)$`));
+    if (oneComment) {
+      const found = issues
+        .flatMap((i) => (i.comments ?? []).map((c, idx) => serializeComment(i, c, idx)))
+        .find((c) => c.id === Number(oneComment[1]));
+      return found ? answer(200, found, input.fields) : answer(404, { message: "Not Found" });
+    }
     if (path === `${repo}/pulls`) {
       const state = query.get("state") ?? "open";
       const list = issues
@@ -307,6 +315,15 @@ export function standInGithub(folder: string, releases: Release[], issues: Issue
       if (!found) return answer(404, { message: "Not Found" });
       const list = (found.comments ?? []).map((c, idx) => serializeComment(found, c, idx));
       return answer(200, list, input.fields);
+    }
+    const timeline = path.match(new RegExp(`^${repo}/issues/(\\d+)/timeline$`));
+    if (timeline) {
+      // GitHub notes on an issue each pull request whose words name it.
+      const naming = new RegExp(`#${timeline[1]}\\b`);
+      const list = issues
+        .filter((i) => i.pullRequest && naming.test(i.body ?? ""))
+        .map((i) => ({ event: "cross-referenced", source: { type: "issue", issue: serializeIssue(i) } }));
+      return answer(200, paged(list, query), input.fields);
     }
     const issue = path.match(new RegExp(`^${repo}/issues/(\\d+)$`));
     if (issue) {
@@ -424,7 +441,7 @@ export function standInGithub(folder: string, releases: Release[], issues: Issue
       // In the gateway's words for a write an answer task keeps (`keepAsk` in githubGateway.ts).
       return [
         `Not sent: this task only answers, so every write it makes but a run start or rerun on its own project asks the captain. Kept as ask ${write.ask}: ${input.method} ${input.path} on GitHub.`,
-        `To ask, ${appTool("emit_card")} with one action whose effect is {"kind":"request_write","ask":"${write.ask}"} and no label - the app adds the exact call and names the button - beside your own Not now, and say in the body why it is needed.`,
+        `To ask, ${appTool("emit_card")} with one action whose effect is {"kind":"request_write","ask":"${write.ask}"} and no label - the app adds the exact call and names the button - beside your own Not now, and say in the body what it does and why, for a captain who has forgotten the task, naming any choice of theirs it changes.`,
         "Only the captain's click sends it, once, and you then hear GitHub's answer. Never send it another way.",
       ].join("\n");
     }

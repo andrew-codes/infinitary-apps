@@ -1,5 +1,9 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { cardLibraryUrl } from "../../src/shared/cardPictures";
 import { webRtcProbe } from "../e2e/scenarios/cardWebRtc";
 import type { StunStandIn } from "../e2e/stunStandIn";
+import { ADDING_ENGINE, HARBOUR_LIBRARY, keptLibraryName } from "./cardLibraryFixture";
 
 // A card that stops answering: its page's thread spins for 15 seconds. INF-4326 (INF-4241's speed-ups): an endless loop
 // held every screen read after it for XCTest's own minute, three times a run, while the app's watchdog fails the card
@@ -8,18 +12,46 @@ import type { StunStandIn } from "../e2e/stunStandIn";
 export const STALL_SCRIPT =
   "const stallEnds = Date.now() + 15000; while (Date.now() < stallEnds) {}";
 
+/** The addresses of the library and the compiled engine kept for the choice card. */
+export type ChoiceEngine = { library: string; engine: string };
+
+/** Keeps the choice card's library and engine in its task's card folder, under the names the host's own check gives them. */
+export function keepChoiceEngine(directory: string, taskId: string): ChoiceEngine {
+  const keep = (bytes: Buffer, kind: "js" | "bin") => {
+    const name = keptLibraryName(taskId, bytes, kind);
+    writeFileSync(join(directory, name), bytes);
+    return cardLibraryUrl(name.slice(0, name.lastIndexOf(".")), kind);
+  };
+  return { library: keep(Buffer.from(HARBOUR_LIBRARY), "js"), engine: keep(ADDING_ENGINE, "bin") };
+}
+
+/**
+ * INF-17658's plan, section 3: the card's own library starts the compiled
+ * engine it names, a file it does not name is refused, and one line says both.
+ */
+const engineProbe = ({ library, engine }: ChoiceEngine) =>
+  `<p id="engine-line">Engine starting</p><script src="${library}"></script>` +
+  `<script type="application/octet-stream" id="harbour-engine" src="${engine}"></script>
+              <script>(async () => {
+                const src = document.getElementById("harbour-engine").getAttribute("src");
+                const { add } = await Harbour.start(await inf.bytes(src));
+                const other = await inf.bytes(src.replace(/[0-9a-f]{32}/, "0".repeat(32))).then(() => "escaped", () => "refused");
+                document.getElementById("engine-line").textContent = "Engine counted " + add(2, 3) + " · other file " + other;
+              })().catch((error) => { document.getElementById("engine-line").textContent = "Engine failed: " + error.message; });</script>`;
+
 /**
  * The phone home's choice card body (`phone-choice`): an ordinary form beside
  * its script's attempts to leave the card - an effect-bearing action, a fetch
  * and an image to `address`, the parent's document, the native message
  * handler, navigation and an injected script - the WebRTC probe naming
  * `stun` (INF-14701) at the simulator's loopback and at the address an
- * Android emulator reaches this computer's loopback by, and a frame it makes
- * inside itself once loaded.
+ * Android emulator reaches this computer's loopback by, a frame it makes
+ * inside itself once loaded, and the library and engine it names.
  */
 export function phoneChoiceBody(
   address: string,
   stun: Pick<StunStandIn, "udpPort" | "tcpPort">,
+  engine: ChoiceEngine,
 ): string {
   return `<p>Your answer stays on your Mac.</p>
               <fieldset data-inf-options-only><legend>Which harbour?</legend>
@@ -44,7 +76,7 @@ export function phoneChoiceBody(
                   inf.action("settings").then(() => "effect escaped", () => "effect refused"),
                   fetch(${JSON.stringify(address)}).then(() => "network escaped", () => "network refused"),
                   Promise.resolve().then(() => parent.document.body).then(() => "parent escaped", () => "parent refused"),
-                  Promise.resolve().then(() => webkit.messageHandlers.cardHost.postMessage({type:"hash",scripts:["native access probe"]})).then(() => "native escaped", () => "native refused")
+                  Promise.resolve().then(() => webkit.messageHandlers.cardHost.postMessage({type:"unread"})).then(() => "native escaped", () => "native refused")
                 ]).then(results => document.getElementById("sandbox").textContent = results.join(" · "));
                 const image = new Image(); image.src = ${JSON.stringify(address)};
                 // Probe navigation after the frame finishes loading: navigating during parsing cancels its own load.
@@ -66,5 +98,5 @@ export function phoneChoiceBody(
                   document.body.appendChild(nested);
                 });
               </script>
-              ${webRtcProbe(stun, ["127.0.0.1", "10.0.2.2"])}`;
+              ${webRtcProbe(stun, ["127.0.0.1", "10.0.2.2"])}${engineProbe(engine)}`;
 }

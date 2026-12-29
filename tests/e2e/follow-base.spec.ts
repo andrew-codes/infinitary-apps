@@ -36,6 +36,7 @@ import {
   MOVED_BETWEEN,
   movedSteer,
 } from "./scenarios/followBase";
+import { ownBatchFitted } from "./scenarios/ownBatch";
 import { completionAction, showCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
@@ -211,6 +212,17 @@ function keepCarryFacts(chain: Chain): void {
   );
 }
 
+/** The captain's Resume on the Batches panel, which forms the batch a paused line waits for. */
+async function resumeBatches(page: Chain["page"]): Promise<void> {
+  const panel = page.locator('[data-side-panel="batches-panel"]');
+  if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
+    await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
+  await pressKey(
+    panelBody(page, "batches-panel").locator('[data-batches-stop="resume:repo-meterlab"]'),
+    "Enter",
+  );
+}
+
 async function onChain(prefix: string, section: (chain: Chain) => Promise<void>, paused = false) {
   const chain = await startChain(prefix, paused);
   try {
@@ -235,6 +247,9 @@ async function onChain(prefix: string, section: (chain: Chain) => Promise<void>,
  * version is refused in the batch line's words, and the card at the
  * replayed version goes up and moves its recorded base. The parts still
  * merge in order, each as one commit of its own difference.
+ * The batches stay paused until the parts are repaired, so each repair is of a
+ * version waiting in line: one a running batch carries waits for that batch
+ * (docs/forge.md, "A repair while its batch runs").
  *
  * Real git supplies the crewmates' commits, rebases and the app's own
  * combine and push; a disposable GitHub serves a project on batched pull
@@ -251,98 +266,103 @@ async function onChain(prefix: string, section: (chain: Chain) => Promise<void>,
  */
 test("a chained part follows the newer approved version of the part under it", async () => {
   test.setTimeout(8 * 60_000);
-  await onChain("infinitary-follow-base-", async (chain) => {
-    const {
-      github,
-      git,
-      hosted,
-      repoDir,
-      page,
-      cardTitles,
-      saved,
-      builtOn,
-      approvedAt,
-      approve,
-      heard,
-      moved,
-      first,
-      second,
-      third,
-    } = chain;
-    await approve("first");
-    const firstApproved = approvedAt(first) ?? "";
-    await expect.poll(() => builtOn(second), { timeout: 60_000 }).toBe(firstApproved);
-    await expect.poll(cardTitles, { timeout: 120_000 }).toContain(chainTitle("second"));
-    await approve("second");
-    const secondApproved = approvedAt(second) ?? "";
-    await expect.poll(() => builtOn(third), { timeout: 60_000 }).toBe(secondApproved);
-    await expect.poll(cardTitles, { timeout: 120_000 }).toContain(chainTitle("third"));
-    const thirdOffered = git("rev-parse", `refs/heads/${saved(third)?.branch}`);
-    expect(heard(MOVED_BETWEEN)).toBe(0);
-    expect(github.merges()).toEqual([]);
+  await onChain(
+    "infinitary-follow-base-",
+    async (chain) => {
+      const {
+        github,
+        git,
+        hosted,
+        repoDir,
+        page,
+        cardTitles,
+        saved,
+        builtOn,
+        approvedAt,
+        approve,
+        heard,
+        moved,
+        first,
+        second,
+        third,
+      } = chain;
+      await approve("first");
+      const firstApproved = approvedAt(first) ?? "";
+      await expect.poll(() => builtOn(second), { timeout: 60_000 }).toBe(firstApproved);
+      await expect.poll(cardTitles, { timeout: 120_000 }).toContain(chainTitle("second"));
+      await approve("second");
+      const secondApproved = approvedAt(second) ?? "";
+      await expect.poll(() => builtOn(third), { timeout: 60_000 }).toBe(secondApproved);
+      await expect.poll(cardTitles, { timeout: 120_000 }).toContain(chainTitle("third"));
+      const thirdOffered = git("rev-parse", `refs/heads/${saved(third)?.branch}`);
+      expect(heard(MOVED_BETWEEN)).toBe(0);
+      expect(github.merges()).toEqual([]);
 
-    writeFileSync(join(repoDir, "dial.txt"), "dial\n");
-    git("add", "dial.txt");
-    git("commit", "-m", "chore: add the dial");
-    git("push", "--quiet", "origin", "main");
-    await page.evaluate(([id, words]) => window.infinitary.task.steer(id, words), [
-      first,
-      `${BRING_FIRST_UP_TO_DATE}, ${CHANGE_FIRST_WORK}`,
-    ] as const);
-    await expect.poll(() => approvedAt(first), { timeout: 120_000 }).not.toBe(firstApproved);
-    const firstRepaired = approvedAt(first) ?? "";
-    expect(git("rev-parse", `${firstRepaired}~1`)).toBe(git("rev-parse", "main"));
+      writeFileSync(join(repoDir, "dial.txt"), "dial\n");
+      git("add", "dial.txt");
+      git("commit", "-m", "chore: add the dial");
+      git("push", "--quiet", "origin", "main");
+      await page.evaluate(([id, words]) => window.infinitary.task.steer(id, words), [
+        first,
+        `${BRING_FIRST_UP_TO_DATE}, ${CHANGE_FIRST_WORK}`,
+      ] as const);
+      await expect.poll(() => approvedAt(first), { timeout: 120_000 }).not.toBe(firstApproved);
+      const firstRepaired = approvedAt(first) ?? "";
+      expect(git("rev-parse", `${firstRepaired}~1`)).toBe(git("rev-parse", "main"));
 
-    expect(git("show", `${firstRepaired}:first.txt`)).toBe("first, updated");
-    // told-newer and repair-accepts: the second part hears once, replays, and its repair is accepted.
-    await expect
-      .poll(() => heard(moved(first, "first", firstApproved, firstRepaired)), {
-        timeout: 120_000,
-      })
-      .toBe(1);
-    await expect.poll(() => approvedAt(second), { timeout: 120_000 }).not.toBe(secondApproved);
-    const secondRepaired = approvedAt(second) ?? "";
-    expect(saved(second)?.delivery?.mergeAuthorization?.approvedHead).toBe(secondApproved);
-    await expect.poll(() => builtOn(second), { timeout: 30_000 }).toBe(firstRepaired);
-    expect(git("rev-parse", `${secondRepaired}~1`)).toBe(firstRepaired);
-    expect(git("show", "--name-only", "--format=", secondRepaired)).toBe("second.txt");
+      expect(git("show", `${firstRepaired}:first.txt`)).toBe("first, updated");
+      // told-newer and repair-accepts: the second part hears once, replays, and its repair is accepted.
+      await expect
+        .poll(() => heard(moved(first, "first", firstApproved, firstRepaired)), {
+          timeout: 120_000,
+        })
+        .toBe(1);
+      await expect.poll(() => approvedAt(second), { timeout: 120_000 }).not.toBe(secondApproved);
+      const secondRepaired = approvedAt(second) ?? "";
+      expect(saved(second)?.delivery?.mergeAuthorization?.approvedHead).toBe(secondApproved);
+      await expect.poll(() => builtOn(second), { timeout: 30_000 }).toBe(firstRepaired);
+      expect(git("rev-parse", `${secondRepaired}~1`)).toBe(firstRepaired);
+      expect(git("show", "--name-only", "--format=", secondRepaired)).toBe("second.txt");
 
-    // told-newer and stale-card-refused: the third part hears once; its card at the old version is refused.
-    await expect
-      .poll(() => heard(moved(second, "second", secondApproved, secondRepaired)), {
-        timeout: 120_000,
-      })
-      .toBe(1);
-    await expect
-      .poll(() => heard(LEFT_OUT_WORDS.behindBase(secondRepaired)), { timeout: 120_000 })
-      .toBe(1);
-    await expect.poll(() => heard(FOLLOWED("third")), { timeout: 120_000 }).toBeGreaterThan(0);
-    expect(git("rev-parse", `refs/heads/${saved(third)?.branch}`)).not.toBe(thirdOffered);
-    expect(builtOn(third)).toBe(secondRepaired);
-    expect(await cardTitles()).toContain(chainTitle("third"));
-    await approve("third");
-    // Each part heard each move exactly once, after every sweep so far.
-    expect(heard(moved(first, "first", firstApproved, firstRepaired))).toBe(1);
-    expect(heard(moved(second, "second", secondApproved, secondRepaired))).toBe(1);
+      // told-newer and stale-card-refused: the third part hears once; its card at the old version is refused.
+      await expect
+        .poll(() => heard(moved(second, "second", secondApproved, secondRepaired)), {
+          timeout: 120_000,
+        })
+        .toBe(1);
+      await expect
+        .poll(() => heard(LEFT_OUT_WORDS.behindBase(secondRepaired)), { timeout: 120_000 })
+        .toBe(1);
+      await expect.poll(() => heard(FOLLOWED("third")), { timeout: 120_000 }).toBeGreaterThan(0);
+      expect(git("rev-parse", `refs/heads/${saved(third)?.branch}`)).not.toBe(thirdOffered);
+      expect(builtOn(third)).toBe(secondRepaired);
+      expect(await cardTitles()).toContain(chainTitle("third"));
+      await approve("third");
+      // Each part heard each move exactly once, after every sweep so far.
+      expect(heard(moved(first, "first", firstApproved, firstRepaired))).toBe(1);
+      expect(heard(moved(second, "second", secondApproved, secondRepaired))).toBe(1);
 
-    github.setOpenedChecks(PASSED);
-    for (const pull of github.pulls())
-      if (!pull.merged && !pull.closed) github.setPullChecks(pull.number, PASSED);
-    await expect
-      .poll(() => [first, second, third].map((id) => saved(id)?.closedReason ?? null), {
-        timeout: 180_000,
-      })
-      .toEqual(["merged", "merged", "merged"]);
-    expect(hosted("log", "--format=%s", "-4", "main").split("\n")).toEqual([
-      chainTitle("third"),
-      chainTitle("second"),
-      chainTitle("first"),
-      "chore: add the dial",
-    ]);
-    expect(hosted("show", "--name-only", "--format=", "main")).toBe("third.txt");
-    expect(hosted("show", "--name-only", "--format=", "main~1")).toBe("second.txt");
-    expect(hosted("show", "--name-only", "--format=", "main~2")).toBe("first.txt");
-  });
+      await resumeBatches(page);
+      github.setOpenedChecks(PASSED);
+      for (const pull of github.pulls())
+        if (!pull.merged && !pull.closed) github.setPullChecks(pull.number, PASSED);
+      await expect
+        .poll(() => [first, second, third].map((id) => saved(id)?.closedReason ?? null), {
+          timeout: 180_000,
+        })
+        .toEqual(["merged", "merged", "merged"]);
+      expect(hosted("log", "--format=%s", "-4", "main").split("\n")).toEqual([
+        chainTitle("third"),
+        chainTitle("second"),
+        chainTitle("first"),
+        "chore: add the dial",
+      ]);
+      expect(hosted("show", "--name-only", "--format=", "main")).toBe("third.txt");
+      expect(hosted("show", "--name-only", "--format=", "main~1")).toBe("second.txt");
+      expect(hosted("show", "--name-only", "--format=", "main~2")).toBe("first.txt");
+    },
+    true,
+  );
 });
 
 // Intent: the approved host-apply plan carries an unchanged child and its original approval through a pure parent rebase.
@@ -392,13 +412,10 @@ test("three approved parts merge without rewriting the child on a pure parent re
       await expect
         .poll(() => batch()?.line.find((c) => c.taskId === first)?.head, { timeout: 120_000 })
         .toBe(repaired);
-      const panel = page.locator('[data-side-panel="batches-panel"]');
-      if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-        await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-      await pressKey(
-        panelBody(page, "batches-panel").locator('[data-batches-stop="resume:repo-meterlab"]'),
-        "Enter",
-      );
+      await expect
+        .poll(() => ownBatchFitted(batch()), { timeout: 120_000 })
+        .toEqual([chainTitle("first"), chainTitle("second"), chainTitle("third")]);
+      await resumeBatches(page);
       await expect
         .poll(() => batch()?.open?.members.map((c) => c.head), { timeout: 120_000 })
         .toEqual([approvedAt(first), child, top]);

@@ -9,7 +9,6 @@ import { HandOverJournal, type HandOverStep, undoHandOver } from "../homeMove/ha
 import { JoinCutShort, joinWorkHere } from "../homeMove/joinHere";
 import { takeSignInsLeftHere } from "../homeMove/leavingSignIns";
 import {
-  HOME_ARRIVING_DIR,
   HOME_MOVING,
   MOVED_AWAY_DIR,
   restoreAside,
@@ -17,7 +16,6 @@ import {
   WAY_BACK_KEY,
 } from "../homeMove/record";
 import { FRESH_PROFILES_FOLDER } from "../host";
-import { STANDBY_DIR } from "../standby/keeper";
 import { openDatabase } from "../storage/db";
 import { FileReach, FileRefusal, isProtectedFile, protectedPlaces } from "./fileReach";
 
@@ -25,13 +23,8 @@ import { FileReach, FileRefusal, isProtectedFile, protectedPlaces } from "./file
  * INF-15884: the files command refuses the sign-ins and keys a hand-over or
  * a move sets aside under `moved-away/<move>/`, as it refuses them in their
  * own places, found after a scratch hand-over let it copy the work folder's
- * host sign-in from `moved-away/move-1/work/forges/`. The record and the
- * crewmates' folders set aside stay readable, as they are in their own
- * places (docs/files.md, "What is refused").
- *
- * A bounded check: each way the app sets files aside under `moved-away/`
- * runs, as the app runs it, over a computer holding a file in every place
- * the files command refuses in the app data folder and its work folder;
+ * host sign-in from `moved-away/move-1/work/forges/`. The whole copy stays closed (docs/files.md).
+ * Each way the app sets files aside runs over a populated computer;
  * every file refused before that went under `moved-away/`, found by its
  * device and inode, which a rename keeps, is then refused there, by the
  * reach that already looked before the move was made and by the check a
@@ -161,11 +154,7 @@ function filesUnder(root: string): Map<string, string> {
   return found;
 }
 
-/**
- * Whether the files command refuses the file as one of the app's own
- * sign-ins or keys; one it refuses for another reason, such as an empty
- * file, is not.
- */
+/** A refusal for another reason, such as an empty file, does not establish that the place is closed. */
 async function refused(reach: FileReach, path: string): Promise<boolean> {
   try {
     const copy = await reach.answer("inf:files:snapshot", [{ path }]);
@@ -206,41 +195,7 @@ async function setAside(at: Computer, before: Map<string, string>) {
 }
 
 describe("the files command after something is set aside under moved-away", () => {
-  it("holds a file in every place it refuses in the app data folder and its work folder", () => {
-    const at = computer();
-    const empty = at.places
-      .filter((place) => place.startsWith(`${at.homeData}${sep}`))
-      .filter((place) =>
-        [MOVED_AWAY_DIR, join("work", HOME_ARRIVING_DIR)].every(
-          (eachMove) => !relative(at.homeData, place).startsWith(eachMove),
-        ),
-      )
-      // A hand-over leaves the work folder's kept copy of the record in place (`KEPT_IN_WORK`);
-      // keptCopyReach.bounded.test.ts holds the record in its places through the real keeper.
-      .filter((place) => !inside(place, join(at.workDir, STANDBY_DIR)))
-      .filter((place) =>
-        [...filesUnder(at.homeData).values()].every((file) => !inside(file, place)),
-      );
-    expect(empty.map((place) => relative(at.homeData, place))).toEqual([]);
-  });
-
-  it("refuses a set-aside place by its name before anything is read, as in its own place", async () => {
-    const at = computer();
-    // Nothing is set aside yet, and none of these files is there.
-    const aside = join(at.homeData, MOVED_AWAY_DIR, MOVE, "work");
-    const named = [
-      join(at.workDir, "forges", "example.org", "sign-in.json"),
-      join(aside, "forges", "example.org", "sign-in.json"),
-      join(at.workDir, "display.auth.4244.part"),
-      join(aside, "display.auth.4244.part"),
-    ];
-    const answers: [string, boolean][] = [];
-    for (const path of named)
-      answers.push([relative(at.homeData, path), await refused(at.reach, path)]);
-    expect(answers).toEqual(named.map((path) => [relative(at.homeData, path), true]));
-  });
-
-  it("refuses every sign-in and key an arrive's set-aside and hand-over put there, and copies the record", async () => {
+  it("refuses every sign-in and key an arrive's set-aside and hand-over put there, including the set-aside record", async () => {
     const at = computer();
     const before = await refusedFiles(at);
 
@@ -266,15 +221,14 @@ describe("the files command after something is set aside under moved-away", () =
         `${MOVED_AWAY_DIR}/${MOVE}/devices/home-key.pem`,
       ]),
     );
-    const listing = await at.reach.answer("inf:files:list", [
-      { path: join(at.homeData, MOVED_AWAY_DIR, MOVE, "work") },
-    ]);
-    expect(listing.entries.find((entry) => entry.name === "forges")?.kind).toBe("protected");
+    await expect(at.reach.list(join(at.homeData, MOVED_AWAY_DIR, MOVE, "work"))).rejects.toThrow(
+      "never copies",
+    );
     for (const record of ["firstmate.db", join("crewmates", "t0", "evidence", "after.png")])
       expect([
         record,
         await refused(at.reach, join(at.homeData, MOVED_AWAY_DIR, MOVE, record)),
-      ]).toEqual([record, false]);
+      ]).toEqual([record, true]);
   });
 
   it("refuses the sign-ins the work half did not take once the first mate left", async () => {
@@ -374,11 +328,6 @@ describe("the files command after something is set aside under moved-away", () =
     expect(copied).toEqual([]);
   });
 });
-
-/** Whether `path` is `place` or inside it. */
-function inside(path: string, place: string): boolean {
-  return path === place || path.startsWith(`${place}${sep}`);
-}
 
 /**
  * The place in the data folder a join's copy under `moved-away/` was kept

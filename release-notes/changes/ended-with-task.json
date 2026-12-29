@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "ended-with-task",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A question stays in view when its task ends first",
+      "body": "When a task fails, is dropped or is taken over before you answer its card, the card you had seen no longer vanishes with it. It stays in place, marked ended, with one line saying what ended the task and that nothing on the card was done, and Close takes it away. It replaces the closing note, so one ending never leaves two cards. Dropping a task yourself still clears its cards. This works the same on iPhone, iPad and Android.",
+      "picture": {
+        "dark": "ended-with-task-dark.webp",
+        "light": "ended-with-task-light.webp",
+        "alt": "A card asking whether to make the charts repository public, its choices replaced by one Close button and a line saying its task was dropped before you answered, so nothing here was done"
+      },
+      "noDocsSite": "No docs site page says what happens to a card when its task ends.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

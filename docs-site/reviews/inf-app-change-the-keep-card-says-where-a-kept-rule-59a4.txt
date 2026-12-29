@@ -1,0 +1,11 @@
+reviewed ar/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed de/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed es/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed fr/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed ja/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed ko/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed pt-br/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed ru/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed vi/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed zh-hans/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501
+reviewed zh-hant/knowledge.md #give-a-standing-direction read=510e71d187dfc56b lines=645d700c,53e023ed,3b5d085c,7d45d501

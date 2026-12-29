@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "delivery-facts-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A finished task's Delivered row says where the work went in your language",
+      "body": "On a task's Info tab, the lines that say where the work went, such as Pull request #48 merged, now read in the app's language for tasks closed from this version on. What the first mate wrote as the result stays in its own words, and tasks closed earlier keep the English they were saved in.",
+      "noPicture": "Only the words of the row's lines change; they keep their place and look.",
+      "noDocsSite": "No page describes the Delivered row's lines, and only their language changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

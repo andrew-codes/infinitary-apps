@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "labelled-private-keys-hidden",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Private keys after a label are hidden whole",
+      "body": "A private key written after a label, such as private_key: or PRIVATE_KEY=, is now hidden whole in a crewmate's transcript and in diagnostics. Before, only the key's first line was hidden there, so the rest stayed readable.",
+      "picture": {
+        "dark": "labelled-private-keys-hidden-dark.webp",
+        "light": "labelled-private-keys-hidden-light.webp",
+        "alt": "A crewmate's transcript of a print server's settings, where the private key is one hidden line and the settings around it stay readable"
+      },
+      "noDocsSite": "The pages that say recognized keys are hidden name no forms or places in the text, so they stay true.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

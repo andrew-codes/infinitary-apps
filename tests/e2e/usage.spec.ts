@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import * as m from "../../src/shared/i18n/messages.generated";
 import {
+  COST_MIN_TASKS,
+  COST_WINDOW_DAYS,
   type CostSelection,
   costDayEnds,
   costSeries,
@@ -77,6 +79,25 @@ test("Usage shows the recorded model usage and keeps the chosen unit, all from t
       for (const model of models) await expect(usage.model(model.id)).toBeVisible();
     });
 
+    // INF-17677, candidate 24: one total leads, and Cost per task is one line until enough tasks finish.
+    await test.step("the period's total leads, the models follow, and Cost per task is one line", async () => {
+      const size = (readout: string) =>
+        usage.section
+          .locator(`[data-usage-readout="${readout}"]`)
+          .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+      expect(await size("usage")).toBeGreaterThan(2 * (await size("finished")));
+      expect(await size("usage")).toBeGreaterThan(2 * (await size("models")));
+      await expect(usage.costEmpty).toHaveText(
+        m.settingsUsageCostWaits({
+          tasks: String(COST_MIN_TASKS),
+          days: String(COST_WINDOW_DAYS),
+        }),
+      );
+      await expect(usage.costReadout("now")).toHaveCount(0);
+      const top = async (part: Locator) => (await part.boundingBox())?.y ?? Number.NaN;
+      expect(await top(usage.models.first())).toBeLessThan(await top(usage.cost));
+    });
+
     await test.step("the arrows switch every amount to tokens, and the core keeps it", async () => {
       await page.keyboard.press("ArrowLeft");
       await expect(usage.unit("tokens")).toBeChecked();
@@ -89,13 +110,13 @@ test("Usage shows the recorded model usage and keeps the chosen unit, all from t
         .toBe("tokens");
     });
 
-    await test.step("Tab reaches the period and the work, and typing picks one", async () => {
-      await page.keyboard.press("Tab");
-      await typeInto(usage.period, "All");
-      await expect(usage.period).toHaveValue("all");
-      await page.keyboard.press("Tab");
+    await test.step("Shift+Tab reaches the work and the period on the unit's line, and typing picks one", async () => {
+      await page.keyboard.press("Shift+Tab");
       await typeInto(usage.scope, "First mate");
       await expect(usage.scope).toHaveValue("firstmate");
+      await page.keyboard.press("Shift+Tab");
+      await typeInto(usage.period, "All");
+      await expect(usage.period).toHaveValue("all");
       const { models } = await usageSummary(page, { period: "all", scope: "firstmate" });
       await expect(usage.models).toHaveCount(models.length);
     });
@@ -268,7 +289,8 @@ test("Usage groups where it went by project and lists recent tasks ten at a time
     await test.step("a new period starts the list over at ten", async () => {
       await runFromSearch(app, page, "settings.usage");
       await expect(usage.unit("tokens")).toBeFocused();
-      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
       await typeInto(usage.period, "All");
       await expect(usage.period).toHaveValue("all");
       await expect(usage.tasks).toHaveCount(USAGE_TASK_PAGE);

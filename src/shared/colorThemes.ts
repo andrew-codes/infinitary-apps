@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { COLOR_TOKENS } from "./designTokens";
+import { CARD_CORNER, LINES_TODAY, LOOK_INPUTS, type ThemeLook } from "./themeLook";
 
 /** Dark or Light, as preferences.ts names them; typed here so the look can import this module. */
 type Theme = "dark" | "light";
@@ -224,6 +225,8 @@ export const FLOORS = {
   /** Accent, hot, danger and captain, on the card surface. */
   state: 3,
   onAccent: 4.5,
+  /** What a look may not hide: field outlines, the focus ring and the scroll bar, on every surface. */
+  outline: 3,
 } as const;
 
 /** The least OKLab distance between state colors a person must tell apart. */
@@ -329,12 +332,27 @@ const rgba = (hex: string, alpha: number) => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
+/** The least contrast a color has against any of its grounds. */
+export function leastContrast(color: string, grounds: readonly string[]): number {
+  return Math.min(...grounds.map((ground) => contrast(color, ground)));
+}
+
+/** A see-through color as it is drawn over an opaque one. */
+function over(color: string, alpha: number, ground: string): string {
+  const under = hexToRgb(ground);
+  return rgbToHex(
+    hexToRgb(color).map((v, i) => v * alpha + (under[i] as number) * (1 - alpha)) as Rgb,
+  );
+}
+
 /**
- * Moves a color's lightness away from its ground until it clears the floor,
- * keeping hue and as much chroma as the screen shows; no further than needed.
+ * Moves a color's lightness away from its grounds until it clears the floor
+ * on each, keeping hue and as much chroma as the screen shows; no further
+ * than needed.
  */
-function lift(color: string, ground: string, floor: number, dark: boolean) {
-  if (contrast(color, ground) >= floor) return { color, moved: 0 };
+function lift(color: string, ground: string | readonly string[], floor: number, dark: boolean) {
+  const grounds = typeof ground === "string" ? [ground] : ground;
+  if (leastContrast(color, grounds) >= floor) return { color, moved: 0 };
   const c = toLch(color);
   let lo = c.L;
   let hi = dark ? 1 : 0;
@@ -342,7 +360,7 @@ function lift(color: string, ground: string, floor: number, dark: boolean) {
   for (let i = 0; i < 24; i++) {
     const mid = (lo + hi) / 2;
     const tried = fromLch({ ...c, L: mid });
-    if (contrast(tried, ground) >= floor) {
+    if (leastContrast(tried, grounds) >= floor) {
       hi = mid;
       out = tried;
     } else lo = mid;
@@ -350,19 +368,39 @@ function lift(color: string, ground: string, floor: number, dark: boolean) {
   return { color: out, moved: Math.abs(toLch(out).L - c.L) };
 }
 
+/** The text color faded toward the background, as far as the outline floor allows on every surface. */
+function outlineFrom(text: string, surfaces: readonly string[], dark: boolean): string {
+  for (let strength = 1; strength <= 100; strength++) {
+    const tried = over(text, strength / 100, surfaces[0] as string);
+    if (leastContrast(tried, surfaces) >= FLOORS.outline) return tried;
+  }
+  return lift(text, surfaces, FLOORS.outline, dark).color;
+}
+
 export type WorkedOutTheme = {
   /** Dark or Light: whatever knows only those two follows this. */
   base: Theme;
   /** Every color token, `--on-accent` included. */
   tokens: Record<string, string>;
+  /** What the theme's look sets over them; empty for a theme of colors alone. */
+  look: Record<string, string>;
   /** The colors the app moved to reach a floor, in words. */
   moved: string[];
   /** What no move can repair; a theme with any is never applied. */
   faults: string[];
 };
 
-/** Works out every color token from a theme's six colors. */
-export function workOutTheme(seed: ThemeSeed): WorkedOutTheme {
+const rounded = (value: number) => Math.round(value * 1000) / 1000;
+
+/** A line's strength: none at 0, today's own at LINES_TODAY, 0.75 at 100. */
+function lineAlpha(today: number, lines: number): number {
+  return lines <= LINES_TODAY
+    ? rounded((today * lines) / LINES_TODAY)
+    : rounded(today + ((0.75 - today) * (lines - LINES_TODAY)) / (100 - LINES_TODAY));
+}
+
+/** Works out every color token from a theme's six colors, and what its look sets over them. */
+export function workOutTheme(seed: ThemeSeed, asked?: ThemeLook): WorkedOutTheme {
   const moved: string[] = [];
   const faults: string[] = [];
   const bg = toLch(seed.background);
@@ -471,14 +509,17 @@ export function workOutTheme(seed: ThemeSeed): WorkedOutTheme {
       `text cannot reach ${FLOORS.text}:1 on background ${seed.background}: make the background darker or lighter.`,
     );
   const dim = dark ? 0.14 : 0.1;
+  const alphas = dark
+    ? { line1: 0.2, line2: 0.24, accentGlow: 0.35, hotGlow: 0.35 }
+    : { line1: 0.18, line2: 0.26, accentGlow: 0.25, hotGlow: 0.28 };
   const tokens: Record<string, string> = {
     "--bg-0": bg0,
     "--material-tint": rgba(bg0, 1),
     "--bg-1": bg1,
     "--bg-2": bg2,
     "--bg-3": bg3,
-    "--line-1": rgba(line, dark ? 0.2 : 0.18),
-    "--line-2": rgba(line, dark ? 0.24 : 0.26),
+    "--line-1": rgba(line, alphas.line1),
+    "--line-2": rgba(line, alphas.line2),
     "--fg-1": fg1,
     "--fg-2": fg2,
     "--fg-3": fg3,
@@ -486,12 +527,12 @@ export function workOutTheme(seed: ThemeSeed): WorkedOutTheme {
     "--accent-strong": accentStrong,
     "--accent-hover": accentHover,
     "--accent-dim": rgba(accent, dim),
-    "--accent-glow": rgba(accent, dark ? 0.35 : 0.25),
+    "--accent-glow": rgba(accent, alphas.accentGlow),
     "--ok": accent,
     "--ok-dim": rgba(accent, dim),
     "--hot": hot,
     "--hot-dim": rgba(hot, dark ? 0.14 : 0.12),
-    "--hot-glow": rgba(hot, dark ? 0.35 : 0.28),
+    "--hot-glow": rgba(hot, alphas.hotGlow),
     "--warn": hot,
     "--warn-dim": rgba(hot, dark ? 0.14 : 0.12),
     "--danger": danger,
@@ -508,7 +549,71 @@ export function workOutTheme(seed: ThemeSeed): WorkedOutTheme {
     "--wire-dim": wireDim,
     "--on-accent": onAccent,
   };
-  return { base: dark ? "dark" : "light", tokens, moved, faults };
+  const look: Record<string, string> = {};
+  const surfaces = [bg0, bg1, bg2, bg3];
+  const holdOnEvery = (name: string, color: string, floor: number) => {
+    const r = lift(color, surfaces, floor, dark);
+    // i18n-exempt: a theme author's report, read by the first mate, never in the window
+    if (r.moved > 0.004) moved.push(`${name} ${color} → ${r.color} to reach ${floor}:1`);
+    return r.color;
+  };
+  const { corners, lines, glow, quietText, scrollBar } = asked ?? {};
+  if (corners !== undefined) {
+    look["--corners"] = `${rounded(corners / CARD_CORNER)}`;
+    // A pill's corner is half its height, 13px on the usual 26px one; from a card's usual corner up it stays a pill.
+    look["--corners-pill"] =
+      corners >= CARD_CORNER ? "999px" : `${rounded((13 * corners) / CARD_CORNER)}px`;
+  }
+  const line1 = lines === undefined ? alphas.line1 : lineAlpha(alphas.line1, lines);
+  // The usual line's strong tint shows as a color of its own once drawn stronger, so past today's strength it turns to the text's.
+  const drawnLine =
+    lines === undefined || lines <= LINES_TODAY
+      ? line
+      : over(fg1, (lines - LINES_TODAY) / (100 - LINES_TODAY), line);
+  if (lines !== undefined) {
+    look["--line-1"] = rgba(drawnLine, line1);
+    look["--line-2"] = rgba(drawnLine, lineAlpha(alphas.line2, lines));
+    look["--edge-light"] = `${rounded(Math.min(1, lines / LINES_TODAY))}`;
+  }
+  if (glow !== undefined) {
+    look["--accent-glow"] = rgba(accent, rounded((alphas.accentGlow * glow) / 100));
+    look["--hot-glow"] = rgba(hot, rounded((alphas.hotGlow * glow) / 100));
+    look["--halo"] = `${rounded((1.2 * glow) / 100)}`;
+  }
+  // Glow is most of what shows the focused field today, so a look that lowers it, or sets lines at all, owes the outline.
+  if (
+    (lines !== undefined || (glow !== undefined && glow < 100)) &&
+    surfaces.some((ground) => contrast(over(drawnLine, line1, ground), ground) < FLOORS.outline)
+  ) {
+    const outline = outlineFrom(fg1, surfaces, dark);
+    look["--field-line"] = outline;
+    look["--focus-line"] = outline;
+    // i18n-exempt: a theme author's report, read by the first mate, never in the window
+    moved.push(
+      `field outlines and the focus ring drawn in ${outline} to reach ${FLOORS.outline}:1`,
+    );
+  }
+  if (quietText !== undefined)
+    // i18n-exempt: a theme author's report, never in the window
+    look["--fg-2"] = holdOnEvery(
+      "quiet text",
+      quietText === "text" ? fg1 : quietText,
+      FLOORS.quietText,
+    );
+  if (scrollBar?.width !== undefined) look["--bar-width"] = `${scrollBar.width}px`;
+  if (scrollBar?.color !== undefined) {
+    // i18n-exempt: a theme author's report, never in the window
+    const bar = holdOnEvery("scroll bar", scrollBar.color, FLOORS.outline);
+    const at = toLch(bar);
+    look["--bar-color"] = bar;
+    look["--bar-color-hover"] = lift(
+      fromLch({ ...at, L: at.L + (dark ? 0.12 : -0.12) }),
+      surfaces,
+      FLOORS.outline,
+      dark,
+    ).color;
+  }
+  return { base: dark ? "dark" : "light", tokens, look, moved, faults };
 }
 
 const worked = new Map<BuiltInThemeId, WorkedOutTheme>();
@@ -543,11 +648,15 @@ export function textFor(background: string, accent: string): string {
   });
 }
 
-/** A person's own theme as drawing needs it: its id and six colors (src/shared/ownColorThemes.ts). */
-export type OwnThemeColors = { readonly id: string; readonly colors: ThemeSeed };
+/** A person's own theme as drawing needs it: its id, six colors and look (src/shared/ownColorThemes.ts). */
+export type OwnThemeColors = {
+  readonly id: string;
+  readonly colors: ThemeSeed;
+  readonly look?: ThemeLook | undefined;
+};
 
 // Keyed on the saved colors themselves, so a theme saved again under its name is worked out anew.
-const ownWorked = new WeakMap<ThemeSeed, WorkedOutTheme>();
+const ownWorked = new WeakMap<ThemeSeed, { look: ThemeLook | undefined; theme: WorkedOutTheme }>();
 
 /** The theme a saved name names, built-in or one of the person's own, worked out; null for a name neither has. */
 export function themeOf(
@@ -557,11 +666,10 @@ export function themeOf(
   if (isBuiltInTheme(saved)) return builtInTheme(saved);
   const mine = own.find((theme) => theme.id === saved);
   if (!mine) return null;
-  let theme = ownWorked.get(mine.colors);
-  if (!theme) {
-    theme = workOutTheme(mine.colors);
-    ownWorked.set(mine.colors, theme);
-  }
+  const held = ownWorked.get(mine.colors);
+  if (held && held.look === mine.look) return held.theme;
+  const theme = workOutTheme(mine.colors, mine.look);
+  ownWorked.set(mine.colors, { look: mine.look, theme });
   return theme;
 }
 
@@ -586,10 +694,15 @@ export function shippedTokens(base: Theme): Record<string, string> {
 /**
  * The one rule that lays a theme's tokens over the color sheets: on `:root`
  * and on every `data-theme` scope, since colors.css declares Light's on the
- * body. Its sheet must come after colors.css.
+ * body. Its sheet must come after colors.css. It clears every look input the
+ * theme does not set, so the look of the rule before it never shows through.
  */
-export function themeRule(tokens: Record<string, string>): string {
-  const declarations = Object.entries(tokens)
+export function themeRule(
+  tokens: Record<string, string>,
+  look: Record<string, string> = {},
+): string {
+  const cleared = Object.fromEntries(LOOK_INPUTS.map((name) => [name, "initial"]));
+  const declarations = Object.entries({ ...cleared, ...tokens, ...look })
     .map(([name, value]) => `${name}: ${value};`)
     .join(" ");
   return `:root, [data-theme="light"], [data-theme="dark"] { ${declarations} }`;
@@ -606,5 +719,7 @@ export function frameThemeRule(
   own: readonly OwnThemeColors[] = [],
 ): string {
   const theme = themeOf(saved, own);
-  return themeRule(theme?.base === base ? theme.tokens : shippedTokens(base));
+  return theme?.base === base
+    ? themeRule(theme.tokens, theme.look)
+    : themeRule(shippedTokens(base));
 }

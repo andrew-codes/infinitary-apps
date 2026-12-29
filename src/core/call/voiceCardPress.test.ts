@@ -1,4 +1,5 @@
 import { DECLINE_ACTION_ID, NOTE_DONE_ACTION_ID } from "@shared/cardLeave";
+import { cardVersionOf } from "@shared/cardVersion";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeContext,
@@ -16,7 +17,6 @@ import { CardStore } from "../storage/cardStore";
 import { readConversation } from "../storage/conversationRead";
 import type { TaskDelivery } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
-import { cardVersionOf } from "./cardNote";
 import { homeVoiceCardHost } from "./homeCardActs";
 import { voiceCardAct } from "./voiceCardActs";
 
@@ -352,6 +352,58 @@ describe("a call's voice answering the card in front", () => {
         .thread(cardId)
         .messages.some((message) => message.text === "Ship it Friday"),
     ).toBe(false);
+  });
+
+  // The captain's ask after a call where they said to move "just the two
+  // fixes on the line itself" and the voice pressed "Move only this
+  // morning's ten": words no button matches go to whoever owns the card, the
+  // first mate or a crewmate, who acts on them as written, and nothing is chosen.
+  it("sends words no button matches to the card's owner, the first mate or a crewmate, and chooses nothing", async () => {
+    const words = "Just move the two fixes to the line itself.";
+    const move = {
+      title: "Move 25 tasks waiting in the line to your MacBook",
+      body: "<p>Ten started this morning, two of them fixes to the line itself, and fifteen have waited longest.</p>",
+      actions: [
+        { id: "move-all", label: "Move all 25", default: true },
+        { id: "move-ten", label: "Move only this morning's ten" },
+        { id: "keep", label: "Keep them here", declines: true as const },
+      ],
+    };
+    const harness = setup({});
+    const { supervisor, session, db, crewSpecs, crewSessions } = harness;
+    await harness.agent.converse("hello");
+    session.emitTurnEnd("Hello.");
+    session.resolveNextPrompt();
+    await tick();
+    const voice = voiceOn(harness);
+
+    const own = supervisor.addFirstmateCard(move);
+    expect(voice.act(own, "card.reply", { words })).toEqual({ replied: true });
+    await vi.waitFor(() => expect(session.prompts.at(-1)).toContain(words));
+    expect(session.prompts.at(-1)).toContain(own);
+    expect(new CardStore(db).resolutionOf(own)).toBeUndefined();
+    expect(supervisor.cards.shown(own)).toBeDefined();
+
+    await supervisor.intake.commission({
+      title: "Move waiting tasks to the MacBook",
+      intent: {
+        goal: "Move the tasks the captain names to the MacBook",
+        userWords: "what other queued work can we bring over to the MacBook?",
+      },
+    });
+    await vi.waitFor(() => expect(crewSpecs).toHaveLength(1));
+    const crewCard = await crewSpecs[0]?.callbacks?.onCard?.(move);
+    if (typeof crewCard !== "string") throw new Error("the crewmate's card is not up");
+    expect(voice.act(crewCard, "card.reply", { words })).toEqual({ replied: true });
+    await vi.waitFor(() =>
+      expect(
+        crewSessions
+          .flatMap((crew) => [...crew.prompts, ...crew.steers])
+          .some((message) => message.text.includes(words)),
+      ).toBe(true),
+    );
+    expect(new CardStore(db).resolutionOf(crewCard)).toBeUndefined();
+    expect(supervisor.cards.shown(crewCard)).toBeDefined();
   });
 
   it("presses Got it on a note and Done on a saved answer, which closes its answer task", async () => {

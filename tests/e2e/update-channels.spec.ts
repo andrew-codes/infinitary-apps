@@ -26,6 +26,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow, within } from "./layout";
 import { heroShot, regionShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { writeInstallerMarker } from "./savedDataFixtures";
 import { pressKey, runFromSearch } from "./windowKeys";
 
@@ -244,10 +245,7 @@ test("a Mac controlling a newer Firstmate on another Mac says it cannot catch up
       },
     });
     await recordOpenedPages(air);
-    // Joining starts the window over, so its answer may never return to this page.
-    await air.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(air.page, invite.link);
     // It reads, and names this Mac as the one to update before buttons come back; a home on a
     // newer major still hears this Mac's plain words (INF-4012 piece 2, docs/contract.md).
     const pill = pillWords({
@@ -302,9 +300,7 @@ test("Check for updates reads the targets file again within four hours, and says
   const version = page.locator('[data-setting="version"]');
   const button = version.getByRole("button", { name: UPDATE_WORDS.check, exact: true });
   const line = version.locator("[data-update-line]");
-  await expect(line).toHaveText(
-    `${UPDATE_NOTICES.latest("stable")} ${UPDATE_STEP_WORDS.checked("now")}`,
-  );
+  await expect(line).toHaveText(`${UPDATE_NOTICES.latest("stable")} ${m.updateCheckedNow()}`);
   await expect(button).toBeFocused();
   // INF-2917, the captain: the button "being vertically centered looks really odd", so it sits
   // at the section's top right, above the update line, which runs to the same right edge.
@@ -454,10 +450,7 @@ test("a window controlling another computer chooses that computer's channel", as
       userDataDir: viewData,
       env: { ...installed, INFINITARY_DEVICE_NAME: "Linux PC" },
     });
-    // Joining starts the window over, so its answer may never return to this page.
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

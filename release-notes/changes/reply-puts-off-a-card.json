@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "id": "reply-puts-off-a-card",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Ask to see a card later in its thread, and it comes back then",
+      "body": "When you reply under a card asking to see it again later, such as in a couple of hours, tomorrow morning or once other work is done, its author can now put the card off until then. The card leaves Waiting on you, and the same card comes back by itself at that moment with its choices. If you had it in front of you, it stays marked Put off until that moment by your reply, with one Close. Before, the card stayed in Waiting on you, and its author could only promise to bring it back.",
+      "picture": {
+        "dark": "reply-puts-off-a-card-dark.webp",
+        "light": "reply-puts-off-a-card-light.webp",
+        "alt": "A decision card about the report's export format with no choices left, its thread ending in the line Put off until a time two hours away by your reply and one Close button"
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "phone-put-off-by-reply-ending",
+      "kind": "feature",
+      "title": "A card your reply put off reads so on your phone",
+      "body": "On iPhone, iPad and Android, a past card put off by your reply in its thread reads Put off by your reply, as it does on your computer.",
+      "area": "cards",
+      "noPicture": "The past card keeps its place and look; only the words of its ending line are new.",
+      "noDocsSite": "The cards page's put-off paragraph covers every device.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

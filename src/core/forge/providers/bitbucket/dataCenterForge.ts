@@ -2,12 +2,14 @@ import type { MergeWay, MergeWays } from "@shared/batches";
 import { CONTRIBUTION_MERGE_REFUSAL } from "@shared/contributions";
 import { branchComparePage, forgePlace } from "@shared/forge";
 import type { ForgeProject } from "@shared/forges";
+import { pullAuthor, withAuthor } from "@shared/mergeReview";
 import type { PresentationDestination } from "@shared/presentationDestination";
 import type { PullReviewer } from "@shared/pullReview";
 import type { ForgeApi } from "../../api";
 import {
   checkTimes,
   type Forge,
+  ForgeBranchMissing,
   type ForgeChange,
   type ForgeCheck,
   type ForgeCheckState,
@@ -365,12 +367,9 @@ export class DataCenterForge implements Forge {
     const listed = await this.read<{ values?: RefJson[] } | null>(
       `${repositoryPath}/branches?filterText=${encodeURIComponent(branch)}&boostMatches=true&limit=25`,
     );
-    const found = listed?.values?.find((ref) => ref.id === `refs/heads/${branch}`);
-    if (!found)
-      throw new ForgeError(
-        "refused",
-        `The story's branch has not been confirmed on ${this.place}. Push the reviewed version first.`,
-      );
+    if (!Array.isArray(listed?.values)) throw unreadableError(this.place, "its branches");
+    const found = listed.values.find((ref) => ref.id === `refs/heads/${branch}`);
+    if (!found) throw new ForgeBranchMissing(this.place);
     const sha = found.latestCommit;
     if (typeof sha !== "string" || !isFullCommitId(sha))
       throw new ForgeError("refused", `${this.place} did not confirm the branch's code version.`);
@@ -677,6 +676,8 @@ export class DataCenterForge implements Forge {
         ? { headRepo: `${from.project.key}/${from.slug}` }
         : {}),
       ...(typeof from?.id === "number" ? { headRepoId: from.id } : {}),
+      // Its sign-in keeps the user name as the account's number (`bitbucket/signIn.ts`).
+      ...withAuthor(pullAuthor(request.author?.user?.name, request.author?.user?.name)),
       readiness,
       ...(review ? { review } : {}),
       mergeable: null,

@@ -66,9 +66,21 @@ function readingWords(value: string): string | null {
   })(value);
 }
 
+/** What one direction's own words say about merging, asked as `words`. */
+const wordsWords = options({
+  permits: m.mergeWordsPermits,
+  "permits-bans-some": m.mergeWordsPermitsBansSome,
+  asks: m.mergeWordsAsks,
+  "bans-some": m.mergeWordsBansSome,
+  "bans-all": m.mergeWordsBansAll,
+  nothing: m.mergeWordsNothing,
+  unsure,
+});
+
 function mergeWords(answers: readonly Answer[]): (string | null)[] {
   return answers.map(({ question, value }) => {
     if (/^reading(_\d+)?$/.test(question)) return readingWords(value);
+    if (question === "words") return wordsWords(value);
     if (question !== "merge") return null;
     if (value === "none") return m.mergeDirectionNone();
     if (value === "unsure") return m.mergeDirectionUnsure();
@@ -153,6 +165,17 @@ const USE_ANSWERS: Record<DecisionUseId, (answers: readonly Answer[]) => (string
       fails: m.settingsDecisionsAnswerSentencesLong,
       unclear: m.settingsDecisionsAnswerSentencesUnsure,
     }),
+    oriented: options({
+      passes: m.settingsDecisionsAnswerOrientedSays,
+      fails: m.settingsDecisionsAnswerOrientedUnsaid,
+      unclear: m.settingsDecisionsAnswerOrientedUnsure,
+    }),
+    "next-step": options({
+      passes: m.settingsDecisionsAnswerNextStepSays,
+      fails: m.settingsDecisionsAnswerNextStepUnsaid,
+      unclear: m.settingsDecisionsAnswerNextStepUnsure,
+    }),
+    // A last answer saved before INF-16227 replaced this reading still reads in words.
     "effect-stated": options({
       passes: m.settingsDecisionsAnswerOpeningSays,
       fails: m.settingsDecisionsAnswerOpeningUnsaid,

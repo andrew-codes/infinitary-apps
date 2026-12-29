@@ -9,6 +9,7 @@ import { acceptedValidation } from "@shared/liveValidation";
 import type { WorkShape } from "@shared/routingPolicy";
 import { REVIEW_WORDS } from "@shared/vocabulary";
 import { describe, expect, it, vi } from "vitest";
+import { activityWords, lastLine } from "../../../tests/helpers/activityWords";
 import {
   askedOn,
   completionBody,
@@ -1133,6 +1134,12 @@ describe("the reviewed tier (delivery rigor phase 2)", () => {
         .timeline(reviewId)
         .find((event) => event.kind === "status" && event.data?.reason === "finished");
       expect(closeEvent).toMatchObject({ feed: false, text: "review passed - Fix the meter test" });
+      // A window in another language words the close; agents read its English.
+      expect(lastLine(activityWords(tasks, reviewId, "status", "fr"))).toEqual({
+        english: "review passed - Fix the meter test",
+        worded: "revue réussie – Fix the meter test",
+        factsMatch: true,
+      });
       // The wake refs the builder - the next move is on it, and the review's
       // own lane was purged with its close.
       expect(ops.filter((line) => line.includes("passed at 0123456"))).toEqual([]);
@@ -1157,8 +1164,10 @@ describe("the reviewed tier (delivery rigor phase 2)", () => {
       const cardId = (await premature()) as string;
       await tick();
       const card = cards().find((entry) => entry.id === cardId);
-      expect(card?.body).toContain(
-        `<span class="inf-foot-k">Review</span> <span class="${SETTLE_FACT_VALUE_CLASS}">${REVIEW_WORDS.pass}</span>`,
+      expect(card?.body).toMatch(
+        new RegExp(
+          `<span class="inf-foot-k" data-inf-said="[^"]+">Review</span> <span class="${SETTLE_FACT_VALUE_CLASS}"><span data-inf-said="[^"]+">${REVIEW_WORDS.pass}</span></span>`,
+        ),
       );
       // The review risk note remains; retired findings counts do not ride it.
       expect(card?.body).toContain('title="Passed 0123456 · risk low. one test file changed."');

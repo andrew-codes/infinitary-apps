@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { englishOf, type SaidPart, saidPart } from "./i18n/said";
 
 /**
  * Why the host could not bring a project's folder up to date after a merge
@@ -77,30 +78,38 @@ export type FolderRefreshRefusal = {
 
 /** Each cause in the words a person reads, after "could not be brought up to date: ". */
 export function folderRefreshWords(cause: FolderRefreshCause): string {
+  return englishOf(folderCausePart(cause));
+}
+
+/**
+ * Each cause as a fact for a saved line's blank, which the record words in
+ * the reader's language; its English is `folderRefreshWords`.
+ */
+export function folderCausePart(cause: FolderRefreshCause): SaidPart {
   switch (cause) {
     case "missing":
-      return "it is missing";
+      return saidPart("recordNoteMergeFolderCauseMissing");
     case "no-origin":
-      return "it does not know where the project lives";
+      return saidPart("recordNoteMergeFolderCauseNoOrigin");
     case "no-default-branch":
-      return "where the project lives does not name its default branch";
+      return saidPart("recordNoteMergeFolderCauseNoDefaultBranch");
     case "dirty":
-      return "it has edits that are not committed";
+      return saidPart("recordNoteMergeFolderCauseDirty");
     case "detached":
-      return "it is not on a branch";
+      return saidPart("recordNoteMergeFolderCauseDetached");
     case "other-branch":
-      return "it is on another branch than the branch work goes into";
+      return saidPart("recordNoteMergeFolderCauseOtherBranch");
     case "fetch-failed":
-      return "fetching from where the project lives failed or timed out";
+      return saidPart("recordNoteMergeFolderCauseFetchFailed");
     case "no-remote-branch":
-      return "the branch work goes into could not be read from where the project lives";
+      return saidPart("recordNoteMergeFolderCauseNoRemoteBranch");
     case "diverged":
-      return "the branch work goes into has commits that are not where the project lives";
+      return saidPart("recordNoteMergeFolderCauseDiverged");
     case "changed":
-      return "it changed while it was being brought up to date";
+      return saidPart("recordNoteMergeFolderCauseChanged");
     case "fast-forward-refused":
-      return "git refused to move the branch work goes into forward";
+      return saidPart("recordNoteMergeFolderCauseFastForwardRefused");
     case "unreadable":
-      return "git could not read it";
+      return saidPart("recordNoteMergeFolderCauseUnreadable");
   }
 }

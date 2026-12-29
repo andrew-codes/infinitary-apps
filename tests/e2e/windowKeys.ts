@@ -11,6 +11,7 @@ import { PRESET_LABELS, type PresetId } from "../../src/shared/keyPresets";
 import { cardArrived, cardsArrived, pressInOpenSearch } from "./cardArrival";
 import { takeTurn } from "./inputQueue";
 import { readInMain } from "./mainProcess";
+import { pageReplaced } from "./replacedPage";
 
 /** A modifier Electron's `sendInputEvent` takes. */
 export type WindowKeyModifier = "meta" | "control" | "alt" | "shift";
@@ -93,6 +94,17 @@ export async function pressWindowKey(
       contents.sendInputEvent({ type: "keyUp", keyCode: key.keyCode, modifiers: key.modifiers });
     }, press),
   );
+}
+
+/**
+ * Someone came to the app's window: it is in front, as the main process hears
+ * it from the window's own focus, while the window stays hidden. A journey's
+ * window is never in front otherwise, so the app reads nobody at its computer
+ * (src/main/attendance.ts).
+ */
+export async function someoneAtWindow(app: ElectronApplication, page: Page): Promise<void> {
+  const shown = await readInMain(() => app.browserWindow(page));
+  await shown.evaluate((window) => window.emit("focus"));
 }
 
 /**
@@ -202,9 +214,6 @@ export async function runFromSearch(
   await expect(search.dialog).toHaveCount(0);
 }
 
-/** Playwright's words for a read whose page was replaced before it answered. */
-const PAGE_REPLACED = /Execution context was destroyed/;
-
 /**
  * Puts the window's keys on a preset the way the Preset row does
  * (docs/keyboard.md, "Presets"), keeping each preset's changes, and returns
@@ -233,8 +242,7 @@ export async function pickKeyPreset(
       );
       return;
     } catch (error) {
-      if (!startsOver || !(error instanceof Error && PAGE_REPLACED.test(error.message)))
-        throw error;
+      if (!startsOver || !pageReplaced(error)) throw error;
       await page.waitForLoadState("domcontentloaded");
     }
   }
@@ -304,23 +312,43 @@ export async function typeToOption(select: Locator, value: string): Promise<void
   await pressKey(select, initial);
 }
 
-/**
- * Chooses a key's place through its native select, using real keys on each system.
- * Mac's popup lives outside Chromium's key driver; its closed-select typeahead
- * navigates by the option's actual label. Tab first clears the previous search.
- * Other systems retain the selector's arrow navigation. The journey owns the value assertion.
- */
-export async function chooseKeyPlace(
-  place: Locator,
-  value: "not-typing" | "anywhere",
-): Promise<void> {
-  // A map push can change the value before its save reply reenables this control.
-  await expect(place).toBeEnabled();
-  if (process.platform === "darwin") {
-    await typeToOption(place, value);
-  } else {
-    await pressKey(place, value === "not-typing" ? "ArrowDown" : "ArrowUp");
-  }
+/** Opens the menu of `command`'s row in Keyboard settings by Enter, and returns it. */
+export async function openKeyMenu(page: Page, command: string): Promise<Locator> {
+  const more = keyboardSettings(page)
+    .row(command)
+    .getByRole("button", { name: /^More for / });
+  await expect(more).toBeEnabled();
+  await pressKey(more, "Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Turns "Only when not typing" on or off for the one key of `command`, in its row's menu, by keys. */
+export async function setKeyOnlyNotTyping(page: Page, command: string, on: boolean): Promise<void> {
+  const menu = await openKeyMenu(page, command);
+  const item = menu.getByRole("menuitemcheckbox", { name: "Only when not typing", exact: true });
+  await expect(item).toHaveAttribute("aria-checked", String(!on));
+  await pressKey(item, "Enter");
+  await expect(item).toHaveAttribute("aria-checked", String(on));
+  await pressKey(item, "Escape");
+  await expect(menu).toHaveCount(0);
+}
+
+/** Takes `command`'s keys away with Remove in its row's menu, by keys. */
+export async function removeKeys(page: Page, command: string): Promise<void> {
+  const menu = await openKeyMenu(page, command);
+  await pressKey(menu.getByRole("menuitem", { name: "Remove", exact: true }), "Enter");
+  await expect(menu).toHaveCount(0);
+}
+
+/** Shows the commands that have no key, which wait behind a button, where `command` is one of them. */
+export async function showKeyless(page: Page, command: string): Promise<void> {
+  const keyboard = keyboardSettings(page);
+  await expect(keyboard.section).toBeVisible();
+  if ((await keyboard.row(command).count()) === 0)
+    await pressKey(keyboard.section.locator("[data-keyboard-keyless]"), "Enter");
+  await expect(keyboard.row(command)).toHaveCount(1);
 }
 
 /**
@@ -332,6 +360,7 @@ export async function chooseKeyPlace(
  */
 export async function startRecording(page: Page, command: string): Promise<void> {
   await untilWindowCommands(page);
+  await showKeyless(page, command);
   await keyboardSettings(page).record(command).click();
   await expect(windowKeysMark(page)).toHaveAttribute("data-window-keys", "recording");
 }

@@ -62,8 +62,7 @@ async function startHeldTurn(launched: LaunchedApp, title: string): Promise<stri
   return id;
 }
 
-const ownAwakeLine = (page: Page) =>
-  page.locator('[data-device-row="this-mac"] [data-device-awake]');
+const ownAwakeLine = (page: Page) => page.locator('[data-device-while="this"] [data-device-awake]');
 
 test.describe("staying awake while the crew works", { tag: MAC_ONLY_TAG }, () => {
   test.skip(

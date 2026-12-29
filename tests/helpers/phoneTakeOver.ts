@@ -196,7 +196,7 @@ export function phoneTakeOverControls(home: PhoneTakeOverHome) {
           await restart();
           return { ok: true, takeOver };
         case "GET standby-state":
-          // The journey runner forwards each listed port to the Android emulator, which dials the standby at 127.0.0.1.
+          // The journey runner's bridge carries each listed port to the Android emulator, which dials the standby at 127.0.0.1.
           return {
             homeNumber,
             takeOver,

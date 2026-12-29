@@ -4,6 +4,7 @@ import {
 } from "../../../src/core/orchestrator/captainWakes";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
 import type { Scenario, ScenarioRequest } from "../mockProvider";
+import { providerMessages } from "../providerRequest";
 
 /**
  * Taking back a message (docs/task-capture.md, "Taking back a message"): a
@@ -27,22 +28,37 @@ const fileTaskCall = (title: string, askId?: string): ScriptedCall => ({
   args: { title, goal: `Complete ${title}`, ...(askId === undefined ? {} : { ask_id: askId }) },
 });
 
-/** The task id the taken-back wake names, read from the request body. */
-function namedTaskId(latestUserTail: string): string | undefined {
-  return latestUserTail.match(/create_task on task (\S+) \(/)?.[1];
+/**
+ * The taken-back wake among the messages the request brings since the first
+ * mate's last answer. A replacement's words can ride the same turn as a
+ * message of their own after the wake (docs/task-capture.md, "Taking back a
+ * message"), so the newest message alone can miss it.
+ */
+function unansweredWake(body: string): string | undefined {
+  const messages = providerMessages(body);
+  const answered = messages.findLastIndex((message) => message.role === "assistant");
+  return messages
+    .slice(answered + 1)
+    .find((message) => message.role === "user" && message.text.includes(TAKEN_BACK_OPENING))?.text;
+}
+
+/** The task id the taken-back wake names. */
+function namedTaskId(wake: string): string | undefined {
+  return wake.match(/create_task on task (\S+) \(/)?.[1];
 }
 
 export const takeBack: Scenario = () => {
   let undoing = false;
-  return ({ isFirstmate, wantsStream, latestUserTail, hasToolResults }) => {
+  return ({ body, isFirstmate, wantsStream, latestUserTail, hasToolResults }) => {
     if (!isFirstmate || !wantsStream) return undefined;
     if (hasToolResults) {
       if (!undoing) return undefined;
       undoing = false;
       return { text: TAKE_BACK_UNDO_LINE };
     }
-    if (latestUserTail.includes(TAKEN_BACK_OPENING)) {
-      const id = namedTaskId(latestUserTail);
+    const wake = unansweredWake(body);
+    if (wake !== undefined) {
+      const id = namedTaskId(wake);
       if (!id) return undefined;
       undoing = true;
       return {

@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { DEFAULT_COMPACTION_SETTINGS, shouldCompact } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +85,7 @@ const {
   FIRSTMATE_OPERATIONAL_THINKING_LEVEL,
   FIRSTMATE_REQUEST_TIMEOUT_MS,
 } = await import("../orchestrator/seat");
+const { seatCommandsNote } = await import("../axi/seatCommands");
 const { TICK_PERIOD_MS } = await import("../orchestrator/ticker");
 const {
   BoundsWatcher,
@@ -100,6 +103,11 @@ const {
 const { seatSpec } = await import("../../../tests/helpers/seatSession");
 
 const { boundTool } = await import("../session/tools");
+const { scratchDir } = await import("../../../tests/helpers/scratchDirs");
+
+// A resumed seat names a file that is there: one that is gone opens a new conversation.
+const savedRecord = join(scratchDir("fm-seat-record-"), "session.jsonl");
+writeFileSync(savedRecord, "");
 
 const fakeTool = boundTool({
   name: "emit_card",
@@ -172,7 +180,7 @@ describe("the served sequences at the session boundary (contract v4.6)", () => {
       FIRSTMATE_CONTRACT_ENTRY,
       {
         version: FIRSTMATE_CONTRACT_VERSION,
-        prompt_sha: firstmatePromptSha(),
+        prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
         instructions_sha: "sha-two",
         tools_sha: toolsFingerprint([fakeTool]),
       },
@@ -299,7 +307,7 @@ describe("the Pi seat's production contract", () => {
     >;
     expect(created.appendCustomEntry).toHaveBeenCalledWith(FIRSTMATE_CONTRACT_ENTRY, {
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha(),
+      prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
       tools_sha: toolsFingerprint([fakeTool]),
     });
     // A resumed session whose newest stamp names this prompt is not re-stamped.
@@ -314,7 +322,7 @@ describe("the Pi seat's production contract", () => {
         customType: FIRSTMATE_CONTRACT_ENTRY,
         data: {
           version: FIRSTMATE_CONTRACT_VERSION,
-          prompt_sha: firstmatePromptSha(),
+          prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
           tools_sha: toolsFingerprint([fakeTool]),
         },
       },
@@ -322,7 +330,7 @@ describe("the Pi seat's production contract", () => {
     piMocks.sessionManagerOpen.mockReturnValueOnce({ kind: "opened", ...resumed });
     await openSeat({
       ...spec,
-      resume: { backend: "pi", sessionFile: "/tmp/firstmate/sessions/session.jsonl" },
+      resume: { backend: "pi", sessionFile: savedRecord },
     });
     expect(resumed.appendCustomEntry).not.toHaveBeenCalled();
     // A contract redline is stamped even when its served prompt is unchanged.
@@ -330,17 +338,17 @@ describe("the Pi seat's production contract", () => {
       {
         type: "custom",
         customType: FIRSTMATE_CONTRACT_ENTRY,
-        data: { version: "2.5", prompt_sha: firstmatePromptSha() },
+        data: { version: "2.5", prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])) },
       },
     ]);
     piMocks.sessionManagerOpen.mockReturnValueOnce({ kind: "opened", ...oldRevision });
     await openSeat({
       ...spec,
-      resume: { backend: "pi", sessionFile: "/tmp/firstmate/sessions/session.jsonl" },
+      resume: { backend: "pi", sessionFile: savedRecord },
     });
     expect(oldRevision.appendCustomEntry).toHaveBeenCalledWith(FIRSTMATE_CONTRACT_ENTRY, {
       version: FIRSTMATE_CONTRACT_VERSION,
-      prompt_sha: firstmatePromptSha(),
+      prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
       tools_sha: toolsFingerprint([fakeTool]),
     });
     // One that last ran an older prompt is.
@@ -354,7 +362,7 @@ describe("the Pi seat's production contract", () => {
     piMocks.sessionManagerOpen.mockReturnValueOnce({ kind: "opened", ...stale });
     await openSeat({
       ...spec,
-      resume: { backend: "pi", sessionFile: "/tmp/firstmate/sessions/session.jsonl" },
+      resume: { backend: "pi", sessionFile: savedRecord },
     });
     expect(stale.appendCustomEntry).toHaveBeenCalledTimes(1);
   });
@@ -371,10 +379,10 @@ describe("the Pi seat's production contract", () => {
   it("opens the recorded session file when resuming (Q4)", async () => {
     await openSeat({
       ...spec,
-      resume: { backend: "pi", sessionFile: "/tmp/existing.jsonl" },
+      resume: { backend: "pi", sessionFile: savedRecord },
     });
     expect(piMocks.sessionManagerOpen).toHaveBeenCalledWith(
-      "/tmp/existing.jsonl",
+      savedRecord,
       "/tmp/firstmate/sessions",
       "/tmp/firstmate/home",
     );

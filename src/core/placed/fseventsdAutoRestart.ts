@@ -12,6 +12,7 @@ import {
   fseventsdAutomaticSchema,
 } from "@shared/resources";
 import { hostEnv } from "../hostEnv";
+import { loadBinProgram } from "../loadBin";
 import { hostPlatform } from "../platform";
 import { FSEVENTSD_PATH } from "./fseventsdReading";
 import { footprintOver, quote } from "./fseventsdShell";
@@ -89,18 +90,11 @@ export function fseventsdJobScript(tools = jobTools): string {
 export const FSEVENTSD_HELPER_NAME = "infinitary-fseventsd-restart";
 
 /**
- * This build's own helper: beside the archive in an installed app, in the
- * checkout's vendor/ otherwise, where only the person's local identity signs
- * it and macOS names the entry an unidentified developer's.
+ * This build's own helper. In a checkout only the person's local identity
+ * signs it, so macOS names the entry an unidentified developer's.
  */
-export function fseventsdHelperPath(app: {
-  packaged: boolean;
-  resourcesDir: string;
-  appDir: string;
-}): string {
-  return app.packaged
-    ? join(app.resourcesDir, "load-bin", FSEVENTSD_HELPER_NAME)
-    : join(app.appDir, "vendor", "load-bin", FSEVENTSD_HELPER_NAME);
+export function fseventsdHelperPath(app: Parameters<typeof loadBinProgram>[0]): string {
+  return loadBinProgram(app, FSEVENTSD_HELPER_NAME);
 }
 
 /**

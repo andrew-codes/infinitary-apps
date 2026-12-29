@@ -1,0 +1,11 @@
+reviewed ar/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed de/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed es/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed fr/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed ja/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed ko/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed pt-br/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed ru/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed vi/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed zh-hans/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28
+reviewed zh-hant/troubleshooting.md #your-first-mate-is-not-answering read=4f666f25cfbb3037 lines=c76fca9b,ca6f1374,042e9b28

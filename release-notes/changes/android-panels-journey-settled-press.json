@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-panels-journey-settled-press",
+      "reason": "The Android Panels emulator journey now presses a panel's control only once two readings of its place agree after the page goes quiet, so its Resume press no longer lands on the paused sentence; it changes only how the project checks its Android app."
+    }
+  ]
+}

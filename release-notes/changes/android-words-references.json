@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-words-references",
+      "reason": "The project's own Android check again runs fewer emulator journeys when a change only regenerates catalog words; nothing in the app changes."
+    }
+  ]
+}

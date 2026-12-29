@@ -1,9 +1,11 @@
 import { sign } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SECRET_CARD_ROWS, SECRETS_WORDS } from "@shared/secrets";
+import { SECRET_CARD_ROWS, SECRET_ROWS_WORDS, SECRETS_WORDS } from "@shared/secrets";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { deferred } from "../../../tests/helpers/deferred";
 import { decisionMessage, ROWS_DECISION_FORMAT, ROWS_DECISION_TASK } from "./approvals";
+import { ProtectedSecrets } from "./protected";
 import { SECRET_REQUEST_LIFETIME_MS } from "./requests";
 import {
   ask,
@@ -11,8 +13,10 @@ import {
   cardOfUse,
   DEVICE,
   enrolled,
+  type Fixture,
   fixture,
   passOf,
+  type ScriptFolder,
   scriptFolder,
   signRows,
 } from "./settingsTestKit";
@@ -28,6 +32,33 @@ import {
 // one confirmation (S1), and one task's five different runs all run (S5).
 // Custody and the system confirmation are disposable stand-ins that count;
 // every program is a real one this computer runs.
+
+/** Leaves one confirmation open, as a person who has not answered it yet, until `dismiss`. */
+function heldConfirmation(method: "confirmUses" | "confirmRemoteUses") {
+  const answer = deferred<undefined>();
+  const dismiss = () => answer.resolve(undefined);
+  const asked = vi
+    .spyOn(ProtectedSecrets.prototype, method)
+    .mockImplementationOnce(() => answer.promise);
+  onTestFinished(() => {
+    dismiss();
+    asked.mockRestore();
+  });
+  return { asked, dismiss };
+}
+
+/** A script that notes its run only once `release` lets it, which a failed expectation still does. */
+async function heldProgram(w: ScriptFolder) {
+  const released = join(w.cwd, "release");
+  const script = join(w.cwd, "hold.sh");
+  await writeFile(script, `while [ ! -f "${released}" ]; do sleep 0.05; done\n. "${w.script}"\n`);
+  const release = () => writeFile(released, "");
+  onTestFinished(release);
+  return { script, release };
+}
+
+/** The use cards still up, oldest first, without the card that enrolled a device. */
+const cardsUp = (f: Fixture) => f.up().filter((one) => one.id.startsWith("card-secrets-use-"));
 
 describe("crew secret uses that wait together share one card", () => {
   it("seven tasks asking at once take one confirmation, and all seven run (lab S1)", async () => {
@@ -126,6 +157,90 @@ describe("crew secret uses that wait together share one card", () => {
       expect(f.confirms()).toBe(1);
     });
 
+  // docs/secrets.md, "Uses that wait together": every task a card lists waits
+  // on the captain while the card is up, and an answer releases them.
+  it("an answered card lists no task any more, even while one of its programs still runs", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const held = await heldProgram(w);
+    const a = await ask(f, w, "task-a", "a", ["/bin/sh", held.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/bash", w.script, "--b"]);
+    const card = f.up()[0];
+    expect(f.settings.tasksOnCard(card?.id ?? "")).toEqual(["task-a", "task-b"]);
+    await f.click(SECRETS_WORDS.once, card, boxes([a.request, b.request]));
+    expect(await f.state(a.request)).toBe("executing");
+    expect(f.up()).toEqual([]);
+    expect(f.settings.tasksOnCard(card?.id ?? "")).toEqual([]);
+    await held.release();
+    await f.ended(a.request);
+  });
+
+  // docs/secrets.md, "A waiting ask": a new ask revises a waiting row only, so
+  // it never takes the card of a use already running, or ends it.
+  it("an ask for the same program and secrets leaves an earlier one that already runs, and gets its own card", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const held = await heldProgram(w);
+    const first = await ask(f, w, "one-task", "a", ["/bin/sh", held.script, "--a"]);
+    const clicked = f.click(SECRETS_WORDS.once, f.up()[0]);
+    await vi.waitFor(async () => expect(await f.state(first.request)).toBe("executing"));
+    const again = await ask(f, w, "one-task", "b", ["/bin/sh", w.script, "--b"]);
+    expect(f.up().at(-1)?.id).toBe(`card-secrets-use-${again.request}`);
+    await held.release();
+    await clicked;
+    await f.ended(first.request);
+    expect(await f.state(first.request)).toBe("completed");
+    expect(await f.state(again.request)).toBe("waiting");
+    expect(await w.ran()).toEqual(["--a"]);
+  });
+
+  // docs/secrets.md, "Uses that wait together": a row that ends leaves the card,
+  // which is drawn again with the rest. A press still being confirmed draws it
+  // itself, so its answers are not replaced under it.
+  it("a row cancelled while a press is still being confirmed leaves the card once that press ends, drawn once", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    await ask(f, w, "task-c", "c", ["/bin/sh", w.script, "--c"]);
+    const { asked, dismiss } = heldConfirmation("confirmUses");
+    const pressed = f.click(SECRETS_WORDS.once, f.up()[0]);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    const drawn = f.cards.length;
+    await f.settings.action({ kind: "cancel-use", request: b.request });
+    dismiss();
+    await pressed;
+    expect(f.cards).toHaveLength(drawn + 1);
+    expect(f.up()[0]?.title).toBe("Give secrets to 2 programs?");
+    expect(f.up()[0]?.body).not.toContain("--b");
+  });
+
+  // docs/secrets.md, "Saved decisions": a waiting use keeps the records it was
+  // prepared with, so a card drawn again must not name a later replacement.
+  it("a card drawn again for its last row names the secret as that use prepared it", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const [kept] = (await f.settings.view()).entries;
+    await f.settings.put({
+      ref: "release-key",
+      label: "Renamed key",
+      value: "invented-renamed-key",
+      expectedVersion: kept?.version ?? 1,
+      expectedRevision: kept?.revision ?? null,
+      environment: "",
+    });
+    await f.settings.action({ kind: "cancel-use", request: b.request });
+    await vi.waitFor(() => expect(f.up()[0]?.title).not.toBe("Give secrets to 2 programs?"));
+    expect(f.up()[0]?.title).toContain("release-key");
+    expect(f.up()[0]?.title).not.toContain("Renamed key");
+  });
+
   // The goal's "each use keeps every fact it binds": a row whose secret was
   // replaced after the card was drawn fails its recheck before the one
   // confirmation, which then asks for the unchanged rows only.
@@ -209,12 +324,18 @@ describe("crew secret uses that wait together share one card", () => {
     await f.click(SECRETS_WORDS.eachTask, card, boxes([a.request, b.request]));
     for (const one of [a, b]) await f.ended(one.request);
     expect(f.confirms()).toBe(1);
-    // Each task's later run of its own program needs no card; another task's still asks.
+    // Each task's allowance covers any program in that task (INF-15946's approved plan, part 2);
+    // a task no row named still asks.
     const againA = await ask(f, w, "task-a", "a2", ["/bin/sh", w.script, "--a2"]);
     const againB = await ask(f, w, "task-b", "b2", ["/bin/bash", w.script, "--b2"]);
-    expect([againA.state, againB.state]).toEqual(["executing", "executing"]);
     const crossed = await ask(f, w, "task-a", "a3", ["/bin/bash", w.script, "--a3"]);
-    expect(crossed.state).toBe("waiting");
+    expect([againA.state, againB.state, crossed.state]).toEqual([
+      "executing",
+      "executing",
+      "executing",
+    ]);
+    const elsewhere = await ask(f, w, "task-c", "c", ["/bin/sh", w.script, "--c"]);
+    expect(elsewhere.state).toBe("waiting");
     expect(f.confirms()).toBe(1);
   });
 
@@ -287,6 +408,25 @@ describe("crew secret uses that wait together share one card", () => {
     expect([await f.state(a.request), await f.state(b.request)]).toEqual(["denied", "denied"]);
     expect(f.confirms()).toBe(0);
     expect(f.up()).toEqual([]);
+  });
+
+  // docs/secrets.md, "Uses that wait together": a press that ticks no row is refused and the card stays.
+  it("a press that ticks no row runs and refuses nothing, and the card drawn again says so", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const a = await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const both = [a.request, b.request];
+    const confirms = f.confirms();
+    const [pressed] = f.up();
+    expect(pressed?.body).not.toContain(SECRET_ROWS_WORDS.noneTicked);
+    await f.click(SECRETS_WORDS.once, pressed, boxes(both, both));
+    expect(f.confirms()).toBe(confirms);
+    expect(await Promise.all(both.map((one) => f.state(one)))).toEqual(["waiting", "waiting"]);
+    const [drawn] = f.up();
+    expect(drawn?.id).toBe(pressed?.id);
+    expect(drawn?.body).toContain(SECRET_ROWS_WORDS.noneTicked);
   });
 
   it("a cancelled row leaves the card, which is drawn again with the others", async () => {
@@ -485,6 +625,134 @@ describe("an approving device answers a shared card with one signature", () => {
     await f.settings.decideRemotely(signed.input(card, []));
     expect(await f.state(a.request)).toBe("waiting");
     expect(await f.state(b.request)).toBe("invalidated");
+    expect(await w.ran()).toEqual([]);
+  });
+
+  // docs/secrets.md, "Uses that wait together": a device's answer spends the
+  // drawing it was given on, so rows it leaves waiting need the card drawn again.
+  it("draws the card again after a device's answer that allowed nothing, and its new choices run every row", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const key = await enrolled(f);
+    const a = await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const card = cardOfUse(f);
+    const pressed = f.up().find((one) => one.id === card);
+    const signed = (await signRows(f, key, [a.request, b.request])).input(card, []);
+    const other = (await signRows(f, key, [b.request, a.request])).input(card, []);
+    await f.settings.decideRemotely({ ...signed, signature: other.signature });
+    expect(await w.ran()).toEqual([]);
+    const drawn = f.up().find((one) => one.id === card);
+    await f.click(SECRETS_WORDS.once, pressed, boxes([a.request, b.request]));
+    expect(await w.ran()).toEqual([]);
+    await f.click(SECRETS_WORDS.once, drawn, boxes([a.request, b.request]));
+    for (const one of [a, b]) await f.ended(one.request);
+    expect(await w.ran()).toEqual(["--a", "--b"]);
+  });
+
+  // docs/secrets.md, "Trusted controller": a failed confirmation leaves the
+  // request waiting and reopens its card.
+  it("a device's answer whose confirmation breaks off runs nothing, says so and leaves the card to answer again", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const key = await enrolled(f);
+    const a = await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const card = cardOfUse(f);
+    const signed = (await signRows(f, key, [a.request, b.request])).input(card, []);
+    const confirming = vi
+      .spyOn(ProtectedSecrets.prototype, "confirmRemoteUses")
+      .mockRejectedValueOnce(new Error("The confirmation broke off."));
+    onTestFinished(() => confirming.mockRestore());
+    const changes = f.changes();
+    expect((await f.settings.decideRemotely(signed)).state).toBe("waiting");
+    // An open Settings page reads that line only once it hears of a change.
+    expect(f.changes()).toBeGreaterThan(changes);
+    expect((await f.settings.view()).message).toBe(SECRETS_WORDS.unavailable);
+    expect(await w.ran()).toEqual([]);
+    const again = (await signRows(f, key, [a.request, b.request])).input(card, []);
+    await f.settings.decideRemotely(again);
+    for (const one of [a, b]) await f.ended(one.request);
+    expect(await w.ran()).toEqual(["--a", "--b"]);
+  });
+
+  // docs/secrets.md, "Uses that wait together": a card has one answer at a
+  // time. A new ask that takes a row's place draws the card again even while a
+  // press on it waits for its confirmation, so a device can sign that drawing.
+  it("a device's answer runs nothing while a press on the card is still being confirmed, and is taken once that press ends", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const key = await enrolled(f);
+    await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const card = cardOfUse(f);
+    const { asked, dismiss } = heldConfirmation("confirmUses");
+    const pressed = f.click(SECRETS_WORDS.once, cardsUp(f)[0]);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    const again = await ask(f, w, "task-a", "a2", ["/bin/sh", w.script, "--a2"]);
+    const both = [again.request, b.request];
+    const early = (await signRows(f, key, both)).input(card, []);
+    expect((await f.settings.decideRemotely(early)).state).toBe("waiting");
+    expect(await Promise.all(both.map((one) => f.state(one)))).toEqual(["waiting", "waiting"]);
+    expect(await w.ran()).toEqual([]);
+    dismiss();
+    await pressed;
+    await f.settings.decideRemotely((await signRows(f, key, both)).input(card, []));
+    for (const one of both) await f.ended(one);
+    expect(await w.ran()).toEqual(["--a2", "--b"]);
+  });
+
+  // docs/secrets.md, "Uses that wait together": a crew use keeps a card of its
+  // own while a press on the shared card is still being answered.
+  for (const from of ["this computer", "a device"] as const)
+    it(`a use asked while an answer from ${from} is still being confirmed gets a card of its own`, async () => {
+      const f = fixture();
+      await f.put("release-key");
+      const w = await scriptFolder();
+      const key = await enrolled(f);
+      const a = await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+      const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+      const card = cardOfUse(f);
+      const device = from === "a device";
+      const signed = (await signRows(f, key, [a.request, b.request])).input(card, []);
+      const { asked, dismiss } = heldConfirmation(device ? "confirmRemoteUses" : "confirmUses");
+      const answering = device
+        ? f.settings.decideRemotely(signed)
+        : f.click(SECRETS_WORDS.once, cardsUp(f)[0]);
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+      const c = await ask(f, w, "task-c", "c", ["/bin/sh", w.script, "--c"]);
+      const own = `card-secrets-use-${c.request}`;
+      expect(cardsUp(f).map((one) => one.id)).toEqual([card, own]);
+      dismiss();
+      await answering;
+      expect(cardsUp(f).map((one) => one.id)).toEqual([card, own]);
+      expect(cardsUp(f)[0]?.title).toBe("Give secrets to 2 programs?");
+      expect(await w.ran()).toEqual([]);
+    });
+
+  // docs/secrets.md, "Uses that wait together": a card has one answer at a time,
+  // so a device's answer spends the drawing's buttons before it is confirmed.
+  it("a press here does nothing while a device's answer on the card is still being confirmed", async () => {
+    const f = fixture();
+    await f.put("release-key");
+    const w = await scriptFolder();
+    const key = await enrolled(f);
+    const a = await ask(f, w, "task-a", "a", ["/bin/sh", w.script, "--a"]);
+    const b = await ask(f, w, "task-b", "b", ["/bin/sh", w.script, "--b"]);
+    const both = [a.request, b.request];
+    const signed = (await signRows(f, key, both)).input(cardOfUse(f), []);
+    const { asked, dismiss } = heldConfirmation("confirmRemoteUses");
+    const answering = f.settings.decideRemotely(signed);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    const confirms = f.confirms();
+    await f.click(SECRETS_WORDS.once, cardsUp(f)[0], boxes(both));
+    expect(f.confirms()).toBe(confirms);
+    expect(await Promise.all(both.map((one) => f.state(one)))).toEqual(["waiting", "waiting"]);
+    dismiss();
+    await answering;
     expect(await w.ran()).toEqual([]);
   });
 

@@ -99,9 +99,9 @@ export class PluginHost {
    *
    * `firstParty` marks the host's own UI (the built-in plugin): its panels
    * carry no attribution, because the app never names itself in its own
-   * chrome. `unattributed` marks the captain's own panels, which name no
-   * maker either: they are the captain's. Every other plugin is attributed by its
-   * manifest name.
+   * chrome. `unattributed` marks a panel that names no maker: the
+   * captain's own, and one added from a folder that names none. Every other
+   * plugin is attributed by its manifest name.
    */
   registerPlugin(
     manifest: PluginManifest,
@@ -150,8 +150,16 @@ export class PluginHost {
       for (const entry of contributes.sidePanels) {
         const binding = bindings.sidePanels?.[entry.id];
         if (!binding) continue;
+        // The entry's own getters stay getters: the app's panel titles are
+        // worded when they are read (./builtin/manifest.ts).
+        const panel: typeof entry = Object.defineProperties(
+          {} as typeof entry,
+          Object.getOwnPropertyDescriptors(entry),
+        );
         undo.push(
-          this.sidePanels.register({ ...entry, ...binding, pluginId, attribution, ...firstParty }),
+          this.sidePanels.register(
+            Object.assign(panel, binding, { pluginId, attribution }, firstParty),
+          ),
         );
       }
     } catch (error) {

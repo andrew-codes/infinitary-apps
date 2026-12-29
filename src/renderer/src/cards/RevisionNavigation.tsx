@@ -1,7 +1,7 @@
 import type { CardMessage, RevisionTarget } from "@shared/cards";
 import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
-import { isRevisedLine } from "@shared/threadLines";
+import { isRevisedLine, revisionTargetWords } from "@shared/threadLines";
 import {
   createContext,
   type ReactNode,
@@ -36,6 +36,7 @@ function scrollRevision(
   scroller: HTMLElement,
   top: number,
   admitted: () => boolean = () => true,
+  settled: () => void = () => {},
 ): void {
   scrolling.get(scroller)?.();
   const value = getComputedStyle(scroller).getPropertyValue("--dur-med").trim();
@@ -44,6 +45,7 @@ function scrollRevision(
   const to = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
   if (!duration) {
     scroller.scrollTop = to;
+    settled();
     return;
   }
   let frame = 0;
@@ -51,6 +53,7 @@ function scrollRevision(
     cancelAnimationFrame(frame);
     scroller.removeEventListener("wheel", stop);
     scrolling.delete(scroller);
+    settled();
   };
   scrolling.set(scroller, stop);
   scroller.addEventListener("wheel", stop, { once: true, passive: true });
@@ -68,12 +71,13 @@ function scrollRevision(
   frame = requestAnimationFrame(move);
 }
 
-/** Only this card's scroller moves; the frame and the thread never scroll themselves. */
+/** Only this card's scroller moves; the frame and the thread never scroll themselves. `settled` runs once that scroll is over, stopped or not. */
 export function revealInCard(
   element: HTMLElement,
   top = 0,
   keyboard = false,
   admitted: () => boolean = () => true,
+  settled?: () => void,
 ): boolean {
   const card = element.closest<HTMLElement>("[data-response-card]");
   const scroll = card?.querySelector<HTMLElement>("[data-card-body]");
@@ -83,7 +87,7 @@ export function revealInCard(
   const context = Number.parseFloat(getComputedStyle(scroll).getPropertyValue("--space-6")) || 24;
   const y =
     scroll.scrollTop + rect.top - scroll.getBoundingClientRect().top + top * scale - context;
-  scrollRevision(scroll, y, admitted);
+  scrollRevision(scroll, y, admitted, settled);
   if (keyboard && !(element instanceof HTMLIFrameElement)) {
     element.tabIndex = -1;
     focusWithRing(element, { preventScroll: true });
@@ -275,7 +279,7 @@ export function RevisionLinks({ message }: { message: CardMessage }) {
               if (shown !== undefined) setMissing(!shown);
             }}
           >
-            {target.label}
+            {revisionTargetWords(target)}
           </button>
         ))}
         {revision.targets.length > 3 && (

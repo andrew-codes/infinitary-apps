@@ -23,7 +23,6 @@ export const PANEL_STOPPED_LINE = m.panelStoppedLine();
  * computes in the background has stopped until the captain retries it.
  */
 export const BACKGROUND_STOPPED_LINE = m.panelBackgroundStopped();
-export const BACKGROUND_EXITED_LINE = m.panelBackgroundExited();
 export const BACKGROUND_RETRY = m.panelRetry();
 /**
  * A panel whose background work the app refused before it ran, because it
@@ -32,8 +31,6 @@ export const BACKGROUND_RETRY = m.panelRetry();
  */
 export const BACKGROUND_PAUSED_LINE = m.panelBackgroundPaused();
 export const BACKGROUND_UPDATE = m.panelBackgroundUpdate();
-/** The same line for one of a panel's cards on the stack (docs/ui-plugins.md, "A panel's cards"). */
-export const CARD_STOPPED_LINE = m.panelCardStopped();
 /**
  * A panel's integration call that waits on the captain's approval card, or
  * that they turned down (docs/integrations.md, "Panels"): one line each in the

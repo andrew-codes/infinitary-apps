@@ -34,10 +34,10 @@ class TakeOverJourney : SecretsJourney() {
             By.res("reach-line").hasDescendant(By.textStartsWith(PhoneMessages.`phoneReachOutOfReach`())),
             "the reach line saying out of reach", OUT_OF_REACH_MS,
         )
-        lost.click()
+        lost.tapWhenStill()
         // A drag while the sheet still slides in ends its opening, and it settles closed; it drags once the sheet stands.
         requireVisible(By.res("add-computer"), "the Your computer sheet", 20_000)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         // That computer's own word that it lost the home too. On a short screen the sheet opens part way with the
         // computers that keep a copy below its fold, and a drag up the sheet pulls it up, then scrolls it, as a person's.
         val word = By.res("standby-$id").hasDescendant(By.text("It cannot reach Test Mac mini either."))
@@ -118,7 +118,7 @@ class TakeOverJourney : SecretsJourney() {
         val dp = instrumentation.targetContext.resources.displayMetrics.density
         val y = minOf(from.centerY(), device.displayHeight - (96 * dp).toInt())
         device.drag(from.centerX(), y, from.centerX(), (y - device.displayHeight / 2).coerceAtLeast(device.displayHeight / 8), 30)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /**
@@ -131,6 +131,6 @@ class TakeOverJourney : SecretsJourney() {
             .firstNotNullOfOrNull { device.findObject(By.res(it))?.visibleBounds } ?: return
         val dp = instrumentation.targetContext.resources.displayMetrics.density
         device.drag(from.centerX(), from.centerY(), from.centerX(), from.centerY() + (40 * dp).toInt(), 60)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 }

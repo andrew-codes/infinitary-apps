@@ -23,6 +23,7 @@ The list's foot shows the line of the style under the pointer or focus, the chos
 By keys, Tab goes from the button to the name, the slider and Settings, and the open list is one Tab stop on the chosen style; ↑, ↓, Home and End move in it, Enter and Space play, and Esc closes the list, then the pill, giving focus back to where each opened.
 The list's height stops 8 px short of the window's foot and scrolls inside.
 The top bar drags the window, and on a Mac a pointer over a drag point leaves the page, so the open pill, the gap before it and the list are marked `-webkit-app-region: no-drag` at the button's full height; once the pill closes, that strip drags the window again (`tests/e2e/dragRegions.ts` reads the regions by Electron's rule).
+The list is wider than the pill and hangs past its start, so a way down to it can cross the top bar beside the pill; while the list is open, a pointer that leaves the control closes the pill and list 300 ms later, unless it comes back to them first, and a Mac drag point it crosses on the way is covered the same way (outside request #632).
 Choose ambient music (`ambient.style`), with no default key, opens the pill and the list on the chosen style from command search, turning the music on first if it was off.
 Play or stop ambient music (`ambient.toggle`, `docs/keyboard.md`) is ⌥⌘P, Ctrl+Alt+P on Linux and Windows, which the button's label shows; command search lists it too.
 It turns the switch on or off, as the button does.
@@ -126,7 +127,16 @@ The Your own music row below it has Describe your own, which goes home and start
 
 ## When it goes quiet
 
-It fades to silence over 20 ms, so it is silent within 150 ms even with the audio's own delay through the window, while voice input listens, since the microphone would hear it, while a card's sound clip or a demo recording with sound plays (`useCardSound`'s `playing` and `demo`), and while a call with the first mate is on (`useCallStore`, `docs/live-voice.md`), and comes back over about a second after.
+It fades to silence over 20 ms,
+so it is silent within 150 ms even with the audio's own delay through the window,
+while voice input listens,
+since the microphone would hear it,
+while a card's sound clip or a demo recording with sound plays (`useCardSound`'s `playing` and `demo`),
+while a call with the first mate is on (`useCallStore`,
+`docs/live-voice.md`),
+and while a card has the microphone (`useCapture`,
+`docs/live-prototype-security.md`),
+and comes back over about a second after.
 It keeps playing while the window is hidden, and stops when the window closes or the app quits.
 It does not take the keyboard's media keys or show in the system's Now Playing.
 

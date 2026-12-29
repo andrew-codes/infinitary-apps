@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "maximize-ignores-panel-slot",
+      "kind": "fix",
+      "title": "A maximized card fills the window when no panel is open",
+      "body": "With every side panel collapsed, Maximize card now gives the card the whole window even while the Create your own panel outline shows on the left. Before, the outline kept the card between two empty bands.",
+      "area": "cards",
+      "picture": {
+        "dark": "maximize-ignores-panel-slot-dark.webp",
+        "light": "maximize-ignores-panel-slot-light.webp",
+        "alt": "A maximized card running across a wide window from edge to edge, with the side panels folded away"
+      },
+      "noDocsSite": "Cards and decisions already says collapsing your panels gives a maximized card the whole window; this makes that true with the panel outline up.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

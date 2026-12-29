@@ -1,14 +1,20 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { CrewPlayback } from "../scripts/replay/crew.ts";
 import { replaySession } from "../scripts/replay/engine.ts";
+import { ReplayIds } from "../scripts/replay/ids.ts";
+import type { CrewSegment } from "../scripts/replay/recording.ts";
 import { discoverSources } from "../scripts/replay-captain-session.ts";
 import type { CoreDispatch } from "../src/core/dispatcher.ts";
 import { CardActions } from "../src/core/orchestrator/cardActions.ts";
 import { CardService } from "../src/core/orchestrator/cardService.ts";
+import type { CrewmateSpec } from "../src/core/orchestrator/crewSession.ts";
 import { CrewSupervisor } from "../src/core/orchestrator/crewSupervisor.ts";
 import { FirstmateAgent } from "../src/core/orchestrator/firstmateAgent.ts";
+import { IDLE_NUDGE_TEXT } from "../src/core/orchestrator/idleWakes.ts";
 import { createAppTools } from "../src/core/pi/appTools.ts";
+import type { SessionSpec } from "../src/core/session/session.ts";
 import { FIRSTMATE_TOOLS } from "../src/core/session/tools.ts";
 import { TaskTurns } from "../src/core/tasks/taskTurns.ts";
 import { frameServedInput } from "../src/shared/servedFrame.ts";
@@ -99,7 +105,9 @@ function recording(sessionDir: string[], lines: Line[], tables: Record<string, u
   return recordings([{ dir: sessionDir, lines }], tables);
 }
 
-describe("recorded task card retirements", () => {
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.9 s), rounded up (docs/test-cohorts.md, "Budgets").
+describe("recorded task card retirements", { timeout: 10_000 }, () => {
   const TASK = "c0ffee99";
   const CARD = "card-fm-1-c0ffee";
   const TITLE = "The task is settled";
@@ -605,7 +613,9 @@ describe("crewmate turns", () => {
       // a moment before the crewmate's recording shows it, and played its
       // own answer, not the turn waiting on the choice that never came; the
       // dark-theme steer the recording refused played nothing, so the test
-      // run's notice played its own answer.
+      // run's notice played its own answer. The idle ladder's nudge, which
+      // the recording never saw, played nothing either, never the contrast
+      // check's answer.
       const heard = (from: number, to: number) =>
         reports.filter((entry) => entry.at >= from && entry.at < to).map((entry) => entry.text);
       expect(heard(at(0, 0), at(1, 0))).toEqual(["The stack's contrast passes."]);
@@ -616,7 +626,8 @@ describe("crewmate turns", () => {
       expect(report.fidelity).toMatchObject({
         recorded_crewmate_turns: 6,
         played_crewmate_turns: 3,
-        // The dark-theme steer and the late contrast steer.
+        // The dark-theme steer, and the idle ladder's nudge (INF-15681),
+        // whose turn the late contrast steer landed in at the same tick.
         unrecorded_crewmate_turns: 2,
       });
       expect(report.details.unplayed_crewmate_turns).toEqual([
@@ -629,6 +640,135 @@ describe("crewmate turns", () => {
       rmSync(root, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+/**
+ * The idle ladder on the replay's tick (INF-15681): the app's ticker runs the
+ * idle reconcile, whose last step is the next-move check
+ * (docs/report-sort.md, "The next-move check"), so a part of begun work left
+ * standing reaches the replayed first mate as a next-move wake.
+ */
+describe("the idle ladder on recorded time", () => {
+  const BUILDER = "c0ffee06";
+  const PART = "c0ffee07";
+  const PART_TITLE = "Check the card stack's contrast";
+
+  it("serves a standing part's next-move wake to the first mate", async () => {
+    const root = recording(
+      ["firstmate", "sessions"],
+      [
+        user(at(1, 0), captain("Check the contrast before the restyle merges.")),
+        call(at(1, 1), "f1", "link_tasks", { from: PART, to: BUILDER, type: "blocks" }),
+        result(at(1, 2), "f1", "link_tasks", `Linked ${PART} blocks ${BUILDER}.`),
+        said(at(1, 3), "The restyle waits on the contrast check."),
+        // Past STALL_WAKE_MS since the part began standing: the tick at this
+        // turn raises the wake, and the turn carries it.
+        user(at(12, 0), captain("How is the restyle going?")),
+        said(at(12, 1), "It is still being built."),
+      ],
+      {
+        tasks: [
+          {
+            id: BUILDER,
+            title: "Restyle the card stack",
+            kind: "work",
+            status: "active",
+            activity: "idle",
+            created_at: at(0, 0),
+            started_at: at(0, 0),
+          },
+          {
+            id: PART,
+            title: PART_TITLE,
+            kind: "work",
+            status: "open",
+            start_policy: "on-request",
+            created_at: at(0, 0),
+          },
+        ],
+        cards: [],
+      },
+    );
+    try {
+      const report = await replaySession(discoverSources({ name: "next-move", root }));
+      expect(report.fidelity).toMatchObject({
+        recorded_captain_turns: 2,
+        replayed_captain_turns: 2,
+      });
+      // The next-move check sorts the wake as the captain's, so the report
+      // lists it among the escalations, scored on the turn that carried it.
+      expect(report.details.escalations).toEqual([
+        {
+          handled: false,
+          scored: true,
+          wake: expect.stringContaining(`"${PART_TITLE}" is begun work`),
+          kind: "next-move",
+          task: PART,
+        },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  // The tick nudges idle crewmates whose recordings never saw a nudge, and
+  // a first mate steer in the same recorded event can land before that
+  // silent turn plays: the order is the event loop's, so this drives the
+  // playback directly.
+  it("plays a nudge the recording never saw as silence, and a steer landing in that turn as its own answer", async () => {
+    const TASK = "c0ffee08";
+    const BRIEF = "Goal: Check the card stack's contrast.";
+    const DARK = "Check the dark theme too.";
+    const segment = (minute: number, input: string, text: string): CrewSegment => ({
+      at: at(minute, 0),
+      user: input,
+      messages: [{ parts: [{ type: "text", text }], error: null }],
+      results: new Map(),
+    });
+    const ids = new ReplayIds();
+    ids.alias(TASK, TASK);
+    const fidelity = { played_crewmate_turns: 0, unrecorded_crewmate_turns: 0 };
+    const playback = new CrewPlayback({
+      ids,
+      crew: new Map([
+        [
+          TASK,
+          {
+            alias: TASK,
+            segments: [
+              segment(0, BRIEF, "The stack's contrast passes."),
+              segment(12, DARK, "Answering the dark theme."),
+            ],
+            cancelAt: null,
+          },
+        ],
+      ]),
+      fidelity,
+      steersTo: () => [],
+      pendingSpawnAlias: () => null,
+      aliasTask: () => {},
+      recordedAnswer: () => undefined,
+    });
+    playback.specs.set(TASK, { taskId: TASK } as CrewmateSpec);
+    const session = playback.open({ owner: TASK } as SessionSpec);
+    const said: string[] = [];
+    session.subscribe((event) => {
+      if (event.type === "assistant_delta") said.push(event.text);
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(at(0, 0));
+      await session.prompt(BRIEF);
+      vi.setSystemTime(at(12, 0));
+      const nudged = session.prompt(IDLE_NUDGE_TEXT);
+      await session.steer(DARK);
+      await nudged;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(said).toEqual(["The stack's contrast passes.", "Answering the dark theme."]);
+    expect(fidelity).toEqual({ played_crewmate_turns: 2, unrecorded_crewmate_turns: 1 });
+  });
 });
 
 /**

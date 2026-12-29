@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "github-gateway-sent-writes-split",
+      "reason": "Internal: what a crewmate's accepted write to a project leaves on its task (the comment it sent, the run it started or reran and that run's watch) moves out of githubGateway.ts into its own file, so the file stays under the size warning. Nothing a person sees in the app changes."
+    }
+  ]
+}

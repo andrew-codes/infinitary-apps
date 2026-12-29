@@ -1,5 +1,4 @@
 import { CONNECTION_PORT } from "@shared/connection";
-import { COMPUTER } from "@shared/deviceNames";
 import type { JoinOutcome } from "@shared/devices";
 import {
   HOME_STEPS,
@@ -356,7 +355,7 @@ export function SetUpThereView(props: SetUpThereViewProps) {
             {...fields(props)}
             id="home"
             head={m.devicesHomeAddressHead()}
-            sub={m.devicesJoinAddressSub({ computer: COMPUTER.one, mustBeOn: sshMustBeOn() })}
+            sub={m.devicesJoinAddressSub({ mustBeOn: sshMustBeOn() })}
             warning={
               phase.refused && (
                 <p className="fm-join-warn" role="alert" data-home-warn="">
@@ -382,7 +381,7 @@ export function SetUpThereView(props: SetUpThereViewProps) {
           </div>
           <div className="fm-join-buttons">
             <Button variant="primary" size="sm" onClick={() => props.onKeyYes(phase.line)}>
-              {m.devicesJoinKeyYes({ computer: COMPUTER.one })}
+              {m.devicesJoinKeyYes()}
             </Button>
             <Button variant="ghost" size="sm" autoFocus onClick={props.onBack}>
               {m.devicesJoinCancel()}

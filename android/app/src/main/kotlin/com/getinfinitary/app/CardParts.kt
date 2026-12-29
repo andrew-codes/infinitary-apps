@@ -127,8 +127,8 @@ private fun StepGroup(lead: String, color: Color, tag: String, rows: @Composable
 private fun StepEntry(title: String, lines: List<String>) {
     val palette = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = PhoneFonts.callout, color = palette.text)
-        for (line in lines) Text(line, style = PhoneFonts.caption, color = palette.secondary)
+        Text(title, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.text)
+        for (line in lines) Text(line, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary)
     }
 }
 
@@ -179,7 +179,7 @@ internal fun CardRiskDots(declared: JsonElement) {
                     Box(Modifier.padding(top = 7.dp).size(8.dp).background(riskColor(level), CircleShape))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${dimension.label} · ${level?.let { dimension.levels[it] } ?: ""}", style = PhoneFonts.callout, color = LocalPalette.current.text)
-                        Text(declared[dimension.id]["why"].text ?: "", style = PhoneFonts.caption, color = LocalPalette.current.secondary)
+                        Text(declared[dimension.id]["why"].text ?: "", style = PhoneFonts.caption.ownDirectionFromLeading(), color = LocalPalette.current.secondary)
                     }
                 }
             }
@@ -221,7 +221,7 @@ internal fun CardAskedLine(card: PhoneCard, asked: PhoneAsked) {
         if (asked.inBubble) {
             QuestionBubble(asked.shown, open, onToggle = { open = !open }, tag = "card-asked-toggle")
         } else if (asked.text.isNotBlank()) {
-            Text(asked.text, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.testTag("card-asked-name"))
+            Text(asked.text, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary, modifier = Modifier.testTag("card-asked-name"))
         }
     }
 }
@@ -236,7 +236,7 @@ internal fun QuestionBubble(text: String, open: Boolean, onToggle: () -> Unit, t
     var cut by remember(text) { mutableStateOf(false) }
     val presses = open || cut
     Text(
-        com.getinfinitary.kit.phoneQuestionWords(text, open), style = PhoneFonts.caption, color = palette.secondary,
+        com.getinfinitary.kit.phoneQuestionWords(text, open), style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary,
         maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!open) cut = it.hasVisualOverflow },
         modifier = Modifier
@@ -255,18 +255,18 @@ internal fun QuestionBubble(text: String, open: Boolean, onToggle: () -> Unit, t
 @Composable
 internal fun CardBrowserStrip(session: PhoneSession, card: PhoneCard, attachment: JsonElement) {
     val palette = LocalPalette.current
-    val board by session.taskBoard.collectAsState()
     val computer = session.mac.collectAsState().value.name
     val taskId = attachment["taskId"].text
-    val read = PhoneRecord.browserLineRead(board?.tasks?.firstOrNull { it.id == taskId })
+    val read by session.taskBoard.collectPart(taskId) { board -> PhoneRecord.browserLineRead(board?.tasks?.firstOrNull { it.id == taskId }) }
     var line by remember(attachment) { mutableStateOf<PhoneRecord.BrowserLine?>(null) }
     // Home draws the strip from the first cards read, and a record's read is refused until contact is In reach and cut off
     // by a reconnect. The board can land before that reach, or come back unchanged, so neither it nor the reach words say
     // when to ask again.
-    val reachCount by session.reachCount.collectAsState()
-    LaunchedEffect(attachment, read, reachCount) {
-        if (attachment["kind"].text != "browser" || taskId == null) return@LaunchedEffect
-        runCatching { session.readDetail(taskId) }.getOrNull()?.let { line = PhoneRecord.browserLine(attachment, it) }
+    LaunchedEffect(session, attachment, read) {
+        session.follow {
+            if (attachment["kind"].text != "browser" || taskId == null) return@follow
+            runCatching { session.readDetail(taskId) }.getOrNull()?.let { line = PhoneRecord.browserLine(attachment, it) }
+        }
     }
     val (site, words) = when (val shown = line) {
         null -> null to ""

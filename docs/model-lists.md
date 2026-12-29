@@ -65,7 +65,7 @@ Each computer refreshes it on its own clock.
 
 | Provider | The runtime read | Shipped fallback |
 | --- | --- | --- |
-| Claude | the installed client's `supportedModels()` (`readClaudeModelCatalog`), run in the account's own folder (the terminal's `~/.claude` only for an account connected before accounts had folders), checked for known-incomplete older metadata and an answer of aliases only, a one-shot under `claudeStoreLease` that **defers** while a crewmate session holds the store | `CLAUDE_MODELS` |
+| Claude | the installed client's `supportedModels()` (`readClaudeModelCatalog`), run in the account's own folder (the terminal's `~/.claude` only for an account connected before accounts had folders), checked for known-incomplete older metadata and an answer of aliases only, run as one more client beside the first mate's and crewmates' clients on that store (`tryClientLease` in `claudeStoreLease.ts`), which **defers** only while a sign-in, sign-out or renewal rewrites the store | `CLAUDE_MODELS` |
 | Codex, Grok | Pi's catalog (bundled plus the pi.dev overlay), filtered by the account's **own list**: `chatgpt.com/backend-api/codex/models?client_version=…` and `api.x.ai/v1/models`, read with the account's auth the way quota reads it, through the same bounded transport with a wider 8 MiB reply limit (a meter's is 64 KB; a list describing every model may run past that) | Pi's catalog, unfiltered |
 | Antigravity | the models (excluding Orchestrator models, whose planner, executor and thinking levels Antigravity's own settings choose) the installed program offered when a session's conversation opened, or when a sign-in or the background offer check opened a session with no prompt: once a sign-in ends signed in, after the startup sweep, on each catalog pass and when Settings → Intelligence opens with offers and the last check since the sign-in over ten minutes old (`AntigravityOffers`), kept per account while the app runs (`docs/antigravity-client.md`, "The model list") | `ANTIGRAVITY_MODELS`, the model choice of the program's recorded answer |
 | Kimi Code | Pi's catalog (Kimi serves no list of its own) | - |
@@ -74,6 +74,7 @@ Each computer refreshes it on its own clock.
 | OpenRouter | Pi's catalog | - |
 
 Claude ships Haiku 5.5 (`claude-haiku-5-5`) as its low starter; Sonnet 5.5 remains medium, Opus 5.5 high and Fable 5.2 premium.
+Claude's Opus 5.5 and Sonnet 5.5 are in `HELD_BACK`: Claude Code 2.1.356 serves Opus 5.6 and Sonnet 5.6, which `CLAUDE_MODELS` names and which list in no level, and moving the high and medium starters to them is a captain call; `CLAUDE_MODELS` keeps naming both starters, since seeding runs only over the models served.
 Copilot's starters are the same Claude rows as Copilot serves them - Fable 5.1 premium, Opus 5.5 high, Sonnet 5.5 medium - with no low row: the captain left out Haiku 4.5 (INF-560).
 Copilot's Fable 5.1 is in `HELD_BACK`: Pi 1.10.0 bundles Fable 5.2 there, which lists in no level, and moving the premium starter to it is a captain call.
 Copilot's Opus 5.5 and Sonnet 5.5 are in `HELD_BACK` too: pi.dev's overlay serves Opus 5.6 and Sonnet 5.6 there, which list in no level, and moving the high and medium starters to them is a captain call.
@@ -116,7 +117,7 @@ The captain's two rules:
   - A pass starts without being awaited - after the startup liveness sweep, daily, and when an account connects, signs in or is switched on - and each read is bounded.
   - While the app stays open, the catalog pass (`AccountStore.refreshCatalogs`) runs every `CATALOG_REFRESH_EVERY_MS`, five minutes past Pi's own 4-hour pi.dev window, on this Mac and on every computer that runs work.
     It asks pi.dev again for every enabled Pi account, then reads each Codex and Grok account's own list again, so a model the provider published since reaches the lists with no restart.
-    On this Mac it reads each Claude account's client list too (`clientLists`); a computer that runs work keeps Claude on its own daily schedule (`docs/helper.md`, "Its own sign-ins").
+    It reads each Claude account's client list too, on this Mac and on every computer that runs work, beside any work on that account.
     The list is read after the catalog lands, so the safety rail judges it against the catalog it narrows.
     On this Mac each pass also runs Antigravity's background offer check (`AntigravityHome.checkOffers`, `docs/antigravity-client.md`, "The model list").
     An account checked between passes, as at its sign-in, is still inside Pi's window at the next pass, so a model published just after can take up to two periods, about eight hours, to land.
@@ -125,7 +126,7 @@ The captain's two rules:
     - Opening Settings → Intelligence (`inf:quota:opened`) reads each enabled account whose last read that ran started `SETTINGS_READ_GAP_TICKS` periods ago or more, ten minutes in a packaged app (`AccountStore.readStale`), so a plan upgrade shows while the person looks.
       Opening it twice inside that gap reads once.
       A Pi account's catalog is asked for through Pi, whose own 4-hour window still decides whether pi.dev is asked, except OpenRouter's, which has none, so each such open asks pi.dev and OpenRouter again; Bedrock and custom connections are not asked at all.
-    - A read deferred because a session held its store is no try: the one before it stands, and the next allowance reading starts it again (`ServedModels.retryDeferred`), not the next day.
+    - A read deferred because the account's sign-in was being updated is no try: the one before it stands, and the next allowance reading starts it again (`ServedModels.retryDeferred`), not the next day.
       It starts where the allowance read ends (`OwnAllowance.reading`, on this Mac and on every computer that runs work), never on a snapshot push: a list read's own settle pushes the snapshot again, so a retry started from a push would start itself.
     - An allowance reading that names a different plan than the account's previous reading did (Claude's saved `subscriptionType`, Codex's `plan_type`) starts that account's read once (`PlanWatch`); the first reading only sets what later ones are compared with.
       Computers that run work read on a plan change too.
@@ -146,15 +147,28 @@ The captain's two rules:
 
 ## Checking one account now
 
-Each of this Mac's account rows in Settings → Intelligence offers "Check for new models" beside Model slots, with the line "Uses no allowance" (INF-8664's approved plan, part 3; the captain's answer "Both: on its own, plus that menu item").
+Each account row in Settings → Intelligence,
+this Mac's and each computer's that runs work,
+offers "Check for new models" beside Model slots,
+with the line "Uses no allowance" (INF-8664's approved plan,
+part 3;
+the captain's answer "Both:
+on its own,
+plus that menu item").
 It reads that one account's list now through `inf:models:check` (`AccountStore.checkAccount`), the same read the schedule above starts, except that a Pi account's press asks pi.dev at once even inside Pi's own 4-hour window (Pi's `force`, one catalog request with no key and no tokens) and answers failed when that catalog did not land; then its own list, a Claude account's client list, and for Antigravity the offer check (`AntigravityHome.checkAccount`, `docs/antigravity-client.md`, "The model list").
 No read sends a model turn, and a newly offered model lands as any read's does ("The news").
-The answer is one of a closed set (`ModelCheckOutcome`, `src/shared/modelCheck.ts`), and the row says it for a minute under its name (`modelChecks.ts`): "Checked just now", or why not - busy (a session holds the Claude store, or Antigravity's sign-in runs), signed out, too slow, the provider's program missing, or any other failure.
-A checked Pi account's answer also says what can hold a model back (`ModelCheck.list`, INF-12506's finding 1), and the row says each on a line of its own:
-- the Codex client version Codex's list was asked as, on the main line: "Checked just now as Codex 0.178.0";
-- when the catalog Infinitary runs from was published: the pi.dev overlay's Last-Modified where it is newer than the data Pi ships, else that data's date (`PiAccountBackend.catalogDate`, which reads Pi's catalog store for the account);
+The answer is one of a closed set (`ModelCheckOutcome`, `src/shared/modelCheck.ts`), and the row says it for a minute under its name (`modelChecks.ts`): "Checked just now", or why not - busy (the account's sign-in is being updated: a Claude sign-in, sign-out or renewal rewrites its store, or Antigravity's sign-in runs), said as "Not checked: this account's sign-in is being updated.
+It checks again on its own later.", signed out, too slow, the provider's program missing, or any other failure.
+Every checked answer also says what the read found (`ModelCheck.list`, INF-12506's finding 1 and INF-16348's approved plan, part 2), and the row says each on a line of its own, in this order:
+- on the main line, the program whose version decides the list, where one does: "Checked just now as Codex 0.178.0" for the Codex client version Codex's list was asked as, and "Checked just now as Claude Code 2.1.330" for the installed Claude Code that answered a Claude read (`CatalogReadResult.clientVersion`); every other provider says "Checked just now";
+- each model of the account's provider that carries the Models board's "new" mark, by its board name, and where it sits, in the board's words: "New: Claude Opus 5.6 - not in use until you give it a level." or "New: Claude Sonnet 5.6 - it takes normal tasks."; with none, "No new models.";
+- for a Pi account, when the catalog Infinitary runs from was published: the pi.dev overlay's Last-Modified where it is newer than the data Pi ships, else that data's date (`PiAccountBackend.catalogDate`, which reads Pi's catalog store for the account);
 - for a Codex account, each model its list offers that the catalog does not define, by its name; a row whose `visibility` is not `list`, such as an internal review model, is never named (`ServedModel.hidden`);
 - apart from those, each offered model Pi's Codex catalog leaves out on purpose because it always fails for a ChatGPT account (`CODEX_CHATGPT_UNSUPPORTED` in `src/core/models/piAccountLists.ts`, the two models named under "Where "served" comes from"), said as never running with a ChatGPT account, since no newer catalog brings it.
+
+The new models are read after the read is in the lists: the check awaits the model news (`reconcileModelNews`), which marks each arrival, and only then asks the board for its marks (`ModelSlots.newModels`), so the answer never names less than the board shows once it redraws.
+A mark lasts as long as the board's ("The news"), so a model that arrived from an earlier read is still named until its levels change or its week ends.
+An older home's answer carries no new models and names Codex alone, and the row then leaves the new-models line out.
 
 A Grok check names no offered model: xAI's list holds every model a key may use, image and video models included, so a model it names that Pi's chat catalog lacks is not one Infinitary is missing.
 
@@ -162,19 +176,59 @@ The first mate's `models-check` answer carries the same facts, and its served li
 Neither a busy nor a failed check needs a second press, and the row says it runs again on its own: a busy read is deferred and starts again at the next allowance reading (`ServedModels.retryDeferred`), and a failed or too slow one waits for the schedule above, the next catalog pass or an opening of Settings → Intelligence once its gap has passed.
 A development run's `INFINITARY_PI_CATALOG_URL` (`src/core/standIns.ts`) points every Pi runtime's catalog at a stand-in pi.dev, so a press's catalog request can be checked live without reaching pi.dev; `accountStore.test.ts` checks the press through the real Pi backend against such a stand-in.
 Bedrock, custom connections and a paused account offer no item (`checksModelsFree`): Bedrock's check sends a request per model that AWS may bill, and a custom connection's listing sends the person's key to their server, so both stay on their own Sign in again and Fetch from server.
-A computer that runs work's rows share this computer's row menu (`AccountRow`) but offer none either, since `ComputerAccountGroups` passes them no check; their lists keep that computer's schedule.
-Command search's `models.check`, Check for new models, checks every row that offers the item and opens Subscriptions on the first row, so each row says how its check ended (`docs/keyboard.md`).
-A window controlling a home without the `model-check` change sends nothing and says that home needs an update.
-It is the asked catalog line `models-check` (`src/shared/settingsActs.ts`), an act like Recheck allowance, so the first mate checks an account when the captain asks, and each check that found an account to read leaves one Activity line.
-`accountStore.test.ts` and `antigravityOffers.integration.test.ts` own the outcomes, `modelChecks.test.ts` the row's line and which rows offer it, and `tests/e2e/model-lists.spec.ts` drives it by keys and from command search.
+A computer that runs work's rows offer the same item by the same rule,
+and its check runs on that computer:
+`inf:models:check` names the computer as its second element,
+the home sends it `inf:sign-ins:model-check` naming the account (`DeviceSignIns.checkModels`,
+`docs/helper/model-check-order.md`),
+and that computer runs its own `AccountStore.checkAccount`,
+Antigravity's offer check included,
+and answers the same `ModelCheck`.
+That computer keeps no Models board,
+so its answer names no new models;
+the home reads that computer's rows again,
+which carry the list the check read,
+and adds the models its own board now marks new from them (`withNewModels`),
+so the row says what a home row's says.
+A computer in reach whose app lists no `model-check-on-computers` change is never sent the order:
+its rows show the item dim with "Update Infinitary on {computer} before checking for new models here.",
+and the home refuses a request naming it with the same words.
+A computer out of reach still offers the item, whatever its version,
+and its check answers failed without sending anything (`computerModelCheck`).
+Command search's `models.check`,
+Check for new models,
+checks every row that offers the item undimmed,
+this computer's and each computer's that takes the check or is out of reach,
+and opens Subscriptions on the first row,
+so each row says how its check ended (`docs/keyboard.md`).
+A window controlling a home without the `model-check` change sends nothing and says that home needs an update;
+one controlling a home without `model-check-on-computers` sends no check naming a computer and says the same.
+It is the asked catalog line `models-check` (`src/shared/settingsActs.ts`),
+an act like Recheck allowance,
+so the first mate checks an account when the captain asks,
+naming a computer's account by its `deviceId` too,
+and each check that found an account to read leaves one Activity line.
+`accountStore.test.ts` and `antigravityOffers.integration.test.ts` own the outcomes and what a check found,
+`modelChecks.test.ts` each provider's lines and which rows offer it,
+`modelCheckOrders.integration.test.ts` a check on a computer that runs work,
+and `tests/e2e/model-lists.spec.ts` and `tests/e2e/device-sign-ins.spec.ts` drive it by keys,
+from command search and by the first mate.
 
 ## Crew speed
 
-Each provider's catalog entry may carry a typed speed offer (`speedOffer` in `src/shared/providers.ts`): the faster speeds it offers, the tier each speed sends, where availability comes from, how a refusal of the tier looks, whether Pi's cost estimate stays and the cost line the Models panel and the first mate read.
+Each provider's catalog entry may carry a typed speed offer (`speedOffer` in `src/shared/providers.ts`):
+the faster speeds it offers,
+the tier each speed sends,
+where availability comes from,
+whether a reply's `default` tier names the speed served,
+how a refusal of the tier looks,
+whether Pi's cost estimate stays and the cost line the Models panel and the first mate read.
 A model whose provider has no offer shows no speed control, and saving a speed for it is refused.
 
 - **Codex** offers Fast and Ultrafast.
-  Ultrafast consumes 8× included allowance or 6× purchased credits, and Fast consumes 2.5× allowance or 2× credits.
+  Fast consumes 2× purchased credits, and 2× included allowance on GPT-6.3 Astra and GPT-6.2 or 2.5× on older models.
+  Ultrafast consumes 6× allowance on GPT-6.2 or 8× on older models, and 6× credits, or 3× on GPT-6.2 through February 28, 2027.
+  These are OpenAI's [price page](https://learn.chatgpt.com/docs/pricing), read on December 25, 2026.
 - **Grok** offers Fast only, xAI's `priority` service tier on the same model.
   Grok charges it at 2× the token rate; on a Grok subscription it uses about 6× the weekly credits of Standard on Grok 4.5 to 4.7, and 2× on other models.
 
@@ -192,15 +246,23 @@ The computer running the work keeps the tier the last reply to a faster request 
 Execution checks only the actual account and model on the computer running the work.
 A request that cannot use the saved speed uses Standard on that same account and model and explains why in the feed and the task’s Activity.
 Requested, sent and provider-confirmed speeds are separate facts; an absent provider confirmation is not success evidence.
+A `default` tier confirms Standard only under an offer whose `defaultNamesSpeed` is true (Grok).
+OpenAI ends every Codex reply with `default`, at every speed: 66 timed requests on a ChatGPT Pro sign-in in December 2026 all did.
+In the same requests Fast ran a median 1.5 times quicker than Standard on GPT-6.3 Astra and GPT-6.2 Sol, in all 24 pairs.
+So a Codex `default` is never kept as a confirmation (`tierConfirmsSpeed` in `src/shared/crewSpeed.ts`),
+and the task's record says the speed was requested and sent and that Codex does not say which speed it used;
+a reply naming `priority` or `ultrafast` still confirms.
+The home drops the same confirmation from a work computer on an older version.
+Lines written before keep their words.
 
 Only the crewmate preset carries a speed policy, including its compaction and branch summaries.
-The Pi adapter composes the existing payload hook on a per-session runtime facade (`src/core/pi/crewSpeed.ts`), because Pi’s simple Codex stream drops a bare `serviceTier` option.
+The Pi adapter composes the existing payload hook on a per-session runtime facade (`src/core/pi/crewSpeed.ts`, on the shared request facade `crewFacade.ts`), because Pi’s simple Codex stream drops a bare `serviceTier` option.
 The first mate and Decisions explicitly request Standard, and sharing an account runtime never shares the crew policy.
 A tier refusal before any output retries once at Standard: Codex's is a structured stream error code, and Grok's is an HTTP 4xx whose body names `service_tier`.
 A network failure, any other error or a response with output never automatically replays work.
 Codex's accelerated responses retain token counts but omit Pi’s ordinary listed-price estimates, which do not price subscription acceleration; Grok's keep Pi's estimate, which already doubles the list price for `priority`.
 Provider-reported allowance meters are unchanged.
-`src/core/pi/crewSpeed.test.ts` holds Pi's real Responses client to the tier sent, the confirmation, the one retry and the estimate.
+`src/core/pi/crewSpeed.test.ts` holds Pi's real Responses and Codex clients to the tier sent, the confirmation, the one retry and the estimate.
 
 ## Codex instructions
 
@@ -251,7 +313,7 @@ OpenAI's Codex rate card prices cached input at a twentieth of fresh input and c
 | --- | --- |
 | `claudeModelProbe.test.ts` | where Claude Code is installed and signed in: the mac lane of `verify.yml`, developer Macs |
 | `piCatalogCheck.test.ts` - the **hermetic** Pi check over the pinned catalog through the real runtime factory | main and releases (`ci.yml`'s `unit-tests` and `verify.yml`) |
-| `piCatalogProbe.test.ts` - the live pi.dev overlay | macOS only (the verify job and developer Macs), skipped when pi.dev does not answer |
+| `piCatalogProbe.test.ts` - the live pi.dev overlay | macOS only (the verify job and developer Macs), skipped when pi.dev does not answer; a merge batch runs it as a warning that never holds the batch, and every alpha gates on it (`docs/testing.md`, "The swept batch") |
 
 Answering a failure is a one-line data edit:
 - move the starter row to the newer generation (a captain call), or add a `HELD_BACK` entry with the reason;
@@ -369,8 +431,43 @@ A saved choice that loses support remains saved beside its effective value; unkn
 Failed writes keep the saved view and show an inline explanation, and a keyboard save returns focus after the settings writer re-enables its controls.
 The existing computer sign-in catalog carries optional backend capability metadata for models served elsewhere.
 The home sends a chosen request through the existing placed-session spec, and the executing backend validates it against its own runtime.
-Only new crew conversations read these choices; resumed and running conversations, the first mate, Decisions, routing, pins and account selection retain their existing behavior.
+Only new crew conversations read these choices, except Persistent, which a running or resumed crew conversation on a Max choice reads at its next request ("Persistent" below); the first mate, Decisions, routing, pins and account selection retain their existing behavior.
 A reasoning effort the captain names for one task (`spawn_crewmate.shape.override_reasoning`, `update_task reasoning`) takes that task's place in this menu: its crewmate opens at it, under the same cap and exact for Quick care, and the saved choice stays as it was (`docs/task-record.md`, "Requested reasoning").
+
+## Persistent
+
+Persistent is OpenAI's reasoning level above Max for long-running work, run for crewmates through Pi on a GPT model whose ChatGPT sign-in's list offers it.
+There is no Codex crew: the model, the account and Pi stay as they are, and only the request's effort changes.
+
+- **Offer.**
+  `parseCodexModelList` marks a row whose `supported_reasoning_levels` names effort `persistent`.
+  `ServedModels.persistent` reads that mark while the list is under 24 hours old, as speeds are read, and the sign-ins report carries it as `persistentUntil` for a model served on another computer.
+  The Models board offers Persistent after Max in a model's reasoning menu, per level, when any fresh account names it and the model offers Max.
+- **Save.**
+  Persistent is saved as that level's Max choice plus the level in the offering's `persistent` mark (`ModelSlots.setReasoning`), and a task's named Persistent is its shape's `override_reasoning` max plus `override_persistent` (`docs/task-record.md`, "Requested reasoning").
+  A version without Persistent reads Max, drops the mark when it next saves, and runs Max.
+  Only the captain sets it, in Settings or by naming it for a task; the first mate's settings action does not take it.
+- **Send.**
+  The crew conversation opens at Max, and Pi records every turn at Max.
+  A per-session runtime facade (`src/core/pi/crewPersistent.ts`, on the request facade `crewFacade.ts` it shares with `crewSpeed.ts`) asks the home before each request whether the task asks for Persistent, and sends each Max effort of the request - `reasoning.effort` and every `configuration_update` item - as `disabled`, the value Codex takes for Persistent; it refuses the value `persistent` itself.
+  Summaries (`cacheRetention` none), the first mate and Decisions keep Max, and a request at any other level goes as Pi built it.
+  Quick care steps a Settings Persistent down to Max; a Persistent the captain named stays.
+- **Time budget.**
+  The task runs at Persistent for 24 hours from its first request sent at Persistent (`persistent_since`, `PERSISTENT_BUDGET_MS`); reading the ask writes nothing, so a request that goes at Max starts no budget.
+  Each Persistent turn carries an English block naming the deadline and the time now (`crewmateTimeBudgetNote`): read the time with `date`, keep improving and verifying, end the turn to wait since the app wakes you, stay in scope, and report before the deadline.
+  Codex's own Persistent block is never served.
+  Past the deadline, or once the task no longer asks for Persistent, a conversation that ran at Persistent keeps its cached start and returns to Max with one `configuration_update` where it stood; one that never ran at Persistent sends Max.
+  A conversation whose task stopped asking for Persistent records its return to Max, so the record never names Persistent while requests go at Max.
+- **Fallback.**
+  A refusal of the effort before any output - an HTTP 4xx, or Codex's in-stream `invalid_request_error` naming `reasoning.effort` - runs the same request again at Max on the same model and account, and the conversation stays at Max.
+  The same holds for a request returning to Max, whose cached start still names Persistent: refused before any output, it goes again as Pi built it, and so does every later request of that conversation.
+  A list that no longer names Persistent sends Max.
+  Each change of what a request went at is a line on the task's Activity with its reason, and the record's reasoning and the crew status name what the conversation runs at.
+- **Other computers.**
+  A computer that lists the `persistent-reasoning` change takes the open order's `persistent`, asks the home before each request (`inf:work:persistent`), checks its own account's list, and sends each outcome home (`inf:work:persistent-note`).
+  A computer without the change, and a model or backend other than a Pi conversation on OpenAI, runs Max with the reason on the record.
+
+`src/core/pi/crewPersistent.test.ts` holds Pi's real Codex client to the effort sent, the summary left at Max, the one retry and the return to Max.
 
 ## Amazon Bedrock
 

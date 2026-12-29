@@ -5,6 +5,7 @@ import {
   workWaitSchema,
 } from "@shared/recovery";
 import { cutText } from "@shared/textCut";
+import { appTool } from "../axi/appToolWords";
 import type { TaskEvent, TaskEventActor } from "../storage/taskEventStore";
 
 /**
@@ -31,7 +32,7 @@ export function deliveredAsk(
   if (words.length <= DELIVERED_ASK_LIMIT) return { delivered: words };
   const shown = cutText(words, DELIVERED_ASK_LIMIT);
   return {
-    delivered: `${shown} [cut: ${field} shows ${shown.length} of its ${words.length} characters; the whole is on this report: tasks key ${taskKey} field reports]`,
+    delivered: `${shown} [cut: ${field} shows ${shown.length} of its ${words.length} characters; the whole is on this report: ${appTool("tasks")} key ${taskKey} field reports]`,
     whole: words,
   };
 }

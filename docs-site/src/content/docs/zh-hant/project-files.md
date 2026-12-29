@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: 專案檔案
 description: 把存放庫的自動化、作業手冊、面板和部分設定放在程式碼旁邊的 .infinitary 資料夾裡，讓參與這個存放庫的每個人共用它們。
 ---
@@ -175,7 +152,7 @@ Infinitary 會保留那個版本的副本，只在這個專案中顯示它，並
 ## 留在設定中的內容 {#what-stays-in-settings}
 
 檔案永遠不能開啟自動化、核准工作，或擴大任何人可做的事。
-標籤、**變更去向**、**合併前先問過你**、**決定卡片**、費用上限、機密，以及專案執行所在的電腦，都留在設定中。
+標籤、**變更去向**、**合併前先問過你**、**工作自行合併時顯示便箋**、**決定卡片**、費用上限、機密，專案執行所在的電腦，以及**執行環境**，都留在設定中。
 指定了其中任何一項的檔案不會被使用，專案頁面會列出它試圖設定的那一項。
 
 ## 檔案有問題時 {#when-a-file-has-a-problem}

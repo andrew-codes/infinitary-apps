@@ -99,14 +99,15 @@ export class ClaudeTranscriptLookup {
  * own folder among them when it ran there before, so the copy written last
  * is the conversation: it is copied to where `transcripts` looks, and the
  * other folders' files are left alone. It answers whether `transcripts`
- * then has a transcript to resume; one the client swept from every folder
- * has none.
+ * then has a transcript to resume. The app's copy can trail a client by
+ * its final lines, so its write time never competes with a client file.
  */
 export async function carryTranscript(
   transcripts: ClaudeTranscriptLookup,
   folders: readonly string[],
   cwd: string,
   sessionId: string,
+  saved?: string,
 ): Promise<boolean> {
   const own = await transcripts.find(sessionId);
   let newest = own === null ? undefined : { path: own, at: writtenAt(own) };
@@ -117,6 +118,7 @@ export async function carryTranscript(
     const at = writtenAt(source);
     if (!newest || at > newest.at) newest = { path: source, at };
   }
+  if (!newest && saved && sizeAndTime(saved).size > 0) newest = { path: saved, at: 0 };
   if (!newest) return false;
   if (newest.path === own) return true;
   const target = own ?? transcripts.expectedPath(sessionId);

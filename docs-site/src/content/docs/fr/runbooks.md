@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "363a59988a0fbe60"
-  "#where-runbooks-live":
-    "7581826fda5a4a25"
-  "#turn-a-runbook-on-or-off":
-    "4a743c64bda75e82"
-  "#the-built-in-runbooks":
-    "c2a98d4013104fb3"
-  "#read-a-runbook":
-    "24bd42779c54ae45"
-  "#make-your-own":
-    "e8f69a71c316a9d6"
-  "#make-a-built-in-runbook-yours":
-    "33383ed4e56637b8"
-  "#add-a-runbook-someone-shared":
-    "6959af2be494a9d1"
-  "#a-runbook-from-a-project":
-    "ce40ee6e52aa7420"
-  "#from-another-computer":
-    "c3b48cdcab31fb00"
-  "#use-the-keyboard":
-    "5a468dbc69944e02"
 title: Procédures
 description: Les consignes écrites que suivent votre second et votre équipage pour certains types de travail, et comment les activer ou les désactiver, les lire, créer les vôtres ou en ajouter.
 ---
@@ -30,8 +7,8 @@ Une procédure est une consigne écrite que suivent votre second et votre équip
 Elle contient des mots, des exemples et des images, et n’exécute rien sur votre ordinateur.
 Infinitary est fourni avec ses propres procédures, et vous pouvez en créer ou en ajouter d’autres.
 
-<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="Réglages, section Procédures : la liste Intégrées avec Flux de travail courants, Jugement de livraison, Règles de test, Niveaux de soin, Nommage des commits et des demandes de tirage, Programmes et Projets de loisir, chacune avec une courte description, un bouton Voir et un interrupteur activé." width="1168" height="618" />
-<img class="picture-light" src="/pictures/runbooks-light.webp" alt="Réglages, section Procédures : la liste Intégrées avec Flux de travail courants, Jugement de livraison, Règles de test, Niveaux de soin, Nommage des commits et des demandes de tirage, Programmes et Projets de loisir, chacune avec une courte description, un bouton Voir et un interrupteur activé." width="1168" height="618" />
+<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="Réglages, section Procédures : la liste Intégrées avec Flux de travail courants, Jugement de livraison, Règles de test, Niveaux de soin, Nommage des commits et des demandes de tirage, Interface épurée et Programmes, chacune avec une courte description, un bouton Voir et un interrupteur activé." width="1264" height="642" />
+<img class="picture-light" src="/pictures/runbooks-light.webp" alt="Réglages, section Procédures : la liste Intégrées avec Flux de travail courants, Jugement de livraison, Règles de test, Niveaux de soin, Nommage des commits et des demandes de tirage, Interface épurée et Programmes, chacune avec une courte description, un bouton Voir et un interrupteur activé." width="1264" height="642" />
 
 ## Où se trouvent les procédures {#where-runbooks-live}
 
@@ -60,7 +37,7 @@ Une procédure désactivée ne guide personne, mais elle reste dans la liste, po
 ## Les procédures intégrées {#the-built-in-runbooks}
 
 La plupart des procédures intégrées sont activées au départ.
-Six restent désactivées jusqu’à ce que vous les activiez : **Demandes de tirage groupées**, **Commentaires de demande de tirage**, **Battement de cœur**, **Nettoyage de l’ordinateur**, **Architecture avancée** et **Vérification formelle**.
+Sept restent désactivées jusqu’à ce que vous les activiez : **Demandes de tirage groupées**, **Commentaires de demande de tirage**, **Battement de cœur**, **Auto-amélioration**, **Nettoyage de l’ordinateur**, **Architecture avancée** et **Vérification formelle**.
 **Nettoyage de l’ordinateur** n’est désactivée au départ que sur une nouvelle installation : si vous utilisiez déjà Infinitary, elle garde le réglage que vous aviez.
 
 - **Flux de travail courants** : la façon dont votre second aborde la planification, la construction, les corrections et les recherches.
@@ -70,6 +47,9 @@ Six restent désactivées jusqu’à ce que vous les activiez : **Demandes de t
   Voir [Soin](/fr/tasks-and-crewmates/#rigor).
 - **Nommage des commits et des demandes de tirage** : la façon de nommer les commits, les demandes de tirage et les branches de travail.
   L’équipage suit en priorité les instructions du projet et les consignes permanentes applicables. La procédure fournit des valeurs par défaut ; les motifs des anciennes procédures ne bloquent aucun nom.
+- **Interface épurée** : ce qui garde un écran épuré, comme dire chaque information une seule fois et donner à chaque vue un seul bouton principal.
+  Un équipier la lit quand son travail change ce que l’on voit, et la revue d’une telle modification cherche les mêmes défauts et renvoie les petits pour correction.
+  Elle n’atteint que les projets qui contiennent des fichiers dont sont faits les écrans, et les nouveaux projets de dix fichiers ou moins : les autres projets ne paient rien pour elle.
 - **Programmes** : pour un travail qu’un script peut découper, un équipier écrit un court script qui crée chaque partie comme une tâche à part entière.
 - **Projets de loisir** : la façon dont votre second configure de petits projets pour le plaisir ou un usage personnel.
   Voir [Ce que vous pouvez demander](/fr/what-you-can-ask-for/#a-small-project-for-fun).
@@ -85,8 +65,12 @@ Six restent désactivées jusqu’à ce que vous les activiez : **Demandes de t
   Chaque réponse ou fermeture attend votre clic, sauf si vous l’avez autorisée.
   Elle fixe aussi ce qu’un équipier qui lit un ticket peut proposer et les choix que vous donne sa carte, comme **Accueillir une demande de tirage** sur une idée : rien n’est classé, et l’équipier demande à répondre, à la manière du projet, qu’une demande de tirage est la bienvenue.
   Voir [Une étape qui attend du travail](/fr/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Battement de cœur** : quand un travail se met à attendre sans que rien ne le signale, ou après un long calme, votre second passe en revue le travail en attente, le fait avancer ou vous pose la question une fois.
+- **Battement de cœur** : quand un travail commencé n’avance pas vraiment pendant 2 heures, ou après un long calme, votre second regarde ce qui le retient, le fait avancer ou vous pose la question une fois.
+  Il regarde de nouveau chaque fois que cette attente double, et ne reparle jamais d’un travail que vous avez remis à plus tard, sauf si quelque chose y a changé.
   Elle apporte une automatisation que vous pouvez mettre en pause dans Réglages → **Automatisation**, et désactiver la procédure la retire.
+- **Auto-amélioration** : des revues du déroulement de votre travail qui proposent des changements à votre configuration, chacune sur une carte où vous choisissez ce qu’il advient de chaque constat.
+  Elle apporte une revue hebdomadaire de l’équipage le lundi matin, et une carte de planification où votre second propose à chacun de vos projets de code une revue du développement, une revue de l’architecture et un entretien du backlog, chacune un jour de semaine différent.
+  Une revue ne fait que lire et ne change rien tant que vous n’avez pas choisi ; désactiver la procédure retire ses automatisations.
 - **Nettoyage de l’ordinateur** : un examen qui ne fait que lire, après votre accord, et une carte pour choisir quels restes arrêter.
   Voir [Ce que vous pouvez demander](/fr/what-you-can-ask-for/#a-look-at-a-computer-under-strain).
   Tant qu’il est activé, Infinitary surveille aussi le service de suivi des fichiers de macOS sur chaque Mac et affiche une carte quand il utilise trop de mémoire, qui propose **Redémarrer et garder sous contrôle** ; tant qu’il est désactivé, Infinitary ne vérifie pas du tout ce service.
@@ -98,6 +82,8 @@ Six restent désactivées jusqu’à ce que vous les activiez : **Demandes de t
   Voir [Migrer depuis kunchenguid/firstmate](/fr/from-firstmate/).
 - **Avis** : tapez `/feedback` et quelques mots dans n’importe quelle zone de message, et un équipier rédige un ticket pour le créateur d’Infinitary, que vous lisez et publiez vous-même.
   Il contient des faits sur l’app et votre système, jamais vos noms, chemins ou projets.
+- **Partager** : appuyez sur **Partager** sur un panneau ou une procédure que vous avez créés, ou demandez à votre second, et un équipier les prépare pour que chacun puisse les ajouter.
+  Une carte montre chaque fichier et la fiche tels qu’ils seront publics, et rien n’est envoyé avant que vous appuyiez sur **Partager publiquement**.
 - **Architecture avancée** : cartographie les parties d’un projet et leurs liens, et montre ce qu’une modification déplace sur cette carte.
   C’est une expérimentation.
 - **Vérification formelle** : quand une modification crée ou change une règle qui doit tenir dans tous les cas, comme qui peut faire quoi ou dans quel ordre les choses peuvent arriver, un membre d’équipage vérifie cette règle sur le vrai code de votre projet, avec la méthode la plus forte qui convient : une preuve, une vérification de chaque ordre d’événements ou de chaque cas jusqu’à une limite, ou sinon à travers de nombreux cas générés, et sa carte de fusion nomme la règle, la manière dont elle a été vérifiée et ce qui reste non vérifié.
@@ -127,6 +113,12 @@ Elle est listée sous **Les vôtres** et activée aussitôt, sauf si vous avez d
 **Ouvrir le dossier** ouvre **Votre dossier de procédures** sur votre ordinateur.
 Une modification d’une procédure dans ce dossier atteint votre second et votre équipage de la même façon qu’un interrupteur.
 
+Une procédure à vous peut apporter des automatisations, comme « Crée une procédure qui passe en revue ma semaine chaque lundi matin. »
+Tant qu’elle est activée, chacune figure dans Réglages → **Automatisation** comme fournie par la procédure, et vous pouvez l’y mettre en pause.
+Désactiver la procédure les retire, et la réactiver les rend avec leur historique.
+
+Une procédure sur un type de fichier peut se limiter aux projets qui en ont, par exemple « Crée une procédure avec nos règles de base de données, seulement pour les projets qui ont des fichiers SQL, et fais-les vérifier par les revues quand une modification en touche un. »
+
 Une procédure peut aussi ajouter sa propre section aux cartes de fusion.
 Elle garde dans son propre dossier un schéma de ce que donne le membre d’équipage, et un modèle pour la carte et un autre pour la pull request.
 Demandez-en une à votre second, par exemple : « Crée une procédure qui ajoute une section Lecteur d’écran aux cartes de fusion, listant chaque page lue à voix haute. »
@@ -153,6 +145,10 @@ Pour revenir en arrière, désactivez votre copie et activez la procédure inté
 
 Demandez à votre second d’ajouter une procédure depuis une adresse web ou un dossier, par exemple « Ajoute la procédure à l’adresse web ou dans le dossier que quelqu’un a partagé. »
 
+Vous pouvez aussi en demander une de la liste publique des procédures que les gens partagent, par exemple « Trouve une procédure pour les notes de standup. »
+Votre second propose ce qu’il trouve, et la carte indique alors le compte GitHub de l’auteur et la version répertoriée.
+Réglages → **Communauté** montre la même liste, avec **Ajouter** à côté de chaque élément.
+
 Rien n’est ajouté tant que vous n’avez pas répondu à sa carte, intitulée du nom de la procédure, comme « Ajouter Notes de version ? ».
 La carte indique d’où vient la procédure, qui l’a créée, ce à quoi elle accède et toute procédure intégrée qu’elle désactive.
 
@@ -160,10 +156,12 @@ La carte indique d’où vient la procédure, qui l’a créée, ce à quoi elle
 - **Ne pas l’ajouter** la refuse et supprime ce qui a été récupéré.
 
 Une carte que vous mettez de côté garde l’offre en attente.
-Une mise à jour d’une procédure ajoutée vous demande de nouveau sur le même type de carte.
+Une mise à jour d’une procédure ajoutée vous demande de nouveau, et [Mettre à jour ou retirer ce que vous avez ajouté](/fr/panels/#update-or-remove-what-you-added) dit comment vous l’apprenez.
 
-Pour retirer une procédure ajoutée, demandez à votre second de la retirer en la nommant.
+Pour retirer une procédure ajoutée, appuyez sur **Retirer** sur sa ligne dans **Réglages**, **Procédures**, ou demandez à votre second de la retirer en la nommant.
 Une procédure intégrée qu’elle a désactivée reste désactivée jusqu’à ce que vous la réactiviez.
+
+Seule une procédure intégrée ou l’une des vôtres apporte des automatisations : une procédure ajoutée ou une procédure venue d’un projet qui en contient en indique donc la raison, sans interrupteur, et ne guide personne.
 
 Une procédure de **Les vôtres** qu’Infinitary ne peut pas lire en indique la raison, sans interrupteur, et ne guide personne tant qu’elle n’est pas corrigée.
 

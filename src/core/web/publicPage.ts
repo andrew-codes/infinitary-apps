@@ -7,6 +7,7 @@ import { pipeline } from "node:stream";
 import { rootCertificates } from "node:tls";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { settingFrom } from "@shared/envSettings";
+import { appTool } from "../axi/appToolWords";
 import { addressKind, literalAddress } from "../browser/addresses";
 import { pageText } from "./pageText";
 
@@ -68,8 +69,7 @@ const MAX_REDIRECTS = 5;
 const READ_MS = 30_000;
 
 // i18n-exempt: served to the crewmate as a tool answer
-const ONLY_PUBLIC_HTTPS =
-  "web_read opens only a whole https address on the public internet, with no sign-in in it";
+const ONLY_PUBLIC_HTTPS = `${appTool("web_read")} opens only a whole https address on the public internet, with no sign-in in it`;
 
 /**
  * The address as it will be read: absolute, https, with no sign-in in it,

@@ -1,17 +1,36 @@
 import { BrowserWindow, type WebContents } from "electron";
 import { isTaskBrowserWindow } from "./host/taskBrowser";
 import { isMediaProbeWindow } from "./mediaProbe";
+import { letFrontGo } from "./windowsFront";
+
+const chipWindows = new WeakSet<BrowserWindow>();
+
+/**
+ * Marks the call's chip over other apps (./callChipWindow.ts): it draws the
+ * call alone, so it hears only the call's own push (./callsShared.ts).
+ */
+export function markChipWindow(win: BrowserWindow): void {
+  chipWindows.add(win);
+}
+
+/** The call's chip over other apps, while it is open. */
+export function openChipWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter(
+    (win) => chipWindows.has(win) && !win.isDestroyed() && !win.webContents.isDestroyed(),
+  );
+}
 
 /**
  * The app's own windows: every window but a task browser's hidden pages
- * (./host/taskBrowser.ts) and the media probe's (./mediaProbe.ts). An app
+ * (./host/taskBrowser.ts), the media probe's (./mediaProbe.ts) and the
+ * call's chip (`markChipWindow`). An app
  * push, a reload, a focus, a notification's click or the dock's activate
  * reaches these and never a task's page, whose content is a project's, not
  * the app's, nor a recording being checked.
  */
 export function appWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows().filter(
-    (win) => !isTaskBrowserWindow(win) && !isMediaProbeWindow(win),
+    (win) => !isTaskBrowserWindow(win) && !isMediaProbeWindow(win) && !chipWindows.has(win),
   );
 }
 
@@ -97,15 +116,30 @@ export function mainWindowOpen(): boolean {
 /**
  * The window a system confirmation belongs to on Windows (Windows Hello or
  * the password, ./host/windowsFreshAuthentication.ts): the app's focused
- * window, else its first visible one, by its native handle. Absent in a run
- * with no window, where the dialog stands on its own.
+ * window, else its first one on screen, by its native handle: never a
+ * minimized one, since Windows hides a dialog with the window it belongs to.
+ * Absent in a run with no window, which asks the window opened beside it
+ * (`OwnWindow.confirmation`, src/core/ownWindow.ts).
  */
 export function confirmationWindow(): Buffer | undefined {
   const focused = BrowserWindow.getFocusedWindow();
   const own = frontWindows();
   const win =
-    focused && own.includes(focused) ? focused : own.find((candidate) => candidate.isVisible());
+    focused && own.includes(focused)
+      ? focused
+      : own.find((candidate) => candidate.isVisible() && !candidate.isMinimized());
   return win?.getNativeWindowHandle();
+}
+
+/**
+ * That window for the prompt of the first mate a command started beside this
+ * one, with the front let go for it, or null where none is on screen.
+ */
+export function lentConfirmationWindow(): number | null {
+  const handle = confirmationWindow();
+  if (!handle) return null;
+  letFrontGo();
+  return Number(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0));
 }
 
 const overlayWindows = new WeakSet<BrowserWindow>();

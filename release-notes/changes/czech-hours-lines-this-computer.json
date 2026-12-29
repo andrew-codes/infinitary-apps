@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "czech-hours-lines-this-computer",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Tasks moved or paused by hours read correctly in Czech",
+      "body": "With Infinitary in Czech, the Activity lines for a task that moved, paused or went on because of the hours you set now read as correct Czech when they name this computer. Before, a paused task read Pozastaven na počítači tento počítač. The iPhone, iPad and Android apps show the same corrected lines.",
+      "noPicture": "Activity keeps its place and look; only the words of these Czech lines change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

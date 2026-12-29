@@ -14,9 +14,11 @@ import { createModelRuntime } from "./modelRuntime";
  *
  * It runs where the other live probes run - the mac job of verify.yml,
  * every release and on demand, and a developer's Mac - and never on the
- * Linux PR check, which a pi.dev addition must not be able to break. It is
- * skipped, never passed, where pi.dev does not answer or Pi's offline
- * switch is on.
+ * Linux PR check, which a pi.dev addition must not be able to break. A merge
+ * batch runs it in a step of its own that warns and never holds the batch
+ * (scripts/mac-unit-tests.ts, LIVE_CATALOG_PROBE); the next alpha gates on
+ * it. It is skipped, never passed, where pi.dev does not answer or Pi's
+ * offline switch is on.
  *
  * Pi fetches the overlay only for a provider it holds a credential for, so
  * the throwaway store carries placeholder ones. Nothing is sent to any

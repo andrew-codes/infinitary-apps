@@ -1,6 +1,7 @@
 import type { Card } from "@shared/cards";
 import type { FmEvent } from "@shared/events";
 import type { CorePushChannel, PushPayload } from "@shared/ipc";
+import type { KeptPutOff } from "@shared/putOff";
 import type { TaskBoard, TaskBoardDelta } from "@shared/tasks";
 import { type Mock, vi } from "vitest";
 import { modelReasonOf } from "../../src/core/routing/modelReason";
@@ -26,9 +27,10 @@ import { freshDatabase as openInMemoryDatabase } from "./database";
 export const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * Runs a part of a board pushed from nothing once the code that asked for
- * it returns, before any timer: a push the fixture's `settle` waits for is
- * whole when it ends, however many parts its board took.
+ * Runs a part of a board pushed from nothing, or a push's send, once the
+ * code that asked for it returns, before any timer: a push the fixture's
+ * `settle` waits for is whole and sent when it ends, however many parts its
+ * board took.
  */
 function afterThisTurn(run: () => void): () => void {
   let called = false;
@@ -46,6 +48,8 @@ export type TaskProtocolFixture = {
   activity: ActivityStore;
   protocol: TaskProtocol;
   cards: Card[];
+  /** Cards put off and still kept, each on the task its put-off names. */
+  putOffs: { card: Card; putOff: KeptPutOff }[];
   snapshot: Mock<() => Card[]>;
   events: FmEvent[];
   changes: TaskChange[];
@@ -70,10 +74,18 @@ export function taskProtocolFixture(
     ) => readonly import("@shared/tasks").TaskActionLine[];
     /** When each part of a board pushed from nothing runs; `afterThisTurn` by default. */
     nextTurn?: (run: () => void) => () => void;
+    /** When a push's built board is sent; `afterThisTurn` by default. */
+    sendTurn?: (run: () => void) => () => void;
     /** How many rows a board pushed from nothing reads or views on one turn. */
     boardPage?: number;
+    /** What a board from nothing waits for before its first part (`TaskProtocolOptions.readAhead`). */
+    readAhead?: Promise<void>;
     /** Whether a record's read carries its timeline, as the home's does (`TaskTimeline.history`). */
     timeline?: boolean;
+    /** Whether the board follows a language change, as the home's does (`followLanguage`). */
+    followLanguage?: boolean;
+    /** Writes the rows an earlier run of the app left, so none has had a `task_changed` in this one. */
+    earlierRun?: (tasks: TaskService) => void;
   } = {},
 ): TaskProtocolFixture {
   const db = openInMemoryDatabase();
@@ -94,6 +106,7 @@ export function taskProtocolFixture(
   });
   const activity = new ActivityStore(db, () => now);
   const cards: Card[] = [];
+  const putOffs: { card: Card; putOff: KeptPutOff }[] = [];
   const snapshot = vi.fn(() => cards);
   const events: FmEvent[] = [];
   const pushes: { channel: CorePushChannel; payload: unknown }[] = [];
@@ -109,7 +122,7 @@ export function taskProtocolFixture(
           ? { name: "nimbus-api", delivery: "direct-pr" as const, autonomy: true }
           : undefined,
     },
-    cards: { listOpen: () => cards, snapshot },
+    cards: { listOpen: () => cards, listPutOff: () => putOffs, snapshot },
     tiers: (taskIds: readonly string[]) => servedSlots(new DecisionStore(db), taskIds),
     modelReason: (record: import("../../src/core/storage/taskRecords").TaskRecord) =>
       modelReasonOf(record, {
@@ -120,11 +133,15 @@ export function taskProtocolFixture(
     now: () => now,
     coalesceMs: 0,
     nextTurn: options.nextTurn ?? afterThisTurn,
+    sendTurn: options.sendTurn ?? afterThisTurn,
     ...(options.boardPage ? { boardPage: options.boardPage } : {}),
+    ...(options.readAhead ? { readAhead: options.readAhead } : {}),
     ...(options.modelLabel ? { modelLabel: options.modelLabel } : {}),
     ...(options.actions ? { actions: options.actions } : {}),
     ...(options.timeline ? { timeline: new TaskTimeline({ tasks }) } : {}),
+    ...(options.followLanguage ? { followLanguage: true } : {}),
   };
+  options.earlierRun?.(tasks);
   const protocol = new TaskProtocol({
     ...protocolOptions,
     broadcastEvent: (event) => events.push(event),
@@ -162,6 +179,7 @@ export function taskProtocolFixture(
     activity,
     protocol,
     cards,
+    putOffs,
     snapshot,
     events,
     changes,

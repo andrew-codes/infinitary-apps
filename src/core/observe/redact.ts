@@ -1,4 +1,20 @@
-import { KEY_FORMATS } from "../keyFormats.ts";
+import { KEY_FORMATS } from "../../shared/keyFormats.ts";
+import {
+  HIDDEN_PRIVATE_KEY,
+  NAMED_FORMS,
+  SENSITIVE_NAMES,
+  spacedValues,
+  standsForNoValue,
+  type ValueRange,
+} from "../../shared/namedValues.ts";
+import {
+  type HiddenKind,
+  type HiddenPiece,
+  type HiddenText,
+  originalOf,
+  plainText,
+  sliceHidden,
+} from "./hiddenText.ts";
 
 const SYSTEM_PROMPT_MARKERS = [
   "You are the first mate aboard Infinitary, the user's calm desktop first officer",
@@ -7,81 +23,14 @@ const SYSTEM_PROMPT_MARKERS = [
   "You are a crewmate: a background worker aboard Firstmate 3000",
 ];
 
-// Explicit best-effort enumeration, not a completeness claim. Values under
-// these structural names are always redacted; adding names remains a judgment.
-const SENSITIVE_NAMES = [
-  { normalized: "apikey", words: ["api", "key"], suffix: true },
-  { normalized: "authorization", words: ["authorization"], suffix: true },
-  { normalized: "accesstoken", words: ["access", "token"], suffix: true },
-  { normalized: "refreshtoken", words: ["refresh", "token"], suffix: true },
-  { normalized: "personalaccesstoken", words: ["personal", "access", "token"], suffix: true },
-  { normalized: "csrftoken", words: ["csrf", "token"], suffix: true },
-  { normalized: "xsrftoken", words: ["xsrf", "token"], suffix: true },
-  { normalized: "token", words: ["token"], suffix: true },
-  { normalized: "secretkey", words: ["secret", "key"], suffix: true },
-  { normalized: "secret", words: ["secret"], suffix: true },
-  { normalized: "password", words: ["password"], suffix: true },
-  { normalized: "passwd", words: ["passwd"], suffix: true },
-  { normalized: "passphrase", words: ["passphrase"], suffix: true },
-  { normalized: "credential", words: ["credential"], suffix: true },
-  { normalized: "credentials", words: ["credentials"], suffix: true },
-  { normalized: "cookie", words: ["cookie"], suffix: true },
-  { normalized: "sessionid", words: ["session", "id"], suffix: true },
-  { normalized: "session", words: ["session"], suffix: true },
-  { normalized: "privatekey", words: ["private", "key"], suffix: true },
-  { normalized: "accesskey", words: ["access", "key"], suffix: true },
-  { normalized: "signingkey", words: ["signing", "key"], suffix: true },
-  { normalized: "connectionstring", words: ["connection", "string"], suffix: true },
-  { normalized: "sshkey", words: ["ssh", "key"], suffix: true },
-  { normalized: "encryptionkey", words: ["encryption", "key"], suffix: true },
-  { normalized: "serviceaccountkey", words: ["service", "account", "key"], suffix: true },
-  { normalized: "recoverycode", words: ["recovery", "code"], suffix: true },
-  { normalized: "authentication", words: ["authentication"], suffix: false },
-  { normalized: "oauth", words: ["oauth"], suffix: false },
-  { normalized: "jwt", words: ["jwt"], suffix: false },
-  { normalized: "otp", words: ["otp"], suffix: false },
-  { normalized: "totp", words: ["totp"], suffix: false },
-  { normalized: "auth", words: ["auth"], suffix: false },
-  { normalized: "bearer", words: ["bearer"], suffix: false },
-  { normalized: "csrf", words: ["csrf"], suffix: false },
-  { normalized: "xsrf", words: ["xsrf"], suffix: false },
-  { normalized: "dsn", words: ["dsn"], suffix: false },
-  { normalized: "pat", words: ["pat"], suffix: false },
-] as const;
-
-const sensitiveNamePattern = (suffix: boolean): string =>
-  SENSITIVE_NAMES.filter((name) => name.suffix === suffix)
-    .map((name) => name.words.join("[\\s_.-]*"))
-    .join("|");
-const SUFFIX_NAME_PATTERN = sensitiveNamePattern(true);
-const WHOLE_NAME_PATTERN = sensitiveNamePattern(false);
-const KEY_CHARACTERS = "A-Za-z0-9._\\-";
-const B64TOKEN_CHARACTERS = `${KEY_CHARACTERS}~+/`;
-const BEARER_TOKEN_PATTERN = `[${B64TOKEN_CHARACTERS}]+=*`;
-const BEARER_VALUE_PATTERN = `Bearer\\s+${BEARER_TOKEN_PATTERN}`;
-const SENSITIVE_KEY_PATTERN =
-  `(?<![${KEY_CHARACTERS}])["']?(?:` +
-  `[A-Za-z0-9_.-]*(?:${SUFFIX_NAME_PATTERN})|` +
-  `(?:[A-Za-z0-9]+[_.-])*(?:${WHOLE_NAME_PATTERN})` +
-  `)["']?`;
-const QUOTED_VALUE_PATTERN = `"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'`;
-const SHELL_QUOTED_VALUE_PATTERN = `\\$(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*')`;
-const UNQUOTED_VALUE_PATTERN = `(?:\\\\.|[^\\s,'"}\\\\])+`;
-const SENSITIVE_HEADER_PATTERN = new RegExp(
-  `${SENSITIVE_KEY_PATTERN}\\s*:\\s*(?:${QUOTED_VALUE_PATTERN}|[^\\r\\n]*)`,
-  "gi",
-);
-const SENSITIVE_ASSIGNMENT_PATTERN = new RegExp(
-  `${SENSITIVE_KEY_PATTERN}\\s*=\\s*` +
-    `(?:${BEARER_VALUE_PATTERN}|${SHELL_QUOTED_VALUE_PATTERN}|${QUOTED_VALUE_PATTERN}|${UNQUOTED_VALUE_PATTERN})`,
-  "gi",
-);
-const BEARER_PATTERN = new RegExp(`\\b${BEARER_VALUE_PATTERN}`, "gi");
-
-// The issuer formats come from their one owner, in the order this list has
-// always had: a label's pattern run before or after them writes other words.
+const CREDENTIAL = "[redacted credential]";
+// The issuer formats come from their one owner. The order matters: a label's
+// pattern run before or after a format writes other words, and one run before
+// the private key's takes only its BEGIN line, so no whole key is left to find
+// and its body stays readable. The private key is the one format of many lines.
 const API_KEY = "[redacted api key]";
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [KEY_FORMATS.privateKey, HIDDEN_PRIVATE_KEY],
   [KEY_FORMATS.anthropic, API_KEY],
   [KEY_FORMATS.openai, API_KEY],
   [KEY_FORMATS.xai, API_KEY],
@@ -89,30 +38,117 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [KEY_FORMATS.githubPat, "[redacted token]"],
   [KEY_FORMATS.gitlab, "[redacted token]"],
   [KEY_FORMATS.atlassian, "[redacted token]"],
-  [SENSITIVE_HEADER_PATTERN, "[redacted credential]"],
-  [BEARER_PATTERN, "Bearer [redacted]"],
-  [SENSITIVE_ASSIGNMENT_PATTERN, "[redacted credential]"],
-  [KEY_FORMATS.privateKey, "[redacted key]"],
+  [NAMED_FORMS.header, CREDENTIAL],
+  [NAMED_FORMS.bearer, "Bearer [redacted]"],
+  [NAMED_FORMS.assignment, CREDENTIAL],
   [KEY_FORMATS.awsKeyId, API_KEY],
   [KEY_FORMATS.slack, "[redacted token]"],
   [KEY_FORMATS.googleClientSecret, API_KEY],
   [KEY_FORMATS.googleApiKey, API_KEY],
 ];
 
+const KEY_PATTERNS: ReadonlySet<RegExp> = new Set(Object.values(KEY_FORMATS));
+
+/** The marks only a key in a known format gets. */
+const KEY_MARKS: ReadonlySet<string> = new Set(
+  SECRET_PATTERNS.flatMap(([pattern, mark]) => (KEY_PATTERNS.has(pattern) ? [mark] : [])),
+);
+
+/** The marks the redaction writes over a secret, as a text kept after it holds them. */
+const MARKS = new RegExp(
+  [...new Set([...SECRET_PATTERNS.map(([, mark]) => mark), CREDENTIAL])]
+    .map((mark) => mark.replace(/[[\]]/g, "\\$&"))
+    .join("|"),
+  "g",
+);
+
+/** Where a text that was kept already redacted holds a mark. Its words alone cannot say what a mark was written over. */
+export function marksIn(text: string): (ValueRange & { kind: HiddenKind })[] {
+  if (!text.includes("[redacted")) return [];
+  return Array.from(text.matchAll(MARKS), (match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    kind: KEY_MARKS.has(match[0]) ? "key" : "secret",
+  }));
+}
+
+/**
+ * `read` with `mark` over each of `ranges`, places in its text in order. A range over an earlier mark, or a part of
+ * one, makes one piece of both, whose value is the words the first redaction read there.
+ */
+function markOver(
+  read: HiddenText,
+  ranges: readonly ValueRange[],
+  mark: string,
+  kind: HiddenKind,
+): HiddenText {
+  if (ranges.length === 0) return read;
+  type Part = ValueRange & { piece?: HiddenPiece };
+  const parts: Part[] = [
+    ...ranges,
+    ...read.hidden.map((piece) => ({ start: piece.start, end: piece.end, piece })),
+  ].sort((a, b) => a.start - b.start || a.end - b.end);
+  const groups: { start: number; end: number; parts: Part[] }[] = [];
+  for (const part of parts) {
+    const last = groups.at(-1);
+    if (last && part.start < last.end) {
+      last.end = Math.max(last.end, part.end);
+      last.parts.push(part);
+    } else groups.push({ start: part.start, end: part.end, parts: [part] });
+  }
+  let text = "";
+  let at = 0;
+  const hidden: HiddenPiece[] = [];
+  for (const group of groups) {
+    text += read.text.slice(at, group.start);
+    const start = text.length;
+    let from = group.start;
+    for (const part of group.parts) {
+      if (part.piece) continue;
+      text += read.text.slice(from, part.start) + mark;
+      from = part.end;
+    }
+    text += read.text.slice(from, group.end);
+    at = group.end;
+    const only = group.parts.length === 1 ? group.parts[0] : undefined;
+    hidden.push({
+      start,
+      end: text.length,
+      kind: only ? (only.piece?.kind ?? kind) : "secret",
+      value: only?.piece?.value ?? originalOf(sliceHidden(read, group.start, group.end)),
+    });
+  }
+  return { text: text + read.text.slice(at), hidden };
+}
+
 /**
  * Strip secrets and system prompts before anything Observe-shaped crosses
- * IPC. In-place replacements keep surrounding transcript readable.
+ * IPC. In-place replacements keep surrounding transcript readable, and each
+ * one says what it was written over (`HiddenText`), for a reader that shows
+ * one secret to the person who asks for it (docs/private-details.md). A
+ * system prompt goes whole, and nothing says what it was.
  */
-export function redactObserveText(text: string): string {
-  if (!text) return text;
+export function hideObserveText(text: string): HiddenText {
+  if (!text) return plainText(text);
   for (const marker of SYSTEM_PROMPT_MARKERS) {
-    if (text.includes(marker)) return "[system prompt redacted]";
+    if (text.includes(marker)) return plainText("[system prompt redacted]");
   }
-  let out = text;
-  for (const [pattern, replacement] of SECRET_PATTERNS) {
-    out = out.replace(pattern, replacement);
+  let read = plainText(text);
+  for (const [pattern, mark] of SECRET_PATTERNS) {
+    const ranges = Array.from(read.text.matchAll(pattern), (match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+    read = markOver(read, ranges, mark, KEY_PATTERNS.has(pattern) ? "key" : "secret");
   }
-  return out;
+  for (const form of NAMED_FORMS.spaced)
+    read = markOver(read, spacedValues(read.text, form), CREDENTIAL, "secret");
+  return read;
+}
+
+/** The text `hideObserveText` writes, for every reader that shows no secret. */
+export function redactObserveText(text: string): string {
+  return hideObserveText(text).text;
 }
 
 /**
@@ -147,9 +183,18 @@ function isSensitiveKey(key: string): boolean {
 }
 
 function redactUnknown(value: unknown, sensitive: boolean): unknown {
-  if (sensitive) return "[redacted credential]";
+  if (sensitive) return CREDENTIAL;
   if (typeof value === "string") return redactObserveText(value);
-  if (Array.isArray(value)) return value.map((entry) => redactUnknown(entry, false));
+  if (Array.isArray(value))
+    return value.map((entry, index) => {
+      const before: unknown = value[index - 1];
+      return typeof before === "string" &&
+        NAMED_FORMS.wholeFlag.test(before) &&
+        typeof entry === "string" &&
+        !standsForNoValue(entry)
+        ? CREDENTIAL
+        : redactUnknown(entry, false);
+    });
   if (value && typeof value === "object") {
     if (value instanceof Date) return value;
     const out: Record<string, unknown> = {};

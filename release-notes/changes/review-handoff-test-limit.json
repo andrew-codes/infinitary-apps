@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-handoff-test-limit",
+      "reason": "Tests only: the review handoff tests, which walk a change through two review rounds on real git, get a time limit sized to their measured work on Linux; nothing in the app changes."
+    }
+  ]
+}

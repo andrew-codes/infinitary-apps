@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "journey-listing-without-database-image",
+      "reason": "Tests only: the helper that migrates a test run's shared database builds it while loading only inside Vitest, so Playwright can list the journeys before any test file has built it; nothing in the app changes."
+    }
+  ]
+}

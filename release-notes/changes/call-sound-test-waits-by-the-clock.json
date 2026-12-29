@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-sound-test-waits-by-the-clock",
+      "reason": "Internal: the test that listens to a phone call's voice waits by the clock for a piece it is due, so it no longer fails on a busy Mac; the app's sound code is unchanged."
+    }
+  ]
+}

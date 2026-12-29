@@ -39,6 +39,11 @@ function fromRow(row: Row): ProjectTag {
 /** A tag change the store refuses, in words the first mate and Settings both show. */
 export class ProjectTagRefusal extends Error {}
 
+/** Every project's tags, each with how many tasks carry it (`ProjectTagStore.views`). */
+// i18n-exempt: SQL, never shown to a person
+export const TAGS_CARRIED = `SELECT t.*, (SELECT COUNT(*) FROM task_tags x WHERE x.tag_id = t.id AND x.state = 'on') AS carried
+         FROM project_tags t`;
+
 export class ProjectTagStore {
   private present: boolean | undefined;
   constructor(private readonly db: AppDatabase) {}
@@ -77,12 +82,7 @@ export class ProjectTagStore {
     const byProject = new Map<string, ProjectTagView[]>();
     if (!this.exists()) return byProject;
     // Every project view asks this, so its statement is compiled once.
-    const rows = prepared(
-      this.db,
-      // i18n-exempt: SQL, never shown to a person
-      `SELECT t.*, (SELECT COUNT(*) FROM task_tags x WHERE x.tag_id = t.id AND x.state = 'on') AS carried
-         FROM project_tags t`,
-    ).all() as (Row & { carried: number })[];
+    const rows = prepared(this.db, TAGS_CARRIED).all() as (Row & { carried: number })[];
     for (const row of rows) {
       const list = byProject.get(row.project_id) ?? [];
       list.push({

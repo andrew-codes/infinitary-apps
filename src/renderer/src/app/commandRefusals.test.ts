@@ -14,6 +14,19 @@ vi.mock("../cards/cardTask", () => ({
   cardTaskOf: (card: { id: string }) => cardTasks.get(card.id),
 }));
 
+/** The window's project focus, and each task's project as the board reads it. */
+const focus = vi.hoisted(() => ({
+  on: null as string | null,
+  taskProjects: new Map<string, string>(),
+}));
+vi.mock("./projectFocus", async (importOriginal) => {
+  const { holdsBack } = await import("@shared/projectFocus");
+  return {
+    ...(await importOriginal<typeof import("./projectFocus")>()),
+    focusHoldsBack: (card: { taskId?: string }) => holdsBack(card, focus.on, focus.taskProjects),
+  };
+});
+
 function card(id: string, overrides: Partial<Card> = {}): Card {
   return {
     id,
@@ -116,6 +129,7 @@ describe("why a window command cannot run now", () => {
       "cards.find-next",
       "cards.find-previous",
       "cards.find-or-task",
+      "cards.show-section",
       "cards.cursor",
       "cards.select-words",
       "focus.card-reply",
@@ -187,6 +201,7 @@ describe("why a window command cannot run now", () => {
       "settings.usage",
       "usage.unit",
       "settings.integrations",
+      "settings.community",
       "settings.panels",
       "settings.automation",
       "automation.pause-all",
@@ -703,6 +718,24 @@ describe("why a window command cannot run now", () => {
     );
   });
 
+  // INF-17658's plan: Allow, Not now and Stop work from the keyboard, and Stop wherever the window is.
+  it("allows and refuses a camera or microphone only while the shown card asks, and stops one from Settings too", () => {
+    const asks = { ...CLEAR, captureAllow: true, captureNotNow: true };
+    for (const id of ["cards.capture-allow", "cards.capture-not-now"] as const) {
+      expect(commandRefusal(id, HOME, asks), id).toBeNull();
+      expect(commandRefusal(id, HOME, CLEAR), id).toBe("No card asks for the camera or microphone");
+      expect(commandRefusal(id, { ...HOME, view: "settings" }, asks), id).not.toBeNull();
+    }
+    expect(commandRefusal("cards.capture-stop", HOME, CLEAR)).toBe(
+      "No card has the camera or microphone on",
+    );
+    for (const view of ["home", "settings"] as const)
+      expect(
+        commandRefusal("cards.capture-stop", { ...HOME, view }, { ...CLEAR, captureOn: true }),
+        view,
+      ).toBeNull();
+  });
+
   it("keeps the cards' commands to the home screen, where the cards are", () => {
     const settings = { ...HOME, view: "settings" as const };
     expect(commandRefusal("cards.minimize", settings, CLEAR)).toBe("Settings is open");
@@ -749,6 +782,35 @@ describe("why a window command cannot run now", () => {
     expect(commandRefusal("cards.minimize-all", { ...HOME, thisMac: closed }, CLEAR)).toBe(
       "Changes are off until Mac mini is back",
     );
+  });
+
+  // Issue #1690: focused on a project with none put aside, the refusal said no
+  // card was put aside at all while the focus held cards put aside in other
+  // projects back. It names how many stay put aside there.
+  it("names how many cards the project focus leaves put aside in other projects", () => {
+    focus.on = "p-lab";
+    focus.taskProjects = new Map([
+      ["t-inf", "p-inf"],
+      ["t-web", "p-web"],
+      ["t-lab", "p-lab"],
+    ]);
+    try {
+      const aside = (id: string, taskId: string) =>
+        card(id, { author: "crewmate", taskId, minimized: true });
+      const elsewhere = [aside("inf-1", "t-inf"), aside("inf-2", "t-inf"), aside("web-1", "t-web")];
+      expect(commandRefusal("cards.minimize-all", { ...HOME, cards: elsewhere }, CLEAR)).toBe(
+        "No card in this project is put aside; 3 are put aside in other projects",
+      );
+      expect(
+        commandRefusal("cards.minimize-all", { ...HOME, cards: [aside("web-1", "t-web")] }, CLEAR),
+      ).toBe("No card in this project is put aside; 1 is put aside in another project");
+      // A card of the focused project put aside is one the key brings back.
+      const withLab = [...elsewhere, aside("lab-1", "t-lab")];
+      expect(commandRefusal("cards.minimize-all", { ...HOME, cards: withLab }, CLEAR)).toBeNull();
+    } finally {
+      focus.on = null;
+      focus.taskProjects = new Map();
+    }
   });
 
   it("moves between the window's parts from home or Settings, but not during a recording", () => {

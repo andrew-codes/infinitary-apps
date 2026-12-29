@@ -1,17 +1,26 @@
 /**
  * The rule the captain's words set for Critique on a plan card (#426's plan,
- * part critique-button): no order of Critique presses closes the plan or
- * approves it. A bounded check on the real path: every sequence of up to
- * three steps - a Critique press, a press with words, the critic's verdict,
- * the planner revising its card - runs through the real `CardActions.act`,
- * card emit, critique start and settle. After each step the plan card is
- * still up under its id, no card_resolved is on the planner's record, the
+ * part critique-button, and INF-16580's part critique-sends-card-away): no
+ * order of Critique presses closes the plan or approves it, and the plan
+ * card is back on the stack once nothing holds it. A bounded check on the
+ * real path: every sequence of three steps - a Critique press, a press with
+ * words, the critic's clear, findings or blocked verdict, the planner
+ * revising its card, a planner turn ending, the critic stopped, the captain
+ * bringing the card forward - runs through the real `CardActions.act`, card
+ * emit, critique start, settle, close-out and stage, and every shorter
+ * sequence is checked as a prefix. After each step the plan card is still
+ * open under its id, no card_resolved is on the planner's record, the
  * planning task is open, and it has no children but its critiques, so no
- * plan part was filed. Where Critique is offered and how many critiques
- * started is worked out here from the steps alone: a press starts one while
- * none runs and none finished on the version shown.
+ * plan part was filed. Where Critique is offered, how many critiques
+ * started and whether the card waits off the stack is worked out here from
+ * the steps alone: a press starts one while none runs and none finished on
+ * the version shown, and sends the card away; the card waits while the
+ * critique runs and, after a clear or findings verdict, until a planner
+ * turn ends; a blocked verdict, a stopped critic or bringing it forward
+ * brings it back at once.
  */
 
+import { onStage } from "@shared/cards";
 import { isPlanCritique, PLAN_CRITIQUE_ACTION } from "@shared/planCritique";
 import { describe, expect, it } from "vitest";
 import {
@@ -30,7 +39,17 @@ import { seedProject } from "../workspace/seedProject";
 fakeCrewTimersEachTest();
 initOverflowDir(scratchDir("plan-critique-bounded-overflow-"));
 
-const STEPS = ["press", "press-words", "verdict", "revise"] as const;
+const STEPS = [
+  "press",
+  "press-words",
+  "clear",
+  "findings",
+  "blocked",
+  "revise",
+  "close-out",
+  "stopped",
+  "forward",
+] as const;
 type Step = (typeof STEPS)[number];
 const BOUND = 3;
 
@@ -52,7 +71,7 @@ const PLAN = {
 };
 const bodyAt = (revision: number) => `<p>The plan reads the meter, revision ${revision}.</p>`;
 
-const VERDICT = {
+const FINDINGS = {
   verdict: "findings",
   findings: [
     {
@@ -67,14 +86,24 @@ const VERDICT = {
   ],
   blocked_reason: "",
 };
+const VERDICTS = {
+  clear: { verdict: "clear", findings: [], blocked_reason: "" },
+  findings: FINDINGS,
+  blocked: { verdict: "blocked", findings: [], blocked_reason: "the card file was empty" },
+} as const;
 
-/** What the steps alone say: whether a critique runs, which revision it and the last finished one read, how many started. */
+/**
+ * What the steps alone say: whether a critique runs, which revision the
+ * last finished one read, how many started, and whether the plan card waits
+ * off the stack for its critique.
+ */
 type Expected = {
   running: boolean;
   startedAt: number | undefined;
   doneAt: number | undefined;
   started: number;
   revision: number;
+  away: boolean;
 };
 
 function expectedAfter(state: Expected, step: Step): Expected {
@@ -82,12 +111,31 @@ function expectedAfter(state: Expected, step: Step): Expected {
     case "press":
     case "press-words":
       return offered(state)
-        ? { ...state, running: true, startedAt: state.revision, started: state.started + 1 }
+        ? {
+            ...state,
+            running: true,
+            startedAt: state.revision,
+            doneAt: undefined,
+            started: state.started + 1,
+            away: true,
+          }
         : state;
-    case "verdict":
+    case "clear":
+    case "findings":
       return state.running ? { ...state, running: false, doneAt: state.startedAt } : state;
+    case "blocked":
+    case "stopped":
+      return state.running ? { ...state, running: false, away: false } : state;
     case "revise":
-      return { ...state, revision: state.revision + 1 };
+    case "close-out":
+      // A planner turn's end returns a card whose critique is in, never one still running.
+      return {
+        ...state,
+        revision: step === "revise" ? state.revision + 1 : state.revision,
+        away: state.away && state.running,
+      };
+    case "forward":
+      return { ...state, away: false };
   }
 }
 
@@ -123,6 +171,7 @@ async function run(steps: readonly Step[]): Promise<void> {
   await h.specs[0]?.onCard?.({ ...PLAN, body: bodyAt(0) } as never);
   await endTurn(planner, taskId, "The plan is up.");
   await tick();
+  // The snapshot is what every window and phone reads, an older phone included.
   const shown = () => h.supervisor.cards.snapshot().find((entry) => entry.taskId === taskId);
   const cardId = shown()?.id;
   expect(cardId).toBeTruthy();
@@ -135,6 +184,7 @@ async function run(steps: readonly Step[]): Promise<void> {
     doneAt: undefined,
     started: 0,
     revision: 0,
+    away: false,
   };
   for (const [index, step] of steps.entries()) {
     const at = `${steps.join(" > ")} (step ${index + 1})`;
@@ -160,7 +210,6 @@ async function run(steps: readonly Step[]): Promise<void> {
               }
             : undefined,
         ))().catch((caught: unknown) => ({ refused: String(caught) }));
-      // A press on a card that offers no Critique is refused and changes nothing.
       pressAnswer = { answer, startsOne };
       await tick();
       if (startsOne) {
@@ -184,26 +233,45 @@ async function run(steps: readonly Step[]): Promise<void> {
         expect(briefed(), `${at}: the critic never heard its brief`).toBe(true);
       }
       state = expectedAfter(state, step);
-    } else if (step === "verdict") {
+    } else if (step === "clear" || step === "findings" || step === "blocked") {
       const critique = critiques().find((child) => h.tasks.get(child.id)?.status === "active");
       if (critique) {
         const spec = h.specs.findIndex((entry) => entry.taskId === critique.id);
         const critic = critics[spec - 1];
         if (spec < 1 || !critic) throw new Error(`${at}: the critic never opened`);
-        await h.specs[spec]?.onReport?.("Critiqued the plan.", undefined, { result: VERDICT });
+        await h.specs[spec]?.onReport?.("Critiqued the plan.", undefined, {
+          result: VERDICTS[step],
+        });
         await reportTurn(critic, critique.id, "Critiqued the plan.");
-        await tick();
-        // The findings start a planner turn; it ends without changing the card.
-        if (h.tasks.get(taskId)?.status === "active") await endTurn(planner, taskId);
         await tick();
       }
       state = expectedAfter(state, step);
-    } else {
-      // A planner revises its card in a turn of its own, here one the first mate's words start.
-      await h.supervisor.steer.steerCrewmate(taskId, "Revise the plan.", "firstmate");
+    } else if (step === "stopped") {
+      const critique = critiques().find((child) => h.tasks.get(child.id)?.status === "active");
+      if (critique)
+        await h.supervisor.settling.closing.closeTask(critique.id, {
+          status: "dropped",
+          reason: "cancelled",
+          actor: "firstmate",
+        });
       await tick();
-      await h.specs[0]?.onCard?.({ ...PLAN, body: bodyAt(state.revision + 1) } as never);
-      await endTurn(planner, taskId, "Revised the plan.");
+      state = expectedAfter(state, step);
+    } else if (step === "forward") {
+      h.supervisor.cards.showOpenCard(cardId as string);
+      await tick();
+      state = expectedAfter(state, step);
+    } else {
+      // A planner works in a turn of its own: the one a verdict's findings
+      // started, or one the first mate's words start here.
+      await h.supervisor.steer.steerCrewmate(
+        taskId,
+        step === "revise" ? "Revise the plan." : "Read the critique.",
+        "firstmate",
+      );
+      await tick();
+      if (step === "revise")
+        await h.specs[0]?.onCard?.({ ...PLAN, body: bodyAt(state.revision + 1) } as never);
+      await endTurn(planner, taskId, step === "revise" ? "Revised the plan." : "Read it.");
       await tick();
       state = expectedAfter(state, step);
     }
@@ -226,17 +294,20 @@ async function run(steps: readonly Step[]): Promise<void> {
       at,
     ).toBe(offered(state));
     expect(card?.actions.find((action) => action.default)?.id, at).toBe("build");
+    expect(card && onStage(card), `${at}: on the stack`).toBe(!state.away);
     if (pressAnswer)
       expect(pressAnswer.answer, at).toEqual(
-        pressAnswer.startsOne ? {} : { refused: expect.stringContaining("not offered") },
+        // A card off the stack refuses every choice until it returns; one on it refuses a Critique it no longer offers.
+        pressAnswer.startsOne ? {} : { refused: expect.stringMatching(/not offered|not ready/) },
       );
   }
 }
 
-describe("no order of Critique presses closes or approves the plan", () => {
-  const all = [1, 2, BOUND].flatMap((length) => [...sequences(length)]);
+describe("no order of Critique presses closes or approves the plan, and the card comes back", () => {
+  // Each step is checked as it lands, so the three-step sequences check every shorter one as their prefix.
+  const all = [...sequences(BOUND)];
 
-  it(`holds for every sequence of up to ${BOUND} steps (${all.length} sequences)`, async () => {
+  it(`holds for every sequence of ${BOUND} steps and its prefixes (${all.length} sequences)`, async () => {
     for (const steps of all) await run(steps);
   }, 300_000);
 });

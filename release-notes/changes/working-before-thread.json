@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "working-before-thread",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "A crewmate's card shows when it is working, before anyone replies",
+      "body": "A card from a crewmate that nobody has replied under now shows a working line above its field while that crewmate works, with what it is doing now. Press the line to open the crewmate's conversation. When the work ends, the line goes and the field moves back up. On iPhone, iPad and Android the card shows working with a spinner in the same place.",
+      "picture": {
+        "dark": "working-before-thread-dark.webp",
+        "light": "working-before-thread-light.webp",
+        "alt": "A crewmate's plan card with no replies: above its field, an orange dot, working, and Rendering the preview at 1280 px"
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -13,8 +13,9 @@ import { useShellStore } from "./store";
  * (docs/view.md, "A Mac that runs work"; design skill
  * `components/devices/DevicesTab`, "A Mac that has not finished setting
  * up"): under the input of a window that controls another computer and runs
- * its work, while its work cannot be set up or has not reached that
- * computer, with Try again and Not now. The window sets its work up again
+ * its work, or at the foot of one that computer refuses to let control it
+ * (`ControlOffNotes`), while its work cannot be set up or has not reached
+ * that computer, with Try again and Not now. The window sets its work up again
  * by itself at every connection to its home, the first of each launch
  * included, and as it comes back to the front; Try again checks it now. Not
  * now folds the notice into a quiet line at the top bar's left, beside the
@@ -65,6 +66,10 @@ function noticeWords(reason: WorkSetupReason, home: string): string {
       return m.viewWorkNoBackground(words);
     case "newer-work":
       return m.viewWorkNewerWork(words);
+    case "not-started":
+      return m.viewWorkNotStarted(words);
+    case "not-running":
+      return m.viewWorkNotRunning(words);
     case "local-network":
       return m.viewWorkLocalNetwork(words);
     default:

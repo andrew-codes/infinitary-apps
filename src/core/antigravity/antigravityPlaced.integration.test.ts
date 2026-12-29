@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import type { AgyScenario, AgyStep } from "../../../tests/helpers/agyStandIn";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import {
   placedContractCleanup,
   placedContractWorld,
@@ -16,7 +15,9 @@ import { appPathsFor } from "../paths";
 import { antigravityAvailableModels } from "./antigravityModels";
 import { createAntigravitySessionFactory } from "./session";
 
-keepCrewGroupsOff();
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.1 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
 
 type Exchange = {
   pid?: number;

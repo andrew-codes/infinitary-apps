@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "browser-pictures-hide-drawn-keys",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's picture of a page no longer shows a key the crewmate cannot read",
+      "body": "Once you hand a task's browser back, the crewmate takes no picture of a page that shows a key as text. It missed keys a page hides from screen readers and keys behind an open dialog, so a picture could show an API key you had just made. Those pages are not photographed now either.",
+      "noPicture": "No screen changes: only which pages a crewmate may photograph after you hand them back changes.",
+      "docsSite": ["the-crews-browser"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,9 +1,8 @@
-import { HERE } from "@shared/deviceNames";
 import type { DeviceAddresses } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import { useState } from "react";
 import { Button } from "../design";
-import { useHereAs } from "../devices/useFirstMatePlace";
+import { useFirstMateName } from "../devices/useFirstMatePlace";
 import { joinedWhen } from "./devicesWords";
 import { SettingError } from "./settingRows";
 
@@ -20,7 +19,7 @@ export function AddedAddresses({
   addresses: DeviceAddresses | null;
   now?: number;
 }) {
-  const here = useHereAs();
+  const firstMateName = useFirstMateName();
   const [removing, setRemoving] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const added = addresses?.added ?? [];
@@ -29,7 +28,9 @@ export function AddedAddresses({
     <div className="fm-devices-added" data-added-addresses="">
       <div className="fm-devices-added-label">{m.settingsDevicesAddedLabel()}</div>
       <div className="fm-devices-aside-say">
-        {m.settingsDevicesAddedSay({ home: here(HERE.this) })}
+        {firstMateName
+          ? m.settingsDevicesAddedSay({ home: firstMateName })
+          : m.settingsDevicesAddedSayHere()}
       </div>
       {added.map((entry) => (
         <div className="fm-devices-row" data-added-address={entry.address} key={entry.address}>

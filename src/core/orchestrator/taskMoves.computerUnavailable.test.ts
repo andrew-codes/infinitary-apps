@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HERE } from "@shared/deviceNames";
 import type { AwayCopy } from "@shared/placement";
-import { computerMoveLine, leftBehindLine } from "@shared/recordBar";
+import { computerMoveLine } from "@shared/recordBar";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -69,26 +69,39 @@ describe("a started task moves to another computer (INF-1713, real git)", {
     return { ...h, held, broughtAt };
   }
 
+  /** What the record says stays on the Mac mini, 3 hours after `onMiniWithWorkThere` brought `held` home. */
+  const staysOnMini = (held: string) => ({
+    text: `It continues from commit ${held.slice(0, 7)}, which ${HERE.this} brought here 3 hours ago. What only Kun's Mac mini holds stays there: commits after that one, edits not committed, files git does not track, and the files in its task folders there.`,
+    said: {
+      m: "recordMoveLeavesBehindSince",
+      a: {
+        commit: held.slice(0, 7),
+        computer: "Kun's Mac mini",
+        home: { m: "placeThisComputer" },
+        ago: { m: "recordMoveHoursAgo", a: { count: 3 } },
+      },
+    },
+  });
+
   it("moves a task off a computer out of reach from the commit this Mac holds, only after saying what stays behind", async () => {
     // INF-4835, the captain: "Continue the same task there from what your
     // main Mac holds, after saying what stays behind".
     const h = await onMiniWithWorkThere();
     h.reach.mini = false;
     const record = () => h.tasks.get(h.taskId) as TaskRecord;
-    const line = leftBehindLine(
-      "Kun's Mac mini",
-      h.held,
-      { at: h.broughtAt, now: Date.now() },
-      HERE.this,
-    );
-    expect(line).toContain("brought here 3 hours ago");
+    const { text: line, said: leftBehindSaid } = staysOnMini(h.held);
     // The record offers the move, and the crew line says how it would go.
     expect(h.supervisor.moves.computerMoveFacts(record())).toEqual({ movable: true });
     expect(h.supervisor.moves.awayFact(record())).toContain(
-      `On the captain's yes, move_task with leave_behind continues it`,
+      `On the captain's yes, infinitary-task-axi move with leave_behind continues it`,
     );
     const options = await h.supervisor.moves.moveOptions(h.taskId);
-    expect(options).toMatchObject({ ok: true, from: "Kun's Mac mini", leftBehind: line });
+    expect(options).toMatchObject({
+      ok: true,
+      from: "Kun's Mac mini",
+      leftBehind: line,
+      leftBehindSaid,
+    });
     const refused = await h.supervisor.moves.requestComputerMove(h.taskId, AIR, "firstmate");
     expect(refused.ok).toBe(false);
     expect(refused.text).toContain(line);
@@ -162,12 +175,12 @@ describe("a started task moves to another computer (INF-1713, real git)", {
         to: "Kun's MacBook Air",
         state: "waiting",
         waitingFor: ["its crewmate's current turn ends", "Kun's Mac mini is in reach"],
-        leftBehind: leftBehindLine(
-          "Kun's Mac mini",
-          h.held,
-          { at: h.broughtAt, now: Date.now() },
-          HERE.this,
-        ),
+        waitingForSaid: [
+          { m: "crewmateMoveTurnEnds" },
+          { m: "crewmateMoveComputerInReach", a: { computer: "Kun's Mac mini" } },
+        ],
+        leftBehind: staysOnMini(h.held).text,
+        leftBehindSaid: staysOnMini(h.held).said,
         toId: AIR,
       },
     });

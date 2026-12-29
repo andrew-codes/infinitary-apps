@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "deleted-practice-version-base",
+      "reason": "The branch check of a change started on another change still measures it from the practice version underneath after that version's ref is deleted, so it judges only its own work; this changes only how the project checks its own changes."
+    }
+  ]
+}

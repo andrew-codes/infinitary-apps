@@ -8,21 +8,29 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_CLIENT_MISSING_TEXT } from "@shared/claudeClient";
 import { atUtilityQos } from "../utilityQos";
-import type { ClaudeAccessSettings } from "./claudeAccess";
+import { accessForClient, type ClaudeAccessSettings, carriedAccess } from "./claudeAccess";
 import { claudeEnvFor, resolveClaudeExecutable } from "./claudeCli";
+import { ClaudeClientExit } from "./claudeClientProcess";
+import {
+  type ClaudeNetwork,
+  readClaudeNetwork,
+  withClaudeNetwork,
+  withoutProxyAddresses,
+} from "./claudeNetwork";
+import { handedSettings } from "./claudeSettingsFile";
 
 /**
  * One idle session of the installed Claude client: opened over an input
  * stream that never yields, so the client answers control requests and no
  * turn ever starts, asked one thing, and closed on every path, the time
- * limit included. The model list read and the idle sign-in renewal both use
+ * limit included. Model discovery, plan usage and idle sign-in renewal use
  * it (`claudeModelCatalog.ts`, `claudeUsageRead.ts`).
  *
  * It runs under the production credential boundary: the installed
  * executable (or INFINITARY_CLAUDE_CLI), the account's own folder named in
  * CLAUDE_CONFIG_DIR (or, with none given, the machine's default login with
- * it unset), no ambient key, none of the person's own Claude settings and
- * none of their connectors.
+ * it unset), no ambient key, none of the person's own Claude settings but
+ * their access and network setup, and none of their connectors.
  */
 
 export type IdleClaudeQueryFactory<Q extends Pick<Query, "close">> = (params: {
@@ -42,6 +50,8 @@ export type IdleClaudeQueryOptions<Q extends Pick<Query, "close">> = {
   configDir?: string;
   /** The person's own token command, address and gateway headers, as a session is handed them (`claudeAccess.ts`). */
   settings?: ClaudeAccessSettings;
+  /** The person's proxy and certificate authority; absent, read from their settings file (`claudeNetwork.ts`). */
+  network?: () => Promise<ClaudeNetwork>;
   /**
    * Laid over the child's environment after the credential boundary, as
    * `RunClaude`'s `env` is. Only tests set it, to box a client into scratch
@@ -55,10 +65,27 @@ export type IdleClaudeQueryOptions<Q extends Pick<Query, "close">> = {
    * client's stderr is not read.
    */
   output?: (text: string) => void;
+  /**
+   * Ends the session early when it aborts, failing it with
+   * `IdleClaudeQueryStopped`. Given, the session settles only once the
+   * client process has exited (`CLIENT_EXIT_WAIT_MS`), on every path: the
+   * model list read holds its account's store until then
+   * (`claudeStoreLease.ts`).
+   */
+  stop?: AbortSignal;
 };
 
 /** The time limit ended the session before `ask` settled. */
 export class IdleClaudeQueryTimeout extends Error {}
+
+/** `stop` ended the session before `ask` settled. */
+export class IdleClaudeQueryStopped extends Error {}
+
+/**
+ * How long a closed client may take to exit before it is killed, and again
+ * after the kill before the session settles regardless.
+ */
+export const CLIENT_EXIT_WAIT_MS = 5_000;
 
 /** No Claude client is installed here; its message is `CLAUDE_CLIENT_MISSING_TEXT`. */
 export class ClaudeClientMissing extends Error {
@@ -84,35 +111,70 @@ export async function withIdleClaudeQuery<Q extends Pick<Query, "close">, T>(
     options.factory ??
     ((await import("@anthropic-ai/claude-agent-sdk"))
       .query as unknown as IdleClaudeQueryFactory<Q>);
+  const network = await (options.network ?? readClaudeNetwork)();
+  // The account's own login, or the machine's default, and nothing
+  // ambient - the same boundary a crewmate session runs under (claudeCli.ts).
+  const env = {
+    ...withClaudeNetwork(claudeEnvFor(undefined, options.configDir), network),
+    ...options.env,
+  };
+  const access = carriedAccess(await accessForClient(options.settings, env));
+  const flags = await handedSettings(access.settings);
+  try {
+    // Stopped before its client spawned: start none while a sign-in waits.
+    if (options.stop?.aborted) throw new IdleClaudeQueryStopped();
+    return await askIdleClient(options, ask, factory, {
+      env: { ...env, ...access.env, ...options.env },
+      ...(Object.keys(access.settings).length > 0 ? { settings: flags.settings } : {}),
+      ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
+    });
+  } finally {
+    await flags.remove();
+  }
+}
+
+/** The session itself, on a client started with `start`: closed on every path. */
+async function askIdleClient<Q extends Pick<Query, "close">, T>(
+  options: IdleClaudeQueryOptions<Q>,
+  ask: (query: Q) => Promise<T>,
+  factory: IdleClaudeQueryFactory<Q>,
+  start: Pick<Options, "env" | "settings" | "pathToClaudeCodeExecutable">,
+): Promise<T> {
   const input = idleInput();
-  const output = options.output ? stderrReader(options.output) : undefined;
+  const shown = withoutProxyAddresses(start.env ?? {});
+  const write = options.output;
+  const output = write ? stderrReader((text) => write(shown(text))) : undefined;
+  const exits = options.stop
+    ? { exit: new ClaudeClientExit(), children: [] as ChildProcess[] }
+    : undefined;
   const query = factory({
     prompt: input,
     options: {
+      ...start,
       cwd: options.cwd ?? process.cwd(),
-      // The account's own login, or the machine's default, and nothing
-      // ambient - the same boundary a crewmate session runs under (claudeCli.ts).
-      env: { ...claudeEnvFor(undefined, options.configDir), ...options.env },
       // The user's own machine-wide Claude configuration is theirs: the
       // client answers as a crewmate run would see it.
       settingSources: [],
-      ...(options.settings && Object.keys(options.settings).length > 0
-        ? { settings: options.settings }
-        : {}),
       // Only the app's own tool servers, here none: the person's
       // connectors, plugins and project `.mcp.json` never mount.
       strictMcpConfig: true,
-      ...(executable ? { pathToClaudeCodeExecutable: executable } : {}),
       ...(options.output ? { extraArgs: { "debug-to-stderr": null } } : {}),
-      ...(options.utilityQos || output
+      ...(options.utilityQos || output || exits
         ? {
-            spawnClaudeCodeProcess: (spawned) =>
-              spawnClient(spawned, options.utilityQos === true, output),
+            spawnClaudeCodeProcess: (spawned) => {
+              const child = spawnClient(spawned, options.utilityQos === true, output);
+              if (exits) {
+                exits.exit.watch(child);
+                exits.children.push(child);
+              }
+              return child;
+            },
           }
         : {}),
     },
   });
   let timer: NodeJS.Timeout | undefined;
+  let onStop: (() => void) | undefined;
   try {
     return await Promise.race([
       ask(query),
@@ -122,11 +184,22 @@ export async function withIdleClaudeQuery<Q extends Pick<Query, "close">, T>(
           options.timeoutMs,
         );
       }),
+      ...(options.stop
+        ? [
+            new Promise<never>((_resolve, reject) => {
+              onStop = () => reject(new IdleClaudeQueryStopped());
+              if (options.stop?.aborted) onStop();
+              else options.stop?.addEventListener("abort", onStop, { once: true });
+            }),
+          ]
+        : []),
     ]);
   } finally {
     if (timer) clearTimeout(timer);
+    if (onStop) options.stop?.removeEventListener("abort", onStop);
     input.end();
     query.close();
+    if (exits) await clientsExited(exits.exit, exits.children);
     // The client's last lines can still be in the pipe when the answer
     // settles; the caller reads them right after, so wait for the end.
     await output?.ended();
@@ -139,6 +212,28 @@ export async function withIdleClaudeQuery<Q extends Pick<Query, "close">, T>(
  * after the client itself exits.
  */
 export const CLIENT_STDERR_DRAIN_MS = 2_000;
+
+/**
+ * Resolves once every client a session spawned has exited: one still running
+ * after `CLIENT_EXIT_WAIT_MS` is killed, and the wait ends after one more.
+ */
+async function clientsExited(exit: ClaudeClientExit, children: ChildProcess[]): Promise<void> {
+  const running = exit.running();
+  if (!running || (await settlesWithin(running, CLIENT_EXIT_WAIT_MS))) return;
+  for (const child of children)
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  await settlesWithin(running, CLIENT_EXIT_WAIT_MS);
+}
+
+function settlesWithin(promise: Promise<void>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise.then(() => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /** Forwards a spawned client's stderr to `write`, and says when it ended. */
 function stderrReader(write: (text: string) => void) {
@@ -198,7 +293,7 @@ function spawnClient(
   options: SpawnOptions,
   utilityQos: boolean,
   output?: ReturnType<typeof stderrReader>,
-): SpawnedProcess {
+): ChildProcess & SpawnedProcess {
   const command = utilityQos
     ? atUtilityQos(options.command, options.args)
     : { file: options.command, args: [...options.args] };

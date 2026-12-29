@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "run-watch-own-turn",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Smoother typing and scrolling while the app watches many workflow runs",
+      "body": "When the answers about many watched workflow runs arrived at once, the app wrote them all down in one go, and the window could pause for up to a quarter of a second. It now writes them down one run at a time and lets you keep typing and scrolling in between.",
+      "noPicture": "Nothing on screen changes: the app pauses less often.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "approved-rebuild-phone-priority",
+      "reason": "Internal CI guidance for requesting iPhone checks after batch rebuilds; no change to the app."
+    }
+  ]
+}

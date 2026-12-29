@@ -6,8 +6,8 @@ import { servedDateTime } from "@shared/i18n/format";
  * crewmate mentions time, by default it should use the user's local time.
  * UTC is very difficult to understand").
  *
- * The rule itself is one sentence of `CARD_AUTHORING`, which every persona
- * reads once; this is only the fact it needs. The zone is this Mac's own
+ * The rule itself is one sentence of `CARD_AUTHORING`, which every persona's
+ * prompt carries once (a crewmate's in `CREWMATE_WRITING`); this is only the fact it needs. The zone is this Mac's own
  * zone, read where the host builds the words, and its offset is the one in
  * force at `at`, so a model can turn a time a source gives in UTC into the
  * captain's local time without knowing the zone's daylight-saving rules.

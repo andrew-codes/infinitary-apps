@@ -1,4 +1,10 @@
+import { contractChange, listsChange } from "@core/connection/contractChanges";
+import { PANELS_IN_EVERY_WINDOW } from "@core/connection/viewHello";
 import type { JoinedHome, OwnLook } from "@core/devices/joinedHome";
+import type { FoldedInto16 } from "@shared/contractFeatures";
+import { HERE } from "@shared/deviceNames";
+import * as m from "@shared/i18n/messages.generated";
+import { type CoreInvokeChannel, parseInvokeRequest } from "@shared/ipc";
 import {
   presetKeymap,
   readSavedKeymap,
@@ -11,6 +17,8 @@ import {
   type OwnList,
   type OwnListJoined,
   type OwnListRemoval,
+  ownListJoinedSchema,
+  ownListSchema,
   removeFromOwnList,
   renamedPick,
   withoutGonePicks,
@@ -23,8 +31,15 @@ import {
   type Layout,
   type PersonalPanels,
   type ShellPreferences,
+  shellPreferencesSchema,
 } from "@shared/preferences";
+import { splitLooks } from "@shared/themeLook";
 import type { PreferenceSource } from "../windowSize";
+
+/** One list of own styles and themes, kept there (docs/view.md, "Your own styles and themes"). */
+const SHARED_OWN_LIST = contractChange("shared-own-list");
+/** A home from before looks refuses a joining theme that carries one. */
+const THEME_LOOKS = contractChange("theme-looks");
 
 /** The look with the list's two halves in place of its own, less each pick `withoutGonePicks` drops. */
 function withList(look: Appearance, list: OwnList, held?: OwnList): Appearance {
@@ -299,5 +314,214 @@ export class ViewLook implements PreferenceSource {
     const value = this.get();
     this.emit(value);
     for (const listener of this.listeners) listener(value);
+  }
+}
+
+export function answerOwnLook(
+  look: ViewLook,
+  channel: CoreInvokeChannel,
+  rawArgs: unknown[],
+): unknown {
+  switch (channel) {
+    case "inf:shell:preferences":
+      return look.get();
+    case "inf:settings:appearance:get":
+      return look.get().appearance;
+    case "inf:settings:layout:get":
+      return look.get().layout;
+    case "inf:settings:appearance:set": {
+      const [appearance] = parseInvokeRequest("inf:settings:appearance:set", rawArgs);
+      return look.setAppearance(appearance);
+    }
+    case "inf:settings:layout:set": {
+      const [layout] = parseInvokeRequest("inf:settings:layout:set", rawArgs);
+      return look.setLayout(layout);
+    }
+    default:
+      throw new Error(`${channel} is not ${HERE.this}'s own.`);
+  }
+}
+
+/**
+ * What this window's own look follows of the first mate on another computer
+ * (docs/view.md): it starts from that look once, hears its panels switch, and
+ * keeps the one list of own styles and themes that first mate holds
+ * ("Your own styles and themes").
+ */
+export class FollowedLook {
+  private seeding: Promise<void> | null = null;
+  /** The one read or join of the list there in flight, after a welcome. */
+  private following: Promise<void> | null = null;
+
+  constructor(
+    private readonly look: ViewLook,
+    private readonly joined: JoinedHome,
+    private readonly home: {
+      invoke: (channel: CoreInvokeChannel, args: unknown[]) => Promise<unknown>;
+      /** The contract changes its newest welcome listed; null before any. */
+      changes: () => readonly string[] | null;
+      has: (name: FoldedInto16) => boolean;
+      name: () => string;
+    },
+    private readonly view: {
+      /** The window shows another first mate, whose look this one must not write. */
+      background: () => boolean;
+      disposed: () => boolean;
+    },
+  ) {}
+
+  async ownLook(channel: CoreInvokeChannel, rawArgs: unknown[]): Promise<unknown> {
+    // The window paints nothing until it has a look; a first one waits for
+    // the other Mac's, which this Mac starts from.
+    if (!this.look.seeded()) await this.seedLook();
+    return answerOwnLook(this.look, channel, rawArgs);
+  }
+
+  /**
+   * The look's two reads after a welcome, or on being shown while in reach:
+   * the other Mac's look once, when this Mac has none, and the list there.
+   * A link in the background writes no look, since the look it would write
+   * is the one the shown first mate draws with.
+   */
+  followLook(): void {
+    if (this.view.background()) return;
+    if (!this.look.seeded()) void this.seedLook();
+    void this.followOwnList();
+  }
+
+  /**
+   * The first mate's panels switch, read at every welcome (docs/view.md,
+   * "Panels in every window"): a first mate that sends no panel's files
+   * yet leaves them off here, as before.
+   */
+  async readPanels(): Promise<void> {
+    if (!this.home.has(PANELS_IN_EVERY_WINDOW)) {
+      this.look.heardPanels(null);
+      return;
+    }
+    try {
+      this.heardPanels(await this.home.invoke("inf:shell:preferences", []));
+    } catch {
+      // Out of reach: the next welcome reads it.
+    }
+  }
+
+  /**
+   * A switch heard before this Mac has a look of its own waits for the
+   * seed: told at once, it would paint the window in the catalog's look
+   * before the other Mac's saved one arrives. Each waits on the same seed,
+   * so they are told in the order heard; none is told once this view is
+   * gone, when closing refuses the seed.
+   */
+  heardPanels(payload: unknown): void {
+    if (!this.home.has(PANELS_IN_EVERY_WINDOW)) return;
+    const heard = shellPreferencesSchema.safeParse(payload);
+    if (!heard.success) return;
+    const { panels } = heard.data;
+    // In the background it seeds no look: being shown seeds it first.
+    if (this.look.seeded() || this.view.background()) this.look.heardPanels(panels);
+    else
+      void this.seedLook().then(() => {
+        if (!this.view.disposed()) this.look.heardPanels(panels);
+      });
+  }
+
+  /** A first mate there known, from its welcome, to keep no list of its own. */
+  private homeLacksList(): boolean {
+    const changes = this.home.changes();
+    return changes !== null && !listsChange(changes, SHARED_OWN_LIST);
+  }
+
+  /** This Mac's own styles and themes joined the list there, which it now only copies. */
+  listShared(): boolean {
+    return this.joined.ownListJoined() && !this.homeLacksList();
+  }
+
+  /**
+   * The first mate's look, heard after each change there, carries the list:
+   * this Mac's copy follows it, once its own has joined.
+   */
+  heardOwnList(payload: unknown): void {
+    if (this.view.background() || !this.listShared()) return;
+    const heard = shellPreferencesSchema.safeParse(payload);
+    if (!heard.success) return;
+    const { ambientOwnStyles, ownColorThemes } = heard.data.appearance;
+    this.look.keepList({ styles: ambientOwnStyles ?? [], themes: ownColorThemes ?? [] });
+  }
+
+  /**
+   * After each welcome, from a first mate that keeps the list: the first one
+   * joins this Mac's own styles and themes to it, once; each later one reads
+   * it again, for what changed while out of reach. Out of reach, the next
+   * welcome asks again.
+   */
+  private followOwnList(): Promise<void> {
+    if (
+      this.view.disposed() ||
+      this.view.background() ||
+      this.homeLacksList() ||
+      this.home.changes() === null
+    )
+      return Promise.resolve();
+    this.following ??= (async () => {
+      if (!this.look.seeded()) await this.seedLook();
+      if (this.joined.ownListJoined()) {
+        this.look.keepList(
+          ownListSchema.parse(await this.home.invoke("inf:settings:own-list:get", [])),
+        );
+        return;
+      }
+      const own = this.look.ownList();
+      const joining = listsChange(this.home.changes() ?? [], THEME_LOOKS)
+        ? own
+        : { ...own, themes: splitLooks(own.themes).themes };
+      const joined = ownListJoinedSchema.parse(
+        await this.home.invoke("inf:settings:own-list:join", [joining]),
+      );
+      this.joined.markOwnListJoined();
+      this.look.joinedList(joined.list, joined.renamed);
+    })()
+      .catch(() => {
+        // Out of reach or refused: the next welcome asks again.
+      })
+      .finally(() => {
+        this.following = null;
+      });
+    return this.following;
+  }
+
+  /**
+   * Remove in Settings: from the list there, and so from every computer;
+   * facing a first mate from before the list, from this Mac's own alone.
+   */
+  async removeOwn(rawArgs: unknown[]): Promise<OwnList> {
+    const [removal] = parseInvokeRequest("inf:settings:own-list:remove", rawArgs);
+    if (this.homeLacksList()) return this.look.removeOwn(removal);
+    if (!this.joined.ownListJoined()) await this.followOwnList();
+    // Unjoined, the list there lacks this Mac's own, which taking its answer would drop.
+    if (!this.joined.ownListJoined())
+      throw new Error(m.viewOwnListOutOfReach({ mac: this.home.name() }));
+    const list = ownListSchema.parse(
+      await this.home.invoke("inf:settings:own-list:remove", [removal]),
+    );
+    this.look.keepList(list);
+    return list;
+  }
+
+  /** Takes the other Mac's look once, when this Mac has none of its own yet. */
+  private seedLook(): Promise<void> {
+    this.seeding ??= this.home
+      .invoke("inf:shell:preferences", [])
+      .then((value) => {
+        const parsed: ShellPreferences = shellPreferencesSchema.parse(value);
+        this.look.seed({ appearance: parsed.appearance, layout: parsed.layout });
+      })
+      .catch(() => {
+        // Out of reach: the defaults stand in until it is back.
+      })
+      .finally(() => {
+        this.seeding = null;
+      });
+    return this.seeding;
   }
 }

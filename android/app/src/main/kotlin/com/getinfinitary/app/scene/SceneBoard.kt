@@ -4,6 +4,7 @@ import com.getinfinitary.kit.PhoneBoard
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneTaskList
 import com.getinfinitary.kit.PhoneTaskGroup
+import com.getinfinitary.kit.stepAsksCaptain
 
 /**
  * One task of the board as the crew scene reads it: only the facts the iPhone's `PhoneTask` hands its scene, taken from
@@ -33,11 +34,13 @@ data class SceneTask(
     val startAttemptPhase: String? = null,
     val startPolicy: String? = null,
     val requiredAction: Boolean = false,
+    /** Its step's card is still held on its waits (`stepAsksCaptain`), so it lists under Queued. */
+    val stepHeld: Boolean = false,
     val backlogSince: Double? = null,
     val firstmate: String? = null,
 ) {
     data class WorkPosture(val state: String, val reason: String, val batch: String? = null, val maintainers: Boolean? = null)
-    data class Place(val where: String, val name: String? = null)
+    data class Place(val key: String, val name: String? = null)
 
     /**
      * The Mac's `nowGroupOf` through its generated table. With no cards in hand the scene reads no card put aside, so a
@@ -49,7 +52,7 @@ data class SceneTask(
             waiting = waitingCardId != null,
             starting = startAttemptPhase == "preparing" || startAttemptPhase == "checking" || (status == "active" && activity == "starting"),
             onRequest = startPolicy == "on-request", minimized = answerNoteId != null,
-            backlog = backlogSince != null, handed = firstmate == "handed",
+            backlog = backlogSince != null, handed = firstmate == "handed", held = stepHeld,
         )
 
     /** The words the Tasks list gives the task's state, as the iPhone's `PhoneTask.state`. */
@@ -129,10 +132,11 @@ class SceneBoard(
                     status = t.status, createdAt = t.createdAt, activity = t.activity, tier = t.tier,
                     executionDeviceId = t.executionDeviceId, reviewOf = t.reviewOf, program = t.program,
                     workPosture = t.workPosture?.let { SceneTask.WorkPosture(it.state, it.reason, it.batch, it.maintainers) },
-                    place = t.place?.let { SceneTask.Place(it.where, it.name) },
+                    place = t.place?.let { SceneTask.Place(it.key, it.name) },
                     blockedBy = t.blockedBy, pinnedAt = t.pinnedAt, priority = t.priority, waitingCardId = t.waitingCardId,
                     answerNoteId = t.answerNoteId, startAttemptPhase = t.startAttempt?.phase, startPolicy = t.startPolicy,
-                    requiredAction = t.requiredAction != null, backlogSince = t.backlogSince, firstmate = t.firstmate,
+                    requiredAction = t.requiredAction != null, stepHeld = t.requiredAction?.let { !stepAsksCaptain(it) } == true,
+                    backlogSince = t.backlogSince, firstmate = t.firstmate,
                 )
             }
             val projects = board.projects.map { Project(it.id, it.name, it.repo != null, it.repo?.kind) }

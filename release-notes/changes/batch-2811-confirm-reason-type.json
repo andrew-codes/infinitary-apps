@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2811-confirm-reason-type",
+      "reason": "Types only: the split-out confirmations of waiting secret uses accept the same reason type as the approvals owner they call, so the project typechecks with both changes that met there. The built app is the same."
+    }
+  ]
+}

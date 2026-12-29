@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "moved-conversation-keeps-hold",
+      "kind": "fix",
+      "title": "Waiting tasks keep waiting after an app update",
+      "body": "A task held until something happens, such as an answer from support, could lose that wait after Infinitary updated or its crewmate moved to a new conversation: a routine background check or a priority change ended it, and the crewmate's short acknowledgement arrived as a report. The wait now stands until the crewmate reports or gets something new to act on.",
+      "area": "crewmates",
+      "noPicture": "Nothing on screen is drawn differently; a task's wait now lasts as long as it was set to.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

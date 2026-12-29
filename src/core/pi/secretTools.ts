@@ -1,5 +1,7 @@
 import { Type } from "typebox";
 import { type SecretAskAnswer, type SecretAskInput, secretAskHowProblem } from "../secrets/asks";
+import { SECRET_GIVE_COMMAND_WORDS } from "../secrets/commandWords";
+import { type SecretGiveCommand, type SecretGiveRequest, validSecretGive } from "../secrets/give";
 import { boundTool } from "../session/tools";
 
 /**
@@ -15,14 +17,26 @@ export const ASK_SECRET_TOOL_NAME = "ask_secret";
 export const ASK_SECRET_TOOL_DESCRIPTION =
   "Ask the captain to keep a key, token or password in Secrets: name each short (place only tells two of one name apart) or a reference to replace, and why; never a value. Give how when the captain must make or find it. The app raises its masked card; emit none. You hear once what was kept; cancel withdraws. Never ask for one in another tool: a crewmate moves it (bring-secrets skill).";
 
-/** What the first mate's ask reaches: the Secrets owner's ask, for the first mate. */
-export type SecretAskReach = {
+export const GIVE_SECRET_TOOL_NAME = "give_secret";
+
+export const GIVE_SECRET_TOOL_DESCRIPTION =
+  "Give a kept secret, by reference, to what uses it; never ask the captain to paste one. A connection that runs a program (an MCP server): connection and the variable it reads; runs adds it too. Any other key field: place, and its name, field and with; place list says what each takes. The app checks first, then raises its one card; emit none. You hear once how it ended; cancel withdraws.";
+
+/** What the first mate's ask and give reach: the Secrets owner's, for the first mate. */
+export type SecretAskReach = Partial<Pick<SecretGiveCommand, "give" | "cancelGive">> & {
+  restartLocked?: () => boolean;
   ask: (input: SecretAskInput) => Promise<SecretAskAnswer>;
   cancel: (id: string) => boolean;
+  /** The card a waiting give stands on. */
+  giveCard?: (id: string) => string | undefined;
 };
 
-/** `raised` hears the card id when an ask waits for the captain, so the turn counts it. */
-export function createSecretTools(reach: SecretAskReach, raised?: (askId: string) => void) {
+/** `raised` hears the ask's or give's id when it waits for the captain, so the turn counts its card. */
+export function createSecretTools(
+  reach: SecretAskReach,
+  raised?: (id: string, tool: typeof ASK_SECRET_TOOL_NAME | typeof GIVE_SECRET_TOOL_NAME) => void,
+) {
+  const { give, cancelGive } = reach;
   return [
     boundTool({
       name: ASK_SECRET_TOOL_NAME,
@@ -71,9 +85,65 @@ export function createSecretTools(reach: SecretAskReach, raised?: (askId: string
           return {
             text: "Refused: give an id, a reason and at least one secret, each by name (and place) or by replace with a kept reference, each once.",
           };
-        if (answer.state === "waiting") raised?.(answer.ask);
+        if (answer.state === "waiting") raised?.(answer.ask, ASK_SECRET_TOOL_NAME);
         return { text: JSON.stringify(answer) };
       },
     }),
+    ...(give && cancelGive ? [giveTool(give, cancelGive, raised)] : []),
   ];
+}
+
+/** What was named of these, so a mix of the two shapes is refused rather than half read. */
+function named<K extends string>(params: Partial<Record<K, unknown>>, keys: readonly K[]) {
+  return Object.fromEntries(
+    keys.flatMap((key) => (params[key] === undefined ? [] : [[key, params[key]]])),
+  );
+}
+
+function giveTool(
+  give: SecretGiveCommand["give"],
+  cancelGive: SecretGiveCommand["cancelGive"],
+  raised?: (id: string, tool: typeof GIVE_SECRET_TOOL_NAME) => void,
+) {
+  return boundTool({
+    name: GIVE_SECRET_TOOL_NAME,
+    label: "Give a kept secret",
+    description: GIVE_SECRET_TOOL_DESCRIPTION,
+    parameters: Type.Object({
+      id: Type.String({ minLength: 1, maxLength: 64 }),
+      reason: Type.Optional(Type.String()),
+      secret: Type.Optional(Type.String()),
+      connection: Type.Optional(Type.String()),
+      variable: Type.Optional(Type.String()),
+      runs: Type.Optional(Type.String()),
+      place: Type.Optional(Type.String()),
+      name: Type.Optional(Type.String()),
+      field: Type.Optional(Type.String()),
+      with: Type.Optional(Type.Unsafe<Record<string, string>>({ type: "object" })),
+      cancel: Type.Optional(Type.Boolean()),
+    }),
+    run: async (params) => {
+      if (params.cancel === true)
+        return {
+          text: JSON.stringify({ give: params.id, cancelled: await cancelGive(params.id) }),
+        };
+      const input = {
+        id: params.id,
+        reason: params.reason,
+        secret: params.secret,
+        to: named(params, ["connection", "variable", "runs", "place", "name", "field", "with"]),
+      } as SecretGiveRequest;
+      if (!validSecretGive(input))
+        return {
+          text: "Refused: nothing was asked. Give an id, a reason, the kept secret's reference, and either connection and variable or place.",
+        };
+      const answer = await give(input).catch(() => undefined);
+      if (!answer) return { text: "Refused: Secrets cannot answer now, so nothing was asked." };
+      if (answer.state !== "waiting") return { text: JSON.stringify(answer) };
+      raised?.(answer.give, GIVE_SECRET_TOOL_NAME);
+      return {
+        text: JSON.stringify({ ...answer, help: SECRET_GIVE_COMMAND_WORDS.waitingFirstMate }),
+      };
+    },
+  });
 }

@@ -1,5 +1,8 @@
+import { setCurrentLanguage } from "@shared/i18n/current";
+import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
+import { speakLanguage } from "@shared/i18n/load";
 import { taskStatusOf } from "@shared/taskPresentation";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { openInMemoryDatabase } from "../storage/db";
 import { queueWaitOf } from "./queueWait";
 import { TaskProtocol } from "./taskProtocol";
@@ -274,15 +277,22 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
       f.create("build", "when-ready");
       f.tick();
       const since = f.now();
-      f.tasks.placement.setGate("build", { kind: "at-time", until: since + 60_000 });
-      expect(f.line("build")).toMatchObject({ since });
-      expect(f.line("build")?.line).toContain("Waiting for its start time");
+      // A date by the running computer's own clock, so the line reads alike in every time zone.
+      const until = new Date(2027, 0, 16, 9, 30).getTime();
+      f.tasks.placement.setGate("build", { kind: "at-time", until });
+      // The captain's pick of a queued row's words (candidate 10 of the practice
+      // audit): when it starts, with no second time beside it.
+      expect(f.line("build")).toEqual({
+        line: "Starts Jan 16, 9:30 AM",
+        starts: until,
+        since,
+      });
       f.tick();
       f.tasks.updateFields("build", { priority: 0 }, "firstmate");
       expect(f.line("build")?.since).toBe(since);
       f.tasks.placement.setGate("build", {
         kind: "at-time",
-        until: since + 60_000,
+        until,
         reason: "Updated explanation",
       });
       expect(f.line("build")?.since).toBe(since);
@@ -369,10 +379,13 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
   describe("a crew filing's wait (#690)", () => {
     const VERDICT =
       "Leave planned: it changes the settings page, so it waits for your call on the old layout.";
-    const file = (f: ReturnType<typeof fixture>, id: string) => {
+    const HIGH = 1;
+    const NORMAL = 2;
+    const file = (f: ReturnType<typeof fixture>, id: string, priority = HIGH) => {
       f.create("origin", "when-ready");
       f.create(id);
       f.tasks.graph.link(id, "origin", "discovered-from", "crewmate");
+      f.tasks.updateFields(id, { priority }, "firstmate");
     };
     const words = (id: string, f: ReturnType<typeof fixture>) => {
       const shown = f.view(id);
@@ -413,6 +426,29 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
       }
     });
 
+    // INF-17646's plan, part followup-priority: a normal filing's words no
+    // longer say the first mate has not looked at it, since nobody asks them to.
+    it("waits for the captain's Start from the first when it is normal, and again once a high one is lowered", () => {
+      const f = fixture();
+      try {
+        file(f, "filed", NORMAL);
+        const waitsForStart = {
+          line: "Waits for your Start",
+          said: { m: "taskQueueWaitFilingYours" },
+          tile: "Waits for your Start",
+          filing: { state: "yours" },
+        };
+        expect(words("filed", f)).toEqual(waitsForStart);
+        f.tasks.updateFields("filed", { priority: HIGH }, "firstmate");
+        expect(words("filed", f).filing).toEqual({ state: "unread" });
+        f.tasks.updateFields("filed", { priority: NORMAL }, "firstmate");
+        expect(words("filed", f)).toEqual(waitsForStart);
+      } finally {
+        f.protocol.dispose();
+        f.db.close();
+      }
+    });
+
     it("keeps the first mate's go for work the captain asked for, stopped or gave the first mate", () => {
       const f = fixture();
       try {
@@ -434,7 +470,7 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
         f.tasks.graph.link("assigned", "origin", "discovered-from", "crewmate");
         for (const id of ["asked", "by-first-mate", "stopped", "assigned"]) {
           expect(f.view(id).crewFiling, id).toBeUndefined();
-          expect(words(id, f).said, id).toBeUndefined();
+          expect(words(id, f).said, id).toEqual({ m: "taskQueueWaitFirstmateGo" });
         }
         expect(f.line("asked")?.line).toContain("Waiting for the first mate’s go");
         expect(f.line("stopped")?.line).toContain("Waiting for the first mate’s go");
@@ -497,6 +533,75 @@ describe("a failed start ahead of the wait it still has", () => {
     try {
       f.tasks.close("base", { status: "done", reason: "merged", actor: "host" });
       expect(f.view("part").queueWait?.line.split(" · ")[0]).toBe(`Could not start. ${reason}`);
+    } finally {
+      f.protocol.dispose();
+      f.db.close();
+    }
+  });
+});
+
+// INF-18137: every start wait a queued task shows reads in the window's
+// language, saved with its fact so the phone words it in its own, while
+// the first mate's task reader keeps English.
+describe("a start wait in the window's language", () => {
+  afterEach(() => setCurrentLanguage(SOURCE_LANGUAGE));
+
+  it("words each wait and its date in German, its fact saved and the reader's line English", async () => {
+    const f = fixture();
+    try {
+      f.create("go");
+      f.create("ready", "when-ready");
+      f.create("first");
+      f.create("behind", "when-ready");
+      f.tasks.graph.link("first", "behind", "blocks", "firstmate");
+      f.create("level", "when-ready");
+      f.tasks.placement.setGate("level", {
+        kind: "quota-reset",
+        ref: "bucket:high",
+        cause: "pictures",
+      });
+      f.create("gone", "when-ready");
+      f.create("after-gone", "when-ready");
+      f.tasks.graph.link("gone", "after-gone", "blocks", "firstmate");
+      f.tasks.close("gone", { status: "dropped", reason: "cancelled", actor: "captain" });
+      const english = (id: string) =>
+        queryTasks(f.tasks, { key: id }, () => undefined).rows[0]?.waiting;
+      const before = Object.fromEntries(
+        ["go", "ready", "behind", "level", "after-gone"].map((id) => [id, english(id)]),
+      );
+      await speakLanguage("de");
+      const shown = (id: string) => f.view(id).queueWait;
+      const firstKey = f.tasks.get("first")?.key || "first";
+      const goneKey = f.tasks.get("gone")?.key || "gone";
+      expect(shown("go")?.line).toMatch(/^Wartet auf das Startsignal des ersten Offiziers · seit /);
+      expect(shown("go")?.said).toEqual({ m: "taskQueueWaitFirstmateGo" });
+      expect(shown("ready")?.line).toMatch(/^Wartet auf einen Computer, der sie startet · seit /);
+      expect(shown("ready")?.said).toEqual({ m: "taskQueueWaitComputer" });
+      expect(shown("behind")?.line).toMatch(
+        new RegExp(`^Wartet auf ${firstKey} \\(nicht gestartet\\) · seit `),
+      );
+      // A mark beside a key is worded here, so the wait keeps no fact.
+      expect(shown("behind")?.said).toBeUndefined();
+      expect(shown("level")?.line).toMatch(
+        /^Wartet auf ein Modell für schwere Aufgaben, das Bilder liest · /,
+      );
+      expect(shown("level")?.said).toEqual({ m: "taskQueueWaitLevelHighPictures" });
+      expect(shown("after-gone")?.line).toMatch(
+        new RegExp(`^Wartet auf ${goneKey} \\(aufgegeben\\) · `),
+      );
+      for (const id of ["go", "ready", "behind", "level", "after-gone"]) {
+        expect(shown(id)?.line, id).not.toContain("Waiting");
+        expect(taskStatusOf(f.view(id)).reason, id).toBe(shown(id)?.line);
+        // The first mate's reader reads the same wait in English.
+        expect(english(id), id).toBe(before[id]);
+      }
+      expect(before.go).toMatch(/^Waiting for the first mate’s go · since /);
+      expect(before.ready).toMatch(/^Waiting for a computer to start it · since /);
+      expect(before.behind).toMatch(
+        new RegExp(`^Waiting for ${firstKey} \\(not started\\) · since `),
+      );
+      expect(before.level).toMatch(/^Waiting for a model for hard tasks that reads pictures · /);
+      expect(before["after-gone"]).toMatch(new RegExp(`^Waiting for ${goneKey} \\(dropped\\) · `));
     } finally {
       f.protocol.dispose();
       f.db.close();

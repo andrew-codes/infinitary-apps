@@ -1,7 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { DICTATION_KEY_PICKING } from "../../src/shared/dictation";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { DICTATION_KEY, dictationCap, hintOnThisComputer } from "./dictation";
 import { type LaunchedApp, launchApp } from "./launch";
@@ -98,7 +97,7 @@ test("the one-row off switch releases the key and mic, and saves the chosen key 
     await screenshot("dictation-picking.png");
     await page.keyboard.press("a");
     await expect(row.getByRole("button", { name: "Dictation key" })).toHaveText(
-      DICTATION_KEY_PICKING,
+      m.settingsGeneralDictationPickingKey(),
     );
     await page.keyboard.press("Escape");
     await expect(row.getByRole("button", { name: "Dictation key" })).toContainText(dictationCap());

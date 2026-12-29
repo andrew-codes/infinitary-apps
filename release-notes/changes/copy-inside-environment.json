@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "id": "refused-copy-removal-said",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Says when your other computer keeps a closed task's working copy",
+      "body": "When a task that ran on another of your computers closes and that computer refuses to remove its working copy, such as when the copy holds work that was not saved, the task's activity now says the copy was kept, and the feed lists it once when that computer is next in touch. Discarding the closed task removes that copy. Before, nothing was said and the copy stayed there.",
+      "noPicture": "No screen changes: the task's activity and the feed show the line they already show when a closed task's work could not be saved.",
+      "noDocsSite": "The docs site does not describe what happens to a task's working copy when it closes on another computer.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "copy-inside-environment",
+      "reason": "Internal: a task's working copy can live inside its container with no folder shared, which virtual machines and cloud sandboxes will need. Every container app offered today shares folders, so no task uses this container mode yet."
+    }
+  ]
+}

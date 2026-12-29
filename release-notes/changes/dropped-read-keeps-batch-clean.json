@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "dropped-read-keeps-batch-clean",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A dropped connection no longer lets a batch take another task's work",
+      "body": "When the connection dropped while a batch formed, a change built on another task's unmerged work could carry that work into the batch as its own. The app now reads the branch again, and forms no batch until it has an answer.",
+      "noPicture": "This changes which work a batch carries after a dropped connection, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

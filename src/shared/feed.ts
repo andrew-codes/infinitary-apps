@@ -1,7 +1,7 @@
 import { cutText } from "@shared/textCut";
 import { z } from "zod";
-import { deviceJoinedOnlySaid } from "./deviceJoined";
-import { deviceJoinedLine } from "./devices";
+import { deviceJoinedSaid } from "./deviceJoined";
+import { PLACE_SAID } from "./deviceNames";
 import type { FmEvent } from "./events";
 import {
   englishOf,
@@ -13,7 +13,7 @@ import {
   saidSchema,
 } from "./i18n/said";
 import { FIRSTMATE_SESSION_ID } from "./observe";
-import { plainProblem } from "./plainProblem";
+import { plainProblem, plainProblemSaid } from "./plainProblem";
 import { withoutIntentLead } from "./rigor";
 import { deviceSignedOutLine } from "./signIns";
 import { taskEventKindSchema } from "./tasks";
@@ -89,7 +89,7 @@ export function reportSummary(text: string, limit = FEED_REPORT_LIMIT): string {
   return sentence.length <= limit ? sentence : cutText(sentence, limit).trimEnd();
 }
 
-/** Event types that can change Activity; also generates the native reader's refresh filter. */
+/** Event types that can change Activity. */
 export const FEED_EVENT_TYPES = [
   "task_event",
   "firstmate_note",
@@ -106,7 +106,10 @@ export const FEED_EVENT_TYPES = [
   "device_connection",
   "device_left",
   "device_ability",
+  "device_scheduler",
   "device_reset_removal",
+  "server_silent",
+  "stop_unasked",
   "device_signed_in",
   "device_signed_out",
   "turn_failed",
@@ -119,11 +122,42 @@ function isFeedEvent(event: FmEvent): event is FeedEvent {
 }
 
 /**
+ * The panel a captain's change came from, as a line's fill: the saved fact of
+ * one of the app's own panels' title, worded where the line is shown, or the
+ * title as written, for a panel added from elsewhere or a line saved before
+ * the fact was.
+ */
+function panelFill(panel: string, panelSaid: SaidPart | undefined): string | SaidPart {
+  return panelSaid ?? panel;
+}
+
+/**
+ * A change's whole Activity line, led by who made it and, for the captain's,
+ * the panel it was made in (docs/ui-plugins.md, "Changing settings"): `text`
+ * is the change's English, or its fact (`donePart` on the action), so the
+ * change's words follow the reader's language beside the panel's title.
+ */
+export function changeLineSaid(
+  actor: string | undefined,
+  text: string | SaidPart,
+  panel?: string,
+  panelSaid?: SaidPart,
+): Said {
+  return actor === "captain"
+    ? panel
+      ? said("feedCaptainSetInPanel", { text, panel: panelFill(panel, panelSaid) })
+      : said("feedCaptainSet", { text })
+    : actor
+      ? said("feedFirstMateSet", { text })
+      : said("feedPersonalized", { text });
+}
+
+/**
  * A whole line the captain's change in a panel made, led by who and the panel
  * (docs/ui-plugins.md, "Changing settings"): its fact worded where it is shown
  * when it is one level deep, else its English.
  */
-function inPanel(panel: string, text: string, fact?: Said): Omit<FeedLine, "at"> {
+function inPanel(panel: string | SaidPart, text: string, fact?: Said): Omit<FeedLine, "at"> {
   const part = fact ? saidPartSchema.safeParse(fact) : null;
   return line(
     "info",
@@ -134,7 +168,12 @@ function inPanel(panel: string, text: string, fact?: Said): Omit<FeedLine, "at">
   );
 }
 
-/** Who set a fact, as a line's lead ("Captain · "); none when the app did. */
+/**
+ * Who set a fact, as a line's lead ("Captain · "); none when the app did. The
+ * lead fills a blank of the line's own fact, and a fill holds one level, so
+ * the panel it names is the title as written, never the title's fact; a line
+ * whose fact fills the lead's blank instead names it (`changeLineSaid`).
+ */
 export function byWho(actor: string | undefined, panel?: string): string | SaidPart {
   return actor === "captain"
     ? panel
@@ -229,16 +268,7 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
     case "personalized":
       if (event.said) return line("info", event.said);
       // Tier A of talk-to-personalize: the change is the line, no card.
-      return line(
-        "info",
-        event.actor === "captain"
-          ? event.panel
-            ? said("feedCaptainSetInPanel", { text: event.text, panel: event.panel })
-            : said("feedCaptainSet", { text: event.text })
-          : event.actor
-            ? said("feedFirstMateSet", { text: event.text })
-            : said("feedPersonalized", { text: event.text }),
-      );
+      return line("info", changeLineSaid(event.actor, event.text, event.panel, event.panelSaid));
     case "user_turn": {
       const preview = reportSummary(event.text);
       return line("you", preview ? said("feedCaptainSaid", { preview }) : said("feedCaptainImage"));
@@ -264,7 +294,11 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
       // (delivery rigor phase 3); a derived rigor is the default and says
       // nothing here.
       if (event.panel && (event.said || event.description))
-        return inPanel(event.panel, event.description ?? "", event.said);
+        return inPanel(
+          panelFill(event.panel, event.panelSaid),
+          event.description ?? "",
+          event.said,
+        );
       if (event.said)
         return { kind: "info", text: event.description ?? englishOf(event.said), said: event.said };
       if (event.description) return { kind: "info", text: event.description };
@@ -285,7 +319,8 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
       );
     }
     case "repo_runs_on":
-      if (event.panel) return inPanel(event.panel, event.text, event.said);
+      if (event.panel)
+        return inPanel(panelFill(event.panel, event.panelSaid), event.text, event.said);
       return { kind: "info", text: event.text, ...(event.said ? { said: event.said } : {}) };
     case "repo_unregistered":
       return line(
@@ -293,18 +328,34 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
         said("feedProjectRemoved", { who: byWho(event.actor), name: event.name }),
       );
     case "device_joined":
-      if (event.can && !event.again)
-        return line("info", deviceJoinedOnlySaid({ ...event, can: event.can }));
-      return { kind: "info", text: deviceJoinedLine(event) };
+      return line("info", deviceJoinedSaid(event));
     case "device_update":
-      return { kind: event.tone, text: event.text, ...(event.said ? { said: event.said } : {}) };
     case "device_setup":
+      return { kind: event.tone, text: event.text, ...(event.said ? { said: event.said } : {}) };
     case "device_connection":
       return { kind: event.tone, text: event.text };
     case "device_left":
       return line("info", said("feedComputerLeft", { name: event.name }));
     case "device_ability":
       return deviceAbilityLine(event);
+    case "device_scheduler":
+      return line(
+        "info",
+        said(event.on ? "feedComputerSchedulerOn" : "feedComputerSchedulerOff", {
+          name: event.name,
+          where: event.changedOn ? saidPart("feedChangedOn", { name: event.changedOn }) : "",
+        }),
+      );
+    case "server_silent":
+      return line(
+        "warn",
+        said(event.outcome === "woken" ? "feedServerWoken" : "feedServerRestarted", {
+          computer: event.name ?? PLACE_SAID.this,
+          minutes: Math.max(1, Math.round(event.silentMs / 60_000)),
+        }),
+      );
+    case "stop_unasked":
+      return line("warn", said(event.held ? "feedStopUnaskedHeld" : "feedStopUnasked"));
     case "device_reset_removal":
       return event.outcome === "removed"
         ? line("info", said("feedResetRemovalRemoved", { name: event.name }))
@@ -319,7 +370,14 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
     case "turn_failed":
       // The raw error stays on the Firstmate's failure card and in Observe;
       // the feed says what it means (the vocabulary's error row).
-      return line("danger", said("feedFirstMateProblem", { problem: plainProblem(event.error) }));
+      return line(
+        "danger",
+        said("feedFirstMateProblem", {
+          problem: event.replyRefused
+            ? plainProblemSaid(event.error, { replyRefused: event.replyRefused })
+            : plainProblem(event.error),
+        }),
+      );
     default: {
       // Adding a listed type without its author, or an author without its type, fails typecheck.
       const unhandled: never = event;
@@ -350,3 +408,11 @@ export function feedRunOf(event: FmEvent): { id: string; withdrawn?: boolean } |
 export function changesFeed(event: FmEvent): boolean {
   return (isFeedEvent(event) && writesFeedLine(event)) || feedRunOf(event)?.withdrawn === true;
 }
+
+/**
+ * The contract change whose home stamps each numbered `inf:event` push that
+ * changes Activity with `changesFeed: true`, from `changesFeed`, so a phone
+ * reads Activity again on the stamp and keeps no list of event types
+ * (`src/shared/contract-changes/feed-push-stamp.md`).
+ */
+export const FEED_PUSH_STAMP = "feed-push-stamp";

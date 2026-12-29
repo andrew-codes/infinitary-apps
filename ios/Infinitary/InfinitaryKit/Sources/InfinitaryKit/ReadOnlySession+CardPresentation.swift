@@ -20,6 +20,13 @@ extension ReadOnlySession {
         return stack.contains(id) ? .stack : .past
     }
 
+    /// Brings a card held off the stack forward (`PhoneCard.comesForward`): the computer puts it on the stack on every
+    /// screen and turns Home to it (`open_card_shown`), as a window's bring forward does.
+    public func bringForward(_ id: String) async throws {
+        let result = try await ask(.show, [.string(id)])
+        if let refusal = result["refusal"].text { throw PhoneRequestError(refusal) }
+    }
+
     public func readPast(_ id: String) async throws {
         let result = try await ask(.past, [.string(id)])
         guard result != .null else { return }

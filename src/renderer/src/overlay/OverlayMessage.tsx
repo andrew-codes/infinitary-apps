@@ -1,12 +1,16 @@
 import type { LastTurn } from "@shared/lastTurn";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CallNotice } from "../app/CallNotice";
 import { ComposerNotice } from "../app/ComposerNotice";
 import { mainInputHeld } from "../app/composer";
 import { inputPlaceholder, useReturnToMessageKey } from "../app/HomePrompt";
-import { LastTurnRound } from "../app/LastTurn";
+import { LastTurnRound, UNRECORDED } from "../app/LastTurn";
 import { useShellStore } from "../app/store";
+import { newestTurn } from "../app/strip";
+import { useMessageBoxCall } from "../app/useCallFace";
 import { mainDestination } from "../attachments/destinations";
 import { useFileIntake } from "../attachments/useFileIntake";
+import { useAnyCallOn, useCallTurns, useEndedTurns } from "../call/callController";
 import { VoiceInput } from "../design";
 
 /** The box's gap under the pager, or under the card where no pager shows. */
@@ -26,7 +30,9 @@ function roundAfter(sentAt: number | null, seq: number, turn: LastTurn | null): 
  * "The message box"): the window's own main message - its words, chips,
  * recall and send - typed only, under the pager, or alone when no card
  * waits. After a send from it, the newest round shows above the field; it
- * opens nothing, since the conversation stays in the window.
+ * opens nothing, since the conversation stays in the window. It offers Call
+ * and draws the call on now, whichever page holds it, with the call's newest
+ * turn in the round's place (docs/live-voice/in-the-card-overlay.md).
  */
 export function OverlayMessage({ alone }: { alone: boolean }) {
   const inputText = useShellStore((s) => s.inputText);
@@ -56,6 +62,21 @@ export function OverlayMessage({ alone }: { alone: boolean }) {
   const [focused, setFocused] = useState(false);
   const returnToMessageKey = useReturnToMessageKey(focused, held);
   const round = roundAfter(sentAt, lastTurnSeq, lastTurn);
+  const call = useMessageBoxCall();
+  const onCall = useAnyCallOn();
+  const turns = useCallTurns();
+  const turnsLeaving = useEndedTurns((s) => s.leaving);
+  const stripPage = useShellStore((s) => s.stripPage);
+  const cards = useShellStore((s) => s.cards);
+  const pressed = turns.some((one) => one.turn.presses.length > 0);
+  // A call held here places its turns after what the record's newest page holds, and
+  // a card answer the voice gave shows under its turn once that page brings it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed card is a sign of a new answer
+  useEffect(() => {
+    if (onCall || pressed) void useShellStore.getState().loadStripPage();
+  }, [onCall, pressed, cards]);
+  const turn =
+    turns.length > 0 ? newestTurn({ lastTurn, lastTurnSeq, stripPage }, turns) : undefined;
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileDestination = useMemo(
@@ -128,10 +149,29 @@ export function OverlayMessage({ alone }: { alone: boolean }) {
         event.stopPropagation();
       }}
     >
-      {round && (
-        <div data-last-turn="" data-last-turn-fade="shown" data-overlay-round="">
-          <LastTurnRound round={round} busy={busy} opens={null} />
+      {turn ? (
+        <div
+          key={turn.key}
+          data-last-turn=""
+          data-last-turn-fade="shown"
+          data-overlay-round=""
+          data-overlay-turn=""
+        >
+          <LastTurnRound
+            round={turn.round ?? UNRECORDED}
+            busy={busy}
+            live={turn.live}
+            press={turn.press}
+            fading={turnsLeaving && turn.round === null}
+            opens={null}
+          />
         </div>
+      ) : (
+        round && (
+          <div data-last-turn="" data-last-turn-fade="shown" data-overlay-round="">
+            <LastTurnRound round={round} busy={busy} opens={null} />
+          </div>
+        )
       )}
       <VoiceInput
         mode="idle"
@@ -145,7 +185,9 @@ export function OverlayMessage({ alone }: { alone: boolean }) {
           dictation: null,
           transcribing: false,
           returnToMessageKey,
+          onCall,
         })}
+        call={call}
         onFocusChange={setFocused}
         attachments={attachments}
         onAttach={attachImages}
@@ -167,6 +209,7 @@ export function OverlayMessage({ alone }: { alone: boolean }) {
         maxHeight={Math.round(window.innerHeight / 3)}
       />
       <ComposerNotice width="100%" />
+      <CallNotice width="100%" leavesFocusTo={() => inputRef.current} />
     </div>
   );
 }

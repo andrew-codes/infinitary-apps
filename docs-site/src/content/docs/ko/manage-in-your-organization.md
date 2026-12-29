@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: 조직에서 Infinitary 관리하기
 description: 관리자용. 관리하는 컴퓨터에서 선원들의 브라우저, 원격 접근, 진단, 각 사람의 사용량 보고를 Mac 프로파일, Windows 그룹 정책 또는 정책 파일로 끄고, 선원들의 브라우저가 여는 사이트와 로그인하는 계정을 제한하고, 다른 기기가 컴퓨터를 조작하기 전에 허용을 받도록 하고, 선원들이 스스로 하는 범위를 제한하고, 선원들의 각 동작 전에 자체 훅을 실행하고, 선원들이 닿는 MCP 서버, 읽는 스킬, 런북과 패널을 가져오는 곳을 제한하고, 사용량, 오류, 감사 로그를 자체 컬렉터로 보내요.
 ---
@@ -132,6 +59,7 @@ Windows에서 이 정책을 **사용 안 함**으로 설정하거나 줄 없이 
 - 다른 컴퓨터의 창, 또는 휴대폰이나 태블릿이 그곳에 있는 일등항해사를 조작하는 것
 
 그 사람은 그 컴퓨터의 Infinitary 창에서, **허용**과 **나중에**가 있는 시스템 알림에서, 또는 화면이 없는 컴퓨터에서는 터미널의 `work allow`와 `work end`로 답해요.
+화면이 없는 일등항해사를 창이나 휴대폰에서 제어하도록 허용하려면 일등항해사의 컴퓨터에 있는 터미널에서 `infinitary allow`를 실행하세요.
 선원들이 시작한 프로그램은 답할 수 없어요.
 허용은 요청한 기기를 밝히고 8시간 동안 유지되며, 그 사람이 설정이나 `work end`로 더 일찍 끝낼 수 있어요.
 업데이트는 매번 묻고, 그곳의 버전과 바뀔 버전을 밝혀요.
@@ -459,6 +387,10 @@ Windows에서는 `C:\ProgramData\Infinitary`를 직접 만들고 일반 사용�
 키를 `false`로 설정한 곳이 다른 곳에서 끈 것을 다시 켜는 일은 없으므로, 설정을 풀려면 그 설정이 있는 모든 곳에서 삭제하는 수밖에 없어요.
 `allowedApprovalModes`는 그 키를 설정한 모든 곳이 나열한 모드만 계속 허용되고, `autoReview`는 모든 곳의 규칙을, `hooks`는 모든 곳의 훅을 합쳐요.
 
+Mac에서 컴퓨터 전체용 프로파일과 한 계정용 프로파일이 모두 설정하는 키만은 예외예요.
+macOS는 그 계정에 컴퓨터의 값만 남기고, 그 값이 더 느슨해도 목록을 합치지 않으므로 Infinitary는 계정의 값을 볼 수 없어요.
+더 엄격한 값은 컴퓨터의 프로파일에 넣으세요. 계정의 프로파일만 설정하는 키는 그 계정에 계속 적용돼요.
+
 정책은 있지만 전체를 읽을 수 없는 곳, 예를 들어 올바른 JSON이 아닌 파일이나 형식이 잘못된 값은 모든 부분을 끄고 **먼저 묻기**만 허용한 것으로 간주돼요.
 설정에서 그곳을 알려 주므로 어디를 고쳐야 할지 알 수 있어요.
 
@@ -525,8 +457,12 @@ printf '{"policy":"%s","signature":"%s"}' "$(base64 < policy.json | tr -d '\n')"
 - 원격 접근이 꺼져 있으면 설정 → **기기**에 조직이 이를 껐다고 표시되고, 페어링할 방법은 제공되지 않아요.
   페어링된 기기는 목록에 남고, 정책이 풀리면 다시 페어링하지 않고 다시 연결돼요.
   그 사람의 iPhone이나 iPad에는 관리되는 컴퓨터가 연락 닿지 않음으로 표시돼요.
+  처음 실행할 때 일등항해사가 살 곳으로 **이 컴퓨터**만 나오고, 그 아래에 조직의 줄이 나와요([처음 실행하기](/ko/first-launch/#on-a-computer-your-organization-manages) 참고).
 - 일부 종류의 원격 연결만 허용되어 있으면 설정 → **기기**에 조직이 허용하는 종류가 표시되고, 그 종류만 추가할 수 있어요.
   페어링된 컴퓨터의 **일등항해사를 조작할 수 있음** 또는 **작업을 맡을 수 있음** 스위치는 그 종류가 빠져 있으면 꺼짐으로 표시되고, 이유로 조직이 표시돼요.
+  처음 실행할 때 그 종류로 쓸 수 있는 선택지만 나와요.
+  **이 컴퓨터**는 항상 나오고, **다른 컴퓨터**와 **이미 실행 중인 컴퓨터**는 `computer-windows`가 허용될 때만 나와요.
+  나중에 일등항해사를 옮길 수 있다는 줄은 `work-computers`가 허용될 때만 나와요.
 - 진단이 꺼져 있으면 설정 → **일반**의 해당 줄에 스위치 대신 **꺼짐**과 그것을 설정한 위치가 표시돼요.
 - 사용량 보고가 꺼져 있으면 설정 → **지능**의 해당 줄에도 같은 방식으로 **꺼짐**이 표시되고, 이미 저장된 연결에는 **제거**만 제공돼요.
 - 허용이 필수이면 해당 줄에 규칙이 표시되고, 유효한 허용이 하나씩 나열되며 옆에 **모든 허용 끝내기**가 있어요.

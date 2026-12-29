@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-own-turns",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "The first mate no longer looks idle while it answers you",
+      "body": "On Claude, a message you sent just as your first mate finished something else could look unanswered: every window and phone showed it at rest while it worked, and it got your message twice. It now shows as working until your answer is ready, and gets each message once. A window that loses its connection for a moment also keeps showing a first mate at work.",
+      "noPicture": "The first mate at work looks as it did before; what changed is that it shows for these messages too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

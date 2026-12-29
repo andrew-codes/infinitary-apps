@@ -21,6 +21,7 @@ import {
   REVERSE_RUNNING_WORK,
   REVERSE_SCHEDULE_NOTES,
   REVERSE_TASK_REFERENCES,
+  REVERSE_TASK_SEARCH_INDEX,
   REVERSE_TASK_SESSIONS,
   tableNames,
   tmpUserData,
@@ -271,7 +272,8 @@ describe("migration 50 (one decision ledger, the primitives review P6)", () => {
     // Reversible: the three tables back from their kinds, every row as it was.
     dropViews(upgraded);
     upgraded.exec(
-      REVERSE_SCHEDULE_NOTES +
+      REVERSE_TASK_SEARCH_INDEX +
+        REVERSE_SCHEDULE_NOTES +
         REVERSE_CLOSE_CONTROL_RESTORE +
         REVERSE_RUNNING_WORK +
         REVERSE_TASK_REFERENCES +

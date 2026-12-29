@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedPaths, PROBE_FILES } from "./affected-probes.ts";
+import { choosingTurnFolder, takeChoosingTurn } from "./choosing-turn.ts";
 import {
   mayAskLine,
   oneRunMostMib,
@@ -11,9 +12,11 @@ import {
   passHold,
   takeHeavyRunPlace,
   thisRun,
-  unitRepeatsNeeds,
+  vitestRunNeeds,
+  wholeCoreFiles,
 } from "./heavy-run-place.ts";
 import { MAC_UNIT_FILES } from "./mac-unit-tests.ts";
+import { type LimitUse, nearLimitLines } from "./near-limit.ts";
 import { prRuns } from "./pr-paths.ts";
 import { workingTree } from "./rebase-recheck.ts";
 import {
@@ -37,25 +40,26 @@ import {
 } from "./unit-repeats-pass.ts";
 
 /**
- * The captain's INF-2273 override to INF-2259: every edited Vitest file
- * gets its ordinary local run plus two more, including Linux-eligible files.
- * INF-2394 measure 3 adds one local round for unedited direct importers and
- * literal path readers; a data file counts as part of the module importing it
- * (INF-2426), and so does served text such as the generated runbook fallback
- * (INF-2925). No other transitive reach or added CI jobs; the pull request's
- * build check runs each edited file once more on Linux (`--reach`). Native files still require a Mac.
+ * Every edited Vitest file runs three rounds with no retries, on hosted Linux in the branch check
+ * (INF-17739, the captain's pick "Repeat on GitHub, start now", which replaces his INF-2273 override for these
+ * files). Only a file Linux cannot prove also keeps three local rounds: a Mac-listed one, a Windows-only one or one of
+ * `LINUX_SKIPS`. An unedited direct importer or literal path reader (INF-2394 measure 3) runs once in the branch
+ * check, a probe included, or once locally when it is Mac-listed; a data file counts as part of the module importing it (INF-2426), and so does served text such as the generated runbook fallback (INF-2925).
  *
  *   node scripts/unit-repeats.ts [--base <ref>] [--head <ref>] [--workers <n>] [--shard <index/count>] [--full] [--run]
- *     (a full pass is kept in the working copy's git folder, and a later run, unless --full, runs only what changed
- *     since it reaches: scripts/unit-repeats-pass.ts)
- *   node scripts/unit-repeats.ts --reach [--base <ref>] [--part <index>[/<count>]] [--run]   (the branch check:
- *     edited test files and their unedited direct readers, once, on Linux; a wide selection in parts)
+ *     (what still runs locally; a full pass is kept in the working copy's git folder, and a later run, unless --full,
+ *     runs only what changed since it reaches: scripts/unit-repeats-pass.ts)
+ *   node scripts/unit-repeats.ts --reach [--base <ref>] [--part <index>[/<count>]] [--end-history] [--run]   (the branch check: edited
+ *     test files three rounds and their unedited direct readers once, on Linux; a wide selection in parts)
  *   node scripts/unit-repeats.ts --reach [--base <ref>] --needs-part <index>   (a later part's machine: whether this
  *     version's selection has that part, as its `run` output)
  *   node scripts/unit-repeats.ts --reach [--base <ref>] --later-parts   (the code checks job: the parts past
  *     REACH_PARTS_AT_ONCE, as the job matrix that runs them)
  *   node scripts/unit-repeats.ts --reach [--base <ref>] --windows   (the journeys list job: the selected files
  *     windows.yml's tests job runs, as its `tests` output, for the branch check's Windows job)
+ *   node scripts/unit-repeats.ts --owed --root <checkout> [--base <ref>] --all-parts | --part <index>/<count> [--end-history] --run
+ *     (ci.yml's `edited_rounds` request, for another checkout's version: only the edited files' rounds and the
+ *     unedited probes, what a branch check from before INF-17739 left to local rounds, so its branch needs no new push)
  *
  * The existing changed-path reader owns selection. Fresh rounds stop at the
  * first failure or interruption, without retries. An unreadable base fails.
@@ -65,81 +69,133 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
+const MAC_LISTED: ReadonlySet<string> = new Set(MAC_UNIT_FILES);
+const PROBE_LISTED: ReadonlySet<string> = new Set(PROBE_FILES);
+
 /** INF-2259 accepted override: ordinary coverage plus two more rounds. */
 export const REPEATS = 3;
 
 export type Selection = { repeat: string[]; onMac: string[] };
 export type LocalSelection = Selection & { once: string[] };
+/** What a local run leaves to the branch check: the edited files' rounds, and the unedited readers' one round. */
+export type LocalPick = LocalSelection & { hostedRounds: string[]; toBranchCheck: string[] };
 
-/** Edited tests own three rounds; unedited direct readers own just one. */
+/**
+ * Test files whose every case skips on the branch check's Linux, beside the Mac-listed and the Windows-only ones, and
+ * why. The hosted rounds fail an edited file that passes no case and is in none of the three lists, so a new one is
+ * named here rather than counted as proved.
+ */
+export const LINUX_SKIPS: Readonly<Record<string, string>> = {
+  "src/core/antigravity/antigravityTools.live.test.ts": "runs only when asked, on a signed-in Antigravity",
+  "src/core/claude/claudeFirstmateSeat.live.test.ts": "runs only when asked, on a signed-in Claude",
+  "src/core/claude/claudeIdleReattach.live.test.ts": "runs only when asked, on a signed-in Claude",
+  "src/core/claude/claudeLoginProbe.test.ts": "runs only when asked, on a real Claude sign-in",
+  "src/core/claude/claudeModelProbe.test.ts": "runs only when asked, on a signed-in Claude",
+  "src/core/claude/claudeTimedWait.live.test.ts": "runs only when asked, on a signed-in Claude",
+  "src/core/claude/claudeTurnFreed.integration.test.ts":
+    "needs an installed Claude client from 2.1.354, which the branch check's machines lack",
+  "src/main/host/chrome/installedBrowserPolicy.integration.test.ts":
+    "needs a policy file only installed-browser-policy.yml writes",
+};
+
+const WINDOWS_ONLY: ReadonlySet<string> = new Set(windowsOnlyTests(ROOT));
+
+/**
+ * The Windows-only test files: this script's own list, and that of the version under `root`, which may add one of its
+ * own. `edited_rounds` runs main's script on another version, so main's list alone refused a version's new Windows-only
+ * test as skipped for no listed reason and ran none of its later rounds. An older version may have no list at all.
+ */
+export function windowsOnly(root = ROOT): ReadonlySet<string> {
+  if (root === ROOT || !existsSync(join(root, ".github/windows-tests"))) return WINDOWS_ONLY;
+  return new Set([...WINDOWS_ONLY, ...windowsOnlyTests(root)]);
+}
+
+/**
+ * Why no hosted Linux round proves all of this file, or undefined when one does. The Mac and Linux lists are this
+ * script's own, never those of the version under `root`, which may be older than a list; the Windows list is both.
+ */
+export function linuxCannotProve(file: string, root = ROOT): string | undefined {
+  if (MAC_LISTED.has(file)) return "needs a Mac: scripts/mac-unit-tests.ts lists it";
+  if (windowsOnly(root).has(file))
+    return "its Windows cases run only on Windows: the branch check's Windows job runs them once";
+  return LINUX_SKIPS[file];
+}
+
+/** The rounds the branch check's Linux cannot stand for; everything it runs is left to it and named. */
 export function selectLocalUnits(
   changed: readonly string[],
   root = ROOT,
   lockfilePatch = "",
-): LocalSelection {
+): LocalPick {
   const edited = selectRepeats(changed, (file) => existsSync(join(root, file)));
-  const once = directUnitReach(changed, unitFiles(root), root, lockfilePatch);
-  const mac = new Set<string>(MAC_UNIT_FILES);
+  const readers = directUnitReach(changed, unitFiles(root), root, lockfilePatch);
+  const once = readers.filter((file) => MAC_LISTED.has(file));
+  const repeat = edited.repeat.filter((file) => linuxCannotProve(file, root) !== undefined);
   return {
-    ...edited,
+    repeat,
     once,
-    onMac: [...edited.onMac, ...once.filter((file) => mac.has(file))].sort(),
+    onMac: [...edited.onMac, ...once].sort(),
+    hostedRounds: edited.repeat.filter((file) => !repeat.includes(file)),
+    toBranchCheck: readers.filter((file) => !MAC_LISTED.has(file)),
   };
 }
 
 /**
- * The pull request's build check runs the unedited direct readers once, on
+ * The branch check runs the unedited direct readers once, on
  * Linux, in the in-memory cohorts and the integration cohort: an integration
  * reader such as tests/release-workflows.test.ts was listed and never run, so
- * its break merged (INF-2478). It runs each edited Vitest file once there too,
- * beside its three local rounds: PRs #1398, #1455 and #1420 edited tests that
- * passed on the crewmate's Mac and first failed on Linux in the merge batch
- * (INF-3690's gap 3, the captain's "Yes: start it now"). A browser file
+ * its break merged (INF-2478). It runs each edited Vitest file three rounds
+ * there too (`runEditedRounds`), whichever kind it is. A browser file
  * runs here too, in the browser project, when the browser step skips: a
  * change to src/shared/cards.ts alone reached twelve browser tests and ran
- * none (INF-2999). Naming the browser project costs a round with no browser
- * file nothing, and the step before installs the Chromium it draws in.
- * Three kinds stay with another run, listed apart with where each runs: an
- * unedited Mac-listed reader with the crewmate's local round, a probe with
- * main's full check, since it can fail with no code change
- * (docs/test-cohorts.md, "Probes"), and a browser file with the browser step
- * when the change touches the renderer or its browser tests, since that step
- * then runs every browser file.
+ * none (INF-2999). Naming a project costs a round with no file of it
+ * nothing, and the step before installs the Chromium the browser one draws in.
+ * An unedited probe that reads a changed file runs here as well (INF-17739):
+ * every change adds a release note, which tests/release-notes.test.ts reads,
+ * so leaving probes to a local round kept every change in the Mac's line.
+ * Two kinds of unedited reader stay with another run, listed apart with
+ * where each runs: a Mac-listed one with the crewmate's local round, and a
+ * browser file with the browser step when the change touches the renderer or
+ * its browser tests, since that step then runs every browser file.
  */
-export const REACH_PROJECTS = ["pure", "unit", "unit-isolated", "integration", "browser"];
+export const REACH_PROJECTS = ["pure", "unit", "unit-isolated", "integration", "probe", "browser"];
 
 /**
  * `windows` holds the selected files windows.yml's tests job runs (scripts/windows-paths.ts windowsOnlyTests). They
- * stay in `run` too, for any case they hold that runs anywhere, but their Windows cases skip on Linux, so the branch
+ * stay in the Linux run too, for any case they hold that runs anywhere, but their Windows cases skip on Linux, so the branch
  * check also runs them through that job on Windows: bf9c0f3b05 broke readPolicy.registry.integration.test.ts, whose
  * branch check passed with every Windows case skipped, and held a batch (INF-16142's fix 3).
  */
-export type LinuxReach = { run: string[]; elsewhere: { file: string; where: string }[]; windows: string[] };
+export type LinuxReach = {
+  /** Unedited readers: once. */
+  run: string[];
+  /** Edited files: three rounds. */
+  repeat: string[];
+  elsewhere: { file: string; where: string }[];
+  windows: string[];
+};
 
 export function selectLinuxReach(
   changed: readonly string[],
   root = ROOT,
   lockfilePatch = "",
 ): LinuxReach {
-  const mac = new Set<string>(MAC_UNIT_FILES);
-  const probes = new Set<string>(PROBE_FILES);
   // The paths step's own verdict on the same change (scripts/pr-paths.ts).
   // This list leaves out a rename's old path, which that step reads too, so
   // at worst a browser file runs in both steps, and never in neither.
   const browserStep = prRuns(changed).browser;
-  const reach: LinuxReach = { run: [], elsewhere: [], windows: [] };
-  const windowsOnly = new Set(windowsOnlyTests(root));
+  const reach: LinuxReach = { run: [], repeat: [], elsewhere: [], windows: [] };
+  const windowsListed = windowsOnly(root);
   const edited = new Set(selectRepeats(changed, (file) => existsSync(join(root, file))).repeat);
   const readers = directUnitReach(changed, unitFiles(root), root, lockfilePatch);
   for (const file of [...new Set([...edited, ...readers])].toSorted()) {
-    if (windowsOnly.has(file)) reach.windows.push(file);
+    if (windowsListed.has(file)) reach.windows.push(file);
     // Linux runs every file, a Mac-listed one's portable cases included
     // (scripts/mac-unit-tests.ts), so an edited one runs here too: #1420's
     // edited tests/run-temp-root.test.ts is Mac-listed and failed on Linux.
-    if (mac.has(file) && !edited.has(file))
+    if (edited.has(file)) reach.repeat.push(file);
+    else if (MAC_LISTED.has(file))
       reach.elsewhere.push({ file, where: "needs a Mac: the crewmate's local round" });
-    else if (probes.has(file))
-      reach.elsewhere.push({ file, where: "a probe: main's full check runs every probe" });
     else if (file.startsWith("tests/browser/") && browserStep)
       reach.elsewhere.push({
         file,
@@ -148,6 +204,11 @@ export function selectLinuxReach(
     else reach.run.push(file);
   }
   return reach;
+}
+
+/** What a branch check from before INF-17739 left to local rounds: the edited files' rounds and the unedited probes. */
+export function owedRounds({ run, repeat, windows }: LinuxReach): LinuxReach {
+  return { run: run.filter((file) => PROBE_LISTED.has(file)), repeat, elsewhere: [], windows };
 }
 
 /**
@@ -219,9 +280,21 @@ export function reachRuns(files: readonly string[], most = REACH_RUN_FILES): str
  */
 export const REACH_PART_SECONDS = 900;
 
-/** The seconds each test file took in main's Linux test groups: the unit groups' record and the integration and browser one. */
+/** The seconds each test file took in main's Linux test groups: the unit groups' record and the other groups' one. */
 export function reachTimings(): ShardTimings {
   return { ...readShardTimings(), ...readShardTimings(REACH_TIMINGS_FILE) };
+}
+
+/** The measured seconds this step spends on each selected file: an edited one's three rounds, a reader's one. */
+export function reachSeconds(
+  { run, repeat }: Pick<LinuxReach, "run" | "repeat">,
+  timings: ShardTimings,
+): ShardTimings {
+  const once = fileWeights([...run, ...repeat], timings);
+  return Object.fromEntries([
+    ...run.map((file) => [file, once.get(file) ?? 0]),
+    ...repeat.map((file) => [file, (once.get(file) ?? 0) * REPEATS]),
+  ]);
 }
 
 /**
@@ -308,27 +381,55 @@ export function needsPart(parts: readonly string[][], index: number): boolean {
  * when the parts that start at once hold them all.
  */
 export function laterParts(parts: readonly string[][]): string {
-  if (parts.length <= REACH_PARTS_AT_ONCE) return "";
+  return partMatrix(parts, REACH_PARTS_AT_ONCE);
+}
+
+/** The job matrix that runs every part past the first `started`, or nothing when there is none. */
+export function partMatrix(parts: readonly string[][], started = 0): string {
+  if (parts.length <= started) return "";
   return JSON.stringify(
-    Array.from({ length: parts.length - REACH_PARTS_AT_ONCE }, (_, index) => ({
-      part: index + REACH_PARTS_AT_ONCE + 1,
+    Array.from({ length: parts.length - started }, (_, index) => ({
+      part: index + started + 1,
       parts: parts.length,
     })),
   );
 }
 
 /**
+ * Leave the checkout the history the swept batch's tests have, its own commit alone. The branch check's checkout holds
+ * every commit but few of their files (blob:none), and git refuses to serve a copy with files missing, so a test that
+ * copies the project from its checkout failed here alone (tests/task-restart-run.test.ts, INF-17128's rounds). For a
+ * disposable checkout only, and only once the change's files are chosen, since its base is gone after it.
+ */
+export function endHistoryAtHead(root: string): void {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  writeFileSync(resolve(root, git("rev-parse", "--git-path", "shallow")), `${git("rev-parse", "HEAD")}\n`);
+}
+
+type FileReport = {
+  name: string;
+  assertionResults?: {
+    status: string;
+    fullName?: string;
+    /** What our patch to `@vitest/runner` keeps of a passing test's limit; none for a test without a limit. */
+    meta?: { infinitaryLimitUse?: { usedMs: number; limitMs: number } };
+  }[];
+};
+type ReachRun = (args: string[], reportFile: string) => number | null;
+
+/**
  * Run the selected files once, in runs of at most REACH_RUN_FILES one after another. Every run goes, so one push
- * shows each failing reader; a failed run, an interrupted one, which ends the step there, or a file no run's report
+ * shows each failing file; a failed run, an interrupted one, which ends the step there, or a file no run's report
  * shows fails it.
  */
-export function runLinuxReach(
+function reachOnce(
   files: readonly string[],
-  run: (args: string[], reportFile: string) => number | null,
+  run: ReachRun,
   report: (lines: string[]) => void,
-  root = ROOT,
-): number {
-  if (files.length === 0) return 0;
+  root: string,
+): { status: number; ran: FileReport[] } {
+  const ran: FileReport[] = [];
+  if (files.length === 0) return { status: 0, ran };
   const runs = reachRuns(files);
   if (runs.length > 1)
     report([
@@ -336,32 +437,101 @@ export function runLinuxReach(
     ]);
   const dir = mkdtempSync(join(tmpdir(), "unit-reach-"));
   try {
-    const ran: { name: string }[] = [];
     let failed = 0;
     for (const [index, part] of runs.entries()) {
       const file = join(dir, `report-${index + 1}.json`);
       const status = run(reachArgs(part, file), file);
-      if (status === null) return failed || 1;
+      if (status === null) return { status: failed || 1, ran };
       if (status !== 0) {
         failed ||= status;
         continue;
       }
       if (existsSync(file)) ran.push(...(JSON.parse(readFileSync(file, "utf8")).testResults ?? []));
     }
-    if (failed !== 0) return failed;
+    if (failed !== 0) return { status: failed, ran };
     const missing = unreported(files, { testResults: ran }, root);
-    if (missing.length === 0) return 0;
+    if (missing.length === 0) return { status: 0, ran };
     report([
       `These selected test files did not run in ${REACH_PROJECTS.join(", ")}:`,
       ...missing.map((path) => `- \`${path}\``),
     ]);
-    return 1;
+    return { status: 1, ran };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** All edited surviving Vitest files run locally; identify their native prerequisites. */
+/** The unedited readers' one round. */
+export function runLinuxReach(
+  files: readonly string[],
+  run: ReachRun,
+  report: (lines: string[]) => void,
+  root = ROOT,
+): number {
+  return reachOnce(files, run, report, root).status;
+}
+
+/**
+ * The edited files' three rounds on Linux: fresh Vitest runs, never a retry, ending at the first failed or
+ * interrupted round. A file with no passing case proved nothing here, so it is named, and fails the step unless a
+ * list says why and so keeps its local rounds (`linuxCannotProve`). Once every round passed, a test whose slowest
+ * run came too near its time limit still fails the step (`nearLimitLines`).
+ */
+export function runEditedRounds(
+  files: readonly string[],
+  run: ReachRun,
+  report: (lines: string[]) => void,
+  root = ROOT,
+): number {
+  if (files.length === 0) return 0;
+  const uses: LimitUse[] = [];
+  for (let round = 1; round <= REPEATS; round++) {
+    report([`Edited test files, round ${round} of ${REPEATS}`]);
+    const { status, ran } = reachOnce(files, run, report, root);
+    if (status !== 0) {
+      report([`Round ${round} of ${REPEATS} failed; later rounds did not run.`]);
+      return status;
+    }
+    uses.push(...limitUses(ran, root));
+    if (round > 1) continue;
+    const proved = new Set(
+      ran
+        .filter(({ assertionResults }) => assertionResults?.some((test) => test.status === "passed"))
+        .map(({ name }) => relative(root, name)),
+    );
+    const skipped = files.filter((file) => !proved.has(file));
+    const unlisted = skipped.filter((file) => linuxCannotProve(file, root) === undefined);
+    if (skipped.length > 0)
+      report([
+        "No case of these edited files passed on Linux, so these rounds do not prove them:",
+        ...skipped.map((file) => `- \`${file}\` (${linuxCannotProve(file, root) ?? "no list says why"})`),
+      ]);
+    if (unlisted.length > 0) {
+      report([
+        "A file that needs a Mac belongs in scripts/mac-unit-tests.ts, and any other in LINUX_SKIPS (scripts/unit-repeats.ts); either keeps its three local rounds. Later rounds did not run.",
+      ]);
+      return 1;
+    }
+  }
+  report([`All ${REPEATS} rounds of the edited test files passed.`]);
+  const near = nearLimitLines(uses);
+  if (near.length === 0) return 0;
+  report(near);
+  return 1;
+}
+
+/** What each passing case of a round used of its time limit. */
+function limitUses(ran: readonly FileReport[], root: string): LimitUse[] {
+  return ran.flatMap(({ name, assertionResults = [] }) =>
+    assertionResults.flatMap(({ status, fullName, meta }) =>
+      status === "passed" && meta?.infinitaryLimitUse
+        ? [{ test: `\`${relative(root, name)}\`, ${fullName}`, ...meta.infinitaryLimitUse }]
+        : [],
+    ),
+  );
+}
+
+/** Every edited surviving Vitest file, and the Mac-listed ones among them. */
 export function selectRepeats(
   changed: readonly string[],
   exists: (path: string) => boolean = (path) => existsSync(join(ROOT, path)),
@@ -434,13 +604,7 @@ export function runRepetitions(
   return 0;
 }
 
-/**
- * The selector's own checks: the reader round runs them before its other files, in a Vitest run of their own, so a
- * selection the selector got wrong fails before the rest of the round runs (INF-11899's part d).
- */
-export const SELECTOR_GATES = ["tests/mac-unit-gates.test.ts", "tests/unit-reach.test.ts"];
-
-/** Run affected readers once before the edited-file rounds, the selector's own checks first, stopping on any failure. */
+/** Run affected readers once before the edited-file rounds, stopping on any failure. */
 export function runLocalUnits(
   selection: LocalSelection,
   shard: string | undefined,
@@ -448,35 +612,36 @@ export function runLocalUnits(
   report: (lines: string[]) => void,
   workers?: string,
 ): number {
-  const gates = selection.once.filter((file) => SELECTOR_GATES.includes(file));
-  const rest = selection.once.filter((file) => !SELECTOR_GATES.includes(file));
-  const steps = [
-    { files: gates, name: "The selector's own checks" },
-    { files: rest, name: "Direct importers and path readers" },
-  ];
-  for (const { files, name } of steps) {
-    if (files.length === 0) continue;
-    const command = repetitionArgs(files, shard, workers);
-    if (!command) continue;
-    report([`${name}: one local round.`]);
+  const command =
+    selection.once.length > 0 ? repetitionArgs(selection.once, shard, workers) : undefined;
+  if (command) {
+    report(["Direct importers and path readers: one local round."]);
     const status = run(command);
     if (status !== 0) {
-      report([`${name} failed; later rounds did not run.`]);
+      report(["Direct importers and path readers failed; later rounds did not run."]);
       return status ?? 1;
     }
-    report([`${name} passed.`]);
+    report(["Direct importers and path readers passed."]);
   }
   return runRepetitions(selection.repeat, shard, run, report, workers);
 }
 
-/** The one place every local round of `runLocalUnits` runs in, sized to its widest round, within `mostMib`. */
+/**
+ * The one place every local round of `runLocalUnits` runs in, within `mostMib`: the workers of its widest round and the
+ * memory of the round that asks the most, which one holding a file that starts the whole core can do while narrower.
+ */
 export function localRunNeeds(
   selection: LocalSelection,
   workers?: number,
   mostMib?: number,
-): ReturnType<typeof unitRepeatsNeeds> {
-  const gates = selection.once.filter((file) => SELECTOR_GATES.includes(file)).length;
-  return unitRepeatsNeeds(Math.max(selection.repeat.length, gates, selection.once.length - gates), workers, mostMib);
+): ReturnType<typeof vitestRunNeeds> {
+  const rounds = [selection.repeat, selection.once].map((files) =>
+    vitestRunNeeds(files.length, workers, mostMib, wholeCoreFiles(files)),
+  );
+  const asks = (round: ReturnType<typeof vitestRunNeeds>) => round.measuredMib ?? round.needs.memoryMib;
+  const most = rounds.reduce((held, round) => (asks(round) > asks(held) ? round : held));
+  const widest = Math.max(...rounds.map((round) => round.workers));
+  return { ...most, workers: widest, needs: { ...most.needs, processors: widest } };
 }
 
 /**
@@ -497,11 +662,11 @@ export function runKeepingPass(
   return status;
 }
 
-function summaryLines(
+export function summaryLines(
   base: string,
-  selection: LocalSelection,
+  selection: LocalPick,
   shard?: string,
-  whole?: LocalSelection,
+  whole?: LocalPick,
 ): string[] {
   if (whole && whole !== selection) return sincePassLines(selection, whole);
   const { repeat, once, onMac } = selection;
@@ -510,13 +675,13 @@ function summaryLines(
       ? [`No surviving Vitest file this change adds or edits since ${base} needs local rounds.`]
       : [
           shard === undefined
-            ? `These files run ${REPEATS} total local rounds (ordinary coverage included), since ${base}:`
+            ? `Hosted Linux cannot prove these edited files, so they run ${REPEATS} total local rounds (ordinary coverage included), since ${base}:`
             : `Local Vitest shard ${shard} runs ${REPEATS} total rounds from these candidates, since ${base}; together the shards cover every file:`,
-          ...repeat.map((file) => `- \`${file}\``),
+          ...repeat.map((file) => `- \`${file}\` (${linuxCannotProve(file)})`),
         ];
   lines.push(
     "",
-    "Unedited direct importers and literal path readers run once locally (no transitive reach):",
+    "Unedited direct importers and literal path readers that need a Mac run once locally (no transitive reach):",
     ...once.map((file) => `- \`${file}\``),
   );
   if (onMac.length > 0)
@@ -525,11 +690,28 @@ function summaryLines(
       "These included files need a Mac (scripts/mac-unit-tests.ts); they are not excluded from local rounds:",
       ...onMac.map((file) => `- \`${file}\``),
     );
-  return lines;
+  return [...lines, ...branchCheckLines(selection)];
+}
+
+/** What this run leaves to the branch check, so a crewmate waits for that check and not for a local place. */
+function branchCheckLines({ hostedRounds, toBranchCheck }: LocalPick): string[] {
+  const list = (files: readonly string[]) => files.map((file) => `- \`${file}\``);
+  return [
+    ...(hostedRounds.length === 0
+      ? []
+      : [
+          "",
+          `The branch check runs these edited files ${REPEATS} rounds on hosted Linux once the branch is pushed, so they run none here:`,
+          ...list(hostedRounds),
+        ]),
+    ...(toBranchCheck.length === 0
+      ? []
+      : ["", "The branch check also runs these unedited readers once, so they do not run here:", ...list(toBranchCheck)]),
+  ];
 }
 
 /** A run narrowed to a kept pass, in words that say why each file runs again. */
-function sincePassLines({ repeat, once, onMac }: LocalSelection, whole: LocalSelection): string[] {
+function sincePassLines({ repeat, once, onMac }: LocalSelection, whole: LocalPick): string[] {
   const list = (files: readonly string[]) => files.map((file) => `- \`${file}\``);
   const edited = once.filter((file) => whole.repeat.includes(file));
   const readers = once.filter((file) => !whole.repeat.includes(file));
@@ -557,7 +739,7 @@ function sincePassLines({ repeat, once, onMac }: LocalSelection, whole: LocalSel
       "These included files need a Mac (scripts/mac-unit-tests.ts); they are not excluded from local rounds:",
       ...list(onMac),
     );
-  return lines;
+  return [...lines, ...branchCheckLines(whole)];
 }
 
 async function main(): Promise<void> {
@@ -576,7 +758,8 @@ async function main(): Promise<void> {
       );
   };
   const comparedHead = value("--head", "HEAD");
-  const changed = changedPaths(base, comparedHead);
+  const root = resolve(value("--root", ROOT));
+  const changed = changedPaths(base, comparedHead, root);
   if (changed === undefined) {
     console.error(
       `The change's base ${base} cannot be read, so its edited test files are unknown.`,
@@ -597,11 +780,14 @@ async function main(): Promise<void> {
           "--",
           PNPM_LOCKFILE,
         ],
-        { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+        { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
       )
     : "";
-  if (args.includes("--reach")) {
-    const { run, elsewhere, windows } = selectLinuxReach(changed, ROOT, lockfilePatch);
+  const owed = args.includes("--owed");
+  if (owed || args.includes("--reach")) {
+    const whole = selectLinuxReach(changed, root, lockfilePatch);
+    const reach = owed ? owedRounds(whole) : whole;
+    const { run, repeat, elsewhere, windows } = reach;
     if (args.includes("--windows")) {
       console.log(
         windows.length > 0
@@ -611,10 +797,19 @@ async function main(): Promise<void> {
       if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tests=${windows.join(" ")}\n`);
       return;
     }
-    const timings = reachTimings();
-    const parts = reachParts(run, timings);
+    const selected = [...run, ...repeat];
+    const timings = reachSeconds(reach, reachTimings());
+    const parts = reachParts(selected, timings);
     const seconds = (files: readonly string[]) =>
-      Math.round([...fileWeights(files, timings).values()].reduce((sum, took) => sum + took, 0));
+      Math.round(files.reduce((sum, file) => sum + (timings[file] ?? 0), 0));
+    if (args.includes("--all-parts")) {
+      const matrix = selected.length > 0 ? partMatrix(parts) : "";
+      console.log(
+        `The ${selected.length} selected files hold about ${seconds(selected)} measured seconds: ${matrix || "nothing to run"}`,
+      );
+      if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `parts=${matrix}\n`);
+      return;
+    }
     if (args.includes("--needs-part")) {
       const index = Number(value("--needs-part", ""));
       let needed: boolean;
@@ -626,7 +821,7 @@ async function main(): Promise<void> {
         return;
       }
       console.log(
-        `The ${run.length} selected files hold about ${seconds(run)} measured seconds, so they run as ${parts.length} part${parts.length === 1 ? "" : "s"}; ${needed ? `this machine runs part ${index}.` : `part ${index} has nothing to run, so this machine ends here.`}`,
+        `The ${selected.length} selected files hold about ${seconds(selected)} measured seconds, so they run as ${parts.length} part${parts.length === 1 ? "" : "s"}; ${needed ? `this machine runs part ${index}.` : `part ${index} has nothing to run, so this machine ends here.`}`,
       );
       if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run=${needed}\n`);
       return;
@@ -635,24 +830,33 @@ async function main(): Promise<void> {
       const later = laterParts(parts);
       console.log(
         later
-          ? `The ${run.length} selected files hold about ${seconds(run)} measured seconds, so they run as ${parts.length} parts; the code checks start parts ${REACH_PARTS_AT_ONCE + 1} to ${parts.length}: ${later}`
-          : `The ${run.length} selected files hold about ${seconds(run)} measured seconds, ${parts.length} part${parts.length === 1 ? "" : "s"}, which start without waiting for this count.`,
+          ? `The ${selected.length} selected files hold about ${seconds(selected)} measured seconds, so they run as ${parts.length} parts; the code checks start parts ${REACH_PARTS_AT_ONCE + 1} to ${parts.length}: ${later}`
+          : `The ${selected.length} selected files hold about ${seconds(selected)} measured seconds, ${parts.length} part${parts.length === 1 ? "" : "s"}, which start without waiting for this count.`,
       );
       if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `later=${later}\n`);
       return;
     }
     let mine: string[];
     try {
-      mine = args.includes("--part") ? reachPart(parts, value("--part", "")) : run;
+      mine = args.includes("--part") ? reachPart(parts, value("--part", "")) : selected;
     } catch (error) {
       console.error((error as Error).message);
       process.exitCode = 1;
       return;
     }
     const lines = [
-      `Edited test files, unedited direct importers and literal path readers since ${base}, one round in CI:`,
-      ...run.map((file) => `- \`${file}\``),
+      `Edited test files since ${base}, ${REPEATS} rounds in CI:`,
+      ...repeat.map((file) => {
+        const why = linuxCannotProve(file, root);
+        return `- \`${file}\`${why ? ` (keeps its local rounds too: ${why})` : ""}`;
+      }),
     ];
+    if (run.length > 0)
+      lines.push(
+        "",
+        "Unedited direct importers and literal path readers, one round in CI:",
+        ...run.map((file) => `- \`${file}\``),
+      );
     if (elsewhere.length > 0)
       lines.push(
         "",
@@ -668,8 +872,8 @@ async function main(): Promise<void> {
     if (parts.length > 1)
       lines.push(
         "",
-        `These files hold about ${seconds(run)} measured seconds, so they run as ${parts.length} parts on as many machines side by side: a part holds at least ${REACH_PART_FLOOR} and at most ${REACH_PART_SECONDS}, give or take one file.`,
-        ...(mine === run
+        `These files hold about ${seconds(selected)} measured seconds, so they run as ${parts.length} parts on as many machines side by side: a part holds at least ${REACH_PART_FLOOR} and at most ${REACH_PART_SECONDS}, give or take one file.`,
+        ...(mine === selected
           ? []
           : [
               `This step runs part ${value("--part", "")}, about ${seconds(mine)} measured seconds:`,
@@ -678,13 +882,23 @@ async function main(): Promise<void> {
       );
     report(lines);
     if (!args.includes("--run")) return;
-    process.exitCode = runLinuxReach(
-      mine,
-      (command) => spawnSync("pnpm", command, { cwd: ROOT, stdio: "inherit" }).status,
-      report,
-    );
+    if (args.includes("--end-history")) endHistoryAtHead(root);
+    const vitest = (command: string[]) =>
+      spawnSync("pnpm", command, { cwd: root, stdio: "inherit" }).status;
+    const edited = new Set(repeat);
+    // Both go, so one push shows a failing reader and a failing round.
+    const readers = runLinuxReach(mine.filter((file) => !edited.has(file)), vitest, report, root);
+    const rounds = runEditedRounds(mine.filter((file) => edited.has(file)), vitest, report, root);
+    process.exitCode = readers || rounds;
     return;
   }
+  // A run about to wait in line chooses in turn; its hold's payload chooses again inside the memory the line gave it.
+  // The turn lasts until `takeHeavyRunPlace` replaces this process, which frees what choosing loaded and drops the
+  // turn's lock together. Without `process.execve` (Windows) a waiting run keeps both, so it takes no turn.
+  const turn =
+    args.includes("--run") && !ownHoldPayload() && mayAskLine() && process.execve
+      ? await takeChoosingTurn(choosingTurnFolder(ROOT))
+      : undefined;
   const whole = selectLocalUnits(changed, ROOT, lockfilePatch);
   const shard = args.includes("--shard") ? value("--shard", "") : undefined;
   const workers = args.includes("--workers") ? value("--workers", "") : undefined;
@@ -718,6 +932,8 @@ async function main(): Promise<void> {
       `This computer's load line gives one run at most ${sized.needs.memoryMib} MiB, so this run asks that, below the ${sized.measuredMib} MiB a round this wide asks where it fits; it may use more than it declares.`,
     ]);
   const place = await takeHeavyRunPlace("unit-repeats", { needs: sized.needs, rerun: thisRun() });
+  // The line did not answer, so this process goes on to its rounds.
+  turn?.end();
   try {
     const effectiveWorkers = place.needs || place.hold ? String(sized.workers) : workers;
     const childEnv = place.hold
@@ -738,10 +954,10 @@ async function main(): Promise<void> {
 
 /** What still runs beside a kept pass, and the lines that name the pass and what it leaves to run. */
 function sinceKeptPass(
-  whole: LocalSelection,
+  whole: LocalPick,
   kept: RecordedPass,
   tree: string,
-): { selection: LocalSelection; lines: string[] } {
+): { selection: LocalPick; lines: string[] } {
   const named = `The pass kept at ${kept.head.slice(0, 12)} (${kept.at})`;
   const since = treeDifference(kept.tree, tree, ROOT);
   const narrowed =
@@ -761,7 +977,7 @@ function sinceKeptPass(
     };
   const shown = since ?? [];
   return {
-    selection: { repeat: narrowed.repeat, once: narrowed.once, onMac: narrowed.onMac },
+    selection: { repeat: narrowed.repeat, once: narrowed.once, onMac: narrowed.onMac, hostedRounds: whole.hostedRounds, toBranchCheck: whole.toBranchCheck },
     lines: [
       `${named} stands for ${narrowed.reused.length} of the ${whole.repeat.length + whole.once.length} selected files, which nothing changed since reaches.`,
       shown.length === 0

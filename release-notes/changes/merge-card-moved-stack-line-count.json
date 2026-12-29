@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-moved-stack-line-count",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A stacked change's line count stays its own after it takes in newer work",
+      "body": "A merge card for a change built on other work you already approved now keeps counting only the change's own lines after a crewmate merges newer commits from the main branch into it or rebases it. Before, bringing such a change up to date added the approved work's lines back to its count.",
+      "picture": {
+        "dark": "merge-card-moved-stack-line-count-dark.webp",
+        "light": "merge-card-moved-stack-line-count-light.webp",
+        "alt": "A merge card for a change rebased with other approved work under it, whose foot counts +747 −127"
+      },
+      "noDocsSite": "No page describes the line count at a merge card's foot, so none needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

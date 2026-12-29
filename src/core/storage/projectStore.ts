@@ -221,15 +221,13 @@ export class ProjectStore {
 
   /** A project's registered repositories, oldest first; none for Scratch or a removed project. */
   repositoriesOf(projectId: string): ProjectRepository[] {
-    if (!this.hasMembership())
-      return this.db
-        .prepare(
-          "SELECT r.id, r.name, r.kind FROM projects p JOIN repos r ON r.id = p.repo_id WHERE p.id = ?",
-        )
-        .all(projectId) as ProjectRepository[];
-    return this.db
-      .prepare("SELECT id, name, kind FROM repos WHERE project_id = ? ORDER BY added_at, id")
-      .all(projectId) as ProjectRepository[];
+    // Every board push asks this of every project, so its statement is compiled once.
+    return prepared(
+      this.db,
+      this.hasMembership()
+        ? "SELECT id, name, kind FROM repos WHERE project_id = ? ORDER BY added_at, id"
+        : "SELECT r.id, r.name, r.kind FROM projects p JOIN repos r ON r.id = p.repo_id WHERE p.id = ?",
+    ).all(projectId) as ProjectRepository[];
   }
 
   scratch(): ProjectRecord {
@@ -240,7 +238,8 @@ export class ProjectStore {
   }
 
   list(): ProjectRecord[] {
-    const rows = this.db.prepare("SELECT * FROM projects ORDER BY created_at, id").all() as Row[];
+    // Asked with every board push, so its statement is compiled once.
+    const rows = prepared(this.db, "SELECT * FROM projects ORDER BY created_at, id").all() as Row[];
     return rows.map(fromRow);
   }
 

@@ -29,11 +29,11 @@
  * main and the release's source commit, and reads each contract from git. Play's
  * service account lives only in the main-only android-release environment, so the
  * release's Play job reads the production track (`play`) and hands the phone job
- * the releases Play listed in PLAY_PRODUCTION; the phone job holds no Play
- * credential. Plain Node type stripping, no install.
+ * the releases Play listed in PLAY_PRODUCTION (`handPlayReleases`); the phone job
+ * holds no Play credential. Plain Node type stripping, no install.
  *
  *   CHANNEL=alpha|stable SOURCE_COMMIT=<sha> GH_TOKEN=... GITHUB_REPOSITORY=owner/name
- *   [DRY_RUN=true] [APP_STORE_CONNECT_*] [PLAY_PRODUCTION=<json>] node scripts/phone-order.ts
+ *   [DRY_RUN=true] [APP_STORE_CONNECT_*] [PLAY_PRODUCTION=<the Play job's output>] node scripts/phone-order.ts
  *   ANDROID_PUBLISHER_CREDENTIALS=<service account JSON> node scripts/phone-order.ts play
  *
  * A rehearsal says what a live release would wait for, and never fails on it.
@@ -350,6 +350,26 @@ export async function readPlayReleases(token: string, track: string, waiting: Wa
   return answer.releases ?? [];
 }
 
+/**
+ * Play's releases as the Play job's output, which `handedPlayReleases` reads back
+ * in the phone job. GitHub's runner drops a job output that holds a masked value,
+ * with a warning alone, and it masks each line of a multi-line secret on its own.
+ * The service account's key is a JSON file whose first and last lines are a lone
+ * brace, so plain JSON never reaches the phone job (release run 51734310535).
+ * Base64 has no brace. The runner masks each line's base64 too, which is "ew=="
+ * or "fQ==" for a lone brace: a list's never holds those, as its text ends in a bracket.
+ */
+export function handPlayReleases(releases: readonly PlayRelease[]): string {
+  return Buffer.from(JSON.stringify(releases)).toString("base64");
+}
+
+/** The releases the Play job handed on. A dropped output arrives empty, which says nothing about Play, so it is refused. */
+export function handedPlayReleases(handed: string | undefined): PlayRelease[] {
+  if (!handed)
+    throw new Error("Play's production track was not read; release.yml's Play job, which runs only in a stable from main, says why.");
+  return JSON.parse(Buffer.from(handed, "base64").toString("utf8")) as PlayRelease[];
+}
+
 function github<T>(path: string, env: NodeJS.ProcessEnv): Promise<T> {
   return readGitHub<T>(path, env.GH_TOKEN ?? "");
 }
@@ -408,6 +428,19 @@ async function archivePhoneRuns(repo: string, env: NodeJS.ProcessEnv): Promise<P
   };
 }
 
+/** release.yml's Play job (`play`): it says what Play's production track lists and hands it to the phone job. */
+export async function playJob(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Promise<void> {
+  const token = await playToken(env.ANDROID_PUBLISHER_CREDENTIALS ?? "", request);
+  const releases = await readPlayReleases(token, "production", { request });
+  const listed = releases.map((release) =>
+    `${release.releaseName ?? "unnamed"} (${(release.activeArtifacts ?? []).map((artifact) => artifact.versionCode).join(", ")}; ${release.releaseLifecycleState ?? "no state"})`,
+  );
+  const line = `Play's production track lists ${listed.length === 0 ? "no release" : listed.join(", ")}.`;
+  console.log(line);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `releases=${handPlayReleases(releases)}\n`);
+}
+
 async function main() {
   const env = process.env;
   if (process.argv[2] === "archive") {
@@ -415,17 +448,7 @@ async function main() {
     console.log(JSON.stringify(archive, null, 2));
     return;
   }
-  if (process.argv[2] === "play") {
-    const releases = await readPlayReleases(await playToken(env.ANDROID_PUBLISHER_CREDENTIALS ?? ""), "production");
-    const listed = releases.map((release) =>
-      `${release.releaseName ?? "unnamed"} (${(release.activeArtifacts ?? []).map((artifact) => artifact.versionCode).join(", ")}; ${release.releaseLifecycleState ?? "no state"})`,
-    );
-    const line = `Play's production track lists ${listed.length === 0 ? "no release" : listed.join(", ")}.`;
-    console.log(line);
-    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `releases=${JSON.stringify(releases)}\n`);
-    return;
-  }
+  if (process.argv[2] === "play") return playJob(env);
   const channel = env.CHANNEL;
   const source = env.SOURCE_COMMIT ?? "";
   const repo = env.GITHUB_REPOSITORY ?? "";
@@ -504,10 +527,8 @@ async function androidOrder(channel: "alpha" | "stable", desktop: Contract, repo
       `no Android build on Play's internal track changes things on contract ${desktop.major} (view floor ${desktop.floor ?? desktop.major}). Run android-release.yml from main and wait for its internal track job before this alpha.`,
     );
   }
-  if (!env.PLAY_PRODUCTION)
-    throw new Error("Play's production track was not read; release.yml's Play job, which runs only in a stable from main, says why.");
   const order = androidStableOrder(
-    JSON.parse(env.PLAY_PRODUCTION) as PlayRelease[],
+    handedPlayReleases(env.PLAY_PRODUCTION),
     runs,
     (source) => phoneChanges(contractAt(source), desktop),
     desktop.major,

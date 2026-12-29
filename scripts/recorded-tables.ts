@@ -11,7 +11,8 @@
  *
  * A table the source does not hold reads as empty: a database from before
  * the card threads (migration 38) has no `card_messages`, and neither does a
- * fixture exported before the replay read them.
+ * fixture exported before the replay read them. `allowances` is written by hand
+ * in a fixture alone (`replay/allowances.ts`): no database has that table.
  *
  * `scrubRecording` is the one scrub pass every exported fixture goes
  * through (Observe's redaction on every string, image payloads dropped).
@@ -30,6 +31,7 @@ export const RECORDED_TABLE_NAMES = [
   "supervision_outcomes",
   "captain_asks",
   "card_messages",
+  "allowances",
 ] as const;
 
 export type RecordedTableName = (typeof RECORDED_TABLE_NAMES)[number];
@@ -39,7 +41,7 @@ export type TableRow = Record<string, unknown>;
 export type RecordedTables = Record<RecordedTableName, TableRow[]>;
 
 export function emptyTables(): RecordedTables {
-  return { tasks: [], cards: [], supervision_outcomes: [], captain_asks: [], card_messages: [] };
+  return { tasks: [], cards: [], supervision_outcomes: [], captain_asks: [], card_messages: [], allowances: [] };
 }
 
 export function readRecordedTables(path: string): RecordedTables {

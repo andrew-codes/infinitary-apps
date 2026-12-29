@@ -88,7 +88,7 @@ internal class PhoneVoiceMover(private val session: PhoneSession, private val sc
                 home(); fresh()
                 landed { front() != before }
             }
-            "cards.go-to" -> goTo(move.card.orEmpty())
+            "cards.go-to" -> goTo(move)
             "message.scroll-card-down", "message.scroll-card-up" -> {
                 val card = front() ?: return PhoneVoiceMoved.Refused(no.noCard)
                 home()
@@ -156,16 +156,16 @@ internal class PhoneVoiceMover(private val session: PhoneSession, private val sc
     }
 
     /**
-     * Brings forward the open card whose title holds most of the spoken words, wherever it stands, as the Mac's window
-     * does: put aside it comes back, held back by the project focus it is let through.
+     * Brings forward the card the call named, by its id, wherever it stands, as the Mac's window does: put aside it
+     * comes back, held back by the project focus it is let through.
      */
-    private suspend fun goTo(spoken: String): PhoneVoiceMoved {
+    private suspend fun goTo(move: PhoneVoiceMove): PhoneVoiceMoved {
         val no = PhoneVoiceMoveRefusal
-        if (PhoneVoiceMoves.words(spoken).isEmpty()) return PhoneVoiceMoved.Refused(no.sayWhichCard)
+        if (move.cardId == null && move.card.isNullOrBlank()) return PhoneVoiceMoved.Refused(no.sayWhichCard)
         val open = session.cards.value.filter { !it.isPast && it.value["ended"].isNull }
-        val words = spoken.trim()
-        val id = PhoneVoiceMoves.goTo(spoken, open.map { it.id to it.title })
-        val target = open.firstOrNull { it.id == id } ?: return PhoneVoiceMoved.Refused(no.noTitleMatches(words))
+        val id = PhoneVoiceMoves.goTo(move, open.map { it.id to it.title })
+        val target = open.firstOrNull { it.id == id }
+            ?: return PhoneVoiceMoved.Refused(no.notOnThisScreen(move.card ?: move.cardId.orEmpty()))
         if (target.awaiting != null && target.sentBackAt == null) return PhoneVoiceMoved.Refused(no.waitsOnItsAuthor(target.title))
         val from = when {
             target.minimized -> "aside"

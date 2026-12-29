@@ -1,16 +1,17 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AxiChannel, type TaskShell } from "../axi/channel";
 import { hostEnv } from "../hostEnv";
 import { forkChildProcess } from "../sql/forkChildProcess";
-import { type LoadJournalEntry, LoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { readProcesses } from "./processResources";
 
 const exec = promisify(execFile);
@@ -280,11 +281,7 @@ describe("a group left holding only exited processes (#1139)", () => {
     });
     stops.push(() => channel.close());
     const shell = channel.grant("INF-1139", { load: line.forTask("INF-1139") });
-    const journal = (): LoadJournalEntry[] =>
-      readFileSync(join(dir, "journal.jsonl"), "utf8")
-        .trim()
-        .split("\n")
-        .map((text) => JSON.parse(text) as LoadJournalEntry);
+    const journal = () => readLoadJournal(dir);
     return { dir, line, shell, journal };
   }
 
@@ -349,7 +346,7 @@ print "moved\n"; sleep 600;`;
     expect(program.errors()).toMatch(/peak memory \d+ MiB measured of 4096 MiB declared \(/);
     expect(program.errors()).not.toContain("still run");
     await expect.poll(() => f.line.snapshot().runs).toEqual([]);
-    expect(f.journal().filter((each) => each.event === "release")).toHaveLength(1);
+    expect((await f.journal()).filter((each) => each.event === "release")).toHaveLength(1);
   });
 
   it("names a program's end while a process it left runs, and its cancel ends the run", async () => {

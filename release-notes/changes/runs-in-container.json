@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "runs-in-container",
+      "kind": "feature",
+      "title": "Run a project's crew commands in a local container",
+      "body": "Each project now has Runs in beside Runs on: a working copy, as before, or a local container on Docker, Podman or Apple container. In a container, your crew's commands reach the network and the task's own copy and folders, not your computer's other files. Each task gets its own container, which goes when the task closes. Install the container app yourself and keep it running; without it, a task refuses to start. When a project runs on one computer, the list marks each app not installed or not running there. Antigravity runs its commands on the computer itself, so it takes no tasks there.",
+      "area": "projects",
+      "picture": {
+        "dark": "runs-in-container-dark.webp",
+        "light": "runs-in-container-light.webp",
+        "alt": "A project's page in Settings with Runs in set to Docker, under Runs on in the Tasks group"
+      },
+      "docsSite": ["project-files", "projects"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

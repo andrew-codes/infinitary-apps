@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-fingerprints-generated",
+      "reason": "This change moves how the project records that translations and prompt text were re-read; it does not change Infinitary's behavior for a person."
+    }
+  ]
+}

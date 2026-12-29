@@ -1,16 +1,22 @@
 import * as m from "@shared/i18n/messages.generated";
+import type { ReactNode } from "react";
 import { Button } from "../design";
 import { useCopied } from "./DevicesLinks";
 import { SettingError } from "./settingRows";
 
 /**
- * The one line that lets a Linux package's updates install with no password
- * (docs/linux-packages.md, "Updates with no password"), run once at that
- * computer, with Copy beside it: on the Version row, on a far window's row
- * for the first mate's computer, and in Devices beside a work computer's
- * password update.
+ * Keep the manual command and Copy available even when the controlling
+ * computer cannot run the Linux setup step over SSH.
  */
-export function PasswordFreeLine({ lead, line }: { lead: string; line: string }) {
+export function PasswordFreeLine({
+  lead,
+  line,
+  control,
+}: {
+  lead: string;
+  line: string;
+  control?: ReactNode;
+}) {
   const [copied, copy] = useCopied();
   return (
     <div
@@ -39,6 +45,7 @@ export function PasswordFreeLine({ lead, line }: { lead: string; line: string })
         <Button size="sm" variant="secondary" type="button" onClick={() => void copy(line)}>
           {copied === "copied" ? m.settingsDevicesCopied() : m.devicesPackageLineCopy()}
         </Button>
+        {control}
       </div>
       {copied === "failed" && <SettingError error={m.settingsDevicesCopyCommandFailed()} />}
     </div>

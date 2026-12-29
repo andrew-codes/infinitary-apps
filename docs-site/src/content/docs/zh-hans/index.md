@@ -1,13 +1,4 @@
 ---
-source:
-  start:
-    "dd5e4d499e16b2ff"
-  "#how-a-task-goes":
-    "d7909d8012fdfc1e"
-  "#your-own":
-    "f3732e6db15a8581"
-  "#next":
-    "f5989e32022b6bee"
 title: Infinitary 是什么
 description: Infinitary 是你自己的 AI 工作室，一款桌面应用，由一位大副和一队 AI 船员在你自己的电脑上完成工作。
 ---

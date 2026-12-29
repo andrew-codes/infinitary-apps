@@ -21,7 +21,18 @@ A real guard that grows stronger then meets the same valid input it meets in use
   Every call a stand-in model makes (`ScriptedCall`, `tests/helpers/scriptedCalls.ts`: the mock provider, `scriptFirstmateTurn`, the Ollama fixture through `nativeCall`, the Claude seat harness) takes its name and arguments from the tools the app actually serves - the first mate's as `FirstmateAgent` builds them, `CREWMATE_TOOLS`, the coding builtins - and an `app_change` value from its action-catalog line.
   A retired tool, argument or action fails `pnpm typecheck` in the PR checks, not only the Mac e2e run.
   Write a call where the type reaches it (a typed array, `satisfies ScriptedCall`), never as a widened `{ name: string }`.
-  A scenario names the first mate's tools whichever way its build serves them (`docs/axi-commands.md`, "The first mate's commands"): where a request offers the command tool, the mock provider sends a scripted first mate call as that tool's command, `calledTool` counts a command as a call of the tool it runs, and `firstmateToolNames` reads the tools the instructions list (`tests/e2e/providerRequest.ts`; `tests/mockProvider.readers.test.ts`).
+  A scenario names the app's tools,
+  and the stand-in sends each as the command its session is served (`docs/axi-commands.md`),
+  through the request's command tool where it offers one and a crewmate's shell otherwise.
+  That one translation is `appCommandLine` (`tests/helpers/scriptedCalls.ts`),
+  which the mock provider and `nativeCall` both write through;
+  a call the request offers by its own name goes out as written.
+  The readers match it:
+  `calledTool` and `toolCallCount` count a command as a call of the tool it runs,
+  `providerToolCalls` reads it as that call with its arguments,
+  and `firstmateToolNames` and `crewmateToolNames` read the tools a request's instructions list (`tests/e2e/providerRequest.ts`;
+  `tests/mockProvider.readers.test.ts`).
+  A tool's answer reads as its command prints it.
 - **A deliberately invalid input is its own named refusal test.**
   A wrong or missing title, a head this Mac lacks, a moved head and failing checks each have a case in `settle-effects.spec.ts` and `tests/githubStub.test.ts`, never an accidentally malformed happy path.
 - **A request the script does not recognize fails in a way that names it.**
@@ -166,9 +177,15 @@ A journey that drives a page's keys after the stage changed waits for `stagePrep
 Only a page born after focus last moved from one page to another hands that focus over: when the page holding the keyboard takes focus after the stage prepared one, as a slow frame on a loaded runner does, that move tells the prepared page, and the window coming forward hands nothing over.
 A focus move inside a frame tells no other page, so a journey whose next Playwright key goes into a frame right after the stage changed goes through `focusFrameAfterStage` (`tests/e2e/stack.ts`), which waits for `stagePrepared` and brings focus into that frame from the window's own page.
 Playwright runs every read inside a frame as a user gesture, which gives that frame user activation for about five seconds: a spec that claims a frame cannot take focus, or that the shell gives it focus, reads only from the window until the claim is checked (`tests/e2e/frame-focus.spec.ts`).
+A read of the window's page is a user gesture there too, and so is a wait on a locator, `launchApp`'s own wait for the shell included.
+A spec that claims what the window does with no press,
+such as starting sound,
+reads the page from the main process with `webContents.executeJavaScript`,
+which is no gesture,
+and launches with `shell: false` (`tests/e2e/installed-panel-containment.spec.ts`).
 An iframe fires `load` even for a 404, so a served mount's presence is asserted with Electron's `session.fetch`.
 Every spec that reads a feed line or a now-panel row goes through `tests/e2e/rails.ts`.
-The Checks value on a task record or hover summary uses `taskCheckWords`; `taskFact(scope, "checks")` owns the whole cell, including its state dot, finished age and recorded watch schedules.
+The Checks value on a task record or hover summary uses `taskCheckWords`; `taskFact(scope, "checks")` owns the whole cell, including its state dot, finished age and named watches.
 `expectRecordTaskStatus` reads the record-specific status projection, not the list's status reason, and checks each relocated wait in the record's attention box.
 The native-pointer record fixture reuses the composed template program from the served body's script under its unchanged CSP, not the raw source file that lacks injected shared functions.
 Both docks start collapsed, and a collapsed dock's frame runs out of sight, where it never paints: a wait for its next animation frame never returns.
@@ -196,6 +213,18 @@ A script that resolves a frame inside the window takes its selector from `cardBo
 The `e2e-frame-door` Biome rule (`tests/lint/e2e-frame-door.grit`, in `pnpm check`) refuses `frameLocator`, `contentFrame` and any string naming an `iframe` in a `*.spec.ts`; the helper files under `tests/e2e/` are the door's own.
 A spec whose subject is a frame it builds itself, or the iframes an attack plants, says so in `// biome-ignore lint/plugin/e2e-frame-door: <why>`.
 New surfaces that draw a frame get a helper in `frames.ts` or beside their subject, never a selector in a spec.
+
+## A page the app replaces
+
+The app loads a new page in its window at some moments of its own,
+such as the late welcome of the command it started,
+and a read in flight then fails with its page's context destroyed,
+which stops `expect.poll` instead of letting it look again.
+A poll that can meet such a moment reads through `unlessReplaced(read, replaced)` (`tests/e2e/replacedPage.ts`), which answers `replaced` for that failure alone and throws any other.
+A journey whose window opens beside a command waits for the command's welcome with `untilWelcomed(page)` in the same file, which allows for that new page.
+A journey that joins another first mate by its link does it with `joinByLink(page, link)` there,
+since the join starts the window over and may replace the page before the call answers;
+the journey then waits for what the joined window shows.
 
 ## Input waits for focus
 
@@ -240,6 +269,7 @@ The check-refresh journey lost an alpha run to "database is locked" that way.
 Playwright's `electronApplication.evaluate` reaches the main process through the Node inspector, which runs the probe as an interrupt inside whatever JavaScript is on the stack when it arrives, not on an event-loop turn of its own.
 Arriving while better-sqlite3 builds a row, such as in the usage summary's fold or the feed's read, a probe that reads or writes the saved data throws "This database connection is busy executing a query".
 A journey launched with `launchSecrets` reads and writes the saved data through `secretsJourney.onTurn(work)` (`tests/e2e/secretsHarness.ts`), which runs `work` with the core on a turn of its own and gives back what it returns.
+The core is reachable only there: `secretsJourney` holds no `core` of its own, in its type or at run time, so a probe that reaches for it directly fails the typecheck.
 That holds because the app keeps no statement open across turns: every `iterate()` over the saved data ends within the call that started it.
 A probe that touches only Electron's own objects, such as a window's size, needs no turn.
 
@@ -278,7 +308,13 @@ A card's title shows in more than one place: on the card, in the last turn's rep
 A page-wide lookup by those words matches whichever of them is there, so a journey that waited for a card by its title passed on the reply while the card had not come up, or failed on two matches once the card had: the reply bubbles alone broke several journeys in a day (FI3-1113).
 So a spec finds a thing by its place, and reads words only inside it.
 
-- **A card** is `shownCard(page, title)` (`tests/e2e/stack.ts`), the shown entry's region named by its title; `showCard` pages to it, and `expectNoCard(page, title)` returns once no open card has that title, read from the core's stack (`cards.list`) and the stage.
+- **A card** is `shownCard(page, title)` (`tests/e2e/stack.ts`),
+  the shown entry's region named by its title;
+  `showCard` pages to it,
+  `crewCardReady(page, title)` first gives a scripted crewmate its own time to start,
+  put the card up and close out,
+  and `expectNoCard(page, title)` returns once no open card has that title,
+  read from the core's stack (`cards.list`) and the stage.
 - **The pager** is `pager(page, count)` and `pagerAt(page, position, count)`, over `data-card-pager`, never its words.
 - **A feed line** is a task's line by its event and key (`reportLine`, `startedLine`, `putInLine`, `statusLine`, `taskLine` in `tests/e2e/rails.ts`), or a task-less line by its writer's own words, imported: `feedLineOf(page, event)`, an action's `done` words, or the composer the product calls, with the spec's own data.
 - **Other words** come from their owner (above) and are looked up inside the region that shows them: a row, a card's body, a dialog, a section through its helper (`modelsSection`, `dockRegion`).
@@ -339,7 +375,8 @@ A session runs turns when it names a session (`--session-id=`, `--resume=`) or a
   Neither the client nor the app inherits the session that ran the tests: the e2e global setup drops its `CLAUDECODE`, `AI_AGENT`, `CLAUDE_*` and `ANTHROPIC_*`, and `tests/e2e/launch.ts` builds the app's environment without them (`tests/helpers/runnerSession.ts`).
   A run from a Claude crewmate therefore hands the client no messaging socket, token, session id or effort, and the client's entrypoint and SDK version are the SDK's own, as in CI; every `CLAUDE_*` it sees is the app's or the box's.
   The shim records each lookup and answers "not found" (exit 44).
-  With `credential: "settings"` the box hands the client neither the dummy key nor `ANTHROPIC_BASE_URL`, so only the session's own settings can name a token command and an address (`claudeAccess.integration.test.ts`).
+  With `credential: "settings"` the box adds neither the dummy key nor an `ANTHROPIC_BASE_URL` and keeps the one its session handed it,
+  so only the session can name a token command and an address (`claudeAccess.integration.test.ts`).
   A set `CLAUDE_CONFIG_DIR` already suffixes the Keychain service name (`docs/claude-client.md`).
   The spec asserts both: every lookup names a suffixed service (measured on client 2.1.234: `Claude Code-<hash>` and `Claude Code-credentials-<hash>`), and every request carries the dummy key and no `authorization` header.
   The bundled binary runs windowless on macOS, so the plan's hand-written protocol fallback was not needed.
@@ -407,15 +444,28 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   After 20 seconds the helper kills the process and says so on the log, so a quit that never ends costs a warning rather than a file's `afterAll`; `close()` then answers `killed`, and otherwise `quit`, which a journey whose intent is a prompt quit asserts (the Secrets restart journey in `secrets.spec.ts`).
   Playwright's own close also waits for every pipe to the process to close and for the app's debugging connection to drop, and on Linux a program the app starts inherits the app's descriptors, those pipes and that connection among them.
   So once the process has ended, the helper gives Playwright 2 more seconds, then closes its ends of the pipes, says so on the log and answers `quit`: a program the app leaves running, such as an approved Secrets run, does not hold the close until it ends.
+  On a Mac such a program keeps the app's crash handler alive instead,
+  which holds the pipes alone,
+  so there the helper closes its ends a quarter of a second after the process has ended,
+  on the wall clock,
+  and Playwright's close then finishes by itself (`finishAfterExit`,
+  `tests/e2e-launch.test.ts`).
   An app closes once: a second `close()` - a `finally` after a step that already closed it - waits for the first, and an app that quit by itself has nothing left to close, so the step's own failure is the one reported (`app-close.spec.ts`).
   Playwright answers `app.process()` only while the app is open, so the helper reads the process as the app launches and never asks again.
   An app never outlives the worker that launched it: Playwright stops a worker's apps from the worker's own exit handlers, which a killed worker never runs, and a cancelled CI job's runner kills a job's processes one by one from a list it took first, so an app launched meanwhile would run on with no parent.
   So `launchApp` names each app's user-data folder to a watcher process beside the worker (`tests/e2e/workerApps.ts`) before the app starts, and once the worker has exited, however it ended, the watcher stops every process still running with one of those folders.
   The watcher works in the root folder, never the worker's, because a unit file that launches from inside a scratch folder would leave it holding that folder at the run's leftover scan (`docs/testing.md`).
-  Fake media devices (no macOS mic prompt) with `INFINITARY_MIC_ACCESS=granted` standing in for macOS's microphone answer (a spec names another in `env`), a mock OpenAI-compatible provider (`tests/e2e/mockProvider.ts`) wired through app-scoped `models.json` (`tests/e2e/mockModels.ts`), and faked voice-model readiness (opt out with `voiceModelReady: false`).
+  Fake media devices (no macOS mic prompt) with `INFINITARY_MIC_ACCESS=granted` standing in for macOS's microphone answer (a spec names another in `env`) and `INFINITARY_CAMERA_ACCESS=granted` for its camera answer,
+  a mock OpenAI-compatible provider (`tests/e2e/mockProvider.ts`) wired through app-scoped `models.json` (`tests/e2e/mockModels.ts`),
+  and faked voice-model readiness (opt out with `voiceModelReady: false`).
   The fake flag does not put the Whisper weights on disk, and every launch forks a stand-in voice helper in place of the app's own (`tests/e2e/voiceHelperStandIn.ts`, through `INFINITARY_VOICE_HELPER_ENTRY`).
   It answers no words for a recording that arrives as PCM, as the app's helper does without its weights; a spec that needs words passes `voiceTranscript`.
-  `INFINITARY_GRAPHICS_CARD=present` stands in a graphics card for speech, which the hosted Linux runner lacks, and the stand-in helper lists WebGPU when asked what its speech library can do, as the library's builds for Apple silicon and Linux x64 do (`docs/architecture.md` section 8, "Where speech runs").
+  `INFINITARY_GRAPHICS_CARD=present` stands in a graphics card for speech,
+  which the hosted Linux runner lacks,
+  and the stand-in helper lists WebGPU when asked what its speech library can do,
+  as the library's builds for Apple silicon and Linux x64 do,
+  and says the card runs the model (`docs/architecture.md` section 8,
+  "Where speech runs").
   Together they put speech in the helper on every computer the suite runs on, so dictation is offered under a virtual screen on Linux arm64 too, whose library lists no graphics provider and would leave the answer to the window's own adapter.
   A spec names `absent` in `env` to see dictation hide, and a check with the real model on disk passes `useAppVoiceHelper` to run the app's own helper on this computer's library (`voice-freeze.check`).
   A voice journey presses the dictation key and reads its words through `tests/e2e/dictation.ts`: right ⌥ on a Mac and right Ctrl on Linux, from `desktopConventions`.
@@ -425,14 +475,33 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   `INFINITARY_COMPUTER_SIZE=16gb/8` stands in the computer's memory and processors, so every runner runs the four task browsers a 16 GB computer does, where a small runner's own size would allow one or two (`docs/task-browser.md`, "What a crewmate has"); a spec names another size in `env`.
   Quota fixtures ride `INFINITARY_QUOTA_FIXTURE_DIR`.
   A seeded Grok API key's allowance read goes to a local port nothing listens on (`INFINITARY_GROK_KEY_URL`), never to xAI; a spec that serves that read names its own stub in `env` (`quota-live-sensor.spec.ts`, `docs/quota.md`).
-  So does a seeded Codex, Grok subscription or Kimi Code sign-in's (`INFINITARY_CODEX_USAGE_URL`, `INFINITARY_GROK_USAGE_URL`, `INFINITARY_KIMI_USAGE_URL`), never to ChatGPT, Grok or Kimi with a made-up token; `quota-live-sensor.spec.ts` names its own stubs for Grok's and Kimi's.
-  A seeded sign-in of every Pi provider but Amazon Bedrock (Codex, Grok, Kimi, Copilot, OpenRouter and OpenCode Go) sends its turns, the address its own token names and Grok's pictures to that port too, each at its own path (`INFINITARY_PROVIDER_ORIGIN`, `src/core/pi/providerAddress.ts`), never to the provider with a made-up sign-in: the first mate runs on a seeded Grok subscription by default, even beside the mock provider.
-  The journey runner's setup (`tests/e2e/globalSetup.ts`) names these addresses, the allowance reads' among them, for a work computer's helper a spec runs in its own process, with the Codex and Grok model lists it reads beside each allowance (`tests/e2e/closedProviders.ts`).
-  A packaged launch reads none of these settings, so its entry moves every provider's address to that port in the app's process before the app loads (`closedProvidersScript`).
-  A spec that serves a turn points the provider at its stand-in in `modelsJson`, or in a helper's `pi-base/models.json`, and that address wins; a Copilot subscription's turns go where its own token says, which is that port.
-  `tests/e2e-provider-addresses.bounded.test.ts` runs every case: each kind of launch, what its `models.json` says, each provider, sign-in and listed model, Grok's pictures and the allowance reads.
-  `tests/e2e-launch.test.ts` checks every provider the sensor polls, in `hermeticEnv` and in a packaged launch's entry, so a provider added without an address in either fails there.
-  An OpenCode Go key's allowance read goes to that same unused port (`INFINITARY_OPENCODE_GO_USAGE_URL`), never to OpenCode; `opencode-go.spec.ts` names its own stub.
+  So does a seeded Kimi Code or Grok subscription sign-in's (`INFINITARY_GROK_USAGE_URL`,
+  `INFINITARY_KIMI_USAGE_URL`),
+  never to Grok or Kimi with a made-up token;
+  `quota-live-sensor.spec.ts` names its own stubs for Grok's and Kimi's.
+  Every other address a run could reach is closed by one owner,
+  `tests/helpers/closedRun.ts`:
+  the unit setup,
+  the journey runner's setup (`tests/e2e/globalSetup.ts`) and `hermeticEnv` each call `closedRunEnv` and add nothing of their own,
+  so a work computer's helper a spec runs in its own process is closed the same way as the launched app (INF-16544).
+  A network fence (`tests/helpers/networkFence.cjs`,
+  loaded through `NODE_OPTIONS=--require`,
+  in a packaged launch's entry too) refuses Node's `net`,
+  `tls` and `dns` for any address that is not this computer's own;
+  Chromium gets `--host-resolver-rules`,
+  which keep `localhost` and `*.localhost` names,
+  and git and curl a dead proxy through `all_proxy` alone,
+  since electron-builder's downloader sends every request to `http_proxy` and `HTTPS_PROXY` whatever `NO_PROXY` says.
+  A test that reaches a real service on purpose names it by building its environment with `unfenced` (`tests/helpers/closedRun.ts`).
+  A provider's turns, its model lists and its pictures therefore never leave, with no setting of the app for it.
+  A live lane (`LIVE_LANES` in `closedRun.ts`) opts out by its own switch; a spec that serves an answer names that setting in `env`, which wins.
+  A live test reads its switch through `liveSwitch`, which fails the run, naming `LIVE_LANES`, when the switch is on but missing from the list.
+  `tests/helpers/closedRun.test.ts` fails on a `StandIns` key with no closed value.
+  A spec that serves a turn points the provider at its stand-in in `modelsJson`, or in a helper's `pi-base/models.json`, and that address wins.
+  An OpenCode Go key's allowance read goes to that same unused port (`INFINITARY_OPENCODE_GO_USAGE_URL`),
+  never to OpenCode;
+  `opencode-go.spec.ts` names its own stub,
+  and `openCodeGoCredits.ts` answers both the allowance read and the model requests for `opencode-go-credits.spec.ts`.
   A seeded Copilot sign-in's allowance read goes there too (`INFINITARY_COPILOT_USAGE_URL`), never to GitHub with a made-up token; `quota-live-sensor.spec.ts` and `copilot-sign-in.spec.ts` serve it from the stand-in in `tests/e2e/copilotAllowance.ts`, and `computer-keys.spec.ts` names its own.
   A seeded Claude login's allowance read goes there too (`INFINITARY_CLAUDE_USAGE_URL`), never to Anthropic with a made-up token; `quota-live-sensor.spec.ts` and `claude-seat-cutoff.spec.ts` name their own stubs.
   Each home's connection stays on loopback at a port kept per userData (`INFINITARY_CONNECTION_LOOPBACK_PORT`, `docs/devices.md`), so a relaunched home is where its devices left it, and no test listens on the Mac's own network or on the port a real app holds.

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { type ApiProject, type ApiRoute, parseApiRequest } from "./api";
 import { ForgeError } from "./forge";
 import { parseBitbucketApiRequest } from "./providers/bitbucket/api";
@@ -142,4 +142,134 @@ it("keeps every accepted path on the host's API, reads one without its leading s
   }
   const shapes = HOSTS.reduce((count, host) => count + host.shapes.length, 0);
   expect(cases).toBe(HOSTS.length * 11_111 + shapes * 1_111);
+});
+
+/**
+ * Bounded check of whose project a path names (docs/forge.md, "The
+ * gateway"; the captain asked why check runs a standing direction allows
+ * raised approval cards). The app's own words and a project's documents
+ * write `/repos/{owner}/{repo}/...`, and crewmates sent it unfilled, which
+ * read as another project, so each one's run start asked the captain.
+ *
+ * 4. A path that names its project only by its host's own placeholders is
+ *    the same request as the task's project spelled out.
+ * 5. Any other path that leaves a placeholder in its project's name, or
+ *    leaves one with no project of the task's to stand for, is refused where
+ *    it is routed. Every other path is the task's own project only when it
+ *    spells that project's name.
+ *
+ * Every case: each way to write every part of the project's name (its own
+ * name, the placeholder as documented, percent-encoded and in the other
+ * case, another placeholder, another project's name, a Bitbucket id in
+ * braces, and on GitLab, whose one segment holds the whole path of groups, a
+ * placeholder for some or all of its parts) in every combination, with every
+ * method, three places under it, and a task with a project or none, on every
+ * host.
+ */
+describe("whose project a path names", () => {
+  const PLACES = [
+    {
+      name: "GitHub",
+      route: (method: string, raw: string, has: boolean) =>
+        parseApiRequest(method, raw, has ? PROJECT : null),
+      at: ([owner, repo]: string[]) => `/repos/${owner}/${repo}`,
+      own: ["octo", "meter"],
+      placeholders: ["{owner}", "{repo}"],
+      under: ["", "/actions/workflows/phone.yml/dispatches", "/issues/7/comments?per_page=5"],
+    },
+    {
+      name: "GitLab",
+      route: (method: string, raw: string, has: boolean) =>
+        parseGitLabApiRequest(method, raw, has ? "Group/Sub/Field-Notes" : null),
+      at: ([id]: string[]) => `/projects/${id}`,
+      own: ["group%2Fsub%2Ffield-notes"],
+      placeholders: ["{id}"],
+      alsoLeft: ["{group}%2F{project}", "group%2Fsub%2F{project}"],
+      under: ["", "/pipeline?ref=main", "/jobs/7/retry"],
+    },
+    {
+      name: "Bitbucket",
+      route: (method: string, raw: string, has: boolean) =>
+        parseBitbucketApiRequest(method, raw, has ? PROJECT : null),
+      at: ([workspace, slug]: string[]) => `/repositories/${workspace}/${slug}`,
+      own: ["octo", "meter"],
+      placeholders: ["{workspace}", "{repo_slug}"],
+      under: ["", "/pipelines", "/pullrequests/7/comments?pagelen=5"],
+    },
+    {
+      name: "Bitbucket Data Center",
+      route: (method: string, raw: string, has: boolean) =>
+        parseDataCenterApiRequest(method, raw, has ? PROJECT : null),
+      at: ([key, slug]: string[]) => `/rest/api/latest/projects/${key}/repos/${slug}`,
+      own: ["OCTO", "meter"],
+      placeholders: ["{KEY}", "{slug}"],
+      under: ["", "/branches", "/pull-requests/7/comments?limit=5"],
+    },
+  ];
+
+  /** The ways one part of a project's name can be written, and what each is. */
+  function spellings(own: string, placeholder: string, alsoLeft: readonly string[] = []) {
+    const bare = placeholder.slice(1, -1);
+    const otherCase = bare === bare.toLowerCase() ? bare.toUpperCase() : bare.toLowerCase();
+    return [
+      { is: "own", text: own },
+      { is: "placeholder", text: placeholder },
+      { is: "placeholder", text: `%7B${bare}%7d` },
+      { is: "placeholder", text: `{${otherCase}}` },
+      { is: "another placeholder", text: "{template_owner}" },
+      { is: "another name", text: "acme" },
+      { is: "another name", text: "{4f3c2a10-9b1d-4c7e-8a55-0d2e6f7b9c31}" },
+      ...alsoLeft.map((text) => ({ is: "another placeholder", text })),
+    ];
+  }
+
+  function combinations<T>(choices: readonly (readonly T[])[]): T[][] {
+    return choices.reduce<T[][]>(
+      (all, next) => all.flatMap((start) => next.map((one) => [...start, one])),
+      [[]],
+    );
+  }
+
+  function outcomeOf(run: () => ApiRoute): Outcome {
+    try {
+      return { route: run() };
+    } catch (caught) {
+      if (!(caught instanceof ForgeError)) throw caught;
+      return { refused: caught.message };
+    }
+  }
+
+  it("reads the host's placeholder as the task's own project, refuses any other placeholder, and takes no other name for it", () => {
+    let cases = 0;
+    let read = 0;
+    for (const place of PLACES)
+      for (const names of combinations(
+        place.own.map((own, part) =>
+          spellings(own, place.placeholders[part] ?? "", place.alsoLeft),
+        ),
+      ))
+        for (const under of place.under)
+          for (const method of ["GET", "POST", "PATCH", "PUT", "DELETE"])
+            for (const has of [true, false]) {
+              const raw = `${place.at(names.map((name) => name.text))}${under}`;
+              const at = `${place.name}: ${method} ${raw}, ${has ? "a project" : "no project"}`;
+              const got = outcomeOf(() => place.route(method, raw, has));
+              const every = (is: string) => names.every((name) => name.is === is);
+              const holds = names.some((name) => name.is.endsWith("placeholder"));
+              cases++;
+              if (has && every("placeholder")) {
+                read++;
+                const spelled = `${place.at(place.own)}${under}`;
+                expect(got, at).toEqual(outcomeOf(() => place.route(method, spelled, has)));
+                if ("route" in got) expect(got.route.own, at).toBe(true);
+              } else if (holds) {
+                expect("refused" in got && got.refused, at).toContain("placeholder");
+              } else if ("route" in got) {
+                expect(got.route.own, at).toBe(has && every("own"));
+              }
+            }
+    // Three hosts name a project in two parts, and GitLab in one that holds two more spellings.
+    expect(cases).toBe((3 * 7 * 7 + 7 + 2) * 3 * 5 * 2);
+    expect(read).toBe((3 * 3 * 3 + 3) * 3 * 5);
+  });
 });

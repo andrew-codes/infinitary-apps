@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unread-scratch-holders-fail-no-run",
+      "reason": "Test tooling only: a test run whose tests passed no longer fails when its cleanup cannot read which programs hold its scratch folder; it keeps the folder and says so, and the next run's sweep ends and names a program still there. Nothing a person uses changes."
+    }
+  ]
+}

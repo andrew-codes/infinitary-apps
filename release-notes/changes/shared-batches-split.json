@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "shared-batches-split",
+      "reason": "Internal: the rules for who has the next step of a held batch or of a change left out of one move from the batch record's file into a file of their own; every rule and test is kept and nothing a person sees changes."
+    }
+  ]
+}

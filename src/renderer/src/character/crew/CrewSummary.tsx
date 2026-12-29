@@ -70,9 +70,9 @@ export function CrewSummary({ taskId, facts }: { taskId: string; facts: CrewFact
       {facts.task.reviewOf && <Reviewing builderId={facts.task.reviewOf} />}
       {facts.task.parentId && <PartOf parentId={facts.task.parentId} />}
       {(blocked?.length ?? 0) > 0 && <BlockedBy keys={blocked} />}
-      {facts.task.program && <ProgramParts programId={taskId} />}
       <TaskFactRows
         facts={shown}
+        lead={facts.task.program && <ProgramParts programId={taskId} />}
         withTask
         project={project}
         afterProject={
@@ -173,7 +173,7 @@ function ProgramParts({ programId }: { programId: string }) {
   if (total === 0) return null;
   const counts = partsCountWords(finished, running.length, waiting);
   return (
-    <div className="fm-task-facts parts" data-crew-program-parts="">
+    <div className="parts" data-crew-program-parts="">
       <div className="row">
         <div className="label" data-task-fact-label="">
           {m.crewSummaryParts()}

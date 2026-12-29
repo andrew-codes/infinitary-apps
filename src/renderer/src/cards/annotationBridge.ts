@@ -1,6 +1,6 @@
 import { type CardNote, placeKey } from "@shared/cardNotes";
 import { notePartIn, noteTarget, pickedNote, sameNoteTarget } from "@shared/cardNoteTargets";
-import { cardNavigationParts } from "@shared/cardParts";
+import { cardNoteParts } from "@shared/cardParts";
 import { CARD_REPLY_MAX_CHARS } from "@shared/cards";
 import type { FrameAnnotationTarget, FramePicture } from "@shared/plugins/bridge";
 import { useLayoutEffect, useMemo, useRef } from "react";
@@ -199,7 +199,7 @@ export function useAnnotationBridge(
   openMarked?: OpenMarked,
 ): void {
   const supported = useAnnotationHome();
-  const parts = useMemo(() => (supported ? cardNavigationParts(body) : []), [body, supported]);
+  const parts = useMemo(() => (supported ? cardNoteParts(body) : []), [body, supported]);
   const latest = useRef({ body, parts, admit, originalToRendered, openMarked });
   latest.current = { body, parts, admit, originalToRendered, openMarked };
   useLayoutEffect(() => {

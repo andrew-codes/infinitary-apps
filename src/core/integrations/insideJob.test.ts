@@ -1,5 +1,6 @@
 import type { DecisionAnswer, DecisionState } from "@shared/decisions";
 import type { DecisionUseId } from "@shared/decisionUses";
+import { englishOf } from "@shared/i18n/said";
 import type { IntegrationAllowance, IntegrationAsk, IntegrationDecline } from "@shared/writeAsk";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -117,7 +118,14 @@ function fixture(stand?: InsideJobModels, on: { gitlab?: boolean } = {}) {
       declines: (taskId) => declines.get(taskId) ?? [],
     },
     readers: { is: (taskId) => readers.has(taskId), holds: () => {} },
-    ...(stand ? { jobs: { models: () => stand, note: (_t, text) => notes.push(text) } } : {}),
+    ...(stand
+      ? {
+          jobs: {
+            models: () => stand,
+            note: (_t, line) => notes.push(typeof line === "string" ? line : englishOf(line)),
+          },
+        }
+      : {}),
   });
   const write = (
     taskId: string,

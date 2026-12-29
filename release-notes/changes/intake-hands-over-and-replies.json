@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-hands-over-and-replies",
+      "reason": "This changes only how this project answers its own outside issues: which issues its GitHub workflow labels or answers, the scripts and their tests. People who use the app see no difference."
+    }
+  ]
+}

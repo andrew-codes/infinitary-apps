@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-merge-notes-drag",
+      "reason": "Test code only: the phone's settings pages journey closes the merge notes explanation with a short drag, so a slow simulator cannot cancel the touch. Nothing in the app changes."
+    }
+  ]
+}

@@ -27,10 +27,12 @@ import {
  * Intent: INF-10598's approved plan, part 1, for the outside request #532
  * (asked again and again for the same secret while one task runs on a Mac and
  * a Linux computer that run work): Allow for this task, pressed in the first
- * mate's computer's window, covers that task's later run of the same program
- * with the same secret on the computer that runs work, with no second card,
- * in place so the file beside the script loads; the card line, the secret's
- * End access row and the use history name that computer.
+ * mate's computer's window, covers that task's later run with the same secret
+ * on the computer that runs work, with no second card, in place so the file
+ * beside the script loads; since INF-15946's approved plan, part 2, which the
+ * captain asked for, that later run is another program. The card line, the
+ * secret's End access row and the use history name that computer, and
+ * neither names a program.
  *
  * The home is the built app with disposable Secrets custody and a
  * confirmation stand-in (`launchSecrets`); the computer that runs work is the
@@ -81,12 +83,11 @@ test("Allow for this task on a computer that runs work covers the task's later r
   await resizeWindow(app, page, { width: 1280, height: 860 });
   // Trusted fixture entry only; the crewmate's command, the card and the runs stay real.
   const put = await app.evaluate(
-    async (_electron, input) => {
-      const saved = await (
-        globalThis as SecretsJourneyGlobal
-      ).secretsJourney.core.services.secrets.put(input);
-      return { saved: saved.saved?.ref, message: saved.message };
-    },
+    (_electron, input) =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const saved = await core.services.secrets.put(input);
+        return { saved: saved.saved?.ref, message: saved.message };
+      }),
     { ...ENTRY, value: TOKEN, expectedVersion: 0, expectedRevision: null },
   );
   expect(put).toMatchObject({ saved: ENTRY.ref });
@@ -120,7 +121,7 @@ test("Allow for this task on a computer that runs work covers the task's later r
   await expect.poll(() => secretsView(app).then((v) => v.uses.length), { timeout: 90_000 }).toBe(1);
   await showCard(page, title);
   const body = cardBody(card, title).locator("body");
-  await expect(body).toContainText(SECRET_APPROVAL_CARD_WORDS.taskOn(SH, false, MINI));
+  await expect(body).toContainText(SECRET_APPROVAL_CARD_WORDS.taskOn(false, MINI));
   const allow = card.getByRole("button", { name: SECRETS_WORDS.task, exact: true });
   await expect(allow).toBeVisible();
   if (evidence) {
@@ -146,7 +147,8 @@ test("Allow for this task on a computer that runs work covers the task's later r
       { timeout: 90_000 },
     )
     .toBe(TASK_YES_REPORT);
-  // check.sh found the file beside it, so it ran where it is.
+  // check.sh, run by /bin/bash, found the file beside it, so it ran where it is.
+  expect(basename(realpathSync("/bin/bash"))).not.toBe(SH);
   expect(f.ran()).toEqual(["upload", "check"]);
   expect(
     await app.evaluate(() => (globalThis as SecretsJourneyGlobal).secretsJourney.confirmations),
@@ -163,7 +165,11 @@ test("Allow for this task on a computer that runs work covers the task's later r
   const section = settingsSection(page, "secrets");
   const row = section.locator(`[data-secret-row="${ENTRY.ref}"]`);
   const allowance = row.getByText(
-    m.settingsSecretsAllowedForTaskRowOn({ program: SH, task: TASK_TITLE, computer: MINI }),
+    m.settingsSecretsAllowedForTaskRowOn({
+      task: TASK_TITLE,
+      computer: MINI,
+      secrets: ENTRY.label,
+    }),
   );
   await expect(allowance).toBeVisible();
   await expect(

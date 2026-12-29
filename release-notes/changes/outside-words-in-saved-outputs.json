@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "outside-words-in-saved-outputs",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Google and X content is deleted from saved command output too",
+      "body": "When a command or an answer is too long to show whole, Infinitary saves the rest in a file. Google and X content your first mate and crewmates had read stayed in those files past its 30 days, and Delete Google content and Delete X content missed it. Both now reach these files, on this computer and on each of your computers that runs work, and in working files you keep longer than a week. Everything around the deleted content stays.",
+      "noPicture": "Nothing on screen changes; the words go from files on disk, and the rows that delete them look as they did.",
+      "noDocsSite": "The integrations page already says what your crew read is replaced by a note after 30 days, or at once when you delete it, and this makes that true of saved output too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

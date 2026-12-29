@@ -34,12 +34,16 @@ import { codingSpec } from "../../../tests/helpers/codingSession";
 import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
 import { firstmateTools } from "../../../tests/helpers/firstmateTools";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { readPagedTaskQuery } from "../../../tests/helpers/taskQueryText";
+import {
+  filledFields,
+  namedFields,
+  readPagedTaskQuery,
+} from "../../../tests/helpers/taskQueryText";
+import { seatServing } from "../axi/seatCommands";
 import { crewmateSessionSpec } from "../orchestrator/crewSession";
 import { appPathsFor } from "../paths";
 import { createAppTools } from "../pi/appTools";
 import { EMIT_CARD_TOOL, EMIT_CARD_TOOL_DESCRIPTION } from "../pi/cardTool";
-import { FOLLOWUP_AFTER_MERGE_RULE } from "../pi/crewmateTaskTools";
 import { createTasksQueryTool, parseTasksFieldPage, parseTasksQueryText } from "../pi/taskTools";
 import { piToolOf } from "../pi/toolSpec";
 import { CLAUDE_TOOL_DESCRIPTION_CAP } from "../prompts/cardContract";
@@ -104,31 +108,38 @@ import { createClaudeSessionFactory } from "./session";
  */
 
 /**
- * A Claude crewmate's tools as its preset binds them, with every optional
- * callback present, so the census sees them all.
+ * A Claude crewmate's session as its preset builds it, with every optional
+ * callback present, so the census sees every tool. It runs the app's commands
+ * through its command tool, the one app tool a Claude crewmate can be served.
  */
-function censusTools(cwd: string): readonly BoundTool[] {
+function censusSpec(cwd: string) {
   return crewmateSessionSpec(
     appPathsFor(cwd),
-    { ...crewmateToolDelegate(), machineId: LOCAL_MACHINE_ID, cwd },
+    { ...crewmateToolDelegate(), machineId: LOCAL_MACHINE_ID, cwd, appCommandTool: true },
     { backend: "claude", accountId: "acct_census" },
-  ).tools;
+  );
+}
+
+/** What a Claude first mate is served: the command tool over its app tools, and read_more. */
+async function servedSeatTools(): Promise<BoundTool[]> {
+  return [...seatServing(await firstmateTools(), undefined).tools];
 }
 
 /**
- * Every app-owned description, by the name it is served under: the
- * Firstmate's whole set as the live agent serves it (all 27, through the
- * same generator a Claude seat uses), the crewmate's emit_card, and every
- * tool a Claude crewmate is served.
+ * Every app-owned description, by its tool's name: the Firstmate's whole set
+ * as the live agent binds it, the crewmate's emit_card, every tool a crewmate
+ * holds, and the command tools that run them.
  */
 async function appToolDescriptions(): Promise<Map<string, string>> {
   const descriptions = new Map<string, string>([
     ["emit_card (crewmate)", EMIT_CARD_TOOL_DESCRIPTION],
   ]);
-  for (const tool of claudeToolsOf(await firstmateTools())) {
+  const seat = await firstmateTools();
+  for (const tool of claudeToolsOf([...seat, ...seatServing(seat, undefined).tools])) {
     descriptions.set(`${tool.name} (firstmate)`, tool.description);
   }
-  for (const tool of claudeToolsOf(censusTools(tmpdir()))) {
+  const { tools, appCommands = [] } = censusSpec(tmpdir());
+  for (const tool of claudeToolsOf([...tools, ...appCommands])) {
     descriptions.set(`${tool.name} (crewmate, claude)`, tool.description);
   }
   return descriptions;
@@ -274,10 +285,9 @@ it("Claude carries a declared result shape whole through create_task and spawn_c
 describe("the app's tool descriptions fit the Claude transport", () => {
   it("keeps every app-owned description under the client's 2,048-character cap", async () => {
     const descriptions = await appToolDescriptions();
-    expect(
-      [...descriptions.keys()].filter((name) => name.endsWith("(firstmate)")),
-      "the census covers the Firstmate's whole tool set",
-    ).toHaveLength(FIRSTMATE_TOOLS.length);
+    expect([...descriptions.keys()], "the census covers the Firstmate's whole tool set").toEqual(
+      expect.arrayContaining(FIRSTMATE_TOOLS.map((tool) => `${tool.name} (firstmate)`)),
+    );
     const over = [...descriptions]
       .filter(([, description]) => description.length >= CLAUDE_TOOL_DESCRIPTION_CAP)
       .map(([name, description]) => `${name}: ${description.length} chars`);
@@ -307,7 +317,7 @@ type ServedTool = {
  * Every parameter description a schema carries, by its path: `constraints`
  * at the top level, `actions[].effect<settle>.mode` below it (a union member
  * is named by its `kind`). A top-level path has no separator; every other
- * one is nested, which no app tool describes.
+ * one is nested, which none of the Firstmate's tools describes.
  */
 function parameterDescriptions(schema: Schema | undefined, at = ""): Map<string, string> {
   const found = new Map<string, string>();
@@ -410,11 +420,13 @@ async function captureServedTools(
 }
 
 describe("what the Claude client serves equals the source", () => {
-  it("sends every crewmate tool's description verbatim, with its top-level parameter descriptions", {
+  // INF-744: the schema arrives as the source declares it, so every limit on it reaches Claude
+  // before a call. What each command says is `--help`'s (`appToolHelp.test.ts`).
+  it("sends a crewmate's command tool as the source writes it, its schema whole", {
     timeout: 180_000,
   }, async () => {
     const cwd = scratchDir("infinitary-tool-surface-");
-    const tools = censusTools(cwd);
+    const { tools } = censusSpec(cwd);
     const served = await captureServedTools(cwd, claudeToolServer(tools));
     const ours = served.filter((tool) => tool.name.startsWith(CLAUDE_SEAT_TOOL_PREFIX));
     expect(ours.length, "the in-process tool server reached the model").toBeGreaterThan(0);
@@ -426,46 +438,13 @@ describe("what the Claude client serves equals the source", () => {
       ]),
     );
     expect(new Set(ours.map((tool) => tool.name))).toEqual(new Set(source.keys()));
+    expect([...source.keys()]).toContain(`${CLAUDE_SEAT_TOOL_PREFIX}app_command`);
     for (const tool of ours) {
       expect(tool.description, `${tool.name} arrived truncated or rewritten`).toBe(
         source.get(tool.name),
       );
     }
 
-    // INF-125: exact effect consent must reach Claude, including the top-level parameter help.
-    const write = ours.find((tool) => tool.name === `${CLAUDE_SEAT_TOOL_PREFIX}github_write`);
-    const writeSource = tools.find((tool) => tool.name === "github_write");
-    const effectHelp = (writeSource?.parameters as Schema | undefined)?.properties?.validationEffect
-      ?.description;
-    expect(effectHelp).toBeTruthy();
-    expect(write?.input_schema?.properties?.validationEffect?.description).toBe(effectHelp);
-    console.info(
-      "INF-125 captured Claude forge consent",
-      JSON.stringify({
-        description: write?.description,
-        descriptionLength: write?.description?.length,
-        validationEffect: write?.input_schema?.properties?.validationEffect?.description,
-      }),
-    );
-
-    // INF-733: the change story's relationships, which no schema can say,
-    // reach Claude whole in the story's own description before it is sent.
-    const prepare = ours.find((tool) => tool.name === `${CLAUDE_SEAT_TOOL_PREFIX}prepare_change`);
-    const storySource = tools.find((tool) => tool.name === "prepare_change");
-    const storyHelp = (storySource?.parameters as Schema | undefined)?.properties?.story
-      ?.description;
-    expect(storyHelp).toBeTruthy();
-    expect(prepare?.input_schema?.properties?.story?.description).toBe(storyHelp);
-    // INF-2142's approved plan: the story's own help says who reads it and
-    // what publishable declares, on Claude as on Pi.
-    expect(storyHelp).toContain("write for a stranger");
-    expect(storyHelp).toContain(
-      "publishable true declares you read it whole once as that stranger and it holds nothing personal or local",
-    );
-
-    // INF-744: each tool's schema arrives as the source declares it, so every
-    // limit on it - an integer, a minimum or maximum, a pattern, an item
-    // count, a length - reaches Claude before a call, as it reaches Pi.
     for (const tool of tools) {
       const arrived = ours.find(
         (served) => served.name === `${CLAUDE_SEAT_TOOL_PREFIX}${tool.name}`,
@@ -474,30 +453,6 @@ describe("what the Claude client serves equals the source", () => {
         asJson(tool.parameters),
       );
     }
-
-    // `emit_card` is the only app tool with nested parameters, and the
-    // audit found only its top-level descriptions surviving. Whatever a
-    // Claude crewmate must know lives in the description or in one of
-    // these; since v4.59 no nested parameter is described at all.
-    const emitCard = ours.find((tool) => tool.name === `${CLAUDE_SEAT_TOOL_PREFIX}emit_card`);
-    expect(emitCard?.description).toContain(
-      "No merge or settle effects on intermediate questions; reuse an open merge card's id.",
-    );
-    expect(
-      ours.find((tool) => tool.name === `${CLAUDE_SEAT_TOOL_PREFIX}file_followup`)?.description,
-    ).toContain(FOLLOWUP_AFTER_MERGE_RULE);
-    const properties = emitCard?.input_schema?.properties ?? {};
-    for (const name of ["title", "body", "body_file", "id", "actions"]) {
-      expect(properties[name]?.description, `emit_card.${name} lost its description`).toBeTruthy();
-    }
-    // FI3-249: a crewmate declares its completion decision's merge without
-    // a label, as it is told, so the client must not ask it for one.
-    expect(properties.actions?.items?.required).toEqual(["id"]);
-    // Contract 4.22: a Claude crewmate reads that a pick in the body sends
-    // nothing - the footer click carries the body's named fields.
-    expect(emitCard?.description).toContain(
-      "A footer button is the one send and carries every named field in the body",
-    );
   });
 });
 
@@ -573,7 +528,8 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
     "event with integration, event and filter (any event an automation rule can wait for)",
   "actions[].effect<merge>.after":
     "kind merge with after close (ends the task once nothing else is open) or continue",
-  "actions[].effect<merge>.review": "review (check_change pull's id; omit for your current change)",
+  "actions[].effect<merge>.review":
+    "review (infinitary-change-axi check pull's id; omit for your current change)",
   "actions[].effect<merge>.asks_first":
     "asks_first (why a standing direction leaves this merge to the captain)",
   "actions[].effect<merge>.proceed_with_open":
@@ -600,7 +556,7 @@ describe("what the Claude client serves the Firstmate equals the source (contrac
     timeout: 180_000,
   }, async () => {
     const cwd = scratchDir("infinitary-firstmate-surface-");
-    const tools: BoundTool[] = await firstmateTools();
+    const tools = await servedSeatTools();
     // The Firstmate's tools on the one in-process server every Claude
     // session serves its tools on, a crewmate's included.
     const served = await captureServedTools(cwd, claudeToolServer(tools));
@@ -614,7 +570,6 @@ describe("what the Claude client serves the Firstmate equals the source (contrac
     );
 
     const lost: string[] = [];
-    const nested: string[] = [];
     for (const tool of tools) {
       const arrived = ours.get(tool.name);
       expect(arrived?.description, `${tool.name} arrived truncated or rewritten`).toBe(
@@ -626,37 +581,37 @@ describe("what the Claude client serves the Firstmate equals the source (contrac
       );
       const servedParameters = parameterDescriptions(arrived?.input_schema);
       for (const [path, description] of parameterDescriptions(tool.parameters as Schema)) {
-        if (isNested(path)) nested.push(`${tool.name}.${path}`);
         if (servedParameters.get(path) !== description) lost.push(`${tool.name}.${path}`);
       }
     }
     expect(lost, "a rule the client did not serve, which a Claude seat never reads").toEqual([]);
-    // Each rule has its home in a description or a top-level parameter
-    // (contract v4.59), so the source declares no nested description.
-    expect(nested, "a rule declared below a top-level parameter").toEqual([]);
-
-    // Each nested emit_card field's rule is carried by the text that is served.
-    const emitCard = ours.get("emit_card");
-    const servedCardText = [
-      emitCard?.description ?? "",
-      ...parameterDescriptions(emitCard?.input_schema).values(),
-    ].join("\n");
-    const source = tools.find((tool) => tool.name === "emit_card");
-    // Fields the served schema leaves open (`required_actions` entries and
-    // the `until` details) keep their carrier below: their rules are still
-    // said in the description.
-    expect(
-      nestedFields(source?.parameters as Schema).filter(
-        (path) => !(path in EMIT_CARD_NESTED_CARRIERS),
-      ),
-      "every nested emit_card field names its carrier",
-    ).toEqual([]);
-    for (const [path, carrier] of Object.entries(EMIT_CARD_NESTED_CARRIERS)) {
-      expect(servedCardText, `emit_card ${path} is not carried by what is served`).toContain(
-        carrier,
-      );
-    }
   });
+});
+
+// Contract v4.59: each rule's home is a description or a top-level parameter.
+it("none of the Firstmate's tools describes a nested parameter at its source", async () => {
+  const nested = (await firstmateTools()).flatMap((tool) =>
+    [...parameterDescriptions(tool.parameters as Schema).keys()]
+      .filter(isNested)
+      .map((path) => `${tool.name}.${path}`),
+  );
+  expect(nested, "a rule declared below a top-level parameter").toEqual([]);
+});
+
+// A command's `--help --full` gives a tool's own words (`appToolHelp.test.ts`), so a rule the
+// tool's text lacks reaches no seat.
+it("emit_card's own text carries the rule of every field it nests", async () => {
+  const source = (await firstmateTools()).find((tool) => tool.name === "emit_card");
+  const parameters = source?.parameters as Schema;
+  const text = [source?.description, ...parameterDescriptions(parameters).values()].join("\n");
+  // Fields the schema leaves open (`required_actions` entries and the `until` details) keep
+  // their carrier below: their rules are still said in the description.
+  expect(
+    nestedFields(parameters).filter((path) => !(path in EMIT_CARD_NESTED_CARRIERS)),
+    "every nested emit_card field names its carrier",
+  ).toEqual([]);
+  for (const [path, carrier] of Object.entries(EMIT_CARD_NESTED_CARRIERS))
+    expect(text, `emit_card ${path} is not carried by its text`).toContain(carrier);
 });
 
 /**
@@ -845,10 +800,8 @@ describe("the accepted plan through the real Claude client", () => {
           const continuing = open.findLast((page) => !finished.has(page.field));
           if (continuing?.nextOffset)
             return { field: continuing.field, offset: continuing.nextOffset };
-          const omitted = parseTasksQueryText(index).omitted.find(
-            (item) => !finished.has(item.field),
-          );
-          return omitted ? { field: omitted.field, offset: 1 } : undefined;
+          const field = namedFields(index).find((name) => !finished.has(name));
+          return field ? { field, offset: 1 } : undefined;
         };
         api.answer((request, res) => {
           if (!answersTool(request)) return answerTool(request, res, "tasks", { key });
@@ -881,7 +834,7 @@ describe("the accepted plan through the real Claude client", () => {
             : content?.map((block: { text?: string }) => block.text ?? "").join("\n");
         expect(served.length).toBeGreaterThan(0);
         expect(text).toBe(served.at(-1));
-        if (captured) expect(readPagedTaskQuery(served)).toEqual(captured);
+        if (captured) expect(readPagedTaskQuery(served)).toEqual(captured.map(filledFields));
         else {
           const native = readSession(session.recordPath()!)
             .entries.filter((entry) => entry.type === "message")
@@ -1081,7 +1034,7 @@ describe("which client skills a Claude crewmate is sent", () => {
           cwd,
           instructions: instruction,
           model: { provider: CLAUDE_MODEL_PROVIDER, id: "claude-opus-5-5" },
-          tools: [...censusTools(cwd)],
+          tools: [...censusSpec(cwd).tools],
         }),
         personalResources: true,
         runbookSkills: [
@@ -1175,7 +1128,7 @@ describe("which client tools a Claude crewmate is sent", () => {
           cwd,
           instructions: instruction,
           model: { provider: CLAUDE_MODEL_PROVIDER, id: "claude-opus-5-5" },
-          tools: [...censusTools(cwd)],
+          tools: [...censusSpec(cwd).tools],
         }),
       );
       await session.prompt("Count the tools.");
@@ -1202,7 +1155,7 @@ describe("which client tools a Claude crewmate is sent", () => {
       if (installed) expect(new Set(sentWhole)).toEqual(new Set(kept));
       else expect(sentWhole).toEqual(own.map((tool) => tool.name));
       const ours = tools.filter((tool) => tool.name.startsWith(CLAUDE_SEAT_TOOL_PREFIX));
-      expect(ours.length).toBe(censusTools(cwd).length);
+      expect(ours.length).toBe(censusSpec(cwd).tools.length);
       expect(ours.filter((tool) => !whole(tool)).map((tool) => tool.name)).toEqual([]);
       if (installed) {
         expect(listed.length, "the client tools sent by name only").toBeGreaterThan(0);

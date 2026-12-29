@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "named-review-why",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A review you start on a model you name says you asked for it",
+      "body": "When you start a review on a model you name, its Why this model says you asked for that model again, and marks the kind of work and the difficulty as not used. It had described the review as an automatic pick away from the model that built the change.",
+      "picture": {
+        "dark": "named-review-why-dark.webp",
+        "light": "named-review-why-light.webp",
+        "alt": "A review task's record open at Why this model: Kind and Difficulty read Not used, You named the model, and Model names Claude Opus 5.5, You named this model"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

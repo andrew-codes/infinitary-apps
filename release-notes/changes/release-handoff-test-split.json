@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-handoff-test-split",
+      "reason": "Gives the release fetch-back tests their own file without changing app behavior or removing coverage."
+    }
+  ]
+}

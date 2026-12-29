@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "call-on-once-sound-plays",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Calls come on only once you can hear them",
+      "body": "A call could say it was on before your speakers, headset or phone had started playing anything, so the first mate's first reply could be lost. A call now waits until its sound is actually playing before it shows the call's time and starts listening, on your computer, iPhone, iPad and Android. On iPhone and iPad, a reply also no longer plays as silence after iOS restarts the call's sound, as it could until you spoke again. If the sound never starts, the call ends and the line under the message box says it could not start.",
+      "noPicture": "The call's row looks the same; only the moment it comes on changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

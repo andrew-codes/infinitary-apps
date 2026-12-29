@@ -1,4 +1,5 @@
 import type {
+  PanelFoundTask,
   PanelProject,
   PanelSummaryPart,
   PanelTaskBoard,
@@ -23,14 +24,7 @@ import {
 } from "@infinitary/ui";
 import * as m from "./messages.generated";
 import type { NavGroup } from "./nav";
-import {
-  foundOnWords,
-  ROW_CATCHING_UP,
-  ROW_REACH_WORDS,
-  ROW_START_LABEL,
-  ROW_TRY_AGAIN_LABEL,
-  ROW_WORDS,
-} from "./words";
+import { foundOnWords, ROW_CATCHING_UP, ROW_REACH_WORDS, ROW_WORDS } from "./words";
 
 /**
  * What the Tasks panel lists, and how each row reads (task-system design
@@ -89,7 +83,8 @@ export const OPEN_BY_DEFAULT: ReadonlySet<PanelGroup> = new Set([
 export const MAX_DEPTH = 3;
 
 export type NowRow = {
-  task: PanelTaskRow;
+  /** Under `earlier`, with where the typed words matched it. */
+  task: PanelFoundTask;
   group: PanelGroup;
   depth: number;
   /** Where a row in Pinned would list otherwise (INF-3127): its Start and wait line follow it. */
@@ -214,7 +209,7 @@ export function rowStartOf(task: PanelTaskRow): RowStart | null {
   const allowance = task.moves?.["start-task"];
   if (!allowance) return null;
   return {
-    label: startMarks(task).startNotice ? ROW_TRY_AGAIN_LABEL : ROW_START_LABEL,
+    label: startMarks(task).startNotice ? m.nowPanelRowTryAgain() : m.nowPanelRowStart(),
     reason: allowance.ok ? null : allowance.text,
   };
 }
@@ -302,12 +297,18 @@ export function carriesTag(task: PanelTaskRow, tag: TagFilter | undefined): bool
   return (task.tags ?? []).some((carried) => carried.id === tag);
 }
 
+/** Whether Find's words are in a task's key, title or short name; no words match every task. */
+export function wordsMatch(task: PanelTaskRow, query: string): boolean {
+  const q = foldForSearch(query.trim());
+  if (!q) return true;
+  return [task.key, task.title, task.shortTitle ?? ""].some((text) =>
+    foldForSearch(text).includes(q),
+  );
+}
+
 function matches(task: PanelTaskRow, filter: NowFilter): boolean {
   if (filter.projectId && task.projectId !== filter.projectId) return false;
-  if (!carriesTag(task, filter.tag)) return false;
-  const q = foldForSearch(filter.query.trim());
-  if (!q) return true;
-  return foldForSearch(task.title).includes(q) || foldForSearch(task.key).includes(q);
+  return carriesTag(task, filter.tag) && wordsMatch(task, filter.query);
 }
 
 export function isPinned(task: PanelTaskRow): boolean {
@@ -494,10 +495,11 @@ function pinnedRowsOf(
 /**
  * The `earlier` rows for typed words: what the app found (closed beyond the
  * board's window, or dropped), minus any row the panel already lists,
- * narrowed by the project chip, newest closed first. Nothing without words.
+ * narrowed by the project chip, in the search's own order, best first.
+ * Nothing without words.
  */
 export function earlierRowsOf(
-  found: readonly PanelTaskRow[],
+  found: readonly PanelFoundTask[],
   listed: ReadonlyMap<PanelGroup, NowRow[]>,
   filter: NowFilter,
 ): NowRow[] {
@@ -510,7 +512,6 @@ export function earlierRowsOf(
         (!filter.projectId || task.projectId === filter.projectId) &&
         carriesTag(task, filter.tag),
     )
-    .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
     .map((task) => ({ task, group: "earlier" as const, depth: 0 }));
 }
 

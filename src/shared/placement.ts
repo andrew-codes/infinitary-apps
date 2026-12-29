@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chipWords, HERE, SYSTEM_WORDS } from "./deviceNames";
+import { chipWords, HERE, PLACE_SAID, SYSTEM_WORDS } from "./deviceNames";
 import {
   type ComputerReach,
   computerReachSchema,
@@ -9,8 +9,17 @@ import {
   servedAwayWord,
 } from "./devices";
 import { directionChangeTextSchema } from "./directionText";
-import { englishOf, type Said, type SaidPart, said, saidPart, saidPartSchema } from "./i18n/said";
+import {
+  englishOf,
+  type Said,
+  type SaidPart,
+  said,
+  saidPart,
+  saidPartSchema,
+  saidSchema,
+} from "./i18n/said";
 import { loadDemandSchema } from "./load";
+import { projectBlockSchema } from "./projectBlocks";
 import { computerResourceReadingSchema, RESOURCE_READ_TIMEOUT_MS } from "./resources";
 import { computerSignInsSchema } from "./signIns";
 
@@ -76,6 +85,7 @@ export const placementRejectionSchema = z.enum([
   "out-of-reach",
   "older-firstmate",
   "work-disabled",
+  "outside-hours",
   "bound-elsewhere",
   "platform-unknown",
   "system-incompatible",
@@ -124,6 +134,8 @@ export const placementFactsRequestSchema = z.strictObject({
   tools: z.array(placementRequirementsSchema.shape.tools.unwrap().element).max(RESOLVED_TOOL_LIMIT),
   /** The exact project's origin, stripped of embedded sign-in material. */
   origin: z.string().min(1).max(4096).optional(),
+  /** The host's number for the account the project uses, asked only of a computer that lists `project-organization-block`. */
+  account: z.string().min(1).max(100).optional(),
 });
 export type PlacementFactsRequest = z.infer<typeof placementFactsRequestSchema>;
 export const placementFactsSchema = z.object({
@@ -145,6 +157,12 @@ export const placementFactsSchema = z.object({
    * unavailable. A home that predates it drops it and reads unavailable alone.
    */
   projectSignIn: z.string().min(1).max(255).optional(),
+  /**
+   * What the project's host names as stopping this computer's own sign-in,
+   * with `projectAccess` unavailable and no `projectSignIn`. A home that
+   * predates it drops it and reads unavailable alone.
+   */
+  projectBlock: projectBlockSchema.optional(),
   /**
    * The read ended before the project's host answered, with `projectAccess`
    * unknown for want of time alone, never for a failure of its own. A home
@@ -228,6 +246,12 @@ export const placementSnapshotSchema = z.object({
       direction: directionChangeTextSchema.optional(),
     })
     .optional(),
+  /**
+   * The chosen Mac was short on memory and took this start as its one task
+   * at a time (docs/routing.md, "One task at a time on a Mac short on
+   * memory"); absent when it had room.
+   */
+  oneTask: z.literal(true).optional(),
   demand: demandSchema,
   model: modelSchema,
   acceptedFallback: z.boolean(),
@@ -248,7 +272,13 @@ export const placementSnapshotSchema = z.object({
           .string()
           .regex(/^[a-f0-9]{64}$/)
           .nullable(),
+        /**
+         * Never `outside-hours`, which an older app's strict reason list
+         * cannot read: that refusal is `outsideHours` beside it.
+         */
         rejections: z.array(placementRejectionSchema).max(32),
+        /** It was outside the hours it takes work the app places (docs/devices.md, "Work hours"); absent otherwise. */
+        outsideHours: z.literal(true).optional(),
         /** The core's one reach reading when it was compared; absent for this Mac and on a historical row. Out of reach reads connecting while it was connecting. */
         reach: computerReachSchema.optional(),
         /** It was being updated when it was compared (`DeviceView.updating`); absent otherwise. */
@@ -280,33 +310,49 @@ export const committedPlacementSchema = z.object({
 });
 export type CommittedPlacement = z.infer<typeof committedPlacementSchema>;
 
+type PlacementReasonOf = Pick<
+  PlacementSnapshot,
+  "computerId" | "computerName" | "basis" | "picked" | "oneTask"
+>;
+
 /**
- * The commitment's reason as a saved fact (docs/i18n.md, "Saved facts"),
- * where it has one: a pick that names the standing direction that decided.
+ * The commitment's reason as a saved fact (docs/i18n.md, "Saved facts").
+ * The first mate's own computer (`computerId` null) fills its blank as a
+ * place (`PLACE_SAID.this`), never by its row's English name, so the line
+ * says this computer in the reader's language and another computer's window
+ * names it (`placesAs`).
  */
-export function placementReasonSaid(
-  snapshot: Pick<PlacementSnapshot, "computerName" | "picked">,
-): Said | undefined {
-  return snapshot.picked?.direction
-    ? said("placeDirectedChose", {
-        computer: snapshot.computerName,
-        direction: snapshot.picked.direction,
-      })
-    : undefined;
+export function placementReasonSaid(snapshot: PlacementReasonOf): Said {
+  const computer = snapshot.computerId === null ? PLACE_SAID.this : snapshot.computerName;
+  if (snapshot.picked?.direction)
+    return said("placeDirectedChose", { computer, direction: snapshot.picked.direction });
+  if (snapshot.picked)
+    return snapshot.picked.source
+      ? said("placePickedChoseBy", { computer, model: snapshot.picked.source })
+      : said("placePickedChose", { computer });
+  if (snapshot.oneTask) return said("placeChoseOneTask", { computer });
+  return snapshot.basis
+    ? said("placeChoseBeside", { computer, task: snapshot.basis.taskKey })
+    : said("placeChose", { computer });
 }
 
-export function placementReason(
-  snapshot: Pick<PlacementSnapshot, "computerName" | "basis" | "picked">,
-): string {
-  const fact = placementReasonSaid(snapshot);
-  if (fact) return englishOf(fact);
-  if (snapshot.picked)
-    return `Automatic chose ${snapshot.computerName}: the decision model picked it, reading your standing directions${snapshot.picked.source ? ` (answered by ${snapshot.picked.source})` : ""}.`;
-  const beside = snapshot.basis
-    ? ` This kept the task beside its basis, ${snapshot.basis.taskKey}, without changing model preference.`
-    : "";
-  return `Automatic chose ${snapshot.computerName}: it can run this project and had room to start.${beside}`;
+export function placementReason(snapshot: PlacementReasonOf): string {
+  return englishOf(placementReasonSaid(snapshot));
 }
+
+/**
+ * The task note that says which computer Automatic chose: its English
+ * beside its fact, which Activity says as that fact (`feedLine`), with no
+ * "Noted:" before it (docs/i18n/noted-lines.md).
+ */
+export function placementReasonNote(snapshot: PlacementReasonOf): {
+  text: string;
+  data: { said: Said; feedLine: true };
+} {
+  const fact = placementReasonSaid(snapshot);
+  return { text: englishOf(fact), data: { said: fact, feedLine: true } };
+}
+
 /**
  * A wait saved as a fact beside its English (docs/i18n.md, "Saved facts").
  * The annotation lets a bundle that never reads a wait made at load leave
@@ -358,22 +404,40 @@ export function placementSourceHomeWait(task: string, computer: string): Placeme
 }
 /** Room on the computers that could take a task, all of it set aside for other tasks that are starting. */
 export const HELD_ROOM_WAIT = waitSaid("room", saidPart("placeHeldRoomWait"));
+/** A Mac short on memory takes one task at a time, and a crewmate is at work or starting there. */
+export const ONE_TASK_ROOM_WAIT = waitSaid("room", saidPart("placeOneTaskWait"));
+/*
+ * A wait names the computer it waits for by its name, or by null for this
+ * computer. A wait's fact fills another fact's blank (`placeTaskWait`), so
+ * its own blanks take words alone and cannot take this computer's catalog
+ * part (`PLACE_SAID.this`); a wait for this computer is a message of its
+ * own instead, which says this computer in each language, in the case its
+ * sentence needs (docs/i18n.md, "Saved facts").
+ */
+
 /**
  * The wait for the computer the decision model picked from the captain's
  * standing directions: for it to come back in reach, or for room on it,
- * quoting the direction that decided when the answer named one.
+ * quoting the direction that decided when the answer named one. This
+ * computer is never out of its own reach, so it waits only for room.
  */
 export function placementPickedWait(
-  computer: string,
+  computer: string | null,
   away: boolean,
   direction?: string,
 ): PlacementWait {
-  if (direction) {
-    const quoted = directionQuote(direction);
+  const quoted = direction ? directionQuote(direction) : undefined;
+  if (computer === null)
+    return waitSaid(
+      "room",
+      quoted
+        ? saidPart("placeDirectedRoomWaitHere", { direction: quoted })
+        : saidPart("placePickedRoomWaitHere"),
+    );
+  if (quoted)
     return away
       ? waitSaid("other", saidPart("placeDirectedAwayWait", { computer, direction: quoted }))
       : waitSaid("room", saidPart("placeDirectedRoomWait", { computer, direction: quoted }));
-  }
   return away
     ? waitSaid("other", saidPart("placePickedAwayWait", { computer }))
     : waitSaid("room", saidPart("placePickedRoomWait", { computer }));
@@ -381,16 +445,66 @@ export function placementPickedWait(
 
 /**
  * The wait of a task the standing directions keep off every computer now,
- * such as outside the hours they give: it waits for `computer` whatever its
+ * such as while someone uses it: it waits for `computer` whatever its
  * room, quoting the direction that decided when the answer named one.
  */
-export function placementDirectedHoldWait(computer: string, direction?: string): PlacementWait {
-  return direction
-    ? waitSaid(
-        "other",
-        saidPart("placeDirectedHoldWait", { computer, direction: directionQuote(direction) }),
-      )
+export function placementDirectedHoldWait(
+  computer: string | null,
+  direction?: string,
+): PlacementWait {
+  const quoted = direction ? directionQuote(direction) : undefined;
+  if (computer === null)
+    return waitSaid(
+      "other",
+      quoted
+        ? saidPart("placeDirectedHoldWaitHere", { direction: quoted })
+        : saidPart("placeHoldWaitHere"),
+    );
+  return quoted
+    ? waitSaid("other", saidPart("placeDirectedHoldWait", { computer, direction: quoted }))
     : waitSaid("other", saidPart("placeHoldWait", { computer }));
+}
+
+const WEEKDAY_WAITS = [
+  "placeHoursWaitSunday",
+  "placeHoursWaitMonday",
+  "placeHoursWaitTuesday",
+  "placeHoursWaitWednesday",
+  "placeHoursWaitThursday",
+  "placeHoursWaitFriday",
+  "placeHoursWaitSaturday",
+] as const;
+const WEEKDAY_WAITS_HERE = [
+  "placeHoursWaitSundayHere",
+  "placeHoursWaitMondayHere",
+  "placeHoursWaitTuesdayHere",
+  "placeHoursWaitWednesdayHere",
+  "placeHoursWaitThursdayHere",
+  "placeHoursWaitFridayHere",
+  "placeHoursWaitSaturdayHere",
+] as const;
+
+/**
+ * The wait of an Automatic task every computer that could run it keeps off
+ * for now by its hours (docs/devices.md, "Work hours"): it waits for
+ * `computer`, null for this one, whose hours open first, at `at`. An opening on another
+ * date names its weekday, which a time alone would read as today; the
+ * weekday is the placing process's own, as its hours' days are read in it.
+ */
+export function placementHoursWait(
+  computer: string | null,
+  at: number,
+  now: number = Date.now(),
+): PlacementWait {
+  const time = { time: at };
+  const opens = new Date(at);
+  const day = opens.toDateString() === new Date(now).toDateString() ? -1 : opens.getDay();
+  return waitSaid(
+    "other",
+    computer === null
+      ? saidPart(WEEKDAY_WAITS_HERE[day] ?? "placeHoursWaitHere", { time })
+      : saidPart(WEEKDAY_WAITS[day] ?? "placeHoursWait", { computer, time }),
+  );
 }
 
 /**
@@ -459,6 +573,8 @@ function onlyFor(
 export type PlacementWaitRow = {
   /** The computer's name, as Task Details writes it. */
   name: string;
+  /** This computer: a wait for it says so in the reader's words, never by `name`. */
+  here?: true | undefined;
   rejections: readonly PlacementRejection[];
   /** The core's one reach reading; absent for this Mac. Out of reach reads connecting while it is connecting. */
   reach?: ComputerReach | undefined;
@@ -468,6 +584,10 @@ export type PlacementWaitRow = {
   restarting?: true | undefined;
   /** Its own room before pending starts are taken off; null when unknown. */
   capacity: PlacementDemand | null;
+  /** A Mac short on memory whose one task at a time is taken (`PlacementEvaluation.oneTaskTaken`). */
+  oneTaskTaken?: true | undefined;
+  /** When the hours it takes work the app places next open, for a row refused as `outside-hours`. */
+  opensAt?: number | undefined;
 };
 
 /** The room checks a room wait names. */
@@ -495,8 +615,9 @@ function spareWait(cpu: boolean, memory: boolean, held: boolean): PlacementWait 
  * model when a computer that could otherwise take the task was refused only
  * for its model and none waits only for room. Otherwise the check that
  * refused the computers that could take it but for room: its own spare
- * processing capacity or memory, or only the room set aside for other tasks
- * that are starting. With no such computer, each computer's own reasons.
+ * processing capacity or memory, a Mac short on memory that takes one task at
+ * a time, or only the room set aside for other tasks that are starting.
+ * With no such computer, each computer's own reasons.
  */
 export function placementWait(
   rows: readonly PlacementWaitRow[],
@@ -511,6 +632,7 @@ export function placementWait(
     const reasons = rejections[index] ?? [];
     return reasons.length > 0 && reasons.every((reason) => BUSY_REJECTIONS.includes(reason));
   });
+  if (busy.some((row) => row.oneTaskTaken)) return ONE_TASK_ROOM_WAIT;
   if (busy.length > 0) {
     // Short on its own reading, or short only once other starts' room is taken off.
     const short = new Set<PlacementRejection>();
@@ -524,6 +646,21 @@ export function placementWait(
     if (short.size === 0) return HELD_ROOM_WAIT;
     return spareWait(short.has("cpu-busy"), short.has("memory-busy"), held);
   }
+  // No computer inside its hours could take it but for room or its model,
+  // and one could once its hours open: it waits for the first to open.
+  const opening = rows
+    .filter((_row, index) => {
+      const reasons = rejections[index] ?? [];
+      return (
+        reasons.includes("outside-hours") &&
+        reasons.every((reason) => reason === "outside-hours" || ROOM_REJECTIONS.includes(reason))
+      );
+    })
+    .flatMap((row) =>
+      row.opensAt === undefined ? [] : [{ name: row.here ? null : row.name, at: row.opensAt }],
+    )
+    .sort((a, b) => a.at - b.at)[0];
+  if (opening) return placementHoursWait(opening.name, opening.at);
   const why = rows
     .filter((row) => row.rejections.length > 0)
     .map((row) => `${row.name}: ${rejectionWords(row.rejections, row)}.`);
@@ -557,6 +694,8 @@ const REJECTION_WORDS: Record<PlacementRejection, string> = {
   "out-of-reach": "out of reach",
   "older-firstmate": "has an older Infinitary",
   "work-disabled": "not taking work",
+  // i18n-exempt: an English reason the record's candidate lines and the crew read, as this table's others are
+  "outside-hours": "outside the hours it takes work the app sends it",
   "bound-elsewhere": "the task can start only on another computer",
   "platform-unknown": "system or architecture unknown",
   "system-incompatible": "different required system",
@@ -642,7 +781,13 @@ export function placementCandidateLines(snapshot: PlacementSnapshot): string[] {
       const verdict =
         candidate.computerId === snapshot.computerId
           ? "chosen"
-          : rejectionWords(candidate.rejections, candidate, inheritedWords(snapshot, candidate)) ||
+          : rejectionWords(
+              candidate.outsideHours
+                ? ["outside-hours", ...candidate.rejections]
+                : candidate.rejections,
+              candidate,
+              inheritedWords(snapshot, candidate),
+            ) ||
             (snapshot.basis
               ? "compatible; the basis computer was preferred"
               : "compatible, with less room to start");
@@ -697,10 +842,16 @@ export function placementCandidateLines(snapshot: PlacementSnapshot): string[] {
  * arrived on, which handed its work over (docs/devices.md, "The work
  * already there"): the working copy stayed where it was, so nothing is
  * installed again or removed on `from`, which is gone.
- * `hours`: the app asked it itself, because the standing directions stopped
- * allowing `from` (docs/helper.md, "When the hours in a direction end"),
- * with the direction that decided on one line (`directionQuote`); `by` is
- * then `firstmate`, which an older app reads without this field.
+ * `problem`: why the last try did not finish, in English, and `problemSaid`
+ * its fact; a record saved before the fact has the English alone.
+ * `hours`: the app asked it itself, because the hours `from` takes work the
+ * app places ended (`workHours`; docs/devices.md, "Work hours"); `by` is
+ * then `firstmate`, which an older app reads without this field. Its
+ * `direction` is only in a move an earlier version asked for the hours a
+ * standing direction gave.
+ * `waited`: the app asked it itself, because the task's heavy run had waited
+ * that many whole minutes in `from`'s line and `to` had room
+ * (docs/heavy-runs.md, "Waiting work that moves"); `by` is then `firstmate` too.
  */
 export const computerMoveSchema = z.object({
   from: z.string().min(1),
@@ -714,33 +865,43 @@ export const computerMoveSchema = z.object({
   keep: z.array(z.string().min(1).max(4096)).max(256).optional(),
   away: z.object({ head: z.string().min(1), at: z.number().optional() }).optional(),
   problem: z.string().optional(),
+  problemSaid: saidSchema.optional(),
   unconfirmed: z.literal(true).optional(),
   listed: z.literal(true).optional(),
   card: z.string().min(1).optional(),
   joined: z.literal(true).optional(),
-  hours: z.object({ direction: directionChangeTextSchema.optional() }).optional(),
+  hours: z
+    .object({
+      direction: directionChangeTextSchema.optional(),
+      workHours: z.literal(true).optional(),
+    })
+    .optional(),
+  waited: z.number().int().nonnegative().optional(),
 });
 export type ComputerMove = z.infer<typeof computerMoveSchema>;
 
 /**
- * A started Automatic task the app watches for the end of the hours a
- * standing direction gives its computer (docs/helper.md, "When the hours
- * in a direction end"). `watched`: the computer question's answer for it
- * depended on the local time or on someone using a computer, so it is
- * asked again once per local quarter hour. `moved`: the
- * local quarter hour (`quarterHourOf`) its last move for the hours was
- * asked in, so it moves at most once a quarter hour. `paused`: it holds
- * no turn on `on` (a device id, null for the first mate's own computer)
- * until the directions let a computer take it, quoting `direction`.
- * Written only by the host; a move the captain asks drops it.
+ * What the app keeps of a started Automatic task for its computer's own work
+ * hours (docs/helper/computer-work-hours.md). `moved`: the local quarter
+ * hour (`quarterHourOf`) its last move for the hours was asked in, so it
+ * moves at most once a quarter hour. `paused`: it holds no turn on `on` (a
+ * device id, null for the first mate's own computer) until that computer's
+ * hours open again or another inside its hours takes it. `watched` and a
+ * pause's `direction` are only in records an earlier version saved, for the
+ * hours a standing direction gave; nothing writes them now, and such a pause
+ * ends at the next look at open hours. Written only by the host; a move the
+ * captain asks drops it.
  */
 export const hoursWatchSchema = z.object({
   watched: z.literal(true).optional(),
+  /** The captain's Start now placed it, or a move for the hours was cancelled: its computer's own hours never keep it off until it closes or the app moves it. */
+  startNow: z.literal(true).optional(),
   moved: z.number().optional(),
   paused: z
     .object({
       on: z.string().min(1).nullable(),
       direction: directionChangeTextSchema.optional(),
+      workHours: z.literal(true).optional(),
       at: z.number(),
     })
     .optional(),
@@ -751,9 +912,10 @@ export type HoursWatch = z.infer<typeof hoursWatchSchema>;
  * The captain's keep of a task in a computer's heavy-run line
  * (docs/heavy-runs.md, "A keep"): `on` the computer it waits on, by its
  * device id or null for the first mate's own; `from` the card the captain
- * chose it on, or the `d:` id of the standing direction that already says
- * where such work runs. Later line waits on `on` leave the task off their
- * move card; a move the captain asks still goes. Written only by the host.
+ * chose it on, the `d:` id of the standing direction that already says
+ * where such work runs, or `report:` and the event of the crewmate's report
+ * that its next steps need that computer. Later line waits on `on` leave the
+ * task off their move card and the app never moves it off for one; a move the captain asks still goes. Written only by the host.
  */
 export const lineKeepSchema = z.object({
   on: z.string().min(1).nullable(),
@@ -761,6 +923,25 @@ export const lineKeepSchema = z.object({
   at: z.number(),
 });
 export type LineKeep = z.infer<typeof lineKeepSchema>;
+
+/**
+ * What the app keeps of a started task's moves so it never moves its waiting
+ * run too soon or against the captain (docs/heavy-runs.md, "Waiting work that
+ * moves"). `asked`: when it last asked a move for a wait, with `demand`, the
+ * most any of its waiting runs declared, whose room is held where the task
+ * goes until its run joins that line. `landed`: when its last move of any kind
+ * landed, since a run that kept its place carries the wait it brought.
+ * `stays`: the computer the captain moved it to, or kept it on by cancelling a
+ * move the app asked, by its device id or null for the first mate's own; the
+ * app moves it off that computer for no wait. Written only by the host.
+ */
+export const waitMoveSchema = z.object({
+  asked: z.number().optional(),
+  demand: loadDemandSchema.optional(),
+  landed: z.number().optional(),
+  stays: z.string().min(1).nullable().optional(),
+});
+export type WaitMove = z.infer<typeof waitMoveSchema>;
 
 /**
  * A move cancelled while the computer it waited on had not yet confirmed

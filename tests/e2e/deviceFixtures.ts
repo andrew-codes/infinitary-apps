@@ -93,6 +93,30 @@ export async function selectDevice(page: Page, id: string) {
   return row;
 }
 
+/**
+ * Shows a computer's own accounts in Settings -> Intelligence, which draws
+ * one computer at a time on its tab strip (docs/subscriptions-tab.md,
+ * "One computer at a time"), and returns its group.
+ * @journey-area src/renderer/src/settings/DeviceSignIns.tsx
+ */
+export async function showComputerAccounts(page: Page, deviceId: string): Promise<Locator> {
+  const tab = page.locator(`[data-computer-tab="${deviceId}"]`);
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  return page.locator(`[data-device-sign-ins="${deviceId}"]`);
+}
+
+/**
+ * Shows the first mate's computer's own tab in Settings -> Intelligence,
+ * where its accounts and custom connections sit.
+ * @journey-area src/renderer/src/settings/DeviceSignIns.tsx
+ */
+export async function showHomeAccounts(page: Page): Promise<void> {
+  const tab = page.locator('[data-computer-tab="home"]');
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
 /** A device row's dot, whose `data-tone` is `ok` while the device is in reach. */
 export function reachDot(row: Locator): Locator {
   return row.locator("[data-device-dot]");

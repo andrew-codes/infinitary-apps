@@ -21,13 +21,16 @@ import {
   type RemoteLoginConfirmQuestion,
   type RemoteLoginCopy,
   type RemoteLoginDoing,
+  type RemoteLoginLine,
   type RemoteLoginPasswordQuestion,
   type RemoteLoginReach,
   type RemoteLoginRefusal,
   type RemoteLoginStage,
   type RemoteLoginUpdateOptions,
   readWorkOutcome,
-  remoteLoginWords,
+  remoteLoginEnglish,
+  remoteLoginLineFacts,
+  remoteLoginSaid,
 } from "@shared/remoteLogin";
 import { SSH_MESSAGE_VERSION, sshConnectionWords, sshMessageLine } from "@shared/sshConnection";
 import type { BuildFlavor } from "@shared/userDataFolders";
@@ -285,10 +288,10 @@ export class RemoteLogin {
     if ("asks" in answer)
       throw new Error(
         answer.asks === "confirm"
-          ? remoteLoginWords.confirmQuestion(answer.address)[0]
+          ? remoteLoginEnglish.confirmQuestion(answer.address)[0]
           : answer.asks === "password"
-            ? remoteLoginWords.passwordQuestion(answer.address)[0]
-            : remoteLoginWords.leaveQuestion(answer)[0],
+            ? remoteLoginEnglish.passwordQuestion(answer.address)[0]
+            : remoteLoginEnglish.leaveQuestion(answer)[0],
       );
     return answer;
   }
@@ -315,7 +318,7 @@ export class RemoteLogin {
       const gated = await this.confirmHost(address, options.confirm);
       if ("asks" in gated) return gated;
       if ("refusal" in gated) return step.refuse(gated.refusal, reachOf(gated.reach));
-      step.say("reaching", remoteLoginWords.reaching(address));
+      step.say("reaching", remoteLoginSaid.reaching(address));
       // Whether that Mac is this one is this Mac's own finding, bound to the
       // link it makes, never where the device later dials from.
       let here: LocalityChallenge;
@@ -389,9 +392,9 @@ export class RemoteLogin {
           .find((entry) => entry.id === look.windowDevice && entry.kind === "mac");
       }
       const name = found ? deviceLabel(found) : (look.name ?? address);
-      if (found) step.say("finding", remoteLoginWords.finding(found), { name, deviceId: found.id });
+      if (found) step.say("finding", remoteLoginSaid.finding(found), { name, deviceId: found.id });
       else
-        step.say("setting-up", remoteLoginWords.settingUp(name), {
+        step.say("setting-up", remoteLoginSaid.settingUp(name), {
           name,
           copy: { state: "preparing" },
         });
@@ -560,7 +563,7 @@ export class RemoteLogin {
                 look.keptAppImage
               )
                 return step.packageAddressRefused();
-              step.say("updating", remoteLoginWords.updating(device), { deviceId });
+              step.say("updating", remoteLoginSaid.updating(device), { deviceId });
               const outcome = await this.ubuntu.updateUbuntu(
                 device,
                 look,
@@ -576,7 +579,7 @@ export class RemoteLogin {
             }
             const changed = await this.changedKey(address);
             if (changed) return step.refuse(changed.refusal, reachOf(changed.reach));
-            step.say("updating", remoteLoginWords.updating(device), { deviceId });
+            step.say("updating", remoteLoginSaid.updating(device), { deviceId });
             // The system it said in its hello; one that never said is asked there.
             let far = device.system ? farSystemNamed(device.system) : null;
             let chip = far
@@ -613,7 +616,7 @@ export class RemoteLogin {
             // more of the copy than a pipe holds, which it does only once signed in.
             let sending = false;
             const sayStarting = () =>
-              step.say("updating", remoteLoginWords.starting(name), {
+              step.say("updating", remoteLoginSaid.starting(name), {
                 deviceId,
                 copy: { state: "starting" },
               });
@@ -664,7 +667,7 @@ export class RemoteLogin {
               });
               // Only a fetch/check/unpack failure retries. Never repeat work update.
               if (!starting && (ran.stopped || [6, 7, 8].includes(ran.code ?? -1))) {
-                step.say("updating", remoteLoginWords.downloadFallback(name, ran.code === 7), {
+                step.say("updating", remoteLoginSaid.downloadFallback(name, ran.code === 7), {
                   deviceId,
                   copy: { state: "preparing" },
                 });
@@ -673,7 +676,7 @@ export class RemoteLogin {
             }
             if (!ran) {
               if (this.builds.fetches(far, chip))
-                step.say("updating", remoteLoginWords.gettingBuild(name), {
+                step.say("updating", remoteLoginSaid.gettingBuild(name), {
                   deviceId,
                   copy: { state: "preparing" },
                 });
@@ -684,7 +687,7 @@ export class RemoteLogin {
               const run = { id: `copy-${randomUUID()}` };
               const copy = copyCount((sent) => {
                 if (far.system === "macos")
-                  step.say("updating", remoteLoginWords.sendingRow(name, sent), {
+                  step.say("updating", remoteLoginSaid.sendingRow(name, sent), {
                     deviceId,
                     copy: { state: "sending", sent },
                     run,
@@ -743,11 +746,11 @@ export class RemoteLogin {
             if (outcome?.firstmate === "updated") {
               if (outcome.background === "unavailable" || outcome.background === "unknown") {
                 this.options.pairing.noteSystem(deviceId, { automaticStartup: outcome.background });
-                step.caution([remoteLoginWords.startup(device, outcome.background)], { deviceId });
+                step.caution([remoteLoginSaid.startup(device, outcome.background)], { deviceId });
               }
-              step.say("done", remoteLoginWords.updated(device, outcome.background), { deviceId });
+              step.say("done", remoteLoginSaid.updated(device, outcome.background), { deviceId });
               if (outcome.background === "failed")
-                step.caution(remoteLoginWords.notInBackground(device, "update"), { deviceId });
+                step.caution(remoteLoginSaid.notInBackground(device, "update"), { deviceId });
               return this.device(deviceId);
             }
             if (
@@ -803,18 +806,18 @@ export class RemoteLogin {
     const address = device.remoteLogin;
     if (!address) return false;
     const step = this.stepper(address, "remove", device);
-    step.say("removing", remoteLoginWords.removing(device), { deviceId: device.id });
+    step.say("removing", remoteLoginSaid.removing(device), { deviceId: device.id });
     const outcome = await this.removeOver(address, device.id);
     if (outcome === "unremoved") {
-      step.caution(remoteLoginWords.notAllRemovedThere(device, 0), { deviceId: device.id });
+      step.caution(remoteLoginSaid.notAllRemovedThere(device, 0), { deviceId: device.id });
       return true;
     }
     if (outcome === "nothing") {
-      step.say("done", remoteLoginWords.nothingThere(device), { deviceId: device.id });
+      step.say("done", remoteLoginSaid.nothingThere(device), { deviceId: device.id });
       return true;
     }
     if (typeof outcome === "number") {
-      step.say("done", remoteLoginWords.removedThere(device, outcome), { deviceId: device.id });
+      step.say("done", remoteLoginSaid.removedThere(device, outcome), { deviceId: device.id });
       return true;
     }
     if (outcome === REMOTE_ACCESS_DISABLED_REASON) step.policyWarning();
@@ -833,21 +836,20 @@ export class RemoteLogin {
     const outcome = await this.removeOver(cleanup.address, cleanup.deviceId);
     if (outcome === "failed" || outcome === REMOTE_ACCESS_DISABLED_REASON) return "failed";
     const named = { name: cleanup.name };
-    const say = (text: string, tone: "info" | "warn") =>
+    const say = (line: RemoteLoginLine, tone: "info" | "warn") =>
       this.options.emit({
         type: "device_setup",
         address: cleanup.address,
         doing: "remove",
         stage: "done",
-        text,
+        ...remoteLoginLineFacts(line),
         tone,
         name: cleanup.name,
         deviceId: cleanup.deviceId,
       });
     if (outcome === "unremoved")
-      for (const text of remoteLoginWords.notAllRemovedThere(named, 0)) say(text, "warn");
-    else if (typeof outcome === "number")
-      say(remoteLoginWords.removedThere(named, outcome), "info");
+      for (const line of remoteLoginSaid.notAllRemovedThere(named, 0)) say(line, "warn");
+    else if (typeof outcome === "number") say(remoteLoginSaid.removedThere(named, outcome), "info");
     return "done";
   }
 
@@ -874,7 +876,7 @@ export class RemoteLogin {
         const step = this.stepper(address, "address", device);
         const changed = await this.changedKey(address);
         if (changed) return step.refuse(changed.refusal, reachOf(changed.reach));
-        step.say("reaching", remoteLoginWords.reaching(address), { deviceId });
+        step.say("reaching", remoteLoginSaid.reaching(address), { deviceId });
         const look = await this.look(address, "");
         if ("refusal" in look) return step.refuse(look.refusal, reachOf(look.reach));
         if (!farSystemOf(look.os)) return step.refuse("other-system");
@@ -952,7 +954,7 @@ export class RemoteLogin {
       let build: FarBuild | null = null;
       if (!at.package && !download) {
         if (this.builds.fetches(at.far, at.chip))
-          step.say(at.stage, remoteLoginWords.gettingBuild(name), said({ state: "preparing" }));
+          step.say(at.stage, remoteLoginSaid.gettingBuild(name), said({ state: "preparing" }));
         const got = await this.builds.for(at.far, at.chip);
         if ("refusal" in got) return step.refuse(got.refusal, { name });
         build = got;
@@ -1037,7 +1039,7 @@ export class RemoteLogin {
             (bytes) =>
               step.say(
                 at.stage,
-                remoteLoginWords.sending(name, bytes),
+                remoteLoginSaid.sending(name, bytes),
                 said({ state: "sending", sent: bytes }, run),
               ),
             this.options.copyEveryMs ?? COPY_EVERY_MS,
@@ -1072,13 +1074,13 @@ export class RemoteLogin {
               if (!master.alive()) return refuse("unreachable", { step: "send" });
               step.say(
                 at.stage,
-                remoteLoginWords.downloadFallback(name, got.code === 7),
+                remoteLoginSaid.downloadFallback(name, got.code === 7),
                 said({ state: "preparing" }),
               );
               if (this.builds.fetches(at.far, at.chip))
                 step.say(
                   at.stage,
-                  remoteLoginWords.gettingBuild(name),
+                  remoteLoginSaid.gettingBuild(name),
                   said({ state: "preparing" }),
                 );
               const gotBuild = await Promise.race([
@@ -1122,7 +1124,7 @@ export class RemoteLogin {
             copy.end();
           }
           if (mac) startBackstop();
-          step.say(at.stage, remoteLoginWords.starting(name), said({ state: "starting" }));
+          step.say(at.stage, remoteLoginSaid.starting(name), said({ state: "starting" }));
           master.write(
             sshMessageLine({
               firstmate: "join",
@@ -1141,7 +1143,7 @@ export class RemoteLogin {
           if (device) {
             // It left the other Firstmate first: said once, and what it could not remove there.
             if (outcome?.firstmate === "joined" && outcome.left) {
-              const [left, ...unremoved] = remoteLoginWords.leftOther(device, outcome.left);
+              const [left, ...unremoved] = remoteLoginSaid.leftOther(device, outcome.left);
               if (left) step.say("done", left, { name, deviceId: device.id });
               step.caution(unremoved, { name, deviceId: device.id });
             }
@@ -1150,15 +1152,15 @@ export class RemoteLogin {
               (outcome.background === "unavailable" || outcome.background === "unknown")
             ) {
               pairing.noteSystem(device.id, { automaticStartup: outcome.background });
-              step.caution([remoteLoginWords.startup(device, outcome.background)], {
+              step.caution([remoteLoginSaid.startup(device, outcome.background)], {
                 name,
                 deviceId: device.id,
               });
             }
             if (outcome?.firstmate === "joined" && outcome.background === "at-login")
-              step.say("done", remoteLoginWords.atLogin(device), { name, deviceId: device.id });
+              step.say("done", remoteLoginSaid.atLogin(device), { name, deviceId: device.id });
             if (outcome?.firstmate === "joined" && outcome.background === "failed")
-              step.caution(remoteLoginWords.notInBackground(device, "add"), {
+              step.caution(remoteLoginSaid.notInBackground(device, "add"), {
                 name,
                 deviceId: device.id,
               });
@@ -1417,7 +1419,7 @@ export class RemoteLogin {
         return false;
       const moved = count.received > Math.max(0, last);
       last = count.received;
-      step.say(stage, remoteLoginWords.downloading(name, count.received, count.total), {
+      step.say(stage, remoteLoginSaid.downloading(name, count.received, count.total), {
         ...facts,
         name,
         copy: { state: "preparing", download: count },
@@ -1445,7 +1447,7 @@ export class RemoteLogin {
     };
     const emit = (
       stage: RemoteLoginStage,
-      text: string,
+      line: RemoteLoginLine,
       tone: "info" | "warn",
       extra: StepFacts = {},
     ) =>
@@ -1454,7 +1456,7 @@ export class RemoteLogin {
         address,
         doing,
         stage,
-        text,
+        ...remoteLoginLineFacts(line),
         tone,
         ...(device ? { name: deviceLabel(device), deviceId: device.id } : {}),
         ...extra,
@@ -1466,7 +1468,7 @@ export class RemoteLogin {
       reach?: RemoteLoginReach;
     };
     const lines = (refusal: RemoteLoginRefusal, at: At) =>
-      remoteLoginWords.refused(refusal, {
+      remoteLoginSaid.refused(refusal, {
         address,
         doing,
         name: at.name ?? (device ? deviceLabel(device) : undefined),
@@ -1484,10 +1486,13 @@ export class RemoteLogin {
       return said;
     };
     return {
-      say: (stage: RemoteLoginStage, text: string, extra: StepFacts = {}) =>
-        emit(stage, text, "info", extra),
+      say: (stage: RemoteLoginStage, line: RemoteLoginLine, extra: StepFacts = {}) =>
+        emit(stage, line, "info", extra),
       /** Lines that finish the step but say what is still wrong there. */
-      caution: (said: readonly string[], extra: { name?: string; deviceId?: string } = {}) => {
+      caution: (
+        said: readonly RemoteLoginLine[],
+        extra: { name?: string; deviceId?: string } = {},
+      ) => {
         for (const line of said) emit("done", line, "warn", extra);
       },
       installing: () => {
@@ -1495,27 +1500,27 @@ export class RemoteLogin {
       },
       policyStable: (name: string, version: string): never => {
         unneeded();
-        const said = remoteLoginWords.policyStable(name, version);
+        const said = remoteLoginSaid.policyStable(name, version);
         for (const line of said) emit("refused", line, "warn", { name });
         throw new RemoteLoginRefusedError("failed", said);
       },
       /** The person at that computer has not allowed this update (docs/managed-policy.md). */
       localYes: (name: string, state: LocalYesUpdateState): never => {
         unneeded();
-        const said = remoteLoginWords.localYes(name, state);
+        const said = remoteLoginSaid.localYes(name, state);
         for (const line of said) emit("refused", line, "warn", { name });
         throw new RemoteLoginRefusedError("failed", said);
       },
       /** Its AppImage could not mount there: FUSE holds as many mounts as it allows (#775). */
       mountLimit: (name: string): never => {
         unneeded();
-        const said = remoteLoginWords.mountLimit(name);
+        const said = remoteLoginSaid.mountLimit(name);
         for (const line of said) emit("refused", line, "warn", { name });
         throw new RemoteLoginRefusedError("failed", said);
       },
       packageAddressRefused: (): never => {
         unneeded();
-        const said = remoteLoginWords.packageAddressRefused(device ? deviceLabel(device) : address);
+        const said = remoteLoginSaid.packageAddressRefused(device ? deviceLabel(device) : address);
         for (const line of said) emit("refused", line, "warn");
         throw new RemoteLoginRefusedError("failed", said);
       },
@@ -1524,13 +1529,13 @@ export class RemoteLogin {
         throw new RemoteLoginRefusedError("failed", policyWarning(name));
       },
       uncertain: (name: string): never => {
-        const said = remoteLoginWords.uncertain(name);
+        const said = remoteLoginSaid.uncertain(name);
         for (const line of said) emit("refused", line, "warn", { name });
-        throw new RemoteLoginRefusedError("failed", said, said.join("\n"), true);
+        throw new RemoteLoginRefusedError("failed", said, undefined, true);
       },
       stopped: (name: string, why: NonNullable<SshResult["stopped"]>): never => {
         unneeded();
-        const said = remoteLoginWords.stopped(name, doing, why);
+        const said = remoteLoginSaid.stopped(name, doing, why);
         for (const line of said) emit("refused", line, "warn", { name });
         throw new RemoteLoginRefusedError("failed", said);
       },

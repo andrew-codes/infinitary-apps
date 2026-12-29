@@ -18,6 +18,10 @@ import SwiftUI
     private(set) var folded: Set<String>
     /// Whether the column is on the screen: a panel that is not runs on, out of sight, and is never stopped for it.
     var visible = false { didSet { if visible != oldValue { tellStates() } } }
+    /// Whether the app is active, and whether Home shows its card: a page that ends while its panel or card is out of
+    /// sight is drawn afresh once it shows (`PhonePanelStops`).
+    var active = false { didSet { if active != oldValue { tellStates() } } }
+    var homeVisible = false { didSet { if homeVisible != oldValue { tellStates() } } }
     /// INF-2820 piece 2: the phone's project focus, which every page hears in its view as a Mac window's panels do. A
     /// panel set to other projects leaves the column under it (`PhonePanelOrder.offForFocus`) and its page runs on out of
     /// sight, as a folded one's does, so All projects brings it back in its place with its fold.
@@ -34,7 +38,7 @@ import SwiftUI
     /// The entry Home shows, when it is one of the panels' cards.
     var shownCard: String? { didSet { if shownCard != oldValue { releaseCardPages() } } }
 
-    private let session: ReadOnlySession
+    private var session: ReadOnlySession
     private let context: PhoneMessageContext
     /// The captain's panels and the app's own the computer shows (INF-6295 piece A), as the column and the cards read them.
     private var all: [PhonePanel] { personal + app }
@@ -61,8 +65,11 @@ import SwiftUI
     private func counts(_ panel: PhonePanel) -> Bool { !panel.ownPresence || hosts[panel.id]?.decidedShown == true }
     private func offForFocus(_ id: String) -> Bool { PhonePanelOrder.offForFocus(id, layout: layout, focus: focus) }
 
-    /// Reads the computer's panels and layout and hears their pushes, for as long as the computer serves them.
-    func run() async {
+    /// Reads the computer's panels and layout and hears their pushes, for as long as the computer serves them, on
+    /// `session`: a join of the same computer again keeps the workspace and hands it a new connection, and every page made
+    /// on the one it stopped would wait on it forever under its title.
+    func run(on session: ReadOnlySession) async {
+        if session !== self.session { serve(session) }
         session.onPanelPush = { [weak self] pushes in self?.heard(pushes) }
         session.onPanelResync = { [weak self] in
             guard let self else { return }
@@ -74,6 +81,21 @@ import SwiftUI
             for host in pages { host.regrant() }
         }
         await read()
+        var turn = 0
+        while (try? await Task.sleep(for: .seconds(PhonePanelHold.turnSeconds))) != nil {
+            turn += 1
+            for host in pages { host.take(turn: turn) }
+        }
+    }
+
+    /// Moves to a new connection to the same computer: every page closes, and the next read draws the panels afresh on
+    /// it. The folds stay, as they do across a relaunch.
+    private func serve(_ next: ReadOnlySession) {
+        for host in pages { host.close() }
+        hosts = [:]; cardHosts = [:]
+        // A read still waiting on the stopped connection never ends: each is asked again on the new one.
+        libraries = [:]; appPanelFiles = [:]
+        session = next
     }
 
     private func read() async {
@@ -88,18 +110,17 @@ import SwiftUI
               layout: prefs.map(PhonePanelLayout.of(preferences:)) ?? layout)
     }
 
-    /// One live push, or a replay's pushes in order, which each page hears in one call.
+    /// One live push, or a replay's pushes in order, which each page hears in one call: those its own reads and store
+    /// hear (`PhonePanel.hears`), never the panel list's own, which only this model reads. A page nobody sees hears them
+    /// later (`PhonePanelHold`).
     private func heard(_ pushes: [PhonePanelPush]) {
         for push in pushes { heardList(push.channel, push.payload) }
-        if pushes.count == 1, let push = pushes.first {
-            for host in pages { host.push(push.channel, push.payload) }
-            return
-        }
-        // Read into the page's form once for every page, rather than once a page.
-        let list = pushes.compactMap { push in (try? push.payload.foundation).map { ["channel": push.channel, "payload": $0] as [String: Any] } }
-        guard !list.isEmpty else { return }
-        for host in pages { host.pushes(list) }
+        for host in pages { host.hear(pushes) }
     }
+
+    /// Whether what the phone holds is the computer's now; a return to that has the folded headers' pages catch up.
+    var current: Bool { session.readsCurrent }
+    func becameCurrent() { for host in hosts.values { host.current() } }
 
     private func heardList(_ channel: String, _ payload: PhoneJSON) {
         switch channel {
@@ -136,6 +157,8 @@ import SwiftUI
         // A panel that left the computer's list, or whose code is not built, takes its cards with it (`closeCards`).
         cards.keepOnly(panels: Set(all.filter { $0.frame != nil }.map(\.id)))
         syncCardPages()
+        // The card Home shows asks for its page only as it comes to show; one shown through a new connection gets it here.
+        if let shownCard, cardHosts[shownCard] == nil { _ = cardHost(shownCard) }
         tellStates()
     }
 
@@ -171,9 +194,8 @@ import SwiftUI
         if let host = cardHosts[entryID] { return host }
         guard let entry = cards.entry(entryID), let panel = all.first(where: { $0.id == entry.panel && $0.frame != nil }) else { return nil }
         let host = makeHost(panel, card: entry)
-        // A card's page runs while it shows on Home; it never folds.
-        host.setState(collapsed: false, shown: true)
         cardHosts[entryID] = host
+        tellStates()
         return host
     }
 
@@ -313,7 +335,9 @@ import SwiftUI
     }
 
     private func tellStates() {
-        for (id, host) in hosts { host.setState(collapsed: folded.contains(id), shown: visible && !offForFocus(id)) }
+        for (id, host) in hosts { host.setState(collapsed: folded.contains(id), shown: visible && !offForFocus(id), active: active) }
+        // A card's page runs while it shows on Home; it never folds.
+        for host in cardHosts.values { host.setState(collapsed: false, shown: homeVisible, active: active) }
     }
 
     /// A button in a panel's status mark, sent once as the desktop's details send it: Retry lifts a stop, Update panel
@@ -337,10 +361,45 @@ import SwiftUI
     }
 }
 
+/// What the panels model's run is for: one connection, while it serves panels. A join of the same computer again keeps the
+/// computer's id, so the connection itself, not the computer, starts the run afresh.
+struct PhonePanelsRun: Hashable {
+    let session: ObjectIdentifier
+    let serves: Bool
+}
+
+/// The top margin of the Panels column's scroller: the inset the top bar and the lines under it take while they show. The
+/// margin stays as the bar steps aside, and the scroller runs under the bar, so nothing in it changes as the bar moves and
+/// the words keep their place. Left to the safe area, iOS takes the bar's height out twice from a page a finger holds,
+/// which puts the page at its top and brings the bar straight back.
+struct PhonePanelsTop: Equatable {
+    private(set) var margin: CGFloat = 0
+    /// The column's height below the margin.
+    private(set) var room: CGFloat = 600
+    private var top: CGFloat = 0
+    private var width: CGFloat?
+
+    /// The column's size and top inset. While the bar shows, an inset that shrinks is a line under it leaving, and one that
+    /// grows may be the bar still on its way back, which is not yet the inset at rest. A new width is a new layout.
+    mutating func read(_ size: CGSize, top: CGFloat, barAside: Bool) {
+        if width != size.width || (!barAside && top < self.top) { margin = top }
+        else if !barAside { margin = max(margin, top) }
+        width = size.width; self.top = top
+        room = size.height + top - margin
+    }
+    /// A drag began with the bar in place, so the inset now is the one at rest: a line may have left while the bar was
+    /// aside. An animation's completion cannot say so, since the navigation bar's return is not one of SwiftUI's.
+    mutating func dragBegan() {
+        room += margin - top
+        margin = top
+    }
+}
+
 /// The Panels tab: every panel under its title, its status mark and an added one's owner word, one under another, at the column's width.
 struct PhonePanelsColumn: View {
     let model: PhonePanelsModel
-    @State private var room: CGFloat = 600
+    @State private var top = PhonePanelsTop()
+    @Environment(PhoneMessageContext.self) private var messageContext: PhoneMessageContext?
 
     var body: some View {
         ScrollView {
@@ -348,7 +407,7 @@ struct PhonePanelsColumn: View {
                 ForEach(model.drawn) { panel in
                     if let host = model.hosts[panel.id] {
                         PhonePanelSection(panel: panel, host: host, folded: model.folded.contains(panel.id),
-                                          pressing: { model.pressing.contains($0.key(panel.id)) }, fillHeight: max(240, room * 0.7),
+                                          pressing: { model.pressing.contains($0.key(panel.id)) }, fillHeight: max(240, top.room * 0.7),
                                           fold: { model.toggleFold(panel.id) }, statusPress: { model.statusPress($0, of: panel) },
                                           press: { model.press($0, of: panel) })
                     }
@@ -357,10 +416,22 @@ struct PhonePanelsColumn: View {
             .padding(.horizontal, PhoneTheme.space4).padding(.top, PhoneTheme.space2).padding(.bottom, PhoneTheme.space5)
             .frame(maxWidth: PhoneColumn.inside + 2 * PhoneTheme.space4).frame(maxWidth: .infinity)
         }
-        .background {
-            GeometryReader { geometry in Color.clear.onChange(of: geometry.size.height, initial: true) { _, height in room = height } }
-        }
+        .contentMargins(.top, top.margin, for: .automatic)
+        // The captain's full-screen reading: the column's scroll steps the top bar aside (`PhoneMessageContext.panelsScrolled`).
+        .onScrollGeometryChange(for: [Double].self) { geometry in
+            [geometry.fromTop, geometry.travel, geometry.contentInsets.top]
+        } action: { _, reading in messageContext?.panelsScrolled(offset: reading[0], travel: reading[1], inset: reading[2]) }
+        .onScrollPhaseChange { _, phase in if phase == .interacting, messageContext?.panelsBarHidden != true { top.dragBegan() } }
         .accessibilityIdentifier("panels-list")
+        .ignoresSafeArea(.container, edges: .top)
+        .background {
+            GeometryReader { geometry in
+                let reading = [geometry.size.width, geometry.size.height, geometry.safeAreaInsets.top]
+                Color.clear.onChange(of: reading, initial: true) { _, reading in
+                    top.read(CGSize(width: reading[0], height: reading[1]), top: reading[2], barAside: messageContext?.panelsBarHidden == true)
+                }
+            }
+        }
     }
 }
 
@@ -379,66 +450,26 @@ private struct PhonePanelSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // As on the computer's rail, the panel's own buttons sit in its title row beside the fold; one that asks the
-            // panel shows only while its body does (`headerButtons(folded:)`).
-            HStack(alignment: .center, spacing: 0) {
-                // The mark sits on the title's line, between the title and the fold's room, in both header states.
-                Button(action: fold) {
-                    Text(panel.title.uppercased()).font(PhoneFont.micro).tracking(PhoneFont.labelTracking).foregroundStyle(PhoneTheme.secondary).lineLimit(1)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("panel-header-\(panel.id)")
-                .accessibilityValue(folded ? "folded" : "open")
-                if !panel.statusSections.isEmpty {
-                    PhonePanelStatusMark(panel: panel, pressing: pressing, press: statusPress)
-                }
-                Button(action: fold) {
-                    HStack(alignment: .center, spacing: PhoneTheme.space2) {
-                        if let owner = panel.owner {
-                            Text(owner).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, PhoneTheme.space2)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // The title already folds it; the owner word is read as the row's words.
-                .accessibilityHidden(panel.owner == nil)
-                ForEach(panel.headerButtons(folded: folded), id: \.id) { button in
-                    Button { press(button) } label: {
-                        Label(button.label, systemImage: button.symbol).labelStyle(.iconOnly)
-                            .font(.system(size: 13, weight: .regular)).foregroundStyle(PhoneTheme.secondary)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("panel-button-\(panel.id)-\(button.id)")
-                }
-                Button(action: fold) {
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(PhoneTheme.muted).rotationEffect(.degrees(folded ? -90 : 0))
-                        .frame(minWidth: 28, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
-            }
+            PhonePanelHeader(panel: panel, summary: folded ? host.summary : nil, folded: folded, pressing: pressing,
+                             fold: fold, statusPress: statusPress, press: press)
             switch host.stand {
             case .couldNotOpen(let failure) where !folded:
                 line(PhonePanelWords.couldNotOpen(failure), id: "panel-failed-\(panel.id)")
             case .unresponsive where !folded:
                 line(PhonePanelWords.unresponsive, action: PhonePanelWords.retry, id: "panel-unresponsive-\(panel.id)", perform: host.retry)
-            default:
-                // Folded, the panel's view leaves the column and its page keeps running out of sight.
-                if !folded {
-                    PanelWebView(host: host, theme: scheme == .dark ? "dark" : "light")
-                        .id(host.generation)
-                        // The captain: typing in a panel's field on a foldable's pages brings the panel above the fold.
-                        .phonePanelField(host.typing)
-                        .frame(height: panel.size == "fill" ? fillHeight : host.contentHeight)
-                        .opacity(host.stand != .drawn ? 0 : 1)
-                        .padding(.bottom, PhoneTheme.space3)
-                }
+            case .couldNotOpen, .unresponsive: EmptyView()
+            case .loading, .drawn:
+                // Folded, the panel's view keeps its size and place with no height to show in, so its page runs on and
+                // says what its header shows.
+                PanelWebView(host: host, theme: scheme == .dark ? "dark" : "light")
+                    .id(host.generation)
+                    // The captain: typing in a panel's field on a foldable's pages brings the panel above the fold.
+                    .phonePanelField(!folded && host.typing)
+                    .frame(height: panel.size == "fill" ? fillHeight : host.contentHeight)
+                    .padding(.bottom, PhoneTheme.space3)
+                    .frame(height: folded ? 0 : nil, alignment: .top)
+                    .clipped()
+                    .opacity(host.stand == .drawn ? 1 : 0)
             }
             // A file the panel showed keeps its progress and Cancel in reach while the panel is folded.
             PhonePanelFileStrip(opening: host.files, computer: host.computer)
@@ -462,6 +493,225 @@ private struct PhonePanelSection: View {
     }
 }
 
+/// A panel's title row: its title, its status mark, an added one's maker, the panel's own buttons and the fold. Folded, it
+/// also shows what the panel's page says it holds (docs/ios.md, "Panels"), as the computer's rail does: a line in the
+/// title's place, and the short parts that fit whole beside the buttons.
+private struct PhonePanelHeader: View {
+    let panel: PhonePanel
+    let summary: PhonePanelSummary?
+    let folded: Bool
+    let pressing: (PhonePanelStatusPress) -> Bool
+    let fold: () -> Void
+    let statusPress: (PhonePanelStatusPress) -> Void
+    let press: (PhonePanelHeaderButton) -> Void
+
+    var body: some View {
+        PhonePanelHeaderRow {
+            // The mark sits on the title's line, between the title and the fold's room, in both header states.
+            Button(action: fold) {
+                Group { if let line = summary?.line { said(line) } else { title } }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(panel.shownTitle.uppercased())
+            .accessibilityIdentifier("panel-header-\(panel.id)")
+            .accessibilityValue(folded ? "folded" : "open")
+            .panelHeader(summary?.line == nil ? .title : .line)
+            if !panel.statusSections.isEmpty {
+                PhonePanelStatusMark(panel: panel, pressing: pressing, press: statusPress).panelHeader(.mark)
+            }
+            Button(action: fold) {
+                HStack(alignment: .center, spacing: PhoneTheme.space2) {
+                    if let owner = panel.owner {
+                        Text(owner).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, PhoneTheme.space2)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // The title already folds it; the owner word is read as the row's words.
+            .accessibilityHidden(panel.owner == nil)
+            .panelHeader(.owner)
+            // As on the computer's rail, the panel's own buttons sit in its title row beside the fold; one that asks the
+            // panel shows only while its body does (`headerButtons(folded:)`).
+            HStack(alignment: .center, spacing: 0) {
+                ForEach(panel.headerButtons(folded: folded), id: \.id) { button in
+                    Button { press(button) } label: {
+                        Label(button.label, systemImage: button.symbol).labelStyle(.iconOnly)
+                            .font(.system(size: 13, weight: .regular)).foregroundStyle(PhoneTheme.secondary)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("panel-button-\(panel.id)-\(button.id)")
+                }
+                Button(action: fold) {
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PhoneTheme.muted).rotationEffect(.degrees(folded ? -90 : 0))
+                        .frame(minWidth: 28, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            }
+            .panelHeader(.buttons)
+            if let summary { parts(summary) }
+        }
+        // The parts left out are placed past the row's edge.
+        .clipShape(Rectangle().inset(by: -8))
+        // Parts on a line of their own fold it too.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fold) }
+    }
+
+    private var title: some View {
+        Text(panel.shownTitle.uppercased()).font(PhoneFont.micro).tracking(PhoneFont.labelTracking).foregroundStyle(PhoneTheme.secondary).lineLimit(1)
+    }
+
+    private func said(_ line: PhonePanelSummary.Line) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
+            Circle().fill(line.tone.map(PhoneActivity.tone) ?? PhoneTheme.muted).frame(width: 6, height: 6)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            if let lead = line.lead { Text(lead).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).lineLimit(1).layoutPriority(1) }
+            Text(line.words).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+        }
+    }
+
+    /// The parts' words are drawn over the fold's room, which takes their taps, and read together as one element, those
+    /// left out included.
+    @ViewBuilder private func parts(_ summary: PhonePanelSummary) -> some View {
+        ForEach(Array(summary.parts.enumerated()), id: \.offset) { _, part in
+            PhonePanelAge(ticks: summary.ages) { now in Text(part.text(at: now)) }
+                .font(PhoneFont.micro).foregroundStyle(part.strong ? PhoneTheme.text : PhoneTheme.muted).lineLimit(1)
+                .allowsHitTesting(false).accessibilityHidden(true)
+                .panelHeader(.part(onRest: part.onRest))
+        }
+        ForEach(Array(summary.parts.dropFirst().enumerated()), id: \.offset) { _ in
+            Text("·").font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).padding(.horizontal, 4)
+                .allowsHitTesting(false).accessibilityHidden(true)
+                .panelHeader(.dot)
+        }
+        PhonePanelAge(ticks: summary.ages) { now in
+            Color.clear.accessibilityElement().accessibilityLabel(summary.spoken(at: now))
+                .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("panel-summary-\(panel.id)")
+        }
+        .allowsHitTesting(false)
+        .panelHeader(.spoken)
+    }
+}
+
+/// Words that hold an age, drawn again each minute; others are drawn once.
+private struct PhonePanelAge<Words: View>: View {
+    let ticks: Bool
+    @ViewBuilder let words: (_ now: Double) -> Words
+
+    var body: some View {
+        if ticks { TimelineView(.periodic(from: .now, by: 60)) { words($0.date.timeIntervalSince1970 * 1000) } }
+        else { words(0) }
+    }
+}
+
+private enum PhonePanelHeaderRole: LayoutValueKey {
+    case title, line, mark, owner, buttons, part(onRest: Bool), dot, spoken
+    static let defaultValue = Self.owner
+}
+
+private extension View {
+    func panelHeader(_ role: PhonePanelHeaderRole) -> some View { layoutValue(key: PhonePanelHeaderRole.self, value: role) }
+}
+
+/// The title row's places. The buttons keep their width, then the title, the mark and the owner word take theirs, and the
+/// short parts take what is left by the computer's rule or a line of their own under the title (`PhonePanelPartsFit`). A
+/// line in the title's place gives up as much as half the row to them, since it can wrap.
+private struct PhonePanelHeaderRow: Layout {
+    private static let gap = 8.0
+
+    private struct Places {
+        var size = CGSize.zero
+        var frames: [(view: Int, frame: CGRect)] = []
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        places(proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 361, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let placed = places(bounds.width, subviews)
+        var left = Set(subviews.indices)
+        for (view, frame) in placed.frames {
+            left.remove(view)
+            subviews[view].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+        // A layout cannot leave a view out, so a part it does not draw goes past the clipped row.
+        for view in left { subviews[view].place(at: CGPoint(x: bounds.minX, y: bounds.minY - 1000), proposal: .unspecified) }
+    }
+
+    private func places(_ width: CGFloat, _ subviews: Subviews) -> Places {
+        var leading: Int?, mark: Int?, owner: Int?, buttons: Int?, spoken: Int?
+        var wraps = false
+        var parts: [(view: Int, onRest: Bool)] = [], dots: [Int] = []
+        for view in subviews.indices {
+            switch subviews[view][PhonePanelHeaderRole.self] {
+            case .title: leading = view
+            case .line: leading = view; wraps = true
+            case .mark: mark = view
+            case .owner: owner = view
+            case .buttons: buttons = view
+            case .part(let onRest): parts.append((view, onRest))
+            case .dot: dots.append(view)
+            case .spoken: spoken = view
+            }
+        }
+        guard let leading, let owner, let buttons else { return Places() }
+        func ideal(_ view: Int) -> CGSize { subviews[view].sizeThatFits(.unspecified) }
+        let buttonsSize = ideal(buttons), markSize = mark.map(ideal) ?? .zero, ownerSize = ideal(owner)
+        let room = max(0, width - buttonsSize.width - markSize.width)
+        let partSizes = parts.map { ideal($0.view) }
+        let dot = dots.first.map(ideal)?.width ?? 0
+        let leadingIdeal = ideal(leading).width
+        // The owner word gives way before the title does.
+        let leadingNeeds = min(leadingIdeal, wraps ? room / 2 : room)
+        let fit = PhonePanelPartsFit(widths: zip(parts, partSizes).map { $0.onRest ? nil : $1.width }, dot: dot,
+                                     beside: max(0, room - leadingNeeds - ownerSize.width - Self.gap), below: width)
+        let shown = parts.indices.filter { fit.shown[$0] }
+        let drawn = shown.reduce(0) { $0 + partSizes[$1].width } + dot * CGFloat(max(0, shown.count - 1))
+        let partsWidth = min(drawn, width)
+        let beside = fit.below || shown.isEmpty ? 0 : partsWidth + Self.gap
+        let leadingWidth = min(leadingIdeal, max(0, room - beside - (wraps ? ownerSize.width : 0)))
+        let leadingHeight = subviews[leading].sizeThatFits(ProposedViewSize(width: leadingWidth, height: nil)).height
+        let row = max(44, leadingHeight, buttonsSize.height, markSize.height, ownerSize.height)
+        let partsHeight = shown.map { partSizes[$0].height }.max() ?? 0
+
+        var places = Places(size: CGSize(width: width, height: fit.below ? row + partsHeight + Self.gap : row))
+        func put(_ view: Int, x: CGFloat, width: CGFloat, height: CGFloat) {
+            places.frames.append((view, CGRect(x: x, y: (row - height) / 2, width: width, height: height)))
+        }
+        put(leading, x: 0, width: leadingWidth, height: leadingHeight)
+        if let mark { put(mark, x: leadingWidth, width: markSize.width, height: markSize.height) }
+        let fold = leadingWidth + markSize.width
+        places.frames.append((owner, CGRect(x: fold, y: 0, width: max(0, width - buttonsSize.width - fold), height: row)))
+        put(buttons, x: width - buttonsSize.width, width: buttonsSize.width, height: buttonsSize.height)
+        var x = fit.below ? 0 : width - buttonsSize.width - partsWidth
+        let start = x
+        let middle = fit.below ? row + partsHeight / 2 : row / 2
+        for (order, part) in shown.enumerated() {
+            if order > 0 {
+                let size = ideal(dots[order - 1])
+                places.frames.append((dots[order - 1], CGRect(x: x, y: middle - size.height / 2, width: size.width, height: size.height)))
+                x += size.width
+            }
+            let size = partSizes[part]
+            places.frames.append((parts[part].view, CGRect(x: x, y: middle - size.height / 2, width: min(size.width, width), height: size.height)))
+            x += size.width
+        }
+        if let spoken {
+            // With nothing drawn, as for a line alone, the words are read from the row's own middle.
+            places.frames.append((spoken, shown.isEmpty ? CGRect(x: fold, y: 0, width: max(1, width - buttonsSize.width - fold), height: row)
+                                  : CGRect(x: start, y: middle - partsHeight / 2, width: partsWidth, height: partsHeight)))
+        }
+        return places
+    }
+}
+
 /// The panels that decide for themselves and have not said they show, mounted where nothing sees them so their code runs
 /// and says whether they show; each moves into the column once it does. The workspace keeps this behind every tab.
 struct PhonePanelsOutOfSight: View {
@@ -482,5 +732,7 @@ struct PhonePanelsOutOfSight: View {
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        // Read here rather than in the workspace, which would draw again for it.
+        .onChange(of: model.current) { _, current in if current { model.becameCurrent() } }
     }
 }

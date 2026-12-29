@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-recorder-ends-out-of-koffi",
+      "reason": "Alpha-only freeze recorder: on a Mac, its thread that reads how long the main thread had no processor is never ended inside its native library, which could abort the whole process when the recorder stopped, or the app closed, within a tenth of a second of starting. Nothing on screen changes, and a stable build never runs the recorder."
+    }
+  ]
+}

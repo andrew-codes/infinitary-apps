@@ -223,6 +223,7 @@ describe("no text from a card's link reaches an agent's input unless the person 
         expiresAt: Date.now() + 86_400_000,
         version: 1,
         showDecision: false,
+        preview: "none",
         decided: null,
         decidePending: false,
       };

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-job-ends-in-turns",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A shorter pause as Infinitary starts after background jobs ended",
+      "body": "When Infinitary started with many background jobs whose ends your crew had not heard yet, it told them all in one go, and the window could stop answering for over half a second. It now tells them a few at a time, in the same order as before, and keeps answering in between.",
+      "noPicture": "Nothing on screen looks different: the window answers sooner while the app starts.",
+      "noDocsSite": "Troubleshooting already says to wait a moment when the window stops answering, and no page describes how the start tells finished jobs.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

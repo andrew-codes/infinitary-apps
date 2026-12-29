@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "conflicting-pull-request-not-passed",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A pull request that conflicts with its base no longer reads as passed",
+      "body": "When GitHub reads a task's pull request as conflicting with its base, it starts none of the project's pull request workflows, so only a few checks ran. The task's checks now say it conflicts with newer work instead of passed, no merge card goes up for it, and its crewmate hears about the conflict at once instead of waiting up to two hours for checks that never start.",
+      "noPicture": "The visible part is a few words in a task's checks line and a merge card that no longer appears; no view's layout changes.",
+      "noDocsSite": "The docs site does not describe how a task's checks read a conflicting pull request; this fix makes them say the conflict.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -159,11 +159,11 @@ describe("a merge on GitHub", () => {
     const { forge, seen } = await stub(routes, sleeps);
     // A merge GitHub took is unconfirmed, which a batch never sends again (outside issue #1941),
     // and keeps GitHub's id for it, so a later read asks GitHub how it ended.
-    await expect(forge.putIn(merging, "feedbeef", "squash")).rejects.toMatchObject({
-      name: "ForgeMergeUnconfirmed",
-      failure: "transient",
-      message: "GitHub had not finished merging #23 when the app stopped reading",
-      mergeTask: "23/still",
+    await expect(forge.putIn(merging, "feedbeef", "squash")).resolves.toMatchObject({
+      unconfirmed: {
+        message: "GitHub had not finished merging #23 when the app stopped reading",
+        mergeTask: "23/still",
+      },
     });
     expect(seen.filter((request) => request.method === "PUT")).toHaveLength(1);
     expect(seen.filter((request) => request.method === "GET")).toHaveLength(sleeps.length);
@@ -200,12 +200,11 @@ describe("a merge on GitHub", () => {
       },
       sleeps,
     );
-    await expect(forge.putIn(merging, "feedbeef", "squash")).rejects.toMatchObject({
-      name: "ForgeMergeUnconfirmed",
-      failure: "transient",
-      beforeSend: false,
-      message: `GitHub took the merge and its result could not be read: GitHub answered 502 to GET ${MERGE_ASYNC}/${uuid}: Server Error`,
-      mergeTask: `23/${uuid}`,
+    await expect(forge.putIn(merging, "feedbeef", "squash")).resolves.toMatchObject({
+      unconfirmed: {
+        message: `GitHub took the merge and its result could not be read: GitHub answered 502 to GET ${MERGE_ASYNC}/${uuid}: Server Error`,
+        mergeTask: `23/${uuid}`,
+      },
     });
     expect(seen.filter((request) => request.method === "PUT")).toHaveLength(1);
   });

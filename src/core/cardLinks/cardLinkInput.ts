@@ -5,6 +5,7 @@ import type {
   LinkNote,
   LinkVoter,
 } from "@shared/cardLinkInput";
+import { ReadDrain } from "@shared/readOrder";
 import { fromBase64url, shareKeys, unsealJson } from "@shared/share/sealing";
 import { type SharedCard, sharedNoteSchema } from "@shared/share/sharedCard";
 import { parseDocument } from "htmlparser2";
@@ -103,7 +104,7 @@ export function copyText(html: string): string {
 
 export class CardLinkInput {
   private readonly connections = new Map<string, Connection>();
-  private readonly reading = new Map<string, { again: boolean }>();
+  private readonly reads = new ReadDrain();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Per card, grows with every change; seeded from the clock so a window open across a restart reads again. */
   private readonly revisions = new Map<string, number>();
@@ -256,21 +257,7 @@ export class CardLinkInput {
 
   /** Reads one link's votes and notes from the service and keeps them, one read at a time. */
   async read(linkId: string): Promise<void> {
-    const busy = this.reading.get(linkId);
-    if (busy) {
-      busy.again = true;
-      return;
-    }
-    const state = { again: false };
-    this.reading.set(linkId, state);
-    try {
-      do {
-        state.again = false;
-        await this.readOnce(linkId);
-      } while (state.again);
-    } finally {
-      this.reading.delete(linkId);
-    }
+    return this.reads.run(linkId, () => this.readOnce(linkId), false);
   }
 
   private async readOnce(linkId: string): Promise<void> {

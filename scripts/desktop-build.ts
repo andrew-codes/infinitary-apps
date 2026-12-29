@@ -35,6 +35,8 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/moduleRunner.ts",
   "scripts/build-load-supervisor.ts",
   "scripts/fseventsd-restart.c",
+  "scripts/folder-watch.c",
+  "scripts/task-keeper.c",
   "scripts/bundled-packages.ts",
   "scripts/ascii-source.ts",
   "scripts/minify-main.ts",
@@ -43,6 +45,7 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/clone-or-copy.ts",
   "scripts/ensure-electron-installed.mjs",
   "scripts/ensure-bundled-git.ts",
+  "scripts/repair-koffi-calls.ts",
   "scripts/build-tailscale.ts",
   "scripts/build-git-launcher.ts",
   "scripts/git-launcher.c",
@@ -51,9 +54,11 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/place-mac-app-launcher.mjs",
   "scripts/mac-app-launcher.m",
   "scripts/mark-mac-installation.mjs",
+  "scripts/place-windows-vc-runtime.mjs",
   "scripts/linux-recipes.ts",
   "scripts/generate-messages.ts",
   "scripts/github-errors.ts",
+  "scripts/web-bridge.ts",
 ];
 
 /**
@@ -71,6 +76,7 @@ export const BUILD_SCRIPTS_THAT_SHIP_NOTHING: Readonly<Record<string, string>> =
   "scripts/page-bundle-fence.ts": "it only refuses a page build that imports the message contract",
   "scripts/phone-android.ts":
     "the message compiler imports it only to write the Android app's files, which the desktop build never packages",
+  "scripts/phone-files.ts": "it only writes the phone builds' files, which the desktop build never packages",
   "scripts/release-notes.ts":
     "the build's catalog is a development one; a release packages the notes job's catalog",
 };
@@ -121,6 +127,7 @@ export const SIGNED_INSTALLER_FILES: readonly string[] = [
   "scripts/place-mac-app-launcher.mjs",
   "scripts/mac-app-launcher.m",
   "scripts/mark-mac-installation.mjs",
+  "scripts/place-windows-vc-runtime.mjs",
   "packaging/mac-installation.json",
   "packaging/entitlements.plist",
   "packaging/release-identity.json",
@@ -138,7 +145,7 @@ export const SIGNED_INSTALLER_PACKAGES: readonly string[] = ["electron", "electr
  * The top-level settings of electron-builder.yml that count: identity, the
  * Mac build and its signing, the executables placed after packing, the fuses,
  * the update feed and the disk image. Copyright, license files and comments
- * do not.
+ * do not, nor does the Mac build's language list (withoutLanguages).
  */
 export const SIGNED_INSTALLER_BUILDER_KEYS: readonly string[] = [
   "appId",
@@ -196,6 +203,24 @@ function builderSettings(text: string | null): Map<string, string> {
 }
 
 /**
+ * The `mac` setting without its `electronLanguages`: a language only adds a
+ * folder of Electron's own words to the bundle, and every alpha's update
+ * check installs that bundle. The list ends at the next key at its own
+ * indent; a `- item` there still belongs to it, since YAML lets a list sit
+ * level with its key.
+ */
+function withoutLanguages(mac: string | undefined): string | undefined {
+  let inLanguages = false;
+  return mac
+    ?.split("\n")
+    .filter((line) => {
+      if (/^ {2}[^\s-]/.test(line)) inLanguages = line.startsWith("  electronLanguages:");
+      return !inLanguages;
+    })
+    .join("\n");
+}
+
+/**
  * Why an alpha needs the five-copy check: each changed input, named, or none.
  * `paths` changed since the previous release; `read` gives a file's text
  * before and after, or null where it does not exist.
@@ -216,8 +241,11 @@ export function signedInstallerChanges(
     } else if (path === "electron-builder.yml") {
       const before = builderSettings(read(path, "before"));
       const after = builderSettings(read(path, "after"));
-      for (const key of SIGNED_INSTALLER_BUILDER_KEYS)
-        if (before.get(key) !== after.get(key)) reasons.push(`electron-builder.yml ${key}`);
+      for (const key of SIGNED_INSTALLER_BUILDER_KEYS) {
+        const counted = (settings: Map<string, string>) =>
+          key === "mac" ? withoutLanguages(settings.get(key)) : settings.get(key);
+        if (counted(before) !== counted(after)) reasons.push(`electron-builder.yml ${key}`);
+      }
     }
   }
   return reasons;

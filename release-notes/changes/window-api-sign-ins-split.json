@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "window-api-sign-ins-split",
+      "reason": "Internal: the window API's types for subscriptions, accounts, where projects live and integrations move into their own file, with every name and type unchanged; nothing a person sees changes."
+    }
+  ]
+}

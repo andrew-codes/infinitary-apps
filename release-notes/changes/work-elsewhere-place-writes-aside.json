@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "work-elsewhere-place-writes-aside",
+      "reason": "The last small part of what work-elsewhere-answers-write-aside already tells people: the save of how far a task on another computer was heard, once at each turn's end, waits for a busy disk off the main thread too. What is kept, and what a restart reads, stay the same."
+    }
+  ]
+}

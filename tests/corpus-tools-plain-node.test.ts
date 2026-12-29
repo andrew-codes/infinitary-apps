@@ -3,9 +3,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "@core/storage/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { extractDispatchCorpus } from "../scripts/extract-dispatch-corpus.ts";
 import { scratchDir } from "./helpers/scratchDirs";
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (3.5 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 20_000 });
 
 /**
  * The corpus and replay tools run as plain Node commands, which only strip

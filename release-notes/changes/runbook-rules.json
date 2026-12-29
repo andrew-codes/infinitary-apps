@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "runbook-rules",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Your own runbooks can bring automations",
+      "body": "A runbook you make can now hold automations that turn on with it, such as a weekly review, and turning it off removes them. Settings, Automation says which runbook each one comes with, and you can pause it there. Runbooks someone shared or a project keeps cannot bring automations.",
+      "picture": {
+        "dark": "runbook-rules-dark.webp",
+        "light": "runbook-rules-light.webp",
+        "alt": "Settings, Automation with the Heartbeat automation selected, running every 55 minutes, its page saying it comes with the Heartbeat runbook and that turning the runbook off in Settings, Runbooks changes or removes it"
+      },
+      "docsSite": [
+        "runbooks",
+        "automation"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

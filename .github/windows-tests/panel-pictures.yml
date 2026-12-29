@@ -1,0 +1,8 @@
+# A docked personal panel's pictures in a real Electron, in both themes,
+# beside the app's window shown and minimized (docs/personal-panels.md,
+# "Build, live"; #1507): the capture's never-shown copy of the
+# panel never drew a frame on Windows, so every picture waited out its
+# bound. It loads its page from memory, writes only throwaway folders, and
+# its Electron ends with it.
+name: Take a docked panel's pictures in both themes
+test: src/main/host/panelCapture.windows.integration.test.ts

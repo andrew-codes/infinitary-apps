@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "id": "browser-door-linux-firewall",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Linux says when its firewall may keep a paired browser out",
+      "body": "At the Tailscale app's address, Control from a web browser uses a port of its own. When the firewall on a Linux computer may keep that port closed, Settings -> Devices now says so, with the one command that opens it, so the link no longer times out with nothing said. If your other computers may be kept out too, one command opens both.",
+      "picture": {
+        "dark": "browser-door-linux-firewall-dark.webp",
+        "light": "browser-door-linux-firewall-light.webp",
+        "alt": "Settings, Devices with Control from a web browser open: under the code for another device, a line says the firewall on this computer may keep browsers out, over the one command that lets them in"
+      },
+      "noDocsSite": "The page on your other computers says how to pair a browser, which stays true; the app shows the one command itself, as it does for other computers.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "linux-firewall-look-no-password",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Looking at a Linux firewall no longer asks for your password",
+      "body": "On a Linux computer whose firewall asks for a password before it says which ports are open, as firewalld does on Ubuntu, Settings -> Devices could raise a password prompt each time it looked. Infinitary now checks first and never raises one. It cannot read the ports there, so its line that the firewall may keep your devices out stays even after you open them.",
+      "noPicture": "The fix is a password prompt that no longer appears; Settings itself looks the same.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

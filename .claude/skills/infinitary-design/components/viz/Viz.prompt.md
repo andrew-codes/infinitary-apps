@@ -4,7 +4,7 @@ A drawing of a project's screens is the one exception: it takes that project's o
 Each part of an explanation gets its own figure, never one crowded drawing, and a figure carries its own names and numbers, the deciding one at display size, with one sentence beside it.
 
 A figure is inline SVG, written by hand.
-There is no helper to call: a card body loads nothing but the host's own copies of what it names - its pictures, and a preview's project fonts - and every mark below is ordinary SVG that any body - scripted or not - can carry.
+There is no helper to call: a card body loads nothing but the host's own copies of what it names - its pictures, its data files, its code libraries and binary files, and a preview's project fonts (`docs/card-authoring.md`) - and every mark below is ordinary SVG that any body - scripted or not - can carry.
 
 ## Scaling
 
@@ -70,12 +70,13 @@ Draw only the marks the point needs.
 
 ## Motion
 
-A figure plays only when a press shows what one still drawing cannot hold - the same thing in two places, as a card moving through a stack or crew arriving on a ring, or more states than panels would fit.
+A figure moves only when motion shows what one still drawing cannot hold - the same thing in two places, as a card moving through a stack or crew arriving on a ring, or more states than panels would fit.
 A figure with one value the reader would vary - a width, a count, a moment - takes one control that redraws it.
 Every other figure stays still, a timeline, a chart, numbered steps and a flow among them; a cursor or highlight sweeping a drawing that already shows every state adds nothing.
 Previews are exempt: they draw something that does not exist yet.
 
-Motion runs on the captain's press or drag, one pass from one state to the next, never on arrival, never in a loop and never on a timer.
+Motion may start on arrival, on the captain's press or drag, or on a timer, and may play one pass from one state to the next or loop.
+The captain's ask for a figure's look, motion or interaction overrides everything in this section except the frame's limits.
 The figure rests showing what the still drawing would show, and that resting markup is the whole explanation without the script.
 Its labels are SVG text in the markup, where the 11px check reads them; the script changes their words and attributes, and never draws type the check cannot see.
 Each state keeps the color rules: one accent, on what the press just changed.
@@ -107,7 +108,7 @@ The script sits inside the `<figure>` it drives, one script per figure in its ow
 </figure>
 ```
 
-A script outside every figure, a `<style>` sheet or a `<canvas>` makes the whole card a preview, which loses the shape lint, the change bars and the first mate's excerpt; style a moving figure through its attributes.
+A script or a `<canvas>` outside every figure makes the whole card a playable preview, which loses the change bars and the first mate's excerpt; a moving figure keeps its script and any canvas it draws on inside its `<figure>`.
 
 Its controls are plain `<button type="button">` and `<input type="range">` inside the figure, worded by their own text or a `<label>` around the range, and carry no `name`, so the footer never sends them as answers.
 Pick the control by what moves:
@@ -121,5 +122,6 @@ Durations come from the tokens: `--dur-med` (360 ms) for a move, `--dur-slow` (7
 The simplest move is a CSS transition on the part, `transition: opacity var(--dur-med) var(--ease-out)`, that the script sets off by changing a style or an attribute.
 A script that steps a move itself reads `getComputedStyle(document.documentElement).getPropertyValue("--dur-med")` and jumps to the end state when it reads 0.
 Under reduced motion the frame zeroes every duration token, so a move that reads them is a cut; a duration written into the script keeps moving.
+A loop or a motion that starts on arrival reads the same token and, when it reads 0, rests on its resting markup instead of starting.
 Move with transitions or `requestAnimationFrame`, never a busy loop: a script that blocks is stopped after a few seconds.
 A moving figure's script runs a few hundred bytes to about 3 KB, inside the body's 64 KB.

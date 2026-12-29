@@ -38,8 +38,9 @@ EXPECTED_EXECUTABLE="Infinitary"
 # docs/run.md, "Opened while it runs"), signed under the app's own identity.
 BACKGROUND_EXECUTABLE="$EXPECTED_EXECUTABLE Background"
 # The only entitlements any executable may carry (docs/architecture.md
-# section 10): JIT for V8 and microphone for hold-to-talk.
-ALLOWED_ENTITLEMENTS="com.apple.security.cs.allow-jit com.apple.security.device.audio-input"
+# section 10): JIT for V8, microphone for dictation, calls and cards, and
+# camera for cards.
+ALLOWED_ENTITLEMENTS="com.apple.security.cs.allow-jit com.apple.security.device.audio-input com.apple.security.device.camera"
 
 fail() {
   echo "verify-app: FAIL: $1" >&2
@@ -82,6 +83,11 @@ plist_get() {
 FSEVENTSD_HELPER="$APP_DIR/Contents/Resources/load-bin/infinitary-fseventsd-restart"
 [[ -x "$FSEVENTSD_HELPER" ]] \
   || fail "the automatic fseventsd restart program (Contents/Resources/load-bin/infinitary-fseventsd-restart) is missing or not executable"
+# A Mac's folder watches go through this program (docs/fseventsd.md); without it the app falls back
+# to watching itself, which a restart of the file change service can freeze.
+FOLDER_WATCH="$APP_DIR/Contents/Resources/load-bin/infinitary-folder-watch"
+[[ -x "$FOLDER_WATCH" ]] \
+  || fail "the folder watch program (Contents/Resources/load-bin/infinitary-folder-watch) is missing or not executable"
 # The app's own git (docs/forge.md): scripts/check-bundled-git.sh, the one
 # check the package smoke (verify.yml) runs on the dev bundle too.
 BUNDLED_GIT_VERSION="$("$SCRIPT_DIR/check-bundled-git.sh" "$APP_DIR")" || exit 1
@@ -173,24 +179,28 @@ ACTUAL_DESIGNATED="$(codesign -d -r- "$APP_DIR" 2>/dev/null | grep -E '^#? ?desi
 [[ "$ACTUAL_DESIGNATED" == "$EXPECTED_DESIGNATED" ]] \
   || fail "the app's designated requirement is '$ACTUAL_DESIGNATED', not '$EXPECTED_DESIGNATED'"
 
+# Every grep -q below reads its text from a here-string, never from echo through a pipe: grep -q
+# stops at its match while echo may still be writing the lines after it, and under pipefail echo's
+# broken pipe then reads as no match, so a busy Mac refuses a properly signed app.
 check_signature() {
   local target="$1"
   local INFO
   INFO="$(codesign -dvvv "$target" 2>&1)" \
     || fail "codesign -dvvv failed on $target"
-  echo "$INFO" | grep -qxF "Authority=Developer ID Application: $EXPECTED_SIGNER ($EXPECTED_TEAM_ID)" \
+  grep -qxF "Authority=Developer ID Application: $EXPECTED_SIGNER ($EXPECTED_TEAM_ID)" <<<"$INFO" \
     || fail "$target not signed by the expected Developer ID identity"
-  echo "$INFO" | grep -q "^TeamIdentifier=$EXPECTED_TEAM_ID$" \
+  grep -q "^TeamIdentifier=$EXPECTED_TEAM_ID$" <<<"$INFO" \
     || fail "$target has wrong Team ID"
-  echo "$INFO" | grep -q "flags=0x10000(runtime)" \
+  grep -q "flags=0x10000(runtime)" <<<"$INFO" \
     || fail "$target missing hardened runtime"
-  echo "$INFO" | grep -q "^Timestamp=" \
+  grep -q "^Timestamp=" <<<"$INFO" \
     || fail "$target missing secure timestamp"
 }
 check_signature "$APP_DIR"
 check_signature "$APP_DIR/Contents/MacOS/$EXPECTED_EXECUTABLE"
 check_signature "$APP_DIR/Contents/MacOS/$BACKGROUND_EXECUTABLE"
 check_signature "$FSEVENTSD_HELPER"
+check_signature "$FOLDER_WATCH"
 # The requirement the app's reader holds root's copy to after an update
 # (src/core/placed/fseventsdAutoRestart.ts): a helper signed under another
 # identifier would read as off on every opted-in Mac.
@@ -211,7 +221,7 @@ check_entitlements() {
   if [[ -s "$XML" ]]; then
     KEYS="$(plutil -convert json -o - "$XML" | python3 -c "import json,sys; print(' '.join(sorted(json.load(sys.stdin).keys())))")"
     for key in $KEYS; do
-      echo " $ALLOWED_ENTITLEMENTS " | grep -q " $key " \
+      grep -q " $key " <<<" $ALLOWED_ENTITLEMENTS " \
         || fail "$target carries entitlement outside the allowlist: $key"
     done
   fi
@@ -224,7 +234,7 @@ while IFS= read -r -d '' helper_bin; do
 done < <(find "$APP_DIR/Contents/Frameworks" -path "*/MacOS/*" -type f -print0)
 
 APP_INFO="$(codesign -dvvv "$APP_DIR" 2>&1)"
-echo "$APP_INFO" | grep -q "^Identifier=$EXPECTED_BUNDLE_ID$" \
+grep -q "^Identifier=$EXPECTED_BUNDLE_ID$" <<<"$APP_INFO" \
   || fail "app signing identifier is not $EXPECTED_BUNDLE_ID"
 
 # ---- The background file signs as the app (docs/run.md, "Opened while it runs") ----
@@ -234,7 +244,7 @@ designated() {
   codesign -d -r- "$1" 2>/dev/null | sed -n 's/^designated => //p'
 }
 BACKGROUND_INFO="$(codesign -dvvv "$APP_DIR/Contents/MacOS/$BACKGROUND_EXECUTABLE" 2>&1)"
-echo "$BACKGROUND_INFO" | grep -q "^Identifier=$EXPECTED_BUNDLE_ID$" \
+grep -q "^Identifier=$EXPECTED_BUNDLE_ID$" <<<"$BACKGROUND_INFO" \
   || fail "the background file's signing identifier is not $EXPECTED_BUNDLE_ID"
 APP_REQUIREMENT="$(designated "$APP_DIR")"
 [[ -n "$APP_REQUIREMENT" && "$(designated "$APP_DIR/Contents/MacOS/$BACKGROUND_EXECUTABLE")" == "$APP_REQUIREMENT" ]] \
@@ -250,7 +260,7 @@ xcrun stapler validate "$APP_DIR" >/dev/null \
   || fail "no stapled notarization ticket"
 SPCTL_OUT="$(spctl --assess --type execute --verbose=4 "$APP_DIR" 2>&1)" \
   || fail "Gatekeeper assessment failed: $SPCTL_OUT"
-echo "$SPCTL_OUT" | grep -q "source=Notarized Developer ID" \
+grep -q "source=Notarized Developer ID" <<<"$SPCTL_OUT" \
   || fail "Gatekeeper source is not 'Notarized Developer ID'"
 
 echo "verify-app: Gatekeeper OK (notarized, stapled, accepted)"

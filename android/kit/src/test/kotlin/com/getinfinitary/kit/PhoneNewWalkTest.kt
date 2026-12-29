@@ -1,6 +1,7 @@
 package com.getinfinitary.kit
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -234,5 +235,25 @@ class PhoneNewWalkTest {
                 if (at == current) add(fresh.drew(at))
             }
         }
+    }
+
+    /**
+     * The arrows' dots (INF-4541): each marks a new card that lies its way before the stack's end. Bravo and Delta are new;
+     * the dots read the same whether or not the shown card is new itself, and never count a card reached only by going round.
+     */
+    @Test fun theArrowsDotsMarkTheNewCardsOnEachSideBeforeTheStacksEnds() {
+        val stack = (0..3).map { card(it, seen = it == 0 || it == 2) }
+        fun dots(shown: Int?) = listOf(
+            PhoneNewWalk.newBefore(stack, shown?.let(stack::get), isNew),
+            PhoneNewWalk.newAfter(stack, shown?.let(stack::get), isNew),
+        )
+        assertEquals(listOf(false, true), dots(0))
+        assertEquals(listOf(false, true), dots(1))
+        assertEquals(listOf(true, true), dots(2))
+        assertEquals(listOf(true, false), dots(3))
+        assertEquals("No card shown reads as the first card shown", listOf(false, true), dots(null))
+        val noneNew = (0..3).map { card(it, seen = true) }
+        assertFalse(PhoneNewWalk.newBefore(noneNew, noneNew[3], isNew))
+        assertFalse(PhoneNewWalk.newAfter(noneNew, noneNew[0], isNew))
     }
 }

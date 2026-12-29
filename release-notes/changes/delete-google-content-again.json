@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "delete-google-content-again",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Delete Google content counts only what it deletes",
+      "body": "Pressing Delete Google content a second time said it had deleted from every conversation that ever read Google, and closed and reopened each one, although nothing was left in them. It now leaves a conversation it already cleaned alone, and says Nothing left to delete when that is so.",
+      "noPicture": "The Delete Google content row looks as it did; only the number in its answer changes.",
+      "noDocsSite": "The integrations page says what deleting Google content removes, which stays the same.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

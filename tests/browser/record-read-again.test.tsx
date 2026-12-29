@@ -1,3 +1,4 @@
+import type { TaskDetail } from "@shared/tasks";
 import type { ThisMac } from "@shared/thisMac";
 import { beforeAll, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -36,6 +37,10 @@ let bridge: FakeBridge;
 /** Whether the link carries a record's read now, and how many it was asked. */
 let carries = true;
 let asked = 0;
+/** The tasks whose records the window asked for. */
+const recordsAsked = new Set<unknown>();
+/** The key the home gave a task. */
+let keyOf: (taskId: string) => Promise<string>;
 
 beforeAll(async () => {
   const home = subscribed(await seededHome());
@@ -43,8 +48,10 @@ beforeAll(async () => {
   const detailOf = home["inf:tasks:detail"];
   if (typeof detailOf !== "function") throw new Error("the seeded home answers its tasks' records");
   bridge.answer("inf:devices:this-mac", controlling("in-reach"));
+  keyOf = async (taskId) => ((await detailOf(taskId)) as TaskDetail).key;
   bridge.answer("inf:tasks:detail", (...request) => {
     asked += 1;
+    recordsAsked.add(request[0]);
     if (carries) return detailOf(...request);
     return Promise.reject(new Error("The connection to the other Mac went mid-request."));
   });
@@ -95,4 +102,16 @@ test("a refused record is read by itself once the link is back, with nothing els
   bridge.push("inf:devices:this-mac", controlling("in-reach", 1));
   await expect.poll(() => words("title")).toBe("Sound the channel");
   expect(words("unread")).toBeUndefined();
+});
+
+// Intent: INF-17245, an open page stops having whole records built that it does not show: a part's
+// page shows its parent's key alone, which the part's own record carries.
+test("a part's page names its parent without reading the parent's record", async () => {
+  carries = true;
+  opened = "mark-shoals";
+  const { useShellStore } = await import("../../src/renderer/src/app/store");
+  useShellStore.getState().openRecord(opened);
+  await expect.poll(() => inRecord("fact=parent")?.textContent).toBe(await keyOf("survey-coast"));
+  expect(recordsAsked).toContain("mark-shoals");
+  expect(recordsAsked).not.toContain("survey-coast");
 });

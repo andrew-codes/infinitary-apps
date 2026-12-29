@@ -13,6 +13,10 @@ export function laneWords(lane: TaskTimeLane): string {
       return m.taskTimeLaneReview();
     case "waiting-on-you":
       return m.taskTimeLaneWaitingOnYou();
+    case "waiting-on-work":
+      return m.taskTimeLaneWaitingOnWork();
+    case "waiting-for-start":
+      return m.taskTimeLaneWaitingForStart();
     case "waiting-in-line":
       return m.taskTimeLaneWaitingInLine();
     case "merging":

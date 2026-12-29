@@ -1,4 +1,6 @@
 import type { AccountView } from "@shared/accounts";
+import type { AddedItem } from "@shared/addedItems";
+import { addedFromLine, addedStateLine } from "@shared/addedItemWords";
 import type {
   AutomationList,
   AutomationRule,
@@ -22,9 +24,12 @@ import { COST_LIMIT_DEFAULT_USD, type CostLimit } from "@shared/costLimit";
 import { isCustomApiProvider } from "@shared/customApi";
 import { DECISION_CARDS, DECISION_CARDS_WORDS, decisionCardsOf } from "@shared/decisionCards";
 import { hereAs } from "@shared/deviceNames";
+import { joinedRow } from "@shared/i18n/direction";
 import { formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import type { IntegrationsView } from "@shared/integrations";
+import type { ListedRefusal, ListingsView } from "@shared/listings";
+import { newestListed } from "@shared/newestListed";
 import { catalogEntry, isOneActiveProvider, type ProviderView } from "@shared/providers";
 import type { AccountSpend, QuotaSnapshotView } from "@shared/quota";
 import { hostTakesBatches, projectDeliveryChoices, type RepoView } from "@shared/repos";
@@ -49,9 +54,18 @@ import {
 import { rowSaysMonth, spendParts } from "../accounts/accountSpendWords";
 import { orderedAccounts } from "../accounts/signInFlow";
 import { quotaMicroMeterLook } from "../design/quota/quotaMeterLook";
-import { accountsSummary, awayNote, clockOf, DEVICE_SIGN_INS_WORDS, rowView } from "./accountRows";
+import {
+  accountsSummary,
+  awayNote,
+  clockOf,
+  computerTabWhy,
+  DEVICE_SIGN_INS_WORDS,
+  groupRowView,
+  rowView,
+} from "./accountRows";
 import {
   AUTOMATION_SHEET_WORDS,
+  automationRunbookNote,
   automationStoppedWhen,
   DELIVERY_TONES,
   deliveryNote,
@@ -65,6 +79,18 @@ import {
   runStateWords,
   runWords,
 } from "./automationWords";
+import {
+  communityLinks,
+  FIRST_ROWS,
+  MORE_ROWS,
+  noSharedItems,
+  refusalWords,
+  type SharedKind,
+  sharedItems,
+  sharedKindName,
+  staleListWords,
+  wordsAsked,
+} from "./communityWords";
 import {
   type OneActiveSeat,
   oneActiveCaption,
@@ -205,12 +231,22 @@ export type PhoneAccountGroup = {
   line?: string;
   note?: string;
   empty?: string;
+  /**
+   * While its computer's pick carries the `--warn` mark, as the desktop's
+   * computer tab does: the pick's spoken name, its label and why.
+   */
+  marked?: string;
   rows: PhoneAccountRow[];
 };
 
 export type PhoneIntelligence = {
   summary: string;
   asOf?: string;
+  /**
+   * With more than one computer, the name of the pick between them; the page
+   * shows one computer's group at a time, as the desktop's computer tabs do.
+   */
+  computers?: string;
   groups: PhoneAccountGroup[];
   /** What a mark beside an account's name means, for each mark some row shows. */
   marks: { mark: string; words: string }[];
@@ -239,8 +275,7 @@ function accountRow(
   spend: readonly AccountSpend[] | undefined,
   seat?: OneActiveSeat,
 ): PhoneAccountRow {
-  const row = quota?.providers.find((entry) => entry.accountId === account.id);
-  const view = rowView(account, row, now);
+  const view = rowView(account, quotaRowOf(quota, account.id), now);
   const dimmed = saysNotActive(seat, view);
   if (dimmed) view.verdict = { text: m.settingsSubscriptionsNotActive(), tone: "neutral" };
   const provider = providerName(account.providerId);
@@ -256,7 +291,8 @@ function accountRow(
     id: account.id,
     provider,
     name: account.label,
-    sub: view.sub,
+    // The plan or email that opens it is Latin where the words after it are the phone's language.
+    sub: joinedRow(view.sub.split(" · ")),
     dot: view.dot,
     dotLabel: view.dotLabel,
     marks: [
@@ -315,7 +351,15 @@ function accountRow(
   };
 }
 
-/** Settings → Intelligence on the phone: every account, grouped by the computer it is on. Read only. */
+/** One account's allowance in a reading, as its row reads it. */
+function quotaRowOf(quota: QuotaSnapshotView | null | undefined, accountId: string) {
+  return quota?.providers.find((entry) => entry.accountId === accountId);
+}
+
+/**
+ * Settings → Intelligence on the phone: every account, grouped by the
+ * computer it is on, one computer at a time once there are two. Read only.
+ */
 export function intelligencePage(input: IntelligenceInput): PhoneIntelligence {
   const { accounts, snapshot, providers, devices, home, now } = input;
   const nameIn = (list: readonly ProviderView[]) => (id: string) =>
@@ -337,10 +381,26 @@ export function intelligencePage(input: IntelligenceInput): PhoneIntelligence {
       homeSeats.get(account.id),
     ),
   );
+  // The desktop's tab marks (`ComputerAccountGroups`), from the same rules and words.
+  const marked = (label: string, why: string | null) =>
+    why === null ? {} : { marked: m.settingsSubscriptionsComputerMarked({ computer: label, why }) };
   const groups: PhoneAccountGroup[] = [
     {
       id: "home",
-      ...(devices.length > 0 ? { label: home } : {}),
+      ...(devices.length > 0
+        ? {
+            label: home,
+            ...marked(
+              home,
+              computerTabWhy(
+                homeListed.map((account) =>
+                  groupRowView(account, quotaRowOf(snapshot, account.id), now, false),
+                ),
+                null,
+              ),
+            ),
+          }
+        : {}),
       ...(homeRows.length === 0 ? { empty: PHONE_SETTINGS_WORDS.noAccounts } : {}),
       rows: homeRows,
     },
@@ -364,11 +424,18 @@ export function intelligencePage(input: IntelligenceInput): PhoneIntelligence {
           seats.get(account.id),
         ),
       );
+      const why = computerTabWhy(
+        listed.map((account) =>
+          groupRowView(account, quotaRowOf(device.signIns?.quota, account.id), now, true),
+        ),
+        note,
+      );
       return {
         id: device.deviceId,
         label: place.label,
         line: DEVICE_SIGN_INS_WORDS.own(place.where),
         ...(note ? { note } : {}),
+        ...marked(place.label, why),
         ...(rows.length === 0
           ? {
               empty: device.unanswered
@@ -386,6 +453,7 @@ export function intelligencePage(input: IntelligenceInput): PhoneIntelligence {
     ...(snapshot && snapshot.providers.length > 0
       ? { asOf: PHONE_SETTINGS_WORDS.asOf(clockOf(snapshot.fetchedAt)) }
       : {}),
+    ...(groups.length > 1 ? { computers: m.settingsSubscriptionsComputers() } : {}),
     groups,
     marks: [
       ...(every.some((row) => row.marks.includes(CREW_PREFERRED_MARK))
@@ -586,7 +654,10 @@ function pendingFacts(rule: AutomationRule): PhoneFact[] {
   return [
     {
       term: m.projectFilesAfter(),
-      value: `${pending.name || automationRuleTitle(pending)} · ${automationWhenWords(pending.spec)}`,
+      value: joinedRow([
+        pending.name || automationRuleTitle(pending),
+        automationWhenWords(pending.spec),
+      ]),
     },
     { term: m.settingsAutomationPrompt(), value: pending.prompt, prompt: true as const },
   ];
@@ -623,6 +694,7 @@ export function automationRulePage(input: RuleInput): PhoneRule {
           ]
         : []),
       ...(rule.state === "draft" && !rule.stopped ? [AUTOMATION_SHEET_WORDS.draftNote] : []),
+      ...(rule.runbook ? [automationRunbookNote(rule.runbook)] : []),
       // A rule from a repository's files names its file below instead.
       ...(rule.captainRequested || rule.source ? [] : [PHONE_SETTINGS_WORDS.byFirstMate]),
       ...fileNotes(rule),
@@ -878,6 +950,13 @@ export type PhoneProject = {
   };
   asks: { title: string; label: string; description: string; fixed: boolean; asksFirst: boolean };
   /**
+   * Whether work that merges here on its own leaves a note
+   * (docs/card-authoring.md, "Merge notes turned off"); absent for the
+   * personal workspace and from a home that predates the setting. `info` is
+   * what on and off do, behind the row's info mark.
+   */
+  mergeNotes?: { title: string; info: string; on: boolean };
+  /**
    * Who answers its crewmates' decision cards (docs/fleet.md, "Decision
    * cards"); absent for the personal workspace, which always asks, and from a home that predates the setting.
    */
@@ -953,7 +1032,10 @@ export function projectsPage(input: {
         groupOf.set(repo.id, {
           id: entry.project.id,
           name: entry.project.name,
-          line: `${entry.project.key} · ${m.settingsProjectsRepositoryCount({ count: entry.repos.length })}`,
+          line: joinedRow([
+            entry.project.key,
+            m.settingsProjectsRepositoryCount({ count: entry.repos.length }),
+          ]),
         });
   const projectOf = new Map<string, string>();
   for (const entry of entries)
@@ -963,9 +1045,8 @@ export function projectsPage(input: {
   const projects = ordered.map((repo): PhoneProject => {
     const group = groupOf.get(repo.id);
     const personal = repo.kind === "personal";
-    // As the computer's row: a project with an address can be placed even before any computer is paired.
-    const computers =
-      devices?.length || (repo.kind === "project" && repo.origin) ? (devices ?? []) : null;
+    // As the computer's row: a project can be placed even before any computer is paired.
+    const computers = devices?.length || repo.kind === "project" ? (devices ?? []) : null;
     const words = projectRowWords(repo, folder, computers ? runsOnWhere(repo, computers) : null);
     const cost = personal ? undefined : costOf(repo.costLimit);
     // A rigor the repository's own settings.json sets changes only in that file, as on the computer.
@@ -1009,6 +1090,15 @@ export function projectsPage(input: {
         fixed: personal,
         asksFirst: !repo.autonomy,
       },
+      ...(personal || repo.mergeNotes === undefined
+        ? {}
+        : {
+            mergeNotes: {
+              title: m.settingsProjectsMergeNotes(),
+              info: m.settingsProjectsMergeNotesDescription(),
+              on: repo.mergeNotes,
+            },
+          }),
       ...(personal || repo.decisionCards === undefined
         ? {}
         : {
@@ -1090,6 +1180,18 @@ export type PhoneRunbook = {
   notes?: string[];
   /** A project's runbook: the commit of the change waiting for Apply, and the button's words. */
   apply?: { commit: string; label: string };
+  /** An added runbook: its Update or Turn back on, and its Remove. */
+  presses?: PhoneAddedPress[];
+};
+
+/** A press on an added runbook's row, by its record's id; `ask` is the question that comes first. */
+export type PhoneAddedPress = {
+  kind: "update" | "turn-on" | "remove";
+  id: string;
+  label: string;
+  ask?: { question: string; confirm: string; keep: string };
+  /** What an Update that changed nothing says. */
+  refused?: string;
 };
 
 export type PhoneRunbooks = {
@@ -1150,6 +1252,42 @@ function projectRunbookLines(
   };
 }
 
+/** An added runbook's lines and presses on the phone, as its row on the computer has them. */
+function addedLines(
+  name: string,
+  added: AddedItem,
+): Pick<PhoneRunbook, "from" | "notes" | "error" | "presses"> {
+  const line = addedStateLine(added);
+  return {
+    from: addedFromLine(added),
+    ...(line ? (added.stopped ? { error: line } : { notes: [line] }) : {}),
+    presses: [
+      ...(added.stopped
+        ? [{ kind: "turn-on" as const, id: added.id, label: m.settingsAddedTurnOn() }]
+        : added.update !== undefined
+          ? [
+              {
+                kind: "update" as const,
+                id: added.id,
+                label: m.settingsAddedUpdate(),
+                refused: m.settingsAddedUpdateFailed(),
+              },
+            ]
+          : []),
+      {
+        kind: "remove",
+        id: added.id,
+        label: m.settingsRunbooksRemoveConfirm(),
+        ask: {
+          question: m.settingsRunbooksRemoveAsk({ name }),
+          confirm: m.settingsRunbooksRemoveConfirm(),
+          keep: m.settingsRunbooksRemoveKeep(),
+        },
+      },
+    ],
+  };
+}
+
 /** Settings → Runbooks on the phone: the built-in ones and the person's own, each with its switch. */
 export function runbooksPage(input: { books: RunbookView[]; home: string }): PhoneRunbooks {
   const { books, home } = input;
@@ -1158,6 +1296,7 @@ export function runbooksPage(input: { books: RunbookView[]; home: string }): Pho
     name: book.name,
     description: book.description,
     enabled: book.enabled,
+    ...(book.added ? addedLines(runbookName(book), book.added) : {}),
     ...(book.error ? { error: book.error } : {}),
     // The phone's row has one line beside a runbook it cannot switch: the policy's words ride it.
     ...(book.policyOff && !book.error ? { error: m.settingsRunbooksPersonalPolicy() } : {}),
@@ -1219,6 +1358,145 @@ export function runbooksPage(input: { books: RunbookView[]; home: string }): Pho
   };
 }
 
+export type PhoneSharedItem = {
+  id: string;
+  name: string;
+  by: string;
+  description: string;
+  /** Why the row has no Add: it is added, or the organization blocks it. */
+  state?: string;
+  add?: { label: string; name: string };
+  /** Why the last Add put nothing up. */
+  error?: string;
+};
+
+export type PhoneCommunity = {
+  summary: string;
+  /** The shared runbooks and panels; absent on the sample and with a computer too old to answer. */
+  shared?: {
+    find: string;
+    none?: string;
+    /** One part per kind, each complete on its own, so the page may place them anywhere. */
+    sections: {
+      id: SharedKind;
+      label: string;
+      empty?: string;
+      items: PhoneSharedItem[];
+      more?: { label: string; shown: number };
+    }[];
+  };
+  notice?: { text: string; retry?: string };
+  links: {
+    label: string;
+    open: string;
+    rows: { id: string; title: string; line: string; url: string; name: string }[];
+  };
+};
+
+export type PhoneCommunityInput = {
+  /** The computer's last answer, or null when none came. */
+  view: ListingsView | null;
+  /**
+   * What stands between the phone and the list: `ready`, nothing; `away`, its computer is out of
+   * reach; `older`, that computer's Infinitary has no list; `sample`, there is no computer.
+   */
+  reach: "ready" | "away" | "older" | "sample";
+  asking: boolean;
+  /** Whether the computer refused the last read. */
+  failed: boolean;
+  starred: boolean;
+  words: string;
+  /** Rows shown of each kind, once Show more was pressed. */
+  shown: Partial<Record<SharedKind, number>>;
+  /** Why each item's last Add was refused, by its id. */
+  refused: Record<string, ListedRefusal>;
+  home: string;
+  now: number;
+};
+
+/**
+ * Settings → Community on the phone: what people share, then the project's pages. Every input is
+ * optional to the page's shape, so the links draw before any computer has answered.
+ */
+export function communityPage(input: PhoneCommunityInput): PhoneCommunity {
+  const { view, reach, home } = input;
+  const rows = communityLinks(input.starred);
+  const links = { label: m.settingsCommunityGroup(), open: m.settingsCommunityOpen(), rows };
+  if (reach === "sample") return { summary: links.label, links };
+  const summary = m.communityShared();
+  if (reach === "older")
+    return { summary, notice: { text: m.communityUpdateThere({ computer: home }) }, links };
+  const never = !view || view.readAt === null;
+  const notice = communityNotice(input, never);
+  const asked = wordsAsked(input.words);
+  const searching = asked.length > 0 && !never;
+  const section = (id: SharedKind) => {
+    const found = sharedItems(view?.listings ?? [], id, asked);
+    const shown = input.shown[id] ?? FIRST_ROWS;
+    return {
+      id,
+      label: sharedKindName(id),
+      // Out of reach with nothing read, the notice above already says why.
+      ...(found.length === 0 && !(never && reach === "away")
+        ? { empty: noSharedItems(id, never, input.asking) }
+        : {}),
+      items: found.slice(0, shown).map((listing): PhoneSharedItem => {
+        const { id: item, name, description, author } = listing;
+        const why = input.refused[item];
+        const state = view?.blocked?.includes(item)
+          ? m.settingsPolicyBlocked()
+          : view?.added?.includes(item)
+            ? m.communityAdded()
+            : undefined;
+        return {
+          id: item,
+          name,
+          by: m.communityBy({ author, version: newestListed(listing).version }),
+          description,
+          ...(state
+            ? { state }
+            : { add: { label: m.communityAdd(), name: m.communityAddNamed({ name }) } }),
+          ...(why && !state ? { error: refusalWords(why) } : {}),
+        };
+      }),
+      ...(found.length > shown
+        ? { more: { label: m.communityShowMore(), shown: shown + MORE_ROWS } }
+        : {}),
+    };
+  };
+  const all = [section("runbook"), section("panel")];
+  // A search leaves out a kind it found nothing in, and says so once when it found nothing at all.
+  const sections = all.filter(
+    (one) => one.items.length > 0 || (!searching && one.empty !== undefined),
+  );
+  const none = searching && sections.length === 0;
+  return {
+    summary,
+    shared: {
+      find: m.communityFind(),
+      ...(none ? { none: m.communityNoMatch({ words: input.words.trim() }) } : {}),
+      sections,
+    },
+    ...(notice ? { notice } : {}),
+    links,
+  };
+}
+
+/** Why the list is not the newest one, with Try again where the phone's computer can ask. */
+function communityNotice(
+  { view, reach, failed, home, now }: PhoneCommunityInput,
+  never: boolean,
+): PhoneCommunity["notice"] | null {
+  if (reach === "away")
+    return {
+      text: never
+        ? m.communityAwayRead({ computer: home })
+        : m.communityAwayAdd({ computer: home }),
+    };
+  const text = staleListWords(failed ? "out-of-reach" : view?.state, view?.readAt ?? null, now);
+  return text === null ? null : { text, retry: m.communityTryAgain() };
+}
+
 /** Every page by the name the phone asks for it. */
 export const PHONE_PAGES = {
   intelligence: intelligencePage,
@@ -1227,6 +1505,7 @@ export const PHONE_PAGES = {
   usage: usagePage,
   projects: projectsPage,
   runbooks: runbooksPage,
+  community: communityPage,
 } as const;
 
 export type PhonePageName = keyof typeof PHONE_PAGES;

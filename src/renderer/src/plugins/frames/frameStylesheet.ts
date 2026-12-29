@@ -4,6 +4,7 @@ import revealsCss from "../../design/reveals.css?raw";
 import colorsCss from "../../design/tokens/colors.css?raw";
 import effectsCss from "../../design/tokens/effects.css?raw";
 import fontsCss from "../../design/tokens/fonts.css?raw";
+import scrollbarsCss from "../../design/tokens/scrollbars.css?raw";
 import spacingCss from "../../design/tokens/spacing.css?raw";
 import typographyCss from "../../design/tokens/typography.css?raw";
 
@@ -67,8 +68,14 @@ export const FRAME_BASE_STYLE = `
   /* The lit quote: the one passage a card asks the reader to notice, such as the captain's own
      message on the app's unanswered-message notice, with an optional micro label above it. */
   blockquote.inf-lit {
-    padding: var(--space-2) var(--space-3); border-inline-start: 2px solid var(--accent);
-    background: var(--accent-dim); border-radius: var(--radius-s); color: var(--fg-1);
+    position: relative; padding: var(--space-2) var(--space-3); padding-inline-start: calc(var(--space-3) + 2px);
+    border: 0; background: var(--accent-dim); border-radius: var(--radius-s); color: var(--fg-1);
+  }
+  /* An accent edge on a rounded box is a straight bar that stops a corner's radius short of each
+     end, so the corners never bend it (design skill readme, "Accent edges"). */
+  blockquote.inf-lit::before {
+    content: ""; position: absolute; inset-block: var(--radius-s); inset-inline-start: 0; width: 2px;
+    background: var(--accent);
   }
   .inf-quote-k { display: block; font-size: var(--text-xs); color: var(--fg-3); letter-spacing: var(--tracking-label); text-transform: uppercase; margin-bottom: 2px; }
   /* Old and new wording of one passage (src/shared/wordingMarks.ts): side by side while each
@@ -161,7 +168,103 @@ export const FRAME_BASE_STYLE = `
     background: var(--bg-1); border: 1px solid var(--line-1); border-radius: var(--radius-s);
     cursor: zoom-in;
   }
-  .inf-pictures > figcaption { order: 1; flex: 0 0 100%; margin: 0 0 var(--space-2); }
+  /* The strip's pictures each keep --space-2 below them; the caption takes half of it back, to sit --space-1 under them. */
+  .inf-pictures > figcaption { order: 1; flex: 0 0 100%; margin: calc(-1 * var(--space-1)) 0 0; }
+  .inf-pictures:where(:has(> figcaption)) { margin-bottom: var(--space-2); }
+  /* A caption belongs to its own figure: --space-5 before what follows, so its words are never as near the next picture.
+     :where keeps each selector as weak as the margin it replaces, so an author's own sheet still wins. Figures in an
+     .inf-row stand side by side, centered, and uneven margins would set them off that line. */
+  figure:where(:has(> figcaption):not(:last-child, .inf-row > *)),
+  .inf-pictures:where(:has(> figcaption):not(:last-child, .inf-row > *)) { margin-bottom: var(--space-5); }
+  /* A picture offered as an option (docs/card-authoring.md "Pictures offered as options"): one outlined box, opening with
+     its caption as a heading row, the option's number in a neutral square. Every box keeps the same margin, the last of a
+     grid included, so boxes side by side stand equally tall. */
+  .inf-option { margin: 0 0 var(--space-5); border: 1px solid var(--line-1); border-radius: var(--radius-m); overflow: hidden; }
+  body > .inf-option:last-child { margin-bottom: var(--space-2); }
+  /* The words hang beside the number, whose own --space-1 and the space typed after it make up --space-2; a mark wider
+     than its square only pushes the first line along. */
+  .inf-option > figcaption {
+    --inf-option-mark: 22px;
+    max-width: none; margin: 0; padding: var(--space-2); border-bottom: 1px solid var(--line-1); color: var(--fg-1);
+    padding-inline-start: calc(2 * var(--space-2) + var(--inf-option-mark)); text-indent: calc(-1 * (var(--space-2) + var(--inf-option-mark)));
+  }
+  .inf-option > figcaption > b:first-child {
+    display: inline-block; box-sizing: border-box; min-width: var(--inf-option-mark); margin-inline-end: var(--space-1); padding: 0 var(--space-1);
+    text-align: center; text-indent: 0; font-family: var(--font-mono); font-weight: 500; line-height: 20px;
+    background: var(--bg-3); border: 1px solid var(--line-2); border-radius: var(--radius-s);
+  }
+  .inf-option:not(.inf-pictures) > img { margin: 0 auto; }
+  .inf-option > [data-inf-demo-play] { margin: var(--space-2); }
+  .inf-option.inf-pictures > figcaption { order: -3; margin-bottom: var(--space-2); }
+  /* The box clips its corners, and with them a ring drawn on the picture inside it, so the box wears the ring. */
+  .inf-option:has(> :is(img, svg):focus-visible) { box-shadow: var(--focus-ring); }
+  /* A Before and After pair (docs/card-authoring.md "Before and After
+     pictures"): the bridge draws a marked pair as one picture split by a
+     line, under a header of Before, its Slider and Side by side switch and
+     After. Its words are drawn from data-inf-word, so the body's text holds
+     none of them. One value, --inf-compare-split, moves the line: Before's
+     clip and the line's transform read it, so a move lays nothing out. */
+  .inf-compare { box-sizing: border-box; min-width: 0; margin: 0 0 var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius-m); overflow: hidden; }
+  [data-inf-compare-cell] { padding: 0; }
+  :is([data-inf-compare-cell], .inf-option) > .inf-compare { margin: 0; border: 0; border-radius: 0; }
+  .inf-compare-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2);
+    padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); color: var(--fg-1); font-weight: 500;
+  }
+  [data-inf-compare-label]::before, .inf-compare-switch [data-inf-word]::before, .inf-compare-ends::before { content: attr(data-inf-word); }
+  [data-inf-compare-label="after"] { justify-self: end; }
+  .inf-compare-switch {
+    display: inline-flex; gap: var(--space-1); padding: 2px;
+    background: var(--bg-0); border: 1px solid var(--line-1); border-radius: var(--radius-pill);
+  }
+  .inf-compare-switch button {
+    display: inline-flex; align-items: center; height: 22px; padding: 0 var(--space-2); border-color: var(--line-1);
+    border-radius: var(--radius-pill); font-size: var(--text-xs); line-height: 1; color: var(--fg-3); white-space: nowrap;
+  }
+  .inf-compare-switch button[aria-checked="true"] { color: var(--accent); background: var(--accent-dim); border-color: var(--accent); }
+  .inf-compare-stage {
+    --inf-compare-split: 50%;
+    position: relative; margin: 0 auto; max-width: 100%; overflow: hidden; background: var(--bg-1);
+    cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  }
+  .inf-compare-stage[hidden], .inf-compare-columns[hidden], .inf-compare-ends[hidden] { display: none; }
+  .inf-compare-stage:focus-visible { box-shadow: var(--focus-ring-inset); }
+  /* Where one picture is shorter, a hatch shows the rest of its side, and its words say where it ends. */
+  .inf-compare-layer { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, transparent 0 7px, var(--line-1) 7px 8px), var(--bg-1); }
+  .inf-compare-layer[data-inf-compare-side="before"] { z-index: 2; clip-path: inset(0 calc(100% - var(--inf-compare-split)) 0 0); }
+  .inf-compare-layer[data-inf-compare-side="before"]:dir(rtl) { clip-path: inset(0 0 0 calc(100% - var(--inf-compare-split))); }
+  .inf-compare-layer[data-inf-compare-side="after"] { z-index: 1; }
+  .inf-compare-layer > img {
+    position: absolute; top: 0; inset-inline-start: 0; max-width: none; max-height: none; margin: 0;
+    background: none; pointer-events: none; -webkit-user-drag: none;
+  }
+  .inf-compare-ends {
+    position: absolute; inset-inline-start: var(--space-2); margin-top: var(--space-1);
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-3); white-space: nowrap;
+  }
+  .inf-compare-layer[data-inf-compare-side="after"] > .inf-compare-ends { inset-inline-start: auto; inset-inline-end: var(--space-2); }
+  .inf-compare-line { position: absolute; inset: 0; z-index: 3; transform: translateX(var(--inf-compare-split)); pointer-events: none; }
+  .inf-compare-line:dir(rtl) { transform: translateX(calc(var(--inf-compare-split) * -1)); }
+  .inf-compare-line::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
+    background: var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
+  .inf-compare-line:dir(rtl)::before { left: auto; right: -1px; }
+  .inf-compare-grip {
+    position: absolute; top: 50%; left: -14px; width: 28px; height: 28px; margin-top: -14px; box-sizing: border-box;
+    border-radius: 50%; background: var(--bg-2); border: 1.5px solid var(--accent); box-shadow: var(--shadow-1);
+  }
+  .inf-compare-line:dir(rtl) .inf-compare-grip { left: auto; right: -14px; }
+  .inf-compare-grip::before, .inf-compare-grip::after {
+    content: ""; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -3.5px;
+    border: solid var(--accent); border-width: 0 0 1.5px 1.5px;
+  }
+  .inf-compare-grip::before { left: 6px; transform: rotate(45deg); }
+  .inf-compare-grip::after { right: 6px; transform: rotate(-135deg); }
+  .inf-compare-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .inf-compare-columns > div { min-width: 0; padding: var(--space-2); }
+  .inf-compare-columns > div + div { border-inline-start: 1px solid var(--line-1); }
+  .inf-compare-columns img { margin: 0; }
   /* A demo (docs/card-authoring.md "Demo recordings"): its poster shows like
      any picture, and the bridge draws one Play button under it, with the
      recording's length, which opens the viewer playing it. Nothing in the
@@ -180,6 +283,7 @@ export const FRAME_BASE_STYLE = `
      its caption; a press plays it in the card's sound strip under the body.
      Nothing in the body plays. */
   figure[data-inf-sound] { margin: var(--space-2) 0; }
+  figure[data-inf-sound]:where(:has(> figcaption):not(:last-child, .inf-row > *)) { margin-bottom: var(--space-5); }
   figure[data-inf-sound] > figcaption { margin-top: var(--space-1); }
   [data-inf-sound-play] {
     display: flex; align-items: center; gap: var(--space-2); width: max-content;
@@ -227,6 +331,8 @@ export const FRAME_BASE_STYLE = `
     font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-1);
     background: var(--accent-dim); border: 1px solid var(--accent); border-radius: var(--radius-s);
   }
+  /* An option's number holds the first corner. */
+  .inf-option[data-inf-new]::before { inset-inline: auto var(--space-1); }
   /* One picture per theme (the startup note's hero pairs, docs/release-notes.md):
      an element marked data-inf-theme shows only while the frame is in that
      theme, so a dark and a light picture of one view swap when the theme does. */
@@ -322,6 +428,7 @@ export const FRAME_BASE_STYLE = `
   /* Why a state needs the captain, such as the batch's own words, wrapped whole (INF-3208). */
   .inf-foot-why { margin: 0; font-size: var(--text-sm); color: var(--fg-2); max-width: 76ch; overflow-wrap: anywhere; }
   .inf-foot-why a { white-space: nowrap; }
+  .inf-foot-why details { border: 0; padding: 0; margin: var(--space-1) 0 0; }
   /* A failed check: the verdict, never broken, then the name on the same line, cut by
      an ellipsis; an open row shows the whole name. */
   .inf-foot-needs > .inf-check-verdict { min-width: 0; max-width: none; margin: 0; padding: 0; border: 0; font-size: var(--text-sm); }
@@ -397,6 +504,13 @@ export const FRAME_BASE_STYLE = `
   .inf-plan-parts .inf-plan-careful { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--fg-2); }
   .inf-plan-parts .inf-plan-careful-why { padding-inline-start: calc(13px + var(--space-2)); color: var(--fg-3); }
   .inf-fact-dot { vertical-align: -1px; margin-inline-end: var(--space-1); }
+  /* A plan card's Critique line (critiqueLine) or a Review finding card's Advice line (adviceLine), the body's last line, just above its reply field and buttons. */
+  .inf-plan-critique, .inf-review-advice { max-width: none; margin: var(--space-4) 0 0; padding-block-start: var(--space-2); border-block-start: 1px solid var(--line-1); font-size: var(--text-sm); color: var(--fg-2); }
+  /* The advice a closed review left unanswered (adviceBlock), as the advisor gave it, above its line. */
+  .inf-review-advice-block { margin: var(--space-4) 0 0; padding: var(--space-3); border: 1px solid var(--line-1); border-radius: var(--radius-m); }
+  .inf-review-advice-block h3 { margin: 0; font-size: var(--text-md); }
+  .inf-review-advice-block p, .inf-review-advice-block ul { margin: var(--space-2) 0 0; }
+  .inf-review-advice-block ul { padding-inline-start: var(--space-4); }
   /* The rounds a cap counts, after a cell's words (factRoundsSvg), and the word held once the cap stands. */
   .inf-fact-rounds { vertical-align: -1px; margin-inline-start: var(--space-2); }
   .inf-fact-held { color: var(--danger); margin-inline-start: var(--space-1); }
@@ -418,9 +532,15 @@ export const FRAME_BASE_STYLE = `
      comes; an unticked row loses its bar and is struck through, and a tally under the
      rows counts the ticked ones as boxes change. */
   .inf-asks { list-style: none; margin: var(--space-3) 0; padding: 0; counter-reset: inf-runs inf-out inf-all; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .inf-ask { counter-increment: inf-runs inf-all; margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-1); border-inline-start: 3px solid var(--ok); border-radius: var(--radius-m); background: var(--bg-1); transition: opacity var(--dur-med) ease, border-color var(--dur-med) ease; }
-  .inf-ask:has(input:not(:checked)) { counter-increment: inf-out inf-all; border-inline-start-color: var(--line-2); background: transparent; }
-  .inf-ask-removes { border-inline-start-color: var(--warn); }
+  .inf-ask { --inf-ask-edge: var(--ok); position: relative; counter-increment: inf-runs inf-all; margin: 0; padding: var(--space-2) var(--space-3); padding-inline-start: calc(var(--space-3) + 2px); border: 1px solid var(--line-1); border-radius: var(--radius-m); background: var(--bg-1); transition: opacity var(--dur-med) ease; }
+  /* The row's 3px edge lies over its hairline along the straight part of its leading side and stops where
+     the corners begin, so it never bends (design skill readme, "Accent edges"). */
+  .inf-ask::before, .inf-build::before {
+    content: ""; position: absolute; inset-block: calc(var(--radius-m) - 1px); inset-inline-start: -1px; width: 3px;
+    background: var(--inf-ask-edge); transition: background-color var(--dur-med) ease;
+  }
+  .inf-ask:has(input:not(:checked)) { --inf-ask-edge: var(--line-2); counter-increment: inf-out inf-all; background: transparent; }
+  .inf-ask-removes { --inf-ask-edge: var(--warn); }
   .inf-ask-removes .inf-ask-name { color: var(--warn); }
   /* A grid, not a one-line flex row: the joined tag and the Allow box cannot shrink, so beside them on one line
      the request took the whole shortfall and drew one character per line on a phone. The tag sits under the
@@ -434,7 +554,25 @@ export const FRAME_BASE_STYLE = `
   .inf-ask-input { box-sizing: border-box; width: 100%; max-width: none; margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-2); background: var(--bg-0); border-radius: var(--radius-s); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--fg-1); white-space: pre-wrap; overflow-wrap: anywhere; }
   dl.inf-ask-input { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); }
   .inf-ask-input dt { color: var(--fg-3); }
+  /* A check's uses and cost are sentences, not a call's input (INF-18616). */
+  .inf-check-list .inf-ask-input { font-family: var(--font-ui); }
+  .inf-check-list .inf-asks { max-width: none; }
   .inf-ask-input dd { margin: 0; overflow-wrap: anywhere; }
+  /* Fields inside a field, and a list's items, step in behind a hairline. */
+  .inf-ask-input dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); margin: 0; }
+  ul.inf-ask-input, .inf-ask-input ul { list-style: none; }
+  .inf-ask-input ul { margin: 0; padding: 0; }
+  .inf-ask-input li { margin: 0; }
+  .inf-ask-input :is(dd, li) > dl { padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--line-1); }
+  .inf-ask-input li + li:has(> :is(dl, ul)) { margin-top: var(--space-1); }
+  /* A long value shows its first two lines and opens in place, its opener in the interface's face. */
+  .inf-ask-long { border: 0; padding: 0; margin: 0; }
+  .inf-ask-long > summary { display: block; }
+  .inf-ask-long > summary::before { content: none; }
+  .inf-ask-start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--fg-1); }
+  /* An inline block takes no line through from an unticked row: its opener still works. */
+  :is(.inf-ask-all, .inf-ask-less) { display: inline-block; font-family: var(--font-ui); color: var(--accent); }
+  .inf-ask-long:not([open]) .inf-ask-less, .inf-ask-long[open] :is(.inf-ask-start, .inf-ask-all) { display: none; }
   /* A consent card's rows (ConsentDialog.prompt.md, "On a card"): what is added, a label beside
      each value; a panel's permission lines under its name; one quiet line under the rows and
      Full details folded below it, borderless. */
@@ -461,7 +599,7 @@ export const FRAME_BASE_STYLE = `
   .inf-asks-tally::before { content: counter(inf-runs) attr(data-of) counter(inf-all) attr(data-ticked); white-space: pre; }
   /* A reader's Build row: the task it would file from an open issue, its brief whole and
      one choice of when to start it, outside the tally since it has no tick. */
-  .inf-build { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-1); border-inline-start: 3px solid var(--accent); border-radius: var(--radius-m); background: var(--bg-1); }
+  .inf-build { --inf-ask-edge: var(--accent); position: relative; margin: 0; padding: var(--space-2) var(--space-3); padding-inline-start: calc(var(--space-3) + 2px); border: 1px solid var(--line-1); border-radius: var(--radius-m); background: var(--bg-1); }
   .inf-build-facts { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--fg-2); }
   .inf-build-choice { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
   .inf-build-choice legend { font-size: var(--text-sm); }
@@ -476,10 +614,10 @@ export const FRAME_BASE_STYLE = `
   th { color: var(--fg-1); font-weight: 500; }
   input, select, textarea {
     font-family: var(--font-ui); font-size: var(--text-base); color: var(--fg-1);
-    background: var(--surface-input); border: 1px solid var(--line-1);
+    background: var(--surface-input); border: 1px solid var(--field-line, var(--line-1));
     border-radius: var(--radius-m); padding: var(--space-2) var(--space-3); outline: none;
   }
-  input:focus, select:focus, textarea:focus { border-color: var(--line-2); box-shadow: var(--focus-ring); }
+  input:focus, select:focus, textarea:focus { border-color: var(--field-line, var(--line-2)); box-shadow: var(--focus-ring); }
   /* Questions in the body (inline decisions, contract 4.22): a fieldset is
      one question, its legend the ask and each option a row of its own. The
      author may present a question however it reads best; these rules only
@@ -511,6 +649,8 @@ export const FRAME_BASE_STYLE = `
   label > textarea, label > select, label > input:not([type="radio"], [type="checkbox"], [type="range"]) {
     display: block; margin-top: var(--space-1);
   }
+  /* A shared card's page hides a select behind its vote buttons; the rule above would otherwise outrank its hidden. */
+  label > select[hidden] { display: none; }
   label[data-inf-recommended-label]::after, label[data-inf-default-label]::after, [data-inf-recommendation] {
     content: "Recommended"; display: inline-block; color: var(--accent);
     background: var(--accent-dim); border-radius: var(--radius-pill);
@@ -527,7 +667,7 @@ export const FRAME_BASE_STYLE = `
     appearance: none; box-sizing: border-box; width: 13px; height: 13px;
     border: 1.5px solid var(--accent); border-radius: 50%; background: transparent;
   }
-  input[data-inf-default-ring][type="checkbox"] { border-radius: 3px; }
+  input[data-inf-default-ring][type="checkbox"] { border-radius: calc(3px * var(--corners, 1)); }
   /* What the code does now (data-inf-current, INF-3598): the same pill in
      outline only, leading the option's words, while Recommended follows them;
      each pill stays whole on its line. */
@@ -564,10 +704,10 @@ export const FRAME_BASE_STYLE = `
   }
   [data-inf-tradeoff-ring] {
     display: inline-block; box-sizing: border-box; width: 11px; height: 11px; margin-inline-end: var(--space-1);
-    border: 1.5px solid var(--line-2); border-radius: 50%; vertical-align: -1px;
+    border: 1.5px solid var(--field-line, var(--line-2)); border-radius: 50%; vertical-align: -1px;
   }
   [data-inf-tradeoff-picked] [data-inf-tradeoff-ring] { border: 3.5px solid var(--accent); }
-  [data-inf-tradeoff-ring="box"] { position: relative; border-radius: 3px; }
+  [data-inf-tradeoff-ring="box"] { position: relative; border-radius: calc(3px * var(--corners, 1)); }
   [data-inf-tradeoff-picked] [data-inf-tradeoff-ring="box"] { border: 1.5px solid var(--accent); background: var(--accent); }
   [data-inf-tradeoff-picked] [data-inf-tradeoff-ring="box"]::after {
     content: ""; position: absolute; inset-inline-start: 2.5px; inset-block-start: 0.5px; width: 3px; height: 5.5px;
@@ -656,12 +796,23 @@ export const FRAME_BASE_STYLE = `
   }
   textarea[data-inf-write-in-field="select"] { margin-inline-start: 0; width: 100%; }
   textarea[data-inf-write-in-field][hidden] { display: none; }
+  textarea[data-inf-write-in-field][aria-invalid="true"] { border-color: var(--warn); }
+  /* Its count from 80% of the limit, above the field at its end edge; past the limit, the warning. */
+  [data-inf-write-in-count] {
+    display: block; margin: var(--space-1) 0 0; text-align: end; line-height: var(--leading-body);
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-3);
+  }
+  [data-inf-write-in-count][data-inf-band="over"] { color: var(--warn); }
+  [data-inf-write-in-count][hidden] { display: none; }
   button, [data-inf-action] {
     font-family: var(--font-ui); font-size: var(--text-sm); font-weight: 500;
     color: var(--fg-1); background: transparent; border: 1px solid var(--line-2);
     border-radius: var(--radius-m); padding: var(--space-1) var(--space-3); cursor: pointer;
     transition: background var(--dur-fast) var(--ease-out);
   }
+  /* A tab takes no corners from the button above: an author's underline under its words
+     would bend up at both ends (design skill readme, "Accent edges"). */
+  [role="tab"] { border-radius: 0; }
   /* A disabled button, such as one in a past card's body, dims as the
      card's disabled footer buttons do and takes no hover. :where keeps the
      hover rule's specificity, so an author's own hover still wins. */
@@ -679,6 +830,7 @@ export function frameStylesheet(): string {
     typographyCss,
     spacingCss,
     effectsCss,
+    scrollbarsCss,
     revealsCss,
     frameFontFaces(),
     FRAME_BASE_STYLE,
@@ -737,6 +889,7 @@ export function panelStylesheet(autoHeight = false): string {
     typographyCss,
     spacingCss,
     effectsCss,
+    scrollbarsCss,
     revealsCss,
     frameFontFaces(),
     PANEL_BASE_STYLE,

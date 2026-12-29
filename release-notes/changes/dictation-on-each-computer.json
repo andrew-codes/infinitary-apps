@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "dictation-on-each-computer",
+      "kind": "improvement",
+      "area": "message-box",
+      "title": "Dictate while controlling your first mate from another computer",
+      "body": "You can now dictate a reply or message even when your first mate runs elsewhere without a window. The computer you speak into downloads its own speech model and turns your voice into text. No dictation audio goes to the other computer. Choose a key or turn dictation off in Settings → General on each computer.",
+      "picture": {
+        "dark": "dictation-on-each-computer-dark.webp",
+        "light": "dictation-on-each-computer-light.webp",
+        "alt": "The Dictation row in General shows right Option and an on switch. It says the audio, key and switch stay on this computer."
+      },
+      "docsSite": ["what-leaves-your-computer", "your-other-computers"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

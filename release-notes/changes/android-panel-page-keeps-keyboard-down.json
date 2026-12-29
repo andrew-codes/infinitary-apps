@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "android-panel-page-keeps-keyboard-down",
+      "kind": "fix",
+      "area": "devices",
+      "title": "On Android the keyboard no longer opens by itself after a panel you tapped in reloads",
+      "body": "On an Android phone, after you tapped in a panel, on the Panels tab or as a card on Home that fills the row, the message box or the card beside it could take the typing focus and open the keyboard when the panel's page loaded again, stopped responding or closed as you turned to another card. The keyboard now stays down until you tap a field.",
+      "noPicture": "Every screen looks the same before and after; the fix only keeps the keyboard from opening with nothing pressed, which a still picture does not show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

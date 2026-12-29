@@ -11,14 +11,19 @@ export type CardGone = "ended" | "paused" | "unavailable";
 
 export type CardRead = { sealed: Uint8Array; version: number } | { gone: CardGone };
 
-/** Reads the sealed card. `base` is the service's address, the page's own in production. */
-export async function readCard(base: string, id: string): Promise<CardRead> {
+/**
+ * Reads the sealed card. `base` is the service's address, the page's own in production. `firstOpen` says this browser
+ * kept no key for the link: the read then carries `Share-First-Open: 1`, which the service counts as one viewer
+ * (docs/card-links.md, "What is counted"), and no other read carries the header.
+ */
+export async function readCard(base: string, id: string, firstOpen: boolean): Promise<CardRead> {
   let answer: Response;
   let sealed: Uint8Array;
   try {
     answer = await fetch(`${base}/v1/links/${encodeURIComponent(id)}/card`, {
       cache: "no-store",
       credentials: "omit",
+      ...(firstOpen ? { headers: { "Share-First-Open": "1" } } : {}),
     });
     if (answer.status === 404 || answer.status === 410) return { gone: "ended" };
     if (answer.status === 423) return { gone: "paused" };

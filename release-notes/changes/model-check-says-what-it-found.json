@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "model-check-says-what-it-found",
+      "kind": "improvement",
+      "title": "Check for new models says what it found",
+      "body": "After Check for new models, an account's row names each model that is new on the Models board and where it sits, or says there are no new models. A Claude account's row also names the Claude Code version that answered, as a Codex account's names its Codex version. The first mate's check of an account says the same.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "model-check-says-what-it-found-dark.webp",
+        "light": "model-check-says-what-it-found-light.webp",
+        "alt": "A Claude account row under Check for new models reading Checked just now as Claude Code 2.1.356, then New: Claude Sonnet 5.7 - not in use until you give it a level."
+      },
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "read-only-leftovers",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Read-only folders a task leaves are deleted with the rest of its files",
+      "body": "A build can leave a folder read-only. In a task's working copy or files, such a folder stayed on the disk for good, while Purge task data and Remove, under Keep a closed task's working files, said they had finished. It is now deleted with the rest, and so are those earlier versions left behind. If something still cannot be deleted, such as a folder another account owns, Purge task data and Remove say so.",
+      "noPicture": "The Settings rows read the same unless something cannot be deleted; what changed is what is gone from the disk.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

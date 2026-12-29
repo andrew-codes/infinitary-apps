@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-catalog-probe-batch-warning",
+      "reason": "Changes only how this project's merge batches and alpha releases run the live pi.dev catalog check: a batch now warns on it instead of failing, and every alpha still fails on it. Nothing in the app changes."
+    }
+  ]
+}

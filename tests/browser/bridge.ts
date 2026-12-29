@@ -106,8 +106,8 @@ export function fakeBridge(answers: Answers = {}): FakeBridge {
     },
   };
   return {
-    // Electron's `webUtils` reads a dropped file's path; a page has none.
-    api: createApi(ipc, { pathForFile: () => "" }),
+    // Electron's `webUtils` reads a dropped file's path and its `webFrame` presses the page; a page has neither.
+    api: createApi(ipc, { pathForFile: () => "", pressForSound: () => {} }),
     answer(channel, answer) {
       table.set(channel, answer);
     },

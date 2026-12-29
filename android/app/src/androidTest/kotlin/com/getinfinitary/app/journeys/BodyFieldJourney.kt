@@ -1,7 +1,6 @@
 package com.getinfinitary.app.journeys
 
 import android.graphics.Rect
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
@@ -146,33 +145,25 @@ class BodyFieldJourney : KeyboardJourney() {
     /** Taps the input and waits for the keyboard; the probe that follows reads whether the input shows with it. */
     private fun focusField(why: String, field: () -> UiObject2?) {
         pressField(why, field)
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (look()?.keyTop != null && (!readable(field) || runCatching { field()?.isFocused }.getOrNull() == true)) return
-            SystemClock.sleep(100)
-        }
+        if (CardNodes.waitUntil(WAIT_MS, 100) { look()?.keyTop != null && (!readable(field) || runCatching { field()?.isFocused }.getOrNull() == true) }) return
         fail("$why never held the keyboard's focus with the keyboard up\n${dump()}")
     }
 
     private fun pressField(why: String, field: () -> UiObject2?) {
         val shown = visible(field) ?: run { fail("$why is not on the screen to press\n${dump()}"); error("unreachable") }
-        device.click(shown.centerX(), shown.centerY())
+        device.tapWhenStill(shown.centerX(), shown.centerY())
     }
 
     private fun typeInto(field: () -> UiObject2?, words: String, reads: String) {
         if (readable(field)) return type(words, reads) { runCatching { field()?.text }.getOrNull() }
-        typeKeys(words)
+        typeKeys(words) { runCatching { field()?.text }.getOrNull() }
         unread = reads
     }
 
     private fun readAfterTheKeyboard(field: () -> UiObject2?) {
         val reads = unread ?: return
         unread = null
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching { field()?.text }.getOrNull() == reads) return
-            SystemClock.sleep(100)
-        }
+        if (CardNodes.waitUntil(WAIT_MS, 100) { runCatching { field()?.text }.getOrNull() == reads }) return
         fail("The input typed under the keyboard never read \"$reads\": it reads \"${runCatching { field()?.text }.getOrNull()}\"\n${dump()}")
     }
 

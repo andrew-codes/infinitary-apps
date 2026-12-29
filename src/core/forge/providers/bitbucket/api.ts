@@ -1,4 +1,10 @@
-import { type ApiProject, type ApiRoute, apiShapeOf, nextPageOf } from "../../api";
+import {
+  type ApiProject,
+  type ApiRoute,
+  apiShapeOf,
+  nextPageOf,
+  standsForOwnProject,
+} from "../../api";
 import { ForgeError } from "../../forge";
 
 /**
@@ -16,6 +22,9 @@ const SCOPE =
   "A read reaches whatever the key may read through the REST API (the part after /2.0); a write to this task's own repository goes at once, and any other waits on the captain's click.";
 
 export const BITBUCKET_PAGE_PARAM = "pagelen";
+
+/** A repository's path as the served words write it. */
+const REPOSITORY_PATH = "/repositories/{workspace}/{repo_slug}";
 
 function refuse(why: string): never {
   throw new ForgeError("refused", why);
@@ -50,15 +59,18 @@ export function parseBitbucketApiRequest(
   const inRepository =
     segments[0] === "repositories" && Boolean(segments[1]) && Boolean(segments[2]);
   const [, workspace = "", slug = "", ...restSegments] = segments;
+  const placeholder =
+    inRepository && standsForOwnProject([workspace, slug], REPOSITORY_PATH, project !== null);
   if (write && verb === "DELETE" && inRepository && restSegments.every((part) => part === "")) {
     // i18n-exempt: served to the crewmate in the gateway's answer
     refuse("Deleting the repository itself is not available.");
   }
   const isProject =
-    inRepository &&
-    project !== null &&
-    decodeURIComponent(workspace).toLowerCase() === project.owner.toLowerCase() &&
-    decodeURIComponent(slug).toLowerCase() === project.name.toLowerCase();
+    placeholder ||
+    (inRepository &&
+      project !== null &&
+      decodeURIComponent(workspace).toLowerCase() === project.owner.toLowerCase() &&
+      decodeURIComponent(slug).toLowerCase() === project.name.toLowerCase());
   const rest = inRepository ? restSegments.join("/") : "";
   const base =
     isProject && project

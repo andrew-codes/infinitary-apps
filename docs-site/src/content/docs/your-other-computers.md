@@ -4,6 +4,7 @@ description: Add your other computers so you can control your first mate from an
 ---
 
 If your organization turns off remote access on a managed computer, only its own window and command line can reach its first mate and crew. Paired devices stay listed and can reconnect when the policy lifts.
+Infinitary's first launch on such a computer offers only **This computer**.
 
 Your first mate lives on one computer.
 Its tasks, cards and conversation stay there.
@@ -16,6 +17,8 @@ Open Settings with ⌘, (Ctrl+, on Linux and Windows).
 
 Pick a computer that stays on as much as possible.
 Your other computers and your phone need it awake, with Infinitary open.
+Infinitary's first launch asks where your first mate should live: **This computer**, **Another computer** or **One already running** (see [First launch](/first-launch/)).
+You can [move your first mate](#move-your-first-mate) later.
 
 While it sleeps or is out of reach:
 
@@ -23,6 +26,34 @@ While it sleeps or is out of reach:
   A message you type there is not sent, and your words stay in the message box until that computer is back.
 - Automation runs only while Infinitary is open there and the computer is awake.
   A run missed meanwhile happens once when it returns.
+
+## The map of your devices
+
+Under **Your devices**, Settings → **Devices** draws your devices as a map.
+
+<img class="picture-dark" src="/pictures/devices-map-dark.webp" alt="The map in Settings, Devices: This computer, marked Home, in the middle, with build-box, MacBook Air, iPhone and iPad around it. Lines read Connected, Out of reach and, in orange, No Tailscale; the bar above reads 3 of 4 connected and 2 of 5 on Tailscale beside Map and List, and a legend below names each line." width="1056" height="486" />
+<img class="picture-light" src="/pictures/devices-map-light.webp" alt="The map in Settings, Devices: This computer, marked Home, in the middle, with build-box, MacBook Air, iPhone and iPad around it. Lines read Connected, Out of reach and, in orange, No Tailscale; the bar above reads 3 of 4 connected and 2 of 5 on Tailscale beside Map and List, and a legend below names each line." width="1056" height="486" />
+
+The computer where your first mate lives sits in the middle, marked **Home**, with your other computers and phones around it.
+The map shows up to eight of them at a time; with more, **Previous** and **Next** under it turn the page.
+A line joins each device to the middle, and its words say where that connection stands:
+
+- **Connected**, on a solid line.
+- **Connecting**, on a dotted line.
+- **Out of reach**, on a broken line.
+- **Signing in**, while that device signs in to Tailscale.
+- **No Tailscale**, in orange, when that connection cannot use Tailscale (see [Built-in Tailscale](#built-in-tailscale)).
+
+A device can say more under its name, such as **Updating**, **Restarting**, **Connected · no new work** when it needs an update before it takes new work, or **Window connected · work not ready** while Infinitary is open there and its work has not started.
+The bar above the map counts your devices, such as "3 of 4 connected" and "2 of 5 on Tailscale"; the second count includes the computer where your first mate lives.
+
+Select a device to show its row under the map, with its details, its switches and its menu.
+The computer where your first mate lives is selected when you open Devices.
+Wherever this page names a computer's row, select that computer first.
+
+**List**, beside **Map** at the top right, shows every device at once, each with its status in words, and keeps the device you selected.
+A window too narrow for the map shows the list instead.
+From the keyboard, Tab reaches **Map**, **List** and the devices; on a device, the arrow keys move to the next or the previous one, and Enter selects it.
 
 ## Add a computer
 
@@ -36,19 +67,20 @@ Remote Login must be on there; on Linux, its SSH server.
 Computers on the same network are listed under **On this network**, so you can pick one.
 You can also ask your first mate to add a computer, and it recommends the address.
 
-On a new Mac or x64 or ARM64 Linux computer, Infinitary's first launch shows the address to type: choose **Set up from your first mate's computer**.
+On a new Mac or x64 or ARM64 Linux computer, Infinitary's first launch shows the address to type: choose **One already running**, then **Set up from your first mate's computer**.
 It shows the private network address of the computer you are using first, such as Tailscale's, then its address on the local network, each with **Copy**.
 Once the computer where your first mate lives adds it, that window opens your first mate by itself, as long as nothing was set up in it yet.
 A window where you already signed in, added a project or talked to its first mate keeps its own first mate, and so does a window beside an Infinitary you started yourself from Terminal.
 If Infinitary was closed on that computer when it was added, it opens your first mate the next time it starts, whatever was set up in it.
-A Windows PC joins with **Paste its link** instead.
+A Windows PC joins with **Paste its link** instead, also under **One already running**.
 
 Under the address, **Can't turn on Remote Login there?** offers two other ways.
 Each adds a computer that can do what the switches above them say (see [Add a computer that only takes work](#add-a-computer-that-only-takes-work)).
 
 **Paste a link into Infinitary there**, when you are at that computer, or it is a Windows PC.
 Copy the link, then open Infinitary on the other computer for the first time.
-Under **Your first mate is on another computer**, choose **Paste its link**, paste it and press **Continue**.
+When your first mate asks where it should live, choose **One already running**.
+Then, under **Your first mate is on another computer**, choose **Paste its link**, paste it and press **Continue**.
 Infinitary asks once whether to control your first mate from there; press **Control it from here**.
 
 **Run a command there**, when you can type in Terminal there but Remote Login is off.
@@ -58,7 +90,7 @@ It gets Infinitary from the computer where your first mate lives, so both need t
 When your first mate lives on a Windows PC, **+ A computer** offers only the link and the command.
 
 A link or command works once, for ten minutes, and you can press **Stop it** before then.
-You can also join from the other computer: on its first launch, choose **Join by its address** and type the address of the computer where your first mate lives.
+You can also join from the other computer: on its first launch, choose **One already running**, then **Join by its address**, and type the address of the computer where your first mate lives.
 
 ## Control your first mate from another computer
 
@@ -66,7 +98,7 @@ Once a computer has joined, opening Infinitary there shows your first mate.
 The top of the window shows that computer's name after a dot; rest on the dot, or reach it with Tab, to read "Controlling" and that name.
 Your cards, tasks and conversation stay on the computer where your first mate lives.
 
-Each computer keeps its own Appearance, Keyboard and Panels.
+Each computer keeps its own Appearance, Keyboard and Panels settings, along with its dictation key, switch and speech model.
 Your own themes and music styles are the exception: every computer shows the same ones, kept on the computer where your first mate lives, and each computer still picks which one it wears and plays.
 When you ask your first mate to change one of those settings from a computer, it reads and changes it on that computer unless you name another.
 Other Settings sections are read and changed on the computer where your first mate lives.
@@ -76,6 +108,38 @@ In Settings → **General**, change **Start at login** or turn **Your panels** b
 To stop, open Settings → **Devices** on that computer and press **Leave**.
 To cut a computer off from the computer where your first mate lives, open its menu, the three dots on its row, and choose **Remove**.
 A computer that only controls your first mate needs a new link to come back.
+
+## Control from a web browser
+
+A browser you pair shows the same window as Infinitary does, with your cards, tasks and conversation.
+It controls your first mate as another computer does.
+
+1. On the computer where your first mate lives, open Settings → **Devices**.
+2. Under **Browsers**, press **Control from a web browser**.
+3. On that computer, press **Open**, or copy the link into a current Chrome, Edge, Firefox or Safari there.
+   On another device in your Tailscale network, scan the code or open the second link.
+
+Each link works once, for ten minutes.
+The browser keeps a key that never leaves it, so it needs no link again.
+
+To open it from another device, turn on **Built-in Tailscale** in Settings → **Devices** on the computer where your first mate lives, or run the Tailscale app there, and turn on MagicDNS and HTTPS in Tailscale's DNS settings.
+Then press **Get the certificate**.
+Tailscale's certificate puts that computer's name in public certificate logs, which anyone can read.
+While built-in Tailscale is on, the second link uses its own name, which starts with `infinitary-`.
+
+On a phone, or in any browser window narrower than 960 pixels, you get the screens of Infinitary on iPhone: **Home**, **Tasks**, **Activity** and **Panels**, with Settings at the top.
+Swipe a card to see the next one.
+
+A browser has no dictation, card overlay key or updates of its own.
+
+A browser can notify you of new cards, and of answers to your replies, even while its page is closed.
+In that browser, open Settings → **Devices**, press **Turn on notifications** and allow them when the browser asks.
+On a phone, that button is in Settings → **This phone** → **Notifications**.
+Each browser's row says whether its notifications are on and when one last showed.
+Nothing is sent while you are at a computer or page that shows your first mate.
+On an iPhone or iPad, first add the page to your Home Screen from Safari's **Share** menu, then pair it there with a new link from **Control from a web browser**.
+
+To cut a browser off, press **Remove** on its row; any tab it has open stops at once.
 
 ## Keep several first mates
 
@@ -120,6 +184,17 @@ In any window that controls your first mate, a computer that runs work has two m
 No switch waits on another.
 On the computer that runs your first mate, turning off **Runs your first mate**, **Can run your first mate** or **Can control your first mate** first asks which computer your first mate moves to.
 
+### The hours a computer takes work
+
+Under **Can take work**, each computer that runs work, the one your first mate lives on included, says when it takes work the app sends it on its own: at any time, or only in the hours you gave it.
+**Change hours** opens them in place: pick the days, a **From** and a **To** time for each set of hours, and **Save hours**; an end before the start runs past midnight.
+**Any time** clears them.
+You can also tell your first mate, in your own words, when a computer should take work, and it sets the same hours from your words.
+
+Outside its hours, the app sends that computer no new task: it picks another computer, or the task waits and says when the first computer's hours open.
+Work already there when its hours end moves to another computer at its turn's end, or pauses until the hours open again.
+A task you send to a computer by name, or start with **Start now**, still goes at any time and keeps running there until it finishes.
+
 ### Add a computer that only takes work
 
 **+ A computer** shows the same two switches under **What it can do**, both on, above the address, the link and the command.
@@ -137,19 +212,25 @@ You can also ask your first mate for a computer that only takes work; its card o
 
 Any computer you add can run a project's work, with no window open there.
 It signs in to its own subscriptions, and a task that runs there uses only those.
-Sign it in to a subscription in Settings → **Intelligence**, where each computer's sign-ins are listed under its name.
+Sign it in to a subscription in Settings → **Intelligence**, where each computer's sign-ins are on a tab named after it.
 Then give it a project.
 
 In Settings → **Projects**, open a project and set **Runs on**: **Automatic**, **This computer**, which is the computer where your first mate lives, or one of **Your computers**.
 While that computer is out of reach, the project's tasks wait, and never run on the computer where your first mate lives instead.
 
-With **Automatic**, your standing directions can say which computer takes work, and when, such as "use the MacBook only from 2 to 8 AM" or "not while I am using it".
-Automatic reads them against your local time and whether someone is using each computer, and a task waits for a computer's hours when a direction keeps new work off it for now.
+A project that lives only on the computer where your first mate lives can run on your other computers too.
+Infinitary sends that computer the project's history, and each task's work comes back to merge into the project's folder.
+
+When the app picks the computer for a task, your standing directions can say which one takes work, such as "run billing work on the iMac" or "not while I am using it".
+It reads them when the task starts, and the task waits while a direction keeps new work off a computer for now.
+It follows a direction about someone using a computer only while one of your own models makes the choice, not **Jev** or another decision model.
 A Linux computer cannot tell whether someone is using it.
 A task you start with **Start now** starts anyway.
 Settings → **Devices** quotes the direction on each computer's row, and the task's **Activity** says which direction it followed.
-Work already running follows them too: once a computer's hours end, a task Automatic started there moves to a computer your directions allow when its turn ends, or pauses where it is until one may, and its **Activity** says why, quoting the direction.
-A direction can say instead that such work finishes where it is, moves or pauses, and a task you placed on a computer, kept there, or whose move you cancelled, stays.
+A computer's hours are its own setting, described above; a direction that names hours does not set them.
+Work already running stays where it is when someone starts using its computer.
+The computer's hours can still move or pause it, and a heavy run that has waited 30 minutes in line can still move it.
+A task you placed on a computer or kept there stays, and so does one whose move you cancelled after the computer's hours ended.
 When a direction asks for something about your computers that nothing can follow, such as how many tasks one takes, your first mate tells you.
 
 A computer can also run work as another user on the computer where your first mate lives.
@@ -182,12 +263,25 @@ Each computer's row in Settings → **Devices** says what it does, such as **Sta
 To change it, tell your first mate, for example "Let my MacBook sleep after 10 PM" or "Keep the Mac mini awake even on battery", and keep that as a standing direction.
 A Linux computer whose desktop offers no way to hold off sleep, and that has no `systemd-inhibit`, cannot be kept awake, and its row says so.
 
+## Let heavy runs wait their turn
+
+Your crew's heavy runs, such as installs, builds and test suites, start at once on every computer unless you turn on that computer's **System resource scheduler**.
+Turn it on in Settings → **Devices**, under **While it works** on that computer's row, and its heavy runs wait their turn so it keeps enough processors and memory.
+The task record then shows a run waiting its turn, and it starts by itself once there is room.
+Turning it off while runs wait asks first and says how many start at once.
+Runs already going keep going either way.
+After the update that added it, a computer whose crew had runs waiting or running kept it on; the others start with it off.
+
+When another computer can take that work now, it does not wait for hours.
+After a run has waited 30 minutes, the app moves its task to a computer that takes work, is inside its hours, runs no heavy run and has room for it, unless you chose or kept the task's computer or your directions say otherwise.
+It moves when its turn ends, its run keeps its place in line, and the task's **Activity** says how long it waited and where it went.
+
 ## Disk space on a computer that runs work
 
 Activity warns once when a disk is filling fast enough to run out within two hours or has less than 20 GiB free, even while the crew is idle.
 Your first mate contacts the crewmate whose task is writing the file, or asks you when the crew cannot handle it.
 A warning does not prevent new tasks from starting.
-While the disk holding a task's work has less than 10 GiB free, its computer runs one heavy run at a time on that disk, such as an install, build or check, so a small disk still gets its work done; runs already going keep going.
+While the disk holding a task's work has less than 10 GiB free, a computer whose System resource scheduler is on runs one heavy run at a time on that disk, such as an install, build or check, so a small disk still gets its work done; runs already going keep going.
 The task record shows a run waiting its turn as waiting for disk space, with the free space, and it starts by itself once the run ahead ends or the disk has more.
 If free space drops below 10 GiB on a Mac, Infinitary can pause one task program whose file keeps growing and would fill the disk within 30 minutes.
 Activity and the task record tell you which program paused. Other tasks keep running, and a disk that is low but steady does not pause anything.
@@ -199,6 +293,13 @@ A started task can move to another computer that runs work.
 Open its record and press **Move to a computer**, then pick where it goes.
 It keeps its key, branch, files and record.
 The task moves once its crewmate finishes what it is doing; until then you can press **Cancel move**.
+
+When the computer a task runs on is off or out of reach, **Move to a computer** still works.
+The task then continues from the newest commit the computer where your first mate lives brought back from it.
+Before you move it, a line under the computers names that commit, says how long ago it was brought, and lists what stays behind on the other computer: commits after that one, edits not committed, files git does not track, and the files in its task folders there.
+Press **Move without it** to go on with the same task, its cards and its branch on the computer you pick, in a new conversation that is told what may be missing.
+A move that was waiting for its crewmate when that computer went out of reach offers **Move without it** beside **Cancel move**, and so does one whose computer stays connected but has answered nothing for 15 minutes.
+When the other computer is back, it stops working on the task and saves its unmerged work on the computer where your first mate lives.
 
 ## Files on another computer
 
@@ -285,7 +386,8 @@ It offers **Take over** for each computer that can run your first mate, then ask
 
 When the computer that was lost comes back, it stops running your first mate and keeps a copy instead.
 Under **Stepped down**, its Settings → **Devices** lists what it saved after the copy, which never reached your first mate.
-It keeps that record set aside, and nothing opens it again.
+It set that record aside, and nothing opens it again.
+To free its space, remove it under **Old copies from a move** in Settings → **General**.
 
 If two computers both say they run your first mate, Settings → **Devices** asks under **Two first mates**: **Keep this one**, or keep the other.
 In another window, both buttons name the computer you would keep.

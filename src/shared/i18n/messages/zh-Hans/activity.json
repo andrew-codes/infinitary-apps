@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "生成了图片",
+  "activityMadeAVideo": "生成了视频",
   "activityMadePicture": "生成了图片：{path}",
+  "activityMadeVideo": "生成了视频：{path}",
   "activityPanelLinesLabel": "动态条目",
   "activitySearchedWebWith": "用 {source} 在网上搜索了“{query}”"
 }

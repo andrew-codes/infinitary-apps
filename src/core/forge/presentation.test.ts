@@ -120,6 +120,7 @@ function figures(body: string) {
 function tables(body: string) {
   return DomUtils.findAll((node) => node.name === "table", parseDocument(body).children).map(
     (table) => ({
+      compare: "data-inf-compare" in table.attribs,
       headers: DomUtils.findAll((node) => node.name === "th", table.children).map((th) =>
         DomUtils.getText(th),
       ),
@@ -419,6 +420,10 @@ describe("version-two stories read in two tiers", () => {
     const [table] = tables(card);
     expect(table?.headers).toEqual(["Before", "After"]);
     expect(table?.rows.map((row) => row.map((figure) => Boolean(figure)))).toEqual([[true, true]]);
+    // INF-16998's approved plan: a changed view of still pictures is marked for the card's slider;
+    // the pull request's description, which GitHub draws, keeps its plain table.
+    expect(table?.compare).toBe(true);
+    expect(body).not.toContain("data-inf-compare");
     expect(DomUtils.findAll((node) => node.name === "figcaption", document.children)).toEqual([]);
     const details = DomUtils.findAll((node) => node.name === "details", document.children);
     expect(details).toHaveLength(1);
@@ -456,6 +461,8 @@ describe("version-two stories read in two tiers", () => {
       [`app-frame://media/${video}.mp4`, `app-frame://media/${video}.mp4`],
     ]);
     expect(body).not.toContain("<table>");
+    // INF-16998's approved plan: a view holding a recording keeps the side-by-side table.
+    expect(tables(card)[0]?.compare).toBe(false);
     expect(body.split("\n\n").filter((block) => block === urls.get(video))).toHaveLength(2);
     expect(card).toContain("<summary>Not done</summary>");
     expect(body).toContain("<summary>Not done</summary>");
@@ -466,6 +473,7 @@ describe("version-two stories read in two tiers", () => {
     const fresh = presentationCardBody(selected);
     // A new view's own table is headed New; its caption keeps no New of its own to cover.
     expect(tables(fresh).map((table) => table.headers)).toEqual([["New"]]);
+    expect(tables(fresh)[0]?.compare).toBe(false);
     expect(tables(fresh)[0]?.rows.map((row) => row.length)).toEqual([1, 1]);
     expect(DomUtils.getText(parseDocument(fresh))).not.toContain("New: ");
     expect(presentationMarkdown(selected, urls, "passed")).toContain("### New: The comparison");

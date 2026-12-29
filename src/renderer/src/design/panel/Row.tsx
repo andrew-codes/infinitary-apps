@@ -34,8 +34,9 @@ export type RowProps = {
   ariaLabel?: string;
   /**
    * A fact the row only hints at, shown in the app's label while the pointer
-   * or the keyboard rests on it (docs/keyboard.md, "Facts shown on rest");
-   * `ariaLabel` carries the same words for assistive technology.
+   * or the keyboard rests on it (docs/keyboard.md, "Facts shown on rest"),
+   * and the row's description for assistive technology, so its name keeps
+   * the dot's state and the trailing datum every row says.
    */
   rest?: string;
   style?: React.CSSProperties;
@@ -140,6 +141,7 @@ export function Row({
       tabIndex={tabIndex}
       {...label}
       aria-label={ariaLabel}
+      aria-description={rest}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={rowStyle}

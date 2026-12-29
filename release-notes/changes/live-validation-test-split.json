@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-validation-test-split",
+      "reason": "Moves the live validation check approval tests into their own file and their shared keyboard check into a test helper, without changing app behavior or coverage."
+    }
+  ]
+}

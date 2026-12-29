@@ -1,7 +1,7 @@
 import { DECLINE_LABEL } from "@shared/cardLeave";
 import { inLanguage } from "@shared/i18n/current";
 import type { RecordBar } from "@shared/recordBar";
-import { CLOSE_DONE_LABEL, recordOffersCloseDone } from "@shared/recordCloseDone";
+import { closeDoneLabel, recordOffersCloseDone } from "@shared/recordCloseDone";
 import { DROP_TASK_LABEL, HIDE_RECORD_LABEL } from "@shared/recordDrop";
 import { recordStartOf } from "@shared/recordStart";
 import type { TaskStatusReading } from "@shared/taskPresentation";
@@ -9,7 +9,7 @@ import type { DropEffects, TaskView } from "@shared/tasks";
 import { ElementType, parseDocument } from "htmlparser2";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RecordPaneChrome, RecordPaneFooter } from "./RecordPaneChrome";
+import { type RecordMove, RecordPaneChrome, RecordPaneFooter } from "./RecordPaneChrome";
 import type { RecordPillTone } from "./recordFooter";
 
 type Node = {
@@ -143,7 +143,12 @@ const emptyEffects: DropEffects = { parts: [], waiting: [], underway: [] };
 
 function bar(
   state: RecordBar | null,
-  extra: { effects?: DropEffects | null; closeDone?: boolean; notice?: string } = {},
+  extra: {
+    effects?: DropEffects | null;
+    closeDone?: boolean;
+    notice?: string;
+    move?: Pick<RecordMove, "movable" | "computerMove">;
+  } = {},
 ): Node {
   const html = renderToStaticMarkup(
     <RecordPaneFooter
@@ -155,6 +160,15 @@ function bar(
       {...(extra.notice !== undefined ? { notice: extra.notice } : {})}
       onRun={() => Promise.resolve()}
       onShowCard={() => {}}
+      {...(extra.move
+        ? {
+            move: {
+              ...extra.move,
+              options: () => Promise.reject(new Error("the picker stays closed")),
+              move: () => Promise.reject(new Error("nothing moves")),
+            },
+          }
+        : {})}
       {...(extra.closeDone !== undefined
         ? {
             closeDone: {
@@ -304,7 +318,7 @@ describe("task record action bar", () => {
     const started = open({ end: "stop-task", next: "continue" });
     expect(buttons(bar(started, { closeDone: true }))).toEqual([
       DROP_TASK_LABEL,
-      CLOSE_DONE_LABEL,
+      closeDoneLabel(),
       "Continue",
     ]);
     const row = marked(bar(started, { closeDone: true }), "data-record-footer")?.children?.[0];
@@ -314,8 +328,11 @@ describe("task record action bar", () => {
     // An idle started task with nothing for the captain still offers it.
     expect(buttons(bar(open({ end: "stop-task", next: null }), { closeDone: true }))).toEqual([
       DROP_TASK_LABEL,
-      CLOSE_DONE_LABEL,
+      closeDoneLabel(),
     ]);
+    // INF-17311's goal: the button reads "in the window's language".
+    const german = inLanguage("de", () => buttons(bar(started, { closeDone: true })));
+    expect(german).toContain("Als fertig schließen");
   });
 
   it("offers Close as done on started work only, never while it starts or on a saved answer", () => {
@@ -343,6 +360,54 @@ describe("task record action bar", () => {
     expect(recordOffersCloseDone(view({ answerNoteId: "card-answer" }))).toBe(false);
     expect(recordOffersCloseDone(view({ kind: "decision" }))).toBe(false);
     expect(recordOffersCloseDone(view({ status: "done", activity: null }))).toBe(false);
+  });
+
+  // INF-17464: "The record's Move to a computer, ..., Cancel move and Move without it buttons, and
+  // the lines beside them (out of reach, how long ago, what stays behind), read in the person's
+  // language from the catalog". The facts are what `ComputerMoveEligibility` sends for such a move.
+  it("words a task's move in the window's language, from the facts beside its English", () => {
+    const started = open({ end: "stop-task", next: null });
+    expect(buttons(inLanguage("de", () => bar(started, { move: { movable: true } })))).toEqual([
+      "Aufgabe aufgeben",
+      "Auf Computer verschieben",
+    ]);
+    const waiting = inLanguage("de", () =>
+      bar(started, {
+        move: {
+          computerMove: {
+            from: "Mac mini",
+            to: "this computer",
+            state: "waiting",
+            waitingFor: ["its crewmate's current turn ends", "Mac mini is in reach"],
+            waitingForSaid: [
+              { m: "crewmateMoveTurnEnds" },
+              { m: "crewmateMoveComputerInReach", a: { computer: "Mac mini" } },
+            ],
+            toId: "this-mac",
+            leftBehind: "It continues from commit 9f3c2ab.",
+            leftBehindSaid: {
+              m: "recordMoveLeavesBehindSince",
+              a: {
+                commit: "9f3c2ab",
+                computer: "Mac mini",
+                home: { m: "placeThisComputer" },
+                ago: { m: "recordMoveHoursAgo", a: { count: 3 } },
+              },
+            },
+          },
+        },
+      }),
+    );
+    expect(buttons(waiting)).toEqual([
+      "Aufgabe aufgeben",
+      "Umzug abbrechen",
+      "Ohne das verschieben",
+    ]);
+    expect(words(waiting)).toBe(
+      "Sie zieht zu diesem Computer um, sobald der aktuelle Durchgang ihres Crewmitglieds endet und Mac mini in Reichweite ist. " +
+        "Sie macht mit dem Commit 9f3c2ab weiter, der vor 3 Stunden von diesem Computer geholt wurde. " +
+        "Was nur Mac mini hat, bleibt dort: spätere Commits, nicht committete Änderungen, Dateien, die git nicht verfolgt, und die Dateien in ihren Aufgabenordnern dort.",
+    );
   });
 
   it("draws no bar on an open row with no button", () => {

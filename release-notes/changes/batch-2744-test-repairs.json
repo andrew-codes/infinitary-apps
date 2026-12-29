@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2744-test-repairs",
+      "reason": "Test-only: five checks catch up with the code around them (the carry-on move tests, the GitHub agents' replay, the crash file and freeze journeys, and the Android crew summary test in Arabic); no app behavior changes."
+    }
+  ]
+}

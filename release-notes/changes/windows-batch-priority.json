@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-batch-priority",
+      "reason": "Internal: Windows 11 check requests give an active merge batch time to claim its runners before joining the usual queue. The app is unchanged."
+    }
+  ]
+}

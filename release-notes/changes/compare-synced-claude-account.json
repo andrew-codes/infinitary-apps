@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "compare-synced-claude-account",
+      "reason": "Developer-only paired Claude Code comparison: every seat runs with claude.ai skill and plugin syncing off, its account guard accepts the folders that syncing leaves, and only a change to the compared account's own sign-in voids a run; nothing in the app changes."
+    }
+  ]
+}

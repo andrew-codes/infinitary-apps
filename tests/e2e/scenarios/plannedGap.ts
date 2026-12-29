@@ -1,8 +1,8 @@
-import { crewmateEvidenceNote } from "../../../src/core/pi/piResources";
 import type { LiveValidationInput } from "../../../src/shared/liveValidation";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
 import type { Scenario } from "../mockProvider";
 import { sinceLastUser } from "../providerRequest";
+import { evidenceFolder } from "./evidenceFolder";
 
 /**
  * INF-11899 part F: a Careful plan names what observes each scenario, and a
@@ -22,11 +22,6 @@ export const RECEIPT_LEAD = "The first run's receipt:";
 export const SCREEN = "screen-check";
 export const DEVICE = "device-input";
 export const SCREEN_EVIDENCE = "The screen's response";
-const [evidenceLead = "", evidenceTail = ""] = crewmateEvidenceNote("\u0000").split("\u0000");
-const pattern = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const EVIDENCE = new RegExp(
-  `${pattern(evidenceLead)}(\\/[^\\n"\\\\]+?)${pattern(evidenceTail.slice(0, 15))}`,
-);
 
 function steps(head: string, evidence: string): ScriptedCall[] {
   const record = (text: string, validation: LiveValidationInput): ScriptedCall => ({
@@ -155,14 +150,13 @@ export const plannedGap: Scenario =
   ({ isFirstmate, wantsStream, body }) => {
     if (!wantsStream || isFirstmate) return undefined;
     const turn = sinceLastUser(body);
-    if (!turn.user.includes(PLANNED_GAP_MARKER)) return undefined;
+    if (!turn.user.includes(PLANNED_GAP_MARKER) || turn.user.includes(PLANNED_GAP_FAIL_MARKER))
+      return undefined;
     if (!turn.results.length)
       return { calls: [{ name: "bash", args: { command: "git rev-parse HEAD" } }] };
     const head = turn.results[0]?.match(/[0-9a-f]{40}/)?.[0];
-    const evidence = JSON.stringify(body).match(EVIDENCE)?.[1];
-    if (!head || !evidence)
-      throw new Error("The scripted crewmate needs its commit and its evidence folder.");
-    const all = steps(head, evidence);
+    if (!head) throw new Error("The scripted crewmate needs its working copy's commit.");
+    const all = steps(head, evidenceFolder(body));
     const next = all[turn.results.length - 1];
     if (next) return { calls: [next] };
     // turn.results[0] answers the head read, so step i's answer is i + 1.
@@ -179,4 +173,105 @@ export const plannedGap: Scenario =
         ],
       };
     return { text: "The device gap waits on your answer." };
+  };
+
+/**
+ * INF-17756: the same device gap asked with the plan, then a run that sees
+ * the device check fail while the card still waits. The card shows no run,
+ * so the captain's click on it must not accept the gap.
+ */
+export const PLANNED_GAP_FAIL_MARKER = "planned gap then a failure";
+export const PLANNED_GAP_FAIL_TITLE = "The device check may not run on any check I have";
+export const DEVICE_EVIDENCE = "The device's input log";
+
+function failSteps(head: string, evidence: string): ScriptedCall[] {
+  const record = (text: string, validation: LiveValidationInput): ScriptedCall => ({
+    name: "report",
+    args: { text, validation },
+  });
+  const proof = `${evidence}/device-input.txt`;
+  return [
+    {
+      name: "bash",
+      args: { command: `mkdir -p '${evidence}' && printf 'No input arrived.\\n' > '${proof}'` },
+    },
+    record("The device check names no observer.", {
+      kind: "plan",
+      previousRevision: 0,
+      reason: "You asked for the device to respond.",
+      scenarios: [
+        {
+          id: DEVICE,
+          source: "Show the device responds.",
+          importance: "required",
+          action: "Press the device control",
+          expected: "It responds once.",
+          adverse: "No response is a failure.",
+          environment: "The running app",
+          signal: "The response is seen.",
+          boundary: "A target device",
+        },
+      ],
+    }),
+    record("No check I can run may reach the device.", {
+      kind: "request",
+      request: {
+        kind: "gap",
+        id: "gap-device",
+        head,
+        scenario: DEVICE,
+        missingCapability: "A target device",
+        reason: "No check this task can run reaches it.",
+        alternatives: [{ attempted: "The running app", result: "It has no device." }],
+        remedies: ["Connect a test device."],
+        planned: true,
+      },
+    }),
+    {
+      name: "emit_card",
+      args: {
+        title: PLANNED_GAP_FAIL_TITLE,
+        body: "<p>No check I can run may reach the device, so I am asking now, before I write code.</p>",
+        validation_request: { request: "gap-device", action: PLANNED_GAP_ACCEPT.id },
+        actions: [{ ...PLANNED_GAP_ACCEPT, default: true }, PLANNED_GAP_HOLD],
+      },
+    },
+    record("A borrowed device was in reach after all, and it did not respond.", {
+      kind: "run",
+      id: "device-run",
+      head,
+      scenarioRevision: 1,
+      completion: "complete",
+      verdict: "no-go",
+      reason: "The device check failed.",
+      observations: [
+        {
+          scenario: DEVICE,
+          result: "fail",
+          live: true,
+          actual: "No input arrived.",
+          evidence: ["device"],
+          standIns: [],
+          unproven: [],
+          attempted: [],
+        },
+      ],
+      evidence: [{ id: "device", path: proof, description: DEVICE_EVIDENCE }],
+    }),
+  ];
+}
+
+export const plannedGapFail: Scenario =
+  () =>
+  ({ isFirstmate, wantsStream, body }) => {
+    if (!wantsStream || isFirstmate) return undefined;
+    const turn = sinceLastUser(body);
+    if (!turn.user.includes(PLANNED_GAP_FAIL_MARKER)) return undefined;
+    if (!turn.results.length)
+      return { calls: [{ name: "bash", args: { command: "git rev-parse HEAD" } }] };
+    const head = turn.results[0]?.match(/[0-9a-f]{40}/)?.[0];
+    if (!head) throw new Error("The scripted crewmate needs its working copy's commit.");
+    const next = failSteps(head, evidenceFolder(body))[turn.results.length - 1];
+    if (next) return { calls: [next] };
+    return { text: "The device check failed; the gap question still waits." };
   };

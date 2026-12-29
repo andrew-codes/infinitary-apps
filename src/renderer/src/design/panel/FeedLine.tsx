@@ -12,7 +12,7 @@ export type FeedLineProps = {
   children?: React.ReactNode;
   /** The semantic kind, exposed as the dot's accessible label. */
   kind?: string;
-  /** Relative age, already formatted ("4m", "2h"). Mono. */
+  /** Relative age, already formatted ("4m", "2h", "59 Min."). Mono, on one line. */
   time?: string;
   taskKey?: string;
   tone?: FeedLineTone;
@@ -47,7 +47,7 @@ export function FeedLine({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "5px minmax(0, 1fr) 32px",
+        gridTemplateColumns: "5px minmax(0, 1fr) minmax(32px, max-content)",
         columnGap: "var(--space-3)",
         alignItems: "center",
         // The words and the age are trimmed to their letters, so the row
@@ -105,6 +105,7 @@ export function FeedLine({
             lineHeight: "var(--leading-body)",
             textBox: "trim-both ex alphabetic",
             textAlign: "end",
+            whiteSpace: "nowrap",
           }}
         >
           {time}

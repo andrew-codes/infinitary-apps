@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "resting-task-files",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Waiting tasks take less disk space",
+      "body": "A task that has rested for two hours now gives back space its files need not take. Build caches that the tools themselves mark as safe to rebuild are cleared from its working copy and temporary folder, and on a Mac, files that match the project's clean copy share space with it again. Your edits, uncommitted files, installed packages and test results stay as they are. A task that builds again after a rest may take longer the first time.",
+      "noPicture": "Nothing on screen changes; only the disk space that waiting tasks use does.",
+      "noDocsSite": "The docs site does not describe where tasks keep their files or how much space they take, so no page needs to change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

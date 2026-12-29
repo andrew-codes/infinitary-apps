@@ -14,7 +14,9 @@ vi.mock("../utilityQos", async (importOriginal) =>
  * project-files look that fetches nothing answers the commit a full read of
  * the default branch gives, whatever one ref moved since its last look. Since
  * INF-15981 a look lists those refs in one git, reads origin's `HEAD` from
- * its file, and answers its last head while both are unchanged.
+ * its file, and answers its last head while both are unchanged; since
+ * INF-16816 it first reads the files git keeps those refs in, with no git,
+ * and answers its last head while they are unchanged.
  *
  * The bound: ten start states, one for each way the head is decided with
  * an origin and without one, and from each, every one-step move of a branch
@@ -23,8 +25,11 @@ vi.mock("../utilityQos", async (importOriginal) =>
  * looked at from a look that read the start once and, where the start's
  * branch is neither main nor master, from one that read it twice, since such
  * a branch is listed only from the second read on; a start on main or master
- * keeps the same after either. The expected commit is worked out from the
- * state this file wrote, by the rule `dispatchBase` and `defaultBranchName`
+ * keeps the same after either. Every case runs in two tests: one with each
+ * ref in its own file, as git writes a moved ref, and one with git packing
+ * every ref into `packed-refs` after each write, so a move or a move back
+ * lands in that one file. The expected commit is worked out from the state
+ * this file wrote, by the rule `dispatchBase` and `defaultBranchName`
  * document.
  */
 
@@ -256,12 +261,16 @@ async function folder(): Promise<{ dir: string; sha: Record<Commit, string> }> {
 
 const BARE: State = { origin: false, head: "feature", refs: {} };
 
-/** Moves the folder from `from` to `to`, writing only what differs. */
+/** How a write leaves the refs: each in its own file, or all packed into `packed-refs`. */
+type Refs = "files" | "packed";
+
+/** Moves the folder from `from` to `to`, writing only what differs, and packs every ref for `packed`. */
 async function write(
   dir: string,
   sha: Record<Commit, string>,
   from: State,
   to: State,
+  refs: Refs,
 ): Promise<void> {
   const lines = BRANCHES.flatMap((branch) => {
     const value = to.refs[branch];
@@ -285,47 +294,54 @@ async function write(
         ? ["config", "remote.origin.url", "https://example.com/project.git"]
         : ["config", "--unset", "remote.origin.url"],
     );
+  if (refs === "packed") await run(dir, ["pack-refs", "--all"]);
 }
 
-describe("a project-files look over every one-step move", { timeout: 55_000 }, () => {
+describe("a project-files look over every one-step move", { timeout: 145_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("answers what a full read of the default branch gives, from a look that read the start once or twice", async () => {
-    vi.stubEnv("HOME", scratchDir("infinitary-project-heads-home-"));
-    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
-    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
-    const wrong: string[] = [];
-    let looked = 0;
-    // Each start state has its own folder, so they run side by side.
-    const lookFrom = async ([label, start]: [string, State]) => {
-      const { dir, sha } = await folder();
-      const named = new Map(Object.entries(sha).map(([commit, id]) => [id, commit]));
-      await write(dir, sha, BARE, start);
-      const check = async (service: WorkspaceService, state: State, when: string) => {
-        looked += 1;
-        const answered = await service.projectFilesHead(dir, false);
-        const expected = expectedHead(state);
-        if (answered !== sha[expected])
-          wrong.push(
-            `${label}, ${when}: answered ${named.get(answered) ?? answered}, a full read gives ${expected}`,
-          );
-      };
-      for (const reads of ["main", "master"].includes(branchOf(start)) ? [1] : [1, 2]) {
-        for (const moved of moves(start)) {
-          const service = new WorkspaceService({} as never, { pool: false });
-          for (let read = 1; read <= reads; read++)
-            await check(service, start, `read ${read} of the start`);
-          await write(dir, sha, start, moved);
-          await check(service, moved, `${reads} read(s), then ${moveText(start, moved)}`);
-          await write(dir, sha, moved, start);
-          await check(service, start, `${reads} read(s), then ${moveText(start, moved)} and back`);
+  // One test for each way of keeping refs, so each carries one budget's work (docs/test-cohorts.md, "Budgets").
+  for (const refs of ["files", "packed"] as const)
+    it(`answers what a full read of the default branch gives, from a look that read the start once or twice, with refs ${refs === "files" ? "in their own files" : "packed"}`, async () => {
+      vi.stubEnv("HOME", scratchDir("infinitary-project-heads-home-"));
+      vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+      vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+      const wrong: string[] = [];
+      let looked = 0;
+      // Each start state has its own folder, so they run side by side.
+      const lookFrom = async ([label, start]: [string, State]) => {
+        const { dir, sha } = await folder();
+        const named = new Map(Object.entries(sha).map(([commit, id]) => [id, commit]));
+        await write(dir, sha, BARE, start, refs);
+        const check = async (service: WorkspaceService, state: State, when: string) => {
+          looked += 1;
+          const answered = await service.projectFilesHead(dir, false);
+          const expected = expectedHead(state);
+          if (answered !== sha[expected])
+            wrong.push(
+              `${label}, refs ${refs}, ${when}: answered ${named.get(answered) ?? answered}, a full read gives ${expected}`,
+            );
+        };
+        for (const reads of ["main", "master"].includes(branchOf(start)) ? [1] : [1, 2]) {
+          for (const moved of moves(start)) {
+            const service = new WorkspaceService({} as never, { pool: false });
+            for (let read = 1; read <= reads; read++)
+              await check(service, start, `read ${read} of the start`);
+            await write(dir, sha, start, moved, refs);
+            await check(service, moved, `${reads} read(s), then ${moveText(start, moved)}`);
+            await write(dir, sha, moved, start, refs);
+            await check(
+              service,
+              start,
+              `${reads} read(s), then ${moveText(start, moved)} and back`,
+            );
+          }
         }
-      }
-    };
-    await Promise.all(STARTS.map(lookFrom));
-    expect(wrong.sort()).toEqual([]);
-    expect(looked).toBeGreaterThan(0);
-  });
+      };
+      await Promise.all(STARTS.map(lookFrom));
+      expect(wrong.sort()).toEqual([]);
+      expect(looked).toBeGreaterThan(0);
+    });
 });

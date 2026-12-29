@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "several-code-host-accounts",
+      "kind": "feature",
+      "title": "Sign in to GitHub with more than one account",
+      "body": "GitHub, GitLab, GitHub Enterprise and Bitbucket each take several accounts. Each project uses one of them for cloning, pushing, its pull requests and the name on its commits; Add project and a project's page let you choose it once a host has two. A task whose account is signed out waits for that account and never uses another.",
+      "area": "projects",
+      "picture": {
+        "dark": "several-code-host-accounts-dark.webp",
+        "light": "several-code-host-accounts-light.webp",
+        "alt": "Settings, Integrations: two GitHub rows, one for the account octo and one for octo-work, both signed in"
+      },
+      "docsSite": [
+        "integrations",
+        "projects"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

@@ -26,23 +26,23 @@ runs:
         CHECK: ${{ inputs.check }}
         SELECTION: ${{ inputs.selection }}
         LEAVE_OUT: ${{ inputs.leave-out }}
+        ACTION_PATH: ${{ github.action_path }}
       with:
         script: |
+          const {pathToFileURL} = require('node:url');
+          const {requestMark} = await import(pathToFileURL(`${process.env.ACTION_PATH}/request-mark.mjs`).href);
           const selection = JSON.parse(process.env.SELECTION);
-          const leftOut = new Set(process.env.LEAVE_OUT.split(/\s+/).filter(Boolean));
-          // GitHub leaves an unset input with no default out of inputs, so an empty one is the same request.
-          const set = Object.keys(selection).sort()
-            .filter(name => !leftOut.has(name) && selection[name] !== '' && selection[name] !== null);
-          const key = JSON.stringify([context.ref, set.map(name => [name, selection[name]])]);
-          const name = `${process.env.CHECK}-request-${require('node:crypto').createHash('sha256').update(key).digest('hex')}`;
+          const name = requestMark(process.env.CHECK, context.ref, selection, process.env.LEAVE_OUT);
           require('node:fs').writeFileSync(`${process.env.RUNNER_TEMP}/${process.env.CHECK}-request.json`, JSON.stringify({ref: context.ref, inputs: selection}, null, 2));
           core.setOutput('name', name);
           core.info(`${context.ref} ${JSON.stringify(selection)} is ${name}`);
+    # The phone and Android repeat guard reads these marks to find an earlier request of one version, which can come
+    # days before its repeat, so a mark is kept a week.
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: ${{ steps.mark.outputs.name }}
         path: ${{ runner.temp }}/${{ inputs.check }}-request.json
-        retention-days: 1
+        retention-days: 7
     - name: Cancel the older requests of this selection
       uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
       env:

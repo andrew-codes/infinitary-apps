@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "09458f6a717028f5"
-  "#where-automations-live":
-    "4d752cdec814c83c"
-  "#make-an-automation":
-    "84dbb4621596ed55"
-  "#when-it-runs":
-    "b5d239e3eb4521b1"
-  "#turn-it-on":
-    "daad71929ed133a3"
-  "#pause-change-or-delete":
-    "efd7220e4a5e77e2"
-  "#automations-from-a-projects-files":
-    "b5be092a38a745e0"
-  "#when-infinitary-is-closed":
-    "75c517d6a88b9a2d"
-  "#history":
-    "2bf386bd4c89b88d"
-  "#what-its-tasks-bring-you":
-    "d3bb156750640d67"
-  "#notes":
-    "5f18c1eb44373f41"
-  "#kept-running":
-    "573c0cd70aaa461d"
-  "#the-automation-panel":
-    "1b9072414d50d0fb"
 title: Automatisierung
 description: Gib deinem ersten Offizier eine Nachricht, die nach Zeitplan oder bei einem Ereignis läuft, und pausiere, ändere oder lies jede davon in den Einstellungen nach.
 ---
@@ -60,7 +33,7 @@ Wähl eine Automatisierung aus, um sie zu lesen oder zu ändern.
 5. Schreib unter **Sag deinem ersten Offizier** die Nachricht.
 6. Wähl **Entwurf speichern**, um sie für später aufzuheben, oder **Einschalten …**, um sie zu prüfen und einzuschalten.
 
-**Vorschau** zeigt die nächsten drei Zeitpunkte, zu denen sie läuft, und die Nachricht, wie dein erster Offizier sie bekommt.
+**Vorschau** zeigt die nächsten drei Zeitpunkte, zu denen sie läuft, und die Nachricht, wie dein erster Offizier sie bekommt. Bei einer Automatisierung auf **Die Antwort ändert sich** liest **Einmal lesen** unter **Vorschau** einmal und zeigt die ersten 10 Zeilen der Antwort und wie viele es sind; gespeichert wird nichts.
 Es wird nichts gesendet.
 
 ## Wann sie läuft {#when-it-runs}
@@ -73,6 +46,13 @@ Es wird nichts gesendet.
 - **Wenn etwas passiert** läuft jedes Mal, wenn etwas Neues passiert, zum Beispiel **Eine Aufgabe wird geschlossen**, **Arbeit erreicht ein Tag**, oder bei einem Ereignis von etwas, das du in den Einstellungen verbunden hast.
 
 **Arbeit erreicht ein Tag** passiert, sobald eines der Tags deines Projekts die gesamte zusammengeführte Arbeit der Aufgaben enthält, die du nennst, und es sagt, welches Tag. Du kannst ein Muster für den Tag-Namen angeben, etwa `^v[0-9]`, damit nur Tags zählen, deren Namen passen. Infinitary sieht alle 5 Minuten nach, und ein Tag, das entstand, während die App geschlossen war, zählt beim nächsten Nachsehen.
+
+**Die Antwort ändert sich** beobachtet eine Leseanfrage an etwas, das du verbunden hast, etwa einen GitHub-Pfad, ein Tool eines MCP-Servers oder eine Google-Leseanfrage, und läuft nur, wenn sich die Antwort seit dem letzten Blick unterscheidet. Jeder Lauf listet die hinzugekommenen Zeilen und wie viele weggefallen sind. **Melden, wenn** wählt jede Änderung oder nur neue Zeilen, und **Nach einem Lauf** wartet 15 Minuten bis zum nächsten Blick oder meldet jede Änderung. Infinitary schaut bei GitHub und GitLab jede Minute nach, bei Bitbucket und Google alle 5 Minuten, und wartet so lange, wie der Dienst verlangt. Eine Leseanfrage, die dich zuerst fragt, läuft erst, wenn du die Automatisierung einschaltest.
+
+Unter **Wann** sagt Infinitary, was eine Automatisierung kostet.
+Jeder Lauf von **Wiederholt**, **Jeden Tag**, **An gewählten Tagen** oder **Einmal** ist ein Durchgang deines ersten Offiziers, auch wenn sich nichts geändert hat: alle 15 Minuten sind etwa 96 Durchgänge am Tag.
+Eine Automatisierung auf **Die Antwort ändert sich** schaut nach, ohne dein Kontingent zu belasten, und nur eine Änderung ist ein Durchgang, mit **15 Minuten warten** höchstens 4 pro Stunde.
+Wenn du schneller als alle 15 Minuten von etwas hören willst, beobachte seine Antwort, statt eine Prüfung zu wiederholen.
 
 Eine tägliche oder wöchentliche Automatisierung behält die **Zeitzone**, die du wählst, und läuft deshalb zur selben Zeit, wo auch immer dein Computer steht.
 
@@ -89,6 +69,7 @@ Wenn du **Einschalten …** wählst, zeigt die Seite, was passieren wird, bevor 
 - wann sie läuft und in welcher Zeitzone,
 - das Projekt und die Nachricht genau so, wie dein erster Offizier sie bekommt,
 - die nächsten Zeitpunkte, zu denen sie läuft,
+- was sie an Durchgängen deines ersten Offiziers kostet,
 - was sie sendet: Die Nachricht und ihre Zeitplanangaben gehen an dein KI-Abo und bleiben in der Unterhaltung deines ersten Offiziers, und sonst bekommt nichts neuen Zugriff,
 - was mit einer verpassten Zeit geschieht.
 
@@ -108,6 +89,9 @@ Eine sich wiederholende Automatisierung, die dein erster Offizier von sich aus e
   Du kannst in der Befehlssuche auch nach **Alle Automatisierungen pausieren** suchen.
 - **Löschen** und dann **Endgültig löschen** entfernt sie samt ihrem Verlauf.
   Die Aufgaben und Karten, zu denen sie geführt hat, bleiben.
+
+Eine Automatisierung, die ein Leitfaden mitbringt, etwa die von Herzschlag, kannst du pausieren und fortsetzen, aber nicht ändern oder löschen.
+Sie verschwindet, wenn du ihren Leitfaden unter **Einstellungen** und dann **Leitfäden** ausschaltest.
 
 ## Automatisierungen aus den Dateien eines Projekts {#automations-from-a-projects-files}
 

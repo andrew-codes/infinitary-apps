@@ -1,0 +1,7 @@
+# A Windows PC's own copy (docs/helper.md, "A Windows PC's own copy"):
+# the update's PowerShell watcher in every order of the trial's actors,
+# a copy unpacked by Windows' own tar.exe into an owner-only folder, and
+# a script started outside the program that asked. It writes only
+# throwaway folders under the runner account's temporary folder.
+name: Keep a Windows PC's own copy under the real Windows
+test: src/core/helper/updateTrial.windows.integration.test.ts

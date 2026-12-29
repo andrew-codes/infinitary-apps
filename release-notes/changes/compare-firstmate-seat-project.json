@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-firstmate-seat-project",
+      "reason": "Developer-only Claude Code comparison harness: its first mate seat now gets the turn the app serves, with the case project in the context block, and its projects read answers from the case's own registry; nothing in the app changes."
+    }
+  ]
+}

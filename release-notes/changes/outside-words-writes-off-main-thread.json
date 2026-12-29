@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "outside-words-writes-off-main-thread",
+      "kind": "improvement",
+      "title": "Infinitary no longer pauses while it clears old Google or X content from saved conversations",
+      "body": "When content Infinitary read from Google or X passes its days, or you delete it, the app writes the cleaned conversations without holding the window, even when your first mate's conversation is tens of megabytes. Before, it could pause for most of a second at a time while it wrote them.",
+      "area": "other",
+      "noPicture": "The window looks the same; the change removes a pause while saved conversations are cleaned.",
+      "noDocsSite": "The Integrations page already says how long Google and X content stays and how to delete it sooner; this change only removes a pause while the app clears it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

@@ -38,14 +38,14 @@ export function groupConfirmFiles(log) {
     return {
       error: {
         title: "The tests did not finish",
-        message: "The test run printed no closing summary, so nothing runs again and this group stays failed.",
+        message: "The test run printed no closing summary, so this job runs nothing again and stays failed.",
       },
     };
   if (UNRUN.test(plain))
     return {
       error: {
         title: "Not every test ran",
-        message: "The run left tests unrun or failed outside any test, so nothing runs again and this group stays failed.",
+        message: "The run left tests unrun or failed outside any test, so this job runs nothing again and stays failed.",
       },
     };
   const files = failedTestFiles(log);
@@ -53,7 +53,7 @@ export function groupConfirmFiles(log) {
     return {
       error: {
         title: "No failed test file",
-        message: "The log named no failed test file, so nothing runs again and this group stays failed.",
+        message: "The log named no failed test file, so this job runs nothing again and stays failed.",
       },
     };
   return { files };

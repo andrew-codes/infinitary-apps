@@ -1,3 +1,4 @@
+import { CALL_CHIP_ATTRIBUTE, isCallChipArgv } from "@shared/callShare";
 import { CARD_OVERLAY_ATTRIBUTE, isCardOverlayArgv } from "@shared/cardOverlay";
 import { COMPUTER_LANGUAGES_ATTRIBUTE, computerLanguagesFromArgv } from "@shared/fonts";
 import {
@@ -13,7 +14,7 @@ import {
   platformFromArgv,
 } from "@shared/platform";
 import { WINDOW_MATERIAL_ATTRIBUTE, windowMaterialFromArgv } from "@shared/windowMaterial";
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import { createApi } from "./api";
 
 /**
@@ -30,8 +31,21 @@ const api = createApi(
     on: (channel, handler) => ipcRenderer.on(channel, handler),
     off: (channel, handler) => ipcRenderer.off(channel, handler),
   },
-  { pathForFile: (file) => webUtils.getPathForFile(file) },
+  { pathForFile: (file) => webUtils.getPathForFile(file), pressForSound },
 );
+
+/**
+ * Gives the window's page a press and spends it at once, the way the shell
+ * spends the captain's own (frameActivation.ts), so `windowGesture` never
+ * takes it for the captain's. The page may start sound from then on, for its
+ * life, and so may each frame on FRAME_ALLOW_WITH_SOUND whose process is
+ * running now: Chromium tells a process that starts later only of a press
+ * still unspent, so the window asks for one more as each such frame's
+ * document is born (`plugins.pressForSound`).
+ */
+function pressForSound(): void {
+  void webFrame.executeJavaScript("navigator.share({}).catch(() => {})", true).catch(() => {});
+}
 
 function deepFreeze<T extends object>(value: T): T {
   for (const key of Object.getOwnPropertyNames(value)) {
@@ -42,6 +56,15 @@ function deepFreeze<T extends object>(value: T): T {
   }
   return Object.freeze(value);
 }
+
+// The window's own page may start sound from its first script, as under
+// Electron's default autoplay policy: ambient music and a call's audio start
+// with no press in this window (docs/live-prototype-security.md, "Sound").
+// The window holds `document-user-activation-required`
+// (REQUIRED_WEB_PREFERENCES), so the page is given a press here, before its
+// first script runs; a reload gives it again. FRAME_ALLOW refuses every
+// frame but the file viewer's and a panel's the captain has pressed in.
+pressForSound();
 
 // The one API under Infinitary's name, and under Firstmate 3000's beside it
 // (the Infinitary rename keeps the old names readable): the same frozen
@@ -73,12 +96,15 @@ const computerLocale = localeFromArgv(process.argv);
 const computerLanguages = computerLanguagesFromArgv(process.argv);
 // The card overlay's page draws the stack alone (docs/card-overlay.md).
 const cardOverlay = isCardOverlayArgv(process.argv);
+// The call's chip over other apps draws the chip alone (docs/live-voice/chip-over-other-apps.md).
+const callChip = isCallChipArgv(process.argv);
 const markWindowMaterial = () => {
   document.documentElement?.setAttribute(WINDOW_MATERIAL_ATTRIBUTE, windowMaterial);
   if (platform) document.documentElement?.setAttribute(PLATFORM_ATTRIBUTE, platform);
   if (macVersion !== null)
     document.documentElement?.setAttribute(MAC_VERSION_ATTRIBUTE, String(macVersion));
   if (cardOverlay) document.documentElement?.setAttribute(CARD_OVERLAY_ATTRIBUTE, "");
+  if (callChip) document.documentElement?.setAttribute(CALL_CHIP_ATTRIBUTE, "");
   document.documentElement?.setAttribute("lang", language);
   document.documentElement?.setAttribute("dir", textDirection(language));
   if (computerLocale)

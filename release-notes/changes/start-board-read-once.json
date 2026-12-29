@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "start-board-read-once",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Shorter pauses while the app opens with a long task history",
+      "body": "As the app opened, the window asked for the task list twice, and the app built and sent both answers in one stretch, then built and sent its first update of the list in another. On a slower computer with a long task history, each stretch could hold the window for about a quarter of a second. The window now asks once, and the app builds the list, sends its first update and answers the window each in a stretch of its own.",
+      "noPicture": "Nothing on screen changes: the window pauses less as the app opens.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

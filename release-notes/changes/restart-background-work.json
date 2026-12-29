@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "restart-background-work",
+      "reason": "Only the developer-run evaluation that runs a whole builder task again changes: a case now waits for its builder's background work within its own time limit. Nothing in the app changes."
+    }
+  ]
+}

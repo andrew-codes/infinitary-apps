@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "integrations-service-split",
+      "reason": "Internal: the wait on a browser sign-in and an unsafe data reader's reach move out of the integrations service into their own files, with every call and answer unchanged; nothing a person sees changes."
+    }
+  ]
+}

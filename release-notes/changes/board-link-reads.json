@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "board-link-reads",
+      "reason": "The board reuses dependency reads and avoids loading closed blocker payloads without changing the rows or waits it shows."
+    }
+  ]
+}

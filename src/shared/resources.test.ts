@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inLanguage } from "./i18n/current";
 import { macBookResourcesView } from "./macBookResourceReading";
 import { panelComputerResources, taskResourceWords, validMemoryUsedBytes } from "./resources";
 
@@ -53,5 +54,27 @@ describe("task resource words", () => {
     expect(taskResourceWords({ cpuCores: 0, residentBytes, processCount: 2 })).toMatch(
       /^0\.00 processors · .* · 2 processes$/,
     );
+  });
+
+  // Intent (INF-17525): "the values under a task record's Load and Cost labels
+  // read in the window's language from the catalog". The large share
+  // is the Mac mini reading src/core/placed/resourcePressure.test.ts holds.
+  it("words a share in the window's language, with its own decimals and plural forms", () => {
+    const large = { cpuCores: 1.62, residentBytes: 41_613_053_133, processCount: 977 };
+    const small = { residentBytes: 46_137_344, processCount: 1 };
+    const words = (tag: string) =>
+      inLanguage(tag, () => [taskResourceWords(large), taskResourceWords(small)]);
+    expect(words("en")).toEqual([
+      "1.62 processors · 38.76 GB resident · 977 processes",
+      "Processor use unavailable · 44.0 MB resident · 1 process",
+    ]);
+    expect(words("de")).toEqual([
+      "1,62 Prozessoren · 38,76 GB im Speicher · 977 Prozesse",
+      "Prozessorauslastung nicht verfügbar · 44,0 MB im Speicher · 1 Prozess",
+    ]);
+    expect(words("ru")).toEqual([
+      "1,62 процессора · 38,76\u00a0ГБ в памяти · 977 процессов",
+      "Нагрузка на процессор недоступна · 44,0\u00a0МБ в памяти · 1 процесс",
+    ]);
   });
 });

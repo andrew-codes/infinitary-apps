@@ -82,20 +82,28 @@ it("fails after its last try when every download arrives corrupt", async () => {
   expect(stand.calls()).toHaveLength(3);
 });
 
-it("installs the emulator action's packages before the action runs, whenever it runs", () => {
+// The daily fill (check-images.yml) and a request's sdk job install the packages once and keep them in the Actions cache;
+// no journeys job downloads them from Google (INF-16590, the captain's package_checks pick).
+it("restores the emulator action's packages from the cache before the action runs, whenever it runs", () => {
   const { jobs } = loadYamlFile(".github/workflows/android.yml") as {
-    jobs: { journeys: { steps: Step[] } };
+    jobs: { journeys: { needs: string[]; steps: Step[] }; sdk: { steps: Step[] } };
   };
   const steps = jobs.journeys.steps;
-  const install = steps.findIndex((step) => step.run === "node scripts/android-sdk-install.ts");
+  const restore = steps.findIndex((step) => step.uses === "./.github/actions/android-sdk");
   const avd = steps.findIndex((step) => step.name === "Make the emulator shape's AVD");
   const emulator = steps.findIndex((step) => step.id === "emulator");
   const action = steps[emulator];
 
-  expect(install).toBeGreaterThan(-1);
-  expect(install).toBeLessThan(avd);
+  expect(restore).toBeGreaterThan(-1);
+  expect(restore).toBeLessThan(avd);
   expect(avd).toBeLessThan(emulator);
-  expect(steps[install]?.if).toBe(action?.if);
+  expect(steps[restore]?.if).toBe(action?.if);
+  expect(steps[restore]?.with?.fill).toBeUndefined();
+  expect(steps.some((step) => step.run === "node scripts/android-sdk-install.ts")).toBe(false);
+  expect(jobs.journeys.needs).toContain("sdk");
+  expect(
+    jobs.sdk.steps.find((step) => step.uses === "./.github/actions/android-sdk")?.with?.fill,
+  ).toBe(true);
   // EMULATOR_PACKAGES copies this commit's install list; another commit may install other packages.
   expect(action?.uses, "read the new commit's src/sdk-installer.ts into EMULATOR_PACKAGES").toBe(
     EMULATOR_ACTION,
@@ -104,6 +112,27 @@ it("installs the emulator action's packages before the action runs, whenever it 
   expect(EMULATOR_PACKAGES).toContain(`platforms;android-${level}`);
   expect(EMULATOR_PACKAGES).toContain(
     `system-images;android-${level};${action?.with?.target};${action?.with?.arch}`,
+  );
+});
+
+it("caches every folder the emulator packages install, and installs them with the retrying script", () => {
+  const action = loadYamlFile(".github/actions/android-sdk/action.yml") as {
+    runs: { steps: Step[] };
+  };
+  const listing = action.runs.steps.find((step) => step.id === "sdk")?.run ?? "";
+  // sdkmanager puts "build-tools;37.0.0" in build-tools/37.0.0 and a system image in system-images/<api level>.
+  for (const name of EMULATOR_PACKAGES) {
+    const [kind, version] = name.split(";");
+    expect(listing).toContain(
+      version && kind !== "system-images"
+        ? `${kind}/${version}`
+        : kind === "system-images"
+          ? `system-images/${version}`
+          : kind,
+    );
+  }
+  expect(action.runs.steps.find((step) => step.id === "install")?.run).toBe(
+    "node scripts/android-sdk-install.ts",
   );
 });
 

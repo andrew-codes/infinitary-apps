@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "chrome-scratch-home-programs",
+      "reason": "Internal: on a Mac, the disk cache tests of the task browser's Chrome wait for the program Chrome starts as it exits before their scratch home is removed, so a passed run no longer fails on a folder that program made again. Nothing a person sees in the app changes."
+    }
+  ]
+}

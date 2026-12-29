@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "browser-journey-presses",
+      "reason": "Internal: two task browser journeys press their controls where the press counts, beside an address the window hides and once a record's body has drawn; nothing in the app changes."
+    }
+  ]
+}

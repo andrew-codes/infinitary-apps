@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "panel-batch-contracts-split",
+      "reason": "Internal: the types a panel reads batches with move from the panel contracts into a file of their own; the declarations a panel is written against stay byte for byte the same."
+    }
+  ]
+}

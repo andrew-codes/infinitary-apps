@@ -2,7 +2,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BITBUCKET, GITHUB_ENTERPRISE, GITLAB } from "@shared/forges";
 import { describe, expect, it, vi } from "vitest";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { disposableCustody } from "../../../tests/helpers/disposableCustody";
 import {
   BITBUCKET_KEY,
@@ -19,8 +18,6 @@ import {
 import { ForgeSignInStore, type GitHubCli } from "../forge";
 import { SIGN_IN_SEAL_SLOT } from "../forge/signInValues";
 import { hostEnv } from "../hostEnv";
-
-keepCrewGroupsOff();
 
 const HELPER = join(__dirname, "../../../resources/git-credential-infinitary");
 
@@ -61,6 +58,7 @@ describe("a computer that runs work signs in to its own subscriptions from its h
       .toEqual([
         {
           host: "github.com",
+          key: "github.com",
           name: "GitHub",
           login: "octo-mini",
           state: "ok",
@@ -106,6 +104,71 @@ describe("a computer that runs work signs in to its own subscriptions from its h
     await world.signIns.signOutForge(world.deviceId, "github.com");
     await expect.poll(() => world.group()?.signIns?.forges?.signIns).toEqual([]);
     expect(existsSync(join(forges, "github.com"))).toBe(false);
+  });
+
+  // Intent: #2834, a computer that runs work signs in to and out of each
+  // GitHub.com account on its own, as the first mate's computer does
+  // (docs/forge.md, "Several accounts on one host").
+  describe("signed in to two GitHub accounts", () => {
+    /** Each code sign-in waits the second GitHub asks for, so a test makes only those it reads. */
+    const twoAccounts = async () => {
+      const github = standInGitHub();
+      const world = await joined({ gitHelper: HELPER });
+      world.signIns.read();
+      await expect.poll(() => world.group()?.signIns?.forges?.hosts).toHaveLength(1);
+      const rows = () => world.group()?.signIns?.forges?.signIns ?? [];
+      const signIn = async (as: { token: string; login: string; id: number }, key: string) => {
+        github.approve(as);
+        const { signInId } = await world.signIns.startForge(world.deviceId, key);
+        const flows = world.group()?.flows;
+        expect(await world.ended(signInId)).toEqual({ kind: "ended", outcome: "signed-in" });
+        await expect.poll(() => rows().map((row) => row.login)).toContain(as.login);
+        return { signInId, flows };
+      };
+      await signIn({ token: "standin-github-octo", login: "octo", id: 583231 }, "github.com");
+      await signIn(
+        { token: "standin-github-octo-work", login: "octo-work", id: 7310442 },
+        "github.com",
+      );
+      expect(rows().map((row) => row.login)).toEqual(["octo", "octo-work"]);
+      const further = rows()[1]?.key ?? "";
+      const kept = (key: string) => existsSync(join(world.dataDir, "forges", key));
+      expect([kept("github.com"), kept(further)]).toEqual([true, true]);
+      return { world, rows, signIn, further, kept };
+    };
+
+    it("signs the second out alone", async () => {
+      const { world, rows, further, kept } = await twoAccounts();
+      await world.signIns.signOutForge(world.deviceId, further);
+      expect(rows().map((row) => row.login)).toEqual(["octo"]);
+      expect([kept("github.com"), kept(further)]).toEqual([true, false]);
+    });
+
+    it("signs the first out alone, then the second", async () => {
+      const { world, rows, further, kept } = await twoAccounts();
+      await world.signIns.signOutForge(world.deviceId, "github.com");
+      expect(rows().map((row) => row.login)).toEqual(["octo-work"]);
+      expect([kept("github.com"), kept(further)]).toEqual([false, true]);
+      // Named by the host alone, the account that stays is not the one asked for.
+      await expect(world.signIns.signOutForge(world.deviceId, "github.com")).rejects.toThrow(
+        "has no sign-in to github.com",
+      );
+      await world.signIns.signOutForge(world.deviceId, further);
+      expect(rows()).toEqual([]);
+      expect(kept(further)).toBe(false);
+    });
+
+    it("signs the second in again by its own key, which its code names", async () => {
+      const { rows, signIn, further } = await twoAccounts();
+      const again = await signIn(
+        { token: "standin-github-octo-work-2", login: "octo-work", id: 7310442 },
+        further,
+      );
+      expect(again.flows).toMatchObject([
+        { signInId: again.signInId, providerId: "github.com", signInKey: further },
+      ]);
+      expect(rows().map((row) => row.key)).toEqual(["github.com", further]);
+    });
   });
 
   // Intent: a computer that runs work keeps its own sign-ins sealed under
@@ -188,6 +251,7 @@ describe("a computer that runs work signs in to its own subscriptions from its h
       .toEqual([
         {
           host: "github.com",
+          key: "github.com",
           name: "GitHub",
           login: "octo-mini",
           state: "ok",

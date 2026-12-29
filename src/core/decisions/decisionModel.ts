@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   DecisionAnswer,
   DecisionCaller,
+  DecisionCatalogEntry,
   DecisionCheck,
   DecisionLastAnswer,
   DecisionModelCatalogRow,
@@ -592,6 +593,8 @@ export type DecisionModelsOptions = {
   providers?: {
     /** Each enabled, signed-in provider whose catalog lists decision models, and those models. */
     signedIn: () => ReadonlyArray<{ provider: string; models: DecisionOffering[] }>;
+    /** Every decision provider, ready exactly when `signedIn` lists it, else locked with why. */
+    catalog?: () => DecisionCatalogEntry[];
     create: (provider: string, model: string) => DecisionModel;
     /** The models whose test question was refused on this home (`decision-refusals`). */
     refusals: {
@@ -792,6 +795,7 @@ export class DecisionModels {
   view(): DecisionsView {
     const settings = this.decisions();
     const refusals = this.options.providers?.refusals.get() ?? {};
+    const catalog = this.options.providers?.catalog?.();
     const pinned =
       settings.answerer.kind === "adapted" && settings.answerer.offering !== "auto"
         ? (this.options.pinState?.(settings.answerer.offering) ?? "ready")
@@ -822,6 +826,7 @@ export class DecisionModels {
           ...(check ? { check } : {}),
         };
       }),
+      ...(catalog ? { catalog } : {}),
       natives: DECISION_MODEL_CATALOG.map((row) => {
         const egress = settings.egress[row.id];
         const keyStored = this.options.keys?.has(row.id) ?? false;
@@ -943,21 +948,53 @@ export class DecisionModels {
    */
   async setKey(id: DecisionModelId, key: string): Promise<DecisionsView> {
     await this.options.keys?.set(id, key);
+    this.keyReplaced(id);
+    this.approve(id, DECISION_FIRST_APPROVAL_VERSION);
+    return this.view();
+  }
+
+  /** A refusal of the earlier key says nothing of the one the model has now. */
+  keyReplaced(id: DecisionModelId): void {
     this.rejected.delete(id);
     this.cachedNative = undefined;
+  }
+
+  /** Whether the person turned this native model on. */
+  approved(id: DecisionModelId): boolean {
+    const egress = this.decisions().egress[id];
+    return (
+      egress?.enabled === true && (egress.consentedVersion ?? -1) >= DECISION_FIRST_APPROVAL_VERSION
+    );
+  }
+
+  /**
+   * A kept secret's card gave the model its first key and showed the whole
+   * approval screen, so its one Allow does both acts of the form's Turn on:
+   * the approval, and the pick.
+   */
+  turnedOn(id: DecisionModelId): void {
+    // A provider's test question still out must not take the pick back.
+    this.writes++;
+    this.checks.clear();
+    this.keyReplaced(id);
+    this.approve(id, DECISION_APPROVAL_VERSION, { answerer: { kind: "native", id } });
+  }
+
+  private approve(
+    id: DecisionModelId,
+    screen: number,
+    pick: Partial<Pick<DecisionsSettings, "answerer">> = {},
+  ): void {
     const settings = this.decisions();
     const seen = settings.egress[id]?.consentedVersion ?? -1;
     this.options.settings.setDecisions({
       ...settings,
+      ...pick,
       egress: {
         ...settings.egress,
-        [id]: {
-          enabled: true,
-          consentedVersion: Math.max(seen, DECISION_FIRST_APPROVAL_VERSION),
-        },
+        [id]: { enabled: true, consentedVersion: Math.max(seen, screen) },
       },
     });
-    return this.view();
   }
 
   /** "Remove Jev": the key goes, the egress goes off, the pick falls back. */

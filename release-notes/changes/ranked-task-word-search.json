@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "ranked-task-word-search",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "The first mate finds earlier work by any words in its record",
+      "body": "When the first mate or a crewmate looks for earlier work, it now finds tasks by words in their reports, cards, your card answers, your messages and thread replies, not only their titles and goals. Tasks whose title or goal holds the words still come first, in the same order as before, and each find says where the words were. A first start after the update adds the record's words in small steps, and searching works as before meanwhile.",
+      "noPicture": "No screen changes: the first mate's and crew's tasks search finds more earlier work.",
+      "noDocsSite": "The docs site says each task keeps a record of what you asked and decided, and no page describes how the first mate searches it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

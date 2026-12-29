@@ -1,0 +1,11 @@
+reviewed ar/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed de/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed es/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed fr/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed ja/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed ko/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed pt-br/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed ru/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed vi/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed zh-hans/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915
+reviewed zh-hant/tasks-and-crewmates.md #the-task-board read=8d187a769b63fdf8 lines=e490bfe7,77a47915

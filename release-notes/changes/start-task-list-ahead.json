@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-task-list-ahead",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Infinitary keeps answering while it reads your open tasks at the start",
+      "body": "With many open tasks, Infinitary stopped answering twice, for about half a second each time, while it read them from the disk just after your computer restarted. It now reads them in the background first, so it keeps answering while it waits.",
+      "noPicture": "Nothing on screen looks different: the window answers sooner while the app starts.",
+      "noDocsSite": "Troubleshooting already says to wait a moment when the window stops answering, and no page describes what the start reads.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

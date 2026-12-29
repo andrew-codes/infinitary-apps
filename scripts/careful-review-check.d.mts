@@ -17,8 +17,6 @@ export type Verdict =
   | { ok: false; problem: Problem; named?: string };
 /** Reads a description's record at one version. */
 export function readRecord(body: string | null | undefined, head: string): Verdict;
-/** Every update a comment's crew-update marks name. */
-export function readUpdates(body: string | null | undefined): { from: string; to: string }[];
 /** The status line for a verdict, at most 140 characters. */
 export function statusLine(verdict: Verdict): string;
 /** The one comment a failing outside pull request gets, kept up to date. */

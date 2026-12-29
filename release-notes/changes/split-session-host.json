@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-session-host",
+      "reason": "Split how a computer that runs work opens a crewmate's conversation, asks the home for it and keeps its Secrets uses out of src/core/helper/sessionHost.ts into owners of their own; no app behavior changes."
+    }
+  ]
+}

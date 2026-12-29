@@ -1,21 +1,4 @@
 ---
-source:
-  start:
-    "fbd0ab74252b686a"
-  "#the-sections":
-    "08a7ecd211af637e"
-  "#general":
-    "ef468c456f3982f6"
-  "#appearance":
-    "639faa02c09bcb75"
-  "#fonts":
-    "1aabbfb466bd221d"
-  "#language":
-    "37425fed18206a47"
-  "#sound":
-    "ce8c318fad843683"
-  "#runbooks":
-    "c087bb55ce4698c1"
 title: Cài đặt
 description: Mỗi mục của Cài đặt chứa gì, với Chung và Giao diện được giải thích tại đây và một liên kết cho các mục còn lại.
 ---
@@ -35,8 +18,8 @@ Các từ như hộp thư, chế độ tối hay chi tiêu tìm được cài đ
 <img class="picture-dark" src="/pictures/command-search-settings-dark.webp" alt="Tìm lệnh sau khi gõ inbox: nhóm Cài đặt liệt kê Lệnh Infinitary, với mục của nó, Tích hợp, ở dòng bên dưới. Phía trên là một lệnh của cửa sổ có từ inbox." width="600" height="300" />
 <img class="picture-light" src="/pictures/command-search-settings-light.webp" alt="Tìm lệnh sau khi gõ inbox: nhóm Cài đặt liệt kê Lệnh Infinitary, với mục của nó, Tích hợp, ở dòng bên dưới. Phía trên là một lệnh của cửa sổ có từ inbox." width="600" height="300" />
 
-<img class="picture-dark" src="/pictures/settings-dark.webp" alt="Cài đặt mở ở mục Chung: các mục dọc bên trái, từ Chung đến Thiết bị với Quan sát bên dưới, và các hàng Khởi chạy khi đăng nhập, Hiện trên Dock, thông báo, Nhập giọng nói, Bảng của bạn, Giữ tệp làm việc của tác vụ đã đóng, Xóa sạch dữ liệu tác vụ và Đặt lại Infinitary. Ô Tìm một cài đặt nằm trên các mục, và hàng hành động của nhóm nằm dưới hàng thông báo." width="1280" height="866" />
-<img class="picture-light" src="/pictures/settings-light.webp" alt="Cài đặt mở ở mục Chung: các mục dọc bên trái, từ Chung đến Thiết bị với Quan sát bên dưới, và các hàng Khởi chạy khi đăng nhập, Hiện trên Dock, thông báo, Nhập giọng nói, Bảng của bạn, Giữ tệp làm việc của tác vụ đã đóng, Xóa sạch dữ liệu tác vụ và Đặt lại Infinitary. Ô Tìm một cài đặt nằm trên các mục, và hàng hành động của nhóm nằm dưới hàng thông báo." width="1280" height="866" />
+<img class="picture-dark" src="/pictures/settings-dark.webp" alt="Cài đặt mở ở mục Chung: các mục dọc bên trái chia thành ba nhóm, từ Chung đến Quan sát, bên trên là ô Tìm một cài đặt, và bên cạnh là các cài đặt của Chung trong những dòng ngắn." width="1280" height="920" />
+<img class="picture-light" src="/pictures/settings-light.webp" alt="Cài đặt mở ở mục Chung: các mục dọc bên trái chia thành ba nhóm, từ Chung đến Quan sát, bên trên là ô Tìm một cài đặt, và bên cạnh là các cài đặt của Chung trong những dòng ngắn." width="1280" height="920" />
 
 ## Các mục {#the-sections}
 
@@ -54,6 +37,7 @@ Các từ như hộp thư, chế độ tối hay chi tiêu tìm được cài đ
 | **Tích hợp** | Đăng nhập GitHub, GitLab và Bitbucket của bạn, các dịch vụ bạn kết nối như Google, và những gì mỗi thứ được làm mà không cần hỏi bạn | [Tích hợp](/vi/integrations/) |
 | **Bí mật** | Các giá trị thủy thủ đoàn dùng nhưng không bao giờ nhìn thấy, và các trang bạn đã đăng nhập trong trình duyệt của một tác vụ | [Bí mật](/vi/secrets/) |
 | **Thiết bị** | Các máy tính và điện thoại khác của bạn, và cách chúng tìm thấy máy tính nơi thuyền phó của bạn sống | [Các máy tính khác của bạn](/vi/your-other-computers/), [iPhone và iPad](/vi/iphone-and-ipad/) |
+| **Cộng đồng** | Quy trình và bảng mà mọi người chia sẻ, cùng dự án trên GitHub, Discord và X | [Bên dưới](#community) |
 
 Trên một máy tính điều khiển thuyền phó từ nơi khác, Giao diện, Bàn phím và Bảng thuộc về máy tính đó, còn các mục khác thuộc về máy tính nơi thuyền phó của bạn sống.
 Xem [Các máy tính khác của bạn](/vi/your-other-computers/).
@@ -64,6 +48,14 @@ Xem [Các máy tính khác của bạn](/vi/your-other-computers/).
 - **Hiện trên Dock**, trên máy Mac, ẩn biểu tượng trên Dock khi tắt, còn cửa sổ vẫn giữ nguyên.
 - **Thông báo khi thuyền phó cần tôi** gửi một thông báo nhẹ nhàng cho các quyết định và báo cáo khi cửa sổ đang ở chế độ nền.
   Tùy chọn này chỉ áp dụng cho máy tính của bạn: điện thoại và máy tính bảng theo cài đặt thông báo của riêng chúng.
+  Ghi chú của chính Infinitary, như phần có gì mới sau khi cập nhật, không bao giờ gửi thông báo trên thiết bị nào khi xuất hiện; câu trả lời cho phản hồi của bạn bên dưới thì vẫn gửi.
+- **Hiện thông tin cá nhân** tắt ngay từ đầu, nên email, địa chỉ mạng và khóa hiện thành thanh xám, và bạn có thể chia sẻ, ghi hoặc phát trực tiếp màn hình mà không để lộ chúng.
+  Trỏ vào một thanh để xem nó ẩn gì, rồi bấm vào nó, hoặc nhấn Return trên nó, để hiện; Esc ẩn lại.
+  Mật khẩu và các bí mật khác trong thẻ mục **Thủy thủ** của một tác vụ và trong các báo cáo đã lưu của nó cũng là thanh.
+  Mỗi bí mật chờ cú bấm riêng, kể cả khi công tắc đang bật.
+  ⌥⌘S (Ctrl+Alt+S trên Linux và Windows) bật hoặc tắt công tắc.
+  Hình ảnh giữ nguyên như đã vẽ, và những gì thuyền phó và thủy thủ đoàn của bạn đọc không thay đổi.
+  Thông báo và các yêu cầu Touch ID, mật khẩu hay Windows Hello ghi [email đã ẩn] và những chữ tương tự thay vào đó.
 - **Hook** chạy hook Claude Code của riêng bạn trước và sau mỗi lệnh gọi của thủy thủ, như nhau trên các mô hình Claude, Pi và Antigravity.
   Ban đầu mục này tắt; khi bật, nó liệt kê từng hook trong cài đặt người dùng Claude Code của bạn, trong cài đặt `.claude` của các dự án và những hook bạn thêm ở đó, kèm lệnh chính xác và các tệp mà hook chạy.
   Không hook nào chạy cho đến khi bạn nhấn **Bật** của nó, và một hook có thể dừng lệnh gọi hoặc đánh dấu kết quả của nó là thất bại.
@@ -84,6 +76,12 @@ Xem [Các máy tính khác của bạn](/vi/your-other-computers/).
   Một máy tính chạy phiên bản cũ hơn vẫn xóa thư mục tạm của tác vụ khi tác vụ đóng lại, và giữ nguyên các tệp khác cho đến khi hết thời gian.
   Một số tệp tuân theo quy tắc riêng dù bạn chọn gì: tệp từ Google sau 30 ngày, bản sao làm việc của tác vụ khi tác vụ đóng lại, và các tệp Infinitary tự tạo cho chính nó.
   Một số tệp khác nằm ngoài tầm tay của Infinitary: tệp riêng của các chương trình AI, tệp nháp chúng để lại trong thư mục tạm của máy tính, những gì các nhà cung cấp AI giữ, nhật ký trên máy chủ dự án của bạn, và các bản sao lưu của bạn.
+- **Bản sao cũ từ một lần chuyển** xuất hiện khi một máy tính còn giữ những gì một lần chuyển thuyền phó đã để riêng.
+  Khi thuyền phó của bạn chuyển sang máy tính khác hoặc tiếp quản công việc trên một máy, những gì có ở đó trước đây được để riêng, không bị xóa, và có thể chiếm nhiều dung lượng.
+  Mỗi dòng cho biết máy tính, ngày và dung lượng tối đa bạn lấy lại được; con số thật có thể thấp hơn, vì các bản sao trên máy Mac có thể dùng chung dung lượng.
+  Nhấn **Xóa**, rồi **Xóa vĩnh viễn**: những gì chỉ có trong bản sao đó, như một nhánh bạn chưa từng đẩy lên, cũng mất.
+  Tệp làm việc bạn đã chọn giữ vẫn còn, và tệp của công việc chạy nền mà bạn yêu cầu cho chạy tiếp cũng vậy.
+  Bản sao mà lần chuyển vẫn cần thì chưa có nút **Xóa**, và máy tính ngoài tầm với hoặc chạy phiên bản cũ hơn không có trong danh sách.
 - **Xóa sạch dữ liệu tác vụ** xóa mọi tác vụ, cùng bản sao làm việc, ghi chú, thẻ và tệp làm việc đã giữ của nó, và kiến thức thủy thủ đoàn đã ghi nhận.
   Các dự án, thông tin đăng nhập và cài đặt của bạn vẫn được giữ nguyên.
   Nhấn **Xóa sạch**, rồi **Xác nhận xóa sạch**.
@@ -119,8 +117,10 @@ Không có gì ở đó có thể thay đổi trong ứng dụng; xem [Quản l�
 - **Lớp phủ cửa sổ**, trên máy Mac, đặt mức màu chủ đề phủ lên nền mờ.
   Mặc định là 40%, giúp chữ vẫn dễ đọc trên một màn hình nền sáng.
 - **Chủ đề** là **Tối**, **Sáng**, hoặc một trong mười ba chủ đề mang tên người tạo, chẳng hạn **Dracula**, **Catppuccin Mocha** hoặc **Rosé Pine Dawn**.
+  Hàng này chỉ hiện một vài chủ đề; nhấn **Hiện cả 15 chủ đề** để xem những chủ đề còn lại.
   Một lựa chọn sẽ đổi màu cửa sổ, các thẻ và các bảng ngay lập tức, và các phím mũi tên di chuyển giữa các lựa chọn.
   Để tạo một chủ đề của riêng bạn, hãy mô tả nó cho thuyền phó, chẳng hạn “một màn hình dòng lệnh màu xanh lá kiểu cũ”: thuyền phó lưu chủ đề dưới **Của bạn** và áp dụng nó ngay, và Infinitary giữ mọi màu luôn dễ đọc.
+  Chủ đề của bạn cũng có thể đổi diện mạo của Infinitary: hãy yêu cầu góc vuông, đường kẻ rõ hơn, không có ánh sáng, chữ trên thẻ trắng hơn hoặc thanh cuộn rộng hơn.
   **Tự mô tả chủ đề riêng** bắt đầu tin nhắn đó, và **Gỡ bỏ** gỡ chủ đề của riêng bạn đang được dùng.
   Các chủ đề của bạn có trên mọi máy tính, nên **Gỡ bỏ** gỡ một chủ đề khỏi tất cả máy tính, và một máy tính đang dùng nó sẽ quay về **Tối** hoặc **Sáng**.
 
@@ -139,7 +139,7 @@ Mỗi mục cho phép chọn phông chữ riêng của Infinitary, **Phông ch�
 
 **Ngôn ngữ** đặt chữ Infinitary hiển thị, và ngôn ngữ thuyền phó và thủy thủ đoàn dùng để viết cho bạn.
 Tiếng Anh là mặc định.
-Các ngôn ngữ khác là tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Nhật, tiếng Hàn, tiếng Tây Ban Nha, tiếng Pháp, tiếng Đức, tiếng Bồ Đào Nha theo cách viết ở Brazil, tiếng Việt, tiếng Ả Rập, tiếng Nga và tiếng Ba Lan, mỗi ngôn ngữ được gọi bằng chính tên của nó.
+Các ngôn ngữ khác là tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Nhật, tiếng Hàn, tiếng Tây Ban Nha, tiếng Pháp, tiếng Đức, tiếng Bồ Đào Nha theo cách viết ở Brazil, tiếng Việt, tiếng Ả Rập, tiếng Nga, tiếng Ba Lan và tiếng Séc, mỗi ngôn ngữ được gọi bằng chính tên của nó.
 Một số phần của Infinitary vẫn hiện tiếng Anh.
 
 ### Âm thanh {#sound}
@@ -175,3 +175,26 @@ Quy trình là hướng dẫn bằng văn bản mà thuyền phó và thủy th�
 
 [Những gì bạn có thể yêu cầu](/vi/what-you-can-ask-for/) cho thấy một số công việc mà các quy trình tích hợp sẵn hướng dẫn, chẳng hạn bài học và các dự án nhỏ để giải trí.
 Xem [Quy trình](/vi/runbooks/).
+
+## Cộng đồng {#community}
+
+Cộng đồng có bốn thẻ mục và mở ở thẻ mục bạn dùng gần nhất, cho đến khi bạn đóng cửa sổ.
+
+- **Tìm** liệt kê các quy trình và bảng mà mọi người chia sẻ.
+  Thẻ mục mở ra với những mục mới nhất của mỗi loại, và **Hiện tất cả** mở toàn bộ danh sách quy trình hoặc bảng.
+  Gõ vào **Tìm quy trình hoặc bảng** để tìm trong cả hai danh sách, mục khớp nhất đứng trước.
+  Nhấn một mục để mở trang của nó, nơi cho biết bên trong có gì theo chính các tệp của nó: khi nào và ai dùng quy trình, các kỹ năng và mọi tệp, hoặc bảng đọc, dùng và thay đổi những gì.
+  Trang còn có các phiên bản, giấy phép, kho mã, **Báo cáo** và các mục khác của cùng người đó; nút quay lại hoặc Esc đưa bạn về đúng chỗ trong danh sách.
+  **Thêm** mở cùng một thẻ như khi bạn nhờ thuyền phó, và không có gì được thêm cho đến khi bạn nhấn **Thêm** trên thẻ đó.
+- **Đã thêm** liệt kê mọi quy trình và bảng bạn đã thêm từ nơi khác, kèm **Gỡ bỏ**, và **Cập nhật** khi danh sách có phiên bản mới hơn.
+- **Của tôi** liệt kê mọi quy trình và bảng bạn đã tạo, và cho biết mục nào đang được chia sẻ.
+  **Chia sẻ**, **Chia sẻ phiên bản mới** và **Rút lại** đều giao việc cho một thủy thủ, và không có gì được công khai hay rút lại trước khi bạn nhấn nút trên thẻ của thủy thủ đó.
+- **GitHub, Discord và X** có những nơi mà người dùng Infinitary gặp nhau.
+
+Mỗi nút trong thẻ mục cuối đó mở một trang trong trình duyệt của bạn.
+
+- **Infinitary trên GitHub** mở trang của dự án, nơi bạn có thể tự tặng sao.
+  Infinitary không bao giờ tặng sao thay bạn.
+  Nếu bạn đã đăng nhập GitHub trong Infinitary, ứng dụng hỏi GitHub, nhiều nhất một lần mỗi ngày, xem bạn đã tặng sao cho dự án chưa, và cho biết ở đây khi bạn đã tặng.
+- **Discord** mở lời mời vào Discord của dự án, dành cho câu hỏi và những gì mọi người xây dựng.
+- **X** mở tài khoản của dự án trên X, dành cho tin tức và bản phát hành mới.

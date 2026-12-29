@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-turns-core",
+      "reason": "The first mate's computer now holds a call's words as turns and sends them to windows and phones that read them, with each spoken message keeping its turn; no window or phone draws turns yet, so nothing a person sees or hears on a call changes until the desktop and phone parts that draw them land, each with its own note."
+    }
+  ]
+}

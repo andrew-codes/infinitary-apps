@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../../../tests/helpers/scratchDirs";
+import { seedDelivery } from "../../../../../tests/helpers/taskDelivery";
 import { GithubGatewayService } from "../../../orchestrator/githubGateway";
 import { WorkflowEvidenceService } from "../../../orchestrator/workflowEvidence";
 import {
@@ -18,6 +19,7 @@ import { seedTask } from "../../../tasks/seedTask";
 import { TaskService } from "../../../tasks/taskService";
 import { RepoRegistry } from "../../../workspace/repoRegistry";
 import { seedProject } from "../../../workspace/seedProject";
+import { createForgeResolver } from "../..";
 import { isArtifactStorage } from "./client";
 import { GitLabForge } from "./gitlabForge";
 
@@ -33,6 +35,7 @@ const KEY = "glpat-fixture-owned-by-app";
 const HEAD = "a".repeat(40);
 const PROJECT = "group/field-notes";
 const PREFIX = `/api/v4/projects/${encodeURIComponent(PROJECT)}`;
+const FORK = "contributor/field-notes";
 const PIPELINE = {
   id: 10,
   iid: 3,
@@ -88,10 +91,15 @@ async function fixture(
     /** GitLab no longer answers for the key: a 401 is then a sign-in. */
     keyRefused?: boolean;
     job?: Partial<typeof JOB> & Record<string, unknown>;
+    hostedInFork?: boolean;
     route?: (req: IncomingMessage, res: ServerResponse) => boolean;
   } = {},
 ) {
   const seen: { path: string; key?: string }[] = [];
+  const prefix = options.hostedInFork ? `/api/v4/projects/${encodeURIComponent(FORK)}` : PREFIX;
+  const pipeline = options.hostedInFork
+    ? { ...PIPELINE, web_url: `https://gitlab.com/${FORK}/-/pipelines/${PIPELINE.id}` }
+    : PIPELINE;
   let base = "";
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", base);
@@ -113,33 +121,33 @@ async function fixture(
       json({ message: "Evidence unavailable" }, options.status);
       return;
     }
-    if (url.pathname === `${PREFIX}/pipelines` && url.searchParams.get("sha") === HEAD) {
-      json([PIPELINE]);
+    if (url.pathname === `${prefix}/pipelines` && url.searchParams.get("sha") === HEAD) {
+      json([pipeline]);
       return;
     }
-    if (url.pathname === `${PREFIX}/pipelines/10`) {
-      json(PIPELINE);
+    if (url.pathname === `${prefix}/pipelines/10`) {
+      json(pipeline);
       return;
     }
     // A later pipeline on the same version, whose jobs are not job 20.
-    if (url.pathname === `${PREFIX}/pipelines/11`) {
-      json({ ...PIPELINE, id: 11, status: "success" });
+    if (url.pathname === `${prefix}/pipelines/11`) {
+      json({ ...pipeline, id: 11, status: "success" });
       return;
     }
-    if (url.pathname === `${PREFIX}/pipelines/10/jobs`) {
+    if (url.pathname === `${prefix}/pipelines/10/jobs`) {
       json([JOB]);
       return;
     }
-    if (url.pathname === `${PREFIX}/jobs/20`) {
+    if (url.pathname === `${prefix}/jobs/20`) {
       json({ ...JOB, ...options.job });
       return;
     }
-    if (url.pathname === `${PREFIX}/jobs/20/trace`) {
+    if (url.pathname === `${prefix}/jobs/20/trace`) {
       res.writeHead(200, { "Content-Type": "text/plain" });
       res.end(TRACE);
       return;
     }
-    if (url.pathname === `${PREFIX}/jobs/20/artifacts`) {
+    if (url.pathname === `${prefix}/jobs/20/artifacts`) {
       res.writeHead(302, { location: `${base}/storage/zip?signed=test-only` });
       res.end();
       return;
@@ -158,13 +166,14 @@ async function fixture(
   });
   const rejected = vi.fn();
   const host = options.host ?? "gitlab.com";
+  const bindings = {
+    apiBaseUrl: `${base}/api/v4`,
+    token: async () => (options.token === null ? undefined : (options.token ?? KEY)),
+    onSignInRejected: rejected,
+  };
   const forge = new GitLabForge(
     { kind: "gitlab", host, owner: "group", name: "field-notes", dir: "/unused" },
-    {
-      apiBaseUrl: `${base}/api/v4`,
-      token: async () => (options.token === null ? undefined : (options.token ?? KEY)),
-      onSignInRejected: rejected,
-    },
+    bindings,
   );
   const cwd = scratchDir("fm-gitlab-evidence-");
   const db = openInMemoryDatabase();
@@ -188,7 +197,20 @@ async function fixture(
     worktreeDir: cwd,
   });
   const repos = new RepoRegistry(db, join(cwd, "fleet"));
-  const service = new WorkflowEvidenceService({ tasks, repos, forgeFor: () => forge });
+  const forgeFor = options.hostedInFork
+    ? createForgeResolver({ gitlab: (location) => new GitLabForge(location, bindings) })
+    : () => forge;
+  if (options.hostedInFork) {
+    seedDelivery(tasks, "task-1", {
+      publicationOrigin: `https://${host}/${PROJECT}.git`,
+      contribution: {
+        upstream: { id: 101, fullName: PROJECT, origin: `https://${host}/${PROJECT}.git` },
+        fork: { id: 102, fullName: FORK, origin: `https://${host}/${FORK}.git` },
+        destination: "upstream",
+      },
+    });
+  }
+  const service = new WorkflowEvidenceService({ tasks, repos, forgeFor });
   const gateway = new GithubGatewayService({
     tasks,
     repos,
@@ -211,6 +233,53 @@ async function fixture(
 const project = `/projects/${encodeURIComponent(PROJECT)}`;
 
 describe("GitLab pipeline evidence through crewmate tools and the key made there", () => {
+  it("reads the contributed pipeline's job and archive in the saved owned fork after an upstream miss", async () => {
+    const { read, download, cwd, seen } = await fixture({ hostedInFork: true });
+    const short = (await read.run({ runId: PIPELINE.id })).text;
+    expect(short).toContain(`link: https://gitlab.com/${FORK}/-/pipelines/${PIPELINE.id}`);
+    expect(short).toContain("measure");
+    const log = JSON.parse((await read.run({ runId: PIPELINE.id, jobId: JOB.id })).text);
+    expect(log.run.url).toBe(`https://gitlab.com/${FORK}/-/pipelines/${PIPELINE.id}`);
+    expect(log.lines).toContain("Missing measurement input");
+    const receipt = JSON.parse(
+      (await download.run({ runId: PIPELINE.id, artifactId: JOB.id })).text,
+    );
+    expect(receipt.run.url).toBe(log.run.url);
+    expect(readFileSync(join(cwd, receipt.path))).toEqual(ZIP);
+    const forkPrefix = `/api/v4/projects/${encodeURIComponent(FORK)}`;
+    expect(seen.filter(({ path }) => path.startsWith(PREFIX)).map(({ path }) => path)).toEqual([
+      `${PREFIX}/pipelines/${PIPELINE.id}`,
+      `${PREFIX}/pipelines/${PIPELINE.id}`,
+      `${PREFIX}/pipelines/${PIPELINE.id}`,
+    ]);
+    expect(seen.filter(({ path }) => path.startsWith(forkPrefix)).map(({ key }) => key)).toEqual(
+      Array(8).fill(KEY),
+    );
+  });
+
+  it("preserves GitLab permission and job membership refusals for contributions", async () => {
+    const denied = await fixture({ hostedInFork: true, status: 403 });
+    expect((await denied.read.run({ runId: PIPELINE.id })).text).toContain(
+      "Cannot read workflow evidence (permission)",
+    );
+    expect(denied.seen.map(({ path }) => path)).toEqual([`${PREFIX}/pipelines/${PIPELINE.id}`]);
+    const foreign = await fixture({
+      hostedInFork: true,
+      job: { pipeline: { id: 11, sha: HEAD, ref: PIPELINE.ref, status: "success" } },
+    });
+    expect((await foreign.read.run({ runId: PIPELINE.id, jobId: JOB.id })).text).toContain(
+      "different pipeline",
+    );
+    expect((await foreign.download.run({ runId: PIPELINE.id, artifactId: JOB.id })).text).toContain(
+      "different pipeline",
+    );
+    expect(
+      foreign.seen.some(
+        ({ path }) =>
+          path.endsWith("/trace") || path.endsWith("/artifacts") || path.startsWith("/storage/"),
+      ),
+    ).toBe(false);
+  });
   it("lists a version's pipelines and jobs, pages a job's log as plain lines, then saves the unchanged archive", async () => {
     const { list, read, download, cwd, seen, tasks } = await fixture();
     const before = tasks.get("task-1")?.delivery;
@@ -257,6 +326,26 @@ describe("GitLab pipeline evidence through crewmate tools and the key made there
     ]);
     expect(JSON.stringify(receipt)).not.toMatch(/glpat-|signed=/);
     expect(tasks.get("task-1")?.delivery).toEqual(before);
+  });
+
+  // INF-18500's approved plan, part logs-once, "the same for GitLab's and Bitbucket's log readers".
+  it("reads a finished job's trace once for every later page", async () => {
+    const { forge, read, seen } = await fixture();
+    Object.assign(forge, { signInStamp: () => "gitlab.com 42 1766700000000" });
+    const lines: string[] = [];
+    for (let offset: number | null = 1; offset !== null; ) {
+      const page = JSON.parse((await read.run({ runId: 10, jobId: 20, offset, limit: 1 })).text);
+      lines.push(...page.lines);
+      offset = page.nextOffset;
+    }
+    expect(lines).toEqual([
+      "Preparing",
+      "$ pnpm measure",
+      "Measure pairs: exit 1",
+      "Missing measurement input",
+      "",
+    ]);
+    expect(seen.filter((entry) => entry.path.endsWith("/jobs/20/trace"))).toHaveLength(1);
   });
 
   it.each([403, 404, 503])(

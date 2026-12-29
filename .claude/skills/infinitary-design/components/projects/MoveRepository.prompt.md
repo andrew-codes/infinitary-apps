@@ -1,5 +1,5 @@
-The Repositories panel on a project's page in Settings → Projects carries a Move line under Details, just above the Remove line (`RemoveProject.prompt.md`) and separated by the same hairline.
-Its title names the repository it moves, “Move {name} to another project”, with the description “Its folder, settings and tasks go with it.”
+A repository's settings on a project's page in Settings → Projects carry a Move line under Details, just above the Remove line (`RemoveProject.prompt.md`) and separated by the same hairline.
+Its title names the repository it moves, “Move {name} to another project”, with an info mark saying “Its folder, settings and tasks go with it.”
 Beside them sit a select and a small secondary Button, “Move”.
 The list, Scratch and the personal workspace's page never carry it.
 

@@ -74,11 +74,7 @@ export function scaleMeter(db: Database.Database) {
 // Main's live-work exceptions. A repair removes its entry; no new trigger or
 // higher count belongs here. The closed-history comparison uses none of them.
 type Debt = { owner: `INF-${number}`; rows: number; runs?: number };
-export const liveDebt: Record<string, Debt> = {
-  "run's round": { owner: "INF-16316", rows: 47 },
-  "task board update": { owner: "INF-16319", rows: 12134 },
-  "idle minute": { owner: "INF-16321", rows: 8009 },
-};
+export const liveDebt: Record<string, Debt> = {};
 
 // A different query plan can replace several reads with one. Compare the
 // trigger as a whole, then use individual statements to explain growth.

@@ -5,7 +5,8 @@ import { stopsWithoutWaiting } from "./stopWithoutWaiting";
 
 /**
  * One killable process reads every path the reader has not placed on a volume yet; folders that
- * each answered before are read again on a thread, so a recheck at rest starts no process.
+ * each answered before are read again on a kept thread, so a recheck at rest starts no process and
+ * no thread.
  */
 export function diskDiscovery(entry: string): DiskDiscovery {
   const discover = new DiscoveryProbes((paths, message, exited) => {

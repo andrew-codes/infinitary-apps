@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "erased-task-releases-its-messages",
+      "reason": "Erasing a task the app never started, or a settings run that came back where it began, no longer leaves the captain's messages naming it as their task, so the record's export imports again and a message left with no task is filed the way any unattached message already is; nothing a person sees in normal use changes."
+    }
+  ]
+}

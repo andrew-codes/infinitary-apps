@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "close-names-lost-questions",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A closing task no longer drops your question silently",
+      "body": "When a task closes while its card still waits for your answer, its Activity keeps a line naming the question, and your first mate is told so it can ask again. Drop task names each open card before you confirm, on your computer and your phone.",
+      "noPicture": "One sentence joins the Drop task question and one line joins Activity; the layout of both stays the same.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

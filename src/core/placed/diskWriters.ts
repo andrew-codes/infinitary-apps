@@ -1,4 +1,10 @@
-import { descendsFrom, type ProcessReading } from "./processResources";
+import type { ProcessReading } from "./processResources";
+
+export type ProcessTable = ReadonlyMap<number, ProcessReading>;
+
+export function processTable(processes: readonly ProcessReading[]): ProcessTable {
+  return new Map(processes.map((row) => [row.pid, row]));
+}
 
 /**
  * The writers of one file that the disk pause stops and the warning names: each
@@ -7,28 +13,37 @@ import { descendsFrom, type ProcessReading } from "./processResources";
  * that redirected the output, only hold the same descriptor and wait on it.
  * Undefined when the table cannot answer: a writer missing from it, or a broken
  * walk between two running writers.
+ *
+ * Runs on the main thread for every shared file in a disk scan, so it walks
+ * each running writer's ancestors once (writers times depth), never once per
+ * pair of writers, and takes the table indexed once per reading.
  */
 export function deepestWriters(
   writers: Iterable<number>,
-  processes: readonly ProcessReading[],
+  byPid: ProcessTable,
 ): number[] | undefined {
-  const byPid = new Map(processes.map((row) => [row.pid, row]));
   const running: number[] = [];
   for (const pid of new Set(writers)) {
     const row = byPid.get(pid);
     if (!row) return undefined;
     if (!row.exited && !row.stopped) running.push(pid);
   }
-  const chosen: number[] = [];
+  if (running.length < 2) return running;
+  const writing = new Set(running);
+  const above = new Set<number>();
   for (const pid of running) {
-    let above = false;
-    for (const other of running) {
-      if (other === pid) continue;
-      const under = descendsFrom(other, pid, byPid);
-      if (under === undefined) return undefined;
-      above ||= under;
+    // The parents this writer's line passes, including one missing from the table.
+    const line = new Set<number>([pid]);
+    let current = byPid.get(pid);
+    let broken = false;
+    while (current && current.parent > 0 && !line.has(current.parent)) {
+      line.add(current.parent);
+      if (writing.has(current.parent)) above.add(current.parent);
+      current = byPid.get(current.parent);
+      broken = !current;
     }
-    if (!above) chosen.push(pid);
+    // A broken line still answers for every writer it passed before the break.
+    if (broken && running.some((other) => !line.has(other))) return undefined;
   }
-  return chosen;
+  return running.filter((pid) => !above.has(pid));
 }

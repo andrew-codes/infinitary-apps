@@ -22,9 +22,10 @@ export function keptOutsideKinds(
 }
 
 /**
- * The names a call reached each kept kind by before its words were
- * fenced: its identity, its connections' ids and their names now
- * (`LegacyCalls`).
+ * The names a call reached each kept kind by, for words saved with no marks
+ * (`LegacyCalls`): its identity, its connections' ids and their names now.
+ * Google's answers were saved so before they were fenced, and X's refusals
+ * too, whose row alone says its label (`IntegrationConnection.kept`).
  */
 export function legacyOutsideCalls(
   bindings: readonly IntegrationBinding[],
@@ -32,16 +33,24 @@ export function legacyOutsideCalls(
 ): LegacyCalls[] {
   const settings = store.read();
   return bindings.flatMap((binding) => {
-    if (!binding.fence || !binding.kept) return [];
-    const ids = [
-      ...(binding.identity ? [binding.identity.id] : []),
-      ...binding.connections().map((connection) => connection.id),
-    ];
-    const names = new Set([
-      ...ids,
-      ...(binding.identity ? [binding.identity.name] : []),
-      ...ids.flatMap((id) => settings[id]?.name ?? []),
-    ]);
-    return [{ label: binding.fence, names: [...names] }];
+    const { identity, fence, kept } = binding;
+    const connections = binding.connections();
+    const calls = (label: string, ids: readonly string[], names: readonly string[]) => ({
+      label,
+      names: [...new Set([...ids, ...names, ...ids.flatMap((id) => settings[id]?.name ?? [])])],
+    });
+    if (fence && kept)
+      return [
+        calls(
+          fence,
+          [...(identity ? [identity.id] : []), ...connections.map(({ id }) => id)],
+          identity ? [identity.name] : [],
+        ),
+      ];
+    return connections.flatMap((connection) =>
+      connection.fence && connection.kept
+        ? [calls(connection.fence, [connection.id], connection.name ? [connection.name] : [])]
+        : [],
+    );
   });
 }

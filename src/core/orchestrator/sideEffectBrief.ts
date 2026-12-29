@@ -1,4 +1,5 @@
 import { appTool } from "../axi/appToolWords";
+import { currentReceipt } from "../storage/changeProjection";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskGraph } from "../tasks/taskGraph";
 
@@ -14,17 +15,18 @@ export type SideEffectWait = Pick<
   | "status"
   | "closedReason"
   | "delivery"
+  | "changeReceipt"
   | "outcome"
   | "outcomeSummary"
   | "shape"
 > & {
   result?: Record<string, unknown>;
   /** The merged parts a done wait with no merge of its own shipped in (`TaskGraph.mergedWork`). */
-  mergedParts?: readonly Pick<TaskRecord, "id" | "key" | "delivery">[];
+  mergedParts?: readonly Pick<TaskRecord, "id" | "key" | "delivery" | "changeReceipt">[];
 };
 
-function mergedWords(task: Pick<TaskRecord, "delivery">): string {
-  const sha = task.delivery?.mergedSha;
+function mergedWords(task: Pick<TaskRecord, "delivery" | "changeReceipt">): string {
+  const sha = currentReceipt(task)?.sha;
   // i18n-exempt: a crewmate's brief, never shown to a person
   return sha ? `merged at commit ${sha}` : "merged";
 }

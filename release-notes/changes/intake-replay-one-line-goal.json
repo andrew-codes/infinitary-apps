@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-one-line-goal",
+      "reason": "Internal: the outside intake replay scorer reads an outside request up to the sentence that keeps the step off the issue, so a correct goal written on one line passes; nothing a person sees changes."
+    }
+  ]
+}

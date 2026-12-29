@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: kunchenguid/firstmate에서 옮겨 오기
 description: kunchenguid/firstmate 폴더를 건드리지 않고 프로젝트, 대기 중인 작업, 상시 지침, 비밀 정보 파일을 Infinitary로 옮깁니다.
 ---

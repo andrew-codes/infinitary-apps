@@ -1,4 +1,4 @@
-import type { DiskReceipt, DiskResources } from "@shared/diskResources";
+import { type DiskReceipt, type DiskResources, diskNameSchema } from "@shared/diskResources";
 import { DiskDiagnosis, type DiskProcessSource } from "./diskDiagnosis";
 import type { DiskTaskFolders } from "./diskFolders";
 import type { DiskPauses } from "./diskPauses";
@@ -100,7 +100,19 @@ export class DiskWatch {
       }
     }
     const mounted = incomplete ? new Map(this.mountedByDevice) : new Map<bigint, string>();
+    // The first folder on a volume may be app data even when a working copy shares it.
+    const work = new Set(
+      space.placed?.flatMap(({ location, mountIdentity }) =>
+        location.kind === "task-root" && location.root === "working-copy" ? [mountIdentity] : [],
+      ),
+    );
     const reading = fresh.map((space) => {
+      const label = space.diskName;
+      const panelDisk =
+        label?.kind === "startup" ||
+        (label && work.has(space.mountIdentity) && diskNameSchema.safeParse(label.name).success)
+          ? label
+          : undefined;
       const { device, freeBytes, totalBytes, location, mountIdentity, volumeIdentity } = space;
       if (this.mountedByDevice.get(device) !== mountIdentity) this.diagnosis.forget(device);
       mounted.set(device, mountIdentity);
@@ -133,6 +145,7 @@ export class DiskWatch {
         location,
         volumeIdentity,
         needsBaseline,
+        ...(panelDisk ? { panelDisk } : {}),
         present: true,
         episode,
       };

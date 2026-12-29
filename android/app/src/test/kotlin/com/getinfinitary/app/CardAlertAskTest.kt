@@ -2,10 +2,14 @@ package com.getinfinitary.app
 
 import android.app.Application
 import android.provider.Settings
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +48,11 @@ class CardAlertAskTest : PhoneScreenFixture() {
 
     @Test @Config(qualifiers = "+night") fun theAskInDark() {
         ask(dark = true)
+        val drawn = compose.onNodeWithTag("push-ask").captureToImage().toPixelMap()
+        // Beside the words, inside the dialog's own padding.
+        val beside = (8 * context.resources.displayMetrics.density).toInt()
+        assertEquals("the dialog's panel", PhonePalette.Dark.panel.toArgb(), drawn[beside, drawn.height / 2].toArgb())
+        FieldPixels.of(compose, "push-ask-line").rowsOf(PhonePalette.Dark.secondary)
         dialogPicture("push-ask-dark")
     }
 

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "chrome-open-after-move-within-page",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate opening a page in Chrome right after moving within a page now gets the page it opened",
+      "body": "When a task's browser runs in Google Chrome, a crewmate that moved within a page, such as to a section further down, and then opened another page straight away could be told about the page it had just left. It now waits for the page it opened, as the built-in browser already did.",
+      "noPicture": "No screen changes: the crewmate's answer about the page it opened is now correct.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

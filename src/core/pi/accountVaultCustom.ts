@@ -22,6 +22,7 @@ export type AccountVaultCustomHost = {
   /** Who hears a connection's allowance reader change; shared with `onAllowanceReaderChange`. */
   readonly readerListeners: ReadonlySet<(accountId: string) => void>;
   liveAccounts(): AccountRecord[];
+  /** The live registry row, never a copy: a save's new name is set on it before `saveRegistry`. */
   requireAccount(accountId: string): AccountRecord;
   refFor(account: AccountRecord): AccountRef;
   saveRegistry(): void;
@@ -166,7 +167,7 @@ export class AccountVaultCustom {
         // Warm-up skipped the runtime while the models were unchecked; the
         // checked replacement is what makes them offered.
         if (account.enabled && !paused) await this.host.runtimeFor(account.id);
-        return account;
+        return { ...account };
       } finally {
         release?.();
       }

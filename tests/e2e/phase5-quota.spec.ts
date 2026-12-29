@@ -9,6 +9,7 @@ import { seedAccountAuth, seedAccountRegistry, seedAccountStore } from "./accoun
 import { expectClaudeConnected, launchSignedInClaude } from "./claudeAccount";
 import type { LaunchedApp } from "./launch";
 import { writeMockClaudeClient } from "./mockClaudeClient";
+import { writeMockCodexClient } from "./mockCodexClient";
 import {
   alwaysUseSwitch,
   levelLane,
@@ -298,12 +299,19 @@ test.beforeAll(async () => {
   const userDataDir = scratchDir("infinitary-e2e-");
   seedAccounts(userDataDir);
   const claudeClient = writeMockClaudeClient(scratchDir("infinitary-claude-stub-"));
+  // A missing Codex would offer installation alongside the connected subscriptions.
+  const codex = writeMockCodexClient(join(userDataDir, "codex-client"), {
+    accountId: CODEX_PERSONAL,
+    available: 0,
+    credits: [],
+  });
   launched = await launchSignedInClaude(CLAUDE_PERSONAL, {
     withMockProvider: true,
     userDataDir,
     env: {
       INFINITARY_QUOTA_FIXTURE_DIR: fixtureDir,
       INFINITARY_CLAUDE_CLI: claudeClient,
+      INFINITARY_CODEX_CLI: codex.path,
     },
   });
   // The flagship pin is a persisted setting; mark Personal as Firstmate's.

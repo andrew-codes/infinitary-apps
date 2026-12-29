@@ -91,20 +91,9 @@ export class StandbyLockKeeper {
       /* A failed or cancelled confirmation keeps nothing. */
     }
     if (!confirmed) return { state: "refused", key: null };
-    const held = await readStandbyLock(host.custody);
-    if (held === "unavailable") return { state: "unavailable", key: null };
-    let key = held?.publicKey;
-    if (!key) {
-      const made = makeLock();
-      const bytes = Buffer.from(JSON.stringify(made));
-      try {
-        if ((await host.custody.write("root", bytes)) !== "stored")
-          return { state: "unavailable", key: null };
-      } finally {
-        bytes.fill(0);
-      }
-      key = made.publicKey;
-    }
+    const lock = await keepStandbyLock(host.custody);
+    if (lock === "unavailable") return { state: "unavailable", key: null };
+    const key = lock.key;
     // A half this store cannot keep now leaves the lock X25519 until the home's next upgrade.
     const half = hybrid ? await keepHalf(host.custody) : undefined;
     return {
@@ -159,23 +148,51 @@ export async function readStandbyHalf(
 }
 
 /**
- * This computer's ML-KEM half, made and kept now when it has none: undefined
- * where this runtime has no ML-KEM, unavailable when the store cannot read or
- * keep it now. Only the half's own item is written.
+ * Keeping a lock follows confirmation here or the move's confirmation at
+ * the sending home. Passive reads above never exercise a renewal capability.
  */
+async function keepKey<T>(
+  custody: SecretCustody,
+  slot: "root" | "post-quantum",
+  decode: (bytes: Buffer) => T | undefined,
+  make: () => T | undefined,
+): Promise<{ held: T; made: boolean } | "unavailable" | undefined> {
+  try {
+    const read = await custody.read(slot);
+    if (read.kind === "value") {
+      try {
+        const held = decode(read.bytes);
+        if (held) return { held, made: false };
+      } finally {
+        read.bytes.fill(0);
+      }
+    }
+    const renew = read.kind === "unavailable" ? read.renew : undefined;
+    if (read.kind === "locked" || (read.kind === "unavailable" && !renew)) return "unavailable";
+    const held = make();
+    if (!held) return undefined;
+    const bytes = Buffer.from(JSON.stringify(held));
+    try {
+      const result = await (renew ? renew(bytes) : custody.write(slot, bytes));
+      return result === "stored" ? { held, made: true } : "unavailable";
+    } finally {
+      bytes.fill(0);
+    }
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function keepStandbyLock(custody: SecretCustody) {
+  const kept = await keepKey(custody, "root", readHeldLock, makeLock);
+  if (!kept || kept === "unavailable") return "unavailable" as const;
+  return { key: kept.held.publicKey, made: kept.made };
+}
+
+/** A runtime without ML-KEM can still keep the original lock. */
 export async function keepHalf(
   custody: SecretCustody,
 ): Promise<HeldHalf | undefined | "unavailable"> {
-  const held = await readStandbyHalf(custody);
-  if (held !== undefined) return held;
-  const made = makeHalf();
-  if (!made) return undefined;
-  const bytes = Buffer.from(JSON.stringify(made));
-  try {
-    return (await custody.write("post-quantum", bytes)) === "stored" ? made : "unavailable";
-  } catch {
-    return "unavailable";
-  } finally {
-    bytes.fill(0);
-  }
+  const kept = await keepKey(custody, "post-quantum", readHeldHalf, makeHalf);
+  return kept === "unavailable" ? kept : kept?.held;
 }

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "card-sections",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Go straight to a section of a card",
+      "body": "On a call from your computer, ask to see part of the card in front, such as its storage format, and your first mate brings that heading, folded part, question or figure to the top, opens it when it is folded, and marks the words you name. It now hears the whole card, up to 16,000 characters, so it can answer from any part. By hand, open command search and choose Go to a section in this card to pick one by name.",
+      "picture": {
+        "dark": "card-sections-dark.webp",
+        "light": "card-sections-light.webp",
+        "alt": "A decision card scrolled to its folded part Storage format, now open, with the words One row per marker marked."
+      },
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

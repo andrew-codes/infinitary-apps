@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "dropped-start-stops-starting",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task you stop while it is starting no longer reads Still starting",
+      "body": "When you stop a task whose Start still waits for your first mate, such as with the terminal's task stop, its record now reads Dropped alone. Before, it could also read Still starting, and the board kept it starting, until Infinitary restarted.",
+      "noPicture": "The record's title row shows the same Dropped line it shows for any dropped task; only the leftover Still starting goes.",
+      "noDocsSite": "The docs site does not describe stopping a task while it starts; this fix makes the record match the drop.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

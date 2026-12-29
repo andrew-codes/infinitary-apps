@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "configured-git-hooks",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Hooks in your Git configuration now run for crewmates on a Mac",
+      "body": "A hook you set in your Git configuration, such as one that refuses a push, was skipped without a word when a crewmate on a Mac ran Git. The Git that comes with the app is now 2.56.1, so those hooks run there as they do with your own Git. The app's own Git steps, such as making a working copy, still skip them, now on every Git version. If one of your hooks is named after a Git event, such as [hook \"pre-push\"], this Git stops with an error that says the name collides with a known event name. Give the hook another name, and leave no line under the old one.",
+      "noPicture": "The change is in how Git runs, and no screen looks different.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "overlapping-kept-answers",
+      "reason": "When two of a crewmate's commands of one app tool both run past its shell's limit, each answer is now kept and read back once by a later command, instead of the second replacing the first. Only a crewmate's command output changes; nothing a person sees in the app changes."
+    }
+  ]
+}

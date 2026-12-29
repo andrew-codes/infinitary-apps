@@ -8,6 +8,8 @@ import type { ShellGet, ShellSet, ShellState } from "./store";
  * while its own box is still as it lent it, so words typed here meanwhile
  * are never replaced; memory only, as the composer is. Words the overlay
  * kept because no window lent for them come into a box that holds nothing.
+ * Words that come while the box holds words typed meanwhile go back to the
+ * main process to be kept, so neither draft is lost.
  */
 
 type Lent = Pick<ShellState, "inputText" | "pastes" | "attachments" | "lastSent" | "replacing">;
@@ -44,13 +46,38 @@ function unchanged(now: Lent, lent: Lent): boolean {
   );
 }
 
+const chipIds = (chips: readonly { id: string }[]) => chips.map((chip) => chip.id).join("\n");
+
+/**
+ * Whether the overlay handed back what it was lent. Its chips crossed the
+ * process boundary as copies, so they compare by id, not by identity.
+ */
+function handedBackAsLent(back: Lent, lent: Lent): boolean {
+  return (
+    back.inputText === lent.inputText &&
+    back.replacing === lent.replacing &&
+    chipIds(back.pastes) === chipIds(lent.pastes) &&
+    chipIds(back.attachments) === chipIds(lent.attachments)
+  );
+}
+
+/** Words that came back while this box held words typed here: kept in the main process instead. */
+function keepAside(draft: MainDraft): void {
+  void window.infinitary.cardOverlay.keep(draft).catch(() => {});
+}
+
 /** The kept words, into the box only while it holds nothing; asked again whenever main says some are kept. */
 function takeKept(get: ShellGet, set: ShellSet): void {
   if (holdsWords(mainDraftOf(get()))) return;
   void window.infinitary.cardOverlay
     .takeKept()
     .then((kept) => {
-      if (!kept || holdsWords(mainDraftOf(get()))) return;
+      if (!kept) return;
+      // Typing began here while they were on their way.
+      if (holdsWords(mainDraftOf(get()))) {
+        keepAside(kept);
+        return;
+      }
       const back = composerOf(kept);
       set({
         inputText: back.inputText,
@@ -83,9 +110,10 @@ export function followOverlayLending(get: ShellGet, set: ShellSet): void {
     lending = null;
     const now = get();
     const back = composerOf(draft);
+    const typedHere = !unchanged(now, lent);
     set({
       // Words typed here while the overlay was up stay.
-      ...(unchanged(now, lent)
+      ...(!typedHere
         ? {
             inputText: back.inputText,
             pastes: back.pastes,
@@ -97,5 +125,9 @@ export function followOverlayLending(get: ShellGet, set: ShellSet): void {
       // A message sent from the overlay is the one Up brings back, unless one was sent here since.
       ...(now.lastSent === lent.lastSent ? { lastSent: back.lastSent } : {}),
     });
+    // The overlay's own words, changed from what this box lent, are kept rather than lost.
+    // Its recall was settled just above, so the kept copy carries none to replace a later one.
+    if (typedHere && holdsWords(draft) && !handedBackAsLent(back, lent))
+      keepAside({ ...draft, lastSent: null });
   });
 }

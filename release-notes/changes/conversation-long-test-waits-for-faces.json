@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "conversation-long-test-waits-for-faces",
+      "reason": "Test-only fix: the long conversation browser test waits for the window's fonts before its scroll steps, so a font landing mid-step no longer rewraps the replies it measures. Nothing in the app changes."
+    }
+  ]
+}

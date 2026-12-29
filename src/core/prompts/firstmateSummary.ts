@@ -10,8 +10,8 @@
  * writes its own summary.
  *
  * The words were tuned on the fold summary evaluation
- * (docs/account-evaluation.md, "Fold summary evaluation"). They name no tool,
- * so they read the same whether the first mate is served tools or commands.
+ * (docs/account-evaluation.md, "Fold summary evaluation"). They name no
+ * tool or command.
  */
 // i18n-exempt: served to the first mate's model, never shown
 export const FIRSTMATE_SUMMARY_INSTRUCTIONS = `These instructions replace the nine sections above for this conversation. Write the summary with exactly these five headings, in this order, and no others:
@@ -22,7 +22,7 @@ export const FIRSTMATE_SUMMARY_INSTRUCTIONS = `These instructions replace the ni
 4. The captain's rulings
 5. Next step
 
-The summary is your only memory of this conversation once it folds: the earlier summary and every message here are gone after it. The host then resends a complete context (crew, tasks, cards, open asks with only their first words, directions), you read your open work again, and every task's record stays readable. So the summary keeps what none of those give back: the captain's own words, what you owe and what you were in the middle of. You have up to 6,000 tokens (about 20,000 characters). Use them: an item too many costs little, and an item left out is lost for good.
+The summary is your only memory of this conversation once it folds: the earlier summary and every message here are gone after it. The host then resends the context (crew, tasks and cards, most as one line each, open asks with only their first words, directions whole), and every task's record stays readable. So the summary keeps what none of those give back: the captain's own words, what you owe and what you were in the middle of. You have up to 6,000 tokens (about 20,000 characters). Use them: an item too many costs little, and an item left out is lost for good.
 
 Most losses are items only the earlier summary still holds. So use your analysis as a checklist, not a story: go through the earlier summary from its first line to its last, then through this conversation, and list in a few words each captain ask and each step still to come, marking it open or closed with what closed it. Then write the summary from that list, with every item marked open in it. Carry every open ask and every step still to come, however old and however briefly it is mentioned there, unless something later shows it answered, done or withdrawn.
 

@@ -4,6 +4,7 @@ import type { ScheduleRecord, ScheduleSpec } from "../storage/scheduleStore";
 import type { AppUpdateWait, TaskRecord } from "../storage/taskRecords";
 import { eventStartWait, gateAfterEventWait, waitingStep } from "../tasks/queueWait";
 import { isSideEffectWait } from "../tasks/sideEffectMoment";
+import { liveGate, liveGates } from "../tasks/taskHolds";
 import type { TaskService } from "../tasks/taskService";
 
 /** The event a hold ends sooner on, as a put-off's event names it (`PutOffUntil`). */
@@ -219,7 +220,7 @@ export class HoldRules {
       part?.status === "open" &&
       part.startedAt === null &&
       !part.delivery?.captainAction &&
-      !part.gate &&
+      !liveGate(part) &&
       (part.shape?.side_effect || this.host.tasks.graph.waitingOn(part.id).some(isSideEffectWait))
     ) {
       const refusal = this.eventRefusal(hold.onEvent, part.projectId ?? null);
@@ -368,8 +369,8 @@ export class HoldRules {
   appRan(device: string | null, version: string): void {
     this.running.set(device ?? HOME_COMPUTER, version);
     for (const record of this.host.tasks.listActive()) {
-      const update = record.gate?.update;
-      if (record.gate?.kind !== "at-time" || !update || update.device !== device) continue;
+      const update = liveGates(record).continuation?.update;
+      if (!update || update.device !== device) continue;
       if (!updateInstalled(update, version)) continue;
       this.host.endUpdateHold(
         record.id,
@@ -413,7 +414,8 @@ export class HoldRules {
     const name = task?.key || taskId;
     const reason = anew?.trim() ? cutText(anew.trim(), 120) : (task?.gate?.reason ?? "");
     const step = Boolean(task?.delivery?.captainAction);
-    if (task?.status !== "open" || task.gate?.kind !== "at-time" || task.gate.until !== undefined)
+    const pending = liveGates(task).continuation;
+    if (task?.status !== "open" || !pending || pending.until !== undefined)
       // i18n-exempt: a tool answer served to the first mate, not shown to a person
       return {
         ok: false,
@@ -449,7 +451,7 @@ export class HoldRules {
     } catch (caught) {
       return lift(caught instanceof Error ? caught.message : String(caught));
     }
-    this.host.tasks.placement.setGate(taskId, { ...task.gate, reason, ref: ruleId });
+    this.host.tasks.placement.setGate(taskId, { ...pending, reason, ref: ruleId });
     return {
       ok: true,
       // i18n-exempt: a tool answer served to the first mate, not shown to a person
@@ -467,7 +469,8 @@ export class HoldRules {
   watchDeclaredSteps(): void {
     if (!this.rules) return;
     for (const task of this.host.tasks.listOpen()) {
-      if (task.gate?.kind !== "at-time" || task.gate.until !== undefined || task.gate.ref) continue;
+      const pending = liveGates(task).continuation;
+      if (!pending || pending.until !== undefined || pending.ref) continue;
       if (!waitingStep(task)) continue;
       const declared = this.plannedEvent(task);
       if (declared) this.watchStart(task.id, declared);
@@ -517,12 +520,12 @@ export class HoldRules {
   ran(taskId: string, ruleId: string, events: string): void {
     const task = this.host.tasks.get(taskId);
     if (task?.status === "open") {
-      if (task.gate?.kind !== "at-time" || task.gate.ref !== ruleId) return;
+      if (liveGates(task).continuation?.ref !== ruleId) return;
       this.host.tasks.placement.setGate(
         taskId,
         gateAfterEventWait(task),
         // i18n-exempt: an English timeline note, as a hold's own lines are
-        `What its ${task.delivery?.captainAction ? "card" : "start"} waited for came: ${task.gate.reason ?? "its outside event"}`,
+        `What its ${task.delivery?.captainAction ? "card" : "start"} waited for came: ${task.gate?.reason ?? "its outside event"}`,
       );
       this.host.sweep?.();
       return;
@@ -545,8 +548,7 @@ export class HoldRules {
       // A started task's hold, or an unstarted part's start wait (`watchStart`).
       const stands =
         (task?.status === "active" || task?.status === "open") &&
-        task.gate?.kind === "at-time" &&
-        task.gate.ref === rule.id;
+        liveGates(task).continuation?.ref === rule.id;
       if (!stands) rules.cancel(rule.id);
     }
   }

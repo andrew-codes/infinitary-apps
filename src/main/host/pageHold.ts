@@ -3,17 +3,25 @@ import type { ProtocolPage, ProtocolState } from "./pageProtocol";
 
 /**
  * Whether the captain holds the page's browser, so its documents may write
- * the clipboard (`pickerGuard` in pageProtocol.ts, docs/task-browser.md,
+ * the clipboard (`pickerGuard` in pageGuard.ts, docs/task-browser.md,
  * "Copy"), and the hold each session's new documents run, by session ("" for
  * the page's own). Each change runs after the last.
  */
 export type Holding = {
-  /** What the host passes the guard's answer function to hold or release it (`holdScript`). */
+  /**
+   * What the host passes the guard's answer function to hold or release it
+   * (`holdScript`) and to answer its asks (`answerScript`).
+   */
   key: string;
   held: boolean;
   scripts: Map<string, string>;
   /** The sessions whose guard is in, which a change reaches. */
   ready: Set<string>;
+  /**
+   * The sessions with a document let use the camera or microphone since the
+   * last release, which a release reaches even where nothing was held.
+   */
+  capturing: Set<string>;
   queue: Promise<void>;
 };
 
@@ -23,6 +31,7 @@ export function newHolding(): Holding {
     held: false,
     scripts: new Map(),
     ready: new Set(),
+    capturing: new Set(),
     queue: Promise.resolve(),
   };
 }
@@ -37,8 +46,24 @@ export function holdScript(answerName: string, holdKey: string, held: boolean): 
 }
 
 /**
- * Hold or release every document of the page's clipboard: held while the
- * captain holds the browser, released at Return control.
+ * The host's answer to a document's ask (`pickerGuard`, docs/task-browser.md,
+ * "A site's asks"), by the ask's number, with the key as a hold has it: a
+ * page that finds the answer function and calls it itself answers nothing.
+ */
+export function answerScript(
+  answerName: string,
+  hostKey: string,
+  n: number,
+  allow: boolean,
+): string {
+  return `try { window[${JSON.stringify(answerName)}](${n}, ${allow}, ${JSON.stringify(hostKey)}); } catch {}`;
+}
+
+/**
+ * Hold or release every document of the page: held while the captain holds
+ * the browser, so its clipboard may be written, and released at Return
+ * control, which also ends every camera and microphone track its documents
+ * keep (`pickerGuard`).
  */
 export function holdPage(page: ProtocolPage, state: ProtocolState, held: boolean): Promise<void> {
   const holding = state.holding;
@@ -48,6 +73,7 @@ export function holdPage(page: ProtocolPage, state: ProtocolState, held: boolean
     if (key && !frames.has(key)) {
       holding.ready.delete(key);
       holding.scripts.delete(key);
+      holding.capturing.delete(key);
     }
   }
   return holdSessions(
@@ -100,9 +126,16 @@ function holdSessions(
             sessionId,
           );
           holding.scripts.set(key, made.identifier);
-        } else if (!holding.held && identifier !== undefined) {
+        } else if (!holding.held && (identifier !== undefined || holding.capturing.has(key))) {
           holding.scripts.delete(key);
-          await page.sendTo("Page.removeScriptToEvaluateOnNewDocument", { identifier }, sessionId);
+          holding.capturing.delete(key);
+          if (identifier !== undefined) {
+            await page.sendTo(
+              "Page.removeScriptToEvaluateOnNewDocument",
+              { identifier },
+              sessionId,
+            );
+          }
           const once = await page.sendTo<{ identifier: string }>(
             "Page.addScriptToEvaluateOnNewDocument",
             script(false),

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "self-merging-note-waits-for-its-merge",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A change that merges on its own shows its note once, after it merges",
+      "body": "When one of your standing directions lets a change merge on its own, its note waits off your stack until the merge is done. If the change got a new version first, the note could show up early, minutes before anything had merged. It now keeps waiting while your direction is asked about the new version. If your direction no longer covers the change, its card still comes to you.",
+      "noPicture": "Nothing on screen looks different: the same note shows once, after its merge, instead of before it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

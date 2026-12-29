@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-crewmate-camera-refused",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A site's camera and microphone stay refused while a crewmate drives its browser",
+      "body": "While a crewmate drives a task's browser, a site's request for your camera or microphone is refused however the site words it or through an older way of asking, even when you allowed that site in another browser you hold. After you take control and allow it, the site gets only the camera or microphone it asked you for.",
+      "noPicture": "The view looks as it did; what changes is whether a site's camera or microphone request gets past its ask, which a still of the view cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

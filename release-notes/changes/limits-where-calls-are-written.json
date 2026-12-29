@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "limits-where-calls-are-written",
+      "reason": "Internal: the crew's command templates, help and one refusal now state four limits crewmates learned only by being refused: a risk reason's length, the record views and columns a query may read, the task search flag and a short title's room. Nothing a person sees changes."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conformance.schema.json",
+  "title": "Conformance report",
+  "description": "What the kit found about one driver.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocolVersion", "driver", "levels", "checks"],
+  "properties": {
+    "protocolVersion": {
+      "type": "string"
+    },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "levels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["core", "inside", "services"],
+      "properties": {
+        "core": {
+          "enum": ["passed", "failed", "not-run"]
+        },
+        "inside": {
+          "enum": ["passed", "failed", "not-run"]
+        },
+        "services": {
+          "enum": ["passed", "failed", "not-run"]
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "level", "title", "outcome"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "enum": ["core", "inside", "services"]
+          },
+          "title": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": ["passed", "failed", "not-claimed", "not-run"]
+          },
+          "milliseconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

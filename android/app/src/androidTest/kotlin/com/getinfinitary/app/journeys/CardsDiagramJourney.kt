@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
  * scrolls the card and opens nothing; a tap on the map opens the Card diagram cover with the live map, where a pinch
  * enlarges a box, a drag moves it, Fit fits it again, a tap chooses the box, a tap on the chosen box goes into it, and
  * turning the phone keeps the box on the screen; Done closes the cover and the card's map stands where the cover left it.
+ * Then a Before and After pair's line follows a sideways drag and a drag up scrolls its card (`verifyCompareDrag`).
  */
 @RunWith(AndroidJUnit4::class)
 class CardsDiagramJourney : Journey() {
@@ -56,7 +57,7 @@ class CardsDiagramJourney : Journey() {
         val opened = facts.check("A tap on the map opens the Card diagram cover with the live map, fitted") {
             CardNodes.reveal(device, box) ?: run { fail("The card never shows $part again\n${tree()}"); error("unreachable") }
             val shown = steady(box) ?: run { fail("The map lost $part\n${tree()}"); error("unreachable") }
-            device.click(shown.centerX(), shown.centerY())
+            device.tapWhenStill(shown.centerX(), shown.centerY())
             requireVisible(By.text(COVER_TITLE), "the Card diagram cover after one tap on the map")
             if (!CardNodes.waitUntil(20_000) { inner() != null }) fail("The cover never drew $part\n${tree()}")
             fitted = steady(inner) ?: run { fail("The cover lost $part\n${tree()}"); error("unreachable") }
@@ -98,7 +99,7 @@ class CardsDiagramJourney : Journey() {
         }
         facts.check("Fit draws the map as it opened") {
             val fit = inCover { it.label == "Fit" }?.bounds ?: run { fail("The cover offers no Fit\n${tree()}"); error("unreachable") }
-            device.click(fit.centerX(), fit.centerY())
+            device.tapWhenStill(fit.centerX(), fit.centerY())
             if (!CardNodes.waitUntil(WAIT_MS) { drawing()?.sameAs(fittedDrawing) == true }) fail("Fit draws the map as it opened\n${tree()}")
         }
 
@@ -107,7 +108,7 @@ class CardsDiagramJourney : Journey() {
         val chosen = { inCover { it.label.startsWith("$part:") } }
         facts.check("A tap chooses the box") {
             val unchosen = still()
-            device.click(fitted.centerX(), fitted.centerY())
+            device.tapWhenStill(fitted.centerX(), fitted.centerY())
             if (!CardNodes.waitUntil(WAIT_MS) { chosen() != null }) {
                 val drawn = still()
                 val changed = drawn != null && unchosen != null && !drawn.sameAs(unchosen)
@@ -117,7 +118,7 @@ class CardsDiagramJourney : Journey() {
             picture("3-cover-chosen")
         }
         facts.check("A tap on the chosen box goes into it, where nothing is chosen yet") {
-            device.click(fitted.centerX(), fitted.centerY())
+            device.tapWhenStill(fitted.centerX(), fitted.centerY())
             if (!CardNodes.waitUntil(WAIT_MS) { inCover { it.className == "Button" && it.label == part } != null })
                 fail("A tap on the chosen box goes into $part\n${tree()}")
             if (!CardNodes.waitUntil(WAIT_MS) { chosen() == null }) fail("Inside a box nothing is chosen yet\n${tree()}")
@@ -165,6 +166,57 @@ class CardsDiagramJourney : Journey() {
             if (!CardNodes.waitUntil(WAIT_MS) { handed() != null }) fail("The card's map goes into $part too\n${tree()}")
             CardNodes.reveal(device, handed)
             picture("6-card-after-cover")
+        }
+        facts.requireAll()
+        verifyCompareDrag()
+    }
+
+    /**
+     * INF-16998's approved plan, what the iPhone's `verifyCompareDrag` checks: a finger dragged sideways on a Before and
+     * After pair moves its line, and the pair's stage claims `pan-y`, so a finger dragged up from the pair scrolls the
+     * card and leaves the line where it was. Data: a first mate card holding one pair with words under it, whose own
+     * script writes where the line stands. Completion: the sideways drag moves the line toward where the finger rests;
+     * the drag up moves the pair up the screen, the words still say where the sideways drag left the line, and no
+     * picture viewer opened. It runs inside the part's one test, as each Android journey class is one run of one test
+     * on one joined phone.
+     */
+    private fun verifyCompareDrag() {
+        val fixture = home("compare-card")
+        val title = fixture.getString("title")
+        val pair = fixture.getString("pair")
+        requireVisible(By.res("card-title").text(title), "the Before and After card", REACH_MS)
+        // Android's reader names the stage by its value words then its label ("Before 50%, After 50%, <pair>"), in
+        // either field, so the label is read as the end of the name.
+        val stage = {
+            CardNodes.read(instrumentation).firstOrNull { it.description.endsWith(pair) || it.text.endsWith(pair) }?.bounds
+        }
+        val lineAt = { CardNodes.read(instrumentation).firstOrNull { it.label.startsWith("Line at ") }?.label }
+        if (!CardNodes.waitUntil(20_000) { stage() != null && lineAt() == fixture.getString("line") }) {
+            fail("The card never drew its pair as one picture\n${tree()}")
+        }
+        val facts = Facts(::tree)
+        var dragged = ""
+        facts.check("A finger dragged sideways on the pair moves its line") {
+            CardNodes.reveal(device, stage) ?: run { fail("The card never shows its pair\n${tree()}"); error("unreachable") }
+            val shown = steady(stage) ?: run { fail("The pair never stood still\n${tree()}"); error("unreachable") }
+            picture("7-compare-in-card")
+            val to = shown.left + shown.width() * 85 / 100
+            device.swipe(shown.centerX(), shown.centerY(), to, shown.centerY(), DRAG_STEPS)
+            val rightward = { lineAt()?.removePrefix("Line at ")?.toIntOrNull()?.let { it > 65 } == true }
+            if (!CardNodes.waitUntil(WAIT_MS, rightward)) fail("A sideways drag moves the line: ${lineAt()}\n${tree()}")
+            dragged = lineAt().orEmpty()
+            picture("8-compare-dragged")
+        }
+        facts.check("A finger dragged up from the pair scrolls the card and leaves the line where it was") {
+            val before = steady(stage) ?: run { fail("The pair never stood still\n${tree()}"); error("unreachable") }
+            val x = before.left + before.width() * 30 / 100
+            val y = before.top + before.height() * 70 / 100
+            device.swipe(x, y, x, y - DRAG_UP, DRAG_STEPS)
+            val after = steady(stage) ?: run { fail("The pair went from the page after a drag up\n${tree()}"); error("unreachable") }
+            assertTrue("A drag up on the pair scrolls the card: $before to $after\n${tree()}", after.top < before.top - 60)
+            assertEquals("A drag up on the pair leaves the line where it was", dragged, lineAt())
+            requireAbsent(By.text(PICTURE_TITLE), "A drag on the pair opens no picture viewer")
+            picture("9-compare-scrolled")
         }
         facts.requireAll()
     }
@@ -228,6 +280,8 @@ class CardsDiagramJourney : Journey() {
 
     private companion object {
         const val COVER_TITLE = "Card diagram"
+        /** The picture viewer's title, as `CardsMediaJourney` reads it. */
+        const val PICTURE_TITLE = "Card picture"
         const val DRAG_UP = 240
         /** About five milliseconds a step: 240 pixels over a second and a half. */
         const val DRAG_STEPS = 300

@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "5750201927aca9d7"
-  "#a-change-to-a-project":
-    "89232d6daceb8748"
-  "#a-question-answered":
-    "874d102d02fd1a48"
-  "#a-plan-before-building":
-    "5e49c9f051684600"
-  "#research":
-    "906ba319089d713f"
-  "#a-schedule":
-    "09b345b0f338b280"
-  "#a-panel":
-    "77e772fef5b107b7"
-  "#a-subject-learned-across-days":
-    "7c1f1eb180129934"
-  "#a-small-project-for-fun":
-    "4ce25f7942517b2e"
-  "#a-look-at-a-computer-under-strain":
-    "902958c7348accca"
-  "#a-job-kept-running":
-    "cc1604b082ef3e64"
-  "#the-guidance-behind-these":
-    "13640fdeeae2b303"
 title: Ce que vous pouvez demander
 description: Les types de demandes que prennent en charge votre second et votre équipage, avec un exemple de chacune et ce qui vous revient.
 ---
@@ -67,6 +42,7 @@ Une carte qui recommande un changement ou le déconseille dit à côté de sa re
 
 Demandez un prototype ou une maquette, et la carte contient un aperçu que vous pouvez essayer et ajuster avant que rien ne soit construit.
 Pour comparer, demandez plusieurs prototypes côte à côte, et nommez le modèle de chacun si vous le souhaitez : « Montre-moi deux versions de la page d’inscription, une de Claude et une de Codex. »
+Toute carte peut prendre la forme que vous demandez : demandez à votre second ou à un équipier une carte qui bouge, réagit à vos clics ou suit l’apparence que vous décrivez, et il construit toute la carte ainsi.
 Votre second planifie aussi d’abord de lui-même quand une demande n’est pas claire ou touche plusieurs écrans.
 
 ## Une recherche {#research}

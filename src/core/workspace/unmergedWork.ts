@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
 import { HERE } from "@shared/deviceNames";
 import { git } from "./git";
+import { lacking } from "./localFetch";
+import { withScratchIndex } from "./scratchIndex";
+import { strayCloneTips } from "./taskClone";
 
 /**
  * The one reading of what a task's working copy holds that never merged
@@ -18,7 +19,11 @@ export type CopyAt = { cwd: string; repoDir: string; branch: string };
 export type UnmergedWork = {
   /** Edits in the folder, tracked or untracked (ignored files are not work), that the kept commit does not hold. */
   dirty: boolean;
-  /** Commits of its checkout and of its task branch on neither the main line nor in the kept commit. */
+  /**
+   * Commits of its task branch, and commits its checkout made, on neither
+   * the main line nor in the kept commit; never one its checkout only took
+   * in (`takenIn`).
+   */
   unlandedCommits: number;
 };
 
@@ -61,10 +66,7 @@ export async function unmergedWork(
       return branchTip ? [branchTip] : [];
     });
     if (tips.length > 0) {
-      unlandedCommits = await countCommits(copy.repoDir, tips, [
-        ...(kept ? [kept] : []),
-        ...mainLine,
-      ]);
+      unlandedCommits = await ownCommits(copy, tips, [...(kept ? [kept] : []), ...mainLine]);
       // Edits the kept commit already holds are kept: its tree is the
       // folder's whole state when it was saved.
       if (dirty && kept && tips[0])
@@ -80,7 +82,8 @@ export async function unmergedWork(
 
 /**
  * The commits a working copy's work stands on: its checkout's while the
- * folder is on disk, first, and its branch's head when that differs.
+ * folder is on disk, first, its branch's head when that differs, and then
+ * those a task's own clone holds elsewhere, which would go with it.
  * Throws when a folder on disk cannot be read as a checkout of its own.
  */
 export async function workTips(copy: CopyAt): Promise<string[]> {
@@ -91,7 +94,8 @@ export async function workTips(copy: CopyAt): Promise<string[]> {
     await assertCheckoutRoot(cwd);
     tip = await git(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]);
   }
-  return [...new Set([tip, branchTip].filter((sha): sha is string => Boolean(sha)))];
+  const tips = [tip, branchTip, ...(await strayCloneTips(cwd))];
+  return [...new Set(tips.filter((sha): sha is string => Boolean(sha)))];
 }
 
 /**
@@ -99,15 +103,61 @@ export async function workTips(copy: CopyAt): Promise<string[]> {
  * temporary index so the crewmate's own index is untouched.
  */
 export async function worktreeTree(cwd: string, tip: string): Promise<string> {
-  const index = resolve(cwd, await git(cwd, ["rev-parse", "--git-path", "infinitary-kept-index"]));
-  const env = { GIT_INDEX_FILE: index };
-  try {
+  return withScratchIndex(cwd, async (index) => {
+    const env = { GIT_INDEX_FILE: index };
     await git(cwd, ["read-tree", tip], { env });
     await git(cwd, ["add", "-A"], { env });
-    return await git(cwd, ["write-tree"], { env });
-  } finally {
-    await rm(index, { force: true });
+    return git(cwd, ["write-tree"], { env });
+  });
+}
+
+/**
+ * The commits of `tips` on none of `not` that the copy holds as its own
+ * (#1600): all of its task branch's, and of a checkout that left the branch
+ * only those past what it took in (`takenIn`), so a pull request's head or
+ * another branch it only read never counts as its work. The save before a
+ * removal still keeps every commit of both (`keepUnlandedWork`).
+ */
+async function ownCommits(
+  copy: CopyAt,
+  tips: readonly string[],
+  not: readonly string[],
+): Promise<number> {
+  const [checkout] = tips;
+  const branchTip = await commitAt(copy.repoDir, copy.branch);
+  const read = checkout && copy.cwd && checkout !== branchTip ? await takenIn(copy.cwd) : [];
+  // One a task's own clone took in and left again never came to this repository.
+  const unknown = new Set(await lacking(copy.repoDir, read));
+  const taken = read.filter((sha) => !unknown.has(sha));
+  if (!checkout || taken.length === 0) return countCommits(copy.repoDir, tips, not);
+  const held = tips.filter((tip) => tip !== checkout);
+  const ofBranch = held.length > 0 ? await countCommits(copy.repoDir, held, not) : 0;
+  return ofBranch + (await countCommits(copy.repoDir, [checkout], [...not, ...held, ...taken]));
+}
+
+/**
+ * The commits a checkout or a reset moved the copy's HEAD to that its HEAD
+ * log never shows it making there: someone else's work it only read. Every
+ * other entry - a commit, an amend, a merge or fast-forward, a cherry-pick,
+ * a rebase's steps, a pull, the copy's own creation - counts as made, so a
+ * commit it took in that way still counts, the safe side. The pool clears
+ * the log before it hands a copy on (`WorktreePool`), so an earlier task's
+ * entries never make a commit look made here. A log git cannot read takes
+ * nothing in.
+ */
+async function takenIn(cwd: string): Promise<string[]> {
+  const log = await git(cwd, ["reflog", "--format=%H%x09%gs", "HEAD"]).catch(() => "");
+  const made = new Set<string>();
+  const moved = new Set<string>();
+  for (const line of log.split("\n")) {
+    const [sha, subject = ""] = line.split("\t");
+    if (!sha) continue;
+    // i18n-exempt: git's own words for a checkout and a reset in the HEAD log, never shown to a person
+    if (subject.startsWith("checkout: moving from ") || subject.startsWith("reset: moving to "))
+      moved.add(sha);
+    else made.add(sha);
   }
+  return [...moved].filter((sha) => !made.has(sha));
 }
 
 /** Commits reachable from `from` and from none of `not`. */

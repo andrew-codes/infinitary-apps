@@ -1,0 +1,465 @@
+{
+
+  "ar": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "de": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "es": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "fr": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "ja": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "ko": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "pt-br": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "ru": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "vi": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "zh-hans": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  },
+
+  "zh-hant": {
+
+    "start": "806201a37b5f0720",
+
+    "#where-a-task-stands": "defd451ae580806b",
+
+    "#find-earlier-work": "025061f9a26ea051",
+
+    "#the-mark-beside-each-task": "ebf508fa38b04a21",
+
+    "#the-task-board": "995daa0e1f92316a",
+
+    "#a-tasks-card": "26a793357d6c7e9e",
+
+    "#a-task-split-into-parts": "9be64c333b17ce3a",
+
+    "#tags": "6bed00f97966b8f6",
+
+    "#steering-a-crewmate": "1d3f51a22bed8474",
+
+    "#rigor": "033c3ab27c1f5bdc",
+
+    "#when-a-new-review-runs": "6a247cbcabfa7cff",
+
+    "#when-a-live-check-needs-your-yes": "02d5a5cc0b16012d",
+
+    "#when-a-live-check-cannot-run": "9eacaca65498afce",
+
+    "#which-model-reviews": "aafa49e9940f1417",
+
+    "#switch-a-tasks-model": "da013bd4e54bb297",
+
+    "#change-a-tasks-reasoning": "44d42d6aff6b7ee9",
+
+    "#asking-before-merging": "ae506aacddb9ff4b",
+
+    "#a-step-that-waits-on-work": "0b054ac81962355a",
+
+    "#closing-a-task": "ca2df79640bb1c66"
+
+  }
+
+}

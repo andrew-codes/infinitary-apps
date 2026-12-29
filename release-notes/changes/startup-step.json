@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "startup-step",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "See where startup is taking time",
+      "body": "If your first mate takes a while to start, the window shows the current step and how long it has taken. You can wait while the steps advance. If restarting stalls at the same step, the window suggests Start it here. Copy details includes recent log lines to check before sharing. Report this problem opens a GitHub draft without the log.",
+      "picture": {
+        "dark": "startup-step-dark.webp",
+        "light": "startup-step-light.webp",
+        "alt": "The startup notice shows the local connection step, time on that step and total time, with Quit, Copy details and Report this problem."
+      },
+      "docsSite": ["troubleshooting"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

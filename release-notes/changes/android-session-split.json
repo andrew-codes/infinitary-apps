@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-session-split",
+      "reason": "Move parts of the Android app's session code into their own files; no app behavior changes."
+    }
+  ]
+}

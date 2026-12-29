@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "Projekt {project} nie wysyła swoich zmian w pakietach, więc nic nie zrobiono.",
+  "batchesControlStartCut": "Serwis, w którym znajduje się projekt, zbyt długo nie odpowiadał, więc nie uruchomiono żadnego pakietu. Zmiany zachowują miejsce w kolejce.",
   "batchesControlStartEmpty": "W projekcie {project} nie ma w kolejce zmiany, która mogłaby teraz wejść do pakietu, więc nie uruchomiono żadnego pakietu.",
+  "batchesControlStartNone": "Żadna z czekających zmian nie mogła wejść do pakietu, więc nie uruchomiono żadnego pakietu. Zadanie każdej zmiany podaje powód.",
   "batchesControlStartOpen": "W projekcie {project} jest już otwarty pakiet {label}, więc nie uruchomiono nowego. Następny ruszy, gdy ten się zakończy.",
   "batchesControlStartOpenPaused": "W projekcie {project} jest już otwarty pakiet {label}, więc nie uruchomiono nowego. Nowe pakiety są na pauzie, więc następny poczeka, aż go uruchomisz albo wznowisz nowe pakiety.",
   "batchesControlStopEnded": "Ten pakiet nie jest już otwarty w tej wersji, więc niczego nie przerwano. Panel Pakiety pokazuje jego obecny stan.",
@@ -11,6 +13,7 @@
   "batchesControlStopUnconfirmed": "Scalenie pakietu {label} zostało już wysłane, więc nie można go już przerwać.",
   "batchesControlStopUnread": "Aplikacja poprosiła o zamknięcie pakietu {label}, ale nie udało się odczytać jego stanu tam, gdzie znajduje się projekt, więc nie wiadomo, czy został zamknięty. Nowe pakiety są na pauzie, a aplikacja odczyta go ponownie przy następnym przebiegu.",
   "batchesPanelAfter": "po #{number}",
+  "batchesPanelBatchName": "Pakiet #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Pakiet #{number} · {count} zmiana",
@@ -18,42 +21,49 @@
     "many": "Pakiet #{number} · {count} zmian",
     "other": "Pakiet #{number} · {count} zmiany"
   },
+  "batchesPanelChangeClashesKey": "Koliduje z zadaniem {key}",
   "batchesPanelChangeClashesTrial": "Koliduje na wczesnym przebiegu pakietu #{number}",
+  "batchesPanelChangeClashesWith": "Koliduje z gałęzią {branch}",
   "batchesPanelChangeFits": "Pasuje",
   "batchesPanelChangeFix": "Poprawka wstrzymanego pakietu",
+  "batchesPanelChangeMoved": "Zmieniona od zatwierdzenia",
   "batchesPanelChangeRebuilding": "Przebudowa",
   "batchesPanelChangeRebuildingAhead": "Przebudowa, kolidowała z zadaniem {key}",
+  "batchesPanelChangeRefused": "Nie może dołączyć: {reason}",
+  "batchesPanelChangeTrying": "Właśnie próbowana",
   "batchesPanelChangeUnchecked": "Jeszcze niesprawdzona",
   "batchesPanelChangeWaitsBatchCombine": "Czeka na ponowne połączenie pakietu #{number}",
   "batchesPanelChangeWaitsBatchRepair": "Czeka na naprawę pakietu #{number}",
   "batchesPanelChangeWaitsFor": "Czeka na zadanie {key}",
   "batchesPanelChangeWaitsRepair": "Czeka na wcześniejszą naprawę",
   "batchesPanelChangeWaitsRepairAhead": "Czeka na naprawę zadania {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} zmiana",
+    "few": "{count} zmiany",
+    "many": "{count} zmian",
+    "other": "{count} zmiany"
+  },
   "batchesPanelChecking": "kontrole trwają {duration}",
   "batchesPanelCheckingFix": "kontrole trwają z poprawką {key} przed jej zatwierdzeniem",
   "batchesPanelCheckingFixFor": "kontrola poprawki {duration}",
-  "batchesPanelChecksFull": "Kontrole: zaliczone {passed}, niezaliczone {failed}, w toku {running}, stan z {time}",
+  "batchesPanelChecks": "Kontrole",
   "batchesPanelChecksUnread": "kontroli jeszcze nie odczytano",
   "batchesPanelClosed": "zamknięty",
   "batchesPanelClosedNumber": "#{number} zamknięty",
-  "batchesPanelColumnBatch": "Pakiet",
   "batchesPanelColumnChange": "Zmiana",
   "batchesPanelColumnChanges": "Zmiany",
   "batchesPanelColumnEnded": "Zakończono",
   "batchesPanelColumnFormed": "Utworzono",
   "batchesPanelColumnHeld": "Wstrzymania",
   "batchesPanelColumnJoins": "Dołączy",
-  "batchesPanelColumnNext": "Następny krok",
   "batchesPanelColumnState": "Stan",
   "batchesPanelColumnTook": "Czas trwania",
-  "batchesPanelColumnWhy": "Dlaczego",
   "batchesPanelCombining": "łączenie",
-  "batchesPanelCountFailed": "niezaliczone: {count}",
-  "batchesPanelCountPassed": "zaliczone: {count}",
-  "batchesPanelCountRunning": "w toku: {count}",
+  "batchesPanelCountQueued": "{count} czeka w kolejce swojego CI",
+  "batchesPanelCountQueuedFor": "czeka w kolejce swojego CI od {duration}",
   "batchesPanelEmpty": "Brak pakietów w tym projekcie",
   "batchesPanelEndedTook": "{time} · trwało {took}",
-  "batchesPanelFailedNames": "Niezaliczone kontrole: {names}",
   "batchesPanelFix": "poprawka {keys}",
   "batchesPanelFixRunFailed": "kontrole z poprawką {key} niezaliczone przed jej zatwierdzeniem",
   "batchesPanelFixRunPassed": "kontrole z poprawką {key} zaliczone przed jej zatwierdzeniem",
@@ -67,6 +77,7 @@
   "batchesPanelHours": "{hours} godz. {minutes} min",
   "batchesPanelInQueue": "w kolejce scalania",
   "batchesPanelJoinsAfterBatch": "Po pakiecie #{number}",
+  "batchesPanelJoinsApproved": "Po ponownym zatwierdzeniu",
   "batchesPanelJoinsBehind": "Zaraz za zadaniem {key}",
   "batchesPanelJoinsChecked": "Po sprawdzeniu",
   "batchesPanelJoinsHeld": "Do wstrzymanego pakietu",
@@ -97,6 +108,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "czeka na ciebie {duration}",
+  "batchesPanelNewBatch": "Nowy pakiet",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Nowy pakiet · {count} zmiana",
@@ -131,17 +143,31 @@
   "batchesPanelOpenSettings": "Otwórz w Ustawieniach",
   "batchesPanelOpenTask": "Otwórz {key}",
   "batchesPanelOpening": "otwieranie",
-  "batchesPanelPassedOnRerun": "Zaliczone przy ponownym uruchomieniu: {names}",
   "batchesPanelPause": "Zapauzuj",
   "batchesPanelPausedFor": "na pauzie {duration}",
   "batchesPanelPausedHeading": "Nowe pakiety na pauzie",
   "batchesPanelPausedLine": "Nowe pakiety zapauzowano o {time}.",
+  "batchesPanelPracticeCheckedAgo": "sprawdzono {duration} temu",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "one": "{count} koliduje",
     "few": "{count} kolidują",
     "many": "{count} koliduje",
     "other": "{count} koliduje"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} koliduje z zadaniem {key}",
+    "few": "{count} kolidują z zadaniem {key}",
+    "many": "{count} koliduje z zadaniem {key}",
+    "other": "{count} koliduje z zadaniem {key}"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "one": "{count} koliduje z gałęzią {branch}",
+    "few": "{count} kolidują z gałęzią {branch}",
+    "many": "{count} koliduje z gałęzią {branch}",
+    "other": "{count} koliduje z gałęzią {branch}"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
@@ -151,6 +177,13 @@
     "other": "{count} pasuje"
   },
   "batchesPanelPracticeHeldNote": "Sprawdzono na migawce wstrzymanego pakietu #{number}. Oczekujące zmiany nie biorą udziału w jego naprawie.",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "one": "{count} zmieniona od zatwierdzenia",
+    "few": "{count} zmienione od zatwierdzenia",
+    "many": "{count} zmienionych od zatwierdzenia",
+    "other": "{count} zmienionej od zatwierdzenia"
+  },
   "batchesPanelPracticeOnHeld": "na migawce wstrzymanego pakietu",
   "batchesPanelPracticeOnTrial": "na wczesnym przebiegu",
   "batchesPanelPracticeRebuilding": {
@@ -160,7 +193,21 @@
     "many": "{count} w przebudowie",
     "other": "{count} w przebudowie"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} nie może dołączyć",
+    "few": "{count} nie mogą dołączyć",
+    "many": "{count} nie może dołączyć",
+    "other": "{count} nie może dołączyć"
+  },
   "batchesPanelPracticeTrialNote": "Sprawdzono na wczesnym przebiegu wstrzymanego pakietu #{number}. Zmiana, która tam koliduje, dostanie polecenie przebudowy dopiero wtedy, gdy ten przebieg stanie się wersją pakietu.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} właśnie próbowana",
+    "few": "{count} właśnie próbowane",
+    "many": "{count} właśnie próbowanych",
+    "other": "{count} właśnie próbowanej"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} jeszcze niesprawdzona",
@@ -200,7 +247,11 @@
   "batchesPanelRerunPassed": "ponowne uruchomienie zaliczone",
   "batchesPanelResume": "Wznów",
   "batchesPanelReviewFix": "Przejrzyj poprawkę",
+  "batchesPanelStartFailed": "„Uruchom teraz” o {time} nie zadziałało. {reason}",
   "batchesPanelStartNow": "Uruchom teraz",
+  "batchesPanelStarting": "uruchamianie",
+  "batchesPanelStartingHeading": "Uruchamia się nowy pakiet",
+  "batchesPanelStartingLine": "Uruchamia się następny pakiet, zlecony o {time}.",
   "batchesPanelStateChecking": "Kontrole trwają od {time}",
   "batchesPanelStateCombining": "Ponowne łączenie zmian na najnowszej gałęzi głównej",
   "batchesPanelStateMergeFailing": {
@@ -270,5 +321,8 @@
   "batchesPanelWhoSentBack": "Zadanie {key} wyjęło zmiany, które nie przeszły kontroli, i naprawia resztę.",
   "batchesPanelWhoStalled": "Nic nie posuwa tego pakietu naprzód: zadanie {key} się zatrzymało i żadne kontrole nie trwają.",
   "batchesPanelWhoUnconfirmed": "Tam, gdzie znajduje się twój projekt, nie potwierdzono scalenia. Niczego nie wysłano ponownie: „Spróbuj ponownie” wyśle nowe scalenie.",
-  "batchesReadWords": "twoje pakiety zatwierdzonych zmian"
+  "batchesPanelWhyShort": "Pokaż mniej",
+  "batchesPanelWhyWhole": "Pokaż cały powód",
+  "batchesReadWords": "twoje pakiety zatwierdzonych zmian",
+  "batchesRetryApprovalEnded": "Pakietu {label} nie połączono ponownie, więc niczego nie wypchnięto: zatwierdzenie zadania {keys} wygasło, gdy pakiet był wstrzymany na {head}. Zatwierdź {keys} ponownie w tej wersji albo odeślij zmianę, której zatwierdzenie wygasło; wersja zatwierdzona później czeka w kolejce na następny pakiet."
 }

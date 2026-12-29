@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "priority-notice",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A crewmate hears when its task's priority changes",
+      "body": "When a running task's priority changes, the app now tells its crewmate once, with the old and the new level, so it can act on it, such as asking again for a check that still waits its turn. Several changes before the crewmate reads them arrive as one, and a crewmate that waits for something keeps waiting for it. Before, nothing told it.",
+      "noPicture": "This changes what a crewmate is told, not how any view looks.",
+      "noDocsSite": "The pages say what a priority shows and how to set it, which stays the same.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

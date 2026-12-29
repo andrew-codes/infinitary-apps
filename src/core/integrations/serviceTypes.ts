@@ -1,9 +1,11 @@
 import type { ReviewVerdict } from "@shared/actionGate";
 import type { ApprovalMode } from "@shared/approvalMode";
 import type { AuditBody } from "@shared/auditEvents";
+import type { Said } from "@shared/i18n/said";
 import type { IntegrationPlacesView, IntegrationsView } from "@shared/integrations";
 import type { McpPolicy } from "@shared/mcpPolicy";
 import type { OpenTaskAllowances } from "../yeses/integrationYeses";
+import type { WatchConsent } from "./answerWatch";
 import type { AheadAnswer } from "./askAhead";
 import type { IntegrationAskStore } from "./askStore";
 import type {
@@ -15,6 +17,7 @@ import type {
   IntegrationLook,
 } from "./binding";
 import type { InsideJobModels } from "./insideJob";
+import type { KeysReady } from "./keysReady";
 import type { IntegrationSettingsStore } from "./store";
 
 /**
@@ -47,11 +50,12 @@ export type IntegrationsServiceOptions = {
    */
   asks?: IntegrationAskStore;
   /**
-   * Which conversation received fenced words, and when (`OutsideReads`):
-   * a call's caller, and the first mate for a rule's events.
+   * Which conversation received fenced words, when, and of which kind, by
+   * the fence's label (`OutsideReads`): a call's caller, and the first mate
+   * for a rule's events.
    */
   reads?: {
-    note: (reader: string, at: number) => void;
+    note: (reader: string, at: number, label: string) => void;
     /** A file from outside a task's call saved, by its kept name, so it goes when due. */
     saved?: (reader: string, file: string, label: string, at: number) => void;
   };
@@ -91,6 +95,11 @@ export type IntegrationsServiceOptions = {
    * Settings delete covers every kept kind.
    */
   deleteOutside?: (label: string) => Promise<unknown>;
+  /**
+   * Waited for before a call, a look or an approved ask reaches its
+   * connection, and ended as the service is disposed. Absent, nothing waits.
+   */
+  keysReady?: Pick<KeysReady, "wait" | "end">;
   now?: () => number;
   /**
    * A request inside a job the captain allowed (INF-7339 piece 6,
@@ -100,7 +109,7 @@ export type IntegrationsServiceOptions = {
    */
   jobs?: {
     models: () => InsideJobModels;
-    note: (taskId: string, text: string) => void;
+    note: (taskId: string, line: string | Said) => void;
   };
   /**
    * The crew's mode on the computer a task runs on, and the action gate's
@@ -155,6 +164,8 @@ export type TaskIntegrations = {
     input: unknown,
     signal?: AbortSignal,
     reason?: string,
+    /** The task's own waiting ask this call takes the place of. */
+    replaces?: string,
   ) => Promise<IntegrationAnswer>;
   /** Ask ahead (docs/integrations.md, "Asking ahead"); absent where the computer holding the sign-ins predates it. */
   ahead?: (rows: unknown, signal?: AbortSignal) => Promise<AheadAnswer>;
@@ -209,6 +220,15 @@ export type IntegrationListen = {
    * code host's connection, `unread` while the app cannot read it.
    */
   useOn?: readonly string[] | "unread";
+  /**
+   * The event is a watch (docs/integrations.md, "A watch"): the sign-in its
+   * reads go through, whose waits every watch on it keeps, and whether a
+   * rule's filter names a read the watch may make now.
+   */
+  watch?: {
+    signIn: string;
+    consent: (filter: Record<string, string> | undefined) => WatchConsent;
+  };
 };
 
 /** A refusal the catalog line's caller reads as the reason. */

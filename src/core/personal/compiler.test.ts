@@ -1,9 +1,31 @@
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { compilePersonalModule, PersonalCompileError } from "./compiler";
+
+// Runs before each folder or file the compiler makes, and may throw in its place.
+const disk = vi.hoisted(() => ({
+  before: null as ((path: string, text: string | null) => void) | null,
+}));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
+      disk.before?.(String(args[0]), null);
+      return actual.mkdir(...args);
+    },
+    writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
+      disk.before?.(String(args[0]), String(args[1]));
+      return actual.writeFile(...args);
+    },
+  };
+});
+afterEach(() => {
+  disk.before = null;
+});
 
 /**
  * The compiler's contract (docs/ui-plugins.md "Personal extensions"): the
@@ -441,4 +463,85 @@ describe("a panel's own stylesheet (docs/ui-plugins.md, \"A panel's cards\", pie
       }),
     ).rejects.toThrow("a stylesheet belongs to the panel, not server code");
   });
+});
+
+// Intent (INF-17513): compiling a panel again after an earlier compile stopped
+// partway writes every file the panel needs, so the panel loads. A full disk or
+// an ended app leaves the file being written missing, empty or part written.
+describe("a compile after one that was cut short", () => {
+  const FILES = {
+    "clock/panel.tsx": [
+      'import { hour } from "./lib/hour";',
+      'import styles from "./look.css";',
+      'import { words } from "./words";',
+      "export default () => [words, hour, styles].join(' | ');",
+    ].join("\n"),
+    "clock/cards/alarm.tsx":
+      'import { words } from "../words";\nexport default () => "Alarm: " + words;',
+    "clock/lib/hour.ts": 'export const hour: string = "nine";',
+    "clock/look.css": ".clock { color: red; }",
+    "clock/words.ts": 'export const words: string = "It is";',
+  };
+
+  it.each<{ left: string; keep: (text: string) => string | null }>([
+    { left: "missing", keep: () => null },
+    { left: "empty", keep: () => "" },
+    { left: "half written", keep: (text: string) => text.slice(0, text.length / 2) },
+  ])(
+    "loads whole, with the file it stopped at left $left, wherever it stopped",
+    async ({ keep }) => {
+      const { root, cache } = workspace(FILES);
+      const compile = (cacheRoot: string) =>
+        compilePersonalModule({
+          extensionId: "clock",
+          extensionDir: join(root, "clock"),
+          kind: "panel",
+          cacheRoot,
+        });
+      const stoppedAt: string[] = [];
+      const drew: { stop: number; panel: unknown; card: unknown }[] = [];
+      for (let stop = 1; ; stop += 1) {
+        const cacheRoot = join(cache, String(stop));
+        let step = 0;
+        disk.before = (path, text) => {
+          step += 1;
+          if (step !== stop) return;
+          const kept = text === null ? null : keep(text);
+          if (kept !== null) writeFileSync(path, kept);
+          stoppedAt.push(text === null ? "folder" : basename(path));
+          throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+        };
+        const whole = await compile(cacheRoot).then(
+          () => true,
+          () => false,
+        );
+        disk.before = null;
+        if (whole) break;
+        const again = await compile(cacheRoot);
+        const draw = async (file: string): Promise<unknown> => {
+          try {
+            const url = pathToFileURL(join(again.outputDir, file)).href;
+            return (await import(/* @vite-ignore */ url)).default();
+          } catch (error) {
+            return `does not load: ${(error as Error).message.split("\n")[0]}`;
+          }
+        };
+        drew.push({ stop, panel: await draw("panel.mjs"), card: await draw("cards/alarm.mjs") });
+      }
+      expect(stoppedAt.filter((name) => name !== "folder").sort()).toEqual([
+        "alarm.mjs",
+        "hour.mjs",
+        "look.css.mjs",
+        "panel.mjs",
+        "words.mjs",
+      ]);
+      expect(drew).toEqual(
+        stoppedAt.map((_, at) => ({
+          stop: at + 1,
+          panel: "It is | nine | .clock { color: red; }",
+          card: "Alarm: It is",
+        })),
+      );
+    },
+  );
 });

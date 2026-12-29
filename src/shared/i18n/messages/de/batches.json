@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "{project} schickt seine Änderungen nicht in Bündeln, also wurde nichts getan.",
+  "batchesControlStartCut": "Der Host des Projekts hat zu lange nicht geantwortet, also wurde kein Bündel gestartet. Die Änderungen behalten ihren Platz in der Warteschlange.",
   "batchesControlStartEmpty": "{project} hat keine wartende Änderung, die jetzt in ein Bündel kann, also wurde kein Bündel gestartet.",
+  "batchesControlStartNone": "Keine der wartenden Änderungen konnte in ein Bündel, also wurde kein Bündel gestartet. Die Aufgabe jeder Änderung nennt den Grund.",
   "batchesControlStartOpen": "{project} hat {label} schon offen, also wurde kein neues Bündel gestartet. Das nächste startet, sobald es endet.",
   "batchesControlStartOpenPaused": "{project} hat {label} schon offen, also wurde kein neues Bündel gestartet. Neue Bündel sind pausiert, also wartet das nächste, bis du es startest oder sie fortsetzt.",
   "batchesControlStopEnded": "Dieses Bündel ist in dieser Version nicht mehr offen, also wurde nichts gestoppt. Das Bündel-Panel zeigt es, wie es jetzt ist.",
@@ -11,47 +13,53 @@
   "batchesControlStopUnconfirmed": "Das Zusammenführen von {label} wurde schon gesendet, also kann es nicht mehr gestoppt werden.",
   "batchesControlStopUnread": "Die App hat das Schließen von {label} angefordert, konnte es aber dort, wo das Projekt liegt, nicht zurücklesen, also ist unklar, ob es geschlossen wurde. Neue Bündel sind pausiert, und die App liest es beim nächsten Durchgang erneut.",
   "batchesPanelAfter": "nach #{number}",
+  "batchesPanelBatchName": "Bündel #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Bündel #{number} · {count} Änderung",
     "other": "Bündel #{number} · {count} Änderungen"
   },
+  "batchesPanelChangeClashesKey": "Kollidiert mit {key}",
   "batchesPanelChangeClashesTrial": "Kollidiert auf dem frühen Lauf von #{number}",
+  "batchesPanelChangeClashesWith": "Kollidiert mit {branch}",
   "batchesPanelChangeFits": "Passt",
   "batchesPanelChangeFix": "Korrektur für das angehaltene Bündel",
+  "batchesPanelChangeMoved": "Seit der Freigabe geändert",
   "batchesPanelChangeRebuilding": "Wird neu gebaut",
   "batchesPanelChangeRebuildingAhead": "Wird neu gebaut, Konflikt mit {key}",
+  "batchesPanelChangeRefused": "Kann nicht dazukommen: {reason}",
+  "batchesPanelChangeTrying": "Wird gerade ausprobiert",
   "batchesPanelChangeUnchecked": "Noch nicht geprüft",
   "batchesPanelChangeWaitsBatchCombine": "Wartet, bis #{number} neu zusammengeführt ist",
   "batchesPanelChangeWaitsBatchRepair": "Wartet auf die Reparatur von #{number}",
   "batchesPanelChangeWaitsFor": "Wartet auf {key}",
   "batchesPanelChangeWaitsRepair": "Wartet auf eine frühere Reparatur",
   "batchesPanelChangeWaitsRepairAhead": "Wartet auf die Reparatur von {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} Änderung",
+    "other": "{count} Änderungen"
+  },
   "batchesPanelChecking": "prüft seit {duration}",
   "batchesPanelCheckingFix": "Überprüfungen laufen mit Korrektur {key} vor ihrer Freigabe",
   "batchesPanelCheckingFixFor": "prüft Korrektur seit {duration}",
-  "batchesPanelChecksFull": "Überprüfungen: {passed} erfolgreich, {failed} fehlgeschlagen, {running} laufen, Stand {time}",
+  "batchesPanelChecks": "Überprüfungen",
   "batchesPanelChecksUnread": "Überprüfungen noch nicht gelesen",
   "batchesPanelClosed": "geschlossen",
   "batchesPanelClosedNumber": "#{number} geschlossen",
-  "batchesPanelColumnBatch": "Bündel",
   "batchesPanelColumnChange": "Änderung",
   "batchesPanelColumnChanges": "Änderungen",
   "batchesPanelColumnEnded": "Beendet",
   "batchesPanelColumnFormed": "Gebildet",
   "batchesPanelColumnHeld": "Mal angehalten",
   "batchesPanelColumnJoins": "Kommt dazu",
-  "batchesPanelColumnNext": "Nächster Schritt",
   "batchesPanelColumnState": "Stand",
   "batchesPanelColumnTook": "Dauer",
-  "batchesPanelColumnWhy": "Warum",
   "batchesPanelCombining": "wird zusammengestellt",
-  "batchesPanelCountFailed": "{count} fehlgeschlagen",
-  "batchesPanelCountPassed": "{count} erfolgreich",
-  "batchesPanelCountRunning": "{count} laufen",
+  "batchesPanelCountQueued": "{count} warten in der Warteschlange seiner CI",
+  "batchesPanelCountQueuedFor": "wartet seit {duration} in der Warteschlange seiner CI",
   "batchesPanelEmpty": "Keine Bündel in diesem Projekt",
   "batchesPanelEndedTook": "{time} · Dauer {took}",
-  "batchesPanelFailedNames": "Fehlgeschlagene Überprüfungen: {names}",
   "batchesPanelFix": "Korrektur {keys}",
   "batchesPanelFixRunFailed": "Überprüfungen mit Korrektur {key} vor ihrer Freigabe fehlgeschlagen",
   "batchesPanelFixRunPassed": "Überprüfungen mit Korrektur {key} vor ihrer Freigabe erfolgreich",
@@ -65,6 +73,7 @@
   "batchesPanelHours": "{hours} Std. {minutes} Min.",
   "batchesPanelInQueue": "in der Merge-Warteschlange",
   "batchesPanelJoinsAfterBatch": "Nach #{number}",
+  "batchesPanelJoinsApproved": "Sobald erneut freigegeben",
   "batchesPanelJoinsBehind": "Direkt hinter {key}",
   "batchesPanelJoinsChecked": "Sobald geprüft",
   "batchesPanelJoinsHeld": "Ins angehaltene Bündel",
@@ -91,6 +100,7 @@
     "other": "{count} Min."
   },
   "batchesPanelNeedsYou": "braucht dich seit {duration}",
+  "batchesPanelNewBatch": "Neues Bündel",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Neues Bündel · {count} Änderung",
@@ -123,15 +133,25 @@
   "batchesPanelOpenSettings": "In den Einstellungen öffnen",
   "batchesPanelOpenTask": "{key} öffnen",
   "batchesPanelOpening": "wird geöffnet",
-  "batchesPanelPassedOnRerun": "Bei Wiederholung bestanden: {names}",
   "batchesPanelPause": "Pausieren",
   "batchesPanelPausedFor": "pausiert seit {duration}",
   "batchesPanelPausedHeading": "Neue Bündel pausiert",
   "batchesPanelPausedLine": "Du hast neue Bündel um {time} pausiert.",
+  "batchesPanelPracticeCheckedAgo": "vor {duration} geprüft",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "one": "{count} kollidiert",
     "other": "{count} kollidieren"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} kollidiert mit {key}",
+    "other": "{count} kollidieren mit {key}"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "one": "{count} kollidiert mit {branch}",
+    "other": "{count} kollidieren mit {branch}"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
@@ -139,6 +159,11 @@
     "other": "{count} passen"
   },
   "batchesPanelPracticeHeldNote": "Auf einem Schnappschuss von angehaltenem #{number} geprüft. Wartende Änderungen bleiben außerhalb der Reparatur.",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "one": "{count} seit der Freigabe geändert",
+    "other": "{count} seit der Freigabe geändert"
+  },
   "batchesPanelPracticeOnHeld": "auf angehaltenem Stand",
   "batchesPanelPracticeOnTrial": "auf frühem Lauf",
   "batchesPanelPracticeRebuilding": {
@@ -146,7 +171,17 @@
     "one": "{count} baut neu",
     "other": "{count} bauen neu"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} kann nicht dazukommen",
+    "other": "{count} können nicht dazukommen"
+  },
   "batchesPanelPracticeTrialNote": "Auf dem frühen Lauf von angehaltenem #{number} geprüft. Eine Änderung, die dort kollidiert, soll erst neu bauen, wenn dieser Lauf die Version des Bündels wird.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} wird gerade ausprobiert",
+    "other": "{count} werden gerade ausprobiert"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} noch nicht geprüft",
@@ -176,7 +211,11 @@
   "batchesPanelRerunPassed": "Wiederholung bestanden",
   "batchesPanelResume": "Fortsetzen",
   "batchesPanelReviewFix": "Korrektur prüfen",
+  "batchesPanelStartFailed": "„Jetzt starten“ um {time} hat nicht geklappt. {reason}",
   "batchesPanelStartNow": "Jetzt starten",
+  "batchesPanelStarting": "startet",
+  "batchesPanelStartingHeading": "Ein neues Bündel startet",
+  "batchesPanelStartingLine": "Das nächste Bündel startet, angefordert um {time}.",
   "batchesPanelStateChecking": "Wird seit {time} überprüft",
   "batchesPanelStateCombining": "Die Änderungen werden auf dem neuesten Hauptbranch neu zusammengestellt",
   "batchesPanelStateMergeFailing": {
@@ -236,5 +275,8 @@
   "batchesPanelWhoSentBack": "{key} hat die fehlgeschlagenen Änderungen herausgenommen und korrigiert den Rest.",
   "batchesPanelWhoStalled": "Nichts bringt dieses Bündel voran: {key} hat angehalten, und keine Überprüfungen laufen.",
   "batchesPanelWhoUnconfirmed": "Dort, wo dein Projekt liegt, wurde das Zusammenführen nicht bestätigt. Nichts wurde erneut gesendet: Erneut versuchen sendet ein neues Zusammenführen.",
-  "batchesReadWords": "deine Bündel freigegebener Änderungen"
+  "batchesPanelWhyShort": "Weniger anzeigen",
+  "batchesPanelWhyWhole": "Ganzen Grund anzeigen",
+  "batchesReadWords": "deine Bündel freigegebener Änderungen",
+  "batchesRetryApprovalEnded": "{label} wurde nicht neu zusammengestellt, also wurde nichts gesendet: Die Freigabe von {keys} endete, während das Bündel bei {head} angehalten war. Gib {keys} bei dieser Version erneut frei oder schicke die Änderung zurück, deren Freigabe endete; eine später freigegebene Version wartet in der Reihe auf das nächste Bündel."
 }

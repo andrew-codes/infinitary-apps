@@ -1,0 +1,11 @@
+reviewed ar/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed de/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed es/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed fr/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed ja/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed ko/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed pt-br/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed ru/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed vi/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed zh-hans/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268
+reviewed zh-hant/what-leaves-your-computer.md #update-checks read=629ad1f3c380c6a5 lines=c137f268

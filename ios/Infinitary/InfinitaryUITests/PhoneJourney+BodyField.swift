@@ -36,17 +36,23 @@ extension PhoneJourney {
         try await dismissKeyboardForProbe()
         bodyFieldProbe("A after the keyboard closed", note, keyboardExpected: false, into: &failures)
         // B: the card scrolled on so the note sits high in the card's visible scroller, as after reading down past it.
+        // An app that stalls mid-drag hears the moves late and the card coasts on after the lift: in phone run 51523012195
+        // it went 120 points too far and left the note above the visible card, where XCTest still calls it hittable and a
+        // tap misses it. So the card is dragged until the note sits there, back down if it went past.
         let scroll = app.scrollViews["card-scroll"].firstMatch
         if scroll.exists, note.exists {
-            let target = scroll.frame.minY + 60
-            let dy = target - note.frame.midY
-            if abs(dy) > 20 {
+            for _ in 0..<4 {
+                let target = scroll.frame.minY + 60
+                let dy = target - note.frame.midY
+                if abs(dy) <= 20 { break }
                 let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
                 waitForSteadyTarget(scroll)
             }
         }
         let high = bodyFieldProbe("B high in the card, before the tap", note, keyboardExpected: false, into: &failures)
+        let visible = phoneCardReadingBounds(scroll, app: app)
+        XCTAssertTrue(visible.contains(note.frame), "B: the note at \(note.frame) is not wholly inside the visible card \(visible)")
         if note.isHittable {
             focusForPhoneTyping(note, in: app)
             bodyFieldProbe("B high in the card, focused", note, since: high, into: &failures)

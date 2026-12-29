@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "phone-full-screen-cards",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Cards fill the screen while you read them on iPhone and Android",
+      "body": "On phones and narrow iPad windows, the card pager sits at the bottom left beside a shorter message box that reads Ask first mate. Scroll down a long card and the top bar, the pager, the box and the card's buttons step aside so the card fills the screen, while the words you read stay put. Scroll up a little, tap the card's title row, move keyboard focus or reach the end to bring them back. Panels' top bar steps aside the same way. They stay in place with VoiceOver, Switch Control or TalkBack on, or during a call; wide iPad windows and open foldables keep their layout.",
+      "picture": {
+        "dark": "phone-full-screen-cards-dark.webp",
+        "light": "phone-full-screen-cards-light.webp",
+        "alt": "The foot of an Android phone's Home with a card up: the card's lower edge, and under it one row holding the pager's pill, with its chevrons, 1 of 2 and 1 NEW, beside a short message box reading Ask first mate"
+      },
+      "docsSite": [
+        "iphone-and-ipad"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

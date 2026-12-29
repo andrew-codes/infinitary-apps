@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "axi-process-once-per-run",
+      "reason": "Only the test suite changes: Vitest builds the command process its tests fork once per run, in a separate Node process, instead of inside each test worker. The app is unchanged."
+    }
+  ]
+}

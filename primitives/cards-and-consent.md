@@ -31,7 +31,16 @@ A question that needs a structured answer uses the questions in the body ([decis
 ## Owner and entry points
 
 - [`CardService`](../src/core/orchestrator/cardService.ts) is the one writer of the card stack and its threads, with [`CardStore`](../src/core/storage/cardStore.ts) beneath it (`card_revisions`, `card_messages`, `card_contributions`, `card_observations`).
-  It composes its owners: [`cardEmit.ts`](../src/core/orchestrator/cardEmit.ts) (an emitted card's add or revision), [`cardThreads.ts`](../src/core/orchestrator/cardThreads.ts) (threads, contributions and who owes an answer), [`cardEvidence.ts`](../src/core/orchestrator/cardEvidence.ts) (lifecycles, offers and `card_observations`), [`hostCards.ts`](../src/core/orchestrator/hostCards.ts) (the cards the host builds itself) and [`settleCardFacts.ts`](../src/core/orchestrator/settleCardFacts.ts) (a settle card's facts from the record).
+  It composes its owners:
+  [`cardEmit.ts`](../src/core/orchestrator/cardEmit.ts) (an emitted card's add or revision),
+  [`cardStageView.ts`](../src/core/orchestrator/cardStageView.ts) (the open cards as the stage shows them),
+  [`cardBroadcast.ts`](../src/core/orchestrator/cardBroadcast.ts) (the push to the window),
+  [`cardThreadLines.ts`](../src/core/orchestrator/cardThreadLines.ts) (the one write of a thread line),
+  [`cardThreads.ts`](../src/core/orchestrator/cardThreads.ts) (threads,
+  contributions and who owes an answer),
+  [`cardEvidence.ts`](../src/core/orchestrator/cardEvidence.ts) (lifecycles,
+  offers and `card_observations`),
+  [`hostCards.ts`](../src/core/orchestrator/hostCards.ts) (the cards the host builds itself) and [`settleCardFacts.ts`](../src/core/orchestrator/settleCardFacts.ts) (a settle card's facts from the record).
   A thread line keeps who wrote it when that is not the card's answerer, the captain message it answers, whether it was written after the card closed, and the response it carries (`card_messages.contributor_json`, `answers_message`, `clarification`, `response_id`); `card_contributions` keeps each write on someone else's card with its operation id, writer, task, reason, time and typed result.
 - The wire shape, actions and effects: `cardSchema`, `cardActionSchema`, `cardPresentation` and `isPreviewBody` in [`src/shared/cards.ts`](../src/shared/cards.ts).
 - Agent entry: `emit_card` ([`src/core/pi/cardTool.ts`](../src/core/pi/cardTool.ts)), the crewmate's `reply(card_id, text)`, and `close_card` for an author's own card.
@@ -93,15 +102,37 @@ A question that needs a structured answer uses the questions in the body ([decis
 - Required actions on a merge card are display-only: they grant no execution permission, and a confirmation runs nothing (`docs/required-actions.md`).
 - A Careful validation question binds its approval to one ordinary action with `emit_card.validation_request` (`docs/delivery-rigor.md`, "Careful live validation").
   A check approval is kept on the check by id while it declares the same resources and cost per run.
+  Several checks share one host-drawn list, named in `checks`, whose ticked rows the click approves; the kept yes lists those checks and covers no other.
   It rests on its own card or on the current consent named in `allowance`: a captain-origin direction of the task's project or everywhere heard from the captain by `d:` id, `standing` for the task's recorded reply, or a kept yes's card.
   An effect others can see starts only once; a named allowance replaces the card only while its consent is current and independent review has cleared that exact effect.
   Prerequisite draft publication still uses its own exact-action card.
   A version's gaps share one host-drawn checklist whose ticked rows the click accepts, on a card with no script or field of its own.
   An accepted gap lasts until its check fails or leaves the list.
-- A crewmate's consent ask marks its yes with `emit_card.allows` (`docs/delivery-rigor.md`, "What the captain already allowed"): only the captain's own click on that ordinary action keeps the yes, and the yes is served as already allowed to the task, its reviewer, a stronger-model retry and a takeover of its work until the captain's words take it back through the first mate.
+- A crewmate's consent ask marks its yes with `emit_card.allows` (`docs/delivery-rigor.md`,
+  "What the captain already allowed"):
+  only the captain's own click on that ordinary action keeps the yes,
+  and the yes is served as already allowed to the task,
+  its reviewer,
+  a stronger-model retry and a takeover of its work until the captain's words take it back through the first mate.
+  An independent review's card takes no such mark, except for its own stopped call: a live check's yes is asked on the builder's check card (`reviewYesRefusal`).
+  On a card that asks a question with options,
+  `allows.when` names the answers that mean yes:
+  any one of them keeps the yes,
+  even beside a no to another question,
+  and picking none keeps nothing,
+  so `covers` limits itself to what is picked.
 - Card bodies render verbatim with no sanitizer; never reintroduce a tag/attribute/CSS allowlist.
 - Containment is the frame's sandbox, its CSP and the host's bridge validation (`docs/live-prototype-security.md`).
-- A crewmate's card reads live app data only through the reads and views its `emit_card` declared (`reads`, `sql`), names a custom panel may use, checked when it is emitted; the window grants them only while the card is open, and the first mate's and the host's cards declare none ([live-reads.md](live-reads.md)).
+- A crewmate's or the first mate's card reads live app data only through the reads and views its `emit_card` declared (`reads`, `sql`), names a custom panel may use, checked when it is emitted; the window grants them only while the card is open, and the host's cards declare none ([live-reads.md](live-reads.md)).
+- A first mate card names a picture,
+  demo,
+  sound clip,
+  font,
+  data file,
+  code library,
+  binary file or file for the captain only by absolute path inside the evidence folder of a task it names in `task_id` or `related` on this computer;
+  the copy goes under that task's id (`docs/live-prototype-security.md`,
+  "Files on the first mate's cards").
 - The card lint asks for shape, never a banned-phrase list: it refuses only a typed fact, consent for an effect, a physical limit or a product fact the captain ruled.
 
 ## What a yes covers
@@ -112,6 +143,11 @@ It reads the place facts a kind declares and names no kind, and each store it re
 It answers in order: an unsafe data reader's write waits for the click; a shipping task's write to its own project goes, and so does a run start or rerun there from a task that only answers or does an outside action; the crew's mode on the task's computer decides a crewmate's change or send, so under Ask first it asks once for Only this time and under Automatic review the action gate's reviewer reads it first ([`docs/integrations.md`](../docs/integrations.md), "The crew's mode"); a typed yes goes; a yes in words the crewmate names goes where the write would be kept softly, unless the action gate kept it, which passes no write; otherwise it asks.
 A write that goes names the one source that let it go, by the audit stream's approval names for an integration call, and `words` for a `github_write` a yes in words sent.
 A `github_write` it keeps asks through the connection that serves its sign-in, when one does (`through`): the integrations service answers it with the same typed yeses and approval card as that connection's `write` (`docs/forge.md`, "A write that asks").
+The other way round,
+a crewmate's integration call for a read or write its own tool makes at once is answered with that tool's call and raises no card,
+unless a yes runs it with no reviewer (`IntegrationBinding.insteadOfAsking`;
+`docs/integrations.md`,
+"The rules").
 A task's typed yeses carry to the same work: a takeover or retry along `sameWorkLineage` reads them, a follow-up does not.
 Its rules are checked over every case in [`cover.bounded.test.ts`](../src/core/yeses/cover.bounded.test.ts), [`mode.bounded.test.ts`](../src/core/yeses/mode.bounded.test.ts), [`oneCard.bounded.test.ts`](../src/core/forge/providers/github/oneCard.bounded.test.ts), [`sentOnce.bounded.test.ts`](../src/core/yeses/sentOnce.bounded.test.ts) and [`lastingYes.bounded.test.ts`](../src/core/yeses/lastingYes.bounded.test.ts).
 

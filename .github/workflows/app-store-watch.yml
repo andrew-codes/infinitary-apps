@@ -1,7 +1,8 @@
 name: App Store watch
 
 # Finds the newest submitted version from the public journal before opening the release environment.
-# Then reads Apple's review through the shared tool (docs/ios.md, "App Store releases").
+# Then reads Apple's review through the shared tool, and closes the records of finished versions
+# (docs/ios.md, "App Store releases").
 
 on:
   schedule:
@@ -25,22 +26,29 @@ jobs:
       issues: read
     outputs:
       version: ${{ steps.journal.outputs.version }}
+      finished: ${{ steps.journal.outputs.finished }}
     steps:
       - name: Read the submission journal
         id: journal
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         with:
           script: |
+            const { createHash } = require('node:crypto');
             const trusted = ({ user }) => user?.login === 'github-actions[bot]' && user.type === 'Bot';
             const record = /^<!-- infinitary-app-store-submission:v1:([0-9a-f]{64}):record -->$/m;
             const versionPattern = /^[0-9]+(?:\.[0-9]+){1,2}$/u;
+            const review = /^<!-- infinitary-app-store-review:v1:([0-9a-f]{64}):(approved|rejected|resolved_other|unavailable) -->$/m;
             const last = new Map();
+            const journals = [];
+            const reviews = [];
             const rest = github.rest.issues;
             for await (const { data: issues } of github.paginate.iterator(rest.listForRepo, {
               ...context.repo, state: 'all', per_page: 100,
             })) {
               for (const issue of issues) {
                 if (issue.pull_request || !trusted(issue)) continue;
+                const [, target, outcome] = issue.body?.match(review) ?? [];
+                if (target) reviews.push({ issue, target, outcome });
                 const hash = issue.body?.match(record)?.[1];
                 if (!hash) continue;
                 const header = `<!-- infinitary-app-store-submission:v1:${hash}:event -->\n\n\`\`\`json\n`;
@@ -55,27 +63,71 @@ jobs:
                     if (event?.schemaVersion !== 1 || typeof event.kind !== 'string' ||
                         typeof event.version !== 'string' || event.version.length > 32 || !versionPattern.test(event.version) ||
                         !Number.isSafeInteger(comment.id)) throw new Error(`Invalid journal event in issue #${issue.number}`);
+                    journals.push({ issue, version: event.version });
                     if (!['submission_started', 'submission_completed', 'submission_failed'].includes(event.kind)) continue;
                     // A changed listing record can give the same version a new issue. Order events across both issues.
                     const previous = last.get(event.version);
-                    if (!previous || comment.id > previous.id) last.set(event.version, { id: comment.id, kind: event.kind });
+                    if (!previous || comment.id > previous.id) {
+                      last.set(event.version, { id: comment.id, kind: event.kind, at: Date.parse(comment.created_at) });
+                    }
                   }
                 }
               }
             }
             const eligible = [...last].filter(([, event]) => event.kind === 'submission_completed');
-            const compareVersions = (a, b) => {
+            const newerFirst = (a, b) => {
               const left = a.split('.').map(BigInt);
               const right = b.split('.').map(BigInt);
               for (let i = 0; i < 3; i++) {
                 const difference = (right[i] ?? 0n) - (left[i] ?? 0n);
                 if (difference !== 0n) return difference > 0n ? 1 : -1;
               }
-              return last.get(b).id - last.get(a).id;
+              return 0;
             };
-            const version = eligible.map(([version]) => version).sort(compareVersions)[0] ?? '';
+            const version = eligible.map(([version]) => version)
+              .sort((a, b) => newerFirst(a, b) || last.get(b).id - last.get(a).id)[0] ?? '';
             core.info(version ? `Watching App Store version ${version}` : 'No completed App Store submission to watch');
             core.setOutput('version', version);
+
+            // A review issue names its version only by the tool's hash of the app and that version.
+            const app = '6838484382';
+            const versionOf = new Map(journals.map(({ version }) =>
+              [createHash('sha256').update(`v1\0${app}\0${version}`).digest('hex'), version]));
+            const records = [
+              ...journals,
+              ...reviews.map((each) => ({ ...each, version: versionOf.get(each.target) })),
+            ].filter((each) => each.version);
+            // A rejection does not end the review: App Review can still approve the same submission.
+            // The time order matters, since a version withdrawn from review can be submitted again.
+            const ended = new Set(records.filter(({ issue, version, outcome }) =>
+              (outcome === 'approved' || outcome === 'resolved_other') &&
+              last.get(version)?.kind === 'submission_completed' &&
+              Date.parse(issue.created_at) > last.get(version).at).map((each) => each.version));
+            const finished = [...new Set(records
+              .filter((each) => each.issue.state === 'open' &&
+                (ended.has(each.version) || (version && newerFirst(each.version, version) > 0)))
+              .map((each) => each.issue.number))];
+            core.setOutput('finished', JSON.stringify(finished));
+
+  close-finished:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Every four hours' }} · Close finished App Store records
+    needs: submitted-version
+    if: github.repository == 'infinitary-labs/infinitary-apps' && github.ref == 'refs/heads/main' && needs.submitted-version.outputs.finished != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Close the records of finished versions
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          FINISHED: ${{ needs.submitted-version.outputs.finished }}
+        with:
+          script: |
+            for (const issue_number of JSON.parse(process.env.FINISHED)) {
+              await github.rest.issues.update({ ...context.repo, issue_number, state: 'closed', state_reason: 'completed' });
+              core.info(`Closed #${issue_number}`);
+            }
 
   watch:
     name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Every four hours' }} · Read Apple's review

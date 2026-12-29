@@ -7,7 +7,7 @@ import {
   cover,
   type OutsideCaller,
 } from "../yeses/outsideYeses";
-import type { IntegrationActionSpec, IntegrationCaller } from "./binding";
+import type { IntegrationActionSpec, IntegrationAnswer, IntegrationCaller } from "./binding";
 import { INTEGRATIONS_COMMAND } from "./commandWords";
 import type { IntegrationRow as Row } from "./connectionNames";
 import { placeAsks } from "./placeAsks";
@@ -87,6 +87,44 @@ export class CallConsent {
     input: unknown,
   ): ActionCover {
     return cover(this.write(row, spec, input), this.outside(caller), "allow");
+  }
+
+  /**
+   * A crewmate's call answered with the call its own tool makes at once
+   * (`IntegrationBinding.insteadOfAsking`), unless a yes runs this one with
+   * no reviewer. Read before the crew's mode is: the tool makes the call in
+   * every mode, so no reviewer may read or stop it here.
+   */
+  async insteadOfAsking(
+    caller: IntegrationCaller,
+    row: Row,
+    spec: IntegrationActionSpec,
+    input: unknown,
+  ): Promise<IntegrationAnswer | undefined> {
+    if (caller.kind !== "task" || this.isReader(caller)) return undefined;
+    if ("goes" in this.cover(this.outside(caller), row, spec, input)) return undefined;
+    const { binding, connection } = row;
+    const text = await binding.insteadOfAsking?.(connection.id, spec.name, input, caller.taskId);
+    return text === undefined ? undefined : { text, refused: "refused" };
+  }
+
+  /**
+   * The words a kept ask's yes is named by (`IntegrationBinding.scopeWords`),
+   * or why the call is answered with no card. A reader's card offers no yes to name.
+   */
+  async scopeWords(
+    caller: IntegrationCaller,
+    { binding, connection }: Row,
+    spec: IntegrationActionSpec,
+    input: unknown,
+  ): Promise<{ words?: string } | { refused: IntegrationAnswer }> {
+    if (this.isReader(caller)) return {};
+    try {
+      return (await binding.scopeWords?.(connection.id, spec.name, input)) ?? {};
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      return { refused: { text, refused: "refused" } };
+    }
   }
 
   /**

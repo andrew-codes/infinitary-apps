@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "power-loss-turn-state",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A crewmate's turns stay counted after one of your computers loses power",
+      "body": "When one of your other computers lost power while a crewmate worked there, the next start could end a finished turn a second time or reuse an earlier turn's number, and the task could show a false problem line. That computer now saves where each turn stands to disk before it lets go of the events that recorded it.",
+      "noPicture": "Nothing new on screen: a false problem line no longer appears on the task after a power loss.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

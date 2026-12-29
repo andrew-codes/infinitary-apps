@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: 项目文件
 description: 把仓库的自动化、操作手册、面板和部分设置放在代码旁边的 .infinitary 文件夹里，让参与这个仓库的每个人共用它们。
 ---
@@ -175,7 +152,7 @@ Infinitary 会保存那个版本的副本，只在这个项目中显示它，并
 ## 留在设置中的内容 {#what-stays-in-settings}
 
 文件永远不能打开自动化、批准工作，或扩大任何人可做的事。
-标签、“**改动去向**”、“**合并前先询问**”、“**决定卡片**”、费用上限、机密，以及项目运行所在的电脑，都留在设置中。
+标签、“**改动去向**”、“**合并前先询问**”、“**工作自动合并时显示便笺**”、“**决定卡片**”、费用上限、机密，项目运行所在的电脑，以及“**运行环境**”，都留在设置中。
 指定了其中任何一项的文件不会被使用，项目页面会列出它试图设置的那一项。
 
 ## 文件有问题时 {#when-a-file-has-a-problem}

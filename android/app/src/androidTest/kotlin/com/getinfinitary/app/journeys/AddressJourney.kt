@@ -62,13 +62,13 @@ class AddressJourney : Journey() {
         assertEquals(address, requireVisible(By.res("ssh-address")).text)
         assertEquals(port.toString(), requireVisible(By.res("ssh-port")).text)
         picture("address-filled")
-        reveal(By.res("ssh-continue")).click()
+        reveal(By.res("ssh-continue")).tapWhenStill()
 
         // The first sign-in asks about the computer's key, and Not this one sends nothing.
         val fingerprint = requireVisible(By.res("ssh-fingerprint"), "the computer's fingerprint", 30_000)
         assertTrue(fingerprint.text, fingerprint.text.startsWith("SHA256:"))
         picture("address-fingerprint")
-        reveal(By.res("ssh-not-this-one")).click()
+        reveal(By.res("ssh-not-this-one")).tapWhenStill()
         requireVisible(By.res("join-by-address"), "Not this one returns to the first screen")
         assertEquals("Not this one joins nothing", 0, state().getJSONArray("devices").length())
 
@@ -76,9 +76,9 @@ class AddressJourney : Journey() {
         tap(By.res("join-by-address"))
         requireVisible(By.res("ssh-port")).text = port.toString()
         requireVisible(By.res("ssh-address")).text = address
-        reveal(By.res("ssh-continue")).click()
+        reveal(By.res("ssh-continue")).tapWhenStill()
         requireVisible(By.res("ssh-fingerprint"), "the fingerprint, asked again", 30_000)
-        reveal(By.res("ssh-trust")).click()
+        reveal(By.res("ssh-trust")).tapWhenStill()
 
         // The computer does not know this phone's key and takes a password; a wrong one keeps nothing.
         val password = requireVisible(By.res("ssh-password"), "the password field", 30_000)
@@ -86,14 +86,14 @@ class AddressJourney : Journey() {
         assertTrue(key, Regex("^ecdsa-sha2-nistp256 [A-Za-z0-9+/=]+ infinitary-phone$").matches(key))
         picture("address-password")
         password.text = "not the password"
-        reveal(By.res("ssh-send-password")).click()
+        reveal(By.res("ssh-send-password")).tapWhenStill()
         val problem = reveal(By.res("ssh-problem"), 30_000)
         assertEquals("$HOST did not take that password. Nothing was kept.", problem.text)
         assertEquals("A wrong password joins nothing", 0, state().getJSONArray("devices").length())
         picture("address-wrong-password")
 
         // Copy this phone's key gives the line shown, which the person adds to their account there, then tries again.
-        reveal(By.res("ssh-copy-key")).click()
+        reveal(By.res("ssh-copy-key")).tapWhenStill()
         var copied: String? = null
         instrumentation.runOnMainSync {
             copied = instrumentation.targetContext.getSystemService(ClipboardManager::class.java).primaryClip
@@ -105,7 +105,7 @@ class AddressJourney : Journey() {
         waitFor(CLIPBOARD_PREVIEW, 5_000)
         assertTrue("SystemUI's copied-text preview left", waitForGone(CLIPBOARD_PREVIEW, 20_000))
         home("ssh-authorize", body = key)
-        reveal(By.res("ssh-try-again")).click()
+        reveal(By.res("ssh-try-again")).tapWhenStill()
         reach(30_000)
         cardTitle("Your phone is reading your Mac")
         val devices = state().getJSONArray("devices")

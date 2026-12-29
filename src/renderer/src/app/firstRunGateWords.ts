@@ -4,6 +4,7 @@
  * is worded from the catalog when it is shown.
  */
 import * as m from "@shared/i18n/messages.generated";
+import type { RemoteAllows, RemoteKind } from "@shared/remoteAccess";
 
 export const GATE_TITLE = (): string => m.shellGateTitle();
 
@@ -44,6 +45,31 @@ export function gateWhere(): string {
 /** The three choices, in the order the screen shows them. */
 export type GateChoice = "here" | "another" | "running";
 export const GATE_CHOICES: readonly GateChoice[] = ["here", "another", "running"];
+
+/**
+ * The kind of remote access each choice needs (docs/managed-policy.md,
+ * "Remote access by kind"). Another computer and One already running both
+ * end with this app as another first mate's window, which the shell refuses
+ * while `computer-windows` is closed (`src/main/shellJoin.ts`).
+ */
+const CHOICE_KINDS: Record<GateChoice, RemoteKind | null> = {
+  here: null,
+  another: "computer-windows",
+  running: "computer-windows",
+};
+
+/** The choices the organization's policy leaves open, in the order the screen shows them. */
+export function gateChoicesOpen(allows: RemoteAllows): GateChoice[] {
+  return GATE_CHOICES.filter((choice) => {
+    const kind = CHOICE_KINDS[choice];
+    return kind === null || allows(kind);
+  });
+}
+
+/** Whether the move-later line is true: moving the first mate needs `work-computers` (`src/core/homeMove/wiring.ts`). */
+export function gateMovesLater(allows: RemoteAllows): boolean {
+  return allows("work-computers");
+}
 
 /** Each choice's name and the line under it saying what happens before it is pressed. */
 export function gateChoiceWords(choice: GateChoice): { name: string; line: string } {

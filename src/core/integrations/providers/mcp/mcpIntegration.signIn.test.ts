@@ -209,6 +209,79 @@ describe("an MCP server that asks for a sign-in", () => {
     expect((await world.list()).refused).toBeUndefined();
   });
 
+  // #1613: a server that answers its handshake and lists without a key, and
+  // refuses only tool calls, asks for a sign-in at that call.
+  describe.each(["legacy", "modern"] as const)(
+    "that asks only at a tool call, in the %s era",
+    (era) => {
+      const ASKS = "Notes asks for a sign-in. Sign in to it in Settings → Integrations.";
+
+      it("refuses the call, offers Sign in on its row, and signs in where the call's 401 pointed", async () => {
+        const world = await signInWorld(era, {
+          gate: "tools/call",
+          documentAt: "/notes-sign-in",
+        });
+        await world.add();
+        expect(world.pages).toEqual([]);
+        expect(world.row()).toMatchObject({ health: "ok" });
+        expect(world.row()?.signIn).toBeUndefined();
+        allowIntegrationReads(world.service);
+
+        // Refused, not an unknown outcome: the tool never ran.
+        const refused = await world.list();
+        expect(refused.refused).toBe("refused");
+        expect(refused.text).toBe(`Notes could not do that: ${ASKS}`);
+        expect(world.row()).toMatchObject({
+          health: "needs_reauth",
+          signIn: true,
+          firstSignIn: true,
+        });
+        // Check now lists without a key, and still leaves the row asking.
+        await world.service.check("mcp-notes");
+        expect(world.row()).toMatchObject({ health: "needs_reauth", firstSignIn: true });
+        // Asking, the row now refuses before the call is sent, as a signed-out one does.
+        expect((await world.list()).text).toBe(`Error: ${ASKS}`);
+
+        // Its document is only where the 401 named it, so this sign-in used what the call heard.
+        const view = await world.service.signInAgain("mcp-notes");
+        await world.browsed();
+        expect(world.pages).toHaveLength(1);
+        expect(new URL(world.pages[0] ?? "").origin).toBe(world.standIn.issuer);
+        const row = view.integrations.find((one) => one.id === "mcp-notes");
+        expect(row).toMatchObject({ health: "ok", signIn: true });
+        expect(row?.firstSignIn).toBeUndefined();
+        allowIntegrationReads(world.service);
+        const listed = await world.list();
+        expect(listed.refused).toBeUndefined();
+        expect(listed.text).toContain(`1. ${SAMPLE_NOTES[0]}`);
+      });
+    },
+  );
+
+  it("keeps asking for its first sign-in after a restart (#1613)", async () => {
+    const world = await signInWorld("modern", { gate: "tools/call" });
+    await world.add();
+    allowIntegrationReads(world.service);
+    expect((await world.list()).refused).toBe("refused");
+    await world.service.dispose();
+    const relaunched = serviceIn(world.root, world.secrets.keys);
+    opened.push({ service: relaunched.service, close: relaunched.close });
+    const row = relaunched.service.view().integrations.find((one) => one.id === "mcp-notes");
+    expect(row).toMatchObject({ health: "needs_reauth", signIn: true, firstSignIn: true });
+  });
+
+  it("signs in as Settings adds a server that asks only when its tools are listed (#1613)", async () => {
+    const world = await signInWorld("modern", { gate: "tools/list" });
+    const { view } = await world.add();
+    expect(world.pages).toHaveLength(1);
+    expect(view.integrations.find((one) => one.id === "mcp-notes")).toMatchObject({
+      health: "ok",
+      signIn: true,
+    });
+    allowIntegrationReads(world.service);
+    expect((await world.list()).text).toContain(`1. ${SAMPLE_NOTES[0]}`);
+  });
+
   it("is forgotten at the server and in Secrets when it is removed", async () => {
     const world = await signInWorld("modern");
     await world.add();
@@ -355,7 +428,7 @@ describe("an MCP server that asks for a sign-in", () => {
     await expect(
       world.service.add("mcp", { name: "Notes", runs: world.standIn.url }),
     ).rejects.toThrow(
-      `Notes asks for a sign-in, which the captain makes in their browser. Offer it with app_change integration-add, value {"kind":"mcp","name":"Notes","runs":"${world.standIn.url}"}: its card opens the MCP server form filled in.`,
+      `Notes asks for a sign-in, which the captain makes in their browser. Offer it with infinitary-app-axi change integration-add, value {"kind":"mcp","name":"Notes","runs":"${world.standIn.url}"}: its card opens the MCP server form filled in.`,
     );
     expect(world.pages).toEqual([]);
     expect(world.service.view().integrations).toEqual([]);

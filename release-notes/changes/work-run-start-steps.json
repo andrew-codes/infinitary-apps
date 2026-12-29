@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "work-run-start-steps",
+      "reason": "Only a log and a test's evidence: the work log now names each step of a work run's start and holds the run's errors, and a failed Windows check keeps a stuck run's stacks; nobody sees a difference in the app."
+    }
+  ]
+}

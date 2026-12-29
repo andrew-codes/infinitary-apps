@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "sticky-write-approvals",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Approving a test write once is enough",
+      "body": "When a Careful task asks you to approve a write it makes on GitHub to test its work, such as creating a repository setting, your yes now still counts after the crewmate commits more changes or rewords another check. You are asked again only when the write itself, or the check it belongs to, changes. The write still waits until the reviewer has cleared the newest version of the code.",
+      "noPicture": "The approval card looks the same; it simply stops coming back for a write you already approved.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

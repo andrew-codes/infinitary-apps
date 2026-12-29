@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "kept-merge-names-held-gate",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A merge waiting on a scheduled continuation or your allowance says so",
+      "body": "When a change that merges on its own, or one you already approved, waits because its task is scheduled to continue later or is waiting for your plan's allowance, the task's Activity now says what it waits for and that your merge runs once the task goes on. Before, it said the place the project lives, such as GitHub, refused the merge and that its crewmate had to fix the cause, though nothing had been sent.",
+      "picture": {
+        "dark": "kept-merge-names-held-gate-dark.webp",
+        "light": "kept-merge-names-held-gate-light.webp",
+        "alt": "A task's Activity saying the merge cannot go through yet because the task is waiting for its scheduled continuation, and that the merge is kept"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -283,7 +283,7 @@ class ShortcutsJourney : CardLayoutJourney() {
      */
     private fun fromLauncher(label: String) {
         device.pressHome()
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         device.swipe(device.displayWidth / 2, device.displayHeight * 9 / 10, device.displayWidth / 2, device.displayHeight / 5, 15)
         var icon = waitFor(By.text(APP_NAME), WAIT_MS)
         repeat(PAGES) {
@@ -292,7 +292,7 @@ class ShortcutsJourney : CardLayoutJourney() {
             icon = waitFor(By.text(APP_NAME), 2_000)
         }
         val found = icon ?: run { fail("The launcher's list of apps never showed Infinitary\n${dump()}"); error("unreachable") }
-        found.longClick()
+        found.holdWhenStill()
         tap(By.text(label), WAIT_MS)
     }
 
@@ -323,28 +323,22 @@ class ShortcutsJourney : CardLayoutJourney() {
      * might wrongly repeat would arrive.
      */
     private fun kept(words: String, settleMs: Long = 0): Int {
-        if (settleMs > 0) SystemClock.sleep(settleMs)
-        val asks = home("talk-state", method = "GET").getJSONArray("asks")
-        return (0 until asks.length()).count { asks.getJSONObject(it).optString("text") == words }
+        fun count(): Int {
+            val asks = home("talk-state", method = "GET").getJSONArray("asks")
+            return (0 until asks.length()).count { asks.getJSONObject(it).optString("text") == words }
+        }
+        val first = count()
+        if (settleMs > 0) CardNodes.staysTrue(settleMs, "The message count changed after sending") { count() == first }
+        return first
     }
 
     private fun recordWhere(what: String, holds: (PhoneGlance) -> Boolean): PhoneGlance {
-        val deadline = SystemClock.uptimeMillis() + REACH_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            store.shown()?.takeIf(holds)?.let { return it }
-            SystemClock.sleep(200)
-        }
-        fail("The widget's record never $what: ${store.shown()}")
-        error("unreachable")
+        return CardNodes.readUntil(REACH_MS) { store.shown()?.takeIf(holds) }
+            ?: throw AssertionError("The widget's record never $what: ${store.shown()}")
     }
 
     private fun until(timeout: Long = WAIT_MS, done: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (!done()) {
-            if (SystemClock.uptimeMillis() >= deadline) return false
-            SystemClock.sleep(200)
-        }
-        return true
+        return CardNodes.waitUntil(timeout, 200, test = done)
     }
 
     private companion object {

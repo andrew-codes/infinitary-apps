@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import {
   placedContractCleanup,
   placedContractWorld,
@@ -21,8 +20,6 @@ import { crewmateSessionSpec } from "../orchestrator/crewSession";
 import { appPathsFor } from "../paths";
 import { LOCAL_MACHINE_ID, type ModelSession } from "../session/session";
 import { boundTool } from "../session/tools";
-
-keepCrewGroupsOff();
 
 /**
  * INF-293's "Unknown model" card: the card's model chip is `crewSupervisor.ts`'s

@@ -26,6 +26,11 @@ export type AxiCommand<Context> = {
    * is given beside `--help`, asking for every word.
    */
   helpAnswer?: (full: boolean) => Record<string, unknown>;
+  /**
+   * The answer to a help call whose words name some of the command's options, or nothing when they
+   * name none. Only the first mate's commands ask for it (`seatCommands.ts`).
+   */
+  optionHelp?: (words: readonly string[]) => Record<string, unknown> | undefined;
   /** How a refused flag is answered and which spellings resolve; see `AxiParseOptions`. */
   parse?: AxiParseOptions;
   /** An object prints as TOON; a string prints as it is, for a tool that composes its own. */
@@ -258,14 +263,20 @@ export function toolHelpAnswer<Context>(tool: TaskAxiCli<Context>): string {
   })}\n`;
 }
 
-/** The answer to `<cmd> <command> --help`, or `undefined` for a command the tool lacks. */
+/**
+ * The answer to `<cmd> <command> --help`, or `undefined` for a command the tool lacks. Given the
+ * call's other words as `words`, one that names options answers those alone.
+ */
 export function commandHelpAnswer<Context>(
   tool: TaskAxiCli<Context>,
   command: string,
   full: boolean,
+  words: readonly string[] = [],
 ): string | undefined {
   const spec = Object.hasOwn(tool.commands, command) ? tool.commands[command] : undefined;
   if (!spec) return undefined;
+  const named = words.length > 0 ? spec.optionHelp?.(words) : undefined;
+  if (named) return `${encode({ command, ...named })}\n`;
   return `${encode({
     command,
     usage: `${tool.name} ${spec.usage}`,

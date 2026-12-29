@@ -26,17 +26,18 @@ import kotlin.math.min
 
 /**
  * The `cards-media` part (scripts/android-test-plan.ts), what the iPhone's `testCardMediaAndBody` checks: a staged
- * choice is put aside with no question; scrolling a long card leaves the message box where it is; a tapped or held
- * picture opens the picture viewer; a tapped diagram opens with its caption, a double-tap enlarges it, a second fits it
- * again and a swipe down while fitted closes it; a proof log opens in the log reader with its text drawn; the body's
- * Play plays a recording to its end and Play again plays it once more; a clip plays in the strip under the body only on
- * its Listen press, holds on Pause and pauses when the app leaves; a reply turns the card over to its thread on the back,
- * where the first mate's answer joins it, and an answer that lands while the face shows neither moves nor turns the card;
- * out of reach the card's own controls are off, the body's choice is refused and
- * nothing is replayed; a body choice leaves at the tap; a refused put-aside brings the card back with the computer's
- * words; a note's Got it closes it; a picture card that arrived while the phone was away asks for its picture once in
- * reach; the body follows the system's dark theme; the choices sit at the trailing edge with the default last; and a
- * card minimized on the computer waits in Tasks, whose row brings it back on Home and on the computer.
+ * choice is put aside with no question; scrolling a long card leaves the message box where it is, and where reading
+ * steps the box aside a short drag back returns it to that place; a tapped or held picture opens the picture viewer; a
+ * tapped diagram opens with its caption, a double-tap enlarges it, a second fits it again and a swipe down while fitted
+ * closes it; a proof log opens in the log reader with its text drawn; the body's Play plays a recording to its end and
+ * Play again plays it once more; a clip plays in the strip under the body only on its Listen press, holds on Pause and
+ * pauses when the app leaves; a reply turns the card over to its thread on the back, where the first mate's answer
+ * joins it, and an answer that lands while the face shows neither moves nor turns the card; out of reach the card's own
+ * controls are off, the body's choice is refused and nothing is replayed; a body choice leaves at the tap; a refused
+ * put-aside brings the card back with the computer's words; a note's Got it closes it; a picture card that arrived
+ * while the phone was away asks for its picture once in reach; the body follows the system's dark theme; the choices
+ * sit at the trailing edge with the default last; and a card minimized on the computer waits in Tasks, whose row brings
+ * it back on Home and on the computer.
  *
  * Data: the disposable test home's cards fixture (the harbour choice, the chart card with its picture, diagram, demo,
  * clip and log, and the tide note), its late picture card and its hero card. Completion: the computer records the
@@ -87,10 +88,23 @@ class CardsMediaJourney : Journey() {
         assertEquals("Putting a card aside never asks to discard its staged settings\n${dump()}", windows, appWindows())
     }
 
+    /**
+     * INF-1062, as the iPhone's part checks it: scrolling a long card leaves the message box its place and width. The small
+     * phone can show either of two bottom rows here. While "1 new" counts the note, the pager stays under the card
+     * (`BOX_LEAST`) and nothing moves. If the row rested on the note on its way to the chart, the note was read, the pager's
+     * pill stands beside the box, and reading steps both aside until a short drag back
+     * (docs/android/reading-nearly-full-screen.md).
+     */
     private fun keepTheMessageBoxWhileScrolling() {
-        val box = requireVisible(By.res("message-box"), "the message box").visibleBounds
+        val box = messageBoxAtRest("the message box")
+        val besideThePill = exists(By.res("card-pager-pill"))
         assertTrue("The chart card scrolls\n${dump()}", scrollCard(Direction.DOWN))
-        val after = requireVisible(By.res("message-box"), "the message box after the scroll").visibleBounds
+        if (besideThePill) {
+            if (!waitForGone(By.res("message-box"))) throw AssertionError("Beside the pager's pill, reading left the message box in place\n${dump()}")
+            val words = shownColumn()?.visibleBounds ?: throw AssertionError("No card is on the stage\n${dump()}")
+            dragCard(words, words.centerY(), words.centerY() + dp(DRAG_BACK_DP))
+        }
+        val after = messageBoxAtRest("the message box after the scroll")
         assertEquals("Scrolling a card does not move the message box", box.top.toDouble(), after.top.toDouble(), 1.0)
         assertEquals("Scrolling a card does not narrow the message box", box.width().toDouble(), after.width().toDouble(), 1.0)
         picture("card-scrolled")
@@ -98,14 +112,20 @@ class CardsMediaJourney : Journey() {
         requireVisible(By.res("card-aside"), "the minus back at the card's top")
     }
 
+    /** The box's bounds once it stands still: it slides back in as the bottom row returns. */
+    private fun messageBoxAtRest(why: String): Rect {
+        requireVisible(By.res("message-box"), why)
+        return stableTarget { runCatching { device.findObject(By.res("message-box"))?.visibleBounds }.getOrNull() }
+    }
+
     private fun openThePicture() {
-        reveal("the body's picture", By.text(PICTURE), By.desc(PICTURE)).click()
+        reveal("the body's picture", By.text(PICTURE), By.desc(PICTURE)).tapWhenStill()
         requireVisible(By.text(PICTURE_TITLE), "the picture viewer")
         picture("picture-viewer")
         tap(By.text(DONE))
         assertTrue("Done closes the picture viewer\n${dump()}", waitForGone(By.text(PICTURE_TITLE)))
         // A finger held past the browser's own press moment can reach the page with no click (INF-1337).
-        reveal("the body's picture", By.text(PICTURE), By.desc(PICTURE)).click(HELD_PRESS_MS)
+        reveal("the body's picture", By.text(PICTURE), By.desc(PICTURE)).tapWhenStill(HELD_PRESS_MS)
         requireVisible(By.text(PICTURE_TITLE), "A held press on the picture opened no viewer")
         picture("picture-viewer-after-a-held-press")
         tap(By.text(DONE))
@@ -113,38 +133,37 @@ class CardsMediaJourney : Journey() {
     }
 
     private fun zoomAndCloseTheDiagram() {
-        reveal("the body's diagram", By.text(DIAGRAM), By.desc(DIAGRAM)).click()
+        reveal("the body's diagram", By.text(DIAGRAM), By.desc(DIAGRAM)).tapWhenStill()
         requireVisible(By.text(DIAGRAM_TITLE), "the diagram viewer")
         requireVisible(By.text(DIAGRAM_CAPTION).clazz(TEXT_VIEW), "the diagram's caption under it")
         picture("diagram-viewer")
         // A swipe down closes the viewer only while the diagram is fitted, so each double-tap is read by the swipe after it.
         diagramArea().let { doubleTap(it.centerX(), it.centerY()) }
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         flingDown(diagramArea())
         assertFalse("A double-tap enlarges the diagram, so a swipe down keeps the viewer\n${dump()}",
             waitForGone(By.text(DIAGRAM_TITLE), 2_000))
         picture("diagram-enlarged")
         diagramArea().let { doubleTap(it.centerX(), it.centerY()) }
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         flingDown(diagramArea())
         assertTrue("A second double-tap fits the diagram again, and a swipe down while fitted closes the viewer\n${dump()}",
             waitForGone(By.text(DIAGRAM_TITLE)))
     }
 
     private fun readTheLog(log: String) {
-        reveal("the body's log line", By.text(log), By.desc(log)).click()
+        reveal("the body's log line", By.text(log), By.desc(log)).tapWhenStill()
         requireVisible(logBlock(), "the log reader's first block", LOG_MS)
         requireVisible(By.text(log).clazz(TEXT_VIEW), "the log reader titled with the log's name")
-        device.waitForIdle()
         // A whole half-megabyte log in one text once left the reader blank, so the block's drawn pixels are read.
-        assertTrue("The log reader's first block draws its text\n${dump()}", drawsInk(requireVisible(logBlock(), "the first block").visibleBounds))
+        assertTrue("The log reader's first block draws its text\n${dump()}", CardNodes.waitUntil(LOG_MS) { drawsInk(requireVisible(logBlock(), "the first block").visibleBounds) })
         picture("log-reader")
         tap(By.text(DONE))
         assertTrue("Done closes the log reader\n${dump()}", waitForGone(logBlock()))
     }
 
     private fun playTheDemo() {
-        reveal("the body's demo", By.text(DEMO), By.desc(DEMO)).click()
+        reveal("the body's demo", By.text(DEMO), By.desc(DEMO)).tapWhenStill()
         requireVisible(By.text(RECORDING_TITLE), "the recording sheet")
         requireVisible(By.text(FINISHED), "The body's Play plays the recording to its end", PLAYER_MS)
         tap(By.text(PLAY_AGAIN))
@@ -161,7 +180,7 @@ class CardsMediaJourney : Journey() {
         val listen = reveal("the clip's Listen button", By.text(LISTEN), By.desc(LISTEN))
         val said = listOf(listen.text, listen.contentDescription)
         assertTrue("The button says the clip's length the home wrote: $said", LISTEN_LABEL in said)
-        listen.click()
+        listen.tapWhenStill()
         reveal("the sound strip's toggle", soundToggle(), timeout = PLAYER_MS)
         toggleReads(PAUSE, "The press plays the clip", PLAYER_MS)
         // The time shares the strip's second line with the toggle; on a card a round under the stage shortens, that line
@@ -173,9 +192,9 @@ class CardsMediaJourney : Journey() {
         assertTrue("The strip reads the clip's own length: $time", time.endsWith(" / 0:20"))
         assertEquals("The strip carries the clip's caption", SOUND_CAPTION, reveal("the strip's caption", By.res("card-sound-caption")).text)
         picture("card-sound-playing")
-        reveal("the strip's toggle", soundToggle()).click()
+        reveal("the strip's toggle", soundToggle()).tapWhenStill()
         toggleReads(PLAY, "Pause holds the clip")
-        reveal("the strip's toggle", soundToggle()).click()
+        reveal("the strip's toggle", soundToggle()).tapWhenStill()
         toggleReads(PAUSE, "Play goes on with the clip")
         device.pressHome()
         waitForStop()
@@ -187,7 +206,7 @@ class CardsMediaJourney : Journey() {
     private fun replyInTheThread(chart: String, answer: String) {
         reveal("the reply field", By.res("card-reply")).text = REPLY
         // Send takes a press only once the card's draft holds the words, a recomposition after the field shows them.
-        reveal("the lit send button", By.res("card-send").enabled(true)).click()
+        reveal("the lit send button", By.res("card-send").enabled(true)).tapWhenStill()
         reveal("the reply in the card's thread", By.res("card-thread").hasDescendant(By.text(REPLY)))
         // The reply wakes the first mate, whose answer joins the thread a turn later.
         reveal("the first mate's answer in the thread", By.res("card-thread").hasDescendant(By.text(answer)), timeout = LOG_MS)
@@ -207,7 +226,7 @@ class CardsMediaJourney : Journey() {
         requireVisible(By.res("card-title").text(chart), "A landing reply never moves the card")
         assertFalse("A landing reply never turns the card\n${dump()}", device.hasObject(By.res("card-back")))
         requireVisible(By.res("card-aside"), "the chart's minus")
-        reveal("the thread's latest line on the face", By.res("thread-cue")).click()
+        reveal("the thread's latest line on the face", By.res("thread-cue")).tapWhenStill()
         reveal("the answer that landed in the thread", line)
         picture("card-thread")
         // Back to the face, where the body and its choice are.
@@ -227,7 +246,7 @@ class CardsMediaJourney : Journey() {
         assertFalse("Out of reach, the card's choice is off\n${dump()}", reveal("the card's default choice", By.res("card-action-body")).isEnabled)
         val atDisconnect = actWrites()
         // The refusal's words show the tap reached the body's choice and not the log line above it.
-        reveal("the body's choice", By.text(BODY_CHOICE)).click()
+        reveal("the body's choice", By.text(BODY_CHOICE)).tapWhenStill()
         val refusal = eventually("The phone never answered the body's choice out of reach with a notice") {
             device.findObject(By.res("change-notice"))?.let { textOf(it) }
         }
@@ -243,7 +262,7 @@ class CardsMediaJourney : Journey() {
         val before = actWrites()
         home("hold-card-action")
         requireVisible(chartColumn, "the chart card on the stage")
-        reveal("the body's choice", By.text(BODY_CHOICE)).click()
+        reveal("the body's choice", By.text(BODY_CHOICE)).tapWhenStill()
         home("card-action-held")
         assertTrue("A body choice shows at the tap, before the computer answers\n${dump()}", waitForGone(chartColumn))
         picture("card-choice-at-tap")
@@ -273,7 +292,7 @@ class CardsMediaJourney : Journey() {
         val gotIt = reveal("the note's own button", By.res("note-done"))
         assertEquals("The note's own button reads Got it", "Got it", textOf(gotIt))
         picture("note-got-it")
-        gotIt.click()
+        gotIt.tapWhenStill()
         assertTrue("Got it closes the note\n${dump()}", waitForGone(By.res("card-title").text(note)))
         val closed = eventually("The computer recorded the note closed") { cardState().takeIf { !it.isNull("note") } }
         assertEquals("Nothing left a card's body", 0, closed.getInt("leaks"))
@@ -316,11 +335,11 @@ class CardsMediaJourney : Journey() {
         tap(By.res("card-aside"))
         var notice: String? = null
         var minusOff = 0
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (device.hasObject(column) && SystemClock.uptimeMillis() < deadline) {
+        CardNodes.waitUntil(WAIT_MS, POLL_MS) {
+            if (!device.hasObject(column)) return@waitUntil true
             device.findObject(By.res("change-notice"))?.let { found -> runCatching { textOf(found) }.getOrNull()?.let { notice = it } }
             if (runCatching { device.findObject(By.res("card-aside"))?.isEnabled == false }.getOrDefault(false)) minusOff += 1
-            SystemClock.sleep(POLL_MS)
+            false
         }
         if (!device.hasObject(column)) return null
         return "put-asides the computer heard: $asked before the press, ${minimizeWrites()} after; notice at the press: " +
@@ -442,8 +461,8 @@ class CardsMediaJourney : Journey() {
     /** One step towards the card whose page matches: true once it is on the stage. The pager's chevrons wrap. */
     private fun pageTo(column: BySelector): Boolean {
         if (exists(column)) return true
-        runCatching { device.findObject(By.res("card-pager"))?.children?.lastOrNull { it.isClickable }?.click() }
-        device.waitForIdle()
+        runCatching { device.findObject(By.res("card-pager"))?.children?.lastOrNull { it.isClickable }?.tapWhenStill() }
+        CardNodes.awaitSettled()
         return exists(column)
     }
 
@@ -452,12 +471,7 @@ class CardsMediaJourney : Journey() {
      * screen's contents. Something arriving later, such as an answer, is looked for again until `timeout`.
      */
     private fun reveal(why: String, vararg selectors: BySelector, timeout: Long = WAIT_MS): UiObject2 {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (true) {
-            revealOrNull(selectors.toList())?.let { return it }
-            if (SystemClock.uptimeMillis() >= deadline) break
-            SystemClock.sleep(POLL_MS)
-        }
+        CardNodes.readUntil(timeout) { revealOrNull(selectors.toList()) }?.let { return it }
         throw AssertionError("Never showed on the card: $why\n${dump()}")
     }
 
@@ -473,24 +487,25 @@ class CardsMediaJourney : Journey() {
         return null
     }
 
-    /**
-     * Scrolls the shown card half its height, true when the words on it moved. The drag runs slowly down the card's own
-     * edge, outside its body: Chromium sets a range input to wherever a touch lands, and a quick drag would fling.
-     */
+    /** Scrolls the shown card half its height, true when the words on it moved. */
     private fun scrollCard(direction: Direction): Boolean {
         val column = shownColumn() ?: return false
         val bounds = column.visibleBounds
         val before = shownWords(column)
-        val x = bounds.left + dp(6)
         val low = bounds.top + bounds.height() * 3 / 4
         val high = bounds.top + bounds.height() / 4
-        if (direction == Direction.DOWN) device.swipe(x, low, x, high, SCROLL_STEPS) else device.swipe(x, high, x, low, SCROLL_STEPS)
-        device.waitForIdle()
-        // A swipe that moved nothing sends no accessibility event, so waitForIdle returns at the lift, while the row's pager
-        // still settles the swipe's leftover fling (34 to 51 ms measured): a press in that window goes to the pager, which
-        // drags it along its own axis and leaves the card where it was. The next swipe starts after that settle.
-        SystemClock.sleep(SETTLE_MS)
+        if (direction == Direction.DOWN) dragCard(bounds, low, high) else dragCard(bounds, high, low)
         return shownWords(shownColumn() ?: return false) != before
+    }
+
+    /**
+     * Drags the shown card from one height to another, slowly down its own edge, outside its body: Chromium sets a range
+     * input to wherever a touch lands, and a quick drag would fling.
+     */
+    private fun dragCard(card: Rect, from: Int, to: Int) {
+        val x = card.left + dp(6)
+        device.swipe(x, from, x, to, SCROLL_STEPS)
+        CardNodes.awaitSettled()
     }
 
     private fun shownWords(column: UiObject2): List<String> = runCatching {
@@ -535,25 +550,37 @@ class CardsMediaJourney : Journey() {
      * 40 to 300 ms after the first lifts, in real time, which UiAutomator's own clicks do not promise.
      */
     private fun doubleTap(x: Int, y: Int) {
-        val automation = instrumentation.uiAutomation
-        fun touch(down: Long, action: Int) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, true)
-            event.recycle()
-        }
+        waitForPoint(x, y)
         repeat(2) { press ->
             val down = SystemClock.uptimeMillis()
-            touch(down, MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_DOWN, x, y, down, down)
             SystemClock.sleep(TAP_HOLD_MS)
-            touch(down, MotionEvent.ACTION_UP)
+            touch(MotionEvent.ACTION_UP, x, y, down, SystemClock.uptimeMillis())
             if (press == 0) SystemClock.sleep(TAP_GAP_MS)
         }
     }
 
-    /** A quick swipe down through the middle of `area`: well past 48 dp and fast enough to be a fling. */
+    /**
+     * A quick swipe down through the middle of `area`: well past 48 dp and fast enough to be a fling. Android takes a
+     * finger as stopped, and its fling as none, once 40 ms pass between the times of two of its touches
+     * (`VelocityTracker`). `UiDevice.swipe` stamps each touch after the app has finished the one before, which on a slow
+     * emulator takes longer than that, so each touch here carries the time a finger would give it.
+     */
     private fun flingDown(area: Rect) {
-        device.swipe(area.centerX(), area.top + area.height() / 5, area.centerX(), area.bottom - area.height() / 5, FLING_STEPS)
+        val from = area.top + area.height() / 5
+        val to = area.bottom - area.height() / 5
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, area.centerX(), from, down, down)
+        for (step in 1..FLING_STEPS) touch(MotionEvent.ACTION_MOVE, area.centerX(), from + (to - from) * step / FLING_STEPS, down, down + step * FLING_STEP_MS)
+        touch(MotionEvent.ACTION_UP, area.centerX(), to, down, down + (FLING_STEPS + 1) * FLING_STEP_MS)
+    }
+
+    /** One touch event stamped `at`, of the press that went down at `down`; it returns once the app took it. */
+    private fun touch(action: Int, x: Int, y: Int, down: Long, at: Long) {
+        val event = MotionEvent.obtain(down, at, action, x.toFloat(), y.toFloat(), 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        instrumentation.uiAutomation.injectInputEvent(event, true)
+        event.recycle()
     }
 
     /**
@@ -577,17 +604,6 @@ class CardsMediaJourney : Journey() {
         return lightest - darkest > INK_GAP
     }
 
-    /** Polls until `check` gives a value that is true or not null, failing with the screen's contents. */
-    private fun <T : Any> eventually(why: String, timeout: Long = WAIT_MS, check: () -> T?): T {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            val value = runCatching(check).getOrNull()
-            if (value != null && value != false) return value
-            SystemClock.sleep(POLL_MS)
-        }
-        throw AssertionError("$why\n${dump()}")
-    }
-
     private fun logBlock(): BySelector = By.text(LOG_FIRST_BLOCK)
 
     private fun soundStrip(): BySelector = By.res("card-sound")
@@ -604,9 +620,10 @@ class CardsMediaJourney : Journey() {
         const val TAP_HOLD_MS = 40L
         const val TAP_GAP_MS = 100L
         const val FLING_STEPS = 8
+        const val FLING_STEP_MS = 10L
         const val SCROLL_STEPS = 60
-        /** About four times the row pager's longest measured settle after a vertical swipe's lift. */
-        const val SETTLE_MS = 200L
+        /** Clear of the touch slop and the 24 dp that bring the row back, and short of the card's top, which would too. */
+        const val DRAG_BACK_DP = 80
         const val MOST_SCROLLS = 16
         const val INK_GAP = 0.5
 

@@ -19,6 +19,8 @@ export const MATE_FRAME = 300;
  * reply's 20 px line.
  */
 export const LAST_TURN_ROUND = 22 + 2 + 20;
+/** The room between a round's own rows. */
+export const LAST_TURN_ROW_GAP = 2;
 /**
  * A press of a card's button, or a line typed under a card, on the strip
  * (INF-6337's plan): one 22 px row with the card's name and the bubble.

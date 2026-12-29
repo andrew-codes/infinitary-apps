@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "english-words-keep-their-start",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "English words in a crewmate's summary keep their start in Arabic",
+      "body": "With the app in Arabic or another right-to-left language, a crewmate's summary cut its English lines at their beginning, so a step named Photograph read …otograph. On the desktop, a crewmate's Now line, current step and step names now read left to right and end in an ellipsis when they run long, as in the iPhone, iPad and Android apps. A task's English title also ends in its full stop, and each line still starts at the right.",
+      "picture": {
+        "dark": "english-words-keep-their-start-dark.webp",
+        "light": "english-words-keep-their-start-light.webp",
+        "alt": "A crewmate's summary in Arabic. The English Now line and current step begin with Photographed and Photograph and end in an ellipsis, and the step label reads Photog with an ellipsis."
+      },
+      "noDocsSite": "The docs site does not describe how a crewmate's summary draws English words in a right-to-left language; only their direction changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

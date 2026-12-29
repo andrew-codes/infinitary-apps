@@ -6,14 +6,21 @@ import { useEffect, useRef, useState } from "react";
 import { useShellStore } from "../app/store";
 import { Button, Input } from "../design";
 import { useCutWords } from "../design/core/overflowTitle";
+import { focusWithRing } from "../design/focus";
 import { isView } from "../devices/viewWords";
 import { AddProject } from "./AddProject";
 import { FOLDER_THERE_WORDS } from "./addProjectWords";
+import { InfoMark } from "./InfoMark";
 import { ProjectPage, type ProjectPageActions } from "./ProjectPage";
-import { type GroupProject, type ProjectEntry, projectEntries } from "./projectGroups";
+import {
+  type GroupProject,
+  type ProjectEntry,
+  projectEntries,
+  WHOLE_PROJECT_ITEM,
+} from "./projectGroups";
 import { PROJECT_ROW_WORDS, projectRowWords } from "./projectsWords";
 import { runsOnWhere, useWorkComputers } from "./RunsOn";
-import { LABEL_GAP, ROW_GAP, SettingError } from "./settingRows";
+import { LABEL_GAP, SettingError } from "./settingRows";
 import { useSettingSave } from "./useSettingSave";
 
 /**
@@ -58,6 +65,8 @@ function applyPatch(repo: RepoView, patch: RepoPolicyPatch): RepoView {
     workingBranch:
       patch.workingBranch === undefined ? repo.workingBranch : (patch.workingBranch ?? undefined),
     decisionCards: patch.decisionCards ?? repo.decisionCards,
+    mergeNotes: patch.mergeNotes ?? repo.mergeNotes,
+    runsIn: patch.runsIn === undefined ? repo.runsIn : patch.runsIn,
   };
 }
 
@@ -136,10 +145,14 @@ function lineId(entry: ProjectEntry): string {
 
 export function ProjectsTab() {
   const [repos, setRepos] = useState<RepoView[]>([]);
+  const [listed, setListed] = useState(false);
   // The projects the repositories belong to (INF-4220), so a project of several is one line.
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [page, setPage] = useState<OpenPage | null>(null);
   const [adding, setAdding] = useState(false);
+  // Whether the open page shows its Whole project tab, and whether an arrival asked for its focus.
+  const [onWhole, setOnWhole] = useState(false);
+  const focusWhole = useRef(false);
   // The confirmation for a repository just added from the page.
   const [notice, setNotice] = useState<string | null>(null);
   const focusLine = useRef<string | null>(null);
@@ -165,6 +178,7 @@ export function ProjectsTab() {
         window.infinitary.projects.list().catch(() => undefined),
       ]).then(([nextRepos, nextProjects]) => {
         setRepos(nextRepos);
+        setListed(true);
         if (nextProjects) setProjects(nextProjects);
       });
     };
@@ -224,7 +238,9 @@ export function ProjectsTab() {
 
   const open = (next: OpenPage | null, heldBatch: string | null = null) => {
     focusHold.current = heldBatch;
+    focusWhole.current = false;
     setPage(next);
+    setOnWhole(false);
     setAdding(false);
     setNotice(null);
     setRunsOnError(null);
@@ -252,6 +268,7 @@ export function ProjectsTab() {
         if (intoProject) {
           if (joined && (joined.repos?.length ?? 0) > 1) {
             setPage({ project: joined.id, repo: repo.id });
+            setOnWhole(false);
             setAdding(false);
             setNotice(said);
           }
@@ -297,7 +314,8 @@ export function ProjectsTab() {
     const heldBatch = arrival.startsWith(HELD_BATCH_ITEM)
       ? arrival.slice(HELD_BATCH_ITEM.length)
       : null;
-    const named = heldBatch ?? arrival;
+    const whole = arrival.startsWith(WHOLE_PROJECT_ITEM);
+    const named = heldBatch ?? (whole ? arrival.slice(WHOLE_PROJECT_ITEM.length) : arrival);
     const project = projects.find((one) => one.id === named || one.key === named);
     const target = pageEntry(entries, { project: project?.id ?? null, repo: named });
     // The projects may still be unread: a project's id waits for them.
@@ -305,8 +323,12 @@ export function ProjectsTab() {
     useShellStore.getState().clearSettingsItem();
     if (!target) return;
     open({ project: target.entry.project?.id ?? null, repo: target.chosen.id }, heldBatch);
+    if (whole && target.entry.kind === "several") {
+      setOnWhole(true);
+      focusWhole.current = true;
+    }
   });
-  // A held-batch arrival takes precedence over the page's default Back target.
+  // A held-batch or Whole project arrival takes precedence over the page's default Back target.
   // A render of the same page must not move focus after that handoff.
   useEffect(() => {
     const panel = pagePanel.current;
@@ -318,9 +340,15 @@ export function ProjectsTab() {
       id && id === shown?.chosen.id
         ? panel?.querySelector<HTMLButtonElement>(`[data-batch-hold="${CSS.escape(id)}"] button`)
         : null;
+    const whole = focusWhole.current
+      ? panel?.querySelector<HTMLElement>('[data-whole-project-tab][aria-selected="true"]')
+      : null;
     if (answer) {
       focusHold.current = null;
       answer.focus();
+    } else if (whole) {
+      focusWhole.current = false;
+      focusWithRing(whole);
     } else if (entered) {
       back?.focus();
     }
@@ -352,7 +380,7 @@ export function ProjectsTab() {
   };
 
   const computersFor = (repo: RepoView) =>
-    computers?.length || (repo.kind === "project" && repo.origin) ? (computers ?? []) : null;
+    computers?.length || repo.kind === "project" ? (computers ?? []) : null;
 
   if (shown) {
     const actions: ProjectPageActions = {
@@ -411,6 +439,8 @@ export function ProjectsTab() {
           moveTargets={moveTargets(projects, repos, shown.entry.project?.id ?? null)}
           computersFor={computersFor}
           runsOnError={runsOnError}
+          onWhole={onWhole}
+          setOnWhole={setOnWhole}
           actions={actions}
         />
       </div>
@@ -427,12 +457,13 @@ export function ProjectsTab() {
           textTransform: "uppercase",
           color: "var(--fg-3)",
           marginBottom: LABEL_GAP,
+          display: "flex",
+          alignItems: "center",
+          gap: "var(--space-2)",
         }}
       >
         {m.settingsProjectsLabel()}
-      </div>
-      <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-3)", marginBottom: ROW_GAP }}>
-        {m.settingsProjectsIntro()}
+        <InfoMark words={m.settingsProjectsIntro()} />
       </div>
       <div
         ref={list}
@@ -467,8 +498,12 @@ export function ProjectsTab() {
             }}
           />
         ))}
-        <AddProject repos={repos} onAdded={added} />
-        <ProjectsFolderLine folder={folder} />
+        <AddProject
+          repos={repos}
+          first={listed && repos.every((repo) => repo.kind === "personal")}
+          onAdded={added}
+          foot={<ProjectsFolderLine folder={folder} />}
+        />
       </div>
     </div>
   );
@@ -605,7 +640,7 @@ function ProjectLine({
  * up never move.
  */
 function ProjectsFolderLine({ folder }: { folder: ReturnType<typeof useProjectsFolder> }) {
-  const { refresh, save } = folder;
+  const { save } = folder;
   const [choosing, setChoosing] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const pathCut = useCutWords(folder.value?.path);
@@ -613,10 +648,6 @@ function ProjectsFolderLine({ folder }: { folder: ReturnType<typeof useProjectsF
   // folder picker here shows only this computer's folders (docs/run.md).
   const there = useShellStore((s) => (isView(s.thisMac) ? s.thisMac.name : null));
   const [typed, setTyped] = useState<string | null>(null);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
 
   const saveTyped = () => {
     const path = typed?.trim();
@@ -651,7 +682,7 @@ function ProjectsFolderLine({ folder }: { folder: ReturnType<typeof useProjectsF
   return (
     <div
       data-setting="projects-folder"
-      style={{ padding: "0 var(--space-4) var(--space-4)", fontSize: "var(--text-sm)" }}
+      style={{ marginTop: "var(--space-3)", fontSize: "var(--text-sm)" }}
     >
       {there && typed !== null ? (
         <form
@@ -731,5 +762,12 @@ function ProjectsFolderLine({ folder }: { folder: ReturnType<typeof useProjectsF
 
 /** The projects folder as Settings last read it, shared by the rows and the folder line. */
 function useProjectsFolder() {
-  return useSettingSave(() => window.infinitary.repos.folder());
+  const folder = useSettingSave(() => window.infinitary.repos.folder());
+  const { refresh } = folder;
+  // Read with the tab, not with the folder line, which waits behind Add project: a row says
+  // whether its folder sits outside this one.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return folder;
 }

@@ -82,6 +82,7 @@ function standIn(piece: number, failing: (path: string, read: number) => boolean
   const thread: SqliteThread = {
     open: (path, setup) => real.open(path, setup),
     all: (handle, sql, params) => real.all(handle, sql, params),
+    through: (handle, sql, params) => real.through(handle, sql, params),
     write: (handle, statements) => real.write(handle, statements),
     close: (handle) => real.close(handle),
     read: async (path, from, max) => {

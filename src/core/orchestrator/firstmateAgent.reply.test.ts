@@ -15,6 +15,7 @@ import {
 import type { ModelRuntime } from "../pi/types";
 import { CardStore } from "../storage/cardStore";
 import { ScheduleStore } from "../storage/scheduleStore";
+import { seedTask } from "../tasks/seedTask";
 import { emoteMark } from "./emoteMarks";
 import { Scheduler } from "./scheduler";
 
@@ -320,6 +321,52 @@ describe("FirstmateAgent reply line", () => {
       ["firstmate", "pinned"],
       ["firstmate", "unpinned"],
     ]);
+  });
+
+  // INF-20040 finding 3, the captain's "Start": asked to pin a work stream, the
+  // first mate pinned its nine parts one by one instead of their plan.
+  it("pins the named part and answers with its stream's head and open parts", async () => {
+    const f = setup({ silent: true });
+    const file = (id: string, title: string, parentId?: string) =>
+      seedTask(f.tasks, {
+        id,
+        title,
+        status: "queued",
+        startPolicy: "on-request",
+        ...(parentId ? { parentId } : {}),
+      });
+    const plan = file("plan", "Plan: crewmates in any environment");
+    const standard = file("standard", "Draft the standard", plan.id);
+    const container = file("container", "Local container", plan.id);
+    const image = file("image", "Build the container image", container.id);
+    const landed = file("landed", "Working copy inside", plan.id);
+    f.tasks.close(landed.id, { status: "done", reason: "settled", actor: "host" });
+    await f.agent.converse(`pin ${image.key}`);
+    const update = toolsOf(f.specs).get("update_task");
+    const pin = async (task: string, pinned = true) =>
+      (await update?.execute("pin", { task, pinned }))?.content[0]?.text;
+
+    const head = `${image.key} is a part of ${plan.key}, which lists all 3 open parts when pinned.`;
+    expect(await pin(image.key)).toBe(
+      `Pinned ${image.key} to the top of Tasks: Build the container image. ${head}`,
+    );
+    expect(f.tasks.listPinned().map((row) => row.id)).toEqual([image.id]);
+    expect(await pin(image.key)).toBe(`${image.key} is already pinned; nothing changed. ${head}`);
+    expect(await pin(image.key, false)).toBe(`Unpinned ${image.key}: Build the container image.`);
+    expect(await pin(plan.key)).toBe(
+      `Pinned ${plan.key} to the top of Tasks: Plan: crewmates in any environment.`,
+    );
+
+    for (const part of [image, container])
+      f.tasks.close(part.id, { status: "done", reason: "settled", actor: "host" });
+    expect(await pin(standard.key)).toBe(
+      `Pinned ${standard.key} to the top of Tasks: Draft the standard. ${standard.key} is a part of ${plan.key}, which lists its 1 open part when pinned.`,
+    );
+    f.tasks.close(standard.id, { status: "done", reason: "settled", actor: "host" });
+    expect(await pin(standard.key)).toBe(
+      `${standard.key} is already pinned; nothing changed. ${standard.key} is a part of ${plan.key}.`,
+    );
+    await finish(f);
   });
 
   // INF-5145 part 1, the captain's "Approve and build": update_task hold

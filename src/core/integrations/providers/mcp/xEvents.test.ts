@@ -313,6 +313,21 @@ describe("X's mention event (INF-14405 part x-mentions)", () => {
     expect(h.row()?.outOfCredits).toBeUndefined();
   });
 
+  // INF-18841: why a look failed reaches the rule's notice, its row and the app's log, which no
+  // pass cleans, so it holds the app's words and none of X's own.
+  it("says why a look failed in the app's words alone", async () => {
+    const h = await xMentions();
+    const listening = h.rule();
+    await h.tick(5);
+    const placed = h.store.get(listening.id)?.cursor ?? null;
+    h.x.notes.api.refuseNext(503);
+    const why = await h.integrations.look(h.row()?.id ?? "", "mentioned", placed).then(
+      () => "it was answered",
+      (error: Error) => error.message,
+    );
+    expect(why).toMatch(/^X refused \S+\/mentions\S* with status 503\.$/);
+  });
+
   it("asks X for nothing, not even a renewal, once the row is signed out", async () => {
     const h = await xMentions();
     h.rule();

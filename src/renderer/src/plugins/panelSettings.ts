@@ -72,5 +72,9 @@ export function viewPanelChanges(
 ): readonly string[] {
   if (!isView(thisMac)) return granted;
   if (thisMac.panelSettings !== true || thisMac.readOnly !== null) return [];
-  return granted.filter((action) => panelChangePlace(action) !== "home");
+  return granted.filter((action) => {
+    if ((action === "dictation" || action === "voice-model") && !thisMac.windowDictation)
+      return false;
+    return panelChangePlace(action) !== "home";
+  });
 }

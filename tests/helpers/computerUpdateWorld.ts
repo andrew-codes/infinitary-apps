@@ -7,16 +7,18 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import type { Spelling } from "@shared/codeNames";
 import { PLACED_WORK_SINCE, WORK_UPDATE_SINCE } from "@shared/contractFeatures";
 import type { DeviceChip, DeviceView } from "@shared/devices";
 import { englishOf, type Said } from "@shared/i18n/said";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import type { SystemPackageKind, UpdateDownload } from "@shared/workUpdate";
-import { assert } from "vitest";
+import { assert, vi } from "vitest";
 import { startConnection } from "../../src/core/connection/connection";
 import { Computers, type DeviceUpdateEvent } from "../../src/core/devices/computers";
 import { DeviceUpdateNudge } from "../../src/core/devices/deviceUpdateNudge";
+import * as farBuilds from "../../src/core/devices/farBuilds";
 import { DevicePairing } from "../../src/core/devices/pairing";
 import type { CoreDispatch } from "../../src/core/dispatcher";
 import { CoreEventBus } from "../../src/core/events";
@@ -130,11 +132,17 @@ export async function world(
     restartOverSsh?: NonNullable<ConstructorParameters<typeof Computers>[0]["restartOverSsh"]>;
     /**
      * The Ubuntu package this Mac sends a computer that takes the package
-     * install order, and the line that updates it there by hand. `named`
-     * stands in for a SHA-256 the order names that the bytes do not match.
+     * install order, and the line that updates each kind of package there by
+     * hand. `named` stands in for a SHA-256 the order names that the bytes do
+     * not match. With `endHeld`, the answer that carries it holds back its end
+     * after the last byte, as a slow link can, until the computer lets it go.
      */
-    /** The deb this Mac sends, and the line that updates each kind of package there by hand. */
-    deb?: { bytes: Buffer; lines?: Partial<Record<SystemPackageKind, string>>; named?: string };
+    deb?: {
+      bytes: Buffer;
+      lines?: Partial<Record<SystemPackageKind, string>>;
+      named?: string;
+      endHeld?: boolean;
+    };
     /** This Mac's version, in place of `HOME_APP`, such as an alpha. */
     homeApp?: string;
     /** The Windows zip this Mac relays to a Windows PC that could not download it itself, got and checked here. */
@@ -177,6 +185,24 @@ export async function world(
       }
     : null;
   if (deb && options.deb) writeFileSync(deb.path, options.deb.bytes);
+  if (deb && options.deb?.endHeld) {
+    const copy = farBuilds.copyStream;
+    const held = vi.spyOn(farBuilds, "copyStream").mockImplementation((build) => {
+      const real = copy(build);
+      if (build.path !== deb.path) return real;
+      const stream = new PassThrough();
+      real.stream.pipe(stream, { end: false });
+      return {
+        stream,
+        ended: real.ended,
+        stop: () => {
+          real.stop();
+          stream.destroy();
+        },
+      };
+    });
+    stops.push(() => held.mockRestore());
+  }
   const listen = () =>
     startConnection({
       dispatch: (async (channel: string) => {
@@ -293,6 +319,7 @@ export async function world(
     now: Date.now,
     bootedAt: () => 0,
   });
+  stops.push(() => computers.dispose());
   /** What the nudge did: each update it started, each card it raised, and what the captain chose. */
   const nudged = {
     updates: [] as string[],

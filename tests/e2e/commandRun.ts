@@ -1,6 +1,9 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect } from "@playwright/test";
 import electronPath from "electron";
-import { RUN_WORDS } from "../../src/main/runCommand";
+import { RUN_MARKER, RUN_WORDS, RunMarkerSchema } from "../../src/main/runCommand";
 import { claimedPort } from "../helpers/claimedPort";
 import { scratchDir } from "../helpers/scratchDirs";
 import { builtAppDir, defaultClaudeStubDir, hermeticEnv } from "./launch";
@@ -20,6 +23,18 @@ const children: ChildProcessWithoutNullStreams[] = [];
 /** Ends every command a test left running; a spec calls it after each test. */
 export function endCommands(): void {
   for (const child of children.splice(0)) if (child.exitCode === null) child.kill("SIGKILL");
+}
+
+/** The command prints its start line before the listener writes the final startup step. */
+export async function waitForRunListener(userDataDir: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        RunMarkerSchema.parse(JSON.parse(readFileSync(join(userDataDir, RUN_MARKER), "utf8")))
+          .progress?.step,
+      { timeout: 30_000 },
+    )
+    .toBe("connected");
 }
 
 /** The environment with no display of the person's, as a start at boot has. */

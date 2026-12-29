@@ -43,6 +43,7 @@ The captain's click alone is no ground: a control with none of these is a catalo
 
 - Read: `app_state` returns each line's current value from its `current` channel, trimmed by its `readValue` to what the action needs: never an install ID, a sign-in code, a login, an address or what a server runs.
   With `read` it returns one named read that `area: "reads"` lists (`APP_READS` in [`src/core/pi/appReads.ts`](../src/core/pi/appReads.ts)), on demand, through the read catalog's own entry where it has one ([live-reads.md](live-reads.md)).
+- Answer: `app_change` returns that same current value after the change, or, for a line whose list is long and whose change moves one entry, its `changedValue`: that entry alone.
 - Execute: the dispatcher checks the actor, parses the request, reads the value before, runs the handler and, for an applied change, writes one attributed feed line and one operation (never a card).
 - Unchanged values and refusals leave no success trail; acts rather than values (`alwaysTrail`) always leave one.
 - One step, one line: a line whose value another line on the same request also shows names that line (`saidBy`), and when both changed only that line's trail is written, so a panel's older crew labels switch and the crew labels choice never write two lines for one step.
@@ -51,27 +52,77 @@ The captain's click alone is no ground: a control with none of these is a catalo
 - Settle: a run of the captain's own steps on one setting is one feed line and one operation, rewritten in place until `SETTLE_MS` (10 seconds) pass, another line enters Activity, or another setting changes; a run that returns to its start is withdrawn (`TaskService.archive.withdrawOperation`).
 - Each first mate change stays its own line and operation, so the answer check finds one action per captain message (`docs/task-capture.md`).
 - Propose: a `proposes` line (such as `project-setup`) changes nothing; the host puts up its own card from typed facts, and only that card's button runs the change.
+  `proposes: true` may be asked at any wake; `proposes: "when-asked"` only at a wake the captain began, for a change only the captain asks for ("A card whose press changes the setting").
 - A window's own setting: a line on a window's own request (`WINDOW_CHANNELS`, its look, layout, update and key reminder) is marked `window: true` in `app_state`, and `app_change`'s `computer` names the Mac that controls this one whose window it changes; the core asks that window, which sets only the fields the request sets (`sets`, for a line that owns several) and only while each still reads as the first mate read it or already as asked, answering as its own Settings would (`ViewWindows`, docs/view.md, "What the first mate asks of a window"), and the trail reads the window's own before and after values and names the computer.
+- `card-view` reads and changes the window's stack or list when asked, using the same appearance setting as the pager switch and its shortcut.
+  A paired window must list `card-view-follows` to take the change; only the first mate's switch leaves an Activity line, naming the computer.
 - Hand over: a `hands` line the first mate asks for becomes a host-written card (`HandoverOffer`) whose button opens the relevant Settings section; it never submits credentials.
+  The person only grants permission: a mechanical step a hand-over still leaves them is a gap in the app to fix (`docs/principles.md`, "The captain decides and the fleet does the work").
 - A hand-over card opens the exact place: its open effect names the Settings `section` and the `item` that section shows on arrival, a project in Projects, a computer in Devices, a page in Secrets, `inbox` in Integrations, `mcp?name=…&runs=…` in Integrations (the MCP form filled in), `slack?name=…` in Integrations (the Slack setup) or `kept:<id>` in Automation, the same `item` a panel's `point.openSettings` passes.
 - A row of its own: an `item` the shared list of places names (`src/shared/settingsPlaces.ts`, each row's `data-setting`, its section and title) lands on that row wherever it comes from, a host card, an agent's open effect, `show-settings` or `point.openSettings`: Settings scrolls it into view, focuses its control with the ring and marks it until focus or a press leaves it, beside what the section's own `item` does; a listed row this window does not draw opens its section with one line saying this computer has no such setting.
 - Only a card's own arrival carries an act the captain's click starts, such as `phone` (make a phone's link) or a computer's GitHub sign-in; an `item` only chooses and shows, so every control there stays the captain's.
-- The hand-over lines for acts that stay the captain's are `device-invite` (a computer or a phone), `device-change-address`, `home-move`, `standby-keep`, `device-forge-sign-in`, `keep-home`, `kept-job-forget`, `secrets-page` and `integration-add` (kind inbox opens the Infinitary command's switch).
+- The hand-over lines for acts that stay the captain's are `device-invite` (a computer or a phone),
+  `device-change-address`,
+  `home-move`,
+  `device-forge-sign-in`,
+  `keep-home`,
+  `secrets-page` and `integration-add` (kind inbox opens the Infinitary command's switch).
 - Point: `show-task` and `show-settings` are `asked` lines that open a task's record or a Settings section and item in the captain's desktop windows, as `point.openRecord` and `point.openSettings` do; they change nothing, and each leaves one feed line.
   `show-settings` and `point.openSettings` take one shape and meet one check where they open: a section this window offers now, registered, shown on this kind of window and with its own gate open, and one it does not offer opens nothing.
   Each moves a window once, as it arrives: the same ask sent again after a connection drop moves nobody.
   Infinitary on iPhone and iPad does not follow either.
-- A hand-over card whose act Settings shows only on the first mate's own computer (moving it, keeping a copy, keeping one of two first mates, its Secrets) carries `fromHome`; on a computer that controls the first mate its button sends nothing, and the card stays up and names the computer to choose it on.
+- A hand-over card whose act Settings shows only on the first mate's own computer (moving it,
+  keeping one of two first mates,
+  its Secrets) carries `fromHome`;
+  on a computer that controls the first mate its button sends nothing,
+  and the card stays up and names the computer to choose it on.
   The first mate refuses that click from any paired window, an older one or a phone included, so the card stays up wherever it was sent from.
   A computer card is offered only where its row shows the act, read by the row's own checks (`src/shared/deviceActs.ts`).
 - Catalog writes are ordered, so overlapping Settings calls cannot duplicate a change or attribute the next value to the previous call.
+
+## A card whose press changes the setting
+
+Where Settings asks no review,
+typed fact,
+sign-in or device,
+the captain's press on the app's card makes the change itself,
+so nobody opens Settings to press again (`SettingPressCards`,
+`src/core/orchestrator/settingPressCards.ts`).
+Four lines work this way: `device-ability` (Can control and Can take work), `device-scheduler` (a computer's System resource scheduler), `standby-keep` (start keeping a copy) and `kept-job-forget`.
+
+- One owner,
+  `settingOffer` (`src/core/orchestrator/settingPressWords.ts`),
+  gives each card's words,
+  its refusals and a digest of what it says,
+  from the home's own facts;
+  what Settings asks before the change,
+  such as runs waiting for the scheduler or a computer's last switch,
+  is on the card.
+- It is read three times: when the first mate asks, at the press before the card closes, and in the change's own step after any wait in the catalog's line (`stillStands` on the captain's actor).
+  A press changes nothing when Settings would refuse it or ask something the card did not say; the card comes back with what stands now, or as a note saying why it cannot be changed.
+- The button is the host operation `change-setting`,
+  which `HostOps.checkSettingPress` runs only on the app's own card and only for the captain's own press:
+  a card's script,
+  a call's voice and a card another author wrote are refused.
+- The press dispatches the line's request as the captain, so its Activity line and operation read as a press in Settings does.
+- A computer's last switch has no such press: its card asks to remove the computer, and the button opens that question in Settings → Devices.
+- The first mate hears once how a press went (`setting-change`), and nothing for Not now.
+- The card is answered from any window or phone.
+  A desktop window older than `setting-press` is sent it with Not now alone and a line saying where to answer it (`src/core/connection/taskAllow.ts`).
+- Acts that need a review, a typed fact, a sign-in or a device stay hand-over cards, listed above.
+
+To add one,
+give the line `proposes: "when-asked"`,
+name it in `SETTING_PRESS_ACTIONS` (`src/shared/settingPress.ts`),
+write its case in `settingOffer` and its request in `SettingPressCards`,
+and add its states to `settingPressCards.test.ts`.
 
 ## Authority
 
 - The captain may run every line.
 - `asked` and `own-words` are the first mate's at any wake, with the captain's ask as evidence (INF-751): `asked` takes the captain's message, choice on any card or a schedule the captain set; `own-words` takes only the captain's typed words.
 - `judgment` is the first mate's own judgment, with its reason as evidence (INF-638); standing directions are such a line ([standing-directions.md](standing-directions.md)).
-- `hands` delegates to the captain through a hand-over card; `yours` is captain-only.
+- `hands` delegates to the captain through a hand-over card, or a card whose press makes the change; `yours` is captain-only.
 - Whether an ask is the captain's is the first mate's judgment; the host does not read the wake's words to decide it.
 - The first mate cannot run a change outside the catalog, and a shared request object may change only in the fields its named action claims ("Only the named ... action may change").
 - Settings writes through the same action-catalog dispatcher as `app_change project-settings`, and a refused configure is a feed line, not a silent revert.

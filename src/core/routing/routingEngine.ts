@@ -54,7 +54,8 @@ import { capabilityMiss, type ModelCapabilityLookup, type TurnNeeds } from "./ca
  *    models at its level, except that it stays on the builder's provider
  *    when every other provider's model there is at or below the near-floor
  *    or on credits and a builder-provider model there is above it
- *    (INF-9161, the captain's near-floor answer).
+ *    (INF-9161, the captain's near-floor answer). The advice on a
+ *    reviewer's findings avoids a second provider too (`avoidAlso`).
  *
  * Two boundaries sit outside the ladder:
  *
@@ -133,6 +134,16 @@ export type RoutingInput = {
    * stays on this provider.
    */
   avoidProvider?: string;
+  /**
+   * A second provider to prefer away from, after `avoidProvider`: the advice
+   * on a reviewer's findings avoids the reviewer's provider first, then the
+   * builder's. It counts only while a third provider's model above the
+   * near-floor can serve the slot; otherwise the ladder ranks as if it were
+   * not set.
+   */
+  avoidAlso?: string;
+  /** Whose provider `avoidProvider` is, as the saved reasons name it: a review's builder unless said. */
+  avoids?: "builder" | "reviewer";
   /**
    * Taking turns (INF-3782): set only when `slotted` is the person's own
    * placement, never the slot record's fallback. Each model with no
@@ -669,7 +680,14 @@ export function route(input: RoutingInput): RoutingDecision {
     // below the near-floor or on credits while one of the builder's is
     // above it, so the review stays on the builder's provider.
     const avoid = input.avoidProvider;
-    const elsewhere = avoid ? inSlot.filter((entry) => entry.ref.provider !== avoid) : inSlot;
+    // i18n-exempt: part of a routing record's reason, read by the first mate's model, never shown as is.
+    const whose = `${avoid} (the ${input.avoids ?? "builder"}'s)`;
+    const others = avoid ? inSlot.filter((entry) => entry.ref.provider !== avoid) : inSlot;
+    const third =
+      avoid && input.avoidAlso
+        ? others.filter((entry) => entry.ref.provider !== input.avoidAlso && !atFloor(entry.model))
+        : [];
+    const elsewhere = third.length > 0 ? third : others;
     const builders = avoid ? inSlot.filter((entry) => entry.ref.provider === avoid) : [];
     // With a builder-provider model above the floor, the review leaves every
     // other provider's model at or below it: it goes to another provider's
@@ -681,11 +699,14 @@ export function route(input: RoutingInput): RoutingDecision {
       reasons.push(
         // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
         kept
-          ? `rule R9: every other provider's model at ${candidateSlot} is at or below the near-floor or on credits; kept the review on ${avoid} (the builder's), which is above it`
+          ? `rule R9: every other provider's model at ${candidateSlot} is at or below the near-floor or on credits; kept the review on ${whose}, which is above it`
           : roomy.length > 0
-            ? `rule R9: preferred a provider other than ${avoid} (the builder's) at ${candidateSlot}`
+            ? `rule R9: preferred a provider other than ${whose} at ${candidateSlot}`
             : `rule R9: no other signed-in provider could serve ${candidateSlot}; falling back to ${avoid}`,
       );
+      if (third.length > 0 && third.length < others.length)
+        // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.
+        reasons.push(`rule R9: and other than ${input.avoidAlso} too, since another could serve`);
       if (leaves && !kept && roomy.length < elsewhere.length)
         reasons.push(
           // i18n-exempt: a routing record's reason, read by the first mate's model, never shown as is.

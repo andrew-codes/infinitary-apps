@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-list-facts",
+      "reason": "Internal: the GitHub jobs that keep the public list of shared panels and runbooks also write what each holds, its checked pictures and how often it was added; no app version shows them yet. Sharing a panel also checks those pictures before its card, by the same rules, and no app version makes them yet."
+    }
+  ]
+}

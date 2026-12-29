@@ -2,7 +2,12 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cardSchema } from "@shared/cards";
-import { GPT_LIVE_MODEL, GROK_VOICE_MODEL, LIVE_VOICE_APPROVAL_VERSION } from "@shared/liveVoice";
+import {
+  type CallLive,
+  GPT_LIVE_MODEL,
+  GROK_VOICE_MODEL,
+  LIVE_VOICE_APPROVAL_VERSION,
+} from "@shared/liveVoice";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { retoldInstructions } from "../prompts/liveVoiceCall";
 import { openInMemoryDatabase } from "../storage/db";
@@ -43,6 +48,7 @@ const piece = (speech: boolean) => {
 };
 
 let standIn: VoiceStandIn;
+let standInUrl: string;
 let calls: Calls;
 let settings: SettingsStore;
 let models: LiveVoiceModels;
@@ -57,11 +63,9 @@ async function until<T>(read: () => T | undefined, what: string): Promise<T> {
   throw new Error(`never saw ${what}`);
 }
 
-beforeEach(async () => {
-  standIn = new VoiceStandIn();
-  const url = await standIn.start();
-  settings = new SettingsStore(openInMemoryDatabase());
-  models = new LiveVoiceModels({
+/** The voices list on the stand-in, whose call closes its session once nobody has spoken for `quietMs`. */
+function voiceModels(quietMs: number): LiveVoiceModels {
+  return new LiveVoiceModels({
     settings,
     keys: NO_GEMINI_KEY,
     grokAccounts: () => [{ id: "grok-personal", enabled: true, kind: "subscription_oauth" }],
@@ -69,7 +73,7 @@ beforeEach(async () => {
       isUsingOAuth: () => true,
       getAuth: async () => ({ auth: { apiKey: "grok-sign-in-token" } }),
     }),
-    grokUrl: url,
+    grokUrl: standInUrl,
     bedrock: {
       accounts: () => [],
       place: async () => undefined,
@@ -80,8 +84,15 @@ beforeEach(async () => {
     geminiUrl: "http://127.0.0.1:9",
     recordUsage: () => {},
     speech: async () => detector,
-    quietTimes: { quietMs: 300, moveLookMs: 0, moveByMs: 0 },
+    quietTimes: { quietMs, moveLookMs: 0, moveByMs: 0 },
   });
+}
+
+beforeEach(async () => {
+  standIn = new VoiceStandIn();
+  standInUrl = await standIn.start();
+  settings = new SettingsStore(openInMemoryDatabase());
+  models = voiceModels(300);
   calls = new Calls({
     voices: models,
     firstMate: { converse: async (turn) => turn.onAsk("ask-1"), spokenOnCall: () => {} },
@@ -181,6 +192,14 @@ async function traceText(dir: string): Promise<string> {
   throw new Error("never saw the trace's end");
 }
 
+/** The one trace file's lines under `dir`, once the call's end is in it. */
+async function traceLines(dir: string): Promise<Record<string, unknown>[]> {
+  return (await traceText(dir))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 describe("a call's start trace", () => {
   // INF-15549, from the captain's choice on INF-15531's card: "Loudness, turn
   // times and word counts, no words", for each call's start and each session
@@ -263,6 +282,135 @@ describe("a call's start trace", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a call's end in its trace", () => {
+  // INF-16639: a call that dropped eight minutes in left no line saying how
+  // it ended, since its trace wrote only 20 s from each session's start.
+  let dir: string;
+  /** The trace's clock, which a test moves on past the traced stretch. */
+  let now: number;
+  let ended: CallLive[];
+  let gone: () => void;
+  const listener = {
+    hear: (live: CallLive) => {
+      if (live.kind === "state" && live.state === "ended") ended.push(live);
+    },
+    onGone: (go: () => void) => {
+      gone = go;
+    },
+  };
+  const tracedCalls = (voices: LiveVoiceModels) =>
+    new Calls({
+      voices,
+      firstMate: { converse: async (turn) => turn.onAsk("ask-1"), spokenOnCall: () => {} },
+      card: () => undefined,
+      onEvent: () => () => {},
+      recordUsage: () => {},
+      traces: callTraces(dir, () => now),
+    });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "call-traces-"));
+    now = 1_797_000_000_000;
+    ended = [];
+    gone = () => {};
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the provider's close code and reason when it closes the call eight minutes in", async () => {
+    // A minute's quiet stretch keeps the session open for the provider to close.
+    const traced = tracedCalls(voiceModels(60_000));
+    const started = await traced.start({}, listener);
+    if (!started.started) throw new Error(`call did not start: ${started.reason}`);
+    now += 8 * 60_000;
+    standIn.hangUp(1011, "Internal error encountered.");
+    await until(() => ended[0], "the call ending");
+    expect(ended[0]).toMatchObject({ ended: "provider-closed" });
+    expect((await traceLines(dir)).at(-1)).toEqual({
+      ms: 480_000,
+      event: "end",
+      why: "provider-closed",
+      callMs: 480_000,
+      code: 1011,
+      reason: "Internal error encountered.",
+    });
+  });
+
+  // INF-16701: the error a provider sends before it closes says why the call dropped.
+  it("keeps the error the provider sent before it closed the call eight minutes in", async () => {
+    const traced = tracedCalls(voiceModels(60_000));
+    const started = await traced.start({}, listener);
+    if (!started.started) throw new Error(`call did not start: ${started.reason}`);
+    now += 8 * 60_000;
+    standIn.sendsError({
+      type: "invalid_request_error",
+      code: "session_expired",
+      message: "Your session hit the maximum duration of 8 minutes.",
+    });
+    standIn.hangUp(1000, "session expired");
+    await until(() => ended[0], "the call ending");
+    expect((await traceLines(dir)).slice(-2)).toEqual([
+      {
+        ms: 480_000,
+        event: "provider",
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          code: "session_expired",
+          message: "Your session hit the maximum duration of 8 minutes.",
+        },
+      },
+      {
+        ms: 480_000,
+        event: "end",
+        why: "provider-closed",
+        callMs: 480_000,
+        code: 1000,
+        reason: "session expired",
+      },
+    ]);
+  });
+
+  it("keeps the end of a call whose window went eight minutes in", async () => {
+    const traced = tracedCalls(models);
+    const started = await traced.start({}, listener);
+    if (!started.started) throw new Error(`call did not start: ${started.reason}`);
+    now += 8 * 60_000;
+    gone();
+    expect(ended[0]).toMatchObject({ ended: "listener-gone" });
+    expect((await traceLines(dir)).at(-1)).toEqual({
+      ms: 480_000,
+      event: "end",
+      why: "listener-gone",
+      callMs: 480_000,
+    });
+  });
+
+  it("keeps the provider's refusal when a quiet call's session cannot open again", async () => {
+    const traced = tracedCalls(models);
+    const started = await traced.start({}, listener);
+    if (!started.started) throw new Error(`call did not start: ${started.reason}`);
+    traced.audio(started.callId, piece(false));
+    await until(() => standIn.closes === 1, "the quiet session closed");
+    now += 5 * 60_000;
+    standIn.refuseWith = 429;
+    traced.audio(started.callId, piece(true));
+    await until(() => ended[0], "the call ending");
+    expect(ended[0]).toMatchObject({ ended: "failed" });
+    expect((await traceLines(dir)).slice(-2)).toEqual([
+      { ms: 0, event: "session", why: "speech", callMs: 300_000, fromAudioMs: 150 },
+      {
+        ms: 0,
+        event: "end",
+        why: "failed",
+        callMs: 300_000,
+        error: "unreachable limited: Unexpected server response: 429",
+      },
+    ]);
   });
 });
 

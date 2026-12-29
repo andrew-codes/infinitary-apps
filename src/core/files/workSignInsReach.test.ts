@@ -146,10 +146,7 @@ function whereNow(homeData: string): Map<string, string> {
   return found;
 }
 
-/**
- * Whether the files command refuses the file as one of the app's own
- * sign-ins or keys; one it refuses for another reason is not.
- */
+/** A refusal for another reason, such as an empty file, does not establish that the place is closed. */
 async function refused(reach: FileReach, path: string): Promise<boolean> {
   try {
     const copy = await reach.answer("inf:files:snapshot", [{ path }]);

@@ -215,16 +215,9 @@ extension PhoneJourney {
         waitUntilEnabled(addProjects)
         reveal(addProjects)
         tapOnPhone(addProjects)
-        var batchResult: [String: Any] = [:]
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline {
-            let state = try await home("batch-setup-result", method: "GET")
-            if state["done"] as? Bool == true {
-                batchResult = state
-                break
-            }
-            try await Task.sleep(nanoseconds: 250_000_000)
-        }
+        let batchResult = try await readPhoneUntil(20, read: {
+            try await home("batch-setup-result", method: "GET")
+        }) { $0["done"] as? Bool == true }
         XCTAssertEqual(batchResult["done"] as? Bool, true, "Batch setup never finished: \(batchResult)")
         let addedRepos = try XCTUnwrap(batchResult["repos"] as? [[String: Any]])
         XCTAssertEqual(addedRepos.count, 1, "Expected only the ticked project to be added: \(addedRepos)")

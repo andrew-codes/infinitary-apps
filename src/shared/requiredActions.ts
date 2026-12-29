@@ -1,5 +1,6 @@
 import { z } from "zod";
 import * as m from "./i18n/messages.generated.ts";
+import { englishOf, type Said, type SaidPart, said, saidPart, wordSaid } from "./i18n/said.ts";
 import { type PlanEvent, planEventSchema } from "./planEvent.ts";
 import type { PlanChain } from "./planParts";
 import { type RequiredActionTerminal, requiredActionTerminalSchema } from "./terminalStep.ts";
@@ -28,7 +29,7 @@ export const requiredActionWhenSchema: z.ZodType<RequiredActionWhen> = z.object(
 export type RequiredActionCompletion =
   | { kind: "manual"; label: string }
   | { kind: "device-version"; deviceId: string; minVersion: string }
-  /** Exit 0 of the step's `terminal` command, run on the captain's Return, completes it. */
+  /** Only a successful run the captain started can complete this step automatically. */
   | { kind: "terminal" };
 const requiredActionCompletionSchema: z.ZodType<RequiredActionCompletion> = z.discriminatedUnion(
   "kind",
@@ -97,8 +98,8 @@ export const requiredActionSchema: z.ZodObject<RequiredActionShape, z.core.$stri
    */
   waits_for: (planEventSchema as z.ZodType<PlanEvent>).optional(),
   /**
-   * The exact command the step runs in the captain's own terminal, on their
-   * press and Return (docs/required-actions.md, "A step that runs in your terminal").
+   * The exact command the captain reviews before running locally or over SSH
+   * (docs/required-actions.md, "A step that runs in your terminal").
    */
   terminal: requiredActionTerminalSchema.optional(),
   /**
@@ -185,6 +186,14 @@ export const requiredActionRevisionInputSchema = z.object({
 });
 export type RequiredActionRevisionInput = z.infer<typeof requiredActionRevisionInputSchema>;
 
+/** An absent route is a local run, including receipts saved before SSH reviews. */
+const stepReceipt = z.object({
+  runId: z.string(),
+  computer: z.string(),
+  ssh: z.literal(true).optional(),
+});
+export type StepReceipt = z.infer<typeof stepReceipt>;
+
 export const captainActionSchema = z.object({
   requirements: z.array(
     z.object({
@@ -215,12 +224,12 @@ export const captainActionSchema = z.object({
    */
   tag: z.object({ name: z.string(), inputs: z.string() }).optional(),
   /** A terminal step the captain ran: which run exited 0, and on which computer. */
-  ran: z.object({ runId: z.string(), computer: z.string() }).optional(),
+  ran: stepReceipt.optional(),
   /**
-   * A Run in Terminal whose result the home still waits for. One left at a
+   * A local or SSH run whose result the home still waits for. One left at a
    * start can no longer arrive, so that start offers the step again.
    */
-  opened: z.object({ runId: z.string(), computer: z.string() }).optional(),
+  opened: stepReceipt.optional(),
 });
 export type CaptainAction = z.infer<typeof captainActionSchema>;
 export type RequiredActionOffer = {
@@ -233,18 +242,28 @@ export type RequiredActionOffer = {
 };
 
 export function captainActionResult(action: CaptainAction): string {
-  return action.state === "confirmed"
-    ? action.ran
-      ? // i18n-exempt: the task record's result line, as the other states' are
-        "Ran in your terminal"
-      : "Confirmed by you"
-    : action.state === "checked"
-      ? "Checked by your first mate"
-      : action.state === "cancelled"
-        ? action.carriedBy
-          ? m.feedCarriedOnBy({ key: action.carriedBy })
-          : "Cancelled"
-        : "Waiting on you";
+  if (action.state === "confirmed" || action.state === "checked")
+    return englishOf(captainActionDoneSaid(action.state, action.ran));
+  return action.state === "cancelled"
+    ? action.carriedBy
+      ? m.feedCarriedOnBy({ key: action.carriedBy })
+      : // i18n-exempt: the task record's result line, as the other states' are
+        "Cancelled"
+    : "Waiting on you";
+}
+
+/**
+ * The close line of a step the captain or the first mate finished, as a
+ * fact (docs/i18n.md, "Saved facts"): its English is `captainActionResult`'s,
+ * and the record words it in the reader's language.
+ */
+export function captainActionDoneSaid(
+  done: "confirmed" | "checked",
+  ran: Pick<StepReceipt, "ssh"> | undefined,
+): Said {
+  if (done === "checked") return said("recordClosedTaskCheckedByFirstmate");
+  if (!ran) return said("recordClosedTaskConfirmedByYou");
+  return ran.ssh ? said("cardRequiredActionSshResult") : said("recordClosedTaskRanInTerminal");
 }
 
 /**
@@ -262,15 +281,21 @@ export type StepWayBack = z.infer<typeof stepWayBackSchema>;
 
 /** What brings a step's card up, in the reader's language; undefined when nothing is set to. */
 export function stepWayBackWords(wayBack: StepWayBack): string | undefined {
+  const back = stepWayBackSaid(wayBack);
+  return back && wordSaid(back);
+}
+
+/** `stepWayBackWords` as a fact, worded where it is shown; undefined when nothing is set to. */
+export function stepWayBackSaid(wayBack: StepWayBack): SaidPart | undefined {
   switch (wayBack.kind) {
     case "event":
-      return m.taskStatusStepBackOnEvent({ event: wayBack.event });
+      return saidPart("taskStatusStepBackOnEvent", { event: wayBack.event });
     case "work":
-      return m.taskStatusStepBackOnWork({ tasks: wayBack.work.join(", ") });
+      return saidPart("taskStatusStepBackOnWork", { tasks: wayBack.work.join(", ") });
     case "tag":
       return wayBack.tag
-        ? m.taskStatusStepBackOnTag({ tag: wayBack.tag })
-        : m.taskStatusStepBackOnAnyTag();
+        ? saidPart("taskStatusStepBackOnTag", { tag: wayBack.tag })
+        : saidPart("taskStatusStepBackOnAnyTag");
     case "none":
       return undefined;
   }
@@ -284,3 +309,15 @@ export const requiredActionStatusSchema = z.object({
   wayBack: stepWayBackSchema.optional(),
 });
 export type RequiredActionStatus = z.infer<typeof requiredActionStatusSchema>;
+
+/**
+ * Whether an open step asks the captain now: its card is up (ready), or they
+ * put it off (deferred). A step still held on its waits (blocked) asks
+ * nothing until its card comes up by itself, so Tasks lists it under Queued,
+ * never Waiting on you (docs/required-actions.md, "A step's waits"). Every
+ * reader of "waiting on you" asks this, the phones' generated group table
+ * included, which reads blocked as its one held state.
+ */
+export function stepAsksCaptain(step: Pick<RequiredActionStatus, "state">): boolean {
+  return step.state !== "blocked";
+}

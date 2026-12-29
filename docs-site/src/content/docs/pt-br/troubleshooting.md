@@ -1,38 +1,18 @@
 ---
-source:
-  start:
-    "d3d868fc33767f98"
-  "#a-subscription-needs-you-to-sign-in-again":
-    "f42f9260cfecf48f"
-  "#your-plans-allowance-ran-out":
-    "80737f491e714212"
-  "#your-first-mate-is-not-answering":
-    "5387c94a2c8542df"
-  "#a-crewmate-is-waiting":
-    "cc82fce1890bbc60"
-  "#the-checks-failed-on-a-pull-request":
-    "573940ba47c96c3d"
-  "#another-computer-is-out-of-reach":
-    "d9438a4e80f53599"
-  "#a-computer-is-listed-twice":
-    "289823aac24ea8ee"
-  "#the-window-stops-answering":
-    "a961dd55a956a04f"
-  "#infinitary-could-not-start":
-    "82b30c6b83923d17"
-  "#reset-from-a-terminal":
-    "196f96bf9df428dd"
-  "#macos-asks-about-other-apps-data":
-    "200e1559573a7d1b"
-  "#claude-code-is-missing":
-    "c6c5482eb9430d5e"
-  "#still-stuck":
-    "0226f3408ff7aff0"
 title: Solução de problemas
 description: Problemas comuns no Infinitary, as palavras que o app mostra para cada um e o que fazer.
 ---
 
 Cada problema abaixo começa com as palavras que o Infinitary mostra para você.
+
+## O Infinitary não responde {#infinitary-is-not-answering}
+
+Aguarde enquanto as etapas avançam. Após 30 segundos na mesma etapa ou 3 minutos no total, tente reiniciar. Se não funcionar, tente iniciar aqui.
+Se a janela indicar que a conexão local foi recusada após a inicialização, confira se o software de segurança permite conexões locais do Infinitary.
+Em um Mac, se esta janela disser que seu imediato não conseguiu continuar rodando em segundo plano, pressione Iniciar aqui para executá-lo nesta janela. Depois abra Ajustes do Sistema › Geral › Itens de Início e ative o Infinitary se estiver desativado. Ele pode aparecer como Infinitary Labs, Inc.
+
+Copiar detalhes inclui até 50 linhas de run.log. Relatar este problema abre um rascunho para revisar e enviar com uma conta do GitHub.
+Confira se há dados privados no registro copiado antes de compartilhar. O rascunho público no GitHub não inclui o registro.
 
 ## Uma assinatura precisa que você faça login de novo {#a-subscription-needs-you-to-sign-in-again}
 
@@ -50,6 +30,8 @@ Uma tarefa que roda em outro computador usa o login próprio daquele computador,
 Seu imediato mostra um cartão chamado “Seu imediato usou toda a franquia”.
 Uma resposta a um tripulante nessa assinatura diz “Salva, ainda não enviada”, com o momento em que a franquia renova.
 O trabalho continua sozinho assim que ela renova.
+Quando a renovação está longe, seu imediato pode continuar antes o trabalho já começado, com outra conta ou outro modelo do mesmo nível.
+Diga a ele para esperar, ou para perguntar a você antes, se preferir.
 
 Para continuar antes:
 
@@ -59,7 +41,7 @@ Para continuar antes:
 - Peça ao seu imediato para passar o trabalho para outro modelo, ou [troque você mesmo o modelo da tarefa](/pt-br/tasks-and-crewmates/#switch-a-tasks-model).
 
 Ajustes → **Inteligência** mostra quanto resta da franquia de cada plano, e quando ela renova.
-Para o Claude e o Codex, **Continuar com créditos** deixa uma conta seguir usando créditos configurados com seu provedor.
+Para o Claude, o Codex e o OpenCode Go, **Continuar com créditos** deixa uma conta seguir usando créditos configurados com seu provedor.
 
 ## Seu imediato não está respondendo {#your-first-mate-is-not-answering}
 
@@ -69,6 +51,10 @@ Pressione **Perguntar de novo** para enviá-la mais uma vez, ou **Deixar assim**
 Se o próprio provedor não está respondendo, um cartão diz que ele “não está respondendo ao seu imediato agora”.
 Pressione **Tentar o Claude de novo**, ou o mesmo botão com o nome do seu provedor, ou **Abrir Ajustes** para escolher outra assinatura.
 Quando um provedor tem um problema passageiro, a Atividade avisa, e o app tenta de novo sozinho.
+
+Se o seu provedor recusar o modelo do seu imediato três vezes do mesmo jeito, seu imediato para de tentar, e o cartão avisa.
+Pressione **Mudar para** com o nome de outro modelo da mesma conta, ou **Abrir Ajustes** para escolher um por conta própria.
+Suas mensagens ficam guardadas e são respondidas depois da mudança, e o modelo só muda quando você pressiona.
 
 ## Um tripulante está esperando {#a-crewmate-is-waiting}
 
@@ -81,6 +67,7 @@ Outras palavras em uma tarefa dizem o que a retém:
 - “Tentando de novo no provedor”: o provedor falhou, e o app tenta de novo sozinho.
 - “Travada no provedor”: o provedor recusou o mesmo pedido três vezes, e seu imediato está escolhendo o que fazer.
 - “Bloqueada por outra tarefa”: ela começa assim que aquela tarefa terminar.
+- “Aguardando enquanto outra tarefa trabalha”: aquele Mac está com pouca memória e começa uma tarefa por vez, então esta começa sozinha assim que a tarefa que trabalha lá pausar ou terminar.
 - “Aguardando” e algo fora do app, como a versão de outro projeto: uma parte de um plano aprovado começa quando isso chegar.
 
 ## As verificações falharam em uma solicitação de pull {#the-checks-failed-on-a-pull-request}
@@ -152,12 +139,21 @@ Em um Mac, digite `/Applications/Infinitary.app/Contents/MacOS/Infinitary` no lu
 Seu computador confirma que é você, e o comando responde “O Infinitary foi redefinido. Na próxima vez, ele abre na tela de boas-vindas.”
 Enquanto o Infinitary está aberto nesse computador, ou quando você não confirma, o comando diz que nada foi redefinido.
 
-## O macOS pergunta sobre dados de outros apps {#macos-asks-about-other-apps-data}
+## O macOS pergunta sobre arquivos ou pastas {#macos-asks-about-files-or-folders}
 
-O macOS pode perguntar “O Infinitary gostaria de acessar dados de outros apps.”
-Isso acontece quando a busca de um tripulante alcança arquivos que outro app guarda.
-O trabalho do Infinitary raramente precisa deles, então **Não Permitir** costuma ser suficiente.
-O registro da tarefa diz que ela está “Aguardando o macOS” até você responder, e então a busca continua.
+O macOS pode perguntar, na tela de um Mac, se o Infinitary pode abrir dados de outros apps ou uma pasta como Documentos.
+Isso acontece quando um programa que um tripulante executa alcança arquivos que o macOS protege.
+O trabalho do Infinitary raramente precisa de dados de outros apps, então **Não Permitir** costuma ser suficiente para essa pergunta.
+
+O programa espera até que alguém naquele Mac responda.
+Se ninguém estiver usando aquele Mac, o Infinitary encerra o programa depois de dois minutos ou um pouco mais e diz o motivo ao tripulante, para que ele siga por outro caminho.
+O tripulante só pergunta a você em um cartão quando o trabalho dele precisa daquela pasta.
+A tarefa dele diz “Aguardando o macOS”, com o Mac, o programa e o que ele quer ler.
+Na aba **Info** da tarefa, **Parar o comando** encerra esse programa e não permite nada.
+Em outro Mac, **Abrir Compartilhamento de Tela** abre a tela daquele Mac para você responder, se ele permitir o Compartilhamento de Tela.
+Ajustes → **Dispositivos** mostra cada Mac cuja pergunta ainda espera uma resposta.
+
+O Infinitary só vê essas perguntas em uma conta de administrador.
 
 ## O Claude Code não está instalado {#claude-code-is-missing}
 

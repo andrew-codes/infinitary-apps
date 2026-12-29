@@ -1,0 +1,11 @@
+reviewed de/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed es/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed fr/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed ja/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed ko/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed pt-br/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed ru/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed vi/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed zh-hans/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed zh-hant/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff
+reviewed ar/integrations.md #what-each-action-may-do-without-asking-you read=32afdbddb6836062 lines=d1030af8,923743c0,737ae51c,fcaadcc3,845b8dff

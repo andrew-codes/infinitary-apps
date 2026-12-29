@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { inCrewShell } from "./loopbackCaller";
 import { type ProcessReading, processesFromPs } from "./processResources";
@@ -115,6 +117,29 @@ const CLAUDE_REUSED = `    1     0     1 460:49.02  25040 Tue Oct 27 20:05:43 20
 
 const reading = (text: string) => async () => processesFromPs(text);
 
+setFlagsFromString("--expose-gc");
+const collect = runInNewContext("gc") as () => void;
+
+function heapMiB(): number {
+  collect();
+  return process.memoryUsage().heapUsed / 2 ** 20;
+}
+
+/**
+ * The reading a command's shell `shell` is found in, as large as those of the
+ * Mac whose app crashed (INF-17279, about 170 KB): the live run's rows, then
+ * the programs of a busy Mac. Each is a text of its own, as each run of ps answers.
+ */
+function busyMacReading(shell: number): string {
+  const programs = Array.from(
+    { length: 2600 },
+    (_, index) =>
+      `${72000 + index}     1 ${72000 + index}   1:17.87  45040 Tue Oct 27 20:05:51 2026     S`,
+  );
+  const live = CLAUDE_RUNNING.replaceAll(String(CLAUDE_SHELL), String(shell));
+  return Buffer.from([live, ...programs].join("\n")).toString();
+}
+
 describe("a Claude crewmate's shell that names itself", () => {
   it("keeps the group of a program the app started, and what it leaves running is the crew's", async () => {
     const groups = new ShellGroups();
@@ -134,6 +159,31 @@ describe("a Claude crewmate's shell that names itself", () => {
     // A program born later under the same number leads another group.
     const reused = table(CLAUDE_REUSED);
     expect(inCrewShell(row(reused, 61215), reused, shells)).toBe(false);
+  });
+
+  // INF-17279: each kept group held the whole reading its birth stamp was cut
+  // from, until the commands of open tasks filled the app's memory and it crashed.
+  it("keeps its birth stamp alone, never the reading it came from, while its task is open", async () => {
+    const COMMANDS = 200;
+    const groups = new ShellGroups();
+    const claim = (shell: number) =>
+      claimShellGroup(groups, "task-c", shell, {
+        appPid: APP,
+        read: reading(busyMacReading(shell)),
+      });
+    // The first claims load what the parser itself keeps, which is no group's.
+    for (let shell = 69000; shell < 69010; shell++) await claim(shell);
+    const before = heapMiB();
+    for (let shell = 70000; shell < 70000 + COMMANDS; shell++)
+      expect(await claim(shell)).toBe(true);
+    const kept = heapMiB() - before;
+
+    const readings = (COMMANDS * busyMacReading(70000).length) / 2 ** 20;
+    expect(readings).toBeGreaterThan(30);
+    expect(kept).toBeLessThan(2);
+    // Every group is still kept, by the stamp that tells its shell from a later program.
+    for (let shell = 70000; shell < 70000 + COMMANDS; shell++)
+      expect(groups.of(shell)?.started).toBe("Thu Nov 12 09:51:30 2026");
   });
 
   it("keeps the group of a shell that started the program as its child", async () => {

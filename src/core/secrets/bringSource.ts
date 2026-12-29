@@ -5,6 +5,7 @@ import { BRING_OUTPUT_MAX_BYTES, readRunOutput, type SourceOutput } from "./brin
 import { sha256 } from "./custody";
 import { digestFile, RECIPIENT_VARIABLES, regularFile, scriptInterpreter } from "./recipient";
 
+/** A program to run, or a file to read. */
 export type BringSourceInput = { run: string[]; folder?: string } | { file: string };
 
 /** A file the card names and a press must find unchanged, by its real path and digest. */
@@ -28,6 +29,37 @@ export type BoundSource =
       folder: string;
     }
   | { kind: "file"; file: BoundFile };
+
+/**
+ * A key the asking task's own browser shows and hides from its crewmate,
+ * as the card names it (docs/secrets.md, "Bringing a key a website shows"):
+ * the site, the frame's own site when the key sits in another site's frame,
+ * the page's title and the words beside the key, with the key itself hidden.
+ * `place` names what the browser keeps of the page and the element; it says
+ * nothing of the value and answers only to that task.
+ */
+export type BoundPage = {
+  kind: "page";
+  place: string;
+  site: string;
+  frame?: string;
+  title: string;
+  beside: string;
+};
+
+/** What a bring's card shows and its press reads. */
+export type BoundBring = BoundSource | BoundPage;
+
+/** One task's page keys: `ref` is the ref its crewmate's answers gave the hidden key. */
+export type TaskPageKeys = {
+  /** Names the place for the card, or says in words why nothing there can be moved. */
+  bind: (ref: string) => Promise<BoundPage | { refused: string }>;
+  /** Reads the key off that place once more, or answers `changed` when the page is not as the card showed it. */
+  read: (page: BoundPage) => Promise<SourceOutput>;
+};
+
+/** The task browsers a bring reads a page's key through (`src/core/browser/hiddenKeys.ts`). */
+export type PageKeys = { forTask: (task: string) => TaskPageKeys };
 
 /** Why a source could not be bound: it names no folder, program, interpreter or file that resolves. */
 export type BringRefusal = "folder" | "program" | "interpreter" | "file";

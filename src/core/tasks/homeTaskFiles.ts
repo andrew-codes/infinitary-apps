@@ -1,30 +1,49 @@
+import { dirname, join } from "node:path";
 import { type DeviceView, deviceRunsWork } from "@shared/devices";
+import * as m from "@shared/i18n/messages.generated";
+import { failureLine } from "@shared/i18n/saidError";
 import {
   KEPT_FILES_LENGTHS,
   type KeptFilesComputers,
   type KeptFilesLength,
+  type KeptFilesSaved,
   type KeptFilesView,
 } from "@shared/keptFiles";
 import type { WorkOrderResponse } from "@shared/work";
 import type { OutsideReads } from "../integrations/outsideReads";
 import type { Ticker } from "../orchestrator/ticker";
+import type { AppPaths } from "../paths";
 import type { PlacedSessions } from "../placed/placedSessions";
 import type { WorkDevices } from "../placed/workDevices";
 import type { SettingsStore } from "../storage/settingsStore";
 import type { WorkspaceService } from "../workspace/workspaceService";
 import { ClosedTaskFiles, type ClosedTaskFilesOptions } from "./closedTaskFiles";
-import { KeptFilesElsewhere } from "./keptFilesElsewhere";
+import { KeptFilesElsewhere, type KeptFilesRefusal } from "./keptFilesElsewhere";
 import { keptGoes } from "./keptFilesStore";
 import { KeptWorkingFiles, type KeptWorkingFilesOptions } from "./keptWorkingFiles";
 import type { LeftoverPrograms } from "./leftoverPrograms";
-import { TaskTempFiles, type TaskTempFilesOptions, type TempRemoval } from "./taskTemp";
+import { RESTING_PASS_MS, type RestingTask, RestingTaskFiles } from "./restingTaskFiles";
+import type { TaskService } from "./taskService";
+import {
+  TaskTempFiles,
+  type TaskTempFilesOptions,
+  TEMP_DIR_NAME,
+  type TempRemoval,
+} from "./taskTemp";
 
 /** Settings → General's Keep a closed task's working files, over its passes. */
 export type KeptFilesControl = {
   view(): KeptFilesView;
-  /** Saves the length, then runs every pass, so a shorter time deletes what it ends at once. */
-  setLength(length: KeptFilesLength): Promise<KeptFilesView>;
-  /** Deletes every kept file for good, here now and on each computer that runs work at its next pass (Remove, and a purge). */
+  /**
+   * Saves the length, then runs every pass, so a shorter time deletes what it
+   * ends at once; the answer says what refused once the rest is gone.
+   */
+  setLength(length: KeptFilesLength): Promise<KeptFilesSaved>;
+  /**
+   * Deletes every kept file for good, here and on each computer in reach that
+   * runs work now, and on the others at their next pass (Remove, and a purge);
+   * throws what refused once the rest is gone.
+   */
   removeAll(): Promise<KeptFilesView>;
   /** The Kept working files folder on this computer. */
   folder(): string;
@@ -42,30 +61,64 @@ export function tempRemovalOf(result: WorkOrderResponse<"inf:session:clean-temp"
 }
 
 /**
+ * The home's open tasks for `RestingTaskFiles`. A working copy counts only
+ * when the app made it on this computer: a project's own folder never does,
+ * and one elsewhere is that computer's to free (../helper/conversations.ts).
+ */
+export function homeRestingTasks(
+  tasks: Pick<TaskService, "listLive">,
+  paths: Pick<AppPaths, "worktreesDir" | "crewmatesDir">,
+): RestingTask[] {
+  return tasks.listLive().map(({ id, worktreeDir }) => ({
+    id,
+    work: worktreeDir && dirname(worktreeDir) === paths.worktreesDir ? worktreeDir : null,
+    temp: join(paths.crewmatesDir, id, TEMP_DIR_NAME),
+  }));
+}
+
+/** When a task last worked, by its saved conversations: each turn's end writes its own. */
+export function homeLastWorked(tasks: Pick<TaskService, "archive">, id: string): number | null {
+  const ended = tasks.archive.sessions(id).flatMap(({ last_at }) => last_at ?? []);
+  return ended.length > 0 ? Math.max(...ended) : null;
+}
+
+/**
  * Home wiring for what a closed task leaves on disk (docs/task-retention.md);
- * each owner keeps its own passes. `devices` is the home's list of devices,
- * for the computers that run work and their names; `homeName` names this one.
+ * each owner keeps its own passes. `pairing` is the home's list of devices,
+ * for the computers that run work and their names, which `work` reaches; `homeName` names this one;
+ * `supervisor` and `jobs` say which tasks work now.
  */
 export function startHomeTaskFiles(
-  devices: { list(): readonly Pick<DeviceView, "id" | "kind" | "name">[]; readable(): boolean },
+  {
+    pairing: devices,
+    work: workDevices,
+  }: {
+    pairing: { list(): readonly Pick<DeviceView, "id" | "kind" | "name">[]; readable(): boolean };
+    work: Pick<WorkDevices, "onWorkDevice" | "inReach" | "ask" | "version">;
+  },
   homeName: () => string,
+  supervisor: { sessions: { conversationBusy(taskId: string): boolean } },
+  jobs: { hasRunningJobs(taskId: string): boolean },
   {
     paths,
     tasks,
     placed,
     workspace,
     leftoverPrograms,
-    workDevices,
     ticker,
     settings,
     outsideReads,
+    holds,
   }: {
-    paths: ClosedTaskFilesOptions["paths"] & KeptWorkingFilesOptions["paths"];
-    tasks: ClosedTaskFilesOptions["tasks"] & TaskTempFilesOptions["tasks"];
+    paths: ClosedTaskFilesOptions["paths"] &
+      KeptWorkingFilesOptions["paths"] &
+      Pick<AppPaths, "worktreesDir">;
+    tasks: ClosedTaskFilesOptions["tasks"] &
+      TaskTempFilesOptions["tasks"] &
+      Pick<TaskService, "listLive" | "archive">;
     placed: Pick<PlacedSessions, "removeClosedTaskFiles" | "removeClosedTaskTemp">;
-    workspace: Pick<WorkspaceService, "deleteInBackground">;
+    workspace: Pick<WorkspaceService, "deleteInBackground" | "cleanCheckout">;
     leftoverPrograms: Pick<LeftoverPrograms, "settled">;
-    workDevices: Pick<WorkDevices, "onWorkDevice" | "inReach" | "ask" | "version">;
     ticker: Pick<Ticker, "now" | "register">;
     settings: Pick<
       SettingsStore,
@@ -77,6 +130,7 @@ export function startHomeTaskFiles(
       | "setKeptFilesThere"
     >;
     outsideReads: Pick<OutsideReads, "filesOf" | "removed">;
+    holds?: ClosedTaskFilesOptions["holds"];
   },
 ): KeptFilesControl {
   const removals = {
@@ -130,6 +184,7 @@ export function startHomeTaskFiles(
   const closedTaskFiles = new ClosedTaskFiles({
     paths,
     tasks,
+    holds,
     placed: {
       inReach: (deviceId) => workDevices.inReach(deviceId),
       keepsThere,
@@ -172,6 +227,17 @@ export function startHomeTaskFiles(
     if (contact.contact === "in-reach") void taskTempFiles.sweep();
   });
   ticker.register("task-temp-files", 60 * 60 * 1000, () => taskTempFiles.sweep());
+  const restingTaskFiles = new RestingTaskFiles({
+    tasks: () => homeRestingTasks(tasks, paths),
+    lastWorked: (id) => homeLastWorked(tasks, id),
+    working: (id) => supervisor.sessions.conversationBusy(id) || jobs.hasRunningJobs(id),
+    cleanCheckout: (work) => workspace.cleanCheckout(work),
+    trashDir: paths.worktreeTrashDir,
+    deleteInBackground: (dir) => workspace.deleteInBackground(dir),
+    now: ticker.now,
+  });
+  void restingTaskFiles.settle();
+  ticker.register("resting-task-files", RESTING_PASS_MS, () => restingTaskFiles.sweep());
   // The row's counts of what each length would delete include the files
   // kept on other computers, so a shorter choice says all that goes.
   const view = (): KeptFilesView => {
@@ -181,21 +247,43 @@ export function startHomeTaskFiles(
     for (const length of KEPT_FILES_LENGTHS) goes[length] += here.goes[length];
     return { ...here, goes };
   };
+  // The first refusal in the person's words, naming its computer; this one's leads.
+  const refusedWords = (
+    here: readonly unknown[],
+    there: readonly KeptFilesRefusal[],
+  ): string | undefined => {
+    const names = new Map(devices.list().map((device) => [device.id, device.name]));
+    const [refused] = [
+      ...here.map((caught) => ({ computer: homeName(), reason: failureLine(caught).text })),
+      ...there.map(({ deviceId, reason }) => ({
+        computer: names.get(deviceId) ?? deviceId,
+        reason,
+      })),
+    ];
+    return refused && m.settingsGeneralKeptFilesRefusedOn(refused);
+  };
   return {
     view,
     setLength: async (length) => {
       settings.setKeptFilesLength(length);
-      await Promise.all([
+      const [here, there] = await Promise.all([
         kept.sweep(),
         elsewhere.sweep(),
         closedTaskFiles.sweep(),
         taskTempFiles.sweep(),
       ]);
-      return view();
+      const refused = refusedWords(here, there);
+      return { ...view(), ...(refused === undefined ? {} : { refused }) };
     },
     removeAll: async () => {
-      await kept.removeAll();
-      await elsewhere.sweep();
+      const here = await kept.removeAll().then(
+        () => [],
+        (refused: NodeJS.ErrnoException) => [refused],
+      );
+      // Whatever refused here, each other computer hears the Remove now.
+      const refused = refusedWords(here, await elsewhere.sweep());
+      if (refused !== undefined)
+        throw Object.assign(new Error(refused, { cause: here[0] }), { code: here[0]?.code });
       return view();
     },
     folder: () => kept.folder(),

@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { movingBoxBytes } from "../../../../../tests/helpers/mp4Fixture";
 import { type AttachmentDestination, AttachmentUploadError } from "../../attachments";
+import type { ForgeLocation } from "../../forge";
 import { GitHubAttachments, githubAttachmentUrl } from "./attachments";
+import { GitHubForge } from "./githubForge";
 
 // INF-92 / accepted INF-132: native, scoped uploads; no fallback or blind replay.
 const receipt = "https://github.com/user-attachments/assets/846dced7-16ad-44c0-b6f5-f0e5581165b2";
@@ -46,6 +48,9 @@ function arrange(
       readRepository,
       fetch: fetcher,
       unauthorized,
+      readAttachment: async () => {
+        throw new Error("No download expected");
+      },
     }),
   };
 }
@@ -207,3 +212,52 @@ it.each([true, false])(
     expect(at.fetcher).toHaveBeenCalledTimes(1);
   },
 );
+
+// INF-16716: someone else's story shows its pictures from the app's own copies, "downloaded
+// under the captain's sign-in"; the sign-in goes to GitHub alone, and storage outside GitHub's
+// own is never followed.
+describe("reading a GitHub attachment", () => {
+  const picture = "https://github.com/user-attachments/assets/8cd18b3d-4c7d-469b-bf18-0db749213313";
+  const read = (answers: Response[]) => {
+    const fetcher = vi.fn<typeof fetch>(async () => answers.shift() as Response);
+    const forge = new GitHubForge(
+      { host: "github.com", owner: "example-studio", name: "evidence-sample" } as ForgeLocation,
+      { token: async () => "gho_test-only", fetch: fetcher, apiBaseUrl: "https://api.github.com" },
+    );
+    const headers = () =>
+      fetcher.mock.calls.map(([url, init]) => [
+        String(url),
+        (init?.headers as Record<string, string> | undefined)?.Authorization,
+      ]);
+    return { fetcher, headers, get: (url = picture) => forge.attachments?.download(url, 1024) };
+  };
+  const to = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+  it("sends the sign-in to GitHub alone and follows its storage without it", async () => {
+    const storage = "https://github-production-user-asset-6210df.s3.amazonaws.com/a/b.png?sig=1";
+    const at = read([to(storage), new Response("picture")]);
+    expect(Buffer.from((await at.get()) ?? []).toString()).toBe("picture");
+    expect(at.headers()).toEqual([
+      [picture, "Bearer gho_test-only"],
+      [storage, undefined],
+    ]);
+  });
+
+  it.each([
+    "https://evil.test/b.png",
+    "https://someone.s3.amazonaws.com/b.png",
+    "https://github-production-user-asset-6210df.s3.amazonaws.com.evil.test/b.png",
+    "http://a.githubusercontent.com/b.png",
+  ])("never follows %s", async (location) => {
+    const at = read([to(location)]);
+    await expect(at.get()).rejects.toThrow("unsafe download address");
+    expect(at.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses another address before any request, and a file over its limit", async () => {
+    const at = read([new Response("a".repeat(1025))]);
+    await expect(at.get("https://github.com/o/r/raw/main/a.png")).rejects.toThrow();
+    expect(at.fetcher).not.toHaveBeenCalled();
+    await expect(at.get()).rejects.toThrow("read limit");
+  });
+});

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "styled-card-change-bars",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Cards with their own styling show what changed",
+      "body": "When a card drawn with its own styling is revised, a change bar now marks each new part, and the thread names the section that changed and whether its question did. Your first mate also reads such a card's words again, so it knows what the card on your screen says.",
+      "picture": {
+        "dark": "styled-card-change-bars-dark.webp",
+        "light": "styled-card-change-bars-light.webp",
+        "alt": "A revised card about a soil sensor's sync schedule, drawn with its own styling, with a change bar beside its new line about retries"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

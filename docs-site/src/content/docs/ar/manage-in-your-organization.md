@@ -1,77 +1,4 @@
 ---
-source:
-  start:
-    "996347c04e756ac3"
-  "#what-you-can-turn-off":
-    "8ee3f598bb8cade7"
-  "#allow-only-some-kinds-of-remote-connection":
-    "b459c032b5882e9b"
-  "#ask-the-person-before-another-device-drives-a-computer":
-    "afd182ab4ca0e4e3"
-  "#approval-modes-and-automatic-review":
-    "74c2ed780ebd2606"
-  "#the-reviewers-rules":
-    "e5a1fb566fedc593"
-  "#run-your-organizations-hooks":
-    "74aa58461781c436"
-  "#allow-only-some-mcp-servers":
-    "43eda37d3572713d"
-  "#the-addresses-of-infinitarys-own-mcp-connections":
-    "4c5abda72eb12768"
-  "#mcp-servers-on-this-computer":
-    "eadece9f0b8894eb"
-  "#turn-off-skills-and-the-persons-own-resources":
-    "5fe18e9916fc6466"
-  "#limit-what-the-crews-browser-opens":
-    "f66158fa7677477e"
-  "#keep-sign-ins-to-your-organizations-accounts":
-    "e0c30b9396bd948f"
-  "#allow-runbooks-and-panels-only-from-places-you-choose":
-    "b9786bafc9b58378"
-  "#download-the-samples":
-    "08f91a2323145966"
-  "#where-the-policy-lives":
-    "02e77818291fbab3"
-  "#on-a-mac":
-    "645ff194b2de3ae1"
-  "#on-windows":
-    "c23dbab501f94316"
-  "#on-linux-or-as-a-file-on-any-computer":
-    "eaa7155044bb5e4b"
-  "#the-strictest-value-wins":
-    "1318ffac50392861"
-  "#serve-the-policy-from-your-own-address":
-    "ee0604c45b0b09a0"
-  "#what-the-address-answers":
-    "4d92d93e26ab946a"
-  "#how-each-computer-reads-it":
-    "191d5d4a4676b70b"
-  "#what-people-see-on-a-managed-computer":
-    "bcfe0124791f5e50"
-  "#what-the-keys-leave-out":
-    "cd605f70e0780c4b"
-  "#send-usage-errors-and-an-audit-log-to-your-collector":
-    "f8a79c67f5187092"
-  "#the-managed-settings-file":
-    "79c91f2078ffd095"
-  "#keep-the-collectors-token-out-of-the-file":
-    "3e2e6bce455f7caa"
-  "#what-arrives":
-    "89c997088b75a360"
-  "#the-audit-events":
-    "4fdab5b94a3bacad"
-  "#forward-audit-events-to-your-siem":
-    "abc321695ed3b305"
-  "#notice-a-computer-that-stops-reporting":
-    "bab1f76afa9a90de"
-  "#what-the-audit-log-leaves-out":
-    "b8c39dcd133b423f"
-  "#infinitary-is-its-own-harness":
-    "d9d106eb6360d399"
-  "#carry-over-a-claude-code-or-codex-policy":
-    "574e2da20251fd52"
-  "#what-claude-code-and-antigravity-still-enforce":
-    "f7acfe4a30d37eb2"
 title: إدارة Infinitary في مؤسستك
 description: للمسؤولين. أوقف متصفح الطاقم والوصول عن بُعد والتشخيص وتقارير الاستخدام الخاصة بالشخص، وقيّد المواقع التي يفتحها متصفح الطاقم والحسابات التي يسجّل الدخول إليها، واطلب موافقة قبل أن يتحكم جهاز آخر في حاسوب، وحدّد مقدار ما يفعله الطاقم من تلقاء نفسه، وشغّل خطافاتك الخاصة قبل كل إجراء للطاقم، وقيّد خوادم MCP التي يصل إليها والمهارات التي يقرؤها والأماكن التي تأتي منها أدلة التشغيل واللوحات الخاصة به، على الحواسيب التي تديرها، بملف تعريف Mac أو نهج مجموعة Windows أو ملف سياسة، وأرسل الاستخدام والأخطاء وسجل التدقيق إلى مُجمِّعك الخاص.
 ---
@@ -132,6 +59,7 @@ description: للمسؤولين. أوقف متصفح الطاقم والوصول
 - نافذة على حاسوب آخر، أو هاتف أو جهاز لوحي، حين تتحكم في نائب القبطان الذي يعيش هناك.
 
 يجيب الشخص في نافذة Infinitary على ذلك الحاسوب، أو في إشعار من النظام فيه **سماح** و**ليس الآن**، أو، على حاسوب بلا شاشة، بالأمرين `work allow` و`work end` في الطرفية.
+للسماح لنافذة أو هاتف بالتحكم في نائب القبطان من دون شاشة، شغّل `infinitary allow` في الطرفية على حاسوب نائب القبطان.
 لا يستطيع برنامج شغّله الطاقم أن يجيب.
 تسمّي الموافقة الجهاز الذي طلبها وتدوم 8 ساعات، ما لم ينهِها الشخص قبل ذلك في الإعدادات أو بالأمر `work end`.
 يسأل التحديث في كل مرة، ويسمّي الإصدار الموجود هناك والإصدار الذي سيصير إليه.
@@ -457,6 +385,10 @@ sudo install -m 644 managed-policy.json /etc/infinitary/managed-policy.json
 المكان الذي يضبط مفتاحًا على `false` لا يعيد أبدًا تشغيل ما أوقفه مكان آخر، لذا فالطريقة الوحيدة لرفع إعداد هي حذفه من كل مكان يضبطه.
 بالنسبة إلى `allowedApprovalModes`، لا يبقى وضع مسموحًا به إلا إذا سرده كل مكان يضبط المفتاح، ويجمع `autoReview` قواعد كل الأماكن، ويجمع `hooks` خطافات كل الأماكن.
 
+على Mac، المفتاح الذي يضبطه ملف تعريف للحاسوب كله وملف تعريف لحساب واحد معًا هو الاستثناء الوحيد.
+يحتفظ macOS بقيمة الحاسوب وحدها لذلك الحساب، حتى لو كانت أقل تشددًا، ولا يجمع أي قوائم، لذا لا يرى Infinitary قيمة الحساب أبدًا.
+ضع القيمة الأشد في ملف تعريف الحاسوب؛ أما المفتاح الذي لا يضبطه إلا ملف تعريف الحساب فيظل يسري على ذلك الحساب.
+
 المكان الذي يحمل سياسة لكن تتعذّر قراءتها كاملة، مثل ملف ليس JSON صالحًا أو قيمة من النوع الخطأ، يُعدّ كأنه يوقف كل الأجزاء ولا يسمح إلا بـ **السؤال أولًا**.
 تذكره الإعدادات، لترى أي مكان عليك إصلاحه.
 
@@ -523,8 +455,11 @@ printf '{"policy":"%s","signature":"%s"}' "$(base64 < policy.json | tr -d '\n')"
 - عند إيقاف الوصول عن بُعد، تقول الإعدادات ← **الأجهزة** إن مؤسستك أوقفته، ولا تتيح أي طريقة للاقتران.
   تبقى الأجهزة المقترنة مسرودة، وتتصل من جديد متى رُفعت السياسة، من دون اقتران من جديد.
   ويعرض iPhone أو iPad الخاص بالشخص الحاسوب المُدار على أنه خارج المتناول.
+  ولا يعرض التشغيل الأول إلا **هذا الحاسوب** مكانًا يسكن فيه نائب القبطان، وتحته سطر مؤسستك (انظر [التشغيل الأول](/ar/first-launch/#on-a-computer-your-organization-manages)).
 - عند السماح ببعض أنواع الاتصال عن بُعد فقط، تسمّي الإعدادات ← **الأجهزة** الأنواع التي تسمح بها مؤسستك، ولا تعرض إلا إضافة تلك الأنواع.
   يظهر مفتاح **يمكنه التحكم في نائب القبطان** أو **يمكنه أخذ العمل** لحاسوب مقترن متوقفًا عندما يُستبعد نوعه، مع ذكر مؤسستك سببًا.
+  ولا يعرض التشغيل الأول إلا الخيارات التي تسمح بها تلك الأنواع: **هذا الحاسوب** دائمًا، و**حاسوب آخر** و**حاسوب يعمل عليه Infinitary بالفعل** فقط عند السماح بالنوع `computer-windows`.
+  ولا يظهر فيه السطر الذي يذكر نقل نائب القبطان لاحقًا إلا عند السماح بالنوع `work-computers`.
 - عند إيقاف التشخيص، يعرض صفه في الإعدادات ← **عام** كلمة **متوقف**، مع المكان الذي يضبطه، بدل المفتاح.
 - عند إيقاف تقارير الاستخدام، يعرض صفها في الإعدادات ← **الذكاء** كلمة **متوقف** بالطريقة نفسها، ولا يتيح إلا **إزالة** لاتصال محفوظ من قبل.
 - عند اشتراط الموافقة، يسمّي صفها القاعدة، وتُدرج كل موافقة قائمة ومعها **إنهاء كل موافقة** بجانبها.

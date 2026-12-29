@@ -10,8 +10,8 @@ import type {
 
 /**
  * Secrets custody in the macOS Keychain (docs/secrets.md, "Native custody").
- * Two generic-password items under one service, one per slot: the root key
- * and the protected authority head, each stored as base64 text. Values are
+ * Generic-password items under one service, one per slot, such as the root
+ * key and the protected authority head, each stored as base64 text. Values are
  * never here. The item the app creates trusts only the app that created it,
  * so another program asking for it meets the Keychain's own dialog.
  *

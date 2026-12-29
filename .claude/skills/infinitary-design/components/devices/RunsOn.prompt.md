@@ -3,7 +3,7 @@ Automatic chooses a compatible computer with room for each new task; a started t
 An explicit computer remains the captain's choice.
 
 **Runs on**, the first row of the Tasks group on a project's page in Settings → Projects, after Changes.
-It appears for eligible projects even before another computer is added, and for other projects once a device that runs work is on the list.
+It appears for every project even before another computer is added, and for the personal workspace once a device that runs work is on the list.
 The title "Runs on", the description "Where its tasks run.
 While that computer is out of reach they wait, and never run on this computer instead.", and one select, the same kind as the address select in Devices, so it holds any number of devices (captain's question about many computers).
 Closed, the select shows "Automatic" or the chosen device's name.
@@ -12,7 +12,7 @@ A started task stays there."
 Automatic uses the same select, Tab reach, arrow keys and focus ring; there is no extra command or task editor.
 Open, it lists "Automatic", "This computer", then the group "Your computers" with each computer by name, then the group "As another user" with "Running as Builder".
 An option for a device that cannot take work now names why after a middle dot: "MacBook Air · no sign-ins yet", "Mac mini · out of reach" ("Mac mini · connecting" while its connection is being made, "Mac mini · updating" while Infinitary there is updated; Subscriptions' device sign-ins and the device forge rows say it the same way).
-A project kept on this computer only shows "This computer" as text, with the description "Kept on this computer only, so its tasks run there."
+A project with no origin is offered every computer too: its history is sent there from this computer, and its tasks' work merges back here.
 On a computer that controls the first mate, "this computer" in both names the first mate's computer.
 The personal workspace stays on this computer too, locked like its other rows.
 Collapsed, an Automatic project adds the accent badge "runs automatically".
@@ -34,7 +34,7 @@ Each part of a parent task takes its parent's unless it has its own.
 When the project moves, a task with its own stays where the captain put it; one without follows the project.
 A started task finishes where it started, and Start again or a retry on a stronger model keeps the task's own.
 A task with no project can run there too ("on the mini, find out why its disk is full"): it works on that computer in a copy of this computer's default workspace, and merging its change merges here.
-The first mate refuses in plain words a started task, the personal workspace, a project kept on this computer only, a review, and a device that does not run work.
+The first mate refuses in plain words a started task, the personal workspace, a review, and a device that does not run work.
 The task's record shows it read-only in Details (`../cards/TaskRecord.prompt.md`), and its cards name where it runs as below.
 
 **A card from there.**

@@ -34,6 +34,7 @@
 # Environment: CHANNEL (stable or alpha), DRY_RUN (true or false), REF (the
 # dispatched ref), RUN_NUMBER, CANDIDATE, PROMOTE, HIGHLIGHTS, TAP_REPO,
 # TAP_TAG_PREFIX, OLD_TAP_REPO and OLD_TAP_TAG_PREFIX.
+# A live run whose release GitHub would refuse to record is refused here too.
 # Every refusal exits 1 and writes nothing. Writes key=value lines to
 # GITHUB_OUTPUT (stdout without one).
 set -euo pipefail
@@ -59,6 +60,15 @@ SWITCH=packaging/old-cask-switch.json
 # release.
 stable_tags() {
   git tag --list 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V || true
+}
+
+# A list of files, one a line, as words: the first five and how many more.
+named_files() {
+  local count named
+  count="$(wc -l <<<"$1" | tr -d ' ')"
+  named="$(head -n 5 <<<"$1" | tr '\n' ' ' | sed 's/ $//')"
+  [[ "$count" -le 5 ]] || named="$named and $((count - 5)) more"
+  echo "$named"
 }
 
 # The newest version a channel (stable or alpha) published from the archived
@@ -171,12 +181,8 @@ case "$CHANNEL" in
         || fail "candidate $CANDIDATE is on no branch of the repository; push its branch, then dispatch again"
       BASE="$(git merge-base "$CANDIDATE" origin/main)" || fail "candidate $CANDIDATE shares no history with main"
       CODE="$(git diff --name-only "$BASE" "$CANDIDATE" | grep -v "^$NOTES_DIR/" || true)"
-      if [[ -n "$CODE" ]]; then
-        COUNT="$(wc -l <<<"$CODE" | tr -d ' ')"
-        NAMED="$(head -n 5 <<<"$CODE" | tr '\n' ' ' | sed 's/ $//')"
-        [[ "$COUNT" -le 5 ]] || NAMED="$NAMED and $((COUNT - 5)) more"
-        fail "candidate $CANDIDATE changes more than release notes since main's $BASE ($NAMED); a candidate is main's code plus its notes review"
-      fi
+      [[ -z "$CODE" ]] \
+        || fail "candidate $CANDIDATE changes more than release notes since main's $BASE ($(named_files "$CODE")); a candidate is main's code plus its notes review"
       SOURCE_COMMIT="$CANDIDATE"
     elif [[ "$DRY_RUN" == true ]]; then
       SOURCE_COMMIT="$(git rev-parse HEAD)"
@@ -243,14 +249,32 @@ case "$CHANNEL" in
     ;;
 esac
 
+TAGGED="$(git rev-parse --verify -q "refs/tags/v$VERSION^{commit}" || true)"
+
 # Numbers never go back across a fresh history: every version is newer than
 # the newest each channel published there, unless this is a retry of a
 # version already released from this very commit.
-if [[ "$(git rev-parse --verify -q "refs/tags/v$VERSION^{commit}" || true)" != "$SOURCE_COMMIT" ]]; then
+if [[ "$TAGGED" != "$SOURCE_COMMIT" ]]; then
   for FLOOR in "$ARCHIVED_STABLE" "$ARCHIVED_ALPHA"; do
     [[ -z "$FLOOR" ]] || newer_than "$VERSION" "$FLOOR" \
       || fail "$VERSION is not newer than $FLOOR, which the archived history already published ($ARCHIVE)"
   done
+fi
+
+# A live run ends by recording its release on its tag, which GitHub refuses
+# the run's own token once main's workflow files differ from the source's,
+# unless the tag is already there. Said here, before an hour of building and
+# signing (docs/alpha.md, "When main's workflow files changed").
+if [[ "$DRY_RUN" != true ]]; then
+  [[ -z "$TAGGED" || "$TAGGED" == "$SOURCE_COMMIT" ]] \
+    || fail "the tag v$VERSION names $TAGGED, not this release's source $SOURCE_COMMIT"
+  if [[ -z "$TAGGED" ]]; then
+    MOVED="$("$(dirname "${BASH_SOURCE[0]}")/workflow-files-moved.sh" "$SOURCE_COMMIT")" \
+      || fail "main's workflow files could not be compared with $SOURCE_COMMIT's"
+    if [[ -n "$MOVED" ]]; then
+      fail "GitHub would refuse this run the tag v$VERSION at its end, because $(named_files "$MOVED") on main differ from its source's. With a GitHub sign-in that may change workflow files, make the tag v$VERSION on $SOURCE_COMMIT, then re-run this run (docs/alpha.md, \"When main's workflow files changed\")"
+    fi
+  fi
 fi
 
 ZIP_NAME="Infinitary-${VERSION}-universal.zip"

@@ -75,6 +75,13 @@ export function pressForCommand(button: HTMLElement, command: AnyCommandId, via:
 }
 
 /**
+ * Whether a window command's own key presses a button right now. The main
+ * process takes that key before the page sees it, so the page holds no
+ * activation for a press the person did make.
+ */
+export const keyPressesNow = (): boolean => commanded?.kind === "key";
+
+/**
  * What pressed `button`, from the click event that reached it: a window
  * command pressing it now, a pointer, or Enter or Space on that button.
  * Undefined when none of these is known, such as a click a script made.

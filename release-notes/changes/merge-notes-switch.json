@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "merge-notes-switch",
+      "kind": "feature",
+      "title": "Turn off notes about work that merges on its own",
+      "body": "Each project now has a Show a note when work merges on its own switch under Ask before merging, on your computer and in the phone apps. It stays on until you turn it off. Off, work that merges without your click leaves no note: the merge shows in Activity, and its task's record keeps the note. Anything that fails or needs you still comes as a card. The info mark beside the switch says what on and off each do, and your first mate can set it when you ask.",
+      "area": "projects",
+      "picture": {
+        "dark": "merge-notes-switch-dark.webp",
+        "light": "merge-notes-switch-light.webp",
+        "alt": "A project's page in Settings with the Show a note when work merges on its own switch under Ask before merging, and its tooltip saying what on and off each do"
+      },
+      "docsSite": ["project-files", "projects", "tasks-and-crewmates"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

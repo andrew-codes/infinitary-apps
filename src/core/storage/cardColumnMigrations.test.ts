@@ -7,8 +7,10 @@ import {
   columnNames,
   REVERSE_AFTER_MERGE,
   REVERSE_ANSWERED_BY,
+  REVERSE_APP_NOTE,
   REVERSE_CARD_FILES,
   REVERSE_CARD_LIVE_READS,
+  REVERSE_CARD_ROW_ENDINGS,
   REVERSE_MIGRATION_57,
   REVERSE_MIGRATION_59,
   REVERSE_MIGRATION_65,
@@ -28,8 +30,10 @@ import type { AppDatabase } from "./db";
 import {
   CARD_AFTER_MERGE_MIGRATION_VERSION,
   CARD_ANSWERER_MIGRATION_VERSION,
+  CARD_APP_NOTE_MIGRATION_VERSION,
   CARD_FILES_MIGRATION_VERSION,
   CARD_LIVE_READS_MIGRATION_VERSION,
+  CARD_ROW_ENDINGS_MIGRATION_VERSION,
   openDatabase,
 } from "./db";
 import { dropViews } from "./views";
@@ -151,6 +155,7 @@ const CARD_COLUMNS: CardColumnCase[] = [
     restart: false,
     readBack: (store) => expect(store.get("card-new")?.pictures).toEqual(PICTURES),
     // Dropping the column (and 52's, 54's and 55's after it) restores the v40 shape.
+    dropViews: true,
     reverse:
       dropCardColumns("pictures_json", "awaiting", "answers_json", "width", "model") +
       REVERSE_THROUGH_57,
@@ -167,6 +172,7 @@ const CARD_COLUMNS: CardColumnCase[] = [
     legacy: (old) => expect(old).not.toHaveProperty("awaiting"),
     write: (old, store) => store.upsert({ ...old, id: "card-held", awaiting: "answer" }),
     readBack: (store) => expect(store.get("card-held")?.awaiting).toBe("answer"),
+    dropViews: true,
     reverse: dropCardColumns("awaiting", "answers_json", "width", "model") + REVERSE_THROUGH_57,
     rows: 2,
   },
@@ -192,6 +198,7 @@ const CARD_COLUMNS: CardColumnCase[] = [
       expect(
         store.resolvedSince(0, 5).find((entry) => entry.card.id === "card-new")?.answers,
       ).toEqual(ANSWERS),
+    dropViews: true,
     reverse: dropCardColumns("answers_json", "width", "model") + REVERSE_THROUGH_57,
     rows: 2,
   },
@@ -205,6 +212,7 @@ const CARD_COLUMNS: CardColumnCase[] = [
     legacy: (old) => expect(old).not.toHaveProperty("width"),
     write: (old, store) => store.upsert({ ...old, id: "card-wide", width: "wide" }),
     readBack: (store) => expect(store.get("card-wide")?.width).toBe("wide"),
+    dropViews: true,
     reverse: dropCardColumns("width", "model") + REVERSE_THROUGH_57,
     rows: 2,
   },
@@ -223,6 +231,7 @@ const CARD_COLUMNS: CardColumnCase[] = [
       store.upsert({ ...old, id: "card-new", meta: "Build it", model: "GPT-6 Sol", createdAt: 3 }),
     readBack: (store) =>
       expect(store.get("card-new")).toMatchObject({ meta: "Build it", model: "GPT-6 Sol" }),
+    dropViews: true,
     reverse: dropCardColumns("model") + REVERSE_THROUGH_57,
     rows: 2,
   },
@@ -490,6 +499,60 @@ const CARD_COLUMNS: CardColumnCase[] = [
       expect(store.get(offer.id)).not.toHaveProperty("sql");
     },
     reverse: REVERSE_CARD_LIVE_READS,
+    rows: "older card",
+  },
+  // How a card's row ended: a row saved before reads by its spelling, where
+  // the `close` its card declares is the captain's choice of it, and a row
+  // saved since reads by its ending, even a withdrawal whose reason is
+  // spelled like that choice.
+  {
+    it: "upgrades a resolved card to read by its spelling, keeps a typed ending across a restart and reverses without losing it",
+    from: CARD_ROW_ENDINGS_MIGRATION_VERSION - 1,
+    added: "resolved_how",
+    card: `INSERT INTO cards (id, task_id, kind, author, priority, title, meta, body, actions_json, status, created_at, resolved_at, chosen_action)
+      VALUES ('card-old', 't1', 'card', 'crewmate', 30, 'Close the merged branch?', 'crewmate', '<p>It is merged.</p>',
+        '[{"id":"close","label":"Close it"},{"id":"hold","label":"Hold it"}]', 'ready', 1, 2, 'close')`,
+    id: "card-old",
+    legacy: (old, store) => {
+      expect(store.ending(old.id)).toEqual({ how: "chose", by: "captain", choice: "close" });
+      expect(store.past(old.id)?.ending).toMatchObject({ how: "chose", actionId: "close" });
+    },
+    write: (old, store) => {
+      store.reopen(old.id);
+      expect(store.ending(old.id)).toBeUndefined();
+      store.resolve(old.id, "close", undefined, { how: "author-withdrawal", by: "crewmate" });
+    },
+    readBack: (store, old) => {
+      expect(store.ending(old.id)).toEqual({ how: "author-withdrawal", by: "crewmate" });
+      expect(store.resolutionOf(old.id)).toMatchObject({
+        action: "close",
+        ending: { how: "author-withdrawal", by: "crewmate" },
+      });
+      expect(store.past(old.id)?.ending).toMatchObject({
+        how: "author-withdrawal",
+        by: "crewmate",
+      });
+    },
+    reverse: REVERSE_CARD_ROW_ENDINGS,
+    rows: 1,
+  },
+  // #656: the startup note and the first crewmate's note keep their mark
+  // across a restart; every older card reads unmarked and notifies as before.
+  {
+    it: "#656 upgrades existing cards with no mark, keeps an app note's across reopen and reverses without losing it",
+    from: CARD_APP_NOTE_MIGRATION_VERSION - 1,
+    added: "app_note",
+    card: OLDER_FIRSTMATE_CARD,
+    id: "legacy",
+    legacy: (old) => expect(old).not.toHaveProperty("appNote"),
+    write: (old, store) =>
+      store.upsert({ ...old, title: "What's new in stable 9.9.9", appNote: true }),
+    readBack: (store, old) => {
+      expect(store.get(old.id)?.appNote).toBe(true);
+      store.upsert(old);
+      expect(store.get(old.id)).not.toHaveProperty("appNote");
+    },
+    reverse: REVERSE_APP_NOTE,
     rows: "older card",
   },
 ];

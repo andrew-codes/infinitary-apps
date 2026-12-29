@@ -28,31 +28,40 @@ function otherSystemOnly(path: string): boolean {
     path.startsWith("scripts/linux-") ||
     path.startsWith("scripts/mac-") ||
     path === "scripts/load-supervisor.c" ||
+    path === "scripts/task-keeper.c" ||
     path === "scripts/fseventsd-restart.c" ||
+    path === "scripts/folder-watch.c" ||
     path === "scripts/git-launcher.c"
   );
 }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WORKFLOW = ".github/workflows/windows.yml";
+const TEST_ENTRIES = ".github/windows-tests/";
 const JOURNEY_CONFIG = "playwright.windows.config.ts";
 
 /**
- * The test files the Windows check's tests job runs, each from a `vitest run`
- * step of its own: Windows alone has what they read, so they skip elsewhere,
- * and a pushed branch's check runs the ones its change reaches through that
- * job (scripts/unit-repeats.ts, `--windows`).
+ * The test files the Windows check's tests job runs, one for each entry in
+ * `.github/windows-tests/`: Windows alone has what they read, so they skip
+ * elsewhere, and a pushed branch's check runs the ones its change reaches
+ * through that job (scripts/unit-repeats.ts, `--windows`).
  */
 export function windowsOnlyTests(root = ROOT): string[] {
-  const workflow = readFileSync(join(root, WORKFLOW), "utf8");
-  return [...workflow.matchAll(/vitest run\s+([\w./-]+\.test\.tsx?)/g)].map((test) => test[1] as string);
+  return readdirSync(join(root, TEST_ENTRIES))
+    .filter((name) => name.endsWith(".yml"))
+    .sort()
+    .map((name) => {
+      const test = /^test: (\S+)/m.exec(readFileSync(join(root, TEST_ENTRIES, name), "utf8"))?.[1];
+      if (!test) throw new Error(`${TEST_ENTRIES}${name} has no test: line`);
+      return test;
+    });
 }
 
 /**
  * The Windows check's own files, read from the checkout rather than listed,
  * so a new step or helper is never missed: its workflow and the composite
- * actions that workflow uses, each test file a `vitest run` step names, its
- * installer config, this script, and its journey's config and every test
+ * actions that workflow uses, each of its test entries and the file that
+ * entry names, its installer config, this script, and its journey's config and every test
  * file the journey reaches by its imports.
  */
 export function windowsCheckFiles(root = ROOT): { files: Set<string>; folders: string[] } {
@@ -61,7 +70,7 @@ export function windowsCheckFiles(root = ROOT): { files: Set<string>; folders: s
   const uses = workflow.matchAll(
     /uses:\s*\.\/(?:\.release-tooling\/)?(\.github\/actions\/[\w-]+)/g,
   );
-  const folders = [...new Set([...uses].map((use) => `${use[1]}/`))];
+  const folders = [...new Set([...uses].map((use) => `${use[1]}/`)), TEST_ENTRIES];
   for (const test of windowsOnlyTests(root)) files.add(test);
   const journey = readdirSync(join(root, "tests/windows")).map((name) => `tests/windows/${name}`);
   const queue = [JOURNEY_CONFIG, ...journey];

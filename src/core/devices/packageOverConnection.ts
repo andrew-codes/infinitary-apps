@@ -1,17 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { type DeviceChip, type DeviceView, deviceLabel, deviceLabelSaid } from "@shared/devices";
+import { said } from "@shared/i18n/said";
 import {
-  type DeviceChip,
-  type DeviceView,
-  deviceLabel,
-  deviceLabelSaid,
-  wordedDeviceLabel,
-} from "@shared/devices";
-import * as m from "@shared/i18n/messages.generated";
-import { type Said, said } from "@shared/i18n/said";
-import {
+  type RemoteLoginLine,
   type RemoteLoginPasswordQuestion,
   type RemoteLoginRefusal,
-  remoteLoginWords,
+  remoteLoginLineFacts,
+  remoteLoginSaid,
 } from "@shared/remoteLogin";
 import {
   packageOrders,
@@ -54,8 +49,7 @@ export type PackageRouteHost = {
   /** Says the refusal's lines and rejects with them. */
   refused: (
     refusal: RemoteLoginRefusal,
-    lines: readonly [string, string],
-    facts?: readonly [Said, Said],
+    lines: readonly [RemoteLoginLine, RemoteLoginLine],
     uncertain?: boolean,
   ) => never;
   /** Whether it runs this Mac's version now. */
@@ -76,7 +70,7 @@ export type PackageRouteHost = {
     cancel: () => void;
     arm: () => void;
   };
-  notConfirmed: () => string;
+  notConfirmed: () => RemoteLoginLine;
 };
 
 /**
@@ -93,7 +87,7 @@ export async function installPackageOverConnection(
   const label = deviceLabel(device);
   const say = (
     stage: DeviceUpdateEvent["stage"],
-    text: string,
+    line: RemoteLoginLine,
     tone: "info" | "warn" = "info",
     extra: Pick<DeviceUpdateEvent, "copy" | "run"> = {},
   ) =>
@@ -102,7 +96,7 @@ export async function installPackageOverConnection(
       deviceId: device.id,
       name: label,
       stage,
-      text,
+      ...remoteLoginLineFacts(line),
       tone,
       ...extra,
     });
@@ -117,8 +111,7 @@ export async function installPackageOverConnection(
   const refuse = (refusal: RemoteLoginRefusal, uncertain = false): never =>
     host.refused(
       refusal,
-      remoteLoginWords.refused(refusal, { address: label, name: label, doing: "update" }),
-      undefined,
+      remoteLoginSaid.refused(refusal, { address: label, name: label, doing: "update" }),
       uncertain,
     );
   const before = work.version(device.id);
@@ -130,7 +123,7 @@ export async function installPackageOverConnection(
   let paused = false;
   const back = host.back((version) => version.app === before.app);
   try {
-    say("updating", remoteLoginWords.updating(device));
+    say("updating", remoteLoginSaid.updating(device));
     paused = true;
     const saved = await host.saveWork(() => refuse("out-of-reach"));
     if (saved !== "saved") {
@@ -138,7 +131,7 @@ export async function installPackageOverConnection(
       return host.view();
     }
     if (host.current()) return host.ranThisVersion();
-    say("updating", remoteLoginWords.gettingBuild(label), "info", {
+    say("updating", remoteLoginSaid.gettingBuild(label), "info", {
       copy: { state: "preparing" },
     });
     const deb = device.chip
@@ -149,7 +142,7 @@ export async function installPackageOverConnection(
     const run = { id: `copy-${randomUUID()}` };
     const copy = copyCount(
       (sent) =>
-        say("updating", remoteLoginWords.sendingRow(label, sent), "info", {
+        say("updating", remoteLoginSaid.sendingRow(label, sent), "info", {
           copy: { state: "sending", sent },
           run,
         }),
@@ -183,13 +176,13 @@ export async function installPackageOverConnection(
       // version, the password is asked again; never back, it may have installed.
       if (await back.came()) return host.ranThisVersion();
       if (work.version(device.id)) return question();
-      return host.refused("failed", remoteLoginWords.uncertain(label), undefined, true);
+      return host.refused("failed", remoteLoginSaid.uncertain(label), true);
     }
     stopCounting();
     copy.end();
     if (host.current()) return host.ranThisVersion();
     if ("wrong" in answer) {
-      for (const line of remoteLoginWords.refused("password-wrong", {
+      for (const line of remoteLoginSaid.refused("password-wrong", {
         address: label,
         name: label,
         doing: "update",
@@ -201,27 +194,19 @@ export async function installPackageOverConnection(
       const line = device.chip
         ? (host.lines.for(device, undefined) ?? (await host.lines.ask(device.chip)))
         : null;
-      const facts: [Said, Said] = [
+      return host.refused("cannot-install", [
         said("devicesPackageCannotInstall", { device: deviceLabelSaid(device) }),
         line ? said("devicesPackageAdminLine", { line }) : said("devicesPackageAdminUpdate"),
-      ];
-      return host.refused(
-        "cannot-install",
-        [
-          m.devicesPackageCannotInstall({ device: wordedDeviceLabel(device) }),
-          line ? m.devicesPackageAdminLine({ line }) : m.devicesPackageAdminUpdate(),
-        ],
-        facts,
-      );
+      ]);
     }
     if ("failed" in answer)
       return refuse(answer.failed === "mismatch" ? "build-unverified" : "failed");
     if ("updating" in answer) throw new Error(`${label} is being updated already.`);
     if (!answer.restarts) {
-      say("done", remoteLoginWords.updatedByHand(device));
+      say("done", remoteLoginSaid.updatedByHand(device));
       return host.view();
     }
-    say("updating", remoteLoginWords.starting(label), "info", {
+    say("updating", remoteLoginSaid.starting(label), "info", {
       copy: { state: "starting" },
     });
     if (await back.came()) return host.ranThisVersion();

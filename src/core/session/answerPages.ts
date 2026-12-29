@@ -66,7 +66,8 @@ export function parseAnswerPage(page: string): AnswerPage | undefined {
   };
 }
 
-function fits(text: string, whole: number): boolean {
+/** Whether a client that takes `whole` takes `text` in one read. */
+export function fitsWhole(text: string, whole: number): boolean {
   // A client may count either: Antigravity's cut is in bytes, Claude's in characters.
   return text.length <= whole && Buffer.byteLength(text) <= whole;
 }
@@ -93,7 +94,7 @@ export function answerPage(
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
     const next = mid < text.length ? mid + 1 : null;
-    if (fits(head(next) + text.slice(start, mid), whole)) low = mid;
+    if (fitsWhole(head(next) + text.slice(start, mid), whole)) low = mid;
     else high = mid - 1;
   }
   let end = low;
@@ -183,7 +184,7 @@ export function pageToolAnswers<const T extends readonly BoundTool[]>(
           ...tool,
           run: async (params: unknown, signal?: AbortSignal): Promise<ToolOutput> => {
             const output = await tool.run(params, signal);
-            if (fits(output.text, whole)) return output;
+            if (fitsWhole(output.text, whole)) return output;
             return { ...output, text: firstPage(keep(output.text), output.text, whole) };
           },
         },

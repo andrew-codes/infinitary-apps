@@ -3,6 +3,7 @@ import type { BrowserNode } from "./outline";
 import {
   applyMarks,
   applyScreen,
+  applyTextLayout,
   fullPageClip,
   isPageNoise,
   marksFromSnapshot,
@@ -184,5 +185,50 @@ describe("which elements the window shows", () => {
     );
     expect(shown?.box).toEqual({ x: 8, y: 200, width: 600, height: 40 });
     expect(above?.box).toBeUndefined();
+  });
+});
+
+describe("where a page lays its text out", () => {
+  // Read off the app's own browser: two texts in divs under a 3,000 pixel gap,
+  // two side by side in inline boxes, and one in a frame. INF-17633: a key
+  // shown there must not read as joined to its label, nor half a key as whole.
+  const snapshot = {
+    documents: [
+      {
+        nodes: { backendNodeId: [94, 95, 103, 104] },
+        layout: {
+          nodeIndex: [0, 1, 2, 3],
+          bounds: [
+            [8, 3267.40625, 58.359375, 18],
+            [8, 3285.40625, 48.59375, 18],
+            [8, 3357.40625, 39.984375, 18],
+            [47.984375, 3357.40625, 41.546875, 18],
+          ],
+        },
+      },
+      {
+        nodes: { backendNodeId: [124] },
+        layout: { nodeIndex: [0], bounds: [[8, 26, 40.890625, 18]] },
+      },
+    ],
+  };
+  const text = (target: number): BrowserNode => ({
+    id: String(target),
+    role: "StaticText",
+    name: "",
+    ignored: false,
+    childIds: [],
+    properties: {},
+    target,
+  });
+
+  it("gives text below the window and in a frame its place, and a text it lays out nowhere none", () => {
+    const placed = applyTextLayout([95, 104, 124, 7].map(text), snapshot);
+    expect(placed.map((one) => one.layout)).toEqual([
+      { x: 8, y: 3285.40625, width: 48.59375, height: 18 },
+      { x: 47.984375, y: 3357.40625, width: 41.546875, height: 18 },
+      { x: 8, y: 26, width: 40.890625, height: 18 },
+      undefined,
+    ]);
   });
 });

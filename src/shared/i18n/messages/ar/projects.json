@@ -10,6 +10,22 @@
     "many": "{count} مهمةً في {project} تُنفَّذ الآن محليًا، دون طلب سحب.",
     "other": "{count} مهمة في {project} تُنفَّذ الآن محليًا، دون طلب سحب."
   },
+  "projectsFolderCopyStranded": "نسخة العمل في {copy} تابعة لمجلد مشروع لم يعد في {folder}، لذلك تُركت كما هي. إذا نُقل المجلد، فأدخل موقعه الجديد في الإعدادات ← المشاريع.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "zero": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهمة مفتوحة.",
+    "one": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهمة مفتوحة.",
+    "two": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهمة مفتوحة.",
+    "few": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهام مفتوحة.",
+    "many": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهمة مفتوحة.",
+    "other": "يستخدم {project} الآن مجلده المنقول. انتقلت معه {count} مهمة مفتوحة."
+  },
+  "projectsFolderHoldsSignIns": "يحوي {path} عمليات تسجيل الدخول أو المفاتيح الخاصة بالتطبيق، وهي لا تُنسخ أبدًا: سمِّ مجلدًا لا يحويها.",
+  "projectsFolderIsFile": "‏{path} ملف وليس مجلدًا: سمِّ مجلد المشروع.",
+  "projectsFolderLacksWork": "لا يحتوي هذا المجلد على عمل {tasks}، لذلك لم يتغير شيء. اختر المجلد الذي نُقل، لا نسخة أخرى من المشروع.",
+  "projectsFolderMoveFirst": "انقل مجلد المشروع أولًا؛ تغيير مجلده هنا لا ينقل الملفات أبدًا.",
+  "projectsFolderNotBundled": "تعذّر تجميع {path}: {reason}.",
+  "projectsForgeAccountUpdate": "يجب تحديث {name} قبل أن يتمكن من العمل على مشروع يستخدم أحد عدة حسابات على مستضيف الشيفرة الخاص به.",
   "projectsHost": "مستضيف المشروع",
   "projectsMoveAfterNew": "مشروع مستقل ({key})",
   "projectsMoveAfterRevive": "مشروعه المستقل مجددًا ({key})",
@@ -142,6 +158,9 @@
   "projectsSetupDeliveryDirectPr": "طلبات السحب",
   "projectsSetupDeliveryLocalOnly": "دمج محلي",
   "projectsSetupDeliveryQueuePr": "طلبات سحب مجمّعة",
+  "projectsSetupFolderElsewhere": "تنسخ إضافتُه المجلد من {computer} إلى مجلد مشاريعك: كل فرع وكل وسم، والملفات التي تغيّرت منذ آخر إيداع. الملفات التي يتجاهلها git، مثل .env، تبقى هناك. يبقى المجلد على {computer} كما هو ولا يصله شيء من عمل الطاقم.",
+  "projectsSetupFolderElsewherePlain": "تنسخ إضافتُه المجلد من {computer} إلى مجلد مشاريعك، وتصبح ملفاته أول إيداع في النسخة. لا يبقى هناك إلا الملفات التي يسمّيها ملف ‎.gitignore‎ الخاص به. يبقى المجلد على {computer} كما هو ولا يصله شيء من عمل الطاقم.",
+  "projectsSetupFolderOrigin": "إن origin الخاص به، {address}، مجلد على {computer}، لذا تحتفظ به النسخة باسم المستودع البعيد {remote} وتبدأ بوضع دمج محلي.",
   "projectsSetupLeftFolder": "مجلده لا يزال في مجلد مشاريعك، لذا تربط إضافتُه ذلك المجلد بدل استنساخ المشروع مرة أخرى.",
   "projectsSetupPanels": {
     "plural": "count",

@@ -1,18 +1,19 @@
 import { fixedHoldWords } from "@shared/holds";
-import { englishOf, type Said, said } from "@shared/i18n/said";
+import { englishOf, type Said, type SaidPart, said, saidPart } from "@shared/i18n/said";
 import { type KeptPullReview, reviewHolds, reviewWho } from "@shared/pullReview";
 import { appTool } from "../axi/appToolWords";
 import type { Forge, ForgeChange, ForgePull, ForgeReadiness } from "../forge";
-import type { TaskDelivery } from "../storage/taskRecords";
+import { type MergeAttemptSource, mergeResult } from "../storage/mergeReceipt";
 import { numberLabel, placeWords } from "./changeContext";
-import type { MergeGuard, MergeStop, PrOutcome } from "./mergeOutcome";
+import { type MergeGuard, type MergeStop, type PrOutcome, reasonOf } from "./mergeOutcome";
 import { heldPullReview } from "./pullReviews";
 
 export const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What a merge handed to the host's own merge queue says while the host holds it there. */
-export const HOST_QUEUE_WAITING_WORDS = "waiting for the merge queue";
+const HOST_QUEUE_WAITING = saidPart("settleHoldMergeQueue");
+export const HOST_QUEUE_WAITING_WORDS = englishOf(HOST_QUEUE_WAITING);
 
 /** The host's own merge queue took the change: nothing merged yet, and the host merges or removes it. */
 export function hostQueued(forge: Forge, change: ForgeChange): PrOutcome {
@@ -20,7 +21,7 @@ export function hostQueued(forge: Forge, change: ForgeChange): PrOutcome {
   return {
     ok: false,
     text: `Cannot merge yet - ${HOST_QUEUE_WAITING_WORDS}: ${place} took ${forge.label(change)} into the branch's merge queue at ${change.headSha}. It is queued, not merged: ${place} merges it once the queue's own checks pass, or removes it.`,
-    plain: HOST_QUEUE_WAITING_WORDS,
+    ...reasonOf(HOST_QUEUE_WAITING),
     stop: "host-queue",
     ...(change.number !== undefined
       ? { queued: { number: change.number, head: change.headSha } }
@@ -34,7 +35,7 @@ export function hostRemoved(forge: Forge, change: ForgeChange): PrOutcome {
   return {
     ok: false,
     text: `Cannot merge: ${place} removed ${forge.label(change)} from the branch's merge queue without merging it, and its page there says why. Nothing is sent again at ${change.headSha} unasked: a new version goes to the queue once its repair is declared with ${appTool("check_change")} conflictRepair, and this one goes once more on its crewmate's answer to the removal (${appTool("check_change")}'s answered verdict at this version) when nothing in it is left to change.`,
-    plain: "it was removed from the merge queue without merging",
+    ...reasonOf(saidPart("settleHoldMergeQueueRemoved")),
     stop: "host-removed",
   };
 }
@@ -43,13 +44,18 @@ export function closedUnmerged(forge: Forge, pull: ForgePull): PrOutcome {
   return {
     ok: false,
     text: `Cannot merge: ${numberLabel(forge, pull.number)} was closed without merging.`,
-    plain: "its pull request was closed without merging",
+    ...reasonOf(saidPart("settleHoldPullClosed")),
     stop: "closed",
   };
 }
 
 /** The merge already made: the outcome a put-in answers when nothing is left to send. */
-export function alreadyMerged(forge: Forge, pull: ForgePull, approved?: string): PrOutcome {
+export function alreadyMerged(
+  forge: Forge,
+  pull: ForgePull,
+  approved?: string,
+  attempt?: MergeAttemptSource,
+): PrOutcome {
   const other = otherMergedFacts(
     forge.place,
     numberLabel(forge, pull.number),
@@ -60,7 +66,7 @@ export function alreadyMerged(forge: Forge, pull: ForgePull, approved?: string):
     ok: true,
     text: `${numberLabel(forge, pull.number)} is already merged ${placeWords(forge)}.${other.told}`,
     ...other.line,
-    receipt: mergedReceipt(pull),
+    receipt: mergedReceipt(pull, attempt),
   };
 }
 
@@ -80,71 +86,39 @@ export function otherMergedFacts(
   change: string,
   merged: string | undefined,
   approved: string | undefined,
-): { told: string; line?: { line: string; lineSaid: Said } } {
-  const newer = approved === undefined ? undefined : otherMerged(approved, merged);
+): { told: string; toldSaid?: SaidPart; line?: { line: string; lineSaid: Said } } {
+  if (approved === undefined) return { told: "" };
+  const newer = otherMerged(approved, merged);
   if (!newer) return { told: "" };
   const lineSaid = place ? said("mergedChangeNewerOn", { change, place }) : undefined;
+  // The told sentence as a fact, without its leading space, for a saved line to fill a blank with.
+  const toldSaid =
+    place !== null
+      ? saidPart("recordNoteMergeToldNewerOn", { place, newer, approved })
+      : saidPart("recordNoteMergeToldNewerHost", { newer, approved });
   return {
-    // i18n-exempt: served to the crewmate in the merge answer, stays English
-    told: ` ${place ?? "The host"} merged version ${newer}, not the approved version ${approved}: a push landed after the merge was approved, and its work is merged without approval. The task's merge line tells the captain.`,
+    // Served to the crewmate in the merge answer, in English.
+    told: ` ${englishOf(toldSaid)}`,
+    toldSaid,
     ...(lineSaid ? { line: { line: englishOf(lineSaid), lineSaid } } : {}),
   };
 }
 
-export function mergedReceipt(pull: ForgePull): NonNullable<PrOutcome["receipt"]> {
-  return {
-    head: pull.headSha,
-    ...(pull.mergedSha ? { sha: pull.mergedSha } : {}),
-    ...(pull.mergedSha && pull.mergedFrom ? { from: pull.mergedFrom } : {}),
-    already: true,
-  };
-}
-
-/**
- * A merge found made after a request the app sent at version `sent` got no
- * answer (FI3-304): made at that version, it is the app's own merge, so its
- * receipt drops `already` and counts as one whose answer came does
- * (`appMergeFacts`, `ChangeReceipt.approved`). Made at another version, the
- * host put in something the app did not send, so it stays found.
- */
-export function sentReadBack(
-  receipt: NonNullable<PrOutcome["receipt"]>,
-  sent: string | undefined,
+export function mergedReceipt(
+  pull: ForgePull,
+  attempt?: MergeAttemptSource,
 ): NonNullable<PrOutcome["receipt"]> {
-  if (!receipt.already || sent === undefined || receipt.head !== sent) return receipt;
-  const { already: _found, ...own } = receipt;
-  return own;
+  return mergeResult(
+    { head: pull.headSha, sha: pull.mergedSha, from: pull.mergedFrom },
+    { ...attempt, number: pull.number },
+  );
 }
 
-/**
- * The version the approval handed to the host's own merge queue, the merge
- * request the app sent, while no read has found the host took it out: the
- * queue's merge of it is the app's own (`sentReadBack`). After a removal
- * the app sends nothing unasked, so a merge then is someone else's.
- */
-export function queuedVersion(guard: MergeGuard | undefined): string | undefined {
-  return guard?.handed?.()?.removed === false ? guard.head : undefined;
-}
-
-/**
- * The merge facts a pull request's merge records on its task: its commit
- * when the host named it; and for a merge the app sent where the host put in
- * the version sent, that the app made it (`TaskDelivery.mergedByApp`) and the
- * start of the range it brought in. Project files count a merge with either
- * of those two as the app's, so a merge found already made on the host, or
- * one where the host put in a later push, keeps neither, even when its host
- * names the start. Every fact is always written, so a later merge never
- * keeps an earlier one's.
- */
-export function appMergeFacts(
-  receipt: PrOutcome["receipt"],
-): Pick<TaskDelivery, "mergedSha" | "landedFrom" | "mergedByApp"> {
-  const sha = receipt?.sha;
-  const own = Boolean(sha && !receipt?.already && !receipt?.newer);
+export function guardedSend(guard?: MergeGuard, sent?: string): MergeAttemptSource {
+  const handoff = guard?.handed?.();
   return {
-    mergedSha: sha,
-    landedFrom: own ? receipt?.from : undefined,
-    mergedByApp: own ? true : undefined,
+    sent,
+    queue: guard && handoff ? { head: guard.head, removed: handoff.removed } : undefined,
   };
 }
 
@@ -201,19 +175,20 @@ export function branchInProject(pull: ForgePull, project: string): boolean {
 
 export function readinessStops(
   place: string,
-): Record<Exclude<ForgeReadiness, "clean">, { stop: MergeStop; plain: string }> {
+): Record<
+  Exclude<ForgeReadiness, "clean">,
+  { stop: MergeStop; plain: string; plainSaid: SaidPart }
+> {
+  const held = (stop: MergeStop, plainSaid: SaidPart) => ({
+    stop,
+    ...reasonOf(plainSaid),
+  });
   return {
-    conflict: { stop: "conflict", plain: "it conflicts with newer work in the project" },
-    behind: {
-      stop: "behind",
-      plain: "it is behind the main branch and must be brought up to date",
-    },
-    blocked: {
-      stop: "protected",
-      plain: `${place} holds it for a required review or another rule on the main branch`,
-    },
-    computing: { stop: "computing", plain: `${place} has not worked out whether it can merge yet` },
-    draft: { stop: "draft", plain: "its pull request is a draft" },
+    conflict: held("conflict", saidPart("settleHoldHostConflict")),
+    behind: held("behind", saidPart("settleHoldHostBehind")),
+    blocked: held("protected", saidPart("settleHoldHostRules", { place })),
+    computing: held("computing", saidPart("settleHoldHostComputing", { place })),
+    draft: held("draft", saidPart("settleHoldHostDraft")),
   };
 }
 
@@ -231,7 +206,7 @@ export function readinessStop(
     return {
       ok: false,
       text: `Cannot merge: ${label} is no longer open.`,
-      plain: "its pull request is no longer open",
+      ...reasonOf(saidPart("settleHoldPullNotOpen")),
       stop: "closed",
     };
   }
@@ -239,12 +214,12 @@ export function readinessStop(
     return {
       ok: false,
       text: `Cannot merge yet: ${label} moved to ${pull.headSha}; the approval covers ${guard.head}.`,
-      plain: "it changed after the version you approved",
+      ...reasonOf(saidPart("settleHoldMoved")),
       stop: "moved",
     };
   }
   if (pull.readiness === "clean") return undefined;
-  const { stop, plain } = readinessStops(place)[pull.readiness];
+  const { stop, plain, plainSaid } = readinessStops(place)[pull.readiness];
   // A blocked pull request whose review still holds it waits for the
   // reviewers (docs/forge.md, "A review the host requires"); the captain
   // reads who in the kept merge's catalog words, the first mate here. A read
@@ -258,37 +233,19 @@ export function readinessStop(
     const who = reviewWho(review);
     // i18n-exempt: tool text the first mate reads, never shown to a person
     const waits = `Cannot merge yet: ${place} holds ${label} for a review (${review.state}${who ? `: ${who}` : ""}).`;
-    return { ok: false, text: `${waits} ${fixedHoldWords("host-rules")}`, plain, stop: "review" };
+    return {
+      ok: false,
+      text: `${waits} ${fixedHoldWords("host-rules")}`,
+      plain,
+      plainSaid,
+      stop: "review",
+    };
   }
   return {
     ok: false,
     text: `Cannot merge yet: ${place} reads ${label} as ${pull.readiness}. ${fixedHoldWords("host-rules")}`,
     plain,
+    plainSaid,
     stop,
   };
-}
-
-/**
- * The receipt of a merge of pull request `number` as project files read it,
- * where a merge the app sent with no kept approval handed a version to the
- * host's own merge queue (`TaskDelivery.handedToQueue`): a merge found made
- * at that version is the queue's merge of what the app sent, so it loses
- * `already` and counts as any merge the app sent does. One found at another
- * version or pull request stays found already made, and so does one after a
- * kept approval of the task read that the host took that version out of the
- * queue since it was handed over, as the kept approval's own merge would.
- */
-export function handedToQueueReceipt(
-  delivery: Pick<TaskDelivery, "handedToQueue" | "mergeAuthorization"> | null | undefined,
-  number: number | undefined,
-  receipt: PrOutcome["receipt"],
-): PrOutcome["receipt"] {
-  const handed = delivery?.handedToQueue;
-  if (!receipt?.already || !handed || handed.number !== number || handed.head !== receipt.head)
-    return receipt;
-  const kept = delivery?.mergeAuthorization?.handed;
-  if (kept?.head === handed.head && kept.removed !== undefined && kept.removed >= handed.at)
-    return receipt;
-  const { already: _already, ...own } = receipt;
-  return own;
 }

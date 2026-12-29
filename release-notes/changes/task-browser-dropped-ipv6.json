@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-dropped-ipv6",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's browser opens sites on networks where IPv6 does not work",
+      "body": "Some networks give a computer IPv6 addresses but lose everything sent to them. There, a site with several such addresses stayed blank in a crewmate's browser until it gave up, though your own browser opened it. The crewmate's browser now tries the site's other addresses after a quarter of a second, so the page opens.",
+      "noPicture": "Nothing in Infinitary's window changes; a page that stayed blank on such a network now opens.",
+      "noDocsSite": "No docs site page describes how a crewmate's browser reaches a site's addresses.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

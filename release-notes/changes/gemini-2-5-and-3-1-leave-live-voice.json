@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "gemini-2-5-and-3-1-leave-live-voice",
+      "kind": "removal",
+      "area": "settings",
+      "title": "Live voice no longer offers Gemini 2.5 and 3.1",
+      "body": "On a call, these older Gemini voices did what you asked too rarely, so they are gone from the list in Settings → Intelligence → Models → Live voice. Gemini 3.8 Live and Gemini 4 Live stay, and newer ones appear as Google adds them. If you had picked one of the removed voices, Live voice shows it as unavailable, and you need to pick another voice before your next call.",
+      "picture": {
+        "dark": "gemini-2-5-and-3-1-leave-live-voice-dark.webp",
+        "light": "gemini-2-5-and-3-1-leave-live-voice-light.webp",
+        "alt": "The Live voice group in Settings with a Gemini key kept, listing Gemini 3.8 Live and Gemini 4 Live as Google's voices"
+      },
+      "noDocsSite": "The docs site's Live voice list says a Gemini key brings Gemini's live models and names none of them, so it stays true.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

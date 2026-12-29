@@ -187,7 +187,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
                 val shown = panTo(By.res("crew-task-$remote"), "the other computer's crewmate")
                 requireThat(stateOf("crew-task-$remote") == "Activity unknown", "The other computer's crewmate reads ${stateOf("crew-task-$remote")}")
                 picture("native-scene-remote-formation")
-                shown.click()
+                shown.tapWhenStill()
                 crewSummary(summaries.getJSONObject(remote), "native-scene-remote-preview")
                 tap(By.res("open-crew-task"))
                 requireWords(By.res("task-record-title"), "Read the offshore chart", "The record Open task shows")
@@ -208,7 +208,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
                 requireWords(By.res("crew-program-counts"), fixture.getString("programWords"), "The program's counts")
                 crewSummary(summaries.getJSONObject(fixture.getString("program")), "native-scene-program-preview")
                 val blocked = summaries.getJSONObject(fixture.getString("second"))
-                reveal(By.text(blocked.getString("key")), "the blocked part's key in the program's summary", ::summaryScroller).click()
+                reveal(By.text(blocked.getString("key")), "the blocked part's key in the program's summary", ::summaryScroller).tapWhenStill()
                 crewSummary(blocked, "native-scene-blocked-preview")
                 recordDetails(blocked, "native-scene-blocked-record")
             }
@@ -262,11 +262,11 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
     /** Finds the part again just before pressing it: a crewmate's square follows it as it orbits. */
     private fun clickFresh(selector: BySelector, what: String) {
         repeat(3) { attempt ->
-            try { requireVisible(selector, what).click(); return } catch (stale: androidx.test.uiautomator.StaleObjectException) {
+            try { requireVisible(selector, what).tapWhenStill(); return } catch (stale: androidx.test.uiautomator.StaleObjectException) {
                 android.util.Log.w("CharacterJourney", "stale $what on attempt $attempt")
             }
         }
-        requireVisible(selector, what).click()
+        requireVisible(selector, what).tapWhenStill()
     }
 
     /** A crewmate's description is its key, then its title. */
@@ -289,7 +289,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         // Accessibility cuts a square where a part drawn over it covers it, as its computer's name does at a pinched size.
         val cut = name != null && device.findObject(name)?.visibleBounds?.top == at.bottom
         requireThat(at.width() >= dp(44) - 1 && (cut || at.height() >= dp(44) - 1), "$what at $at answers less than 44 dp")
-        device.click(at.left + at.width() / 10, at.top + at.height() / 10)
+        device.tapWhenStill(at.left + at.width() / 10, at.top + at.height() / 10)
     }
 
     private fun openSummary(tag: String) {
@@ -342,12 +342,12 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
                 val x = scene.width() / 4 * dx
                 val y = scene.height() / 4 * dy
                 device.swipe(scene.centerX() - x, scene.centerY() - y, scene.centerX() + x, scene.centerY() + y, 40)
-                device.waitForIdle()
+                CardNodes.awaitSettled()
                 val now = mate()
                 requireThat(abs(now.centerX() - fitted.centerX()) <= dp(1) && abs(now.centerY() - fitted.centerY()) <= dp(1), "A swipe $way moved the fitted scene from $fitted to $now")
             }
             requireVisible(By.res("crew-scene"), "the crew scene").pinchClose(0.5f)
-            device.waitForIdle()
+            CardNodes.awaitSettled()
             requireThat(abs(mateWidth() - fitted.width()) <= dp(1), "A further pinch went from ${fitted.width()} to ${mateWidth()}")
             picture("native-scene-pinch-lower-stop")
         }
@@ -424,7 +424,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
      */
     private fun recordDetails(want: JSONObject, name: String) {
         val record = want.getJSONObject("record")
-        reveal(By.res("open-crew-task"), "$name: Open task", ::summaryScroller).click()
+        reveal(By.res("open-crew-task"), "$name: Open task", ::summaryScroller).tapWhenStill()
         requireWords(By.res("task-record-title"), want.getString("task"), "$name: the record Open task shows")
         if (!want.isNull("priority")) {
             val mark = requireVisible(By.res(java.util.regex.Pattern.compile("task-priority-.*")), "$name: the record's priority mark")
@@ -487,7 +487,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         fact("The project in focus sits with the first mate and names the ring, and the other keeps its group") {
             tap(By.res("project-filter"))
             val offshoreRow = By.res("filter-${projects.getString("offshore-survey")}")
-            sheetRow(offshoreRow, "offshore-survey in Filter").click()
+            sheetRow(offshoreRow, "offshore-survey in Filter").tapWhenStill()
             requireThat(waitForGone(By.res("filter-sheet")), "The Filter stayed open")
             requireVisible(By.res("focus-row"), "the project in focus")
             wholeScene()
@@ -568,7 +568,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         showCard(saved)
         waitUntilEnabled(By.res("card-action-saved"), "Use my saved sign-in")
         picture("saved-sign-in-choice")
-        reveal(By.res("card-action-saved"), "Use my saved sign-in").click()
+        reveal(By.res("card-action-saved"), "Use my saved sign-in").tapWhenStill()
         requireThat(waitForGone(By.res("card-title").text(saved)), "The saved sign-in's card stayed")
         val accepted = home("card-state", method = "GET")
         requireThat(accepted.optJSONObject("saved")?.optJSONObject("ending")?.optString("actionId") == "saved", "The computer did not hear the saved sign-in's choice: ${accepted.opt("saved")}")
@@ -598,7 +598,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
             requireVisible(By.text("Choices use the last saved answers. Retry to read the card again."), "the saved-answers line")
         }
         picture("saved-answer-recovery")
-        reveal(By.res("card-action-keep"), "Keep this note").click()
+        reveal(By.res("card-action-keep"), "Keep this note").tapWhenStill()
         requireThat(waitForGone(By.res("card-title").text(fallback)), "The stopped card stayed after its choice")
         val result = home("card-state", method = "GET")
         val answers = result.optJSONObject("fallback")?.optJSONArray("answers")
@@ -622,7 +622,7 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
 
     /** Taps words drawn in the card's page, which the WebView publishes as a node of their own. */
     private fun tapWords(words: String) {
-        reveal(By.text(words), "\"$words\" in the card's page").click()
+        reveal(By.text(words), "\"$words\" in the card's page").tapWhenStill()
     }
 
     /** A note's Got it carries the field's words; a message sent while a past card shows names that card and no other. */
@@ -639,14 +639,14 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         fact("While the reply types, a tap on Got it only puts the keyboard down") {
             val gotIt = requireVisible(By.res("note-done"), "the note's Got it above the keyboard")
             picture("reply-typing-choice-quiet")
-            gotIt.click()
+            gotIt.tapWhenStill()
             requireSoon("The keyboard stayed after the tap") { !keyboard() }
             picture("reply-typing-ended")
             requireThat(!device.wait(Until.gone(By.res("note-done")), 2_000), "A tap while the reply typed read the note")
             requireWords(By.res("card-reply"), words, "The reply after the tap")
         }
         if (keyboard()) back()
-        reveal(By.res("note-done"), "the note's Got it").click()
+        reveal(By.res("note-done"), "the note's Got it").tapWhenStill()
         val read = home("context-read")
         fact("Got it carries the field's words to the note's author") {
             requireThat(read.optJSONArray("captainLines")?.let(::strings) == listOf(words), "The note's author read ${read.opt("captainLines")}")
@@ -683,8 +683,10 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         tab("home")
         putPhotoInLibrary()
         val before = count(By.res("photo-chip"))
+        // Beside a card the box at rest draws no Photos button; focus draws it.
+        focusMessageBox()
         tap(By.res("photos-button"))
-        requireVisible(PICKED_PHOTO, "a photo in the system's Photo Picker", 20_000).longClick()
+        requireVisible(PICKED_PHOTO, "a photo in the system's Photo Picker", 20_000).holdWhenStill()
         fact("A press-and-hold on a photo previews it and chooses nothing") {
             requireThat(!soon(3_000) { count(By.res("photo-chip")) > before }, "A press-and-hold chose the photo")
             requireAbsent(By.res("photos-button"), "The picker closed on a press-and-hold")
@@ -695,8 +697,8 @@ class CharacterAndPastChoicesJourney : TalkJourney() {
         fun previewing() = device.findObjects(PICKED_PHOTO).any { it.visibleBounds.width() > device.displayWidth / 2 }
         if (previewing()) device.pressBack()
         requireSoon("The photo's preview never closed") { !previewing() && exists(PICKED_PHOTO) }
-        device.findObject(PICKED_PHOTO).click()
-        waitFor(PICKER_ADD, 5_000)?.click()
+        device.findObject(PICKED_PHOTO).tapWhenStill()
+        waitFor(PICKER_ADD, 5_000)?.tapWhenStill()
         fact("After the preview one more tap chooses the photo") {
             requireSoon("The photo's chip never showed", 30_000) { count(By.res("photo-chip")) > before }
         }

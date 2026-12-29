@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-sweep-and-board-ahead",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Infinitary keeps answering while it goes over your tasks at the start",
+      "body": "With many tasks, Infinitary stopped answering for up to a second just after your computer restarted, while it looked for work that stood still and filled your task list. It now reads those tasks in the background first and goes over them a few at a time, so it keeps answering.",
+      "noPicture": "Nothing on screen looks different: the window answers sooner while the app starts.",
+      "noDocsSite": "Troubleshooting already says to wait a moment when the window stops answering, and no page describes what the start reads.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

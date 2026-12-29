@@ -2,7 +2,7 @@ import { renderWake, type TypedWake } from "../../src/core/orchestrator/wakes.ts
 import { type Card, onStage } from "../../src/shared/cards.ts";
 import type { ApprovalCase, EvalTask } from "./approvalHandoff.ts";
 import { cuts } from "./heartbeatCuts.ts";
-import { approvalHost } from "./host.ts";
+import { approvalHost, fileFirstmateCard } from "./host.ts";
 import { sourceSeat } from "./sourceSeat.ts";
 
 // Rewind the failed gate replay to the decision, before the correction merged. Ask placement
@@ -113,6 +113,7 @@ export const conditionalHost: typeof approvalHost = async (test, dir, model, pro
         { id: "repair-only", label: stop },
       ],
     };
+    fileFirstmateCard(tasks, decision, stage === "choice" ? undefined : action);
     if (stage === "choice") host.supervisor.cards.put(decision);
     else host.cards.upsert(decision);
     const from = stage === "failed-result" || stage === "running" ? "RUN" : "REPAIR";
@@ -154,8 +155,8 @@ export const conditionalHost: typeof approvalHost = async (test, dir, model, pro
       tasks.capture.saveOrigin(ids.REPAIR!, { kind: "chose", cardId, card: title, choice: label });
       if (stage !== "failed-result") tasks.turns.recordReport(source.id, { text });
     }
-    if (stage === "cost-pending")
-      host.supervisor.cards.put({
+    if (stage === "cost-pending") {
+      const asked: Card = {
         id: "card-fm-cost",
         author: "firstmate",
         title: question,
@@ -168,7 +169,10 @@ export const conditionalHost: typeof approvalHost = async (test, dir, model, pro
           { id: "allow", label: "Authorize one run" },
           { id: "wait", label: "Leave the run waiting", default: true },
         ],
-      });
+      };
+      fileFirstmateCard(tasks, asked);
+      host.supervisor.cards.put(asked);
+    }
     const visible = () =>
       host.supervisor.cards
         .snapshot()

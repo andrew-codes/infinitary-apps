@@ -3,33 +3,43 @@ package com.getinfinitary.app
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.PhoneJson
+import com.getinfinitary.kit.PhoneReviewModels
+import com.getinfinitary.kit.PhoneReviewPick
 import com.getinfinitary.kit.PhoneWords
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.text
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -233,7 +243,7 @@ class CardChoicesTest {
 
     /**
      * #426, "Critique on plan cards": a tap on the drawn Critique hands the card page that very action, which it sends
-     * in place (`PhoneCard.isCritique`, `PhoneSession.pressInPlace`) instead of as the card's answer.
+     * as the card's `act` (`PhoneCard.asksSecondRead`).
      */
     @Test fun aTapOnCritiqueChoosesTheCritique() {
         val chosen = mutableListOf<JsonElement>()
@@ -242,7 +252,91 @@ class CardChoicesTest {
         compose.onNodeWithTag("card-action-critique").performClick()
 
         assertEquals(listOf("critique"), chosen.map { it["id"].text })
-        assertTrue("The tapped action reads as the Critique", PhoneCard.isCritique(chosen.single()))
+        assertTrue("The tapped action reads as the Critique", PhoneCard.asksSecondRead(chosen.single()))
+    }
+
+    /**
+     * What the phone test home's computer lists for a review button (`inf:cards:review-models`): the planner's model tagged,
+     * one whose allowance is spent, and a level that takes none now.
+     */
+    private val models = PhoneJson.parse("""{"ok":true,"levels":[
+        {"level":"premium","models":[]},
+        {"level":"high","auto":{"key":"anthropic-claude/claude-opus-5-6","name":"Opus 5.6"},"models":[
+          {"key":"anthropic-claude/claude-opus-5-6","name":"Opus 5.6","provider":"Claude"},
+          {"key":"openai-codex/gpt-6.2-sol","name":"GPT-6.2 Sol","provider":"Codex","tag":"planned"},
+          {"key":"xai/grok-5","name":"Grok 5","provider":"xAI","miss":"spent"}]},
+        {"level":"medium","auto":{"key":"anthropic-claude/claude-sonnet-5-6","name":"Sonnet 5.6"},"models":[
+          {"key":"anthropic-claude/claude-sonnet-5-6","name":"Sonnet 5.6","provider":"Claude"}]}]}""")
+
+    /** The plan's foot over a card's kept pick, as the card page draws it on a computer that reads picks. */
+    private fun planFoot(dark: () -> Boolean = { false }, chosen: (JsonElement) -> Unit = {}): () -> PhoneReviewPick? {
+        var kept by mutableStateOf<PhoneReviewPick?>(null)
+        val review = ReviewModelChoices(
+            pick = { PhoneReviewModels.pick(kept?.stored, it, homeTakes = true) }, read = { models }, choose = { kept = it },
+        )
+        compose.setContent {
+            PhoneLook(dark = dark()) {
+                Box(Modifier.fillMaxSize().background(LocalPalette.current.raised), contentAlignment = Alignment.BottomCenter) {
+                    CardChoices(plan, null, enabled = true, onChoose = chosen, onNoteDone = {}, review = review)
+                }
+            }
+        }
+        return { kept }
+    }
+
+    /**
+     * The ask, "i want these critique, advise and review carefully button to all have a dropdown that can allow the user to
+     * specify what model to use", and "when i manually selected a model, can we display the selected one more visibly
+     * directly in the button": the chevron opens the menu, a level's page picks a model, which the button then names and
+     * which presses nothing, and Auto takes it back.
+     */
+    @Test fun aModelPickedFromTheChevronShowsInTheButtonAndAutoClearsIt() {
+        val pressed = mutableListOf<JsonElement>()
+        var dark by mutableStateOf(false)
+        val kept = planFoot({ dark }) { pressed += it }
+        compose.onAllNodesWithTag("review-model-approve").assertCountEquals(0)
+        captureScreenRoboImage(File(pictures, "review-model-rest.png").path)
+
+        compose.onNodeWithTag("review-model-critique").performClick()
+        compose.onNodeWithTag("review-model-auto").assertIsSelected()
+        captureScreenRoboImage(File(pictures, "review-model-menu.png").path)
+        compose.onNodeWithTag("review-model-level-high").performClick()
+        compose.onNodeWithTag("review-model-model:high:xai/grok-5").assertIsNotEnabled()
+        captureScreenRoboImage(File(pictures, "review-model-level.png").path)
+        compose.onNodeWithTag("review-model-model:high:openai-codex/gpt-6.2-sol").performClick()
+
+        compose.onAllNodesWithTag("review-model-menu").assertCountEquals(0)
+        compose.onNodeWithTag("card-action-critique").assertTextEquals("Critique with GPT-6.2 Sol")
+        assertEquals(PhoneReviewPick("critique", "openai-codex/gpt-6.2-sol", "high", "GPT-6.2 Sol"), kept())
+        captureScreenRoboImage(File(pictures, "review-model-picked.png").path)
+
+        compose.onNodeWithTag("review-model-critique").performClick()
+        compose.onNodeWithTag("review-model-auto").assertIsNotSelected()
+        compose.onNodeWithTag("review-model-level-high").assertIsDisplayed()
+        captureScreenRoboImage(File(pictures, "review-model-menu-picked.png").path)
+        dark = true
+        compose.waitForIdle()
+        captureScreenRoboImage(File(pictures, "review-model-menu-picked-dark.png").path)
+        compose.onNodeWithTag("review-model-auto").performClick()
+        compose.onNodeWithTag("card-action-critique").assertTextEquals("Critique")
+        assertEquals(null, kept())
+        assertEquals("A pick starts nothing", emptyList<JsonElement>(), pressed)
+    }
+
+    /** The plan: "Critique, Advise and Review carefully get a ▾ and a long-press that open a native menu". */
+    @Test fun aLongPressOpensTheMenuAndATapStillPresses() {
+        val pressed = mutableListOf<JsonElement>()
+        planFoot(dark = { true }) { pressed += it }
+
+        compose.onNodeWithTag("card-action-critique").performTouchInput { longClick() }
+        compose.onNodeWithTag("review-model-level-medium").performClick()
+        compose.onNodeWithTag("review-model-auto:medium").performClick()
+        assertEquals("A long press never presses", emptyList<JsonElement>(), pressed)
+        compose.onNodeWithTag("card-action-critique").assertTextEquals("Critique at Normal")
+        captureScreenRoboImage(File(pictures, "review-model-picked-dark.png").path)
+
+        compose.onNodeWithTag("card-action-critique").performClick()
+        assertEquals(listOf("critique"), pressed.map { it["id"].text })
     }
 
     /**

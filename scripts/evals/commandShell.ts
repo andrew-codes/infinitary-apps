@@ -2,7 +2,6 @@ import { Type } from "typebox";
 import { answerAppToolOp, type AppToolGrant } from "../../src/core/axi/appToolCalls.ts";
 import { appToolAxi, type AppToolConnection, type JsonSchema } from "../../src/core/axi/appToolCommands.ts";
 import { appToolCommandSpec } from "../../src/core/axi/appToolRegistry.ts";
-import { withAppToolWords } from "../../src/core/axi/appToolWords.ts";
 import { runTaskAxiCli } from "../../src/core/axi/cli.ts";
 import type { BoundTool, ToolOutput } from "../../src/core/session/tools.ts";
 import { NotPlainCommand, type PlainCommand, shellCommands } from "../../src/core/axi/commandLine.ts";
@@ -15,14 +14,14 @@ import { bridgedCommandOf } from "./commandCalls.ts";
 import { ShellFiles } from "./shellFiles.ts";
 
 /**
- * The shell stand-in (docs/account-evaluation.md, "Tools or commands"): a seat that serves only
- * typed tools has no shell, so in both arms it is served this one tool, which runs only the bridged
+ * The shell stand-in (docs/account-evaluation.md, "The app's tools as commands"): an evaluated seat
+ * has no shell of its own, so it is served this one tool, which runs only the bridged
  * task commands its grant holds, several on a line joined by `;` or `&&` as a shell runs them,
  * through the real bridge - the command's own parser
  * and help (`appToolAxi`), the launcher's answer path (`runTaskAxiCli`) and the channel's dispatch
- * to the granted tool (`answerAppToolOp`), in commands words. Only the HTTP hop between the shell
- * and the app is left out. The tools arm grants it no tool. In both arms `mkdir` and `cat` keep
- * files in the folders the seat's instructions name (`ShellFiles`), where real sessions write card
+ * to the granted tool (`answerAppToolOp`). Only the HTTP hop between the shell
+ * and the app is left out. `mkdir` and `cat` keep
+ * files in the folders the seat's messages name (`ShellFiles`), where real sessions write card
  * bodies.
  */
 
@@ -50,7 +49,7 @@ export type ReachedTool = { tool: string; params: Record<string, unknown>; outpu
 
 // i18n-exempt: served to the evaluated crew in English
 const DESCRIPTION =
-  "Run a command line in this task's shell. In this evaluation the shell runs only the task commands your instructions name, several on one line joined by ; or && as a shell runs them: it has no pipes, variables or other programs. Its only files are those you write in the folders your instructions name, with mkdir -p and cat > FILE <<'EOF' ... EOF; cat FILE prints one back. Pass other long text inline in quotes, or as \"$(cat <<'EOF' ... EOF)\".";
+  "Run a command line in this task's shell. In this evaluation the shell runs only the task commands your instructions name, several on one line joined by ; or && as a shell runs them: it has no pipes, variables or other programs. Its only files are those you write in the folders your messages name, with mkdir -p and cat > FILE <<'EOF' ... EOF; cat FILE prints one back. Pass other long text inline in quotes, or as \"$(cat <<'EOF' ... EOF)\".";
 
 /** The stand-in's input on a seat whose own client brings no shell tool to copy. */
 const PLAIN_INPUT = Type.Object({
@@ -237,7 +236,7 @@ async function runCommand(
     | { properties?: Record<string, { type?: unknown }> }
     | undefined;
   const argv = files ? files.inline(words.slice(1), fields?.properties ?? {}) : words.slice(1);
-  const { stdout, exitCode } = await withAppToolWords("commands", () => runCli(cli, argv));
+  const { stdout, exitCode } = await runCli(cli, argv);
   const help = argv.includes("--help") || argv.includes("-h");
   const verb = named.verb && Object.hasOwn(cli.commands, named.verb) ? named.verb : undefined;
   const kind: ShellCall["kind"] = help
@@ -286,8 +285,8 @@ const OWN_INPUT = Type.Object({
 });
 
 /**
- * The task commands of a seat whose client brings its own shell (Antigravity's coding tools), in
- * the commands arm: never served to the model, it answers each command that shell's launchers send
+ * The task commands of a seat whose client brings its own shell (Antigravity's coding tools):
+ * never served to the model, it answers each command that shell's launchers send
  * the case's own channel (`openCaseChannel`), one command a call, through the stand-in's bridge, its
  * files read from the real disk at the command's folder. A command the grant does not hold is
  * refused as the app's channel refuses it.

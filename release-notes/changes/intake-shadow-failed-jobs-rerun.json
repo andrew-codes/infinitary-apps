@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-failed-jobs-rerun",
+      "reason": "Internal: starting only the failed jobs of this repository's own intake shadow run again starts no batch its daily count leaves out; the app and its users see no change."
+    }
+  ]
+}

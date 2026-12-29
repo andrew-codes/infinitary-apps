@@ -14,9 +14,9 @@ public enum PhoneFormats {
         return own.localizedString(forIdentifier: tag).map { $0.capitalized(with: own) } ?? tag
     }
 
-    /// A whole number with no grouping, as the Mac writes one inside an age or a duration.
-    static func whole(_ number: Int, locale: Locale) -> String {
-        number.formatted(.number.locale(locale).grouping(.never))
+    /// A whole number with no grouping, as the Mac writes one inside an age or a duration, padded with zeros to `digits`.
+    static func whole(_ number: Int, digits: Int = 1, locale: Locale) -> String {
+        number.formatted(.number.locale(locale).grouping(.never).precision(.integerLength(digits...)))
     }
 
     /// A short age beside a fact, as the feed writes it: `now`, `5m`, `2h`, `3d` (`feedRelativeAge`, src/shared/relativeAge.ts).
@@ -44,8 +44,7 @@ public enum PhoneFormats {
         let minutes = Int((max(0, ms) / 60_000).rounded(.down))
         if minutes < 1 { return PhoneMessages.phoneFormatUnderMinute() }
         if minutes < 60 { return PhoneMessages.phoneFormatMinutes(minutes: whole(minutes, locale: locale)) }
-        let rest = (minutes % 60).formatted(.number.locale(locale).grouping(.never).precision(.integerLength(2...)))
-        return PhoneMessages.phoneFormatHoursMinutes(hours: whole(minutes / 60, locale: locale), minutes: rest)
+        return PhoneMessages.phoneFormatHoursMinutes(hours: whole(minutes / 60, locale: locale), minutes: whole(minutes % 60, digits: 2, locale: locale))
     }
 
     /// Items joined as one list (`formatList`, src/shared/i18n/format.ts): `a, b and c` in English, as the Mac has
@@ -76,7 +75,18 @@ public enum PhoneFormats {
 
     /// The month, the day and the time of day: `Oct 5, 3:12 PM`.
     public static func monthDayTime(_ date: Date, locale: Locale = locale) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).month(.abbreviated).day().hour().minute())
+        dayAndTime(date, Date.FormatStyle(locale: locale).hour().minute())
+    }
+
+    /// The month and day beside `time`, joined as the desktop joins them. Apple's own form of the two joins them with a
+    /// word in English, French and Polish (`Oct 5 at 3:12 PM`), where the desktop's Intl writes a comma, and puts a
+    /// narrow no-break space before AM and PM, where Intl writes a plain one.
+    private static func dayAndTime(_ date: Date, _ time: Date.FormatStyle) -> String {
+        let day = date.formatted(Date.FormatStyle(locale: time.locale, timeZone: time.timeZone).month(.abbreviated).day())
+        let clock = date.formatted(time), whole = date.formatted(time.month(.abbreviated).day())
+        let joinedByWord = whole.hasPrefix(day) && whole.hasSuffix(clock)
+            && whole.dropFirst(day.count).dropLast(clock.count).contains(where: \.isLetter)
+        return (joinedByWord ? "\(day), \(clock)" : whole).replacing("\u{202F}", with: " ")
     }
 
     public static func monthDay(_ date: Date, locale: Locale = locale) -> String {
@@ -88,11 +98,7 @@ public enum PhoneFormats {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let date = Date(timeIntervalSince1970: at / 1000)
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = zone
-        formatter.setLocalizedDateFormatFromTemplate(
-            calendar.isDate(date, inSameDayAs: Date(timeIntervalSince1970: now / 1000)) ? "jmmz" : "MMMdjmmz")
-        return formatter.string(from: date)
+        let time = Date.FormatStyle(locale: locale, timeZone: zone).hour().minute().timeZone()
+        return calendar.isDate(date, inSameDayAs: Date(timeIntervalSince1970: now / 1000)) ? date.formatted(time) : dayAndTime(date, time)
     }
 }

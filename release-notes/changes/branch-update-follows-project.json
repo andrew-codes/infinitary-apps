@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "branch-update-follows-project",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates update a branch the way your project says",
+      "body": "In a project whose instructions ask for merge commits, a crewmate now merges newer work into its branch. Before, its built-in instructions always asked for a rebase, against the project's own rule. A crewmate still rebases where your project, your standing directions and the task say nothing.",
+      "noPicture": "Nothing on screen changes. Only how a crewmate updates its branch does.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

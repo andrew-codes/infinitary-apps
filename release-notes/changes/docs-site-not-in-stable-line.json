@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-not-in-stable-line",
+      "reason": "Docs site only: a page that describes a change no stable release holds says so under its title, naming the change and its first alpha, until a stable holds it; the app is unchanged."
+    }
+  ]
+}

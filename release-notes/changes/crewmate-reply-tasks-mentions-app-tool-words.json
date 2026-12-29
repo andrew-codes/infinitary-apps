@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crewmate-reply-tasks-mentions-app-tool-words",
+      "reason": "Internal: seven more texts served to agents (thread-answer refusals and notes, the contribution and card-close refusals, the plan critique brief and the cut-ask mark) name the reply, emit and tasks tools through the one words helper, so an agent served commands reads the command it holds."
+    }
+  ]
+}

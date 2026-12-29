@@ -23,23 +23,23 @@ export type SettingsPlace = {
    */
   words?: () => string;
   /**
-   * The kind of window that draws the row, where not every one does: `home`
-   * only where the first mate lives, not on a computer that controls it;
-   * `home-settings` there and in views of a first mate that offers them;
-   * `dock` there only on a desktop with a Dock; `command` there only beside
-   * a command that runs it (`ThisMac.byCommand`); `resets` where the first
-   * mate lives or on a computer that may reset it (`homeResets`); `material`
-   * on a desktop whose window can be the system's translucent material;
+   * The kind of window that draws the row, where not every one does:
+   * `home-settings` where the first mate lives and in views of a first
+   * mate that offers those settings; `dock` only where the first mate lives
+   * and the desktop has a Dock; `command` only in the window beside the
+   * command running the first mate (`ThisMac.byCommand`); `resets` where
+   * the first mate lives or on a computer that may reset it (`homeResets`);
+   * `material` on a desktop whose window can use system translucency;
    * `tmux` only under the tmux preset; `grouping` only where Group crew
    * animation shows (two projects, a second computer that runs work, or a
    * choice other than By computer); `presence` only where this computer
-   * watches whether you are away; `state` only while something Settings
+   * watches whether you are away; `dictation` in the app's own windows, never
+   * in a paired web browser, which has no recognizer; `state` only while something Settings
    * reads holds, such as the inbox being on, which no window knows before
    * Settings draws. Command search lists a row only where its window draws
    * it, so never a `state` row.
    */
   drawnOn?:
-    | "home"
     | "dock"
     | "command"
     | "resets"
@@ -48,6 +48,7 @@ export type SettingsPlace = {
     | "tmux"
     | "grouping"
     | "presence"
+    | "dictation"
     | "state";
 };
 
@@ -56,8 +57,12 @@ const FONT_ROW_PREFIX = "font-";
 // A null family has no individually named places; the section owns any arrivals.
 export const SETTINGS_ROW_FAMILIES: Readonly<Record<string, readonly string[] | null>> = {
   [FONT_ROW_PREFIX]: FONT_SLOTS,
+  "community-": ["github", "discord", "x"],
   "image-generation-": null,
   "policy-": null,
+  "added-panel-": null,
+  "community-added-": null,
+  "community-mine-": null,
   "project-panel-": null,
   "runbook-": null,
   "web-search-": null,
@@ -68,6 +73,7 @@ export const SETTINGS_ROWS_WITHOUT_PLACES = [
   "delete-outside-data",
   "device-address",
   "home-update",
+  "panels-community",
   "policy-address",
   "policy-held",
   "policy-local-yes",
@@ -78,6 +84,8 @@ export const SETTINGS_ROWS_WITHOUT_PLACES = [
   "policy-unreadable",
   "project-accounts",
   "project-integrations",
+  "runbooks-community",
+  "video-generation-grok",
 ] as const;
 
 const FONT_TITLES = {
@@ -115,6 +123,12 @@ export const SETTINGS_PLACES: readonly SettingsPlace[] = [
     title: m.settingsGeneralNotify,
     words: m.settingsPlaceWordsNotifications,
   },
+  {
+    section: "general",
+    item: "private-details",
+    title: m.settingsGeneralPrivateDetails,
+    words: m.settingsPlaceWordsPrivateDetails,
+  },
   { section: "general", item: "crew-actions", title: m.settingsCrewActions },
   { section: "general", item: "hooks", title: m.settingsHooks },
   {
@@ -122,7 +136,7 @@ export const SETTINGS_PLACES: readonly SettingsPlace[] = [
     item: "dictation",
     title: m.settingsGeneralDictation,
     words: m.settingsPlaceWordsDictation,
-    drawnOn: "home",
+    drawnOn: "dictation",
   },
   {
     section: "general",
@@ -131,6 +145,7 @@ export const SETTINGS_PLACES: readonly SettingsPlace[] = [
     drawnOn: "home-settings",
   },
   { section: "general", item: "kept-working-files", title: m.settingsGeneralKeptFiles },
+  { section: "general", item: "set-aside", title: m.settingsGeneralSetAside, drawnOn: "state" },
   {
     section: "general",
     item: "purge-task-data",
@@ -277,6 +292,12 @@ export const SETTINGS_PLACES: readonly SettingsPlace[] = [
     title: m.settingsKeyboardCardOverlay,
     drawnOn: "state",
   },
+  {
+    section: "keyboard",
+    item: "keyboard-call-mute",
+    title: m.settingsKeyboardCallMute,
+    drawnOn: "state",
+  },
   // Intelligence draws it, beside the models the crew uses.
   { section: "subscriptions", item: "firstmate-model", title: m.settingsGeneralFirstMateModel },
   {
@@ -306,6 +327,36 @@ export const SETTINGS_PLACES: readonly SettingsPlace[] = [
     item: "delete-inbox-notes",
     title: () => INBOX_WORDS.deleteTitle,
     drawnOn: "state",
+  },
+  {
+    section: "community",
+    item: "community-runbooks",
+    title: m.communityRunbooksPlace,
+    words: m.communityPlaceWords,
+  },
+  {
+    section: "community",
+    item: "community-panels",
+    title: m.communityPanelsPlace,
+    words: m.communityPlaceWords,
+  },
+  {
+    section: "community",
+    item: "community-github",
+    title: m.settingsCommunityGitHub,
+    words: m.settingsPlaceWordsCommunityGitHub,
+  },
+  {
+    section: "community",
+    item: "community-discord",
+    title: m.settingsCommunityDiscord,
+    words: m.settingsPlaceWordsCommunityDiscord,
+  },
+  {
+    section: "community",
+    item: "community-x",
+    title: m.settingsCommunityX,
+    words: m.settingsPlaceWordsCommunityX,
   },
 ];
 

@@ -1,6 +1,7 @@
+import { setCurrentLanguage } from "@shared/i18n/current";
 import type { ReleaseNotesView, ShownReleaseNote } from "@shared/releaseTracking";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { noteStop, VersionRowView } from "./VersionRow";
 
 /**
@@ -39,6 +40,8 @@ const SHOWN: ReleaseNotesView = {
 };
 
 describe("the Version row", () => {
+  afterEach(() => setCurrentLanguage("en"));
+
   // INF-3808: the row said "Reading the version…" for as long as the notes read went
   // unanswered; the update status already carries the version running.
   it("names the version running from the update status while the notes are unread", () => {
@@ -99,6 +102,27 @@ describe("the Version row", () => {
     const html = renderToStaticMarkup(<VersionRowView releaseNotes={{ ...SHOWN, notes: [] }} />);
     expect(text(html)).toContain("Stable 0.1.28. No release notes yet.");
     expect(html).not.toContain("data-release-note");
+  });
+
+  // INF-17851: the version's channel read in English in every language, as "Stable 0.1.30."
+  // above a German update line that says Stabil.
+  it("names each version with the reader's word for its channel", () => {
+    setCurrentLanguage("de");
+    const html = text(renderToStaticMarkup(<VersionRowView releaseNotes={SHOWN} />));
+    expect(html).toContain("Version Stabil 0.1.28. Jeder Versionshinweis");
+    expect(html).toContain("Alpha 0.1.28-alpha.2");
+    expect(html).not.toContain("Stable");
+    expect(
+      text(renderToStaticMarkup(<VersionRowView releaseNotes={null} running="0.1.30" />)),
+    ).toBe("Version Stabil 0.1.30.");
+    setCurrentLanguage("ja");
+    expect(
+      text(renderToStaticMarkup(<VersionRowView releaseNotes={null} running="0.1.30-alpha.2" />)),
+    ).toContain("アルファ版 0.1.30-alpha.2");
+    setCurrentLanguage("ar");
+    expect(
+      text(renderToStaticMarkup(<VersionRowView releaseNotes={null} running="0.1.30-alpha.2" />)),
+    ).toContain("ألفا \u20660.1.30-alpha.2\u2069");
   });
 
   it("moves its stop with the arrows, Home and End, stopping at either end", () => {

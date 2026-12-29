@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rowsInView } from "./windowedRows";
+import { rowsInView, standsAtEnd } from "./windowedRows";
 
 /**
  * Formal verification, bounded check (INF-10069's approved plan, part
@@ -78,5 +78,28 @@ describe("rowsInView, every case up to five rows", () => {
     const got = rowsInView({ heights, gap: 0, top: 0, height: 600, overscan: 600, fromEnd: true });
     expect(got.end).toBe(2_000);
     expect(got.end - got.start).toBeLessThan(60);
+  });
+});
+
+describe("standsAtEnd", () => {
+  /** A scroller 1,000 px tall with a 400 px box, standing `gap` px short of its end. */
+  const scroller = (gap: number) =>
+    ({ scrollHeight: 1_000, clientHeight: 400, scrollTop: 600 - gap }) as HTMLElement;
+
+  it("lets a move up of any length leave the end, and only the end rejoin it", () => {
+    for (const gap of [2, 10, 23, 200]) {
+      expect(standsAtEnd(scroller(gap), true, true, 24), `${gap} px up`).toBe(false);
+      expect(standsAtEnd(scroller(gap), false, false, 24), `${gap} px short, off the end`).toBe(
+        false,
+      );
+    }
+    expect(standsAtEnd(scroller(0), false, false, 24)).toBe(true);
+    expect(standsAtEnd(scroller(1), true, false, 24)).toBe(true);
+  });
+
+  it("keeps a reader who stood at the end there within the slack when the scroll did not move up", () => {
+    expect(standsAtEnd(scroller(23), false, true, 24)).toBe(true);
+    expect(standsAtEnd(scroller(24), false, true, 24)).toBe(false);
+    expect(standsAtEnd(scroller(79), false, true, 80)).toBe(true);
   });
 });

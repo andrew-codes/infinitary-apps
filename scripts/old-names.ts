@@ -82,6 +82,11 @@ export const RULES: readonly Rule[] = [
   },
   {
     class: "history",
+    why: "the read ledger records the file names a run read, including a file still named for the old product",
+    path: /^tests\/helpers\/readLedger\.json$/,
+  },
+  {
+    class: "history",
     why: "NOTICE names the earlier name the code was distributed under, to state who owns it",
     path: /^NOTICE$/,
   },

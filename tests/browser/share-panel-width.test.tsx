@@ -28,6 +28,8 @@ test("the Share panel's content, the page's frame included, fits the panel's wid
   bridge.answer("inf:card-links:preview", (cardId, choices, look) =>
     built(cardId, choices, { ...look, style: "" }),
   );
+  // This home has no share service to ask, so it offers no preview for posts.
+  bridge.answer("inf:card-links:post", { offered: false });
   await openSize();
   await openWindow(bridge);
   await expect.element(page.getByRole("region", { name: TITLE, exact: true })).toBeVisible();

@@ -7,3 +7,6 @@ PHONE_TEST_ENTITLEMENTS = -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitl
 PHONE_TEST_NOTIFICATIONS_ENTITLEMENTS = -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$(SRCROOT)/SimulatorNotifications.entitlements"
 // INF-7417: the widget part reads the widget's record from the glance group it shares with the app.
 PHONE_TEST_WIDGET_ENTITLEMENTS = -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$(SRCROOT)/SimulatorWidget.entitlements"
+// INF-17193: a phone gives the app's main thread 1,008 KB of stack and a simulator 8 MB, so a view too deep for a phone
+// closed the app at launch there and passed every journey here. The app under test gets a phone's (docs/ios.md).
+PHONE_TEST_STACK = -Xlinker -stack_size -Xlinker 0xFC000

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "board-read-own-turn",
+      "reason": "A read of the whole task board is answered on a main-thread turn of its own, writes again only the rows that changed since the last read and digests nothing, so it holds the main thread for less time while several crewmates start; the board it answers is unchanged, and no effect a person notices is established."
+    }
+  ]
+}

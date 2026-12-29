@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "system-resource-scheduler",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "Heavy runs start at once unless you turn on a computer's System resource scheduler",
+      "body": "Your crew's builds, test suites and other heavy runs no longer wait in a line by default. Each computer that runs work has a System resource scheduler switch under While it works on its row in Settings, Devices: turn it on and that computer's heavy runs wait their turn so it keeps enough processors and memory. A computer whose crew had runs waiting or running at the update keeps it on.",
+      "picture": {
+        "dark": "system-resource-scheduler-dark.webp",
+        "light": "system-resource-scheduler-light.webp",
+        "alt": "A computer's row in Settings, Devices with the While it works group holding the awake line and the System resource scheduler switch"
+      },
+      "docsSite": ["your-other-computers"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -5,6 +5,7 @@ import { minimumWindowSize, resizeWindow } from "./layout";
 import { MOCK_MODEL_LABEL, MOCK_PROVIDER_ID, mockModelsJson } from "./mockModels";
 import { regionShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import {
   FM_SIGN_OFF_CARD_TITLE,
   FM_SIGN_OFF_PROMPT_MARKER,
@@ -40,9 +41,7 @@ test("the first mate's decision shows its model and applied effort on the home a
       window.infinitary.devices.invite({ kind: "mac" }),
     );
     guest = await launchApp({ env: { INFINITARY_DEVICE_NAME: "Studio" } });
-    await guest.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(guest.page, invite.link);
     await expect(guest.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

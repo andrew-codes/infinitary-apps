@@ -1,7 +1,7 @@
 import type { AttachmentRef } from "@shared/attachments";
 import { cardAnswerLines } from "@shared/cardAnswerLines";
 import { ANYTHING_ELSE_MAX_CHARS, withAnythingElse } from "@shared/cardAnswers";
-import { ANSWER_DONE_LABEL, SIGNED_OFF_ACTION_ID } from "@shared/cardLeave";
+import { ANSWER_DONE, buttonLabel, SIGNED_OFF_ACTION_ID } from "@shared/cardLeave";
 import type { CardNote } from "@shared/cardNotes";
 import { cardPlaceWords, shownToCaptain } from "@shared/cardPlace";
 import {
@@ -23,9 +23,15 @@ import {
   takesTaskFacts,
 } from "@shared/cards";
 import type { CrewResponse } from "@shared/crewResponses";
-import { SETTLED_BY_REPLY_ACTION_ID } from "@shared/endedCard";
+import {
+  PUT_OFF_BY_REPLY_ACTION_ID,
+  putOffLineOf,
+  SETTLED_BY_REPLY_ACTION_ID,
+} from "@shared/endedCard";
 import * as m from "@shared/i18n/messages.generated";
+import type { Said } from "@shared/i18n/said";
 import { FIRSTMATE_SESSION_ID } from "@shared/observe";
+import type { PutOffUntil } from "@shared/putOff";
 import type { RequiredActionText } from "@shared/requiredActions";
 import { cutText } from "@shared/textCut";
 import { appTool } from "../axi/appToolWords";
@@ -34,9 +40,16 @@ import { decidedCardWidth } from "../pi/cardWidth";
 import type { EmittedCardInput } from "../session/tools";
 import { TaskService } from "../tasks/taskService";
 import { cardConsents } from "./automaticChoice";
+import { stillAsksWords } from "./captainWakes";
 import { buildEmittedCard, cardEmitter, FIRSTMATE_CARD_PREFIX } from "./cardEmit";
-import { cardMutationText, heldLineWords, lineWriterWords } from "./cardMutationText";
+import {
+  cardMutationText,
+  heldLineWords,
+  isCommentLine,
+  lineWriterWords,
+} from "./cardMutationText";
 import { resolveRevisionTargets, revisionLinks } from "./cardNavigation";
+import { putOffRefusal } from "./cardPutOff";
 import {
   crewmateSettleRefusal,
   firstmateSettleRefusal,
@@ -44,8 +57,12 @@ import {
   signOffRefusal,
 } from "./cardSignOff";
 import type { CardAuthorRef, CardServiceHost, CardStack } from "./cardStackTypes";
+import { authorOnlyRefusal, taskOwnedRefusal } from "./contributionFields";
 import { FIRSTMATE_DOWN_CARD_IDS } from "./hostCards";
 import { waitingCardWords } from "./idleWakes";
+import { type AnswerClose, stillAskingOf } from "./keepsOpen";
+import { checkPutOffUntil, putOffCheckHostOf } from "./putOffChecks";
+import type { PutOffs } from "./putOffs";
 import {
   answersWithAuthorWordsMarked,
   crewmateWriterOf,
@@ -54,10 +71,18 @@ import {
   readerWroteCard,
   servedCardLine,
 } from "./readerData";
+import {
+  type CardReply,
+  type ReplyCard,
+  replyUnder,
+  servedReply,
+  servedTypedReply,
+  type TypedUnder,
+} from "./readerReplies";
 import type { WakeCard } from "./reportWakes";
 import { requiredActionCard, requiredActionProvenance } from "./requiredActionCard";
 import { openReviewQuestions } from "./reviewCard";
-import { revisionLineWords } from "./revisionLine";
+import { revisionLine } from "./revisionLine";
 
 /**
  * A card's thread and every write on someone else's card
@@ -108,6 +133,8 @@ export type MessageFacts = {
   answersMessage?: number;
   clarification?: true;
   responseId?: string;
+  /** The fact the host's English line was worded from, so the window words it in its own language. */
+  said?: Said;
   /**
    * A captain line nobody on the card owes an answer to, such as a
    * /feedback reply the first mate takes as a feedback request
@@ -142,14 +169,23 @@ type ReplyInput = {
   signsOff?: boolean;
   /** What the crewmate judged the captain's message decided, ending the card (#454). */
   settles?: string;
+  /** When the captain's message asked to see the card again, putting it off until then (INF-13176). */
+  putsOff?: PutOffUntil;
   operationId?: string;
   response?: CrewResponse;
+  /**
+   * What a write on someone else's card sent beside its words: the parts of
+   * the card it would change, and its answer mark. The line carries neither,
+   * so its result names them in `leftOut`.
+   */
+  sent?: { changes: string[]; answering: boolean };
 };
 
 export class CardThreads {
   constructor(
     private readonly host: CardServiceHost,
     private readonly stack: CardStack,
+    private readonly putOffs: Pick<PutOffs, "check" | "keep">,
   ) {}
 
   /**
@@ -267,6 +303,7 @@ export class CardThreads {
       return `Unknown card "${id}". Read the card's id again; a reply names a card on the record.`;
     }
     const caller: CardCaller = { actor: "crewmate", taskId };
+    if (input.putsOff !== undefined) return this.putOffFromCrewmate(taskId, input, input.putsOff);
     const signsOff = input.signsOff === true;
     const settles = input.settles;
     if (settles !== undefined) {
@@ -321,6 +358,10 @@ export class CardThreads {
         : "its choices are gone and it left the stack";
       // i18n-exempt: the crewmate's tool answer, served only to a model
       const settled = `${replied} It answers the captain's message ${mutation.answered} and settles the card: ${left}; their message is kept as its answer.`;
+      const waiting = stillAskingOf(closed);
+      // i18n-exempt: the crewmate's tool answer, served only to a model
+      if (waiting)
+        return `${settled} The first mate hears their words and your line. ${stillAsksWords(waiting)}`;
       if (closed) {
         // i18n-exempt: the crewmate's tool answer, served only to a model
         return `${settled} Your task closes as answered, and the first mate hears their words and your line. End your turn.`;
@@ -337,6 +378,8 @@ export class CardThreads {
         ? "the card is read, and since the captain had seen it, it stays on their screen marked ended until they close it,"
         : "the card left the stack as read";
       const signed = `${replied} It answers the captain's message ${mutation.answered} and signs the answer off: ${left}`;
+      const waiting = stillAskingOf(closed);
+      if (waiting) return `${signed}. ${stillAsksWords(waiting)}`;
       return closed
         ? `${signed} and your task closes as answered, so nothing more is owed. End your turn.`
         : `${signed}, but your task stays open; report when your work is done.`;
@@ -362,13 +405,16 @@ export class CardThreads {
    * read and each message it answers takes it as its answer. A crewmate's
    * answer task closes as answered - the same ending as Done on a saved
    * answer. The past card names its author, never a click of the captain's.
-   * Returns whether a task closed.
+   * Returns whether a task closed, or the card it stays open for.
    */
-  private signOff(id: string, by: "crewmate" | "firstmate" = "crewmate"): boolean {
+  private signOff(id: string, by: "crewmate" | "firstmate" = "crewmate"): AnswerClose {
     const card = this.stack.cards.get(id);
     if (!card) return false;
     return this.stack.resolve(
-      { ...card, actions: [{ id: SIGNED_OFF_ACTION_ID, label: ANSWER_DONE_LABEL }] },
+      {
+        ...card,
+        actions: [{ id: SIGNED_OFF_ACTION_ID, ...buttonLabel(ANSWER_DONE) }],
+      },
       SIGNED_OFF_ACTION_ID,
       SIGNED_OFF_ACTION_ID,
       undefined,
@@ -405,9 +451,13 @@ export class CardThreads {
    * past card and a repeated question read it (`answeredQuestionRefusal`).
    * A crewmate's answer task closes as answered when the card does not
    * continue, as the captain's choice on it would close it. Returns whether
-   * a task closed.
+   * a task closed, or the card it stays open for.
    */
-  private settle(id: string, reason: string, by: "crewmate" | "firstmate" = "crewmate"): boolean {
+  private settle(
+    id: string,
+    reason: string,
+    by: "crewmate" | "firstmate" = "crewmate",
+  ): AnswerClose {
     const card = this.stack.cards.get(id);
     if (!card) return false;
     const asked = this.host.cardStore.newestCaptainMessage(id)?.text ?? "";
@@ -507,6 +557,126 @@ export class CardThreads {
     };
   }
 
+  /**
+   * A crewmate's line on its own card that puts the card off on the
+   * captain's words (INF-13176 part put-off-by-reply): their message under
+   * it asked to see it again later. The refusals and the moment's check
+   * come first and write nothing; then the line is written as any thread
+   * answer naming their message, and the card is put off as a Not until
+   * click puts it off (`putOff`).
+   */
+  private putOffFromCrewmate(taskId: string, input: ReplyInput, until: PutOffUntil): string {
+    const id = input.cardId.trim();
+    const card = this.stack.cards.get(id);
+    const refusal = this.putOffRefused({ actor: "crewmate", taskId }, card, input, until);
+    // i18n-exempt: the crewmate's tool answer, served only to a model
+    if (typeof refusal === "string") return `Nothing was written: ${refusal}`;
+    const { putsOff: _putsOff, ...line } = input;
+    const mutation = this.replyAs({ actor: "crewmate", taskId }, { ...line, cardId: id });
+    if (!card || mutation.effect !== "reply-only" || mutation.answered !== input.answersMessage) {
+      return cardMutationText(mutation);
+    }
+    const left = this.putOff(card, refusal.until, "crewmate");
+    // i18n-exempt: the crewmate's tool answer, served only to a model
+    return `Replied in the thread on "${card.title}" (${id}). It answers the captain's message ${mutation.answered} and puts the card off: ${left} Report what waits on the captain and end your turn; never promise to raise the card yourself.`;
+  }
+
+  /**
+   * The first mate's line on its own card that puts it off on the
+   * captain's words (INF-13176): the same refusals, check and put-off as a
+   * crewmate's.
+   */
+  putOffFromFirstmate(
+    input: Pick<ReplyInput, "cardId" | "text" | "answersMessage" | "operationId" | "interim"> & {
+      putsOff: PutOffUntil;
+      settles?: string;
+      signsOff?: boolean;
+    },
+  ): { text: string; mutation?: CardMutation } {
+    const id = input.cardId;
+    const card = this.stack.cards.get(id);
+    const refusal = this.putOffRefused({ actor: "firstmate" }, card, input, input.putsOff);
+    // i18n-exempt: the first mate's tool answer, served only to a model
+    if (typeof refusal === "string") return { text: `Nothing was written: ${refusal}` };
+    const { putsOff: _putsOff, settles: _settles, signsOff: _signsOff, ...line } = input;
+    const mutation = this.replyAs({ actor: "firstmate" }, line);
+    if (!card || mutation.effect !== "reply-only" || mutation.answered !== input.answersMessage) {
+      return { text: cardMutationText(mutation), mutation };
+    }
+    const left = this.putOff(card, refusal.until, "firstmate");
+    return {
+      // i18n-exempt: the first mate's tool answer, served only to a model
+      text: `Replied in the thread on "${card.title}" (${id}). It answers the captain's message ${mutation.answered} and puts the card off: ${left} Never promise to raise it yourself.`,
+      mutation,
+    };
+  }
+
+  /**
+   * Why the line may not put the card off (`putOffRefusal`, then the moment's
+   * check every put-off passes, `checkPutOffUntil`), or the moment as kept.
+   */
+  private putOffRefused(
+    caller: CardCaller,
+    card: Card | undefined,
+    input: Pick<ReplyInput, "answersMessage" | "interim" | "settles" | "signsOff">,
+    until: PutOffUntil,
+  ): string | { until: PutOffUntil } {
+    const refusal = putOffRefusal({
+      caller,
+      card,
+      record: card?.taskId ? this.host.tasks.get(card.taskId) : undefined,
+      answersMessage: input.answersMessage,
+      waitingOn: card ? this.waitingOn(card.id) : undefined,
+      interim: input.interim === true,
+      settles: input.settles !== undefined,
+      signsOff: input.signsOff === true,
+    });
+    if (refusal) return refusal;
+    const checked = checkPutOffUntil(
+      until,
+      putOffCheckHostOf(this.host, this.putOffs),
+      "puts_off",
+      card?.taskId,
+    );
+    return "refusal" in checked ? checked.refusal : checked;
+  }
+
+  /**
+   * The card leaves the stack until its moment, as a Not until click leaves
+   * it (docs/card-authoring.md "Not until"): it resolves as a choice of one
+   * action carrying `until`, so its task and row stay open and nothing is
+   * answered; in the same write `PutOffs.keep` saves the put-off with its
+   * rule, and the stored card keeps its own body and choices for the rule to
+   * raise. A card the captain had seen stays on their screen, ended, with
+   * one Close and the line saying what brings it back. Returns the tool's
+   * words for where the card went.
+   */
+  private putOff(card: Card, until: PutOffUntil, by: "crewmate" | "firstmate"): string {
+    const action = { id: PUT_OFF_BY_REPLY_ACTION_ID, label: m.pastEndingPutOffByReply(), until };
+    const task = until.kind === "close" ? this.host.tasks.get(until.task)?.key : undefined;
+    // Read before the resolve, whose write deletes the card's draft.
+    const draft = this.host.keptDraft?.(card.id);
+    this.stack.resolve(
+      { ...card, actions: [action] },
+      PUT_OFF_BY_REPLY_ACTION_ID,
+      PUT_OFF_BY_REPLY_ACTION_ID,
+      undefined,
+      by,
+      undefined,
+      () => this.putOffs.keep(card, PUT_OFF_BY_REPLY_ACTION_ID, until, draft),
+      { by, putOff: putOffLineOf(until, this.host.now(), task) },
+    );
+    // i18n-exempt: part of a tool answer served only to a model
+    const back =
+      until.kind === "word"
+        ? "it comes back only on the captain's word, through the first mate's raise_put_off."
+        : "an Automation rule brings the same card back, with its body and choices, at that moment.";
+    // i18n-exempt: a tool answer served only to a model
+    return this.stack.ended.has(card.id)
+      ? `it left Waiting on you, and since the captain had seen it, it stays on their screen marked put off until they close it; ${back}`
+      : `it left the stack and Waiting on you; ${back}`;
+  }
+
   /** Whether a captain reply on this open card still waits for its answer. */
   answerOwed(cardId: string): boolean {
     return this.stack.cards.has(cardId) && this.host.cardStore.awaitingAuthor(cardId);
@@ -603,12 +773,35 @@ export class CardThreads {
   /**
    * A thread line as an agent reads it: an unsafe data reader's own line
    * between reader-data marks (docs/agents-reach.md, "An unsafe data
-   * reader"), since it may carry words anyone can write; the captain's
-   * thread keeps the words as written.
+   * reader"), since it may carry words anyone can write; a captain's line
+   * under a reader's card with the card's words in its notes marked
+   * (`servedReply`); any other line as written.
    */
-  servedLine(card: Pick<Card, "taskId">, message: CardMessage): string {
-    const text = cardMessageText(message);
-    return this.fromReader(card, message) ? readerDataAnswer(text, message.at) : text;
+  servedLine(
+    card: Pick<Card, "id" | "author" | "taskId"> & Partial<Pick<Card, "body">>,
+    message: CardMessage,
+  ): string {
+    if (this.fromReader(card, message)) {
+      return readerDataAnswer(cardMessageText(message), message.at);
+    }
+    return this.servedReply(card, { text: message.text, notes: message.notes });
+  }
+
+  /** A captain's reply under a card as an agent reads it (`servedReply` in readerReplies). */
+  servedReply(card: ReplyCard, reply: CardReply): string {
+    return servedReply(this.host.tasks, card, reply);
+  }
+
+  /**
+   * The words a first mate ask saved, as an agent reads them: written again
+   * with the card's words marked when it was typed under a reader's card,
+   * otherwise undefined, so the saved words stand.
+   */
+  servedAsk(ask: { text: string; typedUnder?: TypedUnder | undefined }): string | undefined {
+    const typed = ask.typedUnder;
+    if (!typed) return undefined;
+    const under = replyUnder(this.host.cardStore, typed);
+    return servedTypedReply(this.host.tasks, typed, ask.text, under)?.text;
   }
 
   /**
@@ -617,10 +810,7 @@ export class CardThreads {
    * same on every read (`readerSavedAnswer`); the captain's card keeps the
    * words as written.
    */
-  servedCardWords(
-    card: Pick<Card, "id" | "author" | "taskId"> & Partial<Pick<Card, "body">>,
-    words: string,
-  ): string {
+  servedCardWords(card: Pick<Card, "id" | "author" | "taskId">, words: string): string {
     return this.readerCard(card) ? readerSavedAnswer(`card:${card.id}`, words) : words;
   }
 
@@ -659,7 +849,7 @@ export class CardThreads {
   }
 
   /** Whether an unsafe data reader wrote this card. */
-  readerCard(card: Pick<Card, "author" | "taskId"> & Partial<Pick<Card, "body">>): boolean {
+  readerCard(card: Pick<Card, "id" | "author" | "taskId">): boolean {
     return readerWroteCard(this.host.tasks, card);
   }
 
@@ -796,7 +986,7 @@ export class CardThreads {
       ...(card.lifecycleId ? { lifecycle: card.lifecycleId } : {}),
       ...(card.offerId ? { revision: card.offerId } : {}),
       ...(question
-        ? { waitingOn: { messageId: question.id, text: cardMessageText(question) } }
+        ? { waitingOn: { messageId: question.id, text: this.servedLine(card, question) } }
         : {}),
       choices: card.actions.map((action) => ({
         id: action.id,
@@ -845,9 +1035,11 @@ export class CardThreads {
    * its author, task, lifecycle, source offer and answerer, the write
    * records who really made it, and nothing transfers responsibility,
    * attaches the card to the writer's task, approves, completes or settles.
-   * A revision names the revision it read; a stale one, a closed card, a
-   * card the host owns or a choice that carries an effect is refused with
-   * nothing written. Without a revision named, it is a reply alone.
+   * A write naming a field only the card's author may set is refused
+   * (`authorOnlyRefusal`). A revision names the revision it read; a stale
+   * one, a closed card, a card the host owns or a choice that carries an
+   * effect is refused with nothing written. Without a revision named, it is
+   * a reply alone.
    */
   contribute(caller: CardCaller, raw: EmittedCardInput, facts: CardContribution): CardMutation {
     const contributor = this.contributorOf(caller);
@@ -867,6 +1059,20 @@ export class CardThreads {
     const repeated = this.repeatedContribution(facts.operationId, target.id, contributor);
     if (repeated) return repeated;
     const card = target.card;
+    const authorOnly = authorOnlyRefusal(card, raw);
+    if (authorOnly) return this.refusedOn(card, contributor, authorOnly);
+    // A revision refuses it beside the card's other owned facts, and a line
+    // cannot carry it either: it labels the findings a body relays.
+    if (raw.reviewTaskId) {
+      return this.refusedOn(
+        card,
+        contributor,
+        // i18n-exempt: a refusal served only to the writer's model, never shown to a person
+        "review_task_id belongs to the card's own task and author; leave it out of a contribution.",
+      );
+    }
+    const owned = taskOwnedRefusal(raw);
+    if (owned) return this.refusedOn(card, contributor, owned);
     if (facts.expectedRevision === undefined) {
       const text = raw.reply?.trim();
       if (!text) {
@@ -881,6 +1087,10 @@ export class CardThreads {
         text,
         ...(facts.answersMessage !== undefined ? { answersMessage: facts.answersMessage } : {}),
         ...(facts.operationId ? { operationId: facts.operationId } : {}),
+        sent: {
+          changes: sentChanges(card, declaredRevision(card, raw)),
+          answering: raw.answering === true,
+        },
       });
     }
     const refusal = this.contributionRefusal(card, target.kind === "closed", raw, facts);
@@ -898,34 +1108,8 @@ export class CardThreads {
       return this.refusedOn(card, contributor, answerFacts.refusal);
     }
     const answerer = answersFor(card, caller, (other) => this.firstmateAnswers(other));
-    const author = card.author === "crewmate" ? "crewmate" : "firstmate";
-    const declared = buildEmittedCard(
-      card.id,
-      { ...raw, taskId: card.taskId },
-      {
-        author,
-        meta: card.meta,
-        ...(card.taskId ? { taskId: card.taskId } : {}),
-        ...(card.model ? { model: card.model } : {}),
-        ...(card.place ? { place: card.place } : {}),
-      },
-      card.createdAt,
-    );
-    const { pictures: _pictures, width: _width, ...kept } = card;
-    const revised: Card = {
-      ...kept,
-      title: declared.title,
-      body: declared.body,
-      actions: declared.actions,
-      priority: declared.priority,
-      ...(declared.pictures ? { pictures: declared.pictures } : {}),
-      ...(declared.width ? { width: declared.width } : {}),
-    };
-    const changed =
-      card.title !== revised.title ||
-      card.body !== revised.body ||
-      JSON.stringify(card.actions) !== JSON.stringify(revised.actions) ||
-      JSON.stringify(card.pictures) !== JSON.stringify(revised.pictures);
+    const revised = declaredRevision(card, raw);
+    const changed = sentChanges(card, revised).length > 0;
     if (!changed && !answer) {
       return { ...this.mutationBase(card, contributor), effect: "unchanged" };
     }
@@ -935,6 +1119,7 @@ export class CardThreads {
         text: answer,
         ...(facts.answersMessage !== undefined ? { answersMessage: facts.answersMessage } : {}),
         ...(facts.operationId ? { operationId: facts.operationId } : {}),
+        sent: { changes: [], answering: raw.answering === true },
       });
     }
     const stamped = this.stack.evidence.stamp(revised);
@@ -957,15 +1142,16 @@ export class CardThreads {
         ...(staged ? { shown: staged } : {}),
       });
       this.stack.cards.set(card.id, updated);
+      const line = revisionLine(card, updated);
       this.stack.addMessage(
         card.id,
         "host",
-        revisionLineWords(card, updated),
+        line.text,
         undefined,
         undefined,
         revisionLinks(card, updated),
         false,
-        { contributor },
+        { contributor, said: line.said },
       );
       if (answer && answerFacts) {
         replyLine = this.stack.addMessage(
@@ -1094,13 +1280,19 @@ export class CardThreads {
           ...(line.clarification ? { clarification: true as const } : {}),
         });
       }
-      const result: CardMutation = {
+      const written: CardMutation = {
         ...this.mutationBase(this.stack.cards.get(id) ?? card, contributor),
         effect: "reply-only",
         unchanged: REPLY_FIELDS_KEPT,
         display: this.replyDisplay(id),
         ...this.lineResult(line, answer),
       };
+      // A mark on a line that answers the captain's message did its work.
+      const leftOut = [
+        ...(input.sent?.changes ?? []),
+        ...(input.sent?.answering && isCommentLine(written) ? ["answering"] : []),
+      ];
+      const result: CardMutation = leftOut.length ? { ...written, leftOut } : written;
       this.recordContribution(input, id, caller, result);
       return result;
     });
@@ -1190,15 +1382,16 @@ export class CardThreads {
           cause: "revise",
         });
         this.stack.cards.set(card.id, card);
+        const line = revisionLine(shown, card);
         this.stack.addMessage(
           card.id,
           "host",
-          revisionLineWords(shown, card),
+          line.text,
           undefined,
           undefined,
           revisionLinks(shown, card),
           false,
-          { contributor },
+          { contributor, said: line.said },
         );
         updated = card;
         return revision;
@@ -1305,8 +1498,7 @@ export class CardThreads {
    * when it can (docs/card-threads.md, "Shared cards"): a closed card keeps
    * its offered words and choices; the app's own cards, a required action's
    * words and a saved change story have their own owners; a choice that
-   * carries an effect is validated only on its own task's path; and the
-   * facts that belong to the card's own task and author stay theirs.
+   * carries an effect is validated only on its own task's path.
    */
   private contributionRefusal(
     card: Card,
@@ -1315,7 +1507,7 @@ export class CardThreads {
     facts: CardContribution,
   ): string | undefined {
     if (closed) {
-      return "the card is closed, so its offered words, choices and decision history stay as they were. Add a dated clarification with reply alone.";
+      return "the card is closed, so its offered words, choices and decision history stay as they were. Add a dated clarification as a reply alone, without expected_revision.";
     }
     const task = card.taskId ? this.host.tasks.get(card.taskId) : undefined;
     if (task?.delivery?.captainAction?.cardId === card.id) {
@@ -1332,26 +1524,17 @@ export class CardThreads {
     }
     const effect = [...card.actions, ...raw.actions].find((action) => action.effect);
     if (effect || takesTaskFacts(card)) {
-      return `choice "${effect?.id ?? "merge"}" carries an effect the app checks against this card's own task, checks and version, so only its author's own path changes it. Write on its thread with reply instead.`;
+      return `choice "${effect?.id ?? "merge"}" carries an effect the app checks against this card's own task, checks and version, so only its author's own path changes it. Write on its thread instead, as a reply alone without expected_revision.`;
     }
     if (task?.delivery?.presentation && card.author === "crewmate") {
-      return "this task's saved change story owns its completion words, bound to its checked version; its own crewmate revises the story. Write on its thread with reply instead.";
+      return "this task's saved change story owns its completion words, bound to its checked version; its own crewmate revises the story. Write on its thread instead, as a reply alone without expected_revision.";
     }
-    const owned = [
-      raw.requiredActions !== undefined && "required_actions",
-      raw.planParts !== undefined && "parts",
-      raw.riskDeclaration && "risk",
-      raw.presentationRevision !== undefined && "presentation",
-      raw.sinceSeen !== undefined && "since_seen",
-      raw.reviewTaskId && "review_task_id",
-      raw.validationDecision && "validation_request",
-      raw.allows && "allows",
-      raw.standing && "standing",
-      (raw.browserButton !== undefined || raw.browserPage !== undefined || raw.browserHandoff) &&
-        "browser controls",
-    ].filter(Boolean);
-    if (owned.length > 0) {
-      return `${owned.join(", ")} belong to the card's own task and author; leave them out of a contribution.`;
+    // A revision keeps the card's own mark, so naming one the card already
+    // has loses nothing; a reply naming the captain's message answers it.
+    const answers = facts.answersMessage !== undefined && raw.reply?.trim();
+    if (raw.answering && !answers && card.answering !== true) {
+      // i18n-exempt: a refusal served only to the writer's model, never shown to a person
+      return "answering marks a card of your own as the captain's answer, and a revision leaves this card without your mark: drop answering, name answers_message when your reply answers their message in this thread, or send a card of your own with answering true when it answers one they typed elsewhere.";
     }
     return undefined;
   }
@@ -1447,6 +1630,46 @@ export class CardThreads {
 /** What a receipt adds when another card's thread still waits on its author. */
 function stillWaitingWords(cards: readonly { id: string; title: string }[]): string {
   return `The captain's reply under ${waitingCardWords(cards)} still waits on your answer: answer it there with ${appTool("reply")}, or in that card's ${appTool("emit_card")} revision, naming their message in answers_message.`;
+}
+
+/**
+ * Someone else's card as a write would revise it: its words, choices and
+ * pictures from the write, everything else its own.
+ */
+function declaredRevision(card: Card, raw: EmittedCardInput): Card {
+  const declared = buildEmittedCard(
+    card.id,
+    { ...raw, taskId: card.taskId },
+    {
+      author: card.author === "crewmate" ? "crewmate" : "firstmate",
+      meta: card.meta,
+      ...(card.taskId ? { taskId: card.taskId } : {}),
+      ...(card.model ? { model: card.model } : {}),
+      ...(card.place ? { place: card.place } : {}),
+    },
+    card.createdAt,
+  );
+  const { pictures: _pictures, width: _width, ...kept } = card;
+  return {
+    ...kept,
+    title: declared.title,
+    body: declared.body,
+    actions: declared.actions,
+    priority: declared.priority,
+    ...(declared.pictures ? { pictures: declared.pictures } : {}),
+    ...(declared.width ? { width: declared.width } : {}),
+  };
+}
+
+/** The parts a revision changes, by the names a receipt gives them; pictures go with the body. */
+function sentChanges(card: Card, revised: Card): string[] {
+  return [
+    card.title !== revised.title && "title",
+    (card.body !== revised.body ||
+      JSON.stringify(card.pictures) !== JSON.stringify(revised.pictures)) &&
+      "body",
+    JSON.stringify(card.actions) !== JSON.stringify(revised.actions) && "choices",
+  ].filter((part): part is string => typeof part === "string");
 }
 
 function ownedBy(card: Card, caller: CardCaller): boolean {

@@ -96,7 +96,7 @@ private struct PhonePanelStatusDetails: View {
             .padding(PhoneTheme.space4)
             .frame(width: 320, alignment: .leading)
         }
-        .accessibilityLabel(PhoneMessages.panelMarkDetails(title: panel.title))
+        .accessibilityLabel(PhoneMessages.panelMarkDetails(title: panel.shownTitle))
     }
 
     @ViewBuilder private func content(_ section: PhonePanelStatus) -> some View {

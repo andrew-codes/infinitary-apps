@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "call-landing-keeps-focus",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Call with no voice picked keeps focus on the first voice to pick",
+      "body": "When you press Call before picking a live voice model, Settings opens at Live voice with focus on the first voice you can pick. Sometimes the list was drawn twice while Settings was still loading your models, and focus fell off it, so pressing Enter picked nothing. Now the list is drawn once and focus stays on that voice.",
+      "noPicture": "Once Settings has drawn, the view looks the same; what changes is that focus stays on the voice and the list no longer flashes on its own first.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

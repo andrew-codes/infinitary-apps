@@ -2,6 +2,7 @@ import type { ForgeSignInState } from "@shared/forges";
 import type {
   IntegrationAppChoice,
   IntegrationClientView,
+  IntegrationDiscordView,
   IntegrationDoorView,
   IntegrationEffect,
   IntegrationKind,
@@ -9,9 +10,12 @@ import type {
   IntegrationView,
 } from "@shared/integrations";
 import type { McpServerFacts } from "@shared/mcpPolicy";
+import { appWords } from "@shared/outsideData";
 import type { PanelIntegrationUse } from "@shared/personal/contracts";
 import type { IntegrationScope } from "@shared/writeAsk";
 import type { z } from "zod";
+import type { GivenKey, KeyPlace, KeyPlaceRefused, KeyPlaceTarget } from "../secrets/keyPlaces";
+import type { HostReading } from "./answerWatch";
 
 /**
  * What one kind of integration declares and does (docs/integrations.md,
@@ -29,8 +33,8 @@ import type { z } from "zod";
  * caller follows (docs/integrations.md, "Panels").
  */
 export type IntegrationCaller =
-  | { kind: "firstmate" }
-  | { kind: "task"; taskId: string }
+  | { kind: "firstmate"; clicked?: true }
+  | { kind: "task"; taskId: string; clicked?: true }
   | { kind: "panel"; panel: PanelCaller };
 
 /**
@@ -169,6 +173,14 @@ export type IntegrationEventSpec = {
    * finds its place the moment it listens and the next arrival fires it.
    */
   atOnce?: boolean;
+  /**
+   * The event is a watch (`answer_changed`, `./answerWatch.ts`): the read a
+   * rule's filter names, which the service checks against the read's rule
+   * before every look; undefined for a filter that names no read.
+   */
+  watches?: (
+    filter: Record<string, string> | undefined,
+  ) => { action: string; input: unknown } | undefined;
 };
 
 export type IntegrationEventFilter = {
@@ -186,7 +198,13 @@ export type IntegrationEventItem = { id: string; summary: string };
  * next time. `resynced` says the place could not answer from that cursor -
  * what happened in between is not known - so the rule starts again from now.
  */
-export type IntegrationLook = { cursor: string; items: IntegrationEventItem[]; resynced?: boolean };
+export type IntegrationLook = {
+  cursor: string;
+  items: IntegrationEventItem[];
+  resynced?: boolean;
+  /** What the host said of its limits beside a watch's answer (`HostReading`). */
+  reading?: HostReading;
+};
 
 /** One connection of a kind that exists now: a sign-in there, or a server it runs. */
 export type IntegrationConnection = {
@@ -226,6 +244,8 @@ export type IntegrationConnection = {
   door?: IntegrationDoorView;
   /** It signs in in the person's browser, and can be signed in again (`IntegrationView.signIn`). */
   signIn?: true;
+  /** It asked for a sign-in it has never had (`IntegrationView.firstSignIn`). */
+  firstSignIn?: true;
   /** What holds it unstarted, for Settings (`IntegrationView.held`). */
   held?: IntegrationView["held"];
   /** The administrator's `allowedMcpServers` does not allow it, so it never starts (`IntegrationView.blocked`). */
@@ -258,6 +278,8 @@ export type IntegrationConnection = {
    * goes through: Settings says so on the row with where to add them.
    */
   outOfCredits?: true;
+  /** A Discord row's bot, for Settings alone (`IntegrationView.discord`). */
+  discord?: IntegrationDiscordView;
 };
 
 /** An action's answer: words for the caller, or a refusal that says why and what to do. */
@@ -275,6 +297,8 @@ export function mediaWords(media: IntegrationMedia, why = "not shown"): string {
 export type IntegrationAnswer = {
   text: string;
   refused?: "refused" | "invalid";
+  /** A refusal's words from the place itself, which end `text` after the app's own (`PlaceError`). */
+  said?: string;
   /** A task's call kept for the captain's approval card: the id of the ask that waits there. */
   asking?: string;
   /**
@@ -340,12 +364,35 @@ export type IntegrationConfirm = {
 export type IntegrationConfirmed = { state: string; choice: string };
 
 /**
+ * A failure that quotes the place: `said` is the place's own words, which
+ * end the message after the app's. A place's error can repeat what it holds,
+ * a subject or a name, so where its answers are kept only for a while the
+ * service marks this part as it marks an answer, and the app's part stays
+ * outside the marks as words the agent acts on.
+ */
+export class PlaceError extends Error {
+  constructor(
+    message: string,
+    readonly said?: string,
+  ) {
+    super(message);
+  }
+
+  /** The app's part of the message, for a record that keeps no words from outside. */
+  get own(): string {
+    return this.said && this.message.endsWith(this.said)
+      ? appWords(this.message.slice(0, -this.said.length))
+      : this.message;
+  }
+}
+
+/**
  * What a binding's `call` throws when it failed after the request left for
  * the place - a timeout, a dropped connection, a server error - so whether
  * the place acted on it is not known. A kept ask that meets one is never
  * run again, and its crewmate reads the place before going on.
  */
-export class IntegrationOutcomeUnknown extends Error {}
+export class IntegrationOutcomeUnknown extends PlaceError {}
 
 /**
  * A sign-in page opened in the person's browser: its address, the host the
@@ -375,16 +422,48 @@ export type IntegrationSignInHandle = {
  * accounts"). Every other kind takes another connection for each account
  * the person adds, so a kind declares this only for a reason it can name;
  * `bindingAccounts.contract.test.ts` holds every registered binding to it.
- * `until` names the planned work that lets the kind take several; absent,
- * it holds one for good.
  */
 export type IntegrationOneConnection = {
   why: string;
-  until?: "code-host-accounts";
 };
 
 /** Which account a sign-in or a client file is for, on a kind that takes several (Google's). */
 export type { IntegrationSignInTarget };
+
+/** One key a program gets: its variable, and what keeps a copy for it, answering the copy's reference. */
+export type IntegrationKeyGiven = {
+  variable: string;
+  keep: (label: string) => Promise<string | undefined>;
+};
+
+/**
+ * A binding's own key field (docs/secrets.md, "The other places a key goes"):
+ * `KeyHandOver` finds the saved connection a give names, holds a new one's id
+ * while it is added, and registers the field with Secrets.
+ */
+export type IntegrationKeyField = Pick<KeyPlace, "id" | "takes" | "settings" | "replaced"> & {
+  /** What a give would set: the connection `id` names, or a new one. */
+  target: (
+    id: string | undefined,
+    settings: Record<string, string>,
+  ) => Promise<IntegrationKeyTarget | KeyPlaceRefused>;
+  /** The id of each connection, or set-up not yet signed in, holding any of these copies. */
+  holding: (refs: readonly string[]) => string[];
+};
+
+export type IntegrationKeyTarget = Omit<KeyPlaceTarget, "give"> & {
+  /** `claim` holds a new connection's id, as `add`'s does. */
+  give: (key: GivenKey, claim: (id: string) => boolean) => Promise<void>;
+};
+
+export type IntegrationKeyPlace =
+  | {
+      /** Which program runs, as the line writes it: no key's word, and PATH's, which decides where the program is found. */
+      program: string;
+      /** Each variable a kept key goes in already, by its reference in Secrets. */
+      keys: Record<string, string>;
+    }
+  | { refused: "not-a-program" | "policy" | "runs" };
 
 export type IntegrationBinding = {
   kind: IntegrationKind;
@@ -395,13 +474,20 @@ export type IntegrationBinding = {
    */
   one?: IntegrationOneConnection;
   /**
-   * A kind with one connection (`one`), whose identity exists even while
-   * signed out (GitHub's project sign-in). Its id, default name and saved
-   * name belong to it; another connection cannot take them while it is
-   * absent. Once its kind takes several connections, its id is the old
-   * fixed id a call may no longer pick one of them by. `several` marks a
-   * kind that takes several connections and keeps the identity for its
-   * first account alone (Google's), so it declares no `one`.
+   * Its connections are the person's own panels
+   * (docs/integrations.md, "A panel's own actions"): they come and go with
+   * the panels, so nothing adds or removes one here, and no panel reaches
+   * one, since a panel never calls another.
+   */
+  panels?: true;
+  /**
+   * A kind whose identity exists even while signed out. Its id, default
+   * name and saved name belong to it; another connection cannot take them
+   * while it is absent. `several` marks a kind that takes several
+   * connections and keeps the identity for its first account alone
+   * (Google's and GitHub's), so it declares no `one`: its id is the old
+   * fixed id a call may no longer pick one of them by, and every further
+   * account's connection has an id of its own.
    */
   identity?: { id: string; name: string; several?: true };
   /**
@@ -459,6 +545,7 @@ export type IntegrationBinding = {
     input: unknown,
     claim?: (id: string) => boolean,
     signIn?: IntegrationSignInHandle,
+    key?: IntegrationKeyGiven,
   ) => Promise<string>;
   /**
    * Sign one connection in again in the person's browser (an MCP server's
@@ -510,6 +597,26 @@ export type IntegrationBinding = {
   check: (id: string) => Promise<void>;
   /** Discover the replacement before handing its synchronous publish to the service. */
   editRuns?: (id: string, runs: string, commit: (save: () => void) => void) => Promise<void>;
+  /**
+   * Where a kept secret can go (docs/secrets.md, "Handing a kept secret to a
+   * connection"): a saved connection's program, or one a line being added
+   * names, or why it can go nowhere there.
+   */
+  keyPlace?: (at: { id: string } | { runs: string }) => IntegrationKeyPlace;
+  /** The kept keys a connection's saved line names, by reference, whether or not it may run now. */
+  heldKeys?: (id: string) => readonly string[];
+  /**
+   * Start the connection's program with one more key beside the live one, then
+   * hand `commit` the save, as `editRuns` does; throws words and leaves the
+   * saved line, its keys and the live program as they were when it cannot.
+   */
+  giveKey?: (
+    id: string,
+    key: IntegrationKeyGiven,
+    commit: (save: () => void) => void,
+  ) => Promise<void>;
+  /** A key field of the binding's own that a kept secret can be given to. */
+  keyField?: IntegrationKeyField;
   /** Forget the connection's sign-in, and tell the place to forget it where it can. */
   remove: (id: string) => void | Promise<void>;
   /** Refresh action facts before the service checks a grant (MCP can change tools). */
@@ -525,6 +632,35 @@ export type IntegrationBinding = {
     caller: IntegrationCaller,
     confirmed?: IntegrationConfirmed,
   ) => Promise<IntegrationAnswer>;
+  /**
+   * The place's calls run out and it keeps some for what the captain clicks
+   * (`HostCallShare.admit`), so a call their click sends says so in its caller.
+   */
+  hearsClicks?: true;
+  /**
+   * The answer a crewmate's call gets in place of an approval card or a
+   * reviewer's reading (`CallConsent.insteadOfAsking`): the call to make
+   * when another of its own tools sends the same one at once, or why it
+   * could never run. It runs nothing. Answering nothing, or absent, the call
+   * goes on to the crew's mode and the captain's yeses.
+   */
+  insteadOfAsking?: (
+    id: string,
+    action: string,
+    input: unknown,
+    taskId: string,
+  ) => Promise<string | undefined>;
+  /**
+   * What a call's card says its yes covers, where the place must be asked for
+   * the name, in place of its scope's own words: the same scope, read before
+   * the ask is kept. A refusal answers the call, and no card is raised.
+   * Answering nothing, or absent, the scope's words stand.
+   */
+  scopeWords?: (
+    id: string,
+    action: string,
+    input: unknown,
+  ) => Promise<{ words: string } | { refused: IntegrationAnswer } | undefined>;
   /** Look for one event since the cursor (null: start from now). */
   look?: (
     id: string,

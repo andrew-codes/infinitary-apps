@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "browser-notifications",
+      "kind": "feature",
+      "title": "Card notifications in a paired browser",
+      "body": "A browser you paired can notify you of new cards, and of answers to your replies, even while its page is closed. In that browser, open Settings -> Devices and press Turn on notifications; pressing a notification opens its card. Your computer sends them end-to-end encrypted, straight to the browser's own push service, so only that browser can read them, and sends none while you are at a computer or page that shows your first mate. Each browser's row says whether its notifications are on and when one last showed. On an iPhone or iPad, add the page to the Home Screen first.",
+      "area": "devices",
+      "picture": {
+        "dark": "browser-notifications-dark.webp",
+        "light": "browser-notifications-light.webp",
+        "alt": "Settings, Devices in a paired browser: under Browsers, this browser's row says its notifications are off, beside a Turn on notifications button and a line saying it can notify you of new cards and answers even while the page is closed"
+      },
+      "docsSite": ["your-other-computers", "what-leaves-your-computer"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

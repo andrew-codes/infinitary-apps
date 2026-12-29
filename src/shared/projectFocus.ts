@@ -1,3 +1,4 @@
+import * as m from "./i18n/messages.generated";
 import { countedAs, type NowGroupInput, nowGroupOf } from "./nowPanel";
 import { closedLeftOutDone, type ProjectView, type TaskBoard, type TaskView } from "./tasks";
 
@@ -35,6 +36,12 @@ export type ProjectPills = {
   waiting: number;
   working: number;
   idle: number;
+  /**
+   * Of `waiting`, the rows about no project: `presentBoard`'s row for a card
+   * put aside about no task, which the focus lets through, so it never
+   * waits elsewhere (#1690).
+   */
+  waitingAboutNoProject: number;
 };
 
 /**
@@ -56,6 +63,7 @@ export function projectPillsOf(board: {
     { waiting: number; working: number; idle: number; listed: number }
   >();
   const totals = { waiting: 0, working: 0, idle: 0 };
+  let waitingAboutNoProject = 0;
   for (const task of board.tasks) {
     const group = nowGroupOf(task);
     if (group === null) continue;
@@ -65,6 +73,7 @@ export function projectPillsOf(board: {
     if (counted) {
       entry[counted] += 1;
       totals[counted] += 1;
+      if (counted === "waiting" && task.projectId === "") waitingAboutNoProject += 1;
     }
     counts.set(task.projectId, entry);
   }
@@ -83,7 +92,7 @@ export function projectPillsOf(board: {
       working: counts.get(project.id)?.working ?? 0,
       idle: counts.get(project.id)?.idle ?? 0,
     }));
-  return { projects, ...totals };
+  return { projects, ...totals, waitingAboutNoProject };
 }
 
 /**
@@ -143,16 +152,21 @@ export function heldFocus(saved: string | null, pills: ProjectPills): string | n
   return pills.projects.some((project) => project.id === saved) ? saved : null;
 }
 
-/** Tasks waiting on the captain in projects other than the focused one: the pill's tail. */
+/**
+ * Tasks waiting on the captain in projects other than the focused one: the
+ * pill's tail. It subtracts from the total rather than summing the other
+ * pills, so an archived project's waiting tasks, which get no pill, still
+ * count.
+ */
 export function waitingElsewhere(pills: ProjectPills, focus: string | null): number {
   if (focus === null) return 0;
   const focused = pills.projects.find((project) => project.id === focus);
-  return pills.waiting - (focused?.waiting ?? 0);
+  return pills.waiting - (focused?.waiting ?? 0) - pills.waitingAboutNoProject;
 }
 
 /** The pill's tail while focused: the captain's mono tail on INF-1091 (question 7). */
 export function elsewhereWords(waiting: number): string {
-  return `${waiting} waiting elsewhere`;
+  return m.shellProjectWaitingElsewhere({ count: waiting });
 }
 
 /**

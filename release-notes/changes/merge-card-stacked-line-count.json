@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-stacked-line-count",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card counts only its own lines when the change builds on other approved work",
+      "body": "When a crewmate builds a change on another task's work that you already approved to merge, the merge card's line count now starts from that approved version. Before, it added every line of the approved work, so a small change could read as tens of thousands of lines.",
+      "picture": {
+        "dark": "merge-card-stacked-line-count-dark.webp",
+        "light": "merge-card-stacked-line-count-light.webp",
+        "alt": "A merge card for a change built on other approved work, whose foot counts +133 −46"
+      },
+      "noDocsSite": "No page describes the line count at a merge card's foot, so none needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -12,21 +12,27 @@ const TASK_ID = "story-layout";
 
 type View = { caption: string; before: string[]; after: string[]; fresh?: boolean };
 
-type Words = { legacy: string; table: string; views: View[] };
+type Words = { legacy: string; table: string; figure: string; views: View[] };
 
 const CARDS = [
   { id: "story-layout-legacy", version: 1, words: "legacy" },
   { id: "story-layout-table", version: 2, words: "table" },
 ] as const;
+const FIGURE_ID = "story-layout-figure";
 
 /** The cards' threads, which the window reads as each card shows. */
-export const asked: HomeRead[] = CARDS.map(({ id }) => ["inf:cards:thread", [id]]);
+export const asked: HomeRead[] = [...CARDS.map(({ id }) => id), FIGURE_ID].map((id) => [
+  "inf:cards:thread",
+  [id],
+]);
 
 /**
  * A saved story with two views of real release-note pictures, two per state
  * (one per theme): the core stages it as a crewmate's `prepare_change` does,
  * keeping a copy of each picture under the task, and each card shows it in
  * one version of the drawing - the legacy one, and the table INF-706 approved.
+ * A note marks the first view's Before and After as one pair in a
+ * figure of its own (INF-16998).
  */
 export default async function seed(userDataDir: string, words: Words): Promise<void> {
   const { views } = words;
@@ -104,6 +110,31 @@ export default async function seed(userDataDir: string, words: Words): Promise<v
         actions: [],
       });
     }
+    const pair =
+      presentationCardBody({
+        ...staged,
+        version: 2,
+        taskId: TASK_ID,
+        revision: 1,
+        destination: {
+          host: "github.com",
+          projectId: 1,
+          fullName: "octo/meterlab",
+          visibility: "private",
+        },
+      }).match(/<img [^>]*>/g) ?? [];
+    new CardStore(db).upsert({
+      id: FIGURE_ID,
+      title: words.figure,
+      author: "firstmate",
+      meta: "firstmate",
+      priority: 10,
+      status: "ready",
+      createdAt: Date.now() - CARDS.length,
+      body: `<p>The reply line, as it stood and as it is.</p><figure data-inf-compare>${pair.slice(0, 2).join("")}<figcaption>${views[0]?.caption ?? ""}</figcaption></figure>`,
+      pictures: staged.pictures,
+      actions: [],
+    });
   } finally {
     db.close();
   }

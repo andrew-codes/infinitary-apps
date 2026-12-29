@@ -1,10 +1,11 @@
 import * as m from "@shared/i18n/messages.generated";
 import { secretName as nameOf } from "@shared/secretNames";
-import { SAVED_DECISION_WORDS, type SecretsView } from "@shared/secrets";
+import { SAVED_DECISION_WORDS, SECRETS_WORDS, type SecretsView } from "@shared/secrets";
 import { askingView } from "../askedFromAView";
-import { allowedKept, withoutKept } from "./answersForUse";
 import type { RemoteDecision } from "./approvals";
 import type { ApprovalDevice, Authority, AuthorityChange, Rule } from "./authority";
+import type { SecretChangeElsewhere } from "./fromAWindow";
+import { allowedKept, allowingKeys, type DecisionEntries, withoutKept } from "./keptDecisions";
 import type { ProtectedSecrets } from "./protected";
 import { alwaysOff, type RemovalQuestion, removeRule, withoutRemoval } from "./removalQuestion";
 import { SECRET_REQUEST_LIFETIME_MS, type SecretRequests } from "./requests";
@@ -17,7 +18,11 @@ type Question = NonNullable<SecretsView["question"]>;
 /** What `SecretsSettings` lends the changes to its saved decisions and approving devices. */
 export type AuthorityChangesHost = {
   /** The controller's options (`SecretsSettingsOptions`, where each is described). */
-  options: { approvingMac?: (paired: string) => boolean };
+  options: {
+    approvingMac?: (paired: string) => boolean;
+    alwaysOff?: () => boolean;
+    changedElsewhere?: (change: SecretChangeElsewhere) => void;
+  };
   now: () => number;
   /**
    * Asks one question on its row in Settings (docs/secrets.md, "Asking in
@@ -49,8 +54,7 @@ export type AuthorityChangesHost = {
  * Changes to the saved decisions and approving devices (docs/secrets.md,
  * "Saved decisions", "Signed removals"), for Settings' controller
  * (`SecretsSettings`): a removal asked on its row and saved under this
- * computer's fresh confirmation, or signed by an approving Mac where this
- * computer cannot confirm the person, and the devices an enrollment saves.
+ * computer's fresh confirmation, or signed by an approving computer, and the devices an enrollment saves.
  */
 export class SecretAuthorityChanges {
   constructor(private readonly host: AuthorityChangesHost) {}
@@ -77,23 +81,78 @@ export class SecretAuthorityChanges {
    * go, since the setting outranks them, and its Never rules stay and still
    * refuse. The caller has checked the window, the policy and the secret.
    */
-  async alwaysOn(owner: Owner, ref: string, name: string): Promise<boolean> {
+  async alwaysOn(
+    owner: Owner,
+    ref: string,
+    name: string,
+    entries: DecisionEntries,
+  ): Promise<boolean> {
     const authority = owner.protected.authority();
     if (!authority) return false;
-    return this.saveAuthority(
+    return this.confirmChange(
       owner,
-      authority.rules.filter((rule) => !(rule.effect === "ask" && rule.secret === ref)),
-      authority.devices,
+      allowingKeys(authority, [ref], entries),
       m.settingsSecretsAlwaysConfirm({ name }),
-      authority.revision,
-      [...new Set([...(authority.alwaysAllowed ?? []), ref])],
     );
   }
 
   /**
+   * Asks on the secret's row in this computer's own window, stating what
+   * Always allowed gives away. The system's prompt after it cannot: Linux
+   * shows the installed policy's fixed words, not the reason it is given.
+   */
+  askAlwaysOn(ref: string, name: string, run: () => Promise<void>): void {
+    this.host.askInPlace(
+      `always-${ref}`,
+      { kind: "always", ref },
+      m.settingsSecretsAlwaysConfirm({ name }),
+      [m.settingsSecretsAlwaysNote(), SAVED_DECISION_WORDS.confirm],
+      { confirm: { label: SECRETS_WORDS.always, run }, keep: SECRETS_WORDS.deny },
+    );
+  }
+
+  offerAlwaysOn(owner: Owner, ref: string, name: string, paired: string, entries: DecisionEntries) {
+    const signed = owner.protected.proposeAuthorityAddition(
+      ref,
+      paired,
+      this.host.now() + SECRET_REQUEST_LIFETIME_MS,
+      () => !this.host.options.alwaysOff?.() && this.host.options.approvingMac?.(paired) === true,
+      entries,
+    );
+    if (!signed) return;
+    const saved = m.settingsSecretsAlwaysOnSaved({ name });
+    this.host.askInPlace(
+      `always-${ref}`,
+      { kind: "always", ref },
+      m.settingsSecretsAlwaysConfirm({ name }),
+      [m.settingsSecretsAlwaysNote()],
+      {
+        confirm: {
+          label: SECRETS_WORDS.always,
+          run: async (proof) => {
+            const stored = await signed.save(proof);
+            if (stored) this.confirmed(paired, saved);
+            this.host.say(stored ? saved : SAVED_DECISION_WORDS.unchanged);
+          },
+        },
+        keep: SECRETS_WORDS.deny,
+        removal: signed.challenge,
+      },
+    );
+  }
+
+  private confirmed(window: string, decision: string, secret?: string) {
+    this.host.options.changedElsewhere?.({
+      kind: "decision",
+      window,
+      decision,
+      ...(secret ? { secret } : {}),
+    });
+  }
+
+  /**
    * Asks on the secret's row before it asks you again, then saves under this
-   * computer's fresh confirmation, or an approving Mac's signed removal where
-   * this computer cannot confirm the person, as Remove does.
+   * computer's fresh confirmation, or an approving computer's signed removal.
    */
   async offerAlwaysOff(owner: Owner, ref: string, name: string): Promise<void> {
     const authority = owner.protected.authority();
@@ -127,11 +186,19 @@ export class SecretAuthorityChanges {
     const current = owner.protected.authority();
     if (!current || (revision !== undefined && current.revision !== revision)) return false;
     const metadata = await owner.protected.metadata();
-    const proposal = owner.protected.proposeAuthority({
-      rules: withoutKept(rules, metadata),
-      devices,
-      alwaysAllowed: allowedKept(alwaysAllowed ?? current.alwaysAllowed ?? [], metadata),
-    });
+    return this.confirmChange(
+      owner,
+      {
+        rules: withoutKept(rules, metadata),
+        devices,
+        alwaysAllowed: allowedKept(alwaysAllowed ?? current.alwaysAllowed ?? [], metadata),
+      },
+      reason,
+    );
+  }
+
+  private async confirmChange(owner: Owner, change: AuthorityChange, reason: string) {
+    const proposal = owner.protected.proposeAuthority(change);
     if (!proposal) return false;
     const proof = await owner.protected.confirmAuthority(
       proposal.digest,
@@ -202,7 +269,9 @@ export class SecretAuthorityChanges {
           label: confirm,
           run: async (proof) => {
             if (target) return this.handOffRemoval(owner, target, authority, spec);
-            this.host.say((signed ? await signed.save(proof) : await local()) ? saved : unchanged);
+            const stored = signed ? await signed.save(proof) : await local();
+            if (stored && remote) this.confirmed(remote, saved, spec.secret);
+            this.host.say(stored ? saved : unchanged);
           },
         },
         keep,
@@ -252,7 +321,11 @@ export class SecretAuthorityChanges {
       {
         confirm: {
           label: confirm,
-          run: async (proof) => status((await signed.save(proof)) ? saved : unchanged),
+          run: async (proof) => {
+            const stored = await signed.save(proof);
+            if (stored) this.confirmed(target.paired, saved, spec.secret);
+            status(stored ? saved : unchanged);
+          },
         },
         keep,
         onKeep: async () => status(unchanged),

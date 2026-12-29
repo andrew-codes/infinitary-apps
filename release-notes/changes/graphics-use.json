@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "graphics-use",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A crewmate hears when its work fills your Mac’s graphics chip while you use it",
+      "body": "On a Mac with an Apple chip, a crewmate’s heavy work, such as a local model, can fill the graphics chip and make your screen lag. When it does so for a minute while someone uses that Mac, Infinitary now tells the crewmate once. The crewmate stops the work until you are likely away, or keeps going if you asked for it now. Infinitary never stops the work itself. A task’s Use line shows its share of the graphics chip, and your own panels and cards can show how busy each Mac’s graphics chip is.",
+      "noPicture": "The nudge goes to the crewmate, the meters belong to panels people make, and in the app itself only one more figure joins a task's Use line.",
+      "noDocsSite": "The docs site does not describe what a crewmate hears about its own runs, a task's Use line or the readings a panel can show, and there is nothing to set.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

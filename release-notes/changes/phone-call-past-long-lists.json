@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "phone-call-past-long-lists",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The voice on a phone call no longer waits for your task list",
+      "body": "On a call from the iPhone, iPad or Android app, the first mate's voice could start several seconds late, or stop part way, while your computer was sending the phone a long task list or card list. The voice now goes ahead of those lists. It needs this version on both your phone and your computer.",
+      "noPicture": "Nothing on screen changes: the voice is heard sooner and without gaps.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

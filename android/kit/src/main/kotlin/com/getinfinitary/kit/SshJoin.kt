@@ -284,7 +284,7 @@ object SshJoin {
                 if (said.size() + count > MOST_SAID) throw SshJoinError.Failed(address.host)
                 said.write(buffer, 0, count)
             }
-            return said.toString(Charsets.UTF_8)
+            return said.toString(Charsets.UTF_8.name())
         } catch (error: SshJoinError) {
             throw error
         } catch (_: Exception) {

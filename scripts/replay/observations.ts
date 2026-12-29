@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AppDatabase } from "../../src/core/storage/db.ts";
+import { typedRowEnding } from "../../src/core/storage/cardRowEnding.ts";
 import type { DecisionStore } from "../../src/core/storage/decisionStore.ts";
 import type { TaskRecord } from "../../src/core/storage/taskRecords.ts";
 import {
@@ -26,6 +27,7 @@ import {
   overrideHoldsFrom,
   parseClearLabels,
   parseEffectLabels,
+  parseOrientLabels,
   parseStakesLabels,
   parsePrLinkLabels,
   parseSectionLabels,
@@ -36,12 +38,40 @@ import {
 import { numberColumn, stringColumn, type TableRow } from "../recorded-tables.ts";
 import type { JsonRecord } from "./recording.ts";
 
+/**
+ * How a card ended, for the metrics: by the row's typed ending
+ * (`cardRowEnding.ts`), since an author may declare an id spelled `closed`,
+ * `close` or `dismiss`; by that spelling only on a row saved without it.
+ */
+function observedResolution(
+  row: TableRow,
+  resolvedAt: number | null,
+  chosen: string | null,
+): ObservedCard["resolution"] {
+  if (resolvedAt === null) return "open";
+  const typed = typedRowEnding({
+    chosen_action: chosen ?? "",
+    resolved_how: stringColumn(row, "resolved_how"),
+    resolved_by: stringColumn(row, "resolved_by"),
+  });
+  if (typed) {
+    if (typed.how === "author-withdrawal") return "withdrawn";
+    if (typed.how === "note-read" || typed.how === "answer-done") return "dismissed";
+    return "acted";
+  }
+  if (chosen === "closed") return "withdrawn";
+  if (chosen === "close" || chosen === "dismiss") return "dismissed";
+  return "acted";
+}
+
 /** The replay's cards as the metrics read them, with the hand labels read once per report. */
 export class CardObserver {
   private clearLabelMap: Map<string, boolean> | null = null;
   private prLinkLabelMap: Map<string, boolean> | null = null;
   private effectLabelMap: Map<string, boolean> | null = null;
   private stakesLabelMap: Map<string, boolean> | null = null;
+  private orientLabelMaps: { oriented: Map<string, boolean>; nextStep: Map<string, boolean> } | null =
+    null;
   private sectionLabelMap: Map<string, boolean> | null = null;
   private taskWordLabelMap: Map<string, boolean> | null = null;
 
@@ -54,6 +84,8 @@ export class CardObserver {
     this.prLinkLabelMap = text === null ? new Map() : parsePrLinkLabels(text);
     this.effectLabelMap = text === null ? new Map() : parseEffectLabels(text);
     this.stakesLabelMap = text === null ? new Map() : parseStakesLabels(text);
+    this.orientLabelMaps =
+      text === null ? { oriented: new Map(), nextStep: new Map() } : parseOrientLabels(text);
     this.sectionLabelMap = text === null ? new Map() : parseSectionLabels(text);
     this.taskWordLabelMap = text === null ? new Map() : parseTaskWordLabels(text);
   }
@@ -80,6 +112,12 @@ export class CardObserver {
   private stakesLabels(): Map<string, boolean> {
     this.readLabels();
     return this.stakesLabelMap ?? new Map();
+  }
+
+  /** The orientation and next-step labels (INF-16227). */
+  private orientLabels(): { oriented: Map<string, boolean>; nextStep: Map<string, boolean> } {
+    this.readLabels();
+    return this.orientLabelMaps ?? { oriented: new Map(), nextStep: new Map() };
   }
 
   /** The section-question and task-verb labels (INF-2715). */
@@ -119,14 +157,7 @@ export class CardObserver {
       // (captain decision, 2026-09-15) nothing stands between the two.
       visual: /<(table|svg|figure|canvas)\b/i.test(body),
       resolvedAt,
-      resolution:
-        resolvedAt === null
-          ? "open"
-          : chosen === "closed"
-            ? "withdrawn"
-            : chosen === "close" || chosen === "dismiss"
-              ? "dismissed"
-              : "acted",
+      resolution: observedResolution(row, resolvedAt, chosen),
       duplicateOf: stringColumn(row, "duplicate_of"),
       // The hand-scored sentence-habit label, keyed by the card's own words.
       clear: this.clearLabels().get(cardLabelKey({ title, body })) ?? null,
@@ -136,6 +167,9 @@ export class CardObserver {
       affects: this.effectLabels().get(cardLabelKey({ title, body })) ?? null,
       // The hand-scored change-stakes label, filed in the same row.
       stakes: this.stakesLabels().get(cardLabelKey({ title, body })) ?? null,
+      // The hand-scored orientation and next-step labels, filed in the same row.
+      oriented: this.orientLabels().oriented.get(cardLabelKey({ title, body })) ?? null,
+      nextStep: this.orientLabels().nextStep.get(cardLabelKey({ title, body })) ?? null,
       // The hand-scored section-question and task-verb labels, filed in the same row.
       sections: this.decisionLabels().sections.get(cardLabelKey({ title, body })) ?? null,
       taskWords: this.decisionLabels().taskWords.get(cardLabelKey({ title, body })) ?? null,

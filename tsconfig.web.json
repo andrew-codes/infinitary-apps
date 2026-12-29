@@ -47,6 +47,8 @@
     "src/shared/**/*.ts",
     // The page a shared card's link opens (docs/card-links.md).
     "src/share-page/**/*.ts",
+    // The browser door's page entry (docs/browser-door.md).
+    "src/web/**/*.ts",
     "tests/fixtures/cardAnnotations.ts",
     "tests/fixtures/crewmateTabFiles.ts",
     "tests/fixtures/waitingPictures.ts",
@@ -61,18 +63,27 @@
     "tests/fixtures/phone-panels/**/*.tsx",
     "tests/fixtures/personal-skills/**/*.ts",
     "tests/fixtures/personal-skills/**/*.tsx",
+    "tests/fixtures/personal-offers/**/*.ts",
+    "tests/fixtures/personal-offers/**/*.tsx",
     "tests/fixtures/frame-realm/**/*.tsx",
     // The browser layer's tests draw the window in a page (docs/testing.md,
     // "The browser layer"); their Node side is under tests/helpers/.
     "tests/browser/**/*.ts",
     "tests/browser/**/*.tsx",
     "tests/helpers/browserProvided.ts",
+    // Browser measurements and the branch guard expand the same per-screen findings.
+    "scripts/languageDebt.ts",
+    "scripts/token-css.ts",
     // The home's drafts for one window, shared by the browser layer and the window's unit test.
     "tests/helpers/cardDraftStandIn.ts",
     "tests/helpers/loadClock.ts",
     "tests/helpers/architectureMap.ts",
+    // A small library and engine a card names, which the frame controller's test asks for.
+    "tests/helpers/cardLibraryFixture.ts",
     // The seeded generator a panel's property test draws its cases from.
     "tests/helpers/seededRandom.ts",
+    // The seeded themes and looks the theme rules draw their cases from.
+    "tests/helpers/themeLooks.ts",
     // The 280-tool stand-in's tool names, which the group rules' browser test draws.
     "tests/helpers/trackerTools.ts",
     // The window API and the shell's installed keys, which the browser layer
@@ -80,9 +91,23 @@
     "src/preload/api.ts",
     "src/preload/pushHub.ts",
     "src/preload/readableRequest.ts",
+    // The rules a window over a connection keeps, which the browser door's page keeps too.
+    "src/main/callsHere.ts",
+    "src/main/attendance.ts",
+    "src/main/view/browserWatches.ts",
+    // How a request past half a frame goes in parts, which the browser door's page packs too.
+    "src/core/connection/stagedText.ts",
+    // Which plain http links a card may open, which the browser door's page asks too.
+    "src/core/openExternal.ts",
     "src/main/keyboard.ts",
     // The panel picture document, which the browser layer draws to read the
     // colors each picture takes (tests/browser/panel-capture-colors.test.ts).
-    "src/main/host/panelCaptureDocument.ts"
+    "src/main/host/panelCaptureDocument.ts",
+    // The main process's draft relay, which the window's bounded check runs beside the window's own side
+    // (src/renderer/src/app/lendDraft.interleavings.bounded.test.ts).
+    "src/main/overlayDraft.ts",
+    // The core's search of the public list, which the browser layer's stand-in home answers Find with
+    // (tests/browser/sharedList.ts).
+    "src/core/plugins/listingSearch.ts"
   ]
 }

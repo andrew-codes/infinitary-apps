@@ -54,7 +54,8 @@ export type JournalEntry =
       computer?: string;
       /**
        * A bring, by the asker's word for the other tool (docs/secrets.md,
-       * "Bringing secrets from another tool"): its program or file ran or was
+       * "Bringing secrets from another tool") or the website the host read
+       * the key off ("Bringing a key a website shows"): the source ran or was
        * read, and `secrets` names what it would keep. It rides the request, so
        * a build that predates it reads the bring as a use with no approval.
        */

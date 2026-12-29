@@ -1,9 +1,10 @@
 import { existsSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import type { TranscriptDialect } from "@shared/observe";
 import type { BackendId } from "@shared/providers";
 import { clientTranscriptAt, locateClaudeTranscriptAsync } from "../claude/claudeTranscript";
 import { recordNameOf } from "../session/session";
+import { tokenFileName } from "../session/tokenFile";
 import { sessionDialectAt } from "../storage/sessionReader";
 import { SessionRecordStore } from "../storage/sessionRecordStore";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -139,7 +140,7 @@ function placedCopyOf(dir: string, token: string | null): string | null {
   if (!token) return null;
   // A Pi token is that computer's file; a Claude or Antigravity token names the copy by its id.
   const path = token.endsWith(".jsonl")
-    ? join(dir, basename(token))
+    ? join(dir, tokenFileName(token))
     : appCopyOf(dir, recordNameOf(token));
   return path && existsSync(path) ? path : null;
 }

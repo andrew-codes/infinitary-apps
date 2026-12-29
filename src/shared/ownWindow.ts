@@ -47,6 +47,25 @@ export const ownWindowAskSchema = z.discriminatedUnion("kind", [
    * files itself (docs/secrets.md, "Recovery boundary").
    */
   z.strictObject({ kind: z.literal("secrets-recovery"), step: z.enum(["save", "restore"]) }),
+  /**
+   * Copy value's write or clear on this computer's own clipboard
+   * (`window-secret-copy.md`; docs/secrets.md, "Copying a value"). The ask
+   * reaches every connection, so a write names only a single-use `token`;
+   * the window takes the value with `inf:own-window:secret-copy`, which the
+   * first mate answers to its own window's connection alone.
+   */
+  z.strictObject({
+    kind: z.literal("secret-copy"),
+    step: z.enum(["write", "clear"]),
+    /** The value's single-use token, sent with the `write` step alone. */
+    token: z.string().min(1).max(64).optional(),
+  }),
+  /**
+   * The window a system confirmation belongs to on a Windows PC
+   * (`window-confirmation-owner.md`; docs/secrets.md, "Trusted approvals"),
+   * asked as its prompt goes out, with the front let go for that prompt.
+   */
+  z.strictObject({ kind: z.literal("confirmation-window") }),
 ]);
 export type OwnWindowAsk = z.infer<typeof ownWindowAskSchema>;
 
@@ -81,6 +100,13 @@ export const ownWindowAnswerSchema = z.discriminatedUnion("kind", [
       z.strictObject({ archive: z.string().min(1), key: z.string().min(1) }),
       z.enum(["cancelled", "no-window"]),
     ]),
+  }),
+  /** Whether the window's own writer put the value on its clipboard; a clear answers false. */
+  z.strictObject({ kind: z.literal("secret-copy"), written: z.boolean() }),
+  /** The native handle of the window the person is in, or null when none is open to show a prompt over. */
+  z.strictObject({
+    kind: z.literal("confirmation-window"),
+    window: z.number().int().positive().nullable(),
   }),
   /** The window could not do it; `message` says why in plain words. */
   z.strictObject({ kind: z.literal("failed"), message: z.string().min(1).max(400) }),

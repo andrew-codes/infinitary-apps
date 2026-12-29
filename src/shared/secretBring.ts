@@ -114,6 +114,11 @@ export const SECRET_BRING_CARD_WORDS = {
   runs: "Runs",
   reads: "Reads",
   folder: "In folder",
+  /** A key a page shows (docs/secrets.md, "Bringing a key a website shows"): the page's own words, never the asker's. */
+  frame: () => m.secretsBringPageFrame(),
+  page: () => m.secretsBringPageTitle(),
+  beside: () => m.secretsBringPageBeside(),
+  pageFine: () => m.secretsBringPageFine(),
   reason: "Its reason",
   asked: "Asked by the crewmate on this task, in its own words.",
   unlocks: "Uses to unlock",

@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "board-tile-wait-dot-space",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Waiting tiles on the task board keep the space before the dot",
+      "body": "On the task board, a tile waiting for something could read \"Backlog· Waiting for Start\", with no space before the dot, while a follow-up beside it read with the space. Every tile now reads with a space on both sides, as in \"Backlog · Waiting for Start\".",
+      "picture": {
+        "dark": "board-tile-wait-dot-space-dark.webp",
+        "light": "board-tile-wait-dot-space-light.webp",
+        "alt": "The task board's Backlog column with three tiles that read Backlog · Waiting for Start, Backlog · Waits for your Start and Backlog · Your first mate has not looked at it yet, each with a space on both sides of the dot"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

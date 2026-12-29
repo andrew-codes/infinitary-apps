@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { fileSizeWords } from "./attachments";
 import { abilityGrantSchema } from "./deviceAbilities";
-import { COMPUTER, HERE } from "./deviceNames";
-import { type DeviceView, deviceLabel, deviceViewSchema, userDisplayName } from "./devices";
+import { PLACE_SAID } from "./deviceNames";
+import { type DeviceView, deviceLabelSaid, deviceViewSchema, userDisplayName } from "./devices";
+import { currentLanguage, inLanguage } from "./i18n/current.ts";
+import { formatList } from "./i18n/format.ts";
+import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
-import { type Said, said } from "./i18n/said";
+import { SAID_WORDS, type Said, type SaidPart, said, saidPart } from "./i18n/said";
 
 /**
  * Adding a Mac or a Linux computer by its address over SSH (docs/devices.md,
@@ -511,37 +514,39 @@ function unreachableLines(
   name: string,
   doing: RemoteLoginDoing | undefined,
   reach: RemoteLoginReach | undefined,
-  ending?: string,
-): [string, string] {
-  const next = ending ?? (doing === "add" ? m.devicesReachOrCommand() : m.devicesReachAskAgain());
-  if (!reach) return [m.devicesReachNone({ address }), `${m.devicesReachCheck()} ${next}`];
+  ending?: string | SaidPart,
+): [Said, Said] {
+  const next =
+    ending ?? saidPart(doing === "add" ? "devicesReachOrCommand" : "devicesReachAskAgain");
+  const then = (check: SaidPart): Said => said("remoteLoginTwoSentences", { first: check, next });
+  if (!reach) return [said("devicesReachNone", { address }), then(saidPart("devicesReachCheck"))];
   switch (reach.step) {
     case "key": {
       const port = String(reach.port);
       if (reach.answered === true)
         return [
-          m.devicesReachKeyNoKey({ address, port }),
-          `${m.devicesReachCheckNoKey({ port })} ${next}`,
+          said("devicesReachKeyNoKey", { address, port }),
+          then(saidPart("devicesReachCheckNoKey", { port })),
         ];
       if (reach.answered === false)
         return [
-          m.devicesReachKeySilent({ address, port }),
-          `${m.devicesReachCheckSilent()} ${next}`,
+          said("devicesReachKeySilent", { address, port }),
+          then(saidPart("devicesReachCheckSilent")),
         ];
       return [
-        m.devicesReachKeyUnread({ address, port }),
-        `${m.devicesReachCheckPort({ port })} ${next}`,
+        said("devicesReachKeyUnread", { address, port }),
+        then(saidPart("devicesReachCheckPort", { port })),
       ];
     }
     case "sign-in":
       return [
         reach.port === undefined
-          ? m.devicesReachSignIn({ address })
-          : m.devicesReachSignInPort({ address, port: String(reach.port) }),
-        `${m.devicesReachCheckStay()} ${next}`,
+          ? said("devicesReachSignIn", { address })
+          : said("devicesReachSignInPort", { address, port: String(reach.port) }),
+        then(saidPart("devicesReachCheckStay")),
       ];
     case "send":
-      return [m.devicesReachSend({ name }), `${m.devicesReachCheckStay()} ${next}`];
+      return [said("devicesReachSend", { name }), then(saidPart("devicesReachCheckStay"))];
   }
 }
 
@@ -638,9 +643,17 @@ export function linuxNeedNames(missing: readonly string[], installs: LinuxInstal
   return [...new Set(named)];
 }
 
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+/**
+ * What a person installs, as one list: in English and the language the
+ * process speaks when the fact is made, since the names are no catalog
+ * messages; a reader in a third language reads the English list.
+ */
+function listed(names: readonly string[]): SaidPart {
+  const english = inLanguage(SOURCE_LANGUAGE, () => formatList(names));
+  return {
+    m: SAID_WORDS,
+    a: { [currentLanguage()]: formatList(names), [SOURCE_LANGUAGE]: english },
+  };
 }
 
 /** A computer named for the words: its label, or the address it was added at before it has one. */
@@ -648,71 +661,303 @@ type Named = Pick<DeviceView, "name" | "user" | "onThisMac"> & {
   system?: DeviceView["system"];
 };
 
-/** How the home reaches a computer it added by its address: Remote Login on a Mac, its SSH server on Linux. */
-function overSsh(device: Named): string {
-  return device.system === "linux" ? "over SSH" : "over Remote Login";
-}
-
 /** When a user who is not logged in starts running work: "the next time sam logs in there". */
-function nextLogin(device: Named): string {
-  if (!device.user) return "the next time someone logs in there";
+function nextLogin(device: Named): SaidPart {
+  if (!device.user) return saidPart("remoteLoginNextLogin");
   return device.onThisMac
-    ? `the next time ${userDisplayName(device.user)} logs in`
-    : `the next time ${device.user} logs in there`;
+    ? saidPart("remoteLoginNextLoginHere", { user: userDisplayName(device.user) })
+    : saidPart("remoteLoginNextLoginThere", { user: device.user });
 }
 
 /**
- * What the feed and Settings -> Devices say over Remote Login, in the design
- * skill's words (`components/devices/AddAMac`). The address is the thing
- * itself; the app shows it in mono where it can.
+ * A line the feed and Settings -> Devices say over Remote Login: a fact,
+ * worded in each reader's language beside its English (docs/i18n.md, "Saved
+ * facts"), or words that stay as they are, such as a command to run.
  */
-export const remoteLoginWords = {
+export type RemoteLoginLine = Said | string;
+
+/**
+ * The messages these lines are worded from, called by name: wording them
+ * with `wordSaid` would reach the whole catalog, in every language, from each
+ * bundle that shows one, such as the phone's Settings pages.
+ * `remoteLogin.test.ts` words every fact both ways.
+ */
+const WORDS: Readonly<Record<string, (input: never) => string>> = {
+  devicesMountLimit: m.devicesMountLimit,
+  devicesMountLimitNext: m.devicesMountLimitNext,
+  devicesPackageAdminLine: m.devicesPackageAdminLine,
+  devicesPackageAdminUpdate: m.devicesPackageAdminUpdate,
+  devicesPackageCannotInstall: m.devicesPackageCannotInstall,
+  devicesPackageOnly: m.devicesPackageOnly,
+  devicesPackageOnlyRetry: m.devicesPackageOnlyRetry,
+  devicesPackageOnlyUpdate: m.devicesPackageOnlyUpdate,
+  devicesPolicyStable: m.devicesPolicyStable,
+  devicesPolicyStableNext: m.devicesPolicyStableNext,
+  devicesReachAskAgain: m.devicesReachAskAgain,
+  devicesReachCheck: m.devicesReachCheck,
+  devicesReachCheckNoKey: m.devicesReachCheckNoKey,
+  devicesReachCheckPort: m.devicesReachCheckPort,
+  devicesReachCheckSilent: m.devicesReachCheckSilent,
+  devicesReachCheckStay: m.devicesReachCheckStay,
+  devicesReachKeyNoKey: m.devicesReachKeyNoKey,
+  devicesReachKeySilent: m.devicesReachKeySilent,
+  devicesReachKeyUnread: m.devicesReachKeyUnread,
+  devicesReachNone: m.devicesReachNone,
+  devicesReachOrCommand: m.devicesReachOrCommand,
+  devicesReachSend: m.devicesReachSend,
+  devicesReachSignIn: m.devicesReachSignIn,
+  devicesReachSignInPort: m.devicesReachSignInPort,
+  localYesNoRunOn: m.localYesNoRunOn,
+  localYesRefusedOn: m.localYesRefusedOn,
+  localYesUpdateThere: m.localYesUpdateThere,
+  localYesWaitingOn: m.localYesWaitingOn,
+  placeRunningAs: m.placeRunningAs,
+  placeThisComputer: m.placeThisComputer,
+  remoteLoginAfterLogout: m.remoteLoginAfterLogout,
+  remoteLoginAgentDeclined: m.remoteLoginAgentDeclined,
+  remoteLoginAgentDeclinedNext: m.remoteLoginAgentDeclinedNext,
+  remoteLoginAgentNotRunning: m.remoteLoginAgentNotRunning,
+  remoteLoginAgentNotRunningNext: m.remoteLoginAgentNotRunningNext,
+  remoteLoginAlreadyJoined: m.remoteLoginAlreadyJoined,
+  remoteLoginAnotherComputer: m.remoteLoginAnotherComputer,
+  remoteLoginAskAgainAdd: m.remoteLoginAskAgainAdd,
+  remoteLoginAskAgainUpdate: m.remoteLoginAskAgainUpdate,
+  remoteLoginAtLogin: m.remoteLoginAtLogin,
+  remoteLoginBackOnOtherVersion: m.remoteLoginBackOnOtherVersion,
+  remoteLoginBuildUnverified: m.remoteLoginBuildUnverified,
+  remoteLoginBuildUnverifiedNext: m.remoteLoginBuildUnverifiedNext,
+  remoteLoginBusy: m.remoteLoginBusy,
+  remoteLoginBusyNext: m.remoteLoginBusyNext,
+  remoteLoginCannotInstall: m.remoteLoginCannotInstall,
+  remoteLoginCannotInstallNext: m.remoteLoginCannotInstallNext,
+  remoteLoginCannotSend: m.remoteLoginCannotSend,
+  remoteLoginCannotSendAdd: m.remoteLoginCannotSendAdd,
+  remoteLoginCannotSendUpdate: m.remoteLoginCannotSendUpdate,
+  remoteLoginConfirm: m.remoteLoginConfirm,
+  remoteLoginConfirmCompare: m.remoteLoginConfirmCompare,
+  remoteLoginCurrent: m.remoteLoginCurrent,
+  remoteLoginDownloadFailed: m.remoteLoginDownloadFailed,
+  remoteLoginDownloadMismatch: m.remoteLoginDownloadMismatch,
+  remoteLoginDownloading: m.remoteLoginDownloading,
+  remoteLoginDownloadingOf: m.remoteLoginDownloadingOf,
+  remoteLoginFailedAddress: m.remoteLoginFailedAddress,
+  remoteLoginFailedBefore: m.remoteLoginFailedBefore,
+  remoteLoginFailedBeforeNext: m.remoteLoginFailedBeforeNext,
+  remoteLoginFailedRemove: m.remoteLoginFailedRemove,
+  remoteLoginFailedRemoveNext: m.remoteLoginFailedRemoveNext,
+  remoteLoginFailedSetUp: m.remoteLoginFailedSetUp,
+  remoteLoginFailedUpdate: m.remoteLoginFailedUpdate,
+  remoteLoginFinding: m.remoteLoginFinding,
+  remoteLoginFindingRow: m.remoteLoginFindingRow,
+  remoteLoginForwardingRefused: m.remoteLoginForwardingRefused,
+  remoteLoginForwardingRefusedNext: m.remoteLoginForwardingRefusedNext,
+  remoteLoginGettingBuild: m.remoteLoginGettingBuild,
+  remoteLoginHostChanged: m.remoteLoginHostChanged,
+  remoteLoginHostChangedNext: m.remoteLoginHostChangedNext,
+  remoteLoginHostUnknown: m.remoteLoginHostUnknown,
+  remoteLoginHostUnknownNext: m.remoteLoginHostUnknownNext,
+  remoteLoginInReach: m.remoteLoginInReach,
+  remoteLoginInstalling: m.remoteLoginInstalling,
+  remoteLoginKeyLocked: m.remoteLoginKeyLocked,
+  remoteLoginKeyLockedNext: m.remoteLoginKeyLockedNext,
+  remoteLoginKeyNotTaken: m.remoteLoginKeyNotTaken,
+  remoteLoginKeyNotTakenNext: m.remoteLoginKeyNotTakenNext,
+  remoteLoginKeyRefused: m.remoteLoginKeyRefused,
+  remoteLoginKeyRefusedNext: m.remoteLoginKeyRefusedNext,
+  remoteLoginLeaveFound: m.remoteLoginLeaveFound,
+  remoteLoginLeaveIt: m.remoteLoginLeaveIt,
+  remoteLoginLeaveNamed: m.remoteLoginLeaveNamed,
+  remoteLoginLeaveStays: m.remoteLoginLeaveStays,
+  remoteLoginLeftOther: m.remoteLoginLeftOther,
+  remoteLoginLeftOtherKept: m.remoteLoginLeftOtherKept,
+  remoteLoginLeftOtherUnremoved: m.remoteLoginLeftOtherUnremoved,
+  remoteLoginLettingIn: m.remoteLoginLettingIn,
+  remoteLoginLettingInRow: m.remoteLoginLettingInRow,
+  remoteLoginNeedsTools: m.remoteLoginNeedsTools,
+  remoteLoginNeedsToolsNext: m.remoteLoginNeedsToolsNext,
+  remoteLoginNextLogin: m.remoteLoginNextLogin,
+  remoteLoginNextLoginHere: m.remoteLoginNextLoginHere,
+  remoteLoginNextLoginThere: m.remoteLoginNextLoginThere,
+  remoteLoginNoBuild: m.remoteLoginNoBuild,
+  remoteLoginNoBuildNext: m.remoteLoginNoBuildNext,
+  remoteLoginNotAllRemoved: m.remoteLoginNotAllRemoved,
+  remoteLoginNotAllRemovedKept: m.remoteLoginNotAllRemovedKept,
+  remoteLoginNotBack: m.remoteLoginNotBack,
+  remoteLoginNotBackNext: m.remoteLoginNotBackNext,
+  remoteLoginNotInBackground: m.remoteLoginNotInBackground,
+  remoteLoginNotSetUp: m.remoteLoginNotSetUp,
+  remoteLoginNotUpdatable: m.remoteLoginNotUpdatable,
+  remoteLoginNotUpdatableNext: m.remoteLoginNotUpdatableNext,
+  remoteLoginNothingChanged: m.remoteLoginNothingChanged,
+  remoteLoginNothingChangedAskAgain: m.remoteLoginNothingChangedAskAgain,
+  remoteLoginNothingChangedThere: m.remoteLoginNothingChangedThere,
+  remoteLoginNothingChangedThereAskAgain: m.remoteLoginNothingChangedThereAskAgain,
+  remoteLoginNothingThere: m.remoteLoginNothingThere,
+  remoteLoginOtherFirstMateNext: m.remoteLoginOtherFirstMateNext,
+  remoteLoginOtherSystem: m.remoteLoginOtherSystem,
+  remoteLoginOtherSystemNext: m.remoteLoginOtherSystemNext,
+  remoteLoginOutOfReach: m.remoteLoginOutOfReach,
+  remoteLoginOutOfReachNext: m.remoteLoginOutOfReachNext,
+  remoteLoginPackageAddressRefused: m.remoteLoginPackageAddressRefused,
+  remoteLoginPackageAddressRefusedNext: m.remoteLoginPackageAddressRefusedNext,
+  remoteLoginPackageUpdateAddress: m.remoteLoginPackageUpdateAddress,
+  remoteLoginPackageUpdateThere: m.remoteLoginPackageUpdateThere,
+  remoteLoginPasswordField: m.remoteLoginPasswordField,
+  remoteLoginPasswordFieldUser: m.remoteLoginPasswordFieldUser,
+  remoteLoginPasswordInstall: m.remoteLoginPasswordInstall,
+  remoteLoginPasswordKeyRefused: m.remoteLoginPasswordKeyRefused,
+  remoteLoginPasswordOff: m.remoteLoginPasswordOff,
+  remoteLoginPasswordOffNext: m.remoteLoginPasswordOffNext,
+  remoteLoginPasswordOnce: m.remoteLoginPasswordOnce,
+  remoteLoginPasswordOwnKey: m.remoteLoginPasswordOwnKey,
+  remoteLoginPasswordUpdate: m.remoteLoginPasswordUpdate,
+  remoteLoginPasswordWrong: m.remoteLoginPasswordWrong,
+  remoteLoginPasswordWrongNext: m.remoteLoginPasswordWrongNext,
+  remoteLoginReaching: m.remoteLoginReaching,
+  remoteLoginReachingRow: m.remoteLoginReachingRow,
+  remoteLoginRemoteLoginOff: m.remoteLoginRemoteLoginOff,
+  remoteLoginRemoteLoginOffNext: m.remoteLoginRemoteLoginOffNext,
+  remoteLoginRemovedThere: m.remoteLoginRemovedThere,
+  remoteLoginRemovedThereKept: m.remoteLoginRemovedThereKept,
+  remoteLoginRemoving: m.remoteLoginRemoving,
+  remoteLoginRemovingSsh: m.remoteLoginRemovingSsh,
+  remoteLoginSameUser: m.remoteLoginSameUser,
+  remoteLoginSameUserNext: m.remoteLoginSameUserNext,
+  remoteLoginSandboxOff: m.remoteLoginSandboxOff,
+  remoteLoginSandboxOffNext: m.remoteLoginSandboxOffNext,
+  remoteLoginSending: m.remoteLoginSending,
+  remoteLoginSendingRow: m.remoteLoginSendingRow,
+  remoteLoginSettingUp: m.remoteLoginSettingUp,
+  remoteLoginSettingUpRow: m.remoteLoginSettingUpRow,
+  remoteLoginStarting: m.remoteLoginStarting,
+  remoteLoginStartingRow: m.remoteLoginStartingRow,
+  remoteLoginStartupUnavailable: m.remoteLoginStartupUnavailable,
+  remoteLoginStartupUnknown: m.remoteLoginStartupUnknown,
+  remoteLoginStillAnswers: m.remoteLoginStillAnswers,
+  remoteLoginStillOnVersion: m.remoteLoginStillOnVersion,
+  remoteLoginStoppedAddIdle: m.remoteLoginStoppedAddIdle,
+  remoteLoginStoppedAddLimit: m.remoteLoginStoppedAddLimit,
+  remoteLoginStoppedUpdateIdle: m.remoteLoginStoppedUpdateIdle,
+  remoteLoginStoppedUpdateLimit: m.remoteLoginStoppedUpdateLimit,
+  remoteLoginTriesAgain: m.remoteLoginTriesAgain,
+  remoteLoginTwoSentences: m.remoteLoginTwoSentences,
+  remoteLoginUncertain: m.remoteLoginUncertain,
+  remoteLoginUncertainNext: m.remoteLoginUncertainNext,
+  remoteLoginUpdateConnectionOffer: m.remoteLoginUpdateConnectionOffer,
+  remoteLoginUpdateCopyOffer: m.remoteLoginUpdateCopyOffer,
+  remoteLoginUpdateDownloadOffer: m.remoteLoginUpdateDownloadOffer,
+  remoteLoginUpdatedAtLogin: m.remoteLoginUpdatedAtLogin,
+  remoteLoginUpdatedByHand: m.remoteLoginUpdatedByHand,
+  remoteLoginUpdatedHas: m.remoteLoginUpdatedHas,
+  remoteLoginUpdatedRuns: m.remoteLoginUpdatedRuns,
+  remoteLoginUpdating: m.remoteLoginUpdating,
+  remoteLoginUpdatingRow: m.remoteLoginUpdatingRow,
+  remoteLoginWentBack: m.remoteLoginWentBack,
+  remoteLoginWentBackNext: m.remoteLoginWentBackNext,
+};
+
+/** A fact or a fill in the language the process speaks, or undefined for a message not listed. */
+function wordFact(fact: Said | SaidPart): string | undefined {
+  if (fact.m === SAID_WORDS) {
+    const words = fact.a?.[currentLanguage()] ?? fact.a?.[SOURCE_LANGUAGE];
+    return typeof words === "string" ? words : undefined;
+  }
+  const word = Object.hasOwn(WORDS, fact.m) ? WORDS[fact.m] : undefined;
+  if (!word) return undefined;
+  const input: Record<string, string | number> = {};
+  for (const [blank, fill] of Object.entries(fact.a ?? {})) {
+    if (typeof fill === "string" || typeof fill === "number") input[blank] = fill;
+    else if ("m" in fill) {
+      const part = wordFact(fill);
+      if (part === undefined) return undefined;
+      input[blank] = part;
+    } else return undefined;
+  }
+  return (word as (input: Record<string, string | number>) => string)(input);
+}
+
+/** A line in the language the process speaks. */
+export function wordedRemoteLoginLine(line: RemoteLoginLine): string {
+  return typeof line === "string" ? line : (wordFact(line) ?? englishRemoteLoginLine(line));
+}
+
+/** A line's English, for what a model reads and the feed keeps beside the fact. */
+export function englishRemoteLoginLine(line: RemoteLoginLine): string {
+  return typeof line === "string"
+    ? line
+    : (inLanguage(SOURCE_LANGUAGE, () => wordFact(line)) ?? "");
+}
+
+/** A line as an event carries it: its English, and its fact for each reader to word. */
+export function remoteLoginLineFacts(line: RemoteLoginLine): { text: string; said?: Said } {
+  return typeof line === "string"
+    ? { text: line }
+    : { text: englishRemoteLoginLine(line), said: line };
+}
+
+const computer = PLACE_SAID.this;
+
+/**
+ * What the feed and Settings -> Devices say over Remote Login, in the design
+ * skill's words (`components/devices/AddAMac`), as facts: a computer that
+ * controls the first mate names this computer by its name (`placesAs`). The
+ * address is the thing itself; the app shows it in mono where it can.
+ * `remoteLoginWords` words them in the language the process speaks, and
+ * `remoteLoginEnglish` in English, for what a model reads.
+ */
+export const remoteLoginSaid = {
   /** The feed's line for each stage. */
-  reaching: (address: string) => `Reaching ${address} with your SSH key.`,
+  reaching: (address: string) => said("remoteLoginReaching", { address }),
   /** The aside that asks before anything is sent: the question, then what to compare. */
-  confirmQuestion: (address: string): [string, string] => [
-    `Is this ${address}?`,
-    `Compare this line with the one that ${COMPUTER.one} shows.`,
+  confirmQuestion: (address: string): [Said, Said] => [
+    said("remoteLoginConfirm", { address }),
+    said("remoteLoginConfirmCompare"),
   ],
   /**
    * The aside that asks for that user's password once (docs/devices.md, "The
    * password, once"): what happened, then what Firstmate does with it.
    */
-  passwordQuestion: (address: string): [string, string] => [
-    `${address} did not let your SSH key in.`,
-    "Infinitary can let its own key in with that user's password. It uses the password once and keeps none of it.",
+  passwordQuestion: (address: string): [Said, Said] => [
+    said("remoteLoginPasswordKeyRefused", { address }),
+    said("remoteLoginPasswordOwnKey"),
   ],
   /** The same aside, when the password installs Firstmate on an Ubuntu computer. */
-  passwordInstallQuestion: (address: string): [string, string] => [
-    `Infinitary will install itself on ${address}.`,
-    "It uses that account's password once, and keeps none of it.",
+  passwordInstallQuestion: (address: string): [Said, Said] => [
+    said("remoteLoginPasswordInstall", { address }),
+    said("remoteLoginPasswordOnce"),
   ],
   /** The same aside, when Update installs a newer package there. */
-  passwordUpdateQuestion: (address: string): [string, string] => [
-    `Infinitary will update itself on ${address}.`,
-    "It uses that account's password once, and keeps none of it.",
+  passwordUpdateQuestion: (address: string): [Said, Said] => [
+    said("remoteLoginPasswordUpdate", { address }),
+    said("remoteLoginPasswordOnce"),
   ],
   /** The password field's name, which its placeholder says too. */
   passwordField: (user: string | undefined) =>
-    user ? `${user}'s password on that ${COMPUTER.one}` : `The password on that ${COMPUTER.one}`,
-  lettingIn: (address: string) => `Letting Infinitary's own key in on ${address}.`,
-  settingUp: (name: string) => `Preparing Infinitary for ${name}.`,
+    user ? said("remoteLoginPasswordFieldUser", { user }) : said("remoteLoginPasswordField"),
+  lettingIn: (address: string) => said("remoteLoginLettingIn", { address }),
+  settingUp: (name: string) => said("remoteLoginSettingUp", { name }),
   /**
    * Getting the Firstmate published for a computer of another system, at this
    * computer's version, before the copy goes (docs/devices.md, "Firstmate for
    * another system").
    */
-  gettingBuild: (name: string) =>
-    `Getting Infinitary for ${name}'s system from its published release, and checking it.`,
+  gettingBuild: (name: string) => said("remoteLoginGettingBuild", { name }),
   /** The copy's line, which says the bytes sent so far and never a share of a total. */
   sending: (name: string, sent: number) =>
-    `Sending Infinitary to ${name}: ${fileSizeWords(sent)} sent.`,
+    said("remoteLoginSending", { name, sent: fileSizeWords(sent) }),
   downloading: (name: string, received: number, total?: number) =>
-    `${name} is downloading Infinitary… ${fileSizeWords(received)}${total === undefined ? " so far" : ` of ${fileSizeWords(total)}`}`,
+    total === undefined
+      ? said("remoteLoginDownloading", { name, received: fileSizeWords(received) })
+      : said("remoteLoginDownloadingOf", {
+          name,
+          received: fileSizeWords(received),
+          total: fileSizeWords(total),
+        }),
   downloadFallback: (name: string, mismatch: boolean) =>
-    mismatch
-      ? `${name}'s download did not match, so ${HERE.this} is sending its copy.`
-      : `${name} could not download Infinitary, so ${HERE.this} is sending its copy.`,
+    said(mismatch ? "remoteLoginDownloadMismatch" : "remoteLoginDownloadFailed", {
+      name,
+      computer,
+    }),
   /**
    * What stopped an add or update before Infinitary started there: two
    * minutes with nothing moving (`inactive`), or its time limit (`timeout`),
@@ -722,133 +967,146 @@ export const remoteLoginWords = {
     name: string,
     doing: RemoteLoginDoing,
     why: "inactive" | "timeout",
-  ): readonly [string, string] => [
-    `${doing === "update" ? "Updating Infinitary on" : "Preparing Infinitary for"} ${name} ${
+  ): readonly [Said, Said] => {
+    const minutes = REMOTE_LOGIN_TIME_LIMIT_MS / 60_000;
+    const update = doing === "update";
+    return [
       why === "inactive"
-        ? "stopped after two minutes with nothing moving"
-        : `stopped at its ${REMOTE_LOGIN_TIME_LIMIT_MS / 60_000}-minute time limit`
-    }.`,
-    "Nothing changed there. Ask again.",
+        ? said(update ? "remoteLoginStoppedUpdateIdle" : "remoteLoginStoppedAddIdle", { name })
+        : said(update ? "remoteLoginStoppedUpdateLimit" : "remoteLoginStoppedAddLimit", {
+            name,
+            count: minutes,
+          }),
+      said("remoteLoginNothingChangedThereAskAgain"),
+    ];
+  },
+  uncertain: (name: string): readonly [Said, Said] => [
+    said("remoteLoginUncertain", { name }),
+    said("remoteLoginUncertainNext"),
   ],
-  uncertain: (name: string): readonly [string, string] => [
-    `${name} may already have updated Infinitary.`,
-    "Check Devices for its version. Do not start another update while it may still be running.",
-  ],
-  starting: (name: string) => `Starting Infinitary on ${name}.`,
+  starting: (name: string) => said("remoteLoginStarting", { name }),
   /** The Ubuntu package is being installed there, after the copy was checked. */
-  installing: (name: string) => `Installing Infinitary on ${name}.`,
+  installing: (name: string) => said("remoteLoginInstalling", { name }),
   /** A computer on the list, out of reach since this Mac's address changed (docs/devices.md, "Finding the home again"). */
-  finding: (device: Named) => `Telling ${deviceLabel(device)} where ${HERE.this} is now.`,
-  updateLocalCopyOffer: () =>
-    `${HERE.This} copies its own Infinitary there over Remote Login, with your own SSH key, and starts it again.`,
-  updateDownloadOffer: () =>
-    `It downloads ${HERE.this}'s version of Infinitary, or ${HERE.this} sends its own copy, with a count. Remote Login uses your own SSH key.`,
+  finding: (device: Named) =>
+    said("remoteLoginFinding", { device: deviceLabelSaid(device), computer }),
+  updateLocalCopyOffer: () => said("remoteLoginUpdateCopyOffer"),
+  updateDownloadOffer: () => said("remoteLoginUpdateDownloadOffer"),
   /** A Mac a command added, which downloads its update itself over its own connection (docs/devices.md, "Downloading over the connection"). */
-  updateConnectionDownloadOffer: () =>
-    `It downloads ${HERE.this}'s version of Infinitary, or ${HERE.this} sends its own copy over your network, with a count.`,
-  updating: (device: Named) => `Updating Infinitary on ${deviceLabel(device)}.`,
+  updateConnectionDownloadOffer: () => said("remoteLoginUpdateConnectionOffer"),
+  updating: (device: Named) => said("remoteLoginUpdating", { device: deviceLabelSaid(device) }),
   removing: (device: Named) =>
-    `Removing what Infinitary set up on ${deviceLabel(device)}, ${overSsh(device)}.`,
+    said(device.system === "linux" ? "remoteLoginRemovingSsh" : "remoteLoginRemoving", {
+      device: deviceLabelSaid(device),
+    }),
 
   /** Settings -> Devices' row while it works. */
-  reachingRow: (address: string) => `Reaching ${address} with your SSH key…`,
-  lettingInRow: (address: string) => `Letting Infinitary's own key in on ${address}…`,
-  settingUpRow: (name: string) => `Preparing Infinitary for ${name}…`,
+  reachingRow: (address: string) => said("remoteLoginReachingRow", { address }),
+  lettingInRow: (address: string) => said("remoteLoginLettingInRow", { address }),
+  settingUpRow: (name: string) => said("remoteLoginSettingUpRow", { name }),
   sendingRow: (name: string, sent: number) =>
-    `Sending Infinitary to ${name}… ${fileSizeWords(sent)} sent`,
-  startingRow: (name: string) => `Starting Infinitary on ${name}…`,
-  findingRow: (device: Named) => `Telling ${deviceLabel(device)} where ${HERE.this} is now…`,
-  updatingRow: (device: Named) => `Updating Infinitary on ${deviceLabel(device)}…`,
+    said("remoteLoginSendingRow", { name, sent: fileSizeWords(sent) }),
+  startingRow: (name: string) => said("remoteLoginStartingRow", { name }),
+  findingRow: (device: Named) =>
+    said("remoteLoginFindingRow", { device: deviceLabelSaid(device), computer }),
+  updatingRow: (device: Named) =>
+    said("remoteLoginUpdatingRow", { device: deviceLabelSaid(device) }),
 
   startup: (device: Named, state: "unavailable" | "unknown") =>
-    state === "unavailable"
-      ? `Infinitary could not set up automatic startup on ${deviceLabel(device)}.`
-      : `Infinitary could not check automatic startup on ${deviceLabel(device)}.`,
+    said(state === "unavailable" ? "remoteLoginStartupUnavailable" : "remoteLoginStartupUnknown", {
+      device: deviceLabelSaid(device),
+    }),
 
   /** Said after the joined line when nobody is logged in there as that user. */
-  atLogin: (device: Named) => `${deviceLabel(device)} starts running work ${nextLogin(device)}.`,
+  atLogin: (device: Named) =>
+    said("remoteLoginAtLogin", { device: deviceLabelSaid(device), when: nextLogin(device) }),
 
   updated: (device: Named, background: BackgroundState) =>
     background === "at-login"
-      ? `${deviceLabel(device)} has ${HERE.this}'s version of Infinitary now, and starts it ${nextLogin(device)}.`
-      : background === "failed" || background === "unavailable" || background === "unknown"
-        ? `${deviceLabel(device)} has ${HERE.this}'s version of Infinitary now.`
-        : `${deviceLabel(device)} runs ${HERE.this}'s version of Infinitary now.`,
+      ? said("remoteLoginUpdatedAtLogin", {
+          device: deviceLabelSaid(device),
+          computer,
+          when: nextLogin(device),
+        })
+      : said(
+          background === "failed" || background === "unavailable" || background === "unknown"
+            ? "remoteLoginUpdatedHas"
+            : "remoteLoginUpdatedRuns",
+          { device: deviceLabelSaid(device), computer },
+        ),
 
   /**
    * Updated over the connection, a computer with no background set up to
    * start it again runs this Mac's version only once it is started there.
    */
   updatedByHand: (device: Named) =>
-    `${deviceLabel(device)} has ${HERE.this}'s version of Infinitary now, and runs it once it is started there again.`,
+    said("remoteLoginUpdatedByHand", { device: deviceLabelSaid(device), computer }),
 
   /**
    * The copy an update brought did not reach this computer, so that
    * computer went back to the copy it kept (docs/helper.md, "A copy that
    * does not start"); said once.
    */
-  wentBack: (device: Named, version: string): [string, string] => [
-    `${deviceLabel(device)} could not start Infinitary ${version}, so it went back to the version it ran before.`,
-    `${HERE.This} does not send Infinitary ${version} there again.`,
+  wentBack: (device: Named, version: string): [Said, Said] => [
+    said("remoteLoginWentBack", { device: deviceLabelSaid(device), version }),
+    said("remoteLoginWentBackNext", { version }),
   ],
 
   /** Update asked for the version that did not start there before. */
-  failedHere: (device: Named, version: string): [string, string] => [
-    `${deviceLabel(device)} could not start Infinitary ${version} before, so ${HERE.this} does not send it there again.`,
-    "It can be updated once a newer version is here.",
+  failedHere: (device: Named, version: string): [Said, Said] => [
+    said("remoteLoginFailedBefore", { device: deviceLabelSaid(device), version, computer }),
+    said("remoteLoginFailedBeforeNext"),
   ],
 
   /** An update to an alpha, refused where the organization keeps a computer on stable releases. */
-  policyStable: (name: string, version: string): [string, string] => [
-    m.devicesPolicyStable({ device: name, version }),
-    m.devicesPolicyStableNext(),
+  policyStable: (name: string, version: string): [Said, Said] => [
+    said("devicesPolicyStable", { device: name, version }),
+    said("devicesPolicyStableNext"),
   ],
   /** A join whose AppImage FUSE would not mount, as it holds as many mounts as it allows (#775). */
-  mountLimit: (name: string): [string, string] => [
-    m.devicesMountLimit({ device: name }),
-    m.devicesMountLimitNext({ device: name }),
+  mountLimit: (name: string): [Said, Said] => [
+    said("devicesMountLimit", { device: name }),
+    said("devicesMountLimitNext", { device: name }),
   ],
   /** An update the person at that computer has not allowed (`localYesUpdateState`). */
-  localYes: (name: string, state: LocalYesUpdateState): [string, string] => [
-    state === "waiting"
-      ? m.localYesWaitingOn({ computer: name })
-      : state === "refused"
-        ? m.localYesRefusedOn({ computer: name })
-        : m.localYesNoRunOn({ computer: name }),
-    m.localYesUpdateThere(),
+  localYes: (name: string, state: LocalYesUpdateState): [Said, Said] => [
+    said(
+      state === "waiting"
+        ? "localYesWaitingOn"
+        : state === "refused"
+          ? "localYesRefusedOn"
+          : "localYesNoRunOn",
+      { computer: name },
+    ),
+    said("localYesUpdateThere"),
   ],
-  packageAddressRefused: (name: string): [string, string] => [
-    `That address does not reach the Ubuntu package for ${name}.`,
-    "Check the address and account, or update Infinitary on that computer.",
+  packageAddressRefused: (name: string): [Said, Said] => [
+    said("remoteLoginPackageAddressRefused", { name }),
+    said("remoteLoginPackageAddressRefusedNext"),
   ],
   packageUpdateAddress: (device: Named) =>
-    `To install the Ubuntu package on ${deviceLabel(device)}, enter the address you use for Remote Login there.`,
+    said("remoteLoginPackageUpdateAddress", { device: deviceLabelSaid(device) }),
   packageUpdateThere: (device: Named) =>
-    `If Remote Login is not available, update Infinitary on ${deviceLabel(device)} and restart it there. You do not need to add it again.`,
+    said("remoteLoginPackageUpdateThere", { device: deviceLabelSaid(device) }),
   /**
    * A Linux computer with no copy of its own for the update order to
    * replace: the package route where the package is Ubuntu's, with its
    * password, or an update there.
    */
-  packageCopyMissing: (name: string, retry = false): [string, string] => [
-    m.devicesPackageOnly({ device: name }),
-    retry ? m.devicesPackageOnlyRetry() : m.devicesPackageOnlyUpdate(),
-  ],
-  /** `packageCopyMissing` as saved facts, for the feed and the card to word in each reader's language. */
-  packageCopyMissingSaid: (name: string, retry = false): [Said, Said] => [
+  packageCopyMissing: (name: string, retry = false): [Said, Said] => [
     said("devicesPackageOnly", { device: name }),
     retry ? said("devicesPackageOnlyRetry") : said("devicesPackageOnlyUpdate"),
   ],
 
   stillOnVersion: (device: Named, app?: string) =>
     app
-      ? `${deviceLabel(device)} still runs Infinitary ${app} after the update.`
-      : `${deviceLabel(device)} is back, but does not run ${HERE.this}'s version of Infinitary.`,
+      ? said("remoteLoginStillOnVersion", { device: deviceLabelSaid(device), version: app })
+      : said("remoteLoginBackOnOtherVersion", { device: deviceLabelSaid(device), computer }),
 
   /** Asked to update, it has not come back within the wait. */
-  notBack: (device: Named): [string, string] => [
-    `${deviceLabel(device)} has not come back after the update.`,
-    "Check that it is awake. If it stays out of reach, remove it, then add it again.",
+  notBack: (device: Named): [Said, Said] => [
+    said("remoteLoginNotBack", { device: deviceLabelSaid(device) }),
+    said("remoteLoginNotBackNext"),
   ],
 
   /**
@@ -856,9 +1114,9 @@ export const remoteLoginWords = {
    * refused to start it in the background: no login starts it either, and
    * asking again tries once more, with the same computer on the list.
    */
-  notInBackground: (device: Named, doing: "add" | "update"): [string, string] => [
-    `${deviceLabel(device)} could not set itself to start in the background, so it runs no work for now.`,
-    doing === "update" ? "Ask again to update it." : "Ask again to add it.",
+  notInBackground: (device: Named, doing: "add" | "update"): [Said, Said] => [
+    said("remoteLoginNotInBackground", { device: deviceLabelSaid(device) }),
+    said(doing === "update" ? "remoteLoginAskAgainUpdate" : "remoteLoginAskAgainAdd"),
   ],
 
   /**
@@ -868,8 +1126,8 @@ export const remoteLoginWords = {
    * administrator runs there, as the command for another computer says it
    * (`afterLogout`, `src/core/helper/words.ts`).
    */
-  afterLogout: (device: Named, user: string): [string, string] => [
-    `To keep ${deviceLabel(device)} running work after ${user} logs out, an administrator runs this there once:`,
+  afterLogout: (device: Named, user: string): [Said, string] => [
+    said("remoteLoginAfterLogout", { device: deviceLabelSaid(device), user }),
     lingerWay(user),
   ],
 
@@ -877,46 +1135,45 @@ export const remoteLoginWords = {
    * Add it's question for a Mac whose user runs work for another Firstmate:
    * what it found, what leaving does, and what stays.
    */
-  leaveQuestion: (asked: {
-    address: string;
-    name?: string | undefined;
-  }): [string, string, string] => [
-    `${asked.address} runs work for another first mate.`,
-    `If that first mate is gone for good, adding ${asked.name ?? "it"} leaves it: Infinitary removes what it set up there for that one, with its sign-ins.`,
-    "Work that never merged stays there. If that first mate still answers, nothing changes.",
+  leaveQuestion: (asked: { address: string; name?: string | undefined }): [Said, Said, Said] => [
+    said("remoteLoginLeaveFound", { address: asked.address }),
+    asked.name === undefined
+      ? said("remoteLoginLeaveIt")
+      : said("remoteLoginLeaveNamed", { name: asked.name }),
+    said("remoteLoginLeaveStays"),
   ],
 
   /** Said once a Mac added this way left the other first mate it ran work for. */
-  leftOther: (device: Named, left: { kept: number; unremoved: number }): string[] => [
-    left.kept === 0
-      ? `${deviceLabel(device)} left the other first mate it ran work for.`
-      : `${deviceLabel(device)} left the other first mate it ran work for. Its unmerged work stays there.`,
+  leftOther: (device: Named, left: { kept: number; unremoved: number }): Said[] => [
+    said(left.kept === 0 ? "remoteLoginLeftOther" : "remoteLoginLeftOtherKept", {
+      device: deviceLabelSaid(device),
+    }),
     ...(left.unremoved > 0
-      ? [`Infinitary could not remove all it set up on ${deviceLabel(device)} for the other one.`]
+      ? [said("remoteLoginLeftOtherUnremoved", { device: deviceLabelSaid(device) })]
       : []),
   ],
 
   removedThere: (device: Named, kept: number) =>
-    kept === 0
-      ? `Removed what Infinitary set up on ${deviceLabel(device)}.`
-      : `Removed what Infinitary set up on ${deviceLabel(device)}. Its unmerged work stays there.`,
+    said(kept === 0 ? "remoteLoginRemovedThere" : "remoteLoginRemovedThereKept", {
+      device: deviceLabelSaid(device),
+    }),
 
   /**
    * Said in place of `removedThere` when what is there is another
    * Firstmate's or another computer's, or nothing: nothing was removed.
    */
   nothingThere: (device: Named) =>
-    `${deviceLabel(device)} had nothing of your first mate's to remove.`,
+    said("remoteLoginNothingThere", { device: deviceLabelSaid(device) }),
 
   /**
    * Said in place of `removedThere` when it could not remove all of it there
    * yet: that computer tries again itself, at its user's next login.
    */
-  notAllRemovedThere: (device: Named, kept: number): [string, string] => [
-    kept === 0
-      ? `Could not remove all that Infinitary set up on ${deviceLabel(device)} yet.`
-      : `Could not remove all that Infinitary set up on ${deviceLabel(device)} yet. Its unmerged work stays there.`,
-    `${deviceLabel(device)} tries again ${nextLogin(device)}.`,
+  notAllRemovedThere: (device: Named, kept: number): [Said, Said] => [
+    said(kept === 0 ? "remoteLoginNotAllRemoved" : "remoteLoginNotAllRemovedKept", {
+      device: deviceLabelSaid(device),
+    }),
+    said("remoteLoginTriesAgain", { device: deviceLabelSaid(device), when: nextLogin(device) }),
   ],
 
   /**
@@ -936,167 +1193,161 @@ export const remoteLoginWords = {
       /** The step an `unreachable` refusal stopped at, when known. */
       reach?: RemoteLoginReach | undefined;
       /** What an `unreachable` refusal ends with, in place of an add's or another step's own. */
-      ending?: string | undefined;
+      ending?: string | SaidPart | undefined;
     },
-  ): [string, string] {
+  ): [Said, Said] {
     const { address } = at;
     const name = at.name ?? address;
     switch (refusal) {
       case "key-locked":
-        return [
-          `Could not sign in to ${address}. Your SSH key is locked with a passphrase.`,
-          "Unlock it once in Terminal, then ask again.",
-        ];
+        return [said("remoteLoginKeyLocked", { address }), said("remoteLoginKeyLockedNext")];
       case "agent-declined":
         return [
-          `Could not sign in to ${address}. The app that holds your SSH key did not approve it.`,
-          "Ask again, and approve it in that app when it asks.",
+          said("remoteLoginAgentDeclined", { address }),
+          said("remoteLoginAgentDeclinedNext"),
         ];
       case "agent-not-running":
         return [
-          `Could not sign in to ${address}. The app that holds your SSH key is not open.`,
-          "Open that app, then ask again.",
+          said("remoteLoginAgentNotRunning", { address }),
+          said("remoteLoginAgentNotRunningNext"),
         ];
       case "key-refused":
-        return [
-          `${address} did not accept your SSH key.`,
-          "Check that Remote Login is on there and lets you in, then ask again.",
-        ];
+        return [said("remoteLoginKeyRefused", { address }), said("remoteLoginKeyRefusedNext")];
       case "password-off":
-        return [
-          `${address} did not accept your SSH key, and does not take a password.`,
-          "Let your SSH key in there and ask again, or add it with a command instead.",
-        ];
+        return [said("remoteLoginPasswordOff", { address }), said("remoteLoginPasswordOffNext")];
       case "password-wrong":
         return [
-          `${address} did not take that password.`,
-          "Nothing was kept. Check it, then try again.",
+          said("remoteLoginPasswordWrong", { address }),
+          said("remoteLoginPasswordWrongNext"),
         ];
       case "key-not-taken":
-        return [
-          `${address} did not let Infinitary's own key in, after it was placed there.`,
-          "Its Remote Login may read keys from another file. Add it with a command instead.",
-        ];
+        return [said("remoteLoginKeyNotTaken", { address }), said("remoteLoginKeyNotTakenNext")];
       case "remote-login-off":
         return [
-          `${address} did not answer over Remote Login.`,
-          "Turn on Remote Login there, in System Settings under General, Sharing, or start the SSH server on a Linux computer. Then ask again.",
+          said("remoteLoginRemoteLoginOff", { address }),
+          said("remoteLoginRemoteLoginOffNext"),
         ];
       case "unreachable":
         return unreachableLines(address, name, at.doing, at.reach, at.ending);
       case "host-unknown":
-        return [
-          `${HERE.This} has not checked ${address} yet, so it cannot tell it is your ${COMPUTER.one}.`,
-          `Add it again by its address, and say this is the ${COMPUTER.one}.`,
-        ];
+        return [said("remoteLoginHostUnknown", { address }), said("remoteLoginHostUnknownNext")];
       case "host-changed":
         return [
-          `${address} does not answer as the ${COMPUTER.one} ${HERE.this} reached before.`,
-          "If you did not set it up again, someone may be in between, so nothing was sent to it.",
+          said("remoteLoginHostChanged", { address, computer }),
+          said("remoteLoginHostChangedNext"),
         ];
       case "other-system":
-        return [
-          `Infinitary cannot run on ${address}'s system.`,
-          "It runs work on Macs, and on Linux computers with an x64 or ARM64 chip. Nothing changed there.",
-        ];
+        return [said("remoteLoginOtherSystem", { address }), said("remoteLoginOtherSystemNext")];
       case "needs-tools": {
         const names = linuxNeedNames(at.missing ?? [], at.installs);
         return [
-          `${name} needs ${listed(names)} before it can run your first mate's work.`,
-          `Install ${names.length === 1 ? "it" : "them"} there with its software app or package manager, then ask again.`,
+          said("remoteLoginNeedsTools", { name, names: listed(names) }),
+          said("remoteLoginNeedsToolsNext", { count: names.length }),
         ];
       }
       case "sandbox-off":
-        return [
-          `${name} would run Infinitary without its sandbox: its system keeps apps from making one.`,
-          "Install the Infinitary package for its system there, then add it with Run a command there instead. Nothing changed there.",
-        ];
+        return [said("remoteLoginSandboxOff", { name }), said("remoteLoginSandboxOffNext")];
       case "cannot-install":
-        return [
-          `${name} cannot install software there.`,
-          "Use an account that can, or install Infinitary there and add it with Run a command there. Nothing changed there.",
-        ];
+        return [said("remoteLoginCannotInstall", { name }), said("remoteLoginCannotInstallNext")];
       case "no-build":
-        return [
-          `Could not get Infinitary for ${name}'s system from its published release.`,
-          `Check that ${HERE.this} is online, then ask again. Nothing changed there.`,
-        ];
+        return [said("remoteLoginNoBuild", { name }), said("remoteLoginNoBuildNext", { computer })];
       case "build-unverified":
         return [
-          `The copy of Infinitary published for ${name}'s system did not match its checksum, so nothing was sent.`,
-          "Ask again later. Nothing changed there.",
+          said("remoteLoginBuildUnverified", { name }),
+          said("remoteLoginBuildUnverifiedNext"),
         ];
       case "already-joined":
         return [
-          `${address} already runs work for another first mate.`,
-          "Remove it from that first mate, then ask again.",
+          said("remoteLoginAlreadyJoined", { address }),
+          said("remoteLoginOtherFirstMateNext"),
         ];
       case "still-answers":
         return [
-          `${address} runs work for another first mate, which still answers.`,
-          "Remove it from that first mate, then ask again.",
+          said("remoteLoginStillAnswers", { address }),
+          said("remoteLoginOtherFirstMateNext"),
         ];
       case "in-reach":
-        return [
-          `${name} already runs work for your first mate, and is in reach.`,
-          "Nothing changed there.",
-        ];
+        return [said("remoteLoginInReach", { name }), said("remoteLoginNothingChangedThere")];
       case "same-user":
         return [
-          `${address} is the user Infinitary already runs as, on ${HERE.this}.`,
-          `Add another user on ${HERE.this}, or another ${COMPUTER.one}.`,
+          said("remoteLoginSameUser", { address, computer }),
+          said("remoteLoginSameUserNext", { computer }),
         ];
       case "cannot-send":
         return [
-          `This copy of Infinitary cannot send itself to another ${COMPUTER.one}.`,
-          at.doing === "update"
-            ? `Only an installed Infinitary can update another ${COMPUTER.one}.`
-            : `Only an installed Infinitary can add a ${COMPUTER.one}.`,
+          said("remoteLoginCannotSend"),
+          said(at.doing === "update" ? "remoteLoginCannotSendUpdate" : "remoteLoginCannotSendAdd"),
         ];
       case "not-set-up":
-        return [`Infinitary is not set up on ${name} any more.`, "Nothing changed there."];
+        return [said("remoteLoginNotSetUp", { name }), said("remoteLoginNothingChangedThere")];
       case "busy":
-        return [
-          `Someone is running Infinitary's work by hand on ${name}.`,
-          "Stop it there, then ask again.",
-        ];
+        return [said("remoteLoginBusy", { name }), said("remoteLoginBusyNext")];
       case "forwarding-refused":
         return [
-          `Remote Login on ${address} does not let Infinitary's connection through.`,
-          "Allow forwarding in its SSH settings, then ask again.",
+          said("remoteLoginForwardingRefused", { address }),
+          said("remoteLoginForwardingRefusedNext"),
         ];
       case "another-computer":
         return [
-          `${address} runs your first mate's work as another computer, not ${name}.`,
-          "Nothing changed.",
+          said("remoteLoginAnotherComputer", { address, name }),
+          said("remoteLoginNothingChanged"),
         ];
       case "out-of-reach":
         return [
-          `${name} is out of reach, so ${HERE.this} cannot update it now.`,
-          "Ask again once it is back.",
+          said("remoteLoginOutOfReach", { name, computer }),
+          said("remoteLoginOutOfReachNext"),
         ];
       case "not-updatable":
-        return [
-          `${name} has a version of Infinitary too old to update from here.`,
-          "Make a new command for it in Devices, and run it there once.",
-        ];
+        return [said("remoteLoginNotUpdatable", { name }), said("remoteLoginNotUpdatableNext")];
       case "current":
         return [
-          `${name} already runs ${HERE.this}'s version of Infinitary.`,
-          "Nothing changed there.",
+          said("remoteLoginCurrent", { name, computer }),
+          said("remoteLoginNothingChangedThere"),
         ];
       case "failed":
         if (at.doing === "address")
-          return [`Could not reach ${name} at ${address}.`, "Nothing changed. Ask again."];
+          return [
+            said("remoteLoginFailedAddress", { name, address }),
+            said("remoteLoginNothingChangedAskAgain"),
+          ];
         return at.doing === "remove"
-          ? [
-              `Could not remove what Infinitary set up on ${name}, over Remote Login.`,
-              "It removes it itself the next time it is back.",
-            ]
+          ? [said("remoteLoginFailedRemove", { name }), said("remoteLoginFailedRemoveNext")]
           : [
-              `Could not ${at.doing === "update" ? "update" : "set up"} Infinitary on ${name}.`,
-              "Nothing changed there. Ask again.",
+              said(at.doing === "update" ? "remoteLoginFailedUpdate" : "remoteLoginFailedSetUp", {
+                name,
+              }),
+              said("remoteLoginNothingChangedThereAskAgain"),
             ];
     }
   },
 };
+
+type Worded<R> = R extends RemoteLoginLine ? string : { -readonly [K in keyof R]: string };
+
+type WordedWords<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Worded<R> : never;
+};
+
+function wordedWith<T extends Record<string, (...args: never[]) => unknown>>(
+  facts: T,
+  word: (line: RemoteLoginLine) => string,
+): WordedWords<T> {
+  return Object.fromEntries(
+    Object.entries(facts).map(([key, fact]) => [
+      key,
+      (...args: never[]) => {
+        const lines = fact(...args) as RemoteLoginLine | readonly RemoteLoginLine[];
+        return Array.isArray(lines) ? lines.map(word) : word(lines as RemoteLoginLine);
+      },
+    ]),
+  ) as unknown as WordedWords<T>;
+}
+
+/** `remoteLoginSaid` in the language the process speaks, for a window and a line shown at once. */
+export const remoteLoginWords = /* @__PURE__ */ wordedWith(remoteLoginSaid, wordedRemoteLoginLine);
+
+/** `remoteLoginSaid` in English, for what a model reads and the feed's English beside each fact. */
+export const remoteLoginEnglish = /* @__PURE__ */ wordedWith(
+  remoteLoginSaid,
+  englishRemoteLoginLine,
+);

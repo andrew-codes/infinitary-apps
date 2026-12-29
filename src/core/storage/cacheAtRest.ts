@@ -21,12 +21,12 @@ export type CacheAtRestOptions = {
  * Gives the record connection's page cache back once the record has gone
  * quiet, and leaves it alone while work runs.
  *
- * `openCheckedDatabase` asks for a 32 MiB cache so housekeeping and board
+ * `openCheckedDatabase` asks for a 128 MiB cache so housekeeping and board
  * reads keep their pages hot while work runs. SQLite never returns those
  * pages by itself, so without this look a long-used home keeps the whole
  * cache filled at rest.
  * `shrink_memory` frees only the pages, not the setting: the next reads
- * refill from the system's file cache and may grow it back to 32 MiB.
+ * refill from the system's file cache and may grow it back to 128 MiB.
  *
  * Writes are the sign of work: every task turn, card and housekeeping pass
  * writes through this one connection (the app's sole writer), and

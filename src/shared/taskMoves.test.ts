@@ -92,6 +92,19 @@ describe("taskMovesOf", () => {
     ]);
   });
 
+  // INF-16580's plan: a plan card away for its critique opens early from its task, so its
+  // Show the card move passes where the record bar offers it (docs/card-threads.md).
+  it("lets a task whose plan card is away for its critique show the card", () => {
+    const planning = { status: "active", activity: "idle", startedAt: 5 } as const;
+    expect(taskMovesOf(task({ ...planning, awayCardId: "card-plan" }))?.["show-card"]).toEqual({
+      ok: true,
+    });
+    expect(taskMovesOf(task(planning))?.["show-card"]).toEqual({
+      ok: false,
+      text: "It has no card to show.",
+    });
+  });
+
   // INF-2062: a started task back in the backlog waits for Start, and only Start picks it up.
   it("lets started work in the backlog start again or stop, and refuses queueing it", () => {
     const parked = task({ status: "active", activity: "idle", startedAt: 5, backlogSince: 9 });

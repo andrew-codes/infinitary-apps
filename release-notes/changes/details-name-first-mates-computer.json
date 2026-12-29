@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "details-name-first-mates-computer",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Details name your first mate's computer in another computer's window",
+      "body": "In a window on another computer, a task's Runs on and Computer choice in Details now name the computer where your first mate lives, as its Activity already did. Before, they said This computer, which there reads as the computer you are using.",
+      "picture": {
+        "dark": "details-name-first-mates-computer-dark.webp",
+        "light": "details-name-first-mates-computer-light.webp",
+        "alt": "A task record's Details in a window on another computer, saying the task runs on MacBook Pro and that Automatic chose MacBook Pro over Mac Studio"
+      },
+      "noDocsSite": "No docs site page shows a task's Runs on or Computer choice in Details.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -19,14 +19,30 @@ Once nothing will start it again, or nothing did in time, the line ends "Start i
 The line names how the command ended only as far as its own record says: stopped, ended for its update, could not start, or "stopped without saying why" when it left no record.
 A command that runs and does not answer says so, "running but not answering", and offers to wait for it or start it here, which stops that command first.
 Beside the program the window started, it also offers Restart it, which ends that program by force and starts it again, and the line says so; the notice then waits for it as for any start again.
+Where that program's background start did not last, the line says the first mate could not keep running in the background and that Start it here runs it in this window.
+On a Mac a second paragraph in the same type says macOS may not be letting Infinitary run in the background, and where in System Settings to turn it on; the panel's description names both paragraphs.
+After too many stops within an hour that nobody asked for (`held`), the line says something on this computer stopped Infinitary too often within an hour, so it stays stopped, and to find what stops it before starting it here.
 A command that ended to start its first mate again here, after a move to another computer failed or the person started it here again, reads as stopped: never as an update.
 
 **The buttons.**
 At the panel's foot, right-aligned: Quit (ghost), then Start it here (primary, the notice's one accent) once it is offered.
 Over the program the window started that runs and does not answer, Restart it comes last as the primary, and Start it here steps down to ghost, so the notice keeps one accent.
-Start it here starts Infinitary again in this window as this computer's own first mate, or, beside the program the window started, starts that program again and waits for it.
+Start it here starts Infinitary again in this window as this computer's own first mate, or, beside the program the window started, starts that program again and waits for it; where its background start did not last, it runs the first mate in this window instead.
 Quit closes this window's program and is always there, so the person is never held in front of a window that can do nothing.
-While the window waits, Quit is the only button.
+While the window waits for a stop or restart, Quit is the only button.
+
+**A slow start.**
+While the run reports progress, the title says the first mate is still starting.
+Above the advice show the step number and name, then the time on the step and the total in `--font-mono` at `--text-xs`.
+Update them in place without taking focus.
+Until one step lasts 30 seconds or the start lasts three minutes, offer no recovery.
+Only when the local connection refuses a dial after startup, suggest checking security software.
+A silent listener gets the ordinary notice without startup lines; a brief reconnection shows nothing.
+If Restart it leads to another stall on the same step, say so.
+Put Start it here last and primary, with Restart it ghost before it.
+During startup and on every not-answering notice, follow Quit with Copy details and Report this problem, both ghost.
+Above them explain that the copied log can contain private details and the public GitHub draft omits it.
+Wrap buttons at the panel edge and scroll the panel when space runs out.
 
 **The keys.**
 Focus starts on Quit, the notice's first button, as the consent dialog starts on its first: Enter alone never starts a first mate here.

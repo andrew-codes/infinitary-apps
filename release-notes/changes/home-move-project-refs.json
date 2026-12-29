@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "home-move-project-refs",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Moving the first mate keeps Git notes and the latest stash",
+      "body": "Empty Git projects also keep their object format when both computers have the update.",
+      "noPicture": "The result is in the project's Git repository, not a changed view.",
+      "noDocsSite": "This restores project data during the existing move without changing its steps.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

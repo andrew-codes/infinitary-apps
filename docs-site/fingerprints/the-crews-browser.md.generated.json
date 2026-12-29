@@ -1,0 +1,311 @@
+{
+
+  "ar": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "de": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "es": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "fr": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "ja": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "ko": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "pt-br": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "ru": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "vi": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "zh-hans": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  },
+
+  "zh-hant": {
+
+    "start": "97a4321c6dc93ec5",
+
+    "#a-tasks-own-browser": "99fadb7042834a35",
+
+    "#how-it-finds-pages": "07592330cd06580f",
+
+    "#watch-it-work": "5c437ad4a0b07294",
+
+    "#take-control": "41083a9b2d2a597c",
+
+    "#point-at-a-place-on-the-page": "510b7d8da72dba9b",
+
+    "#when-a-page-needs-you": "00899ce5117f2c30",
+
+    "#signed-in-sites": "bdf09ef89570d32c",
+
+    "#private-sites": "c0a268e35a9cd41a",
+
+    "#purchases-and-bookings-are-yours": "9ddf67213f52de9a",
+
+    "#files-and-downloads": "044480102d482f39",
+
+    "#on-your-other-computers": "3c5b77fe6edff70f"
+
+  }
+
+}

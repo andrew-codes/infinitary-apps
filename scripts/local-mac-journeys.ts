@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { LOAD_COMMAND } from "../src/shared/load.ts";
 import { needsMac } from "../tests/lint/e2eMacTag.ts";
 import { named as namedJourneys } from "./affected-journeys.ts";
-import { journeyRunNeeds, LOCAL_JOURNEY_WORKERS } from "./heavy-run-place.ts";
+import { LOCAL_JOURNEY_WORKERS, localMacJourneyNeeds } from "./heavy-run-place.ts";
 
 /** INF-2259: a selected native source check owns build through cleanup under
  * one declaration. No development-signing preparation or global CI-setting edit.
@@ -22,7 +22,7 @@ function main(): void {
   if (!files.length || files.some((file) => !needsMac(readFileSync(file, "utf8"), file)))
     throw new Error("Name only explicit journey files holding Mac-required tests.");
   if (!process.env.INFINITARY_LOAD_HOLD) {
-    const needs = journeyRunNeeds(LOCAL_JOURNEY_WORKERS);
+    const needs = localMacJourneyNeeds(LOCAL_JOURNEY_WORKERS);
     const result = spawnSync(LOAD_COMMAND, ["run", "--processors", String(needs.processors), "--memory-mib", String(needs.memoryMib), "--", process.execPath, fileURLToPath(import.meta.url), ...args], { stdio: "inherit" });
     process.exitCode = result.status ?? 1;
     return;

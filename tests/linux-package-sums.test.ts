@@ -210,12 +210,16 @@ type Download = "whole" | "cut-short" | "failed";
  * The action's steps run in order for one job, each download leaving the
  * copy `downloads` names, its conditions read as GitHub Actions reads them
  * and its shell steps run as the check script they call. `given` is the
- * build and the inputs the job's step passes, a check job's by default.
+ * build and the inputs the job's step passes, a check job's by default; a
+ * job that says it fetched the first copy itself finds that download in place.
  * Answers whether the job goes on to install, and what it printed.
  */
 function fetchInJob(
   downloads: Download[],
-  given?: { build: ReturnType<typeof built>; inputs: { sums: string; path: string } },
+  given?: {
+    build: ReturnType<typeof built>;
+    inputs: { sums: string; path: string; fetched?: string };
+  },
 ): {
   passed: boolean;
   fetches: number;
@@ -224,6 +228,7 @@ function fetchInJob(
 } {
   const build = given?.build ?? built();
   const inputs = {
+    fetched: action.inputs.fetched?.default ?? "",
     "artifact-name": action.inputs["artifact-name"]?.default ?? "linux-packages",
     ...(given?.inputs ?? {
       sums: build.sums,
@@ -235,6 +240,19 @@ function fetchInJob(
   const lines: string[] = [];
   let failed = false;
   let fetches = 0;
+  const arrive = (into: string) => {
+    const download = downloads[fetches++] ?? "whole";
+    if (download !== "failed") {
+      mkdirSync(join(into, ".."), { recursive: true });
+      cpSync(build.dir, into, { recursive: true });
+    }
+    if (download === "cut-short") {
+      const deb = readdirSync(into).find((name) => name.endsWith(".deb")) ?? DEB;
+      truncateSync(join(into, deb), 4096);
+    }
+    return download;
+  };
+  if (inputs.fetched) arrive(path);
   for (const step of action.runs.steps) {
     const status = { success: !failed, failure: failed, always: true, cancelled: false };
     const condition =
@@ -249,16 +267,8 @@ function fetchInJob(
       // The download lands where the step says, which must be the job's folder.
       const into = workflowString(step.with?.path ?? "", { inputs });
       expect(into).toBe(path);
-      const download = downloads[fetches++] ?? "whole";
-      if (download !== "failed") {
-        mkdirSync(join(into, ".."), { recursive: true });
-        cpSync(build.dir, into, { recursive: true });
-      }
+      const download = arrive(into);
       if (download === "whole") outputs["download-path"] = into;
-      if (download === "cut-short") {
-        const deb = readdirSync(into).find((name) => name.endsWith(".deb")) ?? DEB;
-        truncateSync(join(into, deb), 4096);
-      }
       ok = download !== "failed";
     } else {
       // The script beside the action, wherever the job checked the action out.
@@ -288,6 +298,7 @@ describe("the check job's fetch of the Linux packages", () => {
     expect(action.runs.using).toBe("composite");
     expect(Object.keys(action.inputs).toSorted()).toEqual([
       "artifact-name",
+      "fetched",
       "github-token",
       "path",
       "run-id",
@@ -443,6 +454,8 @@ function releaseInputs(
       },
     },
     runner: { temp },
+    // The upload job's one fetch of every checked file, as it ends.
+    steps: { fetch: { outputs: { "download-path": join(temp, "checked-files") } } },
   };
   return Object.fromEntries(
     Object.entries(step?.with ?? {}).map(([name, value]) => [
@@ -486,11 +499,16 @@ describe("a release's fetch of the Linux packages", () => {
       expect(scripts).toEqual(new Set(["scripts/linux-package-sums.ts"]));
       expect(sparse).toEqual(expect.arrayContaining([`${ACTION}/`, ...scripts]));
       const lists = { x64: built().sums, arm64: built(ARM64_FILES).sums };
+      // INF-17887's plan: the upload job fetches every set at once and hands
+      // the action the copies that arrived.
+      const fetched = job === "upload" ? { fetched: "/runner/temp/checked-files" } : {};
       expect(releaseInputs(steps[fetchX64], lists, "/runner/temp")).toEqual({
+        ...fetched,
         sums: lists.x64,
         path: "/runner/temp/linux-packages-x64",
       });
       expect(releaseInputs(steps[fetchArm64], lists, "/runner/temp")).toEqual({
+        ...fetched,
         "artifact-name": "linux-packages-arm64",
         sums: lists.arm64,
         path: "/runner/temp/linux-packages-arm64",
@@ -526,10 +544,12 @@ describe("a release's fetch of the Linux packages", () => {
       const x64Inputs = releaseInputs(steps[fetchX64], lists, temp) as {
         sums: string;
         path: string;
+        fetched: string;
       };
       const arm64Inputs = releaseInputs(steps[fetchArm64], lists, temp) as {
         sums: string;
         path: string;
+        fetched: string;
       };
       const x64Job = fetchInJob(downloads, { build: x64Build, inputs: x64Inputs });
       const arm64Job = fetchInJob(downloads, { build: arm64Build, inputs: arm64Inputs });

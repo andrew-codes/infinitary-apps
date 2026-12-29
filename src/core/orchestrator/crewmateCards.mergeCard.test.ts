@@ -10,207 +10,49 @@
 import { createHash } from "node:crypto";
 import { BATCH_STATUS_WORDS } from "@shared/batches";
 import { DECLINE_ACTION_ID } from "@shared/cardLeave";
-import { type Card, MERGE_HELD_MARK, mergeEffectOf } from "@shared/cards";
-import type { ChangePresentation, MergeCardRequest } from "@shared/changePresentation";
+import { type Card, MERGE_HELD_MARK, mergeEffectOf, splitSettleFacts } from "@shared/cards";
+import type { ChangePresentation } from "@shared/changePresentation";
+import type { DecisionAnswer } from "@shared/decisions";
+import { DomUtils, parseDocument } from "htmlparser2";
 import { describe, expect, it, vi } from "vitest";
 import {
   askedOn,
   endTurn,
   fakeCrewmate,
   fakeCrewTimersEachTest,
-  intentOf,
-  METER_RISK,
+  reboot,
   type SetupExtras,
-  setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
+import {
+  approvedThenPushed,
+  changeAfter,
+  FOR_MERGE,
+  HEAD,
+  NOTE_CHANGES,
+  offerUnderDirection,
+  PUSHED,
+  ready,
+  SWEEP_DIRECTION,
+  TEST_DIRECTION,
+} from "../../../tests/helpers/mergeCardHarness";
 import { mergeAsks, readingsNone } from "../../../tests/helpers/mergeReadings";
-import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { standingApproval } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import type { ComputerCopiesSide } from "../computers/copies";
 import { nativeServing } from "../decisions/decisionModel";
 import type { EventScreenModels } from "../decisions/eventScreen";
-import {
-  BATCH_CHECK,
-  presentationCardBody,
-  presentationContentHash,
-  presentationMarkdown,
-} from "../forge";
+import type { MergeWords } from "../decisions/mergeWords";
+import { BATCH_CHECK, presentationContentHash, presentationMarkdown } from "../forge";
 import { DecisionStore } from "../storage/decisionStore";
+import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
-import { seedProject } from "../workspace/seedProject";
+import { CrewFacts } from "./crewFacts";
 import { coveredNextStep, mergeHold } from "./mergeAuthorization";
-import type { MergeCardWalk } from "./mergeCardSteps";
 import { heldLine } from "./settleCardFacts";
 import { renderWake } from "./wakes";
 
 fakeCrewTimersEachTest();
-
-const HEAD = "5ca2d466ee21f9733827383f23df81f3874e0d10";
-const PUSHED = "732a709e5b1c48d2a9f03e6c7d1b84a2f5e90c13";
-
-/**
- * A queue-pr task whose story revision 1 is ready for its merge card; with
- * `onGitHub`, a direct-pr task of a project that lives on GitHub.
- */
-async function ready(
-  checks: "green" | "pending" | "red" = "green",
-  onGitHub = false,
-  extras: Pick<SetupExtras, "mergeDecision" | "copiesOf"> = {},
-) {
-  const crewmate = fakeCrewmate();
-  let story: ChangePresentation | undefined;
-  /** The pull request's checks as the next read finds them. */
-  let reading = checks;
-  const completionPresentation = vi.fn(async (_taskId: string, revision: number) => {
-    if (!story) throw new Error("No story yet");
-    return {
-      title: story.title,
-      body: presentationCardBody(story),
-      riskDeclaration: story.risk,
-      requiredActions: story.requiredActions,
-      pictures: story.pictures,
-      revision,
-    };
-  });
-  let next: MergeCardWalk = {
-    did: ["Published the story on #7 and read it back."],
-    ready: { revision: 1, title: "The meter reads true", head: HEAD },
-  };
-  const mergeCardSteps = vi.fn(async () => structuredClone(next));
-  const openChange = vi.fn(async () => "Opened #7.");
-  const prepareChange = vi.fn(async () => "Prepared presentation 1.");
-  const at = setup(crewmate, {
-    checkCi: async () => reading,
-    completionPresentation,
-    prepareChange,
-    openChange,
-    checkChange: async () => "Checks passed.",
-    mergeCardSteps,
-    ...extras,
-  });
-  const repoId = onGitHub
-    ? seedProject(at.db, {
-        id: "meter",
-        name: "meter",
-        path: scratchDir("infinitary-meter-"),
-        origin: "https://github.com/octo/meter.git",
-        delivery: "direct-pr",
-      }).id
-    : undefined;
-  const { taskId } = await at.supervisor.intake.commission({
-    title: "Share the meter fix",
-    intent: intentOf("share the meter fix"),
-    ...(repoId ? { repoId } : {}),
-    shape: { rigor_ask: "quick" },
-  });
-  await tick();
-  vi.spyOn(at.supervisor.facts, "taskDelivery").mockReturnValue(
-    onGitHub ? "direct-pr" : "queue-pr",
-  );
-  vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(false);
-  story = {
-    version: 1,
-    taskId,
-    revision: 1,
-    destination: {
-      host: "github.com",
-      projectId: 1,
-      fullName: "octo/meter",
-      visibility: "private",
-    },
-    title: "The meter reads true",
-    base: HEAD,
-    head: HEAD,
-    why: ["The meter read high."],
-    whatChanged: ["The meter reads the true value."],
-    before: ["The meter read high."],
-    after: ["The meter reads true."],
-    views: [],
-    noPicture: "This changes a reading, not a view.",
-    verification: ["The meter test passed."],
-    risk: METER_RISK,
-    requiredActions: [],
-    unfinished: [],
-    projectText: "",
-    assets: [],
-    pictures: [],
-  };
-  // Published and read back at this version, as the walk left it.
-  const region = presentationMarkdown(story, new Map(), "passed");
-  const publication = {
-    revision: 1,
-    head: HEAD,
-    state: "confirmed" as const,
-    region,
-    regionHash: createHash("sha256").update(region).digest("hex"),
-    contentHash: presentationContentHash(story),
-    number: 7,
-  };
-  at.tasks.delivery.updateChangePresentation(taskId, () => ({
-    revisions: [story as ChangePresentation],
-    receipts: [],
-    publication,
-    published: publication,
-  }));
-  seedDelivery(at.tasks, taskId, { headSha: HEAD, prNumber: 7, ci: checks });
-  /**
-   * The crewmate's next story revision at `head`, published and read back as
-   * the walk leaves it: saved and confirmed in one write, or, `inTwo`, saved
-   * while its publication is sent, returning the later write that confirms
-   * it, as a hosted project's walk does.
-   */
-  const publish = (revision: number, head: string, inTwo = false) => {
-    const next = { ...(story as ChangePresentation), revision, head };
-    story = next;
-    const region = presentationMarkdown(next, new Map(), "passed");
-    const published = {
-      revision,
-      head,
-      state: "confirmed" as const,
-      region,
-      regionHash: createHash("sha256").update(region).digest("hex"),
-      contentHash: presentationContentHash(next),
-      number: 7,
-    };
-    const confirm = () =>
-      at.tasks.delivery.updateChangePresentation(taskId, (current) => ({
-        revisions: inTwo ? (current?.revisions ?? []) : [...(current?.revisions ?? []), next],
-        receipts: [],
-        publication: published,
-        published,
-      }));
-    if (!inTwo) return confirm();
-    at.tasks.delivery.updateChangePresentation(taskId, (current) => ({
-      ...(current as NonNullable<typeof current>),
-      revisions: [...(current?.revisions ?? []), next],
-      publication: { ...published, state: "sending" },
-    }));
-    return confirm;
-  };
-  const call = (card: MergeCardRequest, walk?: MergeCardWalk) => {
-    if (walk) next = walk;
-    const show = at.specs[0]?.onShowMergeCard;
-    if (!show) throw new Error("show_merge_card is not served");
-    return show({ card });
-  };
-  const setChecks = (now: typeof checks) => {
-    reading = now;
-  };
-  return {
-    ...at,
-    crewmate,
-    taskId,
-    call,
-    publish,
-    setChecks,
-    completionPresentation,
-    openChange,
-    prepareChange,
-    mergeCardSteps,
-  };
-}
 
 describe("show_merge_card's card steps (INF-3717 piece 2)", () => {
   it("names the step the walk stopped at and who supplies it, showing no card", async () => {
@@ -263,7 +105,7 @@ describe("show_merge_card's card steps (INF-3717 piece 2)", () => {
     const at = await ready("red");
     const answer = await at.call({ id: "merge-meter" });
     expect(answer).toContain("Missing (checks): Card refused: the checks read");
-    expect(answer).toContain("check_change diagnosis");
+    expect(answer).toContain("infinitary-change-axi check diagnosis");
     expect(answer).toContain("Merge anyway");
     expect(answer).toContain("Supplied by: you.");
     expect(answer).not.toContain("the app wakes you when they finish");
@@ -276,7 +118,7 @@ describe("show_merge_card's card steps (INF-3717 piece 2)", () => {
       checks: { headSha: HEAD, prNumber: 7, items: [], absenceDeclared: false },
     });
     const answer = await at.call({ id: "merge-meter" });
-    expect(answer).toContain("check_change absentChecks");
+    expect(answer).toContain("infinitary-change-axi check absentChecks");
     expect(answer).toContain("Supplied by: you.");
     expect(answer).not.toContain("the app wakes you when they finish");
   });
@@ -302,7 +144,9 @@ describe("show_merge_card's card steps (INF-3717 piece 2)", () => {
       reviewDraft: { number: 7, draft: false },
       checks: { headSha: HEAD, prNumber: 7, items: [], absenceDeclared: false },
     });
-    expect(await at.call({ id: "merge-meter" })).toContain("check_change absentChecks");
+    expect(await at.call({ id: "merge-meter" })).toContain(
+      "infinitary-change-axi check absentChecks",
+    );
   });
 
   // INF-4552: a job waiting for a person to start it (a GitLab manual job)
@@ -554,7 +398,7 @@ describe("a merge card for a version the captain already approved (INF-4018)", (
     });
     const answer = await at.call({ id: "merge-meter" });
     expect(answer).toContain("Their guidance through mark 1 holds the merge");
-    expect(answer).toContain("check_change captainGuidance instead");
+    expect(answer).toContain("infinitary-change-axi check captainGuidance instead");
     expect(at.approval()?.status).toBe("standing");
   });
 
@@ -620,8 +464,8 @@ describe("a merge card for a version the captain already approved (INF-4018)", (
     seedDelivery(at.tasks, at.taskId, { ci: "red" });
     const answer = await at.call({ id: "merge-meter" });
     expect(answer).toContain(`The captain's merge approval is kept and covers ${HEAD}`);
-    expect(answer).toContain("check_change conflictRepair");
-    expect(answer).toContain("check_change rerun");
+    expect(answer).toContain("infinitary-change-axi check conflictRepair");
+    expect(answer).toContain("infinitary-change-axi check rerun");
     expect(answer).toContain("Merge anyway case");
     expect(answer).not.toContain("the app runs the merge");
     expect(at.approval()?.status).toBe("standing");
@@ -652,7 +496,7 @@ describe("a merge card for a version the captain already approved (INF-4018)", (
     expect(answer).toContain(`The captain's merge approval is kept and covers ${HEAD}`);
     expect(answer).toContain(coveredNextStep(approval, "batch"));
     expect(answer).not.toContain("Merge anyway case");
-    expect(answer).not.toContain("check_change rerun");
+    expect(answer).not.toContain("infinitary-change-axi check rerun");
     expect(approval.status).toBe("standing");
   });
 
@@ -904,6 +748,24 @@ describe("a merge card behind its change (INF-4031)", () => {
     expect(shown?.body).not.toContain(MERGE_HELD_MARK);
   });
 
+  // INF-17075 (captain: a held merge card's task "should not be treated as
+  // "waiting on you" because when i open the card it shows "merge will come
+  // back later" and there's nothing i can do"): only the newer card the crew
+  // brings asks them, so until then the work is not paused on them.
+  it("reads the work as paused on no decision while its Merge is held, and on the captain's once it is back", async () => {
+    const at = await pushedPast();
+    at.crewmate.finishPrompt();
+    await tick();
+    const posture = () => at.supervisor.postures.workPosture(at.tasks.get(at.taskId) as TaskRecord);
+    expect(merges(at.cards().find((entry) => entry.id === at.cardId))).toEqual([]);
+    expect(posture()).toEqual({ state: "idle", reason: "inactive" });
+    at.publish(2, PUSHED);
+    await tick();
+    await tick();
+    expect(merges(at.cards().find((entry) => entry.id === at.cardId))).toHaveLength(1);
+    expect(posture()).toEqual({ state: "idle", reason: "captain" });
+  });
+
   it("wakes the crewmate when the story's publication at the new version is uncertain", async () => {
     const at = await pushedPast();
     at.crewmate.finishPrompt();
@@ -1112,14 +974,18 @@ describe("the merge question's answer on a merge card the captain clicks", () =>
     heard: { from: "turn" as const },
     scope: "meter",
   };
-  const asked = (directions: (typeof direction)[]) => {
+  const asked = (
+    directions: (typeof direction)[],
+    {
+      words,
+      merge = { value: "unsure", outcome: "abstained" },
+    }: { words?: MergeWords; merge?: Pick<DecisionAnswer, "value" | "outcome"> } = {},
+  ) => {
     const decide = vi.fn<EventScreenModels["decide"]>(async (_caller, _state, questions) => {
-      const readings = readingsNone(questions);
+      const readings = readingsNone(questions, words);
       if (readings) return readings;
       const serving = nativeServing(questions, "meter-decision-model");
-      return {
-        merge: { value: "unsure", outcome: "abstained", version: serving.versions.merge ?? "" },
-      };
+      return { merge: { ...merge, version: serving.versions.merge ?? "" } };
     });
     const extras: Pick<SetupExtras, "mergeDecision" | "copiesOf"> = {
       mergeDecision: (db) => ({
@@ -1138,18 +1004,33 @@ describe("the merge question's answer on a merge card the captain clicks", () =>
     };
     return { decide, extras };
   };
-  const shown = async (directions: (typeof direction)[]) => {
-    const { decide, extras } = asked(directions);
+  const shown = async (
+    directions: (typeof direction)[],
+    says: Parameters<typeof asked>[1] = {},
+    projectMerges = false,
+  ) => {
+    const { decide, extras } = asked(directions, says);
     const at = await ready("green", true, extras);
+    if (projectMerges) {
+      at.repos.configure("meter", { autonomy: true });
+      vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(true);
+    }
     await at.call({ id: "merge-meter" });
     await tick();
-    const card = at.cards().find((entry) => entry.title === "The meter reads true");
+    const now = () => at.cards().find((entry) => entry.title === "The meter reads true");
+    const card = now();
     const activity = at.tasks
       .timeline(at.taskId)
       .filter((event) => event.data?.mergeDecision !== undefined)
       .map((event) => event.text);
-    return { body: card?.body ?? "", activity, decide };
+    return { at, now, body: card?.body ?? "", activity, decide };
   };
+
+  /** The card's own blocks in reading order, without the app's facts that follow them. */
+  const blocks = (body = "") =>
+    parseDocument(splitSettleFacts(body)?.body ?? "")
+      .children.map((node) => DomUtils.textContent(node).trim())
+      .filter(Boolean);
 
   it("adds no line when the decision model cannot tell, while Activity keeps its answer", async () => {
     const { body, activity, decide } = await shown([direction]);
@@ -1165,6 +1046,38 @@ describe("the merge question's answer on a merge card the captain clicks", () =>
     const { body, decide } = await shown([]);
     expect(decide).not.toHaveBeenCalled();
     expect(body).toContain("No standing direction covers this merge.");
+    expect(blocks(body).at(-1)).toBe("No standing direction covers this merge.");
+  });
+
+  // The card is itself the asking, so it opens with the change, never with why it asks.
+  it.each([
+    [
+      "a direction leaves it to them",
+      { merge: { value: `ask:d:${direction.id}`, outcome: "answered" } },
+      false,
+      "Your direction d:d-meter-tests leaves this merge to you.",
+    ],
+    [
+      "a direction may forbid it in a project that merges by itself",
+      { words: "bans-some", merge: { value: "unsure", outcome: "answered" } },
+      true,
+      "The decision model could not tell whether your direction d:d-meter-tests forbids this merge, so this merge asks you.",
+    ],
+  ] as const)("ends with why the merge asks when %s", async (_why, says, projectMerges, line) => {
+    const { body } = await shown([direction], says, projectMerges);
+    const read = blocks(body);
+    expect(read.length).toBeGreaterThan(1);
+    expect(read.at(-1)).toBe(line);
+    expect(read.filter((block) => block.includes(line))).toHaveLength(1);
+  });
+
+  it("keeps the line that says why Merge is gone at the top", async () => {
+    const { at, now } = await shown([]);
+    seedDelivery(at.tasks, at.taskId, { headSha: PUSHED, prNumber: 7, ci: "pending" });
+    await tick();
+    const read = blocks(now()?.body);
+    expect(read[0]).toContain("A newer version was pushed after this card went up.");
+    expect(read.at(-1)).toBe("No standing direction covers this merge.");
   });
 });
 
@@ -1173,79 +1086,6 @@ describe("a merge the app took under a direction when the directions change", ()
   // direction had approved, with words that said the direction no longer
   // approved it. The captain's ask: ask the merge question again at the same
   // version, and when an approval does end, say what changed.
-  const tests = {
-    id: "d-meter-tests",
-    text: "In meter, a pull request that changes only tests (adds or repairs tests, never weakening, skipping or deleting one) merges on its own once all checks pass.",
-    revision: 5,
-    origin: "captain-turn" as const,
-    heard: { from: "turn" as const },
-    scope: "meter",
-  };
-  const sweep = {
-    id: "d-meter-sweep",
-    text: 'In meter, a fix started by the daily 2 AM backlog fix sweep merges on its own once all checks pass, "unless any risk assessment dimension is high".',
-    revision: 1,
-    origin: "captain-turn" as const,
-    heard: { from: "turn" as const },
-    scope: "meter",
-  };
-  const offerUnderDirection = async (later: string[], sentThenPushed = false) => {
-    const directions = [tests];
-    const answers = ["merge:d:d-meter-tests", ...later];
-    const decide = vi.fn<EventScreenModels["decide"]>(async (_caller, _state, questions) => {
-      const readings = readingsNone(questions);
-      if (readings) return readings;
-      const serving = nativeServing(questions, "meter-decision-model");
-      const value = answers.shift() ?? "unsure";
-      return {
-        merge: {
-          value,
-          outcome: value === "unsure" ? "abstained" : "answered",
-          version: serving.versions.merge ?? "",
-        },
-      };
-    });
-    const at = await ready("green", true, {
-      mergeDecision: (db) => ({
-        models: { allowsUse: () => true, switchMark: () => 0, decide },
-        ledger: new DecisionStore(db),
-        words: () => "Share the meter fix",
-        directions: () => directions,
-      }),
-      copiesOf: () =>
-        ({
-          fileStats: async () => [
-            { path: "src/meter/reading.test.ts", status: "M", added: 18, deleted: 0 },
-          ],
-        }) as unknown as ComputerCopiesSide,
-    });
-    if (sentThenPushed) {
-      const url = "https://github.com/octo/meter/pull/7";
-      seedDelivery(at.tasks, at.taskId, {
-        prUrl: url,
-        draftHandoff: {
-          number: 7,
-          url,
-          origin: "https://github.com/octo/meter.git",
-          branch: at.tasks.get(at.taskId)!.branch,
-          head: PUSHED,
-          round: "review-only",
-          draft: false,
-          attempt: { offer: "send", confirmed: true },
-        },
-      });
-    }
-    const answer = await at.call({ id: "merge-meter" });
-    await tick();
-    const approval = () => at.tasks.get(at.taskId)?.delivery?.mergeAuthorization;
-    const activity = () =>
-      at.tasks
-        .timeline(at.taskId)
-        .filter((event) => event.data?.mergeDecision !== undefined)
-        .map((event) => event.text);
-    return { at, directions, decide, approval, activity, answer };
-  };
-
   it("offers the pushed version to the captain without asking a covering merge direction", async () => {
     const { at, decide, activity, approval, answer } = await offerUnderDirection([], true);
     expect(answer).toContain("Showed the merge card");
@@ -1268,13 +1108,13 @@ describe("a merge the app took under a direction when the directions change", ()
     const first = approval();
     expect(first).toMatchObject({ status: "standing", issuer: "direction" });
     await endTurn(at.crewmate, at.taskId);
-    directions.push(sweep);
+    directions.push(SWEEP_DIRECTION);
     at.supervisor.settling.kept.directionsChanged();
     await tick();
     expect(mergeAsks(decide)).toBe(2);
     expect(activity()).toEqual([
-      `Version 5ca2d466ee21: Under your direction d:d-meter-tests: “${tests.text}”`,
-      `Version 5ca2d466ee21: Under your direction d:d-meter-tests: “${tests.text}”`,
+      `Version 5ca2d466ee21: Under your direction d:d-meter-tests: “${TEST_DIRECTION.text}”`,
+      `Version 5ca2d466ee21: Under your direction d:d-meter-tests: “${TEST_DIRECTION.text}”`,
     ]);
     expect(approval()?.status).not.toBe("invalidated");
     expect(approval()?.id).toBe(first?.id);
@@ -1285,7 +1125,7 @@ describe("a merge the app took under a direction when the directions change", ()
   it("ends the approval naming the added direction and the new answer when asking again cannot tell", async () => {
     const { at, directions, decide, approval } = await offerUnderDirection(["unsure"]);
     await endTurn(at.crewmate, at.taskId);
-    directions.push(sweep);
+    directions.push(SWEEP_DIRECTION);
     await at.supervisor.settling.kept.runMergeAuthorization(at.taskId);
     await tick();
     expect(mergeAsks(decide)).toBe(2);
@@ -1293,6 +1133,128 @@ describe("a merge the app took under a direction when the directions change", ()
       status: "invalidated",
       reason:
         "direction d:d-meter-sweep was added, and read again at this version, the decision model could not tell whether a direction covers this merge",
+    });
+  });
+
+  // INF-17450: a new version ended the kept approval, and the crewmate's next
+  // report put the note on the stack minutes before the direction approved that
+  // version, so the captain closed a note whose merge was still to come.
+  describe("its story note while a newer version waits for the direction's approval (INF-17450)", () => {
+    it("stays off the stack through the crewmate's turns until the merge, and shows once", async () => {
+      const h = await approvedThenPushed(["merge:d:d-meter-tests"]);
+      h.push();
+      await h.run();
+      expect(h.approval()).toMatchObject({
+        status: "invalidated",
+        reason: "the direction no longer approves this version",
+      });
+      await h.turn();
+      expect(h.place()).toEqual(FOR_MERGE);
+
+      await h.turn(h.offerPushed);
+      expect(h.approval()).toMatchObject({ status: "standing", approvedHead: PUSHED });
+      expect(h.place()).toEqual(FOR_MERGE);
+      expect(h.raised()).toEqual([]);
+
+      await h.mergeNow();
+      expect(h.at.tasks.get(h.at.taskId)).toMatchObject({ status: "done", closedReason: "merged" });
+      expect(h.place()).toEqual({ place: "on_stack" });
+      expect(h.raised()).toEqual([h.noteId]);
+    });
+
+    it("is revised in place when the crewmate offers the newer version under another id", async () => {
+      const h = await approvedThenPushed(["merge:d:d-meter-tests"]);
+      h.push();
+      await h.run();
+      expect(await h.turn(() => h.offerPushed("merge-meter-2"))).toContain(
+        "Your open merge card is merge-meter, so this revises it instead of putting up merge-meter-2.",
+      );
+      expect(h.place()).toEqual(FOR_MERGE);
+      await h.mergeNow();
+      expect(h.raised()).toEqual([h.noteId]);
+    });
+
+    it("stays off the stack when the app starts again before the newer version is offered", async () => {
+      const h = await approvedThenPushed([]);
+      h.push();
+      await h.run();
+      const { db, paths, workspace, supervisor } = h.at;
+      supervisor.disposeAll();
+      // The project asks before merging here too, as `ready` sets the first launch.
+      const autonomy = vi.spyOn(CrewFacts.prototype, "taskAutonomy").mockReturnValue(false);
+      const restarted = reboot(
+        { db, paths, workspace },
+        vi.fn(async () => fakeCrewmate()),
+        { mergeDecision: h.mergeDecision(db) },
+      );
+      try {
+        await tick();
+        expect(restarted.cards.place(h.noteId)).toEqual(FOR_MERGE);
+      } finally {
+        restarted.disposeAll();
+        autonomy.mockRestore();
+      }
+    });
+
+    /**
+     * Formal verification, bounded: the rule in docs/card-authoring.md, "Work that closed
+     * without the captain's click". While its task is open, the note of a change a standing
+     * direction approved stays off the stack exactly while that approval stands, or, once a
+     * newer version ended it, while that direction is still in force and no merge card for
+     * that version is up; in every other case the note, or the merge card that takes its
+     * place, reaches the captain at the crewmate's next turn end. Each case is one way the
+     * approval ended with one thing that changed before or after that end, or one answer to
+     * the newer version's merge card. The expected place is typed from the rule.
+     */
+    const ends = ["a newer version", "another answer at its version", "a withdrawal"] as const;
+    const unanswered = ends.flatMap((end) =>
+      NOTE_CHANGES.flatMap((change) =>
+        (change === "nothing" ? (["after"] as const) : (["before", "after"] as const)).map(
+          (when) => ({
+            end,
+            change,
+            when,
+            held:
+              end === "a newer version" &&
+              (change === "nothing" || change === "the direction revised in the captain's words"),
+          }),
+        ),
+      ),
+    );
+
+    it.each(unanswered)("ended by $end, $change $when it - held $held", async (given) => {
+      let use = true;
+      const h = await approvedThenPushed(["unsure"], () => use);
+      const { supervisor, taskId } = h.at;
+      const change = () =>
+        changeAfter(h, given.change, () => {
+          use = false;
+        });
+      if (given.when === "before") change();
+      if (given.end === "a newer version") h.push();
+      if (given.end === "another answer at its version") h.directions.push(SWEEP_DIRECTION);
+      if (given.end === "a withdrawal")
+        supervisor.settling.approvals.revokeMergeAuthorization(taskId, "the captain withdrew it");
+      await h.run();
+      expect(["invalidated", "revoked"]).toContain(h.approval()?.status);
+      if (given.when === "after") change();
+      await h.turn();
+      expect(h.place()).toEqual(given.held ? FOR_MERGE : { place: "on_stack" });
+    });
+
+    it.each([
+      { answer: "merge:d:d-meter-tests", held: true },
+      { answer: "ask:d:d-meter-tests", held: false },
+      { answer: "none", held: false },
+      { answer: "unsure", held: false },
+    ])("$answer on the newer version's merge card - held $held", async ({ answer, held }) => {
+      const h = await approvedThenPushed([answer]);
+      h.push();
+      await h.run();
+      await h.turn(h.offerPushed);
+      expect(mergeAsks(h.decide)).toBe(2);
+      expect(h.place()).toEqual(held ? FOR_MERGE : { place: "on_stack" });
+      expect(merges(h.at.supervisor.cards.get(h.noteId))).toHaveLength(held ? 0 : 1);
     });
   });
 });

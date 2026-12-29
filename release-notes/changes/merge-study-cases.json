@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merge-study-cases",
+      "reason": "Only the offline merge study gains data generation and labelled examples. The app does not load these cases or change its merge decisions."
+    }
+  ]
+}

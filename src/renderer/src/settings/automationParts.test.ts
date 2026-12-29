@@ -121,3 +121,73 @@ describe("the When choice's Slack events", () => {
     ]);
   });
 });
+
+// The four events as the core lists them on a Discord row (src/core/integrations/providers/discord/
+// discordEvents.ts); the approved Discord plan, part 2: each is named in the person's language, on a
+// second bot's row, whose id is its own, as on the first.
+const DISCORD_EVENTS = [
+  {
+    name: "message_posted",
+    label: "A message is posted in a channel, thread or forum",
+    every: 2,
+    filters: [
+      { name: "channel", label: "Channel, thread or forum (its ID or a link to it)" },
+      { name: "from", label: "From (a member's ID or mention, empty for anyone)" },
+    ],
+  },
+  {
+    name: "thread_opened",
+    label: "A thread or forum post opens",
+    every: 5,
+    filters: [
+      {
+        name: "channel",
+        label: "Text, announcement or forum channel (its ID or a link to it)",
+      },
+    ],
+  },
+  {
+    name: "mentioned",
+    label: "Someone mentions you or the bot",
+    every: 5,
+    filters: [{ name: "server", label: "Server (its ID or a link into it, empty for every one)" }],
+  },
+  { name: "direct_message", label: "You message the bot directly", every: 2 },
+];
+
+describe("the When choice's Discord events", () => {
+  it("speaks the person's language on every bot's row", () => {
+    for (const id of ["discord", "discord-2"]) {
+      const events = inLanguage("de", () =>
+        listenableOf([{ id, kind: "discord", name: "Discord", events: DISCORD_EVENTS }]),
+      );
+      expect(
+        events.map((event) => [
+          event.value,
+          event.label,
+          event.filters?.map((field) => field.label) ?? [],
+        ]),
+      ).toEqual([
+        [
+          `${id}/message_posted`,
+          "Eine Nachricht wird in einem Kanal, Thread oder Forum gepostet in Discord",
+          [
+            "Kanal, Thread oder Forum (die ID oder ein Link dorthin)",
+            "Von (die ID eines Mitglieds oder eine Erwähnung, leer für alle)",
+          ],
+        ],
+        [
+          `${id}/thread_opened`,
+          "Ein Thread oder Forumbeitrag wird eröffnet in Discord",
+          ["Text-, Ankündigungs- oder Forumkanal (die ID oder ein Link dorthin)"],
+        ],
+        [
+          `${id}/mentioned`,
+          "Jemand erwähnt dich oder den Bot in Discord",
+          ["Server (die ID oder ein Link hinein, leer für alle)"],
+        ],
+        [`${id}/direct_message`, "Du schreibst dem Bot eine Direktnachricht in Discord", []],
+      ]);
+    }
+  });
+});

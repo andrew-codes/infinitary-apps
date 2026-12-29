@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-share-journey-keyboard-settles",
+      "reason": "The Android card share journey now types into Hide words only once the field's keyboard is up and the app's own look at that keyboard is done, so neither its Enter nor its keyboard-down step runs while the keyboard is still on its way; tests and docs only, nothing in the app changes."
+    }
+  ]
+}

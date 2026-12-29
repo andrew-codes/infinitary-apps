@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "vitest-config-once-per-start",
+      "reason": "Repository's own test command: Vitest runs its config file once per start instead of once per project, so a test run starts sooner; nothing in the app changes."
+    }
+  ]
+}

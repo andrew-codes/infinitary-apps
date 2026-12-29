@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "lost-pi-conversation-says-so",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate whose saved conversation is lost says so and keeps its brief",
+      "body": "When a crewmate's saved conversation was missing from its computer, for example after a partial restore of the app's data folder, a crewmate on a model such as ChatGPT started its next turn blank: it had no brief and no word that its earlier conversation was gone. It now starts a new conversation that says so and carries the task's brief, and the task's record notes it, as when any other conversation cannot be reopened.",
+      "noPicture": "Nothing new is drawn; the task's record shows the same note as any conversation that could not be reopened.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

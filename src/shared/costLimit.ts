@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatUsd as formatMoney } from "./i18n/format.ts";
+import * as m from "./i18n/messages.generated.ts";
 
 /**
  * The per-task cost limit (docs/usage.md, "The cost limit"; INF-3112's
@@ -96,11 +97,24 @@ export type TaskCostView = z.infer<typeof taskCostViewSchema>;
 
 /** The record states what its estimate counts, never presenting unpriced work as free. */
 export function taskCostWords(cost: TaskCostView): { amount: string; detail: string } {
+  const spent = formatUsd(cost.usd);
+  const detail = SPEND_DETAIL[cost.source]();
   return {
-    amount: `${formatUsd(cost.usd)}${"usd" in cost.limit ? ` of ${formatUsd(cost.limit.usd)}` : " · No limit"}`,
-    detail: `Estimated · Includes all parts · ${cost.source === "app" ? "App" : cost.source === "project" ? "Project" : "Task"} limit${cost.unpriced ? ` · ${cost.unpriced} unpriced ${cost.unpriced === 1 ? "response" : "responses"}` : ""}`,
+    amount:
+      "usd" in cost.limit
+        ? m.cardRecordSpendOfLimit({ spent, limit: formatUsd(cost.limit.usd) })
+        : m.cardRecordSpendNoLimit({ spent }),
+    detail: cost.unpriced
+      ? `${detail} · ${m.cardRecordSpendUnpriced({ responses: cost.unpriced })}`
+      : detail,
   };
 }
+
+const SPEND_DETAIL: Record<CostLimitSource, () => string> = {
+  app: m.cardRecordSpendDetailApp,
+  project: m.cardRecordSpendDetailProject,
+  task: m.cardRecordSpendDetailTask,
+};
 
 /** The project-settings trail names the cost choice that actually changed. */
 export function projectCostChange(

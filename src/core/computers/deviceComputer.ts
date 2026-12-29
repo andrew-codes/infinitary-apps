@@ -1,13 +1,16 @@
 import { standingCutOff } from "@shared/accounts";
 import type { ComputerReach } from "@shared/devices";
+import type { ModelCheckList } from "@shared/modelCheck";
 import type { ComputerSignIns } from "@shared/signIns";
 import { listsChange } from "../connection/contractChanges";
 import type { DeviceSignIns } from "../devices/deviceSignIns";
+import { withNewModels } from "../models/accountStore";
 import type { PlacedCopies } from "../placed/placedCopies";
 import type { WorkDevices } from "../placed/workDevices";
 import type { SaidPolicies } from "../policy/computerPolicies";
 import { readerlessOf } from "../quota/readerless";
 import type { AccountChange, Computer, SignInsNow } from "./computers";
+import { deviceFolders } from "./folders";
 
 export type DeviceComputerOptions = {
   signIns: DeviceSignIns;
@@ -19,6 +22,14 @@ export type DeviceComputerOptions = {
   copies: Pick<PlacedCopies, "copiesOn">;
   /** What each computer last said of its administrator's policy. */
   policies: Pick<SaidPolicies, "of">;
+  /** Sends it one order over the link: its folders' file orders. */
+  orders: Pick<WorkDevices, "ask">;
+  /**
+   * The models of a provider the home's Models board marks new once the
+   * model news has taken every computer's lists in (`ModelSlots.newModels`):
+   * a computer keeps no board, so a check there is told them here.
+   */
+  newModels?: (providerId: string) => Promise<ModelCheckList["newModels"]>;
   now: () => number;
 };
 
@@ -27,7 +38,7 @@ export type DeviceComputerOptions = {
  * spent allowance's cut-off stands until its reset, as the home's own
  * vault lets one go (`AccountVault.cutOff`).
  */
-export function signInsNowOf(said: ComputerSignIns, now: number): SignInsNow {
+export function signInsNowOf(said: Omit<ComputerSignIns, "served">, now: number): SignInsNow {
   return {
     accounts: said.accounts.map((row) => ({
       id: row.id,
@@ -65,8 +76,11 @@ export function deviceComputer(options: DeviceComputerOptions, deviceId: string)
     reach: () => options.reachOf(deviceId),
     supports: (change) => listsChange(options.versions.version(deviceId)?.changes, change),
     signIns: {
+      get clients() {
+        return signIns.clients(deviceId);
+      },
       now: () => {
-        const last = signIns.lastSaid(deviceId);
+        const last = signIns.lastSaidAccounts(deviceId);
         return last ? signInsNowOf(last, options.now()) : null;
       },
       said,
@@ -78,6 +92,13 @@ export function deviceComputer(options: DeviceComputerOptions, deviceId: string)
         await setThere(signIns, deviceId, change);
       },
       checkReader: (command) => signIns.checkAllowanceReader(deviceId, command),
+      checkModels: async (accountId) => {
+        const check = await signIns.checkModels(deviceId, accountId);
+        const providerId = signIns
+          .lastSaid(deviceId)
+          ?.accounts.find((account) => account.id === accountId)?.providerId;
+        return withNewModels(check, providerId, options.newModels);
+      },
       add: (providerId, type, addOptions) =>
         signIns.start(
           deviceId,
@@ -129,6 +150,7 @@ export function deviceComputer(options: DeviceComputerOptions, deviceId: string)
     },
     policy: () => options.policies.of(deviceId),
     copies: options.copies.copiesOn(deviceId),
+    folders: deviceFolders((channel, args) => options.orders.ask(deviceId, channel, args)),
   };
 }
 

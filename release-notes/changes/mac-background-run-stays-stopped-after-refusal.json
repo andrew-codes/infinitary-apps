@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "mac-background-run-stays-stopped-after-refusal",
+      "kind": "fix",
+      "area": "other",
+      "title": "Infinitary in the background on a Mac stops retrying a start only you can fix",
+      "body": "On a Mac, a background copy of Infinitary started at login, or by `infinitary start-at-boot`, that could not open its data folder, because a newer version saved work in it or the folder moved, or whose settings file needed fixing, was started again about every ten seconds until you acted. Now it ends once and says why in its log and in `infinitary status`, and its start at login stays, so it tries again at the next login, as on Linux.",
+      "noPicture": "Nothing on screen changes: the change is in what runs in the background.",
+      "noDocsSite": "No docs site page describes when a Mac's background copy is started again; the Linux setup page already points to infinitary status and the log for why it stopped.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

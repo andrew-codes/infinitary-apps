@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-check-idle-connection",
+      "reason": "Keeps the docs site check's own local server from closing a connection the check is about to reuse; nothing in the app or on the docs site changes."
+    }
+  ]
+}

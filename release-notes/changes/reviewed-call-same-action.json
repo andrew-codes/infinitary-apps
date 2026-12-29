@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "reviewed-call-same-action",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A tool that changes during a review no longer runs on it",
+      "body": "With Crew actions on Automatic review, a reviewer reads each change or send a crewmate makes through an integration. If the integration's tool changed while the reviewer was reading, the call could still run on that review. The app now checks again once the reviewer answers. If the tool changed, or you paused the integration or turned the action off meanwhile, nothing runs and the crewmate starts the call over.",
+      "noPicture": "No screen changes: only whether a call runs after its review changes.",
+      "noDocsSite": "The integrations page already says the reviewer checks each add, change or send first; this makes that hold for a tool that changes during the review.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

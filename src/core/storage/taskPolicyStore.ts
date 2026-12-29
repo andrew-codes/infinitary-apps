@@ -8,6 +8,9 @@ import { POLICY_SHAPE_FIELDS, policyShapeFields, type TaskPolicyRow } from "./ta
 
 export { POLICY_SHAPE_FIELDS, type PolicyShapeField } from "./taskPolicyFields";
 
+export const POLICIES_OF_TASKS =
+  "SELECT * FROM task_policies WHERE task_id IN (SELECT value FROM json_each(?))";
+
 /** A shape field's value is a policy input only when its type is the one the shape declares. */
 const POLICY_SCHEMAS = {
   delivery_ask: repoDeliverySchema,
@@ -103,10 +106,9 @@ export class TaskPolicyStore {
   listFor(taskIds: readonly string[]): Map<string, TaskPolicyRow> {
     const byTask = new Map<string, TaskPolicyRow>();
     if (taskIds.length === 0 || !this.exists()) return byTask;
-    const rows = prepared(
-      this.db,
-      "SELECT * FROM task_policies WHERE task_id IN (SELECT value FROM json_each(?))",
-    ).all(JSON.stringify(taskIds)) as TaskPolicyRow[];
+    const rows = prepared(this.db, POLICIES_OF_TASKS).all(
+      JSON.stringify(taskIds),
+    ) as TaskPolicyRow[];
     for (const row of rows) byTask.set(row.task_id, row);
     return byTask;
   }

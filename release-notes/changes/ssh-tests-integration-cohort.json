@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ssh-tests-integration-cohort",
+      "reason": "Moves three test files that start a real SSH server into the integration cohort and extends the unit-cohort fence; no app behavior changes."
+    }
+  ]
+}

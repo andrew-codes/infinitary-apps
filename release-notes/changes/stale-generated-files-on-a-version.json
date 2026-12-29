@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stale-generated-files-on-a-version",
+      "reason": "Changes only how this project's own branch check reads generated files on a branch built on a batch's or practice version; nothing in the app changes."
+    }
+  ]
+}

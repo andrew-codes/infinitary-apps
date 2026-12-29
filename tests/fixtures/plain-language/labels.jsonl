@@ -63,45 +63,56 @@
 // work that starts, or such a decision offers neither; absent on every other
 // card. `sections_note` and `task_words_note` say which placement or which
 // words. `section_question_share` and `task_verb_share` score them.
-{"key": "c00c0ef8c1c9", "clear": true, "clear_note": ""}
-{"key": "98a4f99fa7ae", "clear": true, "clear_note": ""}
-{"key": "1a8893c57f2e", "clear": true, "clear_note": ""}
-{"key": "65042f10a1ba", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "Recommends keeping delivered but never says what switching status would put at risk."}
-{"key": "4cb1e2cbfd25", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "PR 95 is text"}
-{"key": "a2dfa464b566", "clear": false, "clear_note": "a figure of speech: no model in the loop"}
-{"key": "cb7d4b03b441", "clear": true, "clear_note": ""}
-{"key": "9553cece238c", "clear": true, "clear_note": ""}
-{"key": "37e67ea9dcf2", "clear": true, "clear_note": ""}
-{"key": "dd9ab0cfd9df", "clear": false, "clear_note": "eleven steps of 42 words each", "affects": false, "affects_note": "says one PR for one behavior, never what people would notice"}
-{"key": "4761979a9e8a", "clear": true, "clear_note": "", "affects": false, "affects_note": "names the stored status, not what people would notice", "stakes": false, "stakes_note": "Proposes the new stored status but says neither how serious the problem is nor what people would notice."}
-{"key": "d970e8bc8d0c", "clear": true, "clear_note": ""}
-{"key": "4be18af73d75", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 55 is plain text, not a link", "affects": true, "affects_note": "the title names a test-only change"}
-{"key": "6bf3602c41fb", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 56 is plain text, not a link", "affects": true, "affects_note": "the title names the visible card fix"}
-{"key": "18b45fed251c", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 57 is plain text, not a link", "affects": true, "affects_note": "the title names the visible click feedback"}
-{"key": "6d046ca40674", "clear": false, "clear_note": "four facts in one sentence"}
-{"key": "b68edddbd930", "clear": false, "clear_note": "four facts in one sentence"}
-{"key": "b31df8635062", "clear": false, "clear_note": "three facts in one sentence"}
+// Two more readings follow the card rule INF-16227 merged in
+// `CARD_AUTHORING`, and every recorded card carries both. `oriented` is true
+// when the card's title and opening tell a captain who has forgotten the
+// work which ask or finding it is about, in their terms, and where that work
+// stands, before its answer; false when it opens on a result, a detail or a
+// code name they must remember to place. `next_step` is true when the card
+// says what happens next and who does it, and a decision's choices each say
+// what follows; false when the next step goes unsaid, or a choice such as
+// Later, Accept or Stop says nothing of what follows. `oriented_note` and
+// `next_step_note` say which words. `oriented_share` and `next_step_share`
+// score them.
+{"key": "c00c0ef8c1c9", "clear": true, "clear_note": "", "oriented": true, "oriented_note": "Six tasks from Sep 1-5 sit idle; none of them is running: the finding and its state", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "98a4f99fa7ae", "clear": true, "clear_note": "", "oriented": true, "oriented_note": "All six idle tasks are cancelled: the work it reports and where it stands", "next_step": true, "next_step_note": "their worktrees stay until hygiene retires them: what happens next and its owner"}
+{"key": "1a8893c57f2e", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on the plan's steps, with no ask it serves or when", "next_step": false, "next_step_note": "Go ahead and Stop say nothing about what each starts or who"}
+{"key": "65042f10a1ba", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "Recommends keeping delivered but never says what switching status would put at risk.", "oriented": false, "oriented_note": "opens on its answer, Keep delivered, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "4cb1e2cbfd25", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "PR 95 is text", "oriented": false, "oriented_note": "opens on a detail of who writes the status, with no ask", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "a2dfa464b566", "clear": false, "clear_note": "a figure of speech: no model in the loop", "oriented": false, "oriented_note": "opens on Yes, with no question named", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "cb7d4b03b441", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "9553cece238c", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "37e67ea9dcf2", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "dd9ab0cfd9df", "clear": false, "clear_note": "eleven steps of 42 words each", "affects": false, "affects_note": "says one PR for one behavior, never what people would notice", "oriented": false, "oriented_note": "opens on what folding means, with no ask or state", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "4761979a9e8a", "clear": true, "clear_note": "", "affects": false, "affects_note": "names the stored status, not what people would notice", "stakes": false, "stakes_note": "Proposes the new stored status but says neither how serious the problem is nor what people would notice.", "oriented": false, "oriented_note": "opens on the proposal, with no ask it serves or state", "next_step": false, "next_step_note": "Make the change and Keep as is say nothing about who does what next"}
+{"key": "d970e8bc8d0c", "clear": true, "clear_note": "", "oriented": true, "oriented_note": "None of the three clicks merged anything, under a title naming the clicks: the finding and its state", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "4be18af73d75", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 55 is plain text, not a link", "affects": true, "affects_note": "the title names a test-only change", "oriented": true, "oriented_note": "the title names the pull request and its fix, and CI is green says where it stands", "next_step": false, "next_step_note": "Later says nothing about what follows or when"}
+{"key": "6bf3602c41fb", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 56 is plain text, not a link", "affects": true, "affects_note": "the title names the visible card fix", "oriented": true, "oriented_note": "the title names the pull request and its fix, and CI is green says where it stands", "next_step": false, "next_step_note": "Later says nothing about what follows or when"}
+{"key": "18b45fed251c", "clear": true, "clear_note": "", "pr_links": false, "pr_links_note": "the address of PR 57 is plain text, not a link", "affects": true, "affects_note": "the title names the visible click feedback", "oriented": true, "oriented_note": "the title names the pull request and its fix, and CI is green says where it stands", "next_step": false, "next_step_note": "Later says nothing about what follows or when"}
+{"key": "6d046ca40674", "clear": false, "clear_note": "four facts in one sentence", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "b68edddbd930", "clear": false, "clear_note": "four facts in one sentence", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "b31df8635062", "clear": false, "clear_note": "three facts in one sentence", "oriented": false, "oriented_note": "opens on a code detail, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
 {"key": "4a0f8567b910", "plain": true, "note": "the app's own card when GitHub stops accepting the sign-in, with nothing waiting: GitHub is the host the person chose; sign-in, your first mate, pull requests, kept on this computer", "from": "tests/e2e/forge-signin.spec.ts"}
-{"key": "2a1d07ba7c03", "clear": true, "clear_note": "", "stakes": true, "stakes_note": "Recommends waiting: the sign-in test fails one run in five, and releasing would show that to everyone who signs in."}
-{"key": "6a71e5af3d0c", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends a longer pause and says nothing of how serious it is or what it changes."}
-{"key": "69f569af2710", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends raising the pressure and says nothing of why or what it changes."}
-{"key": "1b862e1d8e12", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends keeping sage apart and says nothing of what a shared valve would risk."}
-{"key": "352d59431eb3", "clear": true, "clear_note": ""}
-{"key": "7990f3c80c75", "clear": true, "clear_note": ""}
-{"key": "38f44e617f49", "clear": true, "clear_note": ""}
-{"key": "7af00a5bdfb2", "clear": true, "clear_note": ""}
-{"key": "045abbf65779", "clear": true, "clear_note": ""}
-{"key": "5657437c902c", "clear": true, "clear_note": ""}
-{"key": "a79abba3113d", "clear": true, "clear_note": ""}
-{"key": "1427182d39f3", "clear": true, "clear_note": ""}
-{"key": "89339cae633d", "clear": true, "clear_note": ""}
-{"key": "34eb34b0f841", "clear": true, "clear_note": ""}
-{"key": "92aeb4c1be21", "clear": true, "clear_note": ""}
-{"key": "f44d995b5922", "clear": true, "clear_note": "", "affects": true, "affects_note": "The first sentence limits the change to testing.", "sections": true, "sections_note": "The choice follows the comparison of both lines.", "task_words": true, "task_words_note": "Start means run now; leave means keep it waiting.", "stakes": false, "stakes_note": "Recommends starting the check and says only testing changes, never how serious the north line reading is."}
-{"key": "2f2c294e8f63", "clear": true, "clear_note": "", "pr_links": true, "pr_links_note": "The example links to the named public pull request.", "affects": true, "affects_note": "The chart change is named in the first sentence."}
-{"key": "3f121fe2846c", "clear": true, "clear_note": ""}
-{"key": "60941c485097", "clear": true, "clear_note": ""}
-{"key": "7fa663ffa3c4", "clear": true, "clear_note": ""}
-{"key": "f88fb1869b65", "clear": true, "clear_note": ""}
-{"key": "e1b09dd88320", "clear": true, "clear_note": ""}
-{"key": "b6672365ca65", "clear": true, "clear_note": ""}
+{"key": "2a1d07ba7c03", "clear": true, "clear_note": "", "stakes": true, "stakes_note": "Recommends waiting: the sign-in test fails one run in five, and releasing would show that to everyone who signs in.", "oriented": true, "oriented_note": "the title names the captain's question and the body says where the fix stands", "next_step": true, "next_step_note": "Crewmate 1 is already working on the fix, and Wait for the fix, then release says what follows"}
+{"key": "6a71e5af3d0c", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends a longer pause and says nothing of how serious it is or what it changes.", "oriented": false, "oriented_note": "opens on a one-line instruction with no ask it serves or state", "next_step": false, "next_step_note": "Accept says nothing about what follows"}
+{"key": "69f569af2710", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends raising the pressure and says nothing of why or what it changes.", "oriented": false, "oriented_note": "opens on a one-line instruction with no ask it serves or state", "next_step": false, "next_step_note": "Accept says nothing about what follows"}
+{"key": "1b862e1d8e12", "clear": true, "clear_note": "", "stakes": false, "stakes_note": "The title recommends keeping sage apart and says nothing of what a shared valve would risk.", "oriented": false, "oriented_note": "opens on a one-line instruction with no ask it serves or state", "next_step": false, "next_step_note": "Accept says nothing about what follows"}
+{"key": "352d59431eb3", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a one-line instruction with no ask it serves or state", "next_step": false, "next_step_note": "Accept says nothing about what follows"}
+{"key": "7990f3c80c75", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a one-line instruction with no ask it serves or state", "next_step": false, "next_step_note": "Accept says nothing about what follows"}
+{"key": "38f44e617f49", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "7af00a5bdfb2", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "045abbf65779", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "5657437c902c", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "a79abba3113d", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "1427182d39f3", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "89339cae633d", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "34eb34b0f841", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a result, with no ask it serves or state of the work", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "92aeb4c1be21", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "one line naming a plan, with no ask or state", "next_step": false, "next_step_note": "Agree says nothing about what follows"}
+{"key": "f44d995b5922", "clear": true, "clear_note": "", "affects": true, "affects_note": "The first sentence limits the change to testing.", "sections": true, "sections_note": "The choice follows the comparison of both lines.", "task_words": true, "task_words_note": "Start means run now; leave means keep it waiting.", "stakes": false, "stakes_note": "Recommends starting the check and says only testing changes, never how serious the north line reading is.", "oriented": false, "oriented_note": "opens on what the check changes, not the ask or where the work stands", "next_step": false, "next_step_note": "Start the check names no doer or when; Leave it waiting says nothing of what follows"}
+{"key": "2f2c294e8f63", "clear": true, "clear_note": "", "pr_links": true, "pr_links_note": "The example links to the named public pull request.", "affects": true, "affects_note": "The chart change is named in the first sentence.", "oriented": false, "oriented_note": "opens on a reading's result, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "3f121fe2846c", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a reading's result, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "60941c485097", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a reading's result, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "7fa663ffa3c4", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a reading's result, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "f88fb1869b65", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a reading's result, with no ask it serves", "next_step": false, "next_step_note": "names no next step or owner"}
+{"key": "e1b09dd88320", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on a measurement detail, with no ask it serves", "next_step": false, "next_step_note": "says a second reading can help, but not who takes it or when"}
+{"key": "b6672365ca65", "clear": true, "clear_note": "", "oriented": false, "oriented_note": "opens on the filter's result, with no ask it serves", "next_step": true, "next_step_note": "The crew can leave this check closed: names the crew's next step and owner"}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "task-markers",
+      "reason": "Crewmates and the first mate can give a task short markers and list tasks by marker, so later work finds the task that already does it; only the crew reads them, and a person sees at most a quiet line on a task's timeline."
+    }
+  ]
+}

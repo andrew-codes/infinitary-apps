@@ -123,6 +123,12 @@ stdenv.mkDerivation {
     # Chromium's sandbox runs through the system's user namespaces on NixOS;
     # the store holds no setuid helper and no AppArmor profile.
     rm -f "$out/lib/infinitary/resources/apparmor-profile"
+    # Dawn, onnxruntime's WebGPU backend in the voice helper, dlopens
+    # libvulkan.so.1 from the executable's folder before any search path, so
+    # the wrapper's LD_LIBRARY_PATH never reaches it. Electron's own loader
+    # there looks for drivers only under /etc/xdg and /usr, never NixOS's
+    # /run/opengl-driver, and finds none; nixpkgs' loader looks there.
+    ln -sf ${lib.getLib vulkan-loader}/lib/libvulkan.so.1 "$out/lib/infinitary/libvulkan.so.1"
     # git: Linux ships no git of its own; the app's crew works through this one.
     # Xvfb: running work for another computer, the app draws its hidden
     # windows on a display of its own.

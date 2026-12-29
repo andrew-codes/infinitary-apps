@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "windows-task-record-tabs-draw",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's Activity, Cards and More show on Windows",
+      "body": "On a Windows computer, a task's Activity tab opened empty, its Cards tab listed nothing and Info was missing its More section. All three now show what the task holds.",
+      "noPicture": "These views look the same as they already do on a Mac or Linux computer; on Windows they now draw instead of staying empty.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { builtinModules, createRequire } from "node:module";
+import { builtinModules } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { ownHostModule } from "@shared/codeNames";
 import {
@@ -16,6 +15,7 @@ import {
   panelCardViewSource,
 } from "@shared/plugins/panelCards";
 import type TypeScript from "typescript";
+import { loadTypeScript } from "./typescriptModule";
 
 /**
  * The personal-extension compiler (talk-to-personalize Step 2, report
@@ -58,6 +58,8 @@ import type TypeScript from "typescript";
  * source in the graph: identical sources give the identical URL (and the
  * same module instance, in the renderer and in the core's `import()`), and
  * any edit gives a fresh one - that IS the hot reload and the cache bust.
+ * A compile leaves every file of its version whole, one an earlier compile
+ * was cut short on included.
  * Nothing here is ever evicted; the cache is small and the D-13 purge
  * clears it.
  */
@@ -105,18 +107,7 @@ const LOCAL_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".mjs"];
 const STYLESHEET_EXTENSION = ".css";
 const HASH_LENGTH = 16;
 
-/**
- * The TypeScript compiler, loaded at the first compile rather than with the
- * app's code: it is one of the largest files the app would otherwise read at
- * every start, and a start that compiles no panel never needs it
- * (docs/architecture.md, "Loading the main code").
- */
 let ts: typeof TypeScript;
-function loadTypeScript(): void {
-  // Required, not imported: the build's own panel compile runs this module
-  // in a module runner that is closed by the time it compiles.
-  ts ??= createRequire(import.meta.url)("typescript") as typeof TypeScript;
-}
 
 function transpileOptions(): TypeScript.CompilerOptions {
   return {
@@ -142,7 +133,7 @@ type GraphModule = {
 };
 
 export async function compilePersonalModule(options: CompileOptions): Promise<CompiledModule> {
-  loadTypeScript();
+  ts = loadTypeScript();
   const extensionRoot = await realDir(options.extensionDir);
   const entry = join(extensionRoot, PERSONAL_ENTRY_FILES[options.kind]);
   const views = options.kind === "panel" ? await cardViews(options.extensionId, extensionRoot) : [];
@@ -179,12 +170,8 @@ export async function compilePersonalModule(options: CompileOptions): Promise<Co
   const hash = contentHash(options.kind, ordered);
   const outputDir = join(options.cacheRoot, options.extensionId, hash);
   const entryPath = join(outputDir, outputName(relativeInside(extensionRoot, entry)));
-  if (!existsSync(entryPath)) {
-    for (const module of ordered) {
-      const target = join(outputDir, outputName(module.relative));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, module.output, "utf8");
-    }
+  for (const module of ordered) {
+    await writeMissing(join(outputDir, outputName(module.relative)), module.output);
   }
   return {
     hash,
@@ -193,6 +180,19 @@ export async function compilePersonalModule(options: CompileOptions): Promise<Co
     sourceFiles: ordered.map((module) => module.path),
     views,
   };
+}
+
+/**
+ * Writes one compiled file unless it already holds exactly this text. Every
+ * file is read on every compile, since a full disk or an ended app can leave
+ * any of them missing or part written, and the directory's name would keep it
+ * so until the source changed.
+ */
+async function writeMissing(path: string, output: string): Promise<void> {
+  const held = await readFile(path, "utf8").catch(() => null);
+  if (held === output) return;
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, output, "utf8");
 }
 
 /**

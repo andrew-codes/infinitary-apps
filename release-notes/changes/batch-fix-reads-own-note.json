@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-fix-reads-own-note",
+      "reason": "Checks only: the branch check of a held batch's fix, or of a change rebuilt on a batch's version, now reads that branch's own release note, so a bad or missing note fails there instead of in the batch's run."
+    }
+  ]
+}

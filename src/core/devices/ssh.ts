@@ -22,7 +22,8 @@ import { shellWord } from "./joinCommand";
  * before. A yes on the check line is checked against Firstmate's own list,
  * not written into the person's SSH settings. It stores no password. The one
  * run that types a password, once, to let Firstmate's own key in is
- * `./sshPassword.ts`; every other run asks nothing.
+ * `./sshPassword.ts`. An administrator step can instead answer sudo inside
+ * an already authenticated session (`../terminalStep/sshStep.ts`).
  */
 
 /** The ssh the home starts: the system's own, or a development run's stand-in (`INFINITARY_SSH`). */

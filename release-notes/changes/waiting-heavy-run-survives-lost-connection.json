@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "waiting-heavy-run-survives-lost-connection",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's waiting build or test run keeps its place through a brief hiccup",
+      "body": "With the System resource scheduler on, a heavy build or test run waiting its turn gave up the first time it could not reach Infinitary, even for a moment while the app was busy, so it lost its wait and looked like a failed test. Now it keeps its place and asks again. It still ends when its task is closed, when Infinitary quits or restarts, or when Infinitary stays out of reach for about five minutes.",
+      "noPicture": "No screen changes: only what a crewmate's waiting command does when it cannot reach the app for a moment.",
+      "noDocsSite": "No docs site page describes how a waiting heavy run asks for its turn.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

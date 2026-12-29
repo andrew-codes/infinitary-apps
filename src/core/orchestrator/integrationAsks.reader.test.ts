@@ -18,15 +18,18 @@ import {
   NOT_ALLOWED_WHY,
 } from "@shared/integrations";
 import {
+  APPROVAL_ROW_LIMIT,
   type BuildRowAsk,
   buildRowFieldOf,
   type ForgeWriteAsk,
   type IntegrationAsk,
+  type WebReadAsk,
   WRITE_ASK_CAP,
 } from "@shared/writeAsk";
 import { describe, expect, it, vi } from "vitest";
 import {
   bundledRunbooks,
+  endTurn,
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
@@ -201,6 +204,7 @@ describe("a reword on a reader's full approval card", () => {
     body: JSON.stringify({ body: words }),
     at,
   });
+  const FILLER = "fills-";
   const fullCard = async () => {
     const sent = vi.fn(
       async (_taskId: string, taken: IntegrationAskTaken): Promise<WriteAskSent> =>
@@ -240,20 +244,32 @@ describe("a reword on a reader's full approval card", () => {
         replaces === undefined ? ask : { ...ask, id: replaces },
       );
     };
-    for (const ask of rows) arrive(ask);
+    // The card's last free rows: kept naming it already, since each arrival
+    // draws every row again; the last of `rows` then draws them all.
+    for (const ask of rows.slice(0, -1)) arrive(ask);
+    for (let n = 0; n < APPROVAL_ROW_LIMIT - rows.length; n++)
+      h.tasks.delivery.keepWriteAsk(taskId, {
+        ...reply(`${FILLER}${n}`, 1000 + n, `Thanks for issue ${1000 + n}.`, 9),
+        card: cardId,
+      });
+    for (const ask of rows.slice(-1)) arrive(ask);
     await tick();
     const body = () => h.supervisor.cards.get(cardId)?.body ?? "";
-    const shown = () =>
-      [...body().matchAll(/data-inf-(?:ask|build)-row="([^"]+)"/g)].map((m) => m[1]);
+    const drawn = () =>
+      [...body().matchAll(/data-inf-(?:ask|build)-row="([^"]+)"/g)].map((m) => m[1] ?? "");
+    /** The rows this file names, without the ones that only fill the card. */
+    const shown = () => drawn().filter((id) => !id.startsWith(FILLER));
     const cardOf = (id: string) =>
       h.tasks.get(taskId)?.delivery?.writeAsks?.find((ask) => ask.id === id)?.card;
-    expect(shown()).toHaveLength(8);
+    expect(drawn()).toHaveLength(APPROVAL_ROW_LIMIT);
     return { h, taskId, sent, arrive, body, shown, cardOf };
   };
   const sentIds = (sent: ReturnType<typeof vi.fn>) =>
-    sent.mock.calls.map(([, taken]) =>
-      "ask" in (taken as IntegrationAskTaken) ? (taken as { ask: { id: string } }).ask.id : "-",
-    );
+    sent.mock.calls
+      .map(([, taken]) =>
+        "ask" in (taken as IntegrationAskTaken) ? (taken as { ask: { id: string } }).ask.id : "-",
+      )
+      .filter((id) => !id.startsWith(FILLER));
 
   it("keeps #152's row and shows the reworded #147 reply in the old one's row", async () => {
     const { arrive, body, shown } = await fullCard();
@@ -351,7 +367,7 @@ describe("a reword on a reader's full approval card", () => {
     expect(outcome).toEqual({ kind: "refused", why: NOT_ALLOWED_WHY, declined: true });
   });
 
-  // A card shows at most 8 rows; INF-8889's approved plan: a reply to an
+  // A full card starts another; INF-8889's approved plan: a reply to an
   // issue whose offer row waits on a later card goes as the captain ticked it.
   const offerFor = (issue: number, at: number): BuildRowAsk => ({
     ...offer,
@@ -512,7 +528,8 @@ describe("a reword on a reader's full approval card", () => {
     arrive(reply("reply-170", 170, "Thanks for issue 170.", 170));
     await tick();
     expect(cardOf("reply-167")).toBe("write-ask-offer-154");
-    expect(cardOf("reply-170")).toBe("write-ask-reply-170");
+    // It listed eight rows on a card, so this reply began one of its own.
+    h.tasks.delivery.listWriteAsk(taskId, "reply-170", "write-ask-reply-170");
     h.tasks.delivery.listWriteAsk(taskId, "held-154", "write-ask-offer-154~2");
 
     clickOnce(h, cardId, []);
@@ -655,6 +672,149 @@ describe("a reword on a reader's full approval card", () => {
       h.tasks.get(taskId)?.delivery?.writeAsks?.find((ask) => ask.id === "later-152")?.outcome,
     ).toBeUndefined();
     expect(rowsOn(h, "write-ask-later-152")).toEqual(["later-152"]);
+  });
+});
+
+// The nightly product audit (INF-16337): a reader's page ask still on its
+// card after its work was done held the first mate's close as done twice,
+// since the card still asked the captain. The fix retires the pages, never
+// opened, on the reader's finished report and in the first mate's close;
+// its writes and offer rows stay.
+describe("a reader's waiting pages once its work is done", () => {
+  const page: WebReadAsk = {
+    id: "page-forum",
+    kind: "web",
+    url: "https://forum.meter.example/t/idle?from=12",
+    place: "forum.meter.example",
+    at: 3,
+  };
+  const offer: BuildRowAsk = {
+    id: "offer-152",
+    kind: "build",
+    place: "GitHub",
+    issue: 152,
+    issueUrl: "https://github.com/octo/meter/issues/152",
+    start: "reproduce",
+    title: "Reproduce the stuck sync on issue 152",
+    goal: "Issue 152's stuck sync is reproduced or ruled out.",
+    why: "The reporter says sync stops after sleep.",
+    at: 1,
+  };
+  const reader = async (asks: readonly (ForgeWriteAsk | WebReadAsk | BuildRowAsk)[]) => {
+    const sent = vi.fn(
+      async (_taskId: string, taken: IntegrationAskTaken): Promise<WriteAskSent> =>
+        "ask" in taken
+          ? { ok: true, ask: taken.ask, call: "", place: "", outcome: { kind: "ran" } }
+          : { ok: false, call: "", place: "", outcome: { kind: "refused", why: taken.refused } },
+    );
+    const crewmate = fakeCrewmate();
+    const h = setup(crewmate, { sendTakenIntegrationAsk: sent, runbooks: bundledRunbooks() });
+    const folder = join(h.paths.fleetDir, "meter");
+    mkdirSync(join(folder, ".git"), { recursive: true });
+    const repo = seedProject(h.db, { id: "meter", name: "meter", path: folder, setupKind: "init" });
+    h.repos.configure(repo.id, { origin: "https://github.com/octo/meter.git" });
+    // An outside intake read is a step of its round, as INF-15758 was.
+    const { taskId } = await h.supervisor.intake.commission({
+      title: "Read issue 152",
+      intent: {
+        ...intentOf("read issue 152 and say what it needs"),
+        constraints: [{ kind: "read-only" as const }],
+      },
+      repoId: repo.id,
+      shape: { unsafe_data_reader: true, internal_step: true },
+    });
+    await tick();
+    for (const ask of asks) {
+      h.tasks.delivery.keepWriteAsk(taskId, ask);
+      h.supervisor.integrationAsks.askForge(taskId, ask);
+    }
+    await tick();
+    const kept = (id: string) =>
+      h.tasks.get(taskId)?.delivery?.writeAsks?.find((ask) => ask.id === id);
+    const rows = (cardId: string) =>
+      [
+        ...(h.supervisor.cards.get(cardId)?.body ?? "").matchAll(
+          /data-inf-(?:ask|build)-row="([^"]+)"/g,
+        ),
+      ].map((m) => m[1]);
+    const report = async (text: string, finished: boolean) => {
+      const receipt = await h.specs[0]?.onReport?.(
+        text,
+        undefined,
+        finished ? { finished: true } : undefined,
+      );
+      await endTurn(crewmate, taskId);
+      return receipt;
+    };
+    return { h, taskId, sent, kept, rows, report };
+  };
+
+  it("retires a finished reader's page, never opened, and keeps its offer row on the card", async () => {
+    const { h, sent, kept, rows, report } = await reader([offer, page]);
+    expect(rows("write-ask-offer-152")).toEqual(["page-forum", "offer-152"]);
+
+    const receipt = await report("Issue 152 reproduces after sleep.", true);
+
+    expect(receipt).toContain(`never opened: ${page.url}`);
+    expect(kept(page.id)?.outcome).toEqual({
+      kind: "refused",
+      why: "You reported your work finished, so the app never opened this page.",
+    });
+    expect(kept(offer.id)?.sentAt).toBeUndefined();
+    expect(rows("write-ask-offer-152")).toEqual(["offer-152"]);
+    expect(h.supervisor.cards.get("write-ask-offer-152")?.actions.length).toBeGreaterThan(0);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("takes a finished reader's card of pages down, so the first mate's close passes", async () => {
+    const { h, taskId, sent, kept, report } = await reader([page]);
+    expect(h.supervisor.cards.get("write-ask-page-forum")).toBeDefined();
+
+    await report("Issue 152 needs nothing more.", true);
+
+    expect(h.supervisor.cards.get("write-ask-page-forum")).toBeUndefined();
+    expect(kept(page.id)?.outcome).toEqual({
+      kind: "refused",
+      why: "You reported your work finished, so the app never opened this page.",
+    });
+    const closed = await h.supervisor.settling.done.close(taskId, { why: "answered" });
+    expect(closed.text).toContain('Closed METE-1 "Read issue 152" as answered.');
+    expect(closed).toMatchObject({ ok: true });
+    expect(h.tasks.get(taskId)?.status).toBe("done");
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("lets the first mate close a reader whose card asks only about a page, which retires never opened", async () => {
+    const { h, taskId, sent, kept, report } = await reader([page]);
+    await report("Issue 152 needs nothing more; one page waits on the captain.", false);
+    expect(h.supervisor.cards.get("write-ask-page-forum")?.actions.length).toBeGreaterThan(0);
+
+    const closed = await h.supervisor.settling.done.close(taskId, { why: "answered" });
+
+    expect(closed.text).toContain('Closed METE-1 "Read issue 152" as answered.');
+    expect(closed).toMatchObject({ ok: true });
+    expect(h.tasks.get(taskId)?.status).toBe("done");
+    expect(kept(page.id)?.outcome).toEqual({
+      kind: "refused",
+      why: "Your task closed as done, so the app never opened this page.",
+    });
+    expect(h.supervisor.cards.get("write-ask-page-forum")).toBeUndefined();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("still holds the first mate's close on a card with a write beside the page, which keeps waiting", async () => {
+    const { h, taskId, kept, rows, report } = await reader([comment, page]);
+    await report("Issue 152 needs a reply; it and one page wait on the captain.", false);
+
+    const held = await h.supervisor.settling.done.close(taskId, { why: "answered" });
+
+    expect(held).toMatchObject({ ok: false });
+    expect(held.text).toContain(
+      'its card "Allow writes on GitHub and web pages?" still asks the captain.',
+    );
+    expect(kept(page.id)?.sentAt).toBeUndefined();
+    expect(kept(comment.id)?.sentAt).toBeUndefined();
+    expect(rows("write-ask-comment")).toEqual(["comment", "page-forum"]);
   });
 });
 

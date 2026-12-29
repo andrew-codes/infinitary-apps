@@ -113,6 +113,7 @@ iPhone および iPad 向け Infinitary は [App Store](https://apps.apple.com/a
 - [Discord](https://discord.gg/Wsy2NpnZDu)：質問やコミュニティの制作物。
 - [X](https://x.com/getinfinitary)：ニュースと新しいリリース。
 - [リリース](https://github.com/infinitary-labs/infinitary-apps/releases)：バージョンごとの変更点。
+- [パネルとランブックのレジストリ](https://github.com/infinitary-labs/infinitary-apps/tree/registry)：みんなが共有するパネルとランブックと、自分のものを掲載する方法。
 
 ## ソースからビルド
 

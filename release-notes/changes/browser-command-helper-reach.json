@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "browser-command-helper-reach",
+      "reason": "A branch check now runs the browser tests that call a browser command when only that command's helper changes; this changes how the project's own checks choose tests, and nothing in the app."
+    }
+  ]
+}

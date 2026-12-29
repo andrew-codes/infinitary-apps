@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "phone-community",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Find and add shared runbooks and panels from your phone",
+      "body": "Settings in the iPhone, iPad and Android apps now has Community: the runbooks and panels people share, with one field to search them, and the project's GitHub, Discord and X pages. Add opens the same card as on your computer, and nothing is added until you press Add it there. Update or remove a runbook you added from Runbooks there; for a panel, use your computer or ask your first mate.",
+      "picture": {
+        "dark": "phone-community-dark.webp",
+        "light": "phone-community-light.webp",
+        "alt": "Community in the phone app's Settings: a field to find a runbook or panel above a shared runbook and two shared panels, each row with its name, author, version, one line about it and an Add button."
+      },
+      "docsSite": [
+        "iphone-and-ipad"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

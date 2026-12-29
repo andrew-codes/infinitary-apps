@@ -28,3 +28,21 @@ export const cardLiveReadsShape = {
   reads: cardReadsSchema.optional(),
   sql: cardViewsSchema.optional(),
 };
+
+/**
+ * What a card's frame is granted to read: the reads and views its own card
+ * declared, only while the card is open. A card its author ended stays
+ * drawn as it last was and stops updating (docs/ui-plugins.md, "A card's
+ * reads"), whoever wrote it.
+ */
+export function openCardGrant(card: {
+  ended?: unknown;
+  reads?: readonly string[];
+  sql?: readonly string[];
+}): { reads?: readonly string[]; sql?: readonly string[] } {
+  if (card.ended) return {};
+  return {
+    ...(card.reads ? { reads: card.reads } : {}),
+    ...(card.sql ? { sql: card.sql } : {}),
+  };
+}

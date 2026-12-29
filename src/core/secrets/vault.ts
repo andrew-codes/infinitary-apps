@@ -29,7 +29,16 @@ export type VaultEntry = {
    * no longer names.
    */
   consumer?: SecretConsumer;
+  /**
+   * The kept secret a program's key was copied from, and its version then
+   * (docs/secrets.md, "Handing a kept secret to a connection"): replacing that
+   * secret replaces this copy, and forgetting it names who holds one.
+   */
+  source?: SecretSource;
 };
+
+/** Which kept secret a copy came from, by reference, and the version it copied. */
+export type SecretSource = { ref: string; version: number };
 
 /**
  * One secret as the use prepared it: the record's name, reference, version and
@@ -47,6 +56,8 @@ export type SecretMetadataInput = {
   environment?: string;
   forProgram?: true;
   consumer?: SecretConsumer;
+  /** Kept only when given: any other write of a copy is a value of its own, which its source no longer replaces. */
+  source?: SecretSource;
 };
 
 /**
@@ -60,8 +71,17 @@ type Stored = { entry: Omit<VaultEntry, "revision">; mac: string; sealed: string
  * and only the fields this version understands leave the record.
  */
 function metadata(stored: Stored): VaultEntry {
-  const { ref, label, version, discoverable, updatedAt, environment, forProgram, consumer } =
-    stored.entry;
+  const {
+    ref,
+    label,
+    version,
+    discoverable,
+    updatedAt,
+    environment,
+    forProgram,
+    consumer,
+    source,
+  } = stored.entry;
   return {
     ref,
     label,
@@ -72,6 +92,7 @@ function metadata(stored: Stored): VaultEntry {
     ...(environment !== undefined ? { environment } : {}),
     ...(forProgram === true ? { forProgram } : {}),
     ...(consumer !== undefined ? { consumer } : {}),
+    ...(source !== undefined ? { source: { ref: source.ref, version: source.version } } : {}),
   };
 }
 
@@ -161,6 +182,9 @@ export class SecretVault {
       ...((options.consumer ?? previous?.consumer)
         ? { consumer: options.consumer ?? previous?.consumer }
         : {}),
+      ...(options.source
+        ? { source: { ref: options.source.ref, version: options.source.version } }
+        : {}),
     };
     const text = canonical(entry);
     const iv = randomBytes(12);
@@ -221,6 +245,8 @@ export class SecretVault {
       typeof entry.discoverable !== "boolean" ||
       (entry.forProgram !== undefined && entry.forProgram !== true) ||
       (entry.consumer !== undefined && !secretConsumerSchema.safeParse(entry.consumer).success) ||
+      (entry.source !== undefined &&
+        (!validRef(entry.source?.ref) || !Number.isInteger(entry.source.version))) ||
       typeof parsed.sealed !== "string" ||
       path !== this.path(entry.ref) ||
       !this.keys.verify("entries", canonical(entry), parsed.mac)

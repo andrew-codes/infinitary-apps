@@ -36,7 +36,7 @@ import {
 } from "./mockClaudeClient";
 import { regionShot } from "./pictures";
 import { readSavedData } from "./savedData";
-import { focusOn, pressKey } from "./windowKeys";
+import { focusOn, pressKey, someoneAtWindow } from "./windowKeys";
 
 /**
  * Live-sensor journeys do not use the quota fixture seam.
@@ -543,6 +543,9 @@ test.describe("the real quota sensor, end to end", () => {
       },
     });
     await resizeWindow(app.app, app.page, { width: 1280, height: 800 });
+    // A Mac with nobody at it asks Claude's client instead of reading a sign-in
+    // the app does not hold yet (docs/quota.md), so someone is at this one.
+    await someoneAtWindow(app.app, app.page);
     await openSubscriptions(app);
     const row = accountRow(app, CLAUDE_PERSONAL);
     await expect(row).toContainText("alex.one@example.com");

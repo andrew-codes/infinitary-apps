@@ -1,17 +1,21 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { shellWord } from "../../src/core/devices/joinCommand";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import type { RequiredAction } from "../../src/shared/requiredActions";
 import { scratchDir } from "../helpers/scratchDirs";
+import { startSshServer } from "../helpers/sshServer";
 import { cardBody } from "./frames";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { readInMain } from "./mainProcess";
 import { expandDock, nowRow, openGroup, pressRow } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { shownCard } from "./stack";
+import { pressKey, untilFocused } from "./windowKeys";
 
 /**
  * A step only the captain can do that runs in their own terminal (the #399
@@ -75,13 +79,10 @@ function seed(userDataDir: string, command: string, on: string[]): { key: string
   }
 }
 
-async function open(command: string, on: string[]) {
-  const userDataDir = scratchDir("infinitary-terminal-step-");
-  const row = seed(userDataDir, command, on);
-  const launched = await launchApp({
-    userDataDir,
-    env: { INFINITARY_TERMINAL_OPENER: standInOpener(scratchDir("infinitary-terminal-opener-")) },
-  });
+async function showStep(
+  launched: Awaited<ReturnType<typeof launchApp>>,
+  row: ReturnType<typeof seed>,
+) {
   const { app, page } = launched;
   await resizeWindow(app, page, { width: 1280, height: 900 });
   await expandDock(page, "now");
@@ -91,6 +92,16 @@ async function open(command: string, on: string[]) {
   const card = shownCard(page, TITLE);
   await expect(card).toBeVisible();
   return { launched, page, card, row };
+}
+
+async function open(command: string, on: string[]) {
+  const userDataDir = scratchDir("infinitary-terminal-step-");
+  const row = seed(userDataDir, command, on);
+  const launched = await launchApp({
+    userDataDir,
+    env: { INFINITARY_TERMINAL_OPENER: standInOpener(scratchDir("infinitary-terminal-opener-")) },
+  });
+  return showStep(launched, row);
 }
 
 /** The step's own card, which the host draws for the task the step filed. */
@@ -223,5 +234,70 @@ test("I ran it myself finishes the step from a window in front of none of its co
       .toBe(false);
   } finally {
     await launched.close();
+  }
+});
+
+// docs/keyboard.md and docs/required-actions.md: a paired window can finish
+// the step by keys, without opening a terminal on either computer.
+test("Run over SSH reviews the exact command by keyboard and records the remote exit", async () => {
+  const userDataDir = scratchDir("infinitary-step-home-");
+  const remote = scratchDir("infinitary-step-ssh-");
+  const receipt = join(remote, "receipt");
+  const command = `printf '%s' ready > ${shellWord(receipt)}`;
+  const row = seed(userDataDir, command, ["this-mac"]);
+  const server = await startSshServer();
+  const apps: Awaited<ReturnType<typeof launchApp>>[] = [];
+  try {
+    const home = await launchApp({
+      userDataDir,
+      env: {
+        INFINITARY_DEVICE_NAME: "Studio",
+        INFINITARY_JOINS_FROM_ANOTHER_MAC: "1",
+        INFINITARY_STAND_IN_OWN_SSH_PORT: String(server.port),
+      },
+    });
+    apps.push(home);
+    const invite = await home.page.evaluate(() =>
+      window.infinitary.devices.invite({ kind: "mac" }),
+    );
+    const view = await launchApp({
+      env: {
+        INFINITARY_DEVICE_NAME: "Laptop",
+        INFINITARY_SSH: server.ssh({ remote: { HOME: remote } }).program,
+      },
+    });
+    apps.push(view);
+    await joinByLink(view.page, invite.link);
+    await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
+      "data-remote-control",
+      "in-reach",
+    );
+    const { card, page } = await showStep(view, row);
+    const review = card.getByRole("button", { name: "Run over SSH" });
+    await expect(review).toBeVisible();
+    await pressKey(card.getByRole("button", { name: /^Not now/ }), "Shift+Tab");
+    await untilFocused(review);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Run on Studio" });
+    await expect(dialog.locator("[data-admin-command]")).toHaveText(command);
+    await untilFocused(dialog.getByLabel("Administrator password"));
+    await page.keyboard.press("Shift+Tab");
+    await untilFocused(dialog.getByRole("button", { name: "Run command" }));
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () => {
+        const step = (await home.page.evaluate(() => window.infinitary.tasks.board())).tasks.find(
+          (t) => t.key === row.key,
+        );
+        return [step?.status, step?.requiredAction?.result];
+      })
+      .toEqual(["done", "Ran over SSH"]);
+    expect(readFileSync(receipt, "utf8")).toBe("ready");
+  } finally {
+    try {
+      for (const app of apps.reverse()) await app.close();
+    } finally {
+      await server.stop();
+    }
   }
 });

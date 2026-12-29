@@ -41,11 +41,46 @@ export const SQL_VIEWS = [
   "v_projects_v1",
   "v_repos_v1",
   "v_task_time_v1",
+  "v_task_links_v1",
+  "v_task_tags_v1",
+  "v_cards_v1",
+  "v_card_answers_v1",
+  "v_card_threads_v1",
+  "v_captain_messages_v1",
 ] as const satisfies readonly SqlViewName[];
+
+/**
+ * The views the first mate and crewmates may query with `infinitary-task-axi
+ * sql` (docs/ui-plugins.md, "Agents' queries"): every published view but
+ * `v_feed_v1`, which holds the captain's recent messages to the first mate
+ * among its activity lines and whose task lines repeat `v_task_events_v1`.
+ * An agent reads each through its agent form, which holds back a reader's
+ * words (`src/core/storage/views.ts`, `agentViewSql`).
+ */
+export const SQL_AGENT_VIEWS = SQL_VIEWS.filter(
+  (name): name is Exclude<(typeof SQL_VIEWS)[number], "v_feed_v1"> => name !== "v_feed_v1",
+);
+
+export type SqlAgentViewName = (typeof SQL_AGENT_VIEWS)[number];
+
+/**
+ * The bits an agents' query reads for a task id (`fm_reader_hold`,
+ * `TaskGraph.readerHeld`): which of its values the agents' views hold back.
+ */
+export const READER_HOLD = {
+  /** An unsafe data reader: every line its timeline keeps may carry its words. */
+  words: 1,
+  /** A task whose title a reader wrote (`TaskGraph.titleOrigins`). */
+  title: 2,
+} as const;
+
+export function isAgentView(name: string): name is SqlAgentViewName {
+  return (SQL_AGENT_VIEWS as readonly string[]).includes(name);
+}
 
 /** The major and minor `v_version_v1` reports; see the file comment for when each moves. */
 export const SQL_VIEWS_MAJOR = 1;
-export const SQL_VIEWS_MINOR = 3;
+export const SQL_VIEWS_MINOR = 5;
 
 /** What a versioned view name looks like, published or not. */
 export const SQL_VIEW_NAME_PATTERN = /^v_[a-z][a-z0-9_]*_v[1-9][0-9]*$/;
@@ -78,6 +113,18 @@ export const SQL_LIMITS = {
   resultBytes: 262_144,
   /** Wall time of one statement before it is stopped. */
   timeMs: 250,
+} as const;
+
+/**
+ * An agent's query keeps the panels' caps on text, params, rows and bytes,
+ * and runs in a query process of its own (`SqlService` for agents) under a
+ * longer kill: 2 s plus the shell's margin still fits Pi's 3-second shell.
+ * The process stops once no query came for `idleMs`.
+ */
+export const SQL_AGENT_LIMITS = {
+  ...SQL_LIMITS,
+  timeMs: 2_000,
+  idleMs: 60_000,
 } as const;
 
 function utf8Bytes(text: string): number {

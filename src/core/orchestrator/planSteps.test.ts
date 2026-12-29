@@ -41,6 +41,7 @@ import { queueWaitOf } from "../tasks/queueWait";
 import { seedTask } from "../tasks/seedTask";
 import { queryTasks } from "../tasks/taskQuery";
 import type { CrewmateSpec } from "./crewSession";
+import { IDLE_IGNORED_MS } from "./idleLadder";
 import { Scheduler } from "./scheduler";
 import { lookOnClose, TASK_CLOSED_EVENT, TASK_EVENTS_ID, withTaskEvents } from "./taskEvents";
 import { renderWake, type WakeFacts } from "./wakes";
@@ -884,6 +885,35 @@ describe("an approved plan's chain", () => {
       await h.supervisor.starts.startQueuedNow(h.waiter.id);
       await tick();
       expect(h.tasks.get(h.waiter.id)?.startedAt).not.toBeNull();
+    });
+
+    // Review finding at the first version: the go's repeats ignored the
+    // owner, and a plan saved for later files its parts only on the captain's
+    // Start of its build, so the first mate has nothing to do there.
+    it("tells the first mate once about a waiter on a plan saved for later, with no repeats", async () => {
+      const h = await waitingOnPlan();
+      h.supervisor.cardActions.act(h.plan.id, "defer");
+      await tick();
+      const build = h.supervisor.intake.plan({
+        title: "Build the saved plan: Gemini sign-in",
+        intent: intentOf("plan a Google sign-in for Gemini plans"),
+        shape: { kind: "implement", basis: h.taskId },
+      });
+      expect(h.tasks.get(build.id)?.startPolicy).toBe("on-request");
+      h.inbox.ack(h.inbox.allFor(FIRSTMATE_RECIPIENT).map((row) => row.id));
+      await h.sweep();
+      await h.sweep();
+      expect(h.waits()).toHaveLength(1);
+      const told = () =>
+        h.inbox.wokenTimes(h.waiter.id, `plan-parts-wait:${h.waiter.id}:${h.taskId}`).length;
+      expect(told()).toBe(1);
+      for (let repeat = 1; repeat <= 4; repeat += 1) {
+        h.inbox.ack(h.inbox.allFor(FIRSTMATE_RECIPIENT).map((row) => row.id));
+        vi.setSystemTime(Date.now() + IDLE_IGNORED_MS);
+        await h.sweep();
+      }
+      expect(told()).toBe(1);
+      expect(h.tasks.get(h.waiter.id)).toMatchObject({ status: "open", startedAt: null });
     });
 
     it("tells the first mate once when the approval drops every part", async () => {

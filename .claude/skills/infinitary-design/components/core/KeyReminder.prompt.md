@@ -18,6 +18,7 @@ It has no accent: nothing on it waits for a press.
 **When it shows and goes.**
 Only a pointer's click shows it; Enter or Space on a button, a command's own key and command search never do, and a control with no key shows nothing.
 It shows for `--hold-key-reminder` (5 seconds), then goes; any key or another press takes it away at once, a press inside a panel's page included, and a click on another control with a key shows that one instead.
+It gives way to the line that says the disk did not confirm a change (`components/voice/VoiceInput.prompt.md`), which the same click can bring to the same place.
 It fades in as an in-place fade does, opacity only over `--dur-fast` on `--ease-out`, and when its time is up it fades out the same way; a key or a press still takes it away at once.
 Reduced motion makes both a cut.
 It stops for an action once the person pressed that action's key, until the key changes; the four card choice keys count as one.

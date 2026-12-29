@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "09458f6a717028f5"
-  "#where-automations-live":
-    "4d752cdec814c83c"
-  "#make-an-automation":
-    "84dbb4621596ed55"
-  "#when-it-runs":
-    "b5d239e3eb4521b1"
-  "#turn-it-on":
-    "daad71929ed133a3"
-  "#pause-change-or-delete":
-    "efd7220e4a5e77e2"
-  "#automations-from-a-projects-files":
-    "b5be092a38a745e0"
-  "#when-infinitary-is-closed":
-    "75c517d6a88b9a2d"
-  "#history":
-    "2bf386bd4c89b88d"
-  "#what-its-tasks-bring-you":
-    "d3bb156750640d67"
-  "#notes":
-    "5f18c1eb44373f41"
-  "#kept-running":
-    "573c0cd70aaa461d"
-  "#the-automation-panel":
-    "1b9072414d50d0fb"
 title: Automação
 description: Dê ao seu imediato um pedido que roda em um horário marcado ou quando algo acontece, e pause, mude ou releia qualquer um deles em Ajustes.
 ---
@@ -60,7 +33,7 @@ Escolha uma automação para lê-la ou mudá-la.
 5. Em **Diga ao seu imediato**, escreva o pedido.
 6. Escolha **Salvar rascunho** para guardá-la para depois, ou **Ativar…** para verificá-la e ligá-la.
 
-**Prévia** mostra os próximos três horários em que ela vai rodar, e o pedido do jeito que o seu imediato vai recebê-lo.
+**Prévia** mostra os próximos três horários em que ela vai rodar, e o pedido do jeito que o seu imediato vai recebê-lo. Numa automação em **A resposta muda**, **Ler uma vez** em **Prévia** faz a leitura uma vez e mostra as primeiras 10 linhas da resposta e quantas são; nada é salvo.
 Nada é enviado.
 
 ## Quando ela roda {#when-it-runs}
@@ -73,6 +46,13 @@ Nada é enviado.
 - **Quando algo acontece** roda sempre que algo novo acontece, como **Uma tarefa é fechada**, **O trabalho chega a uma tag**, ou um evento de algo que você conectou em Ajustes.
 
 **O trabalho chega a uma tag** acontece quando uma das tags do seu projeto contém todo o trabalho mesclado das tarefas que você nomeia, e diz qual tag é. Você pode dar um padrão de nome de tag, como `^v[0-9]`, para que só contem as tags cujo nome combina. O Infinitary olha a cada 5 minutos, e uma tag criada enquanto o app estava fechado conta na próxima olhada.
+
+**A resposta muda** acompanha uma leitura de algo que você conectou, como um caminho do GitHub, uma ferramenta de um servidor MCP ou uma leitura do Google, e só roda quando a resposta difere da última olhada. Cada execução lista as linhas adicionadas e quantas saíram. **Avisar quando** escolhe qualquer mudança ou só linhas novas, e **Depois de uma execução** espera 15 minutos antes da próxima olhada ou avisa a cada mudança. O Infinitary olha a cada minuto no GitHub e no GitLab e a cada 5 minutos no Bitbucket e no Google, e espera o quanto o serviço pedir. Uma leitura que pergunta a você antes só é feita depois que você liga a automação.
+
+Em **Quando**, o Infinitary diz quanto uma automação custa.
+Cada execução de **Repete**, **Todo dia**, **Nos dias escolhidos** ou **Uma vez** é um turno do seu imediato, mesmo quando nada mudou: a cada 15 minutos são cerca de 96 turnos por dia.
+Uma automação em **A resposta muda** verifica sem gastar seu limite, e só uma mudança é um turno, no máximo 4 por hora com **Esperar 15 minutos**.
+Para saber de algo antes de 15 minutos, observe a resposta em vez de repetir uma verificação.
 
 Uma automação diária ou semanal mantém o **Fuso horário** que você escolher, então ela roda no mesmo horário onde quer que o seu computador esteja.
 
@@ -89,6 +69,7 @@ Quando você escolhe **Ativar…**, a página mostra o que vai acontecer antes q
 - quando ela roda e em qual fuso horário,
 - o projeto e o pedido exatamente como o seu imediato o recebe,
 - os próximos horários em que ela roda,
+- quanto custa em turnos do seu imediato,
 - o que ela envia: o pedido e os detalhes do agendamento vão para a sua assinatura de IA e ficam na conversa do seu imediato, e nada mais ganha novo acesso,
 - o que acontece com um horário perdido.
 
@@ -108,6 +89,9 @@ Uma automação que se repete e que o seu imediato cria por conta própria esper
   Você também pode buscar **Pausar todas as automações** na busca de comandos.
 - **Excluir** e depois **Excluir de vez** a remove junto com o histórico.
   As tarefas e os cartões que ela gerou ficam.
+
+Uma automação que um manual traz, como a da Pulsação, pode ser pausada e retomada, mas não alterada nem excluída.
+Ela some quando você desativa o manual dela em **Ajustes** e depois **Manuais**.
 
 ## Automações dos arquivos de um projeto {#automations-from-a-projects-files}
 

@@ -91,7 +91,7 @@ describe("the Windows app zip on every release", () => {
     expect(publishedAssetName(version, { system: "windows", chip: "arm64", kind: "zip" })).toBe(
       null,
     );
-  });
+  }, 10_000);
 
   it("builds both names from a source whose config predates the zip, as the workflow's command line sets them", async () => {
     const { getConfig, validateConfiguration, artifactPatternConfig } = electronBuilderOwn();

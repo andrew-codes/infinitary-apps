@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "saved-pictures-leave-memory",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Tasks that make many pictures no longer run the app out of memory",
+      "body": "A picture a crewmate or your first mate makes or reads is now kept in the conversation's file instead of in memory, and read back when a request or a page needs it. Before, a day of picture-making on a Codex account could fill the background process's memory until it crashed, and opening the same conversations again could crash it once more.",
+      "noPicture": "No screen changes: pictures show as before, and the app uses less memory.",
+      "noDocsSite": "No page describes how a conversation's pictures are held, and nothing a person does changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

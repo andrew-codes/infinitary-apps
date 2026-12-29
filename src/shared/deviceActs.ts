@@ -4,9 +4,11 @@ import { runsForAnotherFirstmate } from "./sshConnection";
 
 /**
  * Which of a computer's own acts Settings → Devices offers for it, read for
- * its row and for the first mate's card that opens it
+ * its row and for the first mate's cards: the one that opens it
  * (`src/shared/handoverActions.ts`), so a card never sends the captain to a
- * control the row does not show. `settling` is the row's own: a removal,
+ * control the row does not show, and the one whose press keeps a copy there
+ * (`offersStandby`, read by `src/core/orchestrator/settingPressWords.ts`).
+ * `settling` is the row's own: a removal,
  * an update or a move under way there, which the first mate's card reads
  * as the computer's removal alone. A computer that left for another first
  * mate offers only Remove.

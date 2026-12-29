@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-panel-language-journeys",
+      "reason": "The iPhone and Android language journeys now open the Batches panel and its card in each language and check their words; the fix they check ships with its own note, phone-panel-language, so nothing a person sees changes here."
+    }
+  ]
+}

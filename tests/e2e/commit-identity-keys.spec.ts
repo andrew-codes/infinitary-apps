@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
-import { type GitHubStub, seedGitHubSignIn, startGitHubStub } from "./githubStub";
+import {
+  type GitHubStub,
+  STUB_LOGIN,
+  STUB_NAME,
+  STUB_USER_ID,
+  seedGitHubSignIn,
+  startGitHubStub,
+} from "./githubStub";
 import { type LaunchedApp, launchApp } from "./launch";
 import { settingsSection } from "./settings";
 import { pressKey, runFromSearch, typeInto } from "./windowKeys";
@@ -15,7 +22,10 @@ import { pressKey, runFromSearch, typeInto } from "./windowKeys";
  *   Enter on Commits as' Change opens its form with the focus on Name, a name
  *   and email typed there save with Enter, the row then shows them and the
  *   focus is back on Change, and Use Git's settings clears them again, each
- *   held by the core's own sign-in view.
+ *   held by the core's own sign-in view. With nothing saved, the row names
+ *   the account's private address GitHub issues as what commits carry when
+ *   Git's settings name nobody (SCR-2867's approved plan, part
+ *   account-address), learnt by the health read of a sign-in made before.
  * - Data: a github.com sign-in already on file (`seedGitHubSignIn`), which
  *   the app's real health read checks against the local GitHub stand-in.
  * - Completion signal: `window.infinitary.forges.list()` answers the saved
@@ -27,6 +37,8 @@ import { pressKey, runFromSearch, typeInto } from "./windowKeys";
  */
 
 const NAME = "Ada Example";
+/** GitHub's documented private address form, ID+USERNAME@users.noreply.github.com. */
+const ACCOUNT_ADDRESS = `${STUB_NAME} <${STUB_USER_ID}+${STUB_LOGIN}@users.noreply.github.com>`;
 const EMAIL = "ada@example.invalid";
 
 let launched: LaunchedApp | undefined;
@@ -57,6 +69,7 @@ test("Commits as under the GitHub row saves a name and email, and goes back to G
   );
   const change = identity.locator("[data-commit-identity-change]");
   const value = identity.locator("[data-commit-identity-value]");
+  await expect(value).toContainText(ACCOUNT_ADDRESS);
   await pressKey(change, "Enter");
   const name = identity.getByLabel(m.settingsAddProjectName());
   const email = identity.getByLabel(m.settingsForgeCommitEmail());
@@ -69,6 +82,7 @@ test("Commits as under the GitHub row saves a name and email, and goes back to G
 
   await expect.poll(saved).toEqual({ name: NAME, email: EMAIL });
   await expect(value).toContainText(EMAIL);
+  await expect(value).not.toContainText(ACCOUNT_ADDRESS);
   // Saving gives the focus back to Change.
   await expect(change).toBeFocused();
 
@@ -76,5 +90,6 @@ test("Commits as under the GitHub row saves a name and email, and goes back to G
   await pressKey(identity.getByRole("button", { name: m.settingsForgeCommitDefault() }), "Enter");
   await expect.poll(saved).toBeNull();
   await expect(value).not.toContainText(EMAIL);
+  await expect(value).toContainText(ACCOUNT_ADDRESS);
   await expect(change).toBeFocused();
 });

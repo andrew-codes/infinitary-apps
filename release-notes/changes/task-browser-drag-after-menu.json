@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-drag-after-menu",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's drag no longer misses when a menu closes first",
+      "body": "In a task's built-in browser on Linux, a crewmate's drag could press beside its item when moving the pointer there closed an open menu and shifted the page, and the crewmate was told the drag was done. The drag now finds the item where the page has moved it.",
+      "noPicture": "The page looks the same; what changed is where a crewmate's drag presses.",
+      "noDocsSite": "The crew's browser page already says a crewmate clicks and drags on a page; this fix only makes such a drag land.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

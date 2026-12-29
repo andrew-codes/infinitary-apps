@@ -26,6 +26,7 @@ import {
   splitSize,
   themeSchema,
 } from "@shared/preferences";
+import { joinLooks, splitLooks, type ThemeLooks, themeLooksSchema } from "@shared/themeLook";
 import { z } from "zod";
 import { LOOPBACK_ADDRESS } from "../connection/addresses";
 import {
@@ -145,6 +146,9 @@ const ownThemesFileSchema = z.strictObject({
   version: z.literal(1),
   themes: ownColorThemesSchema,
 });
+/** Their looks, apart: a build from before looks reads the themes' file strictly (docs/themes.md, "A theme's look"). */
+const OWN_THEME_LOOKS_FILE = "own-theme-looks.json";
+const themeLooksFileSchema = z.strictObject({ version: z.literal(1), looks: themeLooksSchema });
 /**
  * Says this computer's own styles and themes joined the one list its home
  * keeps (docs/view.md, "Your own styles and themes"): from then on the look's
@@ -160,6 +164,8 @@ const OWN_LIST_JOINED_FILE = "own-list-joined.json";
  * so only its own word drops one. It goes with the grant, as the joined mark does.
  */
 const OWN_LIST_FILE = "own-list.json";
+/** That copy's looks, apart for the same reason. */
+const OWN_LIST_LOOKS_FILE = "own-list-looks.json";
 const ownListFileSchema = z.strictObject({ version: z.literal(1), list: ownListSchema });
 /**
  * The grant this app kept its own first mate beside: it came while the
@@ -327,12 +333,15 @@ export class JoinedHome {
   join(grant: DeviceGrant, joinedAt: number, name: string | null = null): Joined {
     const joined: Joined = { version: 1, grant, name, joinedAt };
     this.writeHome(joined);
-    rmSync(join(this.dir, LEFT_FILE), { force: true });
-    rmSync(join(this.dir, OWN_LIST_JOINED_FILE), { force: true });
-    rmSync(join(this.dir, OWN_LIST_FILE), { force: true });
-    rmSync(join(this.dir, HOME_NUMBER_FILE), { force: true });
-    rmSync(join(this.dir, HOME_TAKE_OVER_FILE), { force: true });
-    rmSync(join(this.dir, STEPPED_DOWN_FILE), { force: true });
+    this.remove(
+      LEFT_FILE,
+      OWN_LIST_JOINED_FILE,
+      OWN_LIST_FILE,
+      OWN_LIST_LOOKS_FILE,
+      HOME_NUMBER_FILE,
+      HOME_TAKE_OVER_FILE,
+      STEPPED_DOWN_FILE,
+    );
     return joined;
   }
 
@@ -568,27 +577,39 @@ export class JoinedHome {
 
   /** This first mate's list as last heard here (`OWN_LIST_FILE`); null when none or unreadable. */
   ownListCopy(): OwnList | null {
-    const path = join(this.dir, OWN_LIST_FILE);
-    if (!existsSync(path)) return null;
-    try {
-      return ownListFileSchema.parse(JSON.parse(readFileSync(path, "utf8"))).list;
-    } catch {
-      return null;
-    }
+    const saved = this.saved(OWN_LIST_FILE, ownListFileSchema);
+    if (!saved) return null;
+    const themes = joinLooks(saved.list.themes, this.themeLooks(OWN_LIST_LOOKS_FILE));
+    return { ...saved.list, themes };
   }
 
   keepOwnListCopy(list: OwnList): void {
-    this.write(OWN_LIST_FILE, { version: 1, list });
+    const { themes, looks } = splitLooks(list.themes);
+    this.write(OWN_LIST_FILE, { version: 1, list: { ...list, themes } });
+    this.keepThemeLooks(OWN_LIST_LOOKS_FILE, looks);
+  }
+
+  /** The looks kept in a file beside their themes; one that cannot be read is none. */
+  private themeLooks(file: string): ThemeLooks {
+    return this.saved(file, themeLooksFileSchema)?.looks ?? {};
+  }
+
+  private keepThemeLooks(file: string, looks: ThemeLooks): void {
+    if (Object.keys(looks).length === 0) this.remove(file);
+    else this.write(file, { version: 1, looks });
   }
 
   /** Deletes the grant and what belongs to it alone, as Leave does, without a note. */
   dropGrant(): void {
-    rmSync(join(this.dir, HOME_FILE), { force: true });
-    rmSync(join(this.dir, HOME_ADDRESSES_FILE), { force: true });
-    rmSync(join(this.dir, OWN_LIST_JOINED_FILE), { force: true });
-    rmSync(join(this.dir, OWN_LIST_FILE), { force: true });
-    rmSync(join(this.dir, HOME_NUMBER_FILE), { force: true });
-    rmSync(join(this.dir, STEPPED_DOWN_FILE), { force: true });
+    this.remove(
+      HOME_FILE,
+      HOME_ADDRESSES_FILE,
+      OWN_LIST_JOINED_FILE,
+      OWN_LIST_FILE,
+      OWN_LIST_LOOKS_FILE,
+      HOME_NUMBER_FILE,
+      STEPPED_DOWN_FILE,
+    );
   }
 
   /** Notes that this app kept its own first mate when the grant for `deviceId` came. */
@@ -716,8 +737,10 @@ export class JoinedHome {
     else this.write(COLOR_THEME_FILE, { version: 1, theme: colorTheme, base: appearance.theme });
     // A look without them keeps the saved ones, as the home's own store does.
     if (ownColorThemes === undefined) return;
+    const { themes, looks } = splitLooks(ownColorThemes);
     if (ownColorThemes.length === 0) rmSync(join(this.dir, OWN_THEMES_FILE), { force: true });
-    else this.write(OWN_THEMES_FILE, { version: 1, themes: ownColorThemes });
+    else this.write(OWN_THEMES_FILE, { version: 1, themes });
+    this.keepThemeLooks(OWN_THEME_LOOKS_FILE, looks);
   }
 
   /**
@@ -827,13 +850,8 @@ export class JoinedHome {
 
   /** The saved own color themes; a file that cannot be read is none. */
   private ownThemes(): NonNullable<Appearance["ownColorThemes"]> {
-    const path = join(this.dir, OWN_THEMES_FILE);
-    if (!existsSync(path)) return [];
-    try {
-      return ownThemesFileSchema.parse(JSON.parse(readFileSync(path, "utf8"))).themes;
-    } catch {
-      return [];
-    }
+    const themes = this.saved(OWN_THEMES_FILE, ownThemesFileSchema)?.themes ?? [];
+    return joinLooks(themes, this.themeLooks(OWN_THEME_LOOKS_FILE));
   }
 
   /** Each panel's projects as saved beside the look, or null when none are. */
@@ -879,6 +897,21 @@ export class JoinedHome {
     } catch {
       return null;
     }
+  }
+
+  /** A file as its schema reads it; null when missing or unreadable. */
+  private saved<T>(file: string, schema: z.ZodType<T>): T | null {
+    const path = join(this.dir, file);
+    if (!existsSync(path)) return null;
+    try {
+      return schema.parse(JSON.parse(readFileSync(path, "utf8")));
+    } catch {
+      return null;
+    }
+  }
+
+  private remove(...files: string[]): void {
+    for (const file of files) rmSync(join(this.dir, file), { force: true });
   }
 
   private write(file: string, value: unknown): void {

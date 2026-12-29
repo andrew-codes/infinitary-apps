@@ -23,7 +23,12 @@ import {
 import type { Card } from "@shared/cards";
 import { choiceWords, STANDING_WORDS_FROM } from "@shared/holds";
 import { servedNumber } from "@shared/i18n/format";
-import { checkYesCovers, type ValidationScenario } from "@shared/liveValidation";
+import {
+  CHECK_ROW_VALUE,
+  checkRowField,
+  checkYesCovers,
+  type ValidationScenario,
+} from "@shared/liveValidation";
 import { describe, expect, it, vi } from "vitest";
 import {
   endTurn,
@@ -230,7 +235,7 @@ describe("a yes the captain gave on a crewmate's card", () => {
     if (!entry) throw new Error("the yes was not kept");
     await vi.waitFor(() =>
       expect(servedTo(h.crewmate)).toContain(
-        alreadyAllowedWords({ allowances: [entry] }, "crewmate", "github_write"),
+        alreadyAllowedWords({ allowances: [entry] }, "crewmate", "infinitary-forge-axi write"),
       ),
     );
   });
@@ -270,7 +275,7 @@ describe("a yes the captain gave on a crewmate's card", () => {
           allowances: [{ ...entry, from: { key: h.key, title: "Fix the sign-in check" } }],
         },
         "crewmate",
-        "github_write",
+        "infinitary-forge-axi write",
       ),
     );
   });
@@ -337,7 +342,11 @@ describe("a yes the captain gave on a crewmate's card", () => {
     h.tasks.graph.link(h.taskId, carrierId, "replaced-by", "firstmate");
     const record = h.tasks.get(carrierId);
     if (!record) throw new Error("the carrier is gone");
-    const served = alreadyAllowedWords(alreadyAllowed(h.tasks, record), "crewmate", "github_write");
+    const served = alreadyAllowedWords(
+      alreadyAllowed(h.tasks, record),
+      "crewmate",
+      "infinitary-forge-axi write",
+    );
     expect(served).toContain(`on ${h.key} "Fix the sign-in check", whose work this is`);
     await vi.waitFor(() => expect(servedTo(carrier)).toContain(served));
   });
@@ -365,7 +374,9 @@ describe("a yes the captain gave on a crewmate's card", () => {
 
   // INF-4446, the captain's "pivot to the fuller fix": a yes on a check's own
   // card is one of the captain's yeses, kept in the same record as the rest.
-  it("keeps a yes given on a check's own card with the others, so a later check names it and taking it back ends both", async () => {
+  // INF-18616, the captain's pick "any other check asks you on a new card":
+  // that yes lists its check and covers no other.
+  it("keeps a yes given on a check's own card with the others, covering that check alone until it is taken back", async () => {
     const h = await startedTask([], true);
     const live = await plannedChecks(h, [OWN_ACCOUNT, REPOSITORY_LIST]);
     await live.check("own-account-ask", OWN_ACCOUNT.id);
@@ -389,28 +400,162 @@ describe("a yes the captain gave on a crewmate's card", () => {
       covers: checkYesCovers(OWN_ACCOUNT),
       card: card.id,
       at: expect.any(Number),
+      checks: [
+        {
+          id: "own-account",
+          action: "Run the sign-in check against your own GitHub account.",
+          resources: "Your own GitHub account, signed in through the app",
+          cost: "One sign-in check; it changes nothing on the account",
+        },
+      ],
     };
     expect(h.tasks.get(h.taskId)?.delivery?.captainAllowances).toEqual([yes]);
     const record = h.tasks.get(h.taskId);
     if (!record) throw new Error("the task is gone");
     await vi.waitFor(() =>
       expect(servedTo(h.crewmate)).toContain(
-        alreadyAllowedWords(alreadyAllowed(h.tasks, record), "crewmate", "github_write"),
+        alreadyAllowedWords(
+          alreadyAllowed(h.tasks, record),
+          "crewmate",
+          "infinitary-forge-axi write",
+        ),
       ),
     );
-    // The crewmate judges that yes covers a second check on the same sign-in.
-    const cardsBefore = h.supervisor.cards.snapshot().length;
-    await live.check("repositories-from-yes", REPOSITORY_LIST.id, card.id);
-    await live.run("both-checks");
-    expect(h.tasks.get(h.taskId)?.delivery?.liveValidation?.runs.map((r) => r.id)).toEqual([
-      "both-checks",
-    ]);
-    expect(h.supervisor.cards.snapshot()).toHaveLength(cardsBefore);
-    h.supervisor.overrides.withdrawAllowance(h.taskId, card.id);
-    await expect(live.run("after-take-back")).rejects.toThrow(OWN_ACCOUNT.id);
-    await expect(live.run("after-take-back", [REPOSITORY_LIST.id])).rejects.toThrow(
-      REPOSITORY_LIST.id,
+    // The second check runs on the same sign-in, and that yes does not list it.
+    await expect(live.check("repositories-from-yes", REPOSITORY_LIST.id, card.id)).rejects.toThrow(
+      "lists these checks and covers no other: own-account",
     );
+    await expect(live.run("both-checks")).rejects.toThrow(REPOSITORY_LIST.id);
+    await live.run("own-account-alone", [OWN_ACCOUNT.id]);
+    expect(h.tasks.get(h.taskId)?.delivery?.liveValidation?.runs.map((r) => r.id)).toEqual([
+      "own-account-alone",
+    ]);
+    h.supervisor.overrides.withdrawAllowance(h.taskId, card.id);
+    await expect(live.run("after-take-back", [OWN_ACCOUNT.id])).rejects.toThrow(OWN_ACCOUNT.id);
+  });
+
+  // INF-18616 (#1331): a card's words named several checks while its yes
+  // covered one, and nothing said so.
+  it("asks about several checks on one card, keeps the ticked ones as one yes, and names the check left out", async () => {
+    const PROFILE: ValidationScenario = {
+      ...OWN_ACCOUNT,
+      id: "profile-page",
+      action: "Open your profile page through the fixed sign-in.",
+      cost: "One page read; it changes nothing on the account",
+    };
+    const h = await startedTask([], true);
+    const live = await plannedChecks(h, [OWN_ACCOUNT, REPOSITORY_LIST, PROFILE]);
+    await live.check("own-account-ask", OWN_ACCOUNT.id);
+    await live.check("repositories-ask", REPOSITORY_LIST.id);
+    const show = async (body: string, checks: string[]) =>
+      h.specs[0]?.onCard?.({
+        title: "Approve the sign-in checks on your account?",
+        body,
+        actions: [
+          { id: "approve", label: "Approve the checks", default: true },
+          { id: "hold", label: "Not now" },
+        ],
+        validationDecision: { request: "own-account-ask", action: "approve", checks },
+      });
+    const words = "<p>The checks sign in with your own account and change nothing on it.</p>";
+    // The ticks are the captain's alone, and one row is one check.
+    await expect(show(`${words}<script>tick()</script>`, ["repositories-ask"])).rejects.toThrow(
+      "carries no script",
+    );
+    await expect(show(words, ["own-account-ask"])).rejects.toThrow("distinct requests of one kind");
+    const answer = JSON.stringify(await show(words, ["repositories-ask"]));
+    expect(answer).toContain("holding no current yes: profile-page");
+    await endTurn(h.crewmate, h.taskId, "The checks wait on your approval.");
+    const card = h.supervisor.cards.snapshot().find((entry) => entry.taskId === h.taskId);
+    if (!card) throw new Error("the list card did not go up");
+    const left = card.body.slice(card.body.indexOf("data-inf-checks-left-out"));
+    expect(left).toContain(PROFILE.action);
+    expect(left).not.toContain(REPOSITORY_LIST.action);
+    h.supervisor.cardActions.act(card.id, "approve", "chrome", {
+      answers: [
+        { name: checkRowField("own-account-ask"), values: [], changed: true },
+        { name: checkRowField("repositories-ask"), values: [CHECK_ROW_VALUE], changed: false },
+      ],
+    });
+    await tick();
+    const delivery = h.tasks.get(h.taskId)?.delivery;
+    expect(
+      delivery?.captainAllowances?.map((yes) => [yes.card, yes.checks?.map(({ id }) => id)]),
+    ).toEqual([[card.id, ["repository-list"]]]);
+    expect(
+      delivery?.liveValidation?.permissions.map(({ request, state }) => [request.id, state]),
+    ).toEqual([
+      ["own-account-ask", "declined"],
+      ["repositories-ask", "approved"],
+    ]);
+    await expect(live.check("own-account-from-yes", OWN_ACCOUNT.id, card.id)).rejects.toThrow(
+      "covers no other: repository-list",
+    );
+  });
+
+  // INF-18616: one changed check takes the list's buttons, and the crewmate
+  // asks again on that same card with the ask that never changed.
+  it("asks a list again on its own card after a plan changes one of its checks", async () => {
+    const h = await startedTask([], true);
+    const live = await plannedChecks(h, [OWN_ACCOUNT, REPOSITORY_LIST]);
+    await live.check("own-account-ask", OWN_ACCOUNT.id);
+    await live.check("repositories-ask", REPOSITORY_LIST.id);
+    const show = (request: string, id?: string) =>
+      h.specs[0]?.onCard?.({
+        ...(id ? { id } : {}),
+        title: "Approve the sign-in checks on your account?",
+        body: "<p>The checks sign in with your own account and change nothing on it.</p>",
+        actions: [
+          { id: "approve", label: "Approve the checks", default: true },
+          { id: "hold", label: "Not now" },
+        ],
+        validationDecision: { request, action: "approve", checks: ["repositories-ask"] },
+      });
+    await show("own-account-ask");
+    await endTurn(h.crewmate, h.taskId, "The checks wait on your approval.");
+    const card = h.supervisor.cards.snapshot().find((entry) => entry.taskId === h.taskId);
+    if (!card) throw new Error("the list card did not go up");
+    // A second turn: what it writes on the card shows once that turn ends.
+    const turns = h.crewmate.promptCalls.length;
+    await h.supervisor.steer.steerCrewmate(h.taskId, "Sign in twice in that check.");
+    await vi.waitFor(() => expect(h.crewmate.promptCalls.length).toBe(turns + 1));
+    const repair = "b".repeat(40);
+    live.commit(repair);
+    h.tasks.delivery.recordChangeEvidence(h.taskId, { validationHead: repair });
+    const cost = "Two sign-ins to your own GitHub account";
+    const receipt = await h.specs[0]?.onReport?.("The check now signs in twice.", undefined, {
+      validation: {
+        kind: "plan",
+        previousRevision: 1,
+        reason: "The check signs in a second time.",
+        scenarios: [{ ...OWN_ACCOUNT, cost }, REPOSITORY_LIST],
+      },
+    });
+    expect(receipt).toContain("still wait unanswered: repositories-ask");
+    expect(h.supervisor.cards.shown(card.id)).toMatchObject({
+      title: "A check in this list changed before you answered",
+      actions: [],
+    });
+    await live.check("own-account-twice", OWN_ACCOUNT.id);
+    await show("own-account-twice", card.id);
+    await endTurn(h.crewmate, h.taskId, "Both checks wait on your approval again.");
+    expect(h.supervisor.cards.shown(card.id)?.body).toContain(cost);
+    h.supervisor.cardActions.act(card.id, "approve", "chrome", {
+      answers: ["own-account-twice", "repositories-ask"].map((request) => ({
+        name: checkRowField(request),
+        values: [CHECK_ROW_VALUE],
+        changed: false,
+      })),
+    });
+    await tick();
+    expect(
+      h.tasks
+        .get(h.taskId)
+        ?.delivery?.captainAllowances?.map((yes) => [
+          yes.card,
+          Object.fromEntries(yes.checks?.map((check) => [check.id, check.cost]) ?? []),
+        ]),
+    ).toEqual([[card.id, { "own-account": cost, "repository-list": REPOSITORY_LIST.cost }]]);
   });
 
   // INF-6250 finding 2: on INF-2279 the crewmate committed a repair while its
@@ -620,6 +765,97 @@ describe("a yes the captain gave on a crewmate's card", () => {
     expect(await refusal({ action: "drop", covers: COVERS })).toContain("not an ordinary action");
     expect(await refusal({ action: "maybe", covers: COVERS })).toContain("not an ordinary action");
     expect(await refusal({ action: "yes", covers: " " })).toContain("allows needs covers");
+  });
+
+  describe("on a card whose button also sends an answer (INF-20118)", () => {
+    const QUESTION = "Run one live check with your own account?";
+    const option = (value: string, more = "") =>
+      `<label><input type="radio" name="live-check" value="${value}" required${more}> ${value === "yes" ? "Yes, sign in once" : "No, finish without it"}</label>`;
+    const asking = (options: string) =>
+      `<p>The fix is built.</p><fieldset data-inf-options-only><legend>${QUESTION}</legend>${options}</fieldset>`;
+    const show = async (
+      h: Awaited<ReturnType<typeof startedTask>>,
+      when?: { question: string; values: string[] }[],
+      body = asking(option("yes") + option("no")),
+    ) =>
+      h.specs[0]?.onCard?.({
+        title: TITLE,
+        body,
+        actions: [
+          { id: "send", label: "Send my answers", default: true },
+          { id: "later", label: "Leave waiting" },
+        ],
+        allows: { action: "send", covers: COVERS, ...(when ? { when } : {}) },
+      });
+    const YES = [{ question: "live-check", values: ["yes"] }];
+
+    it("says on the card which answer the yes waits on, and records the answer that gave it", async () => {
+      const h = await startedTask();
+      await show(h, YES);
+      await endTurn(h.crewmate, h.taskId, "The sign-in check waits on your answer.");
+      const card = h.supervisor.cards.snapshot().find((entry) => entry.taskId === h.taskId);
+      expect(card?.body).toContain("Only if you choose “Yes, sign in once”");
+      h.supervisor.cardActions.act(card?.id ?? "", "send", "chrome", {
+        answers: [{ name: "live-check", values: ["yes"], changed: true }],
+      });
+      await tick();
+      expect(h.tasks.get(h.taskId)?.delivery?.captainAllowances?.map((yes) => yes.words)).toEqual([
+        `Send my answers, on the card "${TITLE}": ${QUESTION} Yes, sign in once`,
+      ]);
+    });
+
+    // The review of INF-20118: a no beside a yes must stay readable on the kept yes.
+    it.each([
+      ["a no", [{ name: "post-reply", values: ["no"], changed: true }], "No, keep it here"],
+      ["no answer", [], "not answered"],
+      [
+        "a skipped Default",
+        [{ name: "post-reply", values: ["yes"], changed: false, skipped: true as const }],
+        "not answered",
+      ],
+    ])("quotes %s to one named question beside a yes to another", async (_, other, quoted) => {
+      const h = await startedTask();
+      const reply =
+        '<fieldset data-inf-options-only><legend>Post the reply</legend><label><input type="radio" name="post-reply" value="yes" data-inf-recommended> Yes, post it</label><label><input type="radio" name="post-reply" value="no"> No, keep it here</label></fieldset>';
+      await show(
+        h,
+        [...YES, { question: "post-reply", values: ["yes"] }],
+        asking(option("yes") + option("no")) + reply,
+      );
+      await endTurn(h.crewmate, h.taskId, "Both wait on your answers.");
+      const card = h.supervisor.cards.snapshot().find((entry) => entry.taskId === h.taskId);
+      expect(card?.body).toContain(
+        `Only if you choose “${QUESTION} Yes, sign in once / Post the reply: Yes, post it”`,
+      );
+      h.supervisor.cardActions.act(card?.id ?? "", "send", "chrome", {
+        answers: [{ name: "live-check", values: ["yes"], changed: true }, ...other],
+      });
+      await tick();
+      expect(h.tasks.get(h.taskId)?.delivery?.captainAllowances?.map((yes) => yes.words)).toEqual([
+        `Send my answers, on the card "${TITLE}": ${QUESTION} Yes, sign in once; Post the reply: ${quoted}`,
+      ]);
+    });
+
+    it("refuses a mark that cannot tell the yes from a no, saying what passes", async () => {
+      const h = await startedTask();
+      await expect(show(h)).rejects.toThrow("Name the answers that mean yes in allows.when");
+      await expect(show(h, [])).rejects.toThrow("Name the answers that mean yes in allows.when");
+      await expect(show(h, [{ question: "live-check", values: [] }])).rejects.toThrow(
+        "List the values that mean yes",
+      );
+      await expect(show(h, [{ question: "live", values: ["yes"] }])).rejects.toThrow(
+        'names the question "live"',
+      );
+      await expect(show(h, [{ question: "live-check", values: ["ok"] }])).rejects.toThrow(
+        'names the value "ok"',
+      );
+      await expect(show(h, YES, asking(option("yes") + option("yes")))).rejects.toThrow(
+        'has 2 options with the value "yes"',
+      );
+      await expect(show(h, YES, asking(option("yes", " checked") + option("no")))).rejects.toThrow(
+        'arrives with "yes" already picked',
+      );
+    });
   });
 });
 

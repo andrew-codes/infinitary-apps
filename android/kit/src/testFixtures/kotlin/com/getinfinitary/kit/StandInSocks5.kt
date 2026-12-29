@@ -21,9 +21,10 @@ class StandInSocks5(private val password: String, private val forward: (String) 
     val proxy: PhoneTailscaleProxy get() = PhoneTailscaleProxy("127.0.0.1", port, password)
     /** Each address a client asked for, as `host:port`; an IPv4 address in dotted form, a name as sent. */
     val asked = CopyOnWriteArrayList<String>()
+    /** Each connection that reached its address through this proxy, in the order they reached it. */
+    private val forwards = CopyOnWriteArrayList<Forward>()
     /** How many connections reached their address through this proxy. */
-    @Volatile var forwarded = 0
-        private set
+    val forwarded: Int get() = forwards.size
     private val open = CopyOnWriteArrayList<Socket>()
 
     init {
@@ -60,10 +61,26 @@ class StandInSocks5(private val password: String, private val forward: (String) 
         val target = forward("$host:$port")?.let { runCatching { Socket(LOOPBACK, it) }.getOrNull() }
         if (target == null) { output.write(byteArrayOf(5, 4, 0, 1, 0, 0, 0, 0, 0, 0)); return client.close() }
         open += target
-        forwarded += 1
-        output.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, (port shr 8).toByte(), port.toByte()))
-        thread(isDaemon = true) { pipe(input, target.getOutputStream(), target, client) }
-        pipe(target.getInputStream(), output, client, target)
+        val forward = Forward("$host:$port").also(forwards::add)
+        try {
+            output.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, (port shr 8).toByte(), port.toByte()))
+            thread(isDaemon = true) { pipe(input, target.getOutputStream(), target, client) }
+            // Either side's end closes both sockets, so the connection is over once this pipe returns.
+            pipe(target.getInputStream(), output, client, target)
+        } finally {
+            target.close()
+            forward.held = false
+        }
+    }
+
+    /**
+     * The addresses of the connections after the first `count` that reached their address and are still open: neither
+     * the client nor the address has closed them.
+     */
+    fun heldAfter(count: Int): List<String> = forwards.drop(count).filter { it.held }.map { it.address }
+
+    private class Forward(val address: String) {
+        @Volatile var held = true
     }
 
     private fun pipe(from: InputStream, to: OutputStream, vararg sockets: Socket) {

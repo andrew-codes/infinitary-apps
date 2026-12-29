@@ -7,6 +7,7 @@ import type { QuotaSavedResetsView } from "@shared/quota";
 import { vi } from "vitest";
 import { createClaudeSessionFactory } from "../../src/core/claude/session";
 import { CrewSupervisor } from "../../src/core/orchestrator/crewSupervisor";
+import type { firstmateUsage } from "../../src/core/orchestrator/firstmateUsage";
 import {
   Flagship,
   type FlagshipOptions,
@@ -14,7 +15,7 @@ import {
 } from "../../src/core/orchestrator/flagship";
 import { appPathsFor } from "../../src/core/paths";
 import type { ModelRuntime } from "../../src/core/pi/types";
-import type { ModelSession, SessionSpec } from "../../src/core/session/session";
+import type { ModelSession, SessionFactory, SessionSpec } from "../../src/core/session/session";
 import { CardStore } from "../../src/core/storage/cardStore";
 import type { AccountDecisionInput } from "../../src/core/storage/decisionStore";
 import { InboxStore } from "../../src/core/storage/inboxStore";
@@ -80,13 +81,15 @@ export function runtimeKind(spec: SessionSpec | undefined): string | undefined {
 export function setupWithFlagship(options: {
   accounts: FlagshipAccount[];
   availableModels?: { provider: string; id: string }[];
+  /** The providers only a key set on the computer could ever have served; none unless a test names one. */
+  onlyComputerKeyServed?: readonly string[];
   catalog?: {
     provider: string;
     id: string;
     label: string;
   }[];
-  /** Serve Claude bindings on a fake Claude seat factory. */
-  claudeSeat?: boolean;
+  /** Serve Claude bindings on a fake Claude seat factory, or on this one, over its own app folder. */
+  claudeSeat?: boolean | { userData: string; sessions: SessionFactory };
   /** The fake Claude seat opens in a new session in place of this one, as for changed instructions. */
   claudeRenewedFrom?: string;
   /** A previous run's database: this setup is that app, restarted. */
@@ -95,14 +98,17 @@ export function setupWithFlagship(options: {
   recheckAllowance?: () => Promise<undefined>;
   /** Hears the seat weigh a saved reset for its spent account (docs/quota.md, "Saved resets on their own"). */
   savedResetsSpent?: (accountId: string) => void;
+  /** Each Pi seat answers for the model it was opened on, as a real one does, in place of the harness's stand-in model. */
+  seatsNameTheirModel?: boolean;
   /** Each Pi seat attach waits for this, as a real one waits on its runtime. */
   attachReady?: () => Promise<void>;
-  /** Which backends serve commands in place of tools; absent, none does. */
-  appToolCommands?: Parameters<typeof createTrackedAgent>[0]["appToolCommands"];
   /** The automations the first mate's seat reads at a move. */
   scheduler?: Parameters<typeof createTrackedAgent>[0]["scheduler"];
+  /** The first mate's side of a usage ledger: a real one's records (`firstmateUsage`) replace `usages`. */
+  usage?: Partial<ReturnType<typeof firstmateUsage>>;
 }) {
-  const paths = appPathsFor(scratchDir("infinitary-agent-"));
+  const realClaude = typeof options.claudeSeat === "object" ? options.claudeSeat : undefined;
+  const paths = appPathsFor(realClaude?.userData ?? scratchDir("infinitary-agent-"));
   const db: HarnessDatabase = options.db ?? openInMemoryDatabase();
   const settings = new SettingsStore(db);
   const repos = new RepoRegistry(db, paths.fleetDir);
@@ -221,7 +227,7 @@ export function setupWithFlagship(options: {
   const flagship = new Flagship(flagshipOptions);
   const sessions: FakeSession[] = [];
   const specs: SessionSpec[] = [];
-  const usages: { accountId?: string }[] = [];
+  const usages: { accountId?: string; requestStartedAt?: number }[] = [];
   const noted: { accountId: string; cutOff: CutOff }[] = [];
   const agent = createTrackedAgent({
     paths,
@@ -231,9 +237,9 @@ export function setupWithFlagship(options: {
     flagship,
     ...(options.recheckAllowance ? { recheckAllowance: options.recheckAllowance } : {}),
     ...(options.savedResetsSpent ? { savedResetsSpent: options.savedResetsSpent } : {}),
-    ...(options.appToolCommands ? { appToolCommands: options.appToolCommands } : {}),
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
     availableModels: () => options.availableModels ?? [{ provider: "openai-codex", id: "gpt-5.5" }],
+    onlyComputerKeyServed: (provider) => options.onlyComputerKeyServed?.includes(provider) === true,
     quotaModels: () => (options.catalog ? { generatedAt: "", models: options.catalog } : undefined),
     quotaLine: () => "quota",
     repos,
@@ -242,6 +248,7 @@ export function setupWithFlagship(options: {
     broadcastEvent: (event) => events.push(event),
     selfSourceDir: join(paths.userData, "self-source"),
     recordUsage: (input) => usages.push(input),
+    ...options.usage,
     // The vault's own rules, as S7 records them: a refusal or a lost
     // sign-in withholds the account; a spent allowance stands until its reset.
     noteCutOff: (accountId, cutOff) => {
@@ -258,34 +265,37 @@ export function setupWithFlagship(options: {
       pi: seatFactory("pi", async (spec) => {
         await options.attachReady?.();
         specs.push(spec);
-        const session = fakeSession();
+        const session = fakeSession(options.seatsNameTheirModel ? spec.model : undefined, "pi");
         sessions.push(session);
         return session;
       }),
       ...(options.claudeSeat
         ? {
-            claude: seatFactory("claude", async (spec) => {
-              // The real factory fails its attach with the client's sentence.
-              const login =
-                spec.binding.backend === "claude" ? find(spec.binding.accountId) : undefined;
-              if (login?.withheld === "client_missing") throw new Error(login.detail);
-              specs.push(spec);
-              const session = fakeSession({ provider: "anthropic-claude", id: "claude-opus" });
-              session.sessionId = "claude-session";
-              if (options.claudeRenewedFrom) {
-                session.sessionId = "claude-renewed";
-                session.renewal = { from: options.claudeRenewedFrom, changed: ["instructions"] };
-              }
-              session.detach = vi.fn(async () => {});
-              sessions.push(session);
-              return session;
-            }),
+            claude:
+              realClaude?.sessions ??
+              seatFactory("claude", async (spec) => {
+                // The real factory fails its attach with the client's sentence.
+                const login =
+                  spec.binding.backend === "claude" ? find(spec.binding.accountId) : undefined;
+                if (login?.withheld === "client_missing") throw new Error(login.detail);
+                specs.push(spec);
+                const session = fakeSession({ provider: "anthropic-claude", id: "claude-opus" });
+                session.sessionId = "claude-session";
+                if (options.claudeRenewedFrom) {
+                  session.sessionId = "claude-renewed";
+                  session.renewal = { from: options.claudeRenewedFrom, changed: ["instructions"] };
+                }
+                session.detach = vi.fn(async () => {});
+                sessions.push(session);
+                return session;
+              }),
           }
         : {}),
     },
   });
   return {
     agent,
+    paths,
     settings,
     events,
     cards: () => cards,

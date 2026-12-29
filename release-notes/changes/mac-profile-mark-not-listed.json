@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "mac-profile-mark-not-listed",
+      "kind": "fix",
+      "area": "settings",
+      "title": "A Mac profile installed by hand no longer looks mistyped in Settings",
+      "body": "On a Mac where someone installed your organization's Infinitary profile by hand, Settings → General no longer lists _manualProfile under Settings this version does not apply. macOS adds that mark to such a profile itself, so nobody mistyped it. A setting your organization did misspell is still listed there.",
+      "noPicture": "The change takes a row out of Settings, so there is nothing new to see.",
+      "noDocsSite": "The docs site's page for administrators does not describe the row that lists settings a version does not apply.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

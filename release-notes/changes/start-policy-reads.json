@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "start-policy-reads",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Infinitary answers sooner after your computer restarts",
+      "body": "With many open tasks, Infinitary could stop answering for a few seconds as it started, most of all just after the computer itself restarted. It was reading the whole history of every task whose delivery, merging or care you had changed. It now reads only what it still needs, and a crewmate no longer hears about the same change again each time the app starts.",
+      "noPicture": "Nothing on screen looks different: the window answers sooner while the app starts.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-fast-drags",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "The crew's browser drags without long waits on Linux and Windows",
+      "body": "On Windows and on Linux desktops that use X11, a crewmate's drag in a task's built-in browser could take over ten seconds, and a click or hover about a second, because the hidden page took each pointer move only when it next drew. A drag now takes a second or two at most, and a click or hover is answered at once. Your own click in a page you are controlling now also lands inside a part of the page from another site, such as a payment form, even when that part has only just appeared.",
+      "noPicture": "The page looks the same; what changed is how long a drag, click or hover takes, and that a click lands in a part of the page that has just appeared.",
+      "noDocsSite": "The crew's browser page already says a crewmate clicks and drags on a page; this fix changes only how long that takes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

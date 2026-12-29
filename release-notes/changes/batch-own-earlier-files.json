@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-own-earlier-files",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A change you approve again keeps all of its files in its batch",
+      "body": "When a crewmate brought its approved change up to date with the batch it was already in, and you approved it again, the batch could go on with only the newest edits and leave the change's earlier files out without saying so. The same could happen to a crewmate's fix for a batch whose checks failed. The batch now takes the whole change, or leaves it out and tells its crewmate why.",
+      "noPicture": "This changes which files a batch carries, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

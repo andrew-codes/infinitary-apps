@@ -8,8 +8,8 @@ import { isZeroOid, type RefCommand } from "./pktLine";
  *   (`refs/heads/`), never the repository's default branch or a project's
  *   working branch, and only one its task owns: its recorded branch, a
  *   branch it declared through the app, or one it created through the
- *   endpoint in this repository; a branch that does not exist yet may be
- *   created.
+ *   endpoint in this repository, here or on the computer it moved from;
+ *   a branch that does not exist yet may be created.
  * - A key that only fetches pushes nothing.
  * - The app's own git pushes the refs its one operation names.
  * - A push moves nothing unless every ref it names may move: each refused
@@ -23,7 +23,7 @@ export type PushRights =
       kind: "task";
       /** Branch names the task owns anywhere on this host: recorded and declared. */
       owned: ReadonlySet<string>;
-      /** Branch names the task created through the endpoint in this repository. */
+      /** Branch names the task created in this repository, through this endpoint or one a move carried them from. */
       createdHere: ReadonlySet<string>;
     }
   | { kind: "app"; refs: ReadonlySet<string> | "any" }

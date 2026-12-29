@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/all";
-import { ACTIONS, type ActionName } from "@shared/actions";
+import { ACTION_NAMES, ACTIONS, type ActionName } from "@shared/actions";
 import { type OwnStyle, ownStyleId, type SavedOwnStyle } from "@shared/ambientOwn";
 import type { DeviceView } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
@@ -12,15 +12,13 @@ import type { IntegrationsView } from "@shared/integrations";
 import type { CoreInvokeChannel } from "@shared/ipc";
 import type { ModelCheck } from "@shared/modelCheck";
 import { knownPanels } from "@shared/panelArrangement";
-import type { Appearance, Layout } from "@shared/preferences";
 import type { SecretsView } from "@shared/secrets";
 import type { StandbyViews } from "@shared/standby";
-import type { UpdateStatus } from "@shared/update";
-import { answerKeyReminders, answerWindowAsk } from "@shared/windowAnswer";
 import { WINDOW_ASK_WORDS } from "@shared/windowAsks";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeHost, quotaFixture } from "../../tests/helpers/bootedCore";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
+import { playSettingsWindow, type WindowSettings } from "../../tests/helpers/windowSettings";
 import { createActionTrail } from "./dispatcher/actionTrail";
 import { type CoreHandlers, createCatalogDispatch } from "./dispatcher/catalogDispatch";
 import { HOME_MOVE_WORDS } from "./homeMove/words";
@@ -262,10 +260,8 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       const ownLines = () =>
         said.filter((text) => text === ACTIONS["ambient-own-style"].done(named)).length;
       expect(ownLines()).toBe(1);
-      const look = JSON.parse((await tool("app_state").run({ area: "appearance" })).text);
-      expect(
-        look.find((line: { action: string }) => line.action === "ambient-own-style").current,
-      ).toEqual(named);
+      const look = JSON.parse((await tool("app_state").run({ action: "ambient-own-style" })).text);
+      expect(look.current).toEqual(named);
       // One style reads whole by its name in any case, as Settings reads it.
       const lateShift = (await appearance()).ambientOwnStyles?.find(
         (own) => own.name === "Late shift 1",
@@ -541,12 +537,15 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       const checked = await asked("models-check", { accountId: account.id });
       // INF-12506's finding 1: a checked answer also names when the catalog
       // Infinitary runs from was published; this account has no pi.dev
-      // overlay, so that is the date of the data Pi ships.
+      // overlay, so that is the date of the data Pi ships. INF-16348's
+      // approved plan, part 2: it also says no new models when the board
+      // marks none of Grok's as new.
       const shipped = getBuiltinModelDataGeneratedAt();
       expect(shipped).toEqual(expect.any(Number));
       expect(checked.reply.answer).toEqual({
         outcome: "checked",
         catalogAt: new Date(shipped ?? 0).toISOString(),
+        newModels: [],
       });
       expect(checked.lines).toEqual(["checked Grok work for new models: checked"]);
 
@@ -584,6 +583,41 @@ describe("the first mate's Settings actions, driven through the whole core", () 
         cannotRun: ["gpt-6.3-astra"],
         failsWithChatGpt: ["gpt-5.5"],
       });
+    } finally {
+      check.mockRestore();
+    }
+  });
+
+  // INF-16348's approved plan, part 2: the first mate's models-check carries
+  // what the row says - the Claude Code version asked as and each model the
+  // board marks new with the levels it takes, or an empty list.
+  it("answers a Claude check with the Claude Code version asked as and each new model's levels", async () => {
+    const claudeCheck: ModelCheck = {
+      outcome: "checked",
+      list: {
+        client: "claude-code",
+        clientVersion: "2.1.330",
+        newModels: [
+          { id: "claude-opus-5-6", name: "Claude Opus 5.6", slots: [] },
+          { id: "claude-sonnet-5-6", slots: ["medium", "low"] },
+        ],
+      },
+    };
+    const check = vi.spyOn(core.services, "checkModels").mockResolvedValue(claudeCheck);
+    try {
+      const checked = await asked("models-check", { accountId: "claude-max" });
+      expect(checked.reply.answer).toEqual({
+        outcome: "checked",
+        newModels: [
+          { id: "claude-opus-5-6", name: "Claude Opus 5.6", levels: [] },
+          { id: "claude-sonnet-5-6", levels: ["medium", "low"] },
+        ],
+        client: "claude-code",
+        clientVersion: "2.1.330",
+      });
+      check.mockResolvedValue({ outcome: "checked", list: { newModels: [] } });
+      const nothingNew = await asked("models-check", { accountId: "claude-max" });
+      expect(nothingNew.reply.answer).toEqual({ outcome: "checked", newModels: [] });
     } finally {
       check.mockRestore();
     }
@@ -684,16 +718,24 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       ],
     } as IntegrationsView);
     try {
-      const state = (await tool("app_state").run({})).text;
+      const index = JSON.parse((await tool("app_state").run({})).text) as {
+        areas: { area: string }[];
+      };
+      // Each area's lines, and each action's own page, which holds what its line leaves out.
+      const reads = await Promise.all([
+        ...index.areas.map(({ area }) => tool("app_state").run({ area })),
+        ...ACTION_NAMES.map((action) => tool("app_state").run({ action })),
+      ]);
+      const lines = reads.flatMap((read) => read.text.split("\n"));
+      const state = lines.join("\n");
       // Each sentinel reached the reads app_state makes: the device and the integration are there.
       expect(forgesView).toHaveBeenCalled();
       expect(devices).toHaveBeenCalled();
       expect(state).toContain("Mac mini");
       expect(state).toContain("Notes");
-      const lines = JSON.parse(state) as { action: string }[];
       for (const secret of [installId as string, userCode, login, runs])
         for (const line of lines)
-          expect(JSON.stringify(line), `${line.action} reads ${secret}`).not.toContain(secret);
+          expect(line, `${line.slice(0, 60)} reads ${secret}`).not.toContain(secret);
     } finally {
       forgesView.mockRestore();
       devices.mockRestore();
@@ -1081,6 +1123,8 @@ describe("the first mate's Settings actions, driven through the whole core", () 
         moving = false;
         return { ok: true, text: HOME_MOVE_WORDS.cancelling };
       },
+      // Starting a copy is another line on the same request, whose value is the computers.
+      "inf:devices:list": () => core.dispatch("inf:devices:list", []),
       "inf:standby:list": () => copies,
       "inf:standby:name": (deviceId, on) => {
         if (on || !copies.standbys.some((copy) => copy.deviceId === deviceId))
@@ -1179,80 +1223,8 @@ describe("the first mate's Settings actions, driven through the whole core", () 
     }
   });
 
-  /**
-   * The captain's pick on the review (add-window-target): what the first mate
-   * changes of a window's own Settings goes to the window the captain names.
-   * A Mac's window answers the live frame here through the window's own
-   * answer (`answerWindowAsk`), from a look and key reminder of its own, as
-   * `ViewBackend` answers from that Mac's own look.
-   */
-  const playWindow = (
-    deviceId: string,
-    own: {
-      appearance: Appearance;
-      layout?: Layout;
-      reminders?: boolean;
-      typingMark?: boolean;
-      update?: UpdateStatus;
-      /** The window's own Settings edit, made after the first mate read its look. */
-      editsAfterRead?: (appearance: Appearance) => Appearance;
-      /** The window's own Settings edit, made after the first mate read its layout. */
-      layoutEditsAfterRead?: (layout: Layout) => Layout;
-    },
-  ) =>
-    vi
-      .spyOn(core.services.workDevices, "liveToView")
-      .mockImplementation((to, channel, payload, change, one) => {
-        if (to !== deviceId || channel !== "inf:view:ask" || change !== "window-asks" || !one)
-          return false;
-        void answerWindowAsk(
-          payload,
-          deviceId,
-          async (asked, args) => {
-            if (asked === "inf:settings:appearance:get") return own.appearance;
-            if (asked === "inf:settings:appearance:set") {
-              own.appearance = args[0] as Appearance;
-              return own.appearance;
-            }
-            if (asked === "inf:settings:layout:get" && own.layout) return own.layout;
-            if (asked === "inf:settings:layout:set") {
-              own.layout = args[0] as Layout;
-              return own.layout;
-            }
-            if ((asked === "inf:update:check" || asked === "inf:update:status") && own.update)
-              return own.update;
-            return answerKeyReminders(
-              {
-                current: () => ({
-                  on: own.reminders ?? true,
-                  pressed: {},
-                  typingMark: own.typingMark,
-                }),
-                change: (next) => {
-                  if (typeof next === "boolean") own.reminders = next;
-                  else own.typingMark = next.typingMark;
-                  return { on: own.reminders ?? true, pressed: {}, typingMark: own.typingMark };
-                },
-              },
-              asked,
-              args,
-            );
-          },
-          (id, answer) =>
-            core.dispatch("inf:view:answer", [id, answer], { kind: "captain", view: deviceId }),
-        ).then(() => {
-          // The window's own Settings change something after its look was read.
-          if (own.editsAfterRead) {
-            own.appearance = own.editsAfterRead(own.appearance);
-            own.editsAfterRead = undefined;
-          }
-          if (own.layoutEditsAfterRead && own.layout) {
-            own.layout = own.layoutEditsAfterRead(own.layout);
-            own.layoutEditsAfterRead = undefined;
-          }
-        });
-        return true;
-      });
+  const playWindow = (deviceId: string, own: WindowSettings) =>
+    playSettingsWindow(core, deviceId, own);
 
   // The approved plan's part 1 (panel setting changes from another computer's window): a
   // window's own setting pressed in a panel there changes that window and, as the first
@@ -1298,6 +1270,147 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       expect(titles()).toEqual(["usage shown in tokens", "usage shown in usd on Studio"]);
     } finally {
       await core.dispatch("inf:settings:appearance:set", [was]);
+      window.mockRestore();
+      devices.mockRestore();
+    }
+  });
+
+  // The approved first mate switch must not report success to a window that only stores the view.
+  it("switches the named window's card view only when it follows, leaving manual moves quiet", async () => {
+    const devices = vi
+      .spyOn(core.services.computers, "list")
+      .mockReturnValue([device({ id: "studio", name: "Studio" })]);
+    const home = await appearance();
+    const original = { ...home, cardView: "stack" as const, usageUnit: "tokens" as const };
+    const theirs = { appearance: original, followsCardView: false };
+    const window = playWindow("studio", theirs);
+    const request = {
+      action: "card-view",
+      value: { view: "list" },
+      evidence: "Show my cards as a list on Studio.",
+      computer: "Studio",
+    };
+    const activity: string[] = [];
+    const detach = core.events.subscribe((channel, payload) => {
+      const event = payload as FmEvent;
+      if (channel !== "inf:event" || event.type !== "personalized") return;
+      const line = feedLineFrom(event);
+      // Czech too: the switch reached a batch without its Czech words once Czech was on main.
+      if (line)
+        activity.push(...["de", "cs"].map((tag) => inLanguage(tag, () => wordedLine(line))));
+    });
+    const before = operations().length;
+    try {
+      const refused = await tool("app_change").run(request);
+      expect(refused.text).toMatch(/Studio.*update/);
+      expect(theirs.appearance).toEqual(original);
+      expect(operations()).toHaveLength(before);
+      theirs.followsCardView = true;
+      const answer = await tool("app_change").run(request);
+      expect(JSON.parse(answer.text).current).toEqual({ view: "list" });
+      expect(theirs.appearance).toEqual({ ...original, cardView: "list" });
+      expect(await appearance()).toEqual(home);
+      const theirView = JSON.parse(
+        (await tool("app_state").run({ action: "card-view", computer: "Studio" })).text,
+      ) as { current: unknown };
+      expect(theirView.current).toEqual({ view: "list" });
+      await core.dispatch("inf:settings:appearance:set", [
+        { ...home, cardView: home.cardView === "list" ? "stack" : "list" },
+      ]);
+      expect(
+        operations()
+          .slice(before)
+          .map((row) => row.title),
+      ).toEqual(["Cards shown as a list on Studio"]);
+      expect(activity).toEqual([
+        "Erster Offizier · Studio · Karten als Liste angezeigt",
+        "První důstojník · Studio · Karty zobrazené jako seznam",
+      ]);
+    } finally {
+      detach();
+      window.mockRestore();
+      devices.mockRestore();
+      await core.dispatch("inf:settings:appearance:set", [home]);
+    }
+  });
+
+  // A window's own setting (docs/view.md): the named first mate action and a panel press each
+  // change only the supplied fields, preserving a concurrent edit to the other one.
+  it("targets dictation at the named or pressing computer, never falling back to this one", async () => {
+    const devices = vi
+      .spyOn(core.services.computers, "list")
+      .mockReturnValue([device({ id: "studio", name: "Studio" })]);
+    const here = await core.dispatch("inf:settings:dictation:get", []);
+    const theirs: Parameters<typeof playWindow>[1] = {
+      appearance: await appearance(),
+      update: await core.dispatch("inf:update:status", []),
+    };
+    const window = playWindow("studio", theirs);
+    const request = (value: Record<string, unknown>) =>
+      tool("app_change").run({
+        action: "dictation",
+        computer: "Studio",
+        value,
+        evidence: "Change dictation on Studio.",
+      });
+    try {
+      expect((await request({ enabled: false })).text).toContain(
+        WINDOW_ASK_WORDS.noWindow("Studio"),
+      );
+      const initial = { enabled: true, key: "AltRight" } as const;
+      for (const via of ["firstmate", "panel"]) {
+        for (const value of [
+          { enabled: false },
+          { key: "ControlRight" },
+          { enabled: false, key: "ControlRight" },
+        ]) {
+          theirs.dictation = initial;
+          theirs.editDictationAfterRead = {
+            enabled: value.enabled !== undefined,
+            key: value.key ? "AltRight" : "ControlRight",
+          };
+          if (via === "firstmate") {
+            const answer = await request(value);
+            expect(JSON.parse(answer.text).current).toEqual({
+              enabled: false,
+              key: "ControlRight",
+            });
+          } else {
+            expect(
+              await panelChange(
+                core.dispatch,
+                () => "Speech",
+                "speech",
+                "dictation",
+                value,
+                { view: "studio" },
+                async () => ({ deviceId: "studio", name: "Studio" }),
+              ),
+            ).toEqual({ ok: true });
+          }
+          expect(theirs.dictation).toEqual({ enabled: false, key: "ControlRight" });
+          expect(await core.dispatch("inf:settings:dictation:get", [])).toEqual(here);
+        }
+      }
+      const area = await tool("app_state").run({ area: "general", computer: "Studio" });
+      for (const [action, current] of [
+        ["dictation", { enabled: false, key: "ControlRight" }],
+        ["voice-model", { ready: false }],
+      ] as const) {
+        const page = await tool("app_state").run({ action, computer: "Studio" });
+        expect(JSON.parse(page.text)).toMatchObject({ action, window: true, current });
+        const line = area.text.split("\n").find((text) => text.startsWith(`- ${action} (`));
+        expect(line).toContain("a window's own");
+        expect(line).toContain(` Now: ${JSON.stringify(current)}`);
+      }
+      const download = await tool("app_change").run({
+        action: "voice-model",
+        computer: "Studio",
+        value: {},
+        evidence: "Download the voice model on Studio.",
+      });
+      expect(JSON.parse(download.text).current).toEqual({ requested: true });
+    } finally {
       window.mockRestore();
       devices.mockRestore();
     }
@@ -1540,30 +1653,18 @@ describe("the first mate's Settings actions, driven through the whole core", () 
     };
     try {
       // app_state with computer reads Studio's window values, and the one list for its lines.
-      const studioLook = JSON.parse(
-        (await tool("app_state").run({ area: "appearance", computer: "Studio" })).text,
-      ) as Array<{ action: string; current: unknown }>;
-      expect(studioLook.find((line) => line.action === "usage-unit")?.current).toEqual({
-        unit: "usd",
-      });
-      expect(studioLook.find((line) => line.action === "ambient-music")?.current).toMatchObject({
-        style: studioStyle.id,
-      });
-      expect(studioLook.find((line) => line.action === "ambient-own-style")?.current).toEqual(
-        list.style,
-      );
-      expect(studioLook.find((line) => line.action === "own-theme")?.current).toEqual(list.theme);
+      const current = async (action: string, computer?: string) =>
+        JSON.parse(
+          (await tool("app_state").run({ action, ...(computer ? { computer } : {}) })).text,
+        ).current;
+      expect(await current("usage-unit", "Studio")).toEqual({ unit: "usd" });
+      expect(await current("ambient-music", "Studio")).toMatchObject({ style: studioStyle.id });
+      expect(await current("ambient-own-style", "Studio")).toEqual(list.style);
+      expect(await current("own-theme", "Studio")).toEqual(list.theme);
 
       // Omitting computer reads this computer's window values and the same list.
-      const homeLook = JSON.parse(
-        (await tool("app_state").run({ area: "appearance" })).text,
-      ) as Array<{ action: string; current: unknown }>;
-      expect(homeLook.find((line) => line.action === "usage-unit")?.current).not.toEqual({
-        unit: "usd",
-      });
-      expect(homeLook.find((line) => line.action === "ambient-own-style")?.current).toEqual(
-        list.style,
-      );
+      expect(await current("usage-unit")).not.toEqual({ unit: "usd" });
+      expect(await current("ambient-own-style")).toEqual(list.style);
 
       // ambient.own-style and theme.own-theme read the one list, and refuse a computer.
       const readStyle = JSON.parse(

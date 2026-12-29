@@ -37,7 +37,7 @@ export function ProjectSummary({ summary }: { summary: Summary }) {
       </div>
       {summary.repositories.length > 0 && (
         <div className="fm-task-facts">
-          {/* Its label takes its own width: REPOSITORIES is wider than the facts' column. */}
+          {/* The one labelled row here, so its label takes its own width in every language. */}
           <div
             className="row"
             data-project-summary-repositories=""

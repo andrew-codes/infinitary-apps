@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-checks-and-review-words-agree",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Checks and review states read correctly on the phones in French and Portuguese",
+      "body": "In the iPhone and Android apps, a task's checks now read in the feminine plural in French and Portuguese (Brazil), such as réussies and aprovadas, and a review's verdict in the feminine singular, such as réussie and bloqueada. Before, one masculine word stood for both. A review's verdict also agrees with its word for a review in Spanish and Polish.",
+      "picture": {
+        "dark": "phone-checks-and-review-words-agree-dark.webp",
+        "light": "phone-checks-and-review-words-agree-light.webp",
+        "alt": "A task's details on an Android phone in French: pull request #612 with its checks réussies, and its review bloquée."
+      },
+      "noDocsSite": "The docs site does not describe the words the phones use for a task's checks and review in each language; only those words change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

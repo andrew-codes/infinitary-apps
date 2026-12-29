@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "compact-context-after-a-fold",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate picks up faster after its conversation folds",
+      "body": "When a long conversation folds into a summary, your first mate used to reread every task in full and then list your open work again, which filled much of the new conversation at once. It now gets one short line for each quiet task, open card and open message, with running or stuck work in full, and reads a task's details when it needs them. Your standing directions and every other instruction come back whole, as in a new conversation.",
+      "noPicture": "This changes what the first mate is told after a fold, not how any view looks.",
+      "noDocsSite": "No docs site page describes what the first mate is sent after a fold.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

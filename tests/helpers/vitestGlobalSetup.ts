@@ -1,5 +1,5 @@
-import { rmSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { TestProject } from "vitest/node";
 import {
   type HeavyRunPlace,
@@ -9,9 +9,13 @@ import {
   takeHeavyRunPlace,
   thisRun,
   vitestRunNeeds,
+  wholeCoreFiles,
 } from "../../scripts/heavy-run-place";
+import { FOCUSED_RUN_ENV } from "../../scripts/vitest-run";
+import { AXI_PROCESS_RUN_DIR } from "./axiProcessRunBundle";
 import { closeChromiumTemp, openChromiumTemp } from "./browserChromiumTemp";
-import { standInDnsSd } from "./dnsSdStandIn";
+import { closeRun } from "./closedRun";
+import { MIGRATED_DATABASE_FILE } from "./migratedDatabaseFile";
 import { holdRunnerGitSettings } from "./runnerGitSettings";
 import { leaveRunnerSession } from "./runnerSession";
 import { closeRunTempRoot, leakReport, openRunTempRoot } from "./runTempRoot";
@@ -39,11 +43,23 @@ export default async function setup(project: TestProject): Promise<() => Promise
   // Every project inherits this global setup; the first one to run owns the
   // root and the rest share it.
   if (process.env[OWNED]) return async () => undefined;
-  const files = project.vitest.state.pathsSet.size;
+  const paths = project.vitest.state.pathsSet;
   const previousHold = process.env.INFINITARY_LOAD_HOLD;
   const previousPassed = process.env[PASSED_HOLD_ENV];
   let runPlace: HeavyRunPlace = { close() {} };
-  if (!project.vitest.config.watch && files > 0) {
+  const holdWorkers = (workers: number) => {
+    project.vitest.config.maxWorkers = Math.min(
+      project.vitest.config.maxWorkers ?? workers,
+      workers,
+    );
+    for (const p of project.vitest.projects) {
+      p.config.maxWorkers = Math.min(p.config.maxWorkers ?? workers, workers);
+    }
+  };
+  const besideLine = process.env[FOCUSED_RUN_ENV] !== undefined;
+  delete process.env[FOCUSED_RUN_ENV];
+  if (besideLine) holdWorkers(1);
+  else if (!project.vitest.config.watch && paths.size > 0) {
     const rootMax = project.vitest.config.maxWorkers;
     const projectMax = Math.max(
       1,
@@ -51,7 +67,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     );
     const configured =
       typeof rootMax === "number" && rootMax > 0 ? Math.min(rootMax, projectMax) : projectMax;
-    const sized = vitestRunNeeds(files, configured, oneRunMostMib());
+    const sized = vitestRunNeeds(paths.size, configured, oneRunMostMib(), wholeCoreFiles(paths));
     // A direct `vitest run` waits as its own hold's program, started again once admitted, so the
     // runner and esbuild service it loaded its config with go while it waits (scripts/heavy-run-place.ts).
     // Without `process.execve` (Windows) they would stay beside the second run, so it keeps its place here.
@@ -63,14 +79,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     if (runPlace.needs || runPlace.hold) {
       // `pnpm test` asked its own hold before Vitest counted the files (scripts/vitest-run.ts):
       // the workers stay within what that hold holds.
-      const workers = Math.min(sized.workers, runPlace.needs?.processors ?? sized.workers);
-      project.vitest.config.maxWorkers = Math.min(
-        project.vitest.config.maxWorkers ?? workers,
-        workers,
-      );
-      for (const p of project.vitest.projects) {
-        p.config.maxWorkers = Math.min(p.config.maxWorkers ?? workers, workers);
-      }
+      holdWorkers(Math.min(sized.workers, runPlace.needs?.processors ?? sized.workers));
     }
     if (runPlace.hold) Object.assign(process.env, passHold(runPlace.hold));
   }
@@ -78,23 +87,28 @@ export default async function setup(project: TestProject): Promise<() => Promise
   process.env[OWNED] = "1";
   const run = await openRunTempRoot("unit");
   openChromiumTemp(run.root);
-  // Every home and helper a test starts reads its administrator's policy
-  // from a folder no source is in, never this computer's own profiles,
-  // policy folder or registry; a test names its own folder to read one
-  // (docs/managed-policy.md, "In a journey").
-  const previousPolicyDir = process.env.INFINITARY_MANAGED_POLICY_DIR;
-  process.env.INFINITARY_MANAGED_POLICY_DIR ??= join(run.root, "no-managed-policy");
-  // Every core a test boots looks for Macs nearby and, while a link is open,
-  // announces itself with dns-sd: a stand-in that finds nothing, never macOS's
-  // own /usr/bin/dns-sd on the captain's network; a test names its own stand-in
-  // to hear Macs (docs/devices.md, "Macs nearby").
-  const previousDnsSd = process.env.INFINITARY_DNS_SD;
-  const dnsSd = previousDnsSd === undefined ? standInDnsSd([]) : undefined;
-  if (dnsSd) process.env.INFINITARY_DNS_SD = dnsSd;
+  // Every home, helper and child a test starts is closed to the network and to this computer's
+  // own settings by one owner (tests/helpers/closedRun.ts).
+  const reopen = closeRun({ dir: run.root });
+  // The command process's one build for the run (tests/helpers/axiProcessRunBundle.ts).
+  const previousAxiProcessDir = process.env[AXI_PROCESS_RUN_DIR];
+  const axiProcessDir = join(run.root, "axi-process");
+  process.env[AXI_PROCESS_RUN_DIR] = axiProcessDir;
+  // The migrated database image the run's files share (tests/helpers/database.ts).
+  const previousDatabaseFile = process.env[MIGRATED_DATABASE_FILE];
+  const databaseDir = join(run.root, "migrated-database");
+  if (project.vitest.config.watch) delete process.env[MIGRATED_DATABASE_FILE];
+  else {
+    mkdirSync(databaseDir);
+    process.env[MIGRATED_DATABASE_FILE] = join(databaseDir, "image.db");
+  }
   return async () => {
     delete process.env[OWNED];
-    if (previousPolicyDir === undefined) delete process.env.INFINITARY_MANAGED_POLICY_DIR;
-    if (previousDnsSd === undefined) delete process.env.INFINITARY_DNS_SD;
+    reopen();
+    if (previousAxiProcessDir === undefined) delete process.env[AXI_PROCESS_RUN_DIR];
+    else process.env[AXI_PROCESS_RUN_DIR] = previousAxiProcessDir;
+    if (previousDatabaseFile === undefined) delete process.env[MIGRATED_DATABASE_FILE];
+    else process.env[MIGRATED_DATABASE_FILE] = previousDatabaseFile;
     try {
       // Tests have finished, but Vitest normally closes its browser after
       // global teardown. Its Chromium also holds files outside its profile.
@@ -104,8 +118,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
       // What a Chromium process left in its own folder goes with its browser;
       // a program still holding a file there is still found below.
       closeChromiumTemp(run.root);
-      // The stand-in belongs to the run, not a test, so it is no leftover.
-      if (dnsSd) rmSync(dirname(dnsSd), { recursive: true, force: true });
+      // The built command process and the database image belong to the run, not a test.
+      rmSync(axiProcessDir, { recursive: true, force: true });
+      rmSync(databaseDir, { recursive: true, force: true });
       const leaked = await closeRunTempRoot(run, 0, BROWSER_ENTRIES);
       const report = leakReport("unit", leaked);
       if (report) throw new Error(report);

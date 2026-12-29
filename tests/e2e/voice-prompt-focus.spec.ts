@@ -38,6 +38,8 @@ test("a transcribed hold and a toggled recording both return focus to the end of
     await expect(page.getByRole("button", { name: "Abandon" })).toBeVisible();
     await waitForSpeechCapture(page);
     await page.keyboard.down(DICTATION_KEY);
+    // The second press itself stops the recording, before its release.
+    await expect(page.getByRole("button", { name: "Abandon" })).toHaveCount(0);
     await page.keyboard.up(DICTATION_KEY);
     await expect(input).toHaveValue("Please describe an ocean of stars an ocean of stars ");
     await expect(input).toBeFocused();
@@ -47,6 +49,15 @@ test("a transcribed hold and a toggled recording both return focus to the end of
     await page.keyboard.press("Enter");
     await expect(input).toHaveValue("");
     await expect(input).toBeFocused();
+
+    // A hold after a toggled recording still stops on its release.
+    await page.keyboard.down(DICTATION_KEY);
+    await expect(page.getByRole("button", { name: "Abandon" })).toBeVisible();
+    await waitForSpeechCapture(page);
+    await holdPastTheHold(page);
+    await page.keyboard.up(DICTATION_KEY);
+    await expect(input).toHaveValue(`${TRANSCRIPT} `);
+    await input.fill("");
 
     // The recording UI's Submit control skips the draft and sends directly.
     await page.keyboard.down(DICTATION_KEY);

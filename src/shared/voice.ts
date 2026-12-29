@@ -46,6 +46,16 @@ export const recognizerPlaceSchema = z.enum(["helper", "window", "none"]);
 export type RecognizerPlace = z.infer<typeof recognizerPlaceSchema>;
 
 /**
+ * Why a recognizer failed, where the window says more than that it failed:
+ * `graphics-memory` is a graphics card that could not hold the speech model
+ * (docs/architecture.md section 8, "A graphics card too small for the model");
+ * `graphics-f16` is one that does no 16-bit shader work, which the model's
+ * encoder needs (the same section, "A graphics card without 16-bit shaders").
+ */
+export const recognizerFailureSchema = z.enum(["graphics-memory", "graphics-f16"]);
+export type RecognizerFailure = z.infer<typeof recognizerFailureSchema>;
+
+/**
  * The longest recording the voice helper takes: the capture ceiling
  * (120 s, `micRecorder.ts`) and its pre-roll at 16 kHz, with room to spare.
  */

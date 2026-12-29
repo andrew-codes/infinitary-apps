@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-move-keeps-kept-jobs",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Moving your first mate keeps the jobs you asked to keep running",
+      "body": "When you move your first mate to another computer, or an update joins work an earlier move left beside it, each job you asked a crewmate to keep running, such as a nightly backup, keeps running in its own folder. Kept running in Settings → Automation lists it under the computer it runs on, where you can still check and remove it. A task's stops also run on the computer they were set up on. Before, these jobs could stop within minutes or go missing from the list, and Settings could neither check nor remove them.",
+      "noPicture": "No view changed how it looks: Kept running lists these jobs as it lists any kept job, and only a first mate's move or join puts them there.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

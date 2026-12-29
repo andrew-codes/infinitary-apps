@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "french-devices-map-tells-sign-in-apart",
+      "kind": "fix",
+      "area": "devices",
+      "title": "In French, the Devices map tells signing in apart from connecting",
+      "body": "In Settings → Devices in French, the line to a computer that is signing in to Tailscale now reads Authentification. Before, it read Connexion en cours, the same words as the line to a computer Infinitary is still connecting to.",
+      "picture": {
+        "dark": "french-devices-map-tells-sign-in-apart-dark.webp",
+        "light": "french-devices-map-tells-sign-in-apart-light.webp",
+        "alt": "The Devices map in French: the solid line to build-box reads Authentification and the dotted line to Mac Studio reads Connexion en cours"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

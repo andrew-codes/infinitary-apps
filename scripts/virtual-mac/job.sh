@@ -25,8 +25,10 @@ step() {
 mkdir -p "$WORKING_COPY"
 cd "$WORKING_COPY" || exit 1
 step checkout bash -c "git init -q && git fetch -q '$IN/repo.bundle' HEAD && git checkout -q --detach FETCH_HEAD"
-step install pnpm install --frozen-lockfile
+step install env INFINITARY_PHONE_FILES=skip pnpm install --frozen-lockfile
 step ffmpeg pnpm exec playwright install ffmpeg
+# The browser door's journeys open the app in it (docs/browser-door.md).
+step chromium pnpm exec playwright install --only-shell chromium
 step build pnpm build
 
 echo "== The journeys ($(date -u +%H:%M:%SZ))"

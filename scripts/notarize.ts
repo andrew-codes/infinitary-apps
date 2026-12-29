@@ -58,6 +58,7 @@ type Effects = {
   retryDelays?: number[];
   pollDelay?: number;
   waitBudget?: number;
+  staple?: boolean;
 };
 const networkFailure = (result: Result) =>
   /NSURLErrorDomain[^\n]*Code=-(1001|1005|1009)\b|HTTPClientError\.(connectTimeout|readTimeout)\b/.test(
@@ -121,6 +122,8 @@ export function notarizationRunner(env: NodeJS.ProcessEnv, start: StartCommand =
 // `uploads` above one is the release's choice: an upload a recorded transport
 // failure broke off is uploaded again, the same bytes as a new submission,
 // and the broken-off submission's ID is kept as abandoned.
+// `staple` false returns once Apple accepted, leaving the target untouched; a
+// later call with the same journal reads that submission again and staples.
 export async function notarizeArtifact(
   { upload, target, journal }: { upload: string; target: string; journal: string },
   {
@@ -134,6 +137,7 @@ export async function notarizeArtifact(
     retryDelays = [15_000, 30_000, 60_000, 60_000, 60_000],
     pollDelay = 30_000,
     waitBudget = 30 * 60_000,
+    staple = true,
   }: Effects,
 ) {
   const save = (state: State) => {
@@ -265,6 +269,11 @@ export async function notarizeArtifact(
       fail(`Submission ${state.id} is still in progress; its final outcome is unknown.`);
     await pause(pollDelay);
   }
+  if (!staple) {
+    state = { ...state, phase: "accepted" };
+    save(state);
+    return state.id;
+  }
   // Attaching a ticket to the same local copy is idempotent, unlike submitting.
   await request(["stapler", "staple", target], "stapling");
   await request(["stapler", "validate", target], "ticket validation");
@@ -316,11 +325,14 @@ export function recordNotarizationNetwork(
 // path, and three uploads. The wait has no budget of its own: the signing
 // job's limit bounds it, as it bounded notarytool's own --wait. A failed
 // request's output goes to the job's log; the machine's network state is not
-// read, since the log is the project's to read.
+// read, since the log is the project's to read. `--accept-only` leaves the
+// ticket to a later run with the same journal, so the signing job can check
+// the app beside Apple's wait before anything writes to it.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [upload, target, journal] = process.argv.slice(2);
-  if (!upload || !target || !journal)
-    throw new Error("Use <upload.zip|dmg> <target.app|dmg> <journal.json>.");
+  const [upload, target, journal, only] = process.argv.slice(2);
+  if (!upload || !target || !journal || (only !== undefined && only !== "--accept-only"))
+    throw new Error("Use <upload.zip|dmg> <target.app|dmg> <journal.json> [--accept-only].");
+  const staple = only === undefined;
   const { APPLE_API_KEY: key, APPLE_API_KEY_ID: keyId, APPLE_API_ISSUER: issuer } = process.env;
   if (!key || !keyId || !issuer)
     throw new Error("The notarization credentials are not configured.");
@@ -332,6 +344,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       xcrun: "xcrun",
       uploads: 3,
       waitBudget: Number.POSITIVE_INFINITY,
+      staple,
       recordNetwork: (operation, attempt, result) =>
         console.log(
           `${operation}, attempt ${attempt + 1}, failed: ${(result.stderr || result.stdout || result.error?.message || `status ${result.status}`).trim()}`,
@@ -340,5 +353,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
   );
-  console.log(`Notarization accepted as submission ${id} and its ticket validated.`);
+  console.log(
+    `Notarization accepted as submission ${id}${staple ? " and its ticket validated" : "; its ticket is not attached yet"}.`,
+  );
 }

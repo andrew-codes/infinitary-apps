@@ -160,26 +160,29 @@ test("leaves a picture whose read failed unread, not gone, and reads it again wh
 
 test("keeps the window's pictures under its bound, dropping the least recently shown", async () => {
   const asked = slowComputer();
-  // Three pictures, each a little over half the bound: two never fit at once.
+  // Four pictures, each a little over a quarter of the bound: three fit at once, never four.
   const big: SentPictureRead = {
     state: "ready",
     mimeType: "image/png",
-    data: "A".repeat(KEPT_BYTES / 2 + 1),
+    data: "A".repeat(KEPT_BYTES / 4 + 1),
   };
   const owner: SentPictureOwner = { kind: "card-message", id: 904 };
-  for (const number of [1, 2, 3]) {
+  const readNew = async (number: number) => {
     const read = readPicture(owner, number);
     asked.at(-1)?.answer(big);
     await read;
-  }
-  expect(keptReads().bytes).toBeLessThanOrEqual(KEPT_BYTES);
-  // The newest is still kept, so showing it again reads nothing; the oldest was dropped.
-  await readPicture(owner, 3);
+  };
+  for (const number of [1, 2, 3]) await readNew(number);
+  // The first read is shown again, so the second is now the least recently shown.
+  await readPicture(owner, 1);
   expect(asked).toHaveLength(3);
-  const again = readPicture(owner, 1);
-  expect(asked).toHaveLength(4);
-  asked[3]?.answer(big);
-  await again;
+  await readNew(4);
+  expect(keptReads().bytes).toBeLessThanOrEqual(KEPT_BYTES);
+  // Every picture but the second is still kept, so showing it again reads nothing.
+  for (const number of [1, 3, 4]) void readPicture(owner, number);
+  expect(asked.map((each) => each.number)).toEqual([1, 2, 3, 4]);
+  await readNew(2);
+  expect(asked.map((each) => each.number)).toEqual([1, 2, 3, 4, 2]);
 });
 
 // Review of the sent rows: a row scrolled past must not keep its full pictures.

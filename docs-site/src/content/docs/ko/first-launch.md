@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "58f760ea0cb8cda0"
-  "#what-the-window-shows":
-    "a42188c82c0713ad"
-  "#connect-a-subscription":
-    "4bd296e5db7148ca"
-  "#set-it-up-on-another-computer":
-    "7d5b8745b4e7e204"
-  "#with-commands":
-    "854ccbe3edcaf9a2"
-  "#if-your-first-mate-already-lives-on-another-computer":
-    "d8878be2e3628b82"
-  "#the-diagnostics-notice":
-    "1391c90b9f61dd6d"
-  "#what-greets-you-after-sign-in":
-    "b46ed796cb1e9b44"
-  "#your-first-crewmate":
-    "fcdc6b0e84fb759e"
-  "#add-your-first-project":
-    "c9e6ee30d7a4c9d6"
-  "#later-launches":
-    "929dc9f5544022f1"
 title: 처음 실행하기
 description: Infinitary를 처음 열면 무엇이 보이는지, 일등항해사가 살 곳을 고르는 방법, 구독을 연결하는 방법, 그리고 첫 프로젝트를 추가하는 방법이에요.
 ---
@@ -48,16 +25,35 @@ Infinitary를 처음 열면 창 가운데에서 일등항해사가 인사해요.
 - **다른 컴퓨터**: 일등항해사가 다른 컴퓨터에서 실행되고, 이 컴퓨터에서 제어해요.
 - **이미 실행 중인 컴퓨터**: 이미 다른 컴퓨터에서 실행 중인 일등항해사에게 연결하고, 여기서 제어해요.
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="처음 실행한 화면: 창 가운데의 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그리고 메시지 상자 위의 세 선택지인 이 컴퓨터, 다른 컴퓨터, 이미 실행 중인 컴퓨터." width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="처음 실행한 화면: 창 가운데의 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그리고 메시지 상자 위의 세 선택지인 이 컴퓨터, 다른 컴퓨터, 이미 실행 중인 컴퓨터." width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="처음 실행한 화면: 창 가운데의 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그리고 세 선택지인 이 컴퓨터, 다른 컴퓨터, 이미 실행 중인 컴퓨터." width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="처음 실행한 화면: 창 가운데의 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그리고 세 선택지인 이 컴퓨터, 다른 컴퓨터, 이미 실행 중인 컴퓨터." width="995" height="650" />
 
 선택지를 누르면 열려요.
 키보드에서는 Tab으로 각 선택지에 닿고, 화살표 키로 선택지 사이를 옮겨 다니며, Enter나 Space로 하나를 열어요.
 열린 선택지 위의 **‹ 제가 사는 곳**을 누르면 세 선택지로 돌아가요.
 선택지 아래에서 일등항해사가 나중에 설정 → 기기에서 다른 컴퓨터로 옮길 수 있다고 알려 줘요.
 
-아래쪽의 메시지 상자에는 아직 입력할 수 없고 “먼저 구독을 연결하세요”라고 적혀 있어요.
+메시지 상자는 아직 보이지 않고, 구독을 연결하면 나타나요.
 구독이 일등항해사에게 답할 수 있게 되기 전까지는 다른 것이 작동하지 않아요.
+
+### 조직이 관리하는 컴퓨터에서 {#on-a-computer-your-organization-manages}
+
+조직이 관리하는 컴퓨터에서는 처음 실행할 때 선택지가 세 개보다 적게 나올 수 있어요.
+
+조직이 원격 접근을 껐다면 **이 컴퓨터**가 유일한 선택지예요.
+그 아래에는 나중에 일등항해사를 옮길 수 있다는 줄 대신 조직의 줄이 나와요:
+
+> 조직에서 설정함 · 다른 기기에서의 연결: 꺼짐.
+> 이 컴퓨터의 창과 명령줄만 일등항해사에게 닿아요.
+
+<img class="picture-dark" src="/pictures/first-launch-remote-off-dark.webp" alt="관리되는 컴퓨터에서 처음 실행한 화면: 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그 아래 하나뿐인 선택지 이 컴퓨터, 그리고 그 아래의 조직에서 설정함 · 다른 기기에서의 연결: 꺼짐 줄." width="924" height="497" />
+<img class="picture-light" src="/pictures/first-launch-remote-off-light.webp" alt="관리되는 컴퓨터에서 처음 실행한 화면: 일등항해사, 환영 문구, 어디에 살지 묻는 질문, 그 아래 하나뿐인 선택지 이 컴퓨터, 그리고 그 아래의 조직에서 설정함 · 다른 기기에서의 연결: 꺼짐 줄." width="924" height="497" />
+
+조직이 일부 종류의 연결만 허용하면, 처음 실행할 때 그 종류로 쓸 수 있는 선택지가 나와요.
+**이 컴퓨터**는 항상 나와요.
+**다른 컴퓨터**와 **이미 실행 중인 컴퓨터**는 조직이 다른 컴퓨터의 창을 허용할 때만 나와요.
+나중에 일등항해사를 옮길 수 있다는 줄은 조직이 다른 컴퓨터에서의 작업을 허용할 때만 나와요.
+선택지나 그 줄이 빠져 있으면, 조직의 줄에 조직이 허용하는 종류가 나와요.
 
 ## 구독 연결하기 {#connect-a-subscription}
 

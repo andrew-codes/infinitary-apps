@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-take-back-commit-message",
+      "reason": "The listing registry's own branch now names an author's take-back as a take-back in its commit message instead of as a listing; only that branch's history changes, and nothing in the app does."
+    }
+  ]
+}

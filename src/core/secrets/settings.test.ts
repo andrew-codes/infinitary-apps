@@ -24,6 +24,8 @@ import {
   TASK_TITLES,
   TOKEN,
 } from "../../../tests/helpers/settingsHome";
+import { asAView } from "../askedFromAView";
+import { PAIRED_SECRET_COPY } from "./fromAWindow";
 import { SHORT_READ_USES } from "./readAccess";
 import type { RecoveryFiles } from "./recoveryArchive";
 import { SECRET_REQUEST_LIFETIME_MS } from "./requests";
@@ -201,6 +203,49 @@ describe("trusted Secrets settings", () => {
     expect(restored.question).toBeNull();
     await f.answer(SECRET_QUESTION_WORDS.forget, oldQuestion, settings);
     expect((await settings.view()).entries).toHaveLength(1);
+  });
+
+  // docs/secrets.md, "Asking in place": each window has its own open question,
+  // and a pass from before a restore does nothing.
+  it("a restore drops the question a window on another computer had open", async () => {
+    const { f, settings } = withBackups();
+    const fromAir = <T>(work: () => T): T => asAView(work, { view: "paired-macbook-air" });
+    await settings.put(INPUT);
+    await settings.action({ kind: "backup-recovery" });
+    const open = (await fromAir(() => settings.action({ kind: "forget", ref: INPUT.ref })))
+      .question;
+    expect(open?.confirm.label).toBe(SECRET_QUESTION_WORDS.forget);
+    await settings.action({ kind: "restore-recovery" });
+    expect((await fromAir(() => settings.view())).question).toBeNull();
+    const late = await fromAir(() => f.answer(SECRET_QUESTION_WORDS.forget, open, settings));
+    // A pass left live would run on the replaced home and say the secret was not forgotten.
+    expect(late.message).toBeNull();
+    expect(late.entries.map((entry) => entry.ref)).toEqual([INPUT.ref]);
+  });
+
+  // docs/secrets.md, "Asking to keep a secret": a waiting ask comes back with
+  // new passes, and a restore changes only what its card says of a replaced secret.
+  it("a waiting ask to keep a secret stays up through a restore, drawn again with a new pass", async () => {
+    const { f, settings } = withBackups();
+    await settings.put(INPUT);
+    await settings.action({ kind: "backup-recovery" });
+    await settings.askToKeep("task-a", {
+      id: "checkout",
+      reason: "Charge the test card in the checkout tests",
+      secrets: [{ name: "Stripe test key", place: "Test" }],
+    });
+    const asked = f.cards.at(-1);
+    if (!asked) throw new Error("The ask raised no card.");
+    await settings.action({ kind: "restore-recovery" });
+    await vi.waitFor(() => expect(f.cards.at(-1)).not.toBe(asked));
+    const again = f.cards.at(-1);
+    expect(again?.id).toBe(asked.id);
+    expect(f.withdrawn).not.toContain(asked.id);
+    expect(again?.actions.map((action) => action.label)).toEqual(
+      asked.actions.map((action) => action.label),
+    );
+    const passes = new Set(asked.actions.map((action) => action.id));
+    expect(again?.actions.some((action) => passes.has(action.id))).toBe(false);
   });
 
   it("cancelled file selection changes neither entries nor native authority", async () => {
@@ -669,6 +714,44 @@ describe("trusted Secrets settings", () => {
     ).toBe("waiting");
   });
 
+  // docs/secrets.md, "Asking in place": one question is open at a time in each
+  // window, and starting another drops it and its passes. Here the first
+  // question goes up while the second action still reads the list.
+  it("a question another one replaced answers nothing, even when both actions were on their way at once", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await f.settings.put({ ...INPUT, ref: "deploy", label: "Deploy key" });
+    const owner = await f.owner();
+    const read = owner.metadata.bind(owner);
+    const listed = deferred<void>();
+    const reading = vi.spyOn(owner, "metadata").mockImplementationOnce(async () => {
+      await listed.promise;
+      return read();
+    });
+    const slower = f.settings.action({ kind: "forget", ref: "deploy" });
+    await vi.waitFor(() => expect(reading).toHaveBeenCalledOnce());
+    const replaced = (await f.settings.action({ kind: "forget", ref: INPUT.ref })).question;
+    expect(replaced?.about).toEqual({ kind: "forget", ref: INPUT.ref });
+    listed.resolve();
+    const open = (await slower).question;
+    expect(open?.about).toEqual({ kind: "forget", ref: "deploy" });
+    const after = await f.answer(SECRET_QUESTION_WORDS.forget, replaced);
+    expect(after.entries.map((entry) => entry.ref).sort()).toEqual([INPUT.ref, "deploy"]);
+    expect(after.question).toEqual(open);
+  });
+
+  // docs/secrets.md, "Asking in place": the controller spends the pass once and
+  // runs that answer; one that breaks off must not read as done.
+  it("an answer that breaks off says its storage could not be opened and leaves the secret", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    vi.spyOn(await f.owner(), "forgetSecret").mockRejectedValueOnce(new Error("Broke off."));
+    await f.settings.action({ kind: "forget", ref: INPUT.ref });
+    const after = await f.answer(SECRET_QUESTION_WORDS.forget);
+    expect(after.message).toBe(SECRETS_WORDS.unavailable);
+    expect(after.entries.map((entry) => entry.ref)).toEqual([INPUT.ref]);
+  });
+
   it("a Forget offer cannot delete a different entry that reused its displayed version", async () => {
     // INF-1109's trusted deletion must keep the exact entry the person reviewed.
     const f = fixture();
@@ -750,6 +833,56 @@ describe("trusted Secrets settings", () => {
     expect((await f.settings.view()).uses[0]?.state).toBe("completed");
   });
 
+  // docs/secrets.md, "Saved decisions": only a use card an earlier run left on
+  // the stack comes down as Secrets starts, since its passes ended with that run.
+  it("taking down an earlier run's use cards leaves one this run raised, whose buttons still work", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    const receipt = await f.request("raised-by-this-run");
+    const earlier = "card-secrets-use-raised-by-an-earlier-run";
+    f.settings.endEarlierCards([`card-secrets-use-${receipt.request}`, earlier]);
+    expect(f.withdrawn).toEqual([earlier]);
+    await f.click(SECRETS_WORDS.once);
+    expect(f.sent).toEqual([`Bearer ${TOKEN}`]);
+  });
+
+  // docs/secrets.md, "Trusted controller": Review request brings forward the
+  // card of a use that still waits; one that ended has no card to bring.
+  it("Review request raises no card for a use that no longer waits", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    const receipt = await f.request("review-after-cancel");
+    await f.settings.action({ kind: "cancel-use", request: receipt.request });
+    const raised = f.cards.length;
+    const view = await f.settings.action({ kind: "review-use", request: receipt.request });
+    expect(view.offeredCard).toBeNull();
+    expect(f.cards).toHaveLength(raised);
+  });
+
+  // docs/secrets.md, "Remote decisions": an Allow pressed in a window on another
+  // computer is signed there with that computer's own key and never reaches the
+  // home as a press; its Not now needs no key.
+  it("a press from a window on another computer allows nothing and spends nothing, and its Not now refuses", async () => {
+    const f = fixture();
+    const fromAir = <T>(work: () => T): T => asAView(work, { view: "paired-macbook-air" });
+    await f.settings.put(INPUT);
+    const allowed = await f.request("pressed-elsewhere", "task-a");
+    const first = f.cards.at(-1);
+    await fromAir(() => f.click(SECRETS_WORDS.once, first));
+    expect(f.confirms()).toBe(0);
+    expect(f.sent).toEqual([]);
+    await f.click(SECRETS_WORDS.once, first);
+    expect(f.confirms()).toBe(1);
+    expect(f.sent).toEqual([`Bearer ${TOKEN}`]);
+    const refused = await f.request("refused-elsewhere", "task-a");
+    await fromAir(() => f.click(SECRETS_WORDS.deny, f.cards.at(-1)));
+    expect(f.ended.map(({ receipt }) => [receipt.request, receipt.state])).toEqual([
+      [allowed.request, "completed"],
+      [refused.request, "denied"],
+    ]);
+    expect(f.confirms()).toBe(1);
+  });
+
   // INF-6265 piece 1: the use card for a task's ask names that task and is
   // answered by its crewmate; a use with no task has no one to answer it.
   it("heads a task's use card with the task, for its crewmate to answer, and a taskless one as before", async () => {
@@ -784,7 +917,8 @@ describe("trusted Secrets settings", () => {
     try {
       expect(f.confirms()).toBe(1);
       const count = f.cards.length;
-      expect((await review()).offeredCard).toBeNull();
+      // While a press is answered its card stays up with only Not now, so Review brings it forward.
+      expect((await review()).offeredCard).toBe(first.id);
       expect(f.cards).toHaveLength(count);
     } finally {
       confirmation.resolve(false);
@@ -859,6 +993,28 @@ describe("trusted Secrets settings", () => {
     );
     expect(f.cards.at(-1)?.body).toContain(TASK_TITLES["task-b"]);
     expect(b.state).toBe("waiting");
+  });
+
+  // docs/secrets.md, "A waiting ask": a new ask revises the same task's row only
+  // for the same program, and a service's use is no program run.
+  it("a task's program run leaves the same task's waiting service use as it was", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    const service = await f.request("planning-read", "task-a");
+    const run = await f.settings.commandFor({ task: "task-a" }).inject({
+      id: "planning-check",
+      reason: "Check the approved planning key",
+      cwd: await realpath(f.dir),
+      argv: ["/bin/sh", "-c", "exit 0"],
+      env: { SERVICE_TOKEN: INPUT.ref },
+    });
+    expect(run.state).toBe("waiting");
+    expect(f.withdrawn).toEqual([]);
+    expect(f.ended).toEqual([]);
+    expect(f.cards.map((card) => card.id)).toEqual([
+      `card-secrets-use-${service.request}`,
+      `card-secrets-use-${run.request}`,
+    ]);
   });
 
   it("keeps bounded access visible and ends it without a new confirmation", async () => {
@@ -1112,6 +1268,8 @@ describe("trusted Secrets settings", () => {
     await f.click(SECRETS_WORDS.once, offer);
     expect(f.confirms()).toBe(0);
     expect(f.sent).toEqual([]);
+    // A pass left live would answer that the request is gone; the late press leaves the line as the save left it.
+    expect((await f.settings.view()).message).toBe(SECRETS_WORDS.saved);
   });
 
   it("clears a refused confirmation notice when the reoffered card completes the use", async () => {
@@ -1128,6 +1286,52 @@ describe("trusted Secrets settings", () => {
     expect(view.uses[0]?.state).toBe("completed");
     expect(view.message).toBeNull();
     expect(view.offeredCard).toBeNull();
+  });
+
+  // docs/secrets.md, "Saved decisions": Only this time is drawn last, where the
+  // footer draws a card's one default answer.
+  it("a use card's one default answer is Only this time", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await f.request("default-answer");
+    const defaults = f.cards.at(-1)?.actions.filter((action) => action.default);
+    expect(defaults?.map((action) => action.label)).toEqual([SECRETS_WORDS.once]);
+  });
+
+  // docs/secrets.md, "A waiting ask": a window reads which use a card is from the
+  // approvals' `card` field, so it must hear of a use once its card is up.
+  it("tells the windows of a waiting use after its card is drawn", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await f.request("told-with-its-card");
+    expect(f.cards).toHaveLength(1);
+    expect(f.toldOfCards()).toBe(1);
+  });
+
+  // docs/secrets.md, "From a window on another computer": a window reads the
+  // page again when it hears of a change, and every window shows the status.
+  it("tells the windows once a question is answered, Keep included", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await f.settings.action({ kind: "forget", ref: INPUT.ref });
+    const changes = f.changes();
+    await f.answer(SECRET_QUESTION_WORDS.keepSecret);
+    expect(f.changes()).toBeGreaterThan(changes);
+  });
+
+  // docs/secrets.md, "Trusted controller": a failed or unavailable
+  // confirmation's status stays the body's first line.
+  it("a one-use card comes back after a refused confirmation with a line that says so", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await f.request("refused-confirmation");
+    const first = f.cards.at(-1);
+    expect(first?.body).not.toContain(SECRET_APPROVAL_CARD_WORDS.unconfirmed);
+    f.confirmation(false);
+    await f.click(SECRETS_WORDS.once);
+    const again = f.cards.at(-1);
+    expect(again?.id).toBe(first?.id);
+    expect(again?.body).toContain(SECRET_APPROVAL_CARD_WORDS.unconfirmed);
   });
 
   // Intent: INF-1690's accepted plan, "Only from the approval card": Settings
@@ -1403,6 +1607,163 @@ describe("trusted Secrets settings", () => {
     expect(view.message).toBe(SECRETS_WORDS.unavailable);
     f.custody.state = "open";
     expect((await f.settings.view()).availability).toBe("available");
+  });
+
+  // Intent: outside request #1637 - Secrets opened while the store was locked,
+  // as after a restart with automatic login, reads its secrets once the store
+  // is unlocked elsewhere, with no Unlock, window start or Secrets change between.
+  it("reads a store that opened locked again once it is unlocked elsewhere", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    f.custody.state = "locked";
+    const restarted = f.make();
+    expect((await restarted.view()).availability).toBe("locked");
+    expect((await restarted.view()).availability).toBe("locked");
+    f.custody.state = "open";
+    const view = await restarted.view();
+    expect(view.availability).toBe("available");
+    expect(view.entries.map((entry) => entry.label)).toEqual([INPUT.label]);
+  });
+
+  // Intent: outside request #1637, from the review of its fix: on a computer
+  // with no screen whose keyring is unlocked over SSH after a restart, the
+  // crew's commands, an app service's uses and the other Secrets readers read
+  // the store again once it is unlocked elsewhere, with no Settings read
+  // between. Each reader is the first to open the restarted controller's
+  // store, so no other reader's opening stands in for its own.
+  describe("a reader that opened a locked store reads it again once it is unlocked elsewhere", () => {
+    /** A real script's run that reads the kept secret, and the kept secret's row. */
+    async function work(f: ReturnType<typeof fixture>) {
+      const cwd = await realpath(f.dir);
+      const script = join(cwd, "check-planning.sh");
+      await writeFile(script, 'test -n "$SERVICE_TOKEN"\n');
+      const [kept] = (await f.settings.view()).entries;
+      if (!kept) throw new Error("Secrets kept no secret.");
+      return {
+        f,
+        run: { cwd, argv: ["/bin/sh", script], env: { SERVICE_TOKEN: INPUT.ref } },
+        row: { ref: kept.ref, version: kept.version, revision: kept.revision },
+      };
+    }
+    type Work = Awaited<ReturnType<typeof work>>;
+    type Reading = (settings: SecretsSettings, w: Work) => Promise<void>;
+    const crew = (settings: SecretsSettings) => settings.commandFor({ task: "task-a" });
+    const use = (id: string) => ({
+      id,
+      reason: "Read my next planning meeting",
+      broker: "calendar",
+      input: {},
+    });
+    const fromAMac = (settings: SecretsSettings, w: Work) =>
+      asAView(() => settings.pairedCopy(w.row), {
+        view: "paired-mac",
+        changes: [PAIRED_SECRET_COPY],
+      });
+    const READERS: [string, { locked: Reading; unlocked: Reading }][] = [
+      [
+        "the crew's list",
+        {
+          locked: async (s) => expect(await crew(s).list()).toEqual([]),
+          unlocked: async (s) =>
+            expect((await crew(s).list()).map((one) => one.label)).toEqual([INPUT.label]),
+        },
+      ],
+      [
+        "the crew's check",
+        {
+          locked: async (s, w) =>
+            expect(await crew(s).check(w.run)).toEqual({ problem: "unavailable" }),
+          unlocked: async (s, w) =>
+            expect(await crew(s).check(w.run)).toMatchObject({ decision: "ask" }),
+        },
+      ],
+      [
+        "the crew's inject",
+        {
+          locked: async (s, w) =>
+            expect(
+              (await crew(s).inject({ ...w.run, id: "before", reason: "Check the planning key" }))
+                .state,
+            ).toBe("unavailable"),
+          unlocked: async (s, w) =>
+            expect(
+              (await crew(s).inject({ ...w.run, id: "after", reason: "Check the planning key" }))
+                .state,
+            ).toBe("waiting"),
+        },
+      ],
+      [
+        "an app service's broker",
+        {
+          locked: async (s) => expect((await s.broker(use("before"))).state).toBe("unavailable"),
+          unlocked: async (s) => expect((await s.broker(use("after"))).state).toBe("waiting"),
+        },
+      ],
+      [
+        "an app service's use",
+        {
+          locked: async (s) =>
+            expect(await s.use(use("before"))).toEqual({ state: "unavailable", why: "locked" }),
+          unlocked: async (s, w) => {
+            const raised = w.f.cards.length;
+            const using = s.use(use("after"));
+            await vi.waitFor(() => expect(w.f.cards).toHaveLength(raised + 1));
+            await w.f.click(SECRETS_WORDS.once, w.f.cards.at(-1), s);
+            expect(await using).toMatchObject({ state: "completed" });
+          },
+        },
+      ],
+      [
+        "a rehearsal of a run",
+        {
+          locked: async (s, w) => expect(await s.rehearse(w.run)).toBeNull(),
+          unlocked: async (s, w) =>
+            expect(await s.rehearse(w.run)).toMatchObject({ effect: "ask" }),
+        },
+      ],
+      [
+        "exporting the history",
+        {
+          locked: async (s) => expect(await s.exportHistory()).toBeUndefined(),
+          unlocked: async (s) => expect(await s.exportHistory()).toBeTypeOf("string"),
+        },
+      ],
+      [
+        "a paired Mac's copy",
+        {
+          locked: async (s, w) => expect(await fromAMac(s, w)).toEqual({ state: "unavailable" }),
+          // An open store refuses a copy to a Mac it holds no approving key for.
+          unlocked: async (s, w) => expect(await fromAMac(s, w)).toEqual({ state: "refused" }),
+        },
+      ],
+    ];
+    it.each(READERS)("%s", async (_name, reader) => {
+      const f = fixture();
+      await f.settings.put(INPUT);
+      const w = await work(f);
+      f.custody.state = "locked";
+      const restarted = f.make();
+      await reader.locked(restarted, w);
+      f.custody.state = "open";
+      await reader.unlocked(restarted, w);
+    });
+  });
+
+  // INF-17628: a connection told "locked, or a key is no longer there" when
+  // neither was so. An app service's use says which: a secret no longer kept
+  // reads as gone, never as a lock.
+  it("says an app service's use found its secret gone, apart from a lock", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    await (await f.owner()).forgetSecret(INPUT.ref);
+    expect(
+      await f.settings.use({
+        id: "after-forget",
+        reason: "Read my next planning meeting",
+        broker: "calendar",
+        input: {},
+      }),
+    ).toEqual({ state: "unavailable", why: "gone" });
   });
 
   it("leaves history until an explicit delete and makes old approval cards inert after restart", async () => {

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-firstmate-seat-ask",
+      "reason": "Developer-only Claude Code comparison harness: its first mate seat now holds its served turn open, so a filing naming the captain's message that turn read is accepted as in the app; nothing in the app changes."
+    }
+  ]
+}

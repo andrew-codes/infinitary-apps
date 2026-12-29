@@ -4,12 +4,12 @@ import { fieldToFlag } from "../../src/core/axi/appToolCommands.ts";
 import type { FileWords } from "../../src/core/axi/commandLine.ts";
 
 /**
- * The files of the shell stand-in (docs/account-evaluation.md, "Tools or commands"): the folders an
- * evaluated crewmate's instructions name exist nowhere, so what its shell writes there is kept in
+ * The files of the shell stand-in (docs/account-evaluation.md, "The app's tools as commands"): the folders an
+ * evaluated crewmate's messages name exist nowhere, so what its shell writes there is kept in
  * memory for the case, as the files its own shell would keep.
  */
 
-/** The fixed folders a builder's instructions name, the same on every preparation, so the run sheet's hash holds. */
+/** The fixed folders a builder's messages name, the same on every preparation, so the run sheet's hash holds. */
 export const SERVED_ROOT = "/evaluation";
 export const SERVED_FOLDERS = {
   evidenceDir: `${SERVED_ROOT}/evidence`,

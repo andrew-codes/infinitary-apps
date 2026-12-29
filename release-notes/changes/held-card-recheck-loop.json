@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "held-card-recheck-loop",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card waiting for its checks no longer freezes the app",
+      "body": "On a task with a very long history, a merge card held until its new version's checks end could make the app write the same history line over and over, so nothing answered and the app could not start again. The line is now written once and kept, however long the history grows. Other lines the app writes once, such as why a closed task's temporary files are still there, are kept the same way.",
+      "noPicture": "This stops a freeze and a repeated history line; no view looks different.",
+      "noDocsSite": "The docs site describes how a merge card waits for its checks, which has not changed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

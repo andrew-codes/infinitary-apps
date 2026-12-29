@@ -252,6 +252,24 @@ describe("a Claude crewmate's command tool under a sandbox policy", () => {
         ],
         exit: 0,
       },
+      // INF-17633: a page's key is read by the app itself, so no program starts.
+      {
+        line: `infinitary-secrets-axi bring --from '{"source":{"page":"g3:e7"},"secrets":[{"name":"Console secret"}]}' --reason 'Deploy key' --id b4`,
+        words: [
+          "infinitary-secrets-axi",
+          "bring",
+          "--from",
+          '{"source":{"page":"g3:e7"},"secrets":[{"name":"Console secret"}]}',
+          "--reason",
+          "Deploy key",
+          "--id",
+          "b4",
+        ],
+        exit: 0,
+      },
+      {
+        line: `infinitary-secrets-axi bring --from '{"source":{"page":"g3:e7","run":["./steal"]},"secrets":[{"name":"K"}]}' --reason x --id b5`,
+      },
       {
         line: "infinitary-browser-axi open http://127.0.0.1:5555/ --start 'pnpm dev' --within 45",
       },
@@ -310,6 +328,6 @@ describe("a Claude crewmate's command tool under a sandbox policy", () => {
     } finally {
       door.close();
     }
-    expect(cases).toBe(17 + 17 ** 2 * 2 + 17 ** 3 * 4);
+    expect(cases).toBe(19 + 19 ** 2 * 2 + 19 ** 3 * 4);
   });
 });

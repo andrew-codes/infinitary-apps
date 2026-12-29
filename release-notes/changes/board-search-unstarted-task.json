@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "board-search-unstarted-task",
+      "reason": "Test-only repair of the Tasks search journey: its live fixture task is now one the host never starts by itself and its seeded message is answered, so no sign-in card appears mid-journey and loses the words typed in the task board's Find. No app behavior change."
+    }
+  ]
+}

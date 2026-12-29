@@ -69,11 +69,12 @@ export function InboxSection({
         </div>
         <Switch checked={on} disabled={!loaded} aria-label={INBOX_WORDS.toggle} onChange={onTurn} />
       </div>
-      {loaded && !on && (
-        <p className="fm-integrations-door-note" data-inbox-off={inbox ? "kept" : "new"}>
-          {inbox ? `${INBOX_WORDS.offKept} ${INBOX_WORDS.off}` : INBOX_WORDS.off}
+      {loaded && !on && inbox && (
+        <p className="fm-integrations-door-note" data-inbox-off="kept">
+          {INBOX_WORDS.offKept}
         </p>
       )}
+      {on && <p className="fm-integrations-door-note">{INBOX_WORDS.reach}</p>}
       {on && inbox.door && <InboxDoorPanel door={inbox.door} rules={rules} onLink={onLink} />}
     </div>
   );

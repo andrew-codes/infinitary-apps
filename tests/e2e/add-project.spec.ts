@@ -16,7 +16,7 @@ import { waitForFirstmateIdle } from "./crew";
 import { seedGitHubSignIn, startGitHubStub } from "./githubStub";
 import { redirectGitClone } from "./homeFixtures";
 import { type LaunchedApp, launchApp } from "./launch";
-import { projectLine, projectSettings } from "./projects";
+import { openAddProject, projectLine, projectSettings } from "./projects";
 import { promptInput } from "./prompt";
 import { served } from "./providerRequest";
 import { assertReadableSettingsFeedback, assertSettingsFits } from "./settings";
@@ -33,9 +33,10 @@ function addedNotice(page: Page): Locator {
   return page.locator("[data-repository-notice]");
 }
 
-async function backToList(page: Page): Promise<void> {
+/** Back to the list, with Add project's choices open again. */
+async function backToAddProject(page: Page): Promise<void> {
   await page.locator("[data-project-back]").click();
-  await expect(page.locator("[data-add-project]")).toBeVisible();
+  await openAddProject(page);
 }
 
 test("adds folders and new projects in Settings without waking Firstmate, opens duplicates and reports refusals", async () => {
@@ -54,7 +55,7 @@ test("adds folders and new projects in Settings without waking Firstmate, opens 
     writeFileSync(join(folder, "notes.txt"), "keep this untracked\n");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Projects", exact: true }).click();
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     await expect(add.getByRole("button", { name: "GitHub repo", exact: true })).toBeVisible();
     if (evidence) await page.screenshot({ path: join(evidence, "add-project-controls.png") });
     await app.evaluate(({ dialog }, path) => {
@@ -69,7 +70,7 @@ test("adds folders and new projects in Settings without waking Firstmate, opens 
     expect(execFileSync("git", ["-C", folder, "status", "--short"], { encoding: "utf8" })).toBe(
       "?? notes.txt\n",
     );
-    await backToList(page);
+    await backToAddProject(page);
     await add.getByRole("button", { name: ADD_PROJECT_WORDS.folderHere }).click();
     await expect(addedNotice(page)).toContainText("already added");
     await expect(projectSettings(page, adopted.id)).toBeVisible();
@@ -78,7 +79,7 @@ test("adds folders and new projects in Settings without waking Firstmate, opens 
         (repo) => repo.path === folder,
       ),
     ).toHaveLength(1);
-    await backToList(page);
+    await backToAddProject(page);
     const chosen = realpathSync(scratchDir("infinitary-add-chosen-folder-"));
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
@@ -113,7 +114,7 @@ test("adds folders and new projects in Settings without waking Firstmate, opens 
     await expect(projectSettings(page, created.id)).toBeVisible();
     await assertSettingsFits(page);
     if (evidence) await page.screenshot({ path: join(evidence, "new-project-open.png") });
-    await backToList(page);
+    await backToAddProject(page);
     await add.getByRole("button", { name: "New project", exact: true }).click();
     await expect(taskKey).toHaveValue("");
     const keys = () => page.evaluate(() => window.infinitary.projects.list());
@@ -197,7 +198,7 @@ test("lists and adds GitHub repos using the app sign-in, filters and marks added
     const { page } = launched;
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Projects", exact: true }).click();
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     await add.getByRole("button", { name: "GitHub repo", exact: true }).click();
     await expect(add.getByText("Your GitHub repos", { exact: true })).toBeVisible();
     await expect(add.getByText("octo/field-notes", { exact: false })).toBeVisible();
@@ -224,7 +225,7 @@ test("lists and adds GitHub repos using the app sign-in, filters and marks added
         JSON.stringify({ repo, requests: github.requests() }, null, 2),
       );
     }
-    await backToList(page);
+    await backToAddProject(page);
     await add.getByRole("button", { name: "GitHub repo", exact: true }).click();
     await add.getByLabel("Find a repo").fill("field");
     await expect(add.getByText("added", { exact: true })).toBeVisible();
@@ -271,7 +272,7 @@ test("clones a project from a GitHub Enterprise host the app is signed in to, as
     const { page } = launched;
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Projects", exact: true }).click();
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     await add.getByRole("button", { name: `${enterprise} repo`, exact: true }).click();
     await expect(add.getByText("octo/field-notes", { exact: false })).toBeVisible();
     await add.getByLabel("Find a repo").fill("field");
@@ -345,8 +346,9 @@ test("adds a second repository to a project by keys, and a task filed in it take
     await expect(page.locator("[data-project-back]")).toBeFocused();
 
     const panel = page.locator('[data-project-repositories="WAL"]');
-    await expect(panel.locator("[data-repository-tab]")).toHaveCount(1);
-    const addTab = panel.locator("[data-add-repository-tab]");
+    // One repository has nothing to switch between, so no tabs show and the page's heading adds the second.
+    await expect(panel.locator('[role="tab"]')).toHaveCount(0);
+    const addTab = page.locator("[data-add-repository-tab]");
     await focusOn(addTab);
     await pressKey(addTab, "Enter");
     const into = page.locator('[data-add-repository="WAL"]');
@@ -375,8 +377,13 @@ test("adds a second repository to a project by keys, and a task filed in it take
     await assertSettingsFits(page);
     expect((await projectOf("wallet-api"))?.id).toBe(walletProject.id);
 
-    const projectName = page
-      .locator("[data-project-box]")
+    // The project's own name and tags are in the tab after its repositories' (INF-17677, candidate 17).
+    await pressKey(apiTab, "End");
+    const wholeTab = panel.locator("[data-whole-project-tab]");
+    await expect(wholeTab).toBeFocused();
+    await pressKey(wholeTab, "Enter");
+    const projectName = panel
+      .locator("[data-whole-project]")
       .getByLabel(m.settingsProjectsNameLabel(), { exact: true });
     await focusOn(projectName);
     await pressKey(projectName, "ControlOrMeta+a");
@@ -425,11 +432,9 @@ test("runs Migrate a kunchenguid/firstmate setup from command search and drafts 
 
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("tab", { name: "Projects", exact: true }).click();
+    const add = await openAddProject(page);
     await expect(
-      page.locator("[data-add-project]").getByRole("button", {
-        name: m.settingsAddProjectFirstmate(),
-        exact: true,
-      }),
+      add.getByRole("button", { name: m.settingsAddProjectFirstmate(), exact: true }),
     ).toBeVisible();
 
     await runFromSearch(app, page, "projects.move-from-firstmate");

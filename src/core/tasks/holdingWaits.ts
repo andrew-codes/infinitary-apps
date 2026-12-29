@@ -1,6 +1,7 @@
-import { overridePasses } from "@shared/holds";
+import type { ClosedBlocker } from "../storage/taskLinkStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { type DependencyWait, standingDependencyWaits } from "./dependencyWaits";
+import { liveBlocker as isLive, taskHolds } from "./taskHolds";
 
 /**
  * What a task's Blocked by names: the waits that hold it now, one rule for
@@ -19,24 +20,24 @@ import { type DependencyWait, standingDependencyWaits } from "./dependencyWaits"
 export function holdingWaits(input: {
   record: TaskRecord;
   /** Every task a `blocks` edge into this one runs from. */
-  blockers: readonly TaskRecord[];
+  blockers: readonly (TaskRecord | ClosedBlocker)[];
   tasks: { get(id: string): TaskRecord | undefined };
   /** A projection shares this row's derived baseline waits with its date read. */
   baseline?: readonly DependencyWait[];
 }): TaskRecord[] {
   const { record, blockers, tasks } = input;
-  const live = blockers.filter(isLive);
+  const live = blockers.filter((task): task is TaskRecord & { status: "open" | "active" } =>
+    isLive(task),
+  );
   if (record.status === "open") return live;
   if (record.status !== "active") return [];
   const delivery = record.delivery;
-  const held = overridePasses(delivery, "waits", delivery?.headSha) ? [] : live;
+  const held = taskHolds(record, "close", { waitingOn: () => live }).blockers;
   const baseline = (input.baseline ?? standingDependencyWaits(tasks, delivery))
     .map((wait) => wait.task)
     .filter((task) => isLive(task) && !isDeliveryChild(task));
   return [...new Map([...held, ...baseline].map((task) => [task.id, task])).values()];
 }
-
-const isLive = (task: TaskRecord) => task.status === "open" || task.status === "active";
 
 const isDeliveryChild = (task: TaskRecord) => task.shape?.kind_source?.startsWith("host:") ?? false;
 
@@ -51,7 +52,7 @@ const isDeliveryChild = (task: TaskRecord) => task.shape?.kind_source?.startsWit
 export function waitsSince(input: {
   record: TaskRecord;
   /** What `holdingWaits` returned for it. */
-  holding: readonly TaskRecord[];
+  holding: readonly Pick<TaskRecord, "id" | "key">[];
   /** The graph's edges; only `blocks` edges into this task are read. */
   links: readonly { fromId: string; toId: string; type: string; createdAt: number }[];
   tasks: { get(id: string): TaskRecord | undefined };

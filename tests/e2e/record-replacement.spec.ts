@@ -50,11 +50,14 @@ test("a working record draws before it replaces a shorter record from Tasks", as
       (task) => task.title.includes(WRITING_CREW_MARKER),
     );
     if (!working) throw new Error("The writing crewmate is missing");
+    // The crewmate starts and runs its first command inside this wait.
     await expect
-      .poll(async () =>
-        (await page.evaluate((id) => window.infinitary.tasks.detail(id), working.id)).events.some(
-          (event) => event.kind === "progress",
-        ),
+      .poll(
+        async () =>
+          (await page.evaluate((id) => window.infinitary.tasks.detail(id), working.id)).events.some(
+            (event) => event.kind === "progress",
+          ),
+        { timeout: 45_000 },
       )
       .toBe(true);
     await expandDock(page, "now");

@@ -1,5 +1,6 @@
 {
   "localYesAllow": "سماح",
+  "localYesAllowHelp": "يسمح لكمبيوتر ينتظر موافقتك عندما تكون الموافقة المحلية مطلوبة.",
   "localYesAsksTo": "يطلب",
   "localYesCliAllowed": "سُمح لـ {devices}. تدوم الموافقة 8 ساعات، أو حتى تنهيها؛ ويسأل التحديث من جديد في كل مرة.",
   "localYesCliAsks": "يطلب {device} موافقة هنا: {asksTo}. شغّل allow للسماح له، أو أجب في نافذة Infinitary.",

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "rule-turns-a-day",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "See what an automation costs in first mate turns",
+      "body": "Settings, Automation now says under When, and again before you turn an automation on, what it costs your first mate. A rule that repeats every 15 minutes runs about 96 times a day, and each run is a turn even when nothing changed. A rule on Its answer changes looks every minute at no cost to your plan, and each change is one turn, at most 4 an hour. When you ask to hear about something sooner than every 15 minutes, your first mate is now told to watch an answer, wait on an event, or have a crewmate set up a small program that tells it, rather than check on a clock.",
+      "picture": {
+        "dark": "rule-turns-a-day-dark.webp",
+        "light": "rule-turns-a-day-light.webp",
+        "alt": "Settings, Automation's Turn on review for a rule every 15 minutes, its Cost line reading Runs about 96 times a day under Next runs"
+      },
+      "docsSite": [
+        "automation"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

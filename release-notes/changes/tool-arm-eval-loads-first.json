@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "tool-arm-eval-loads-first",
+      "reason": "Tests only: the helper that migrates a test run's shared database builds it from the real database module, so a test that replaces that module loads whichever file of the run comes first; nothing in the app changes."
+    }
+  ]
+}

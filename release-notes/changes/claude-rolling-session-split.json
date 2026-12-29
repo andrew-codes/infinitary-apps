@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "claude-rolling-session-split",
+      "reason": "Internal: five parts of the rolling Claude session move out of src/core/claude/claudeRollingSession.ts into files beside it, so that file falls well below the size check's warning line; every test is kept and nothing a person sees changes."
+    }
+  ]
+}

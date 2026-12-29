@@ -5,7 +5,6 @@ import { workLabelOf } from "@shared/codeNames";
 import { remoteLoginWords } from "@shared/remoteLogin";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bundle, HOME_APP, stops, world } from "../../../tests/helpers/computerUpdateWorld";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
   type BackgroundContext,
@@ -18,8 +17,6 @@ import { setAsidePath } from "../helper/updateTrial";
 import * as platform from "../platform";
 import { DeviceUpdateNudge } from "./deviceUpdateNudge";
 import { JoinedHome } from "./joinedHome";
-
-keepCrewGroupsOff();
 
 // Integration budget (docs/test-cohorts.md): real TLS on loopback and the
 // Mac's own tar, a computer's run started again on the real clock, and an

@@ -83,49 +83,62 @@ fun PhoneButton(
      * as the Mac's window draws it, so it shows on the accent-filled default, where an accent edge would vanish.
      */
     armed: Boolean = false,
+    /** What a screen reader names the button, where its word alone does not say what it acts on. */
+    spoken: String? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val shape = RoundedCornerShape(PhoneTheme.controlRadius)
     val chosenWords = if (armed) PhoneMessages.`uiCallArmed`() else if (chosen) PhoneMessages.`phoneCardsChosen`() else null
     Box(
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .then(if (chosenWords != null) Modifier.semantics { stateDescription = chosenWords } else Modifier)
+            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val face = when {
-            muted -> Modifier.border(1.dp, palette.line, shape)
-            primary -> Modifier.background(palette.accent, shape)
-            danger -> Modifier.border(1.dp, palette.danger, shape)
-            else -> Modifier.border(1.dp, palette.lineStrong, shape)
-        }.then(if (chosen) Modifier.border(1.5.dp, palette.accent, shape) else Modifier)
-            .then(if (armed) Modifier.drawBehind {
-                val gap = 3.dp.toPx()
-                val width = 2.dp.toPx()
-                val inset = gap - width / 2
-                drawRoundRect(
-                    palette.accent,
-                    topLeft = Offset(-inset, -inset),
-                    size = Size(size.width + 2 * inset, size.height + 2 * inset),
-                    cornerRadius = CornerRadius(PhoneTheme.controlRadius.toPx() + inset),
-                    style = Stroke(width),
-                )
-            } else Modifier)
         // A label wider than the row wraps inside a taller button, as the iPhone's choice does, instead of being cut.
         Box(
-            face.heightIn(min = 37.dp).alpha(if (enabled || chosen || armed) 1f else 0.45f).padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2),
+            Modifier.choiceFace(palette, primary, danger, muted, chosen, armed, enabled).padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = PhoneFonts.callout, color = when {
-                muted -> palette.muted
-                primary -> palette.onAccent
-                danger -> palette.danger
-                else -> palette.text
-            }, textAlign = TextAlign.Center)
+            Text(label, style = PhoneFonts.callout.ownDirection(), color = choiceWords(palette, primary, danger, muted), textAlign = TextAlign.Center)
         }
     }
+}
+
+/** A choice's drawn face, which [PhoneButton] and a review button with its model menu ([ReviewModelButton]) share. */
+internal fun Modifier.choiceFace(
+    palette: PhonePalette, primary: Boolean, danger: Boolean, muted: Boolean, chosen: Boolean, armed: Boolean, enabled: Boolean,
+): Modifier {
+    val shape = RoundedCornerShape(PhoneTheme.controlRadius)
+    return then(when {
+        muted -> Modifier.border(1.dp, palette.line, shape)
+        primary -> Modifier.background(palette.accent, shape)
+        danger -> Modifier.border(1.dp, palette.danger, shape)
+        else -> Modifier.border(1.dp, palette.lineStrong, shape)
+    }).then(if (chosen) Modifier.border(1.5.dp, palette.accent, shape) else Modifier)
+        .then(if (armed) Modifier.drawBehind {
+            val gap = 3.dp.toPx()
+            val width = 2.dp.toPx()
+            val inset = gap - width / 2
+            drawRoundRect(
+                palette.accent,
+                topLeft = Offset(-inset, -inset),
+                size = Size(size.width + 2 * inset, size.height + 2 * inset),
+                cornerRadius = CornerRadius(PhoneTheme.controlRadius.toPx() + inset),
+                style = Stroke(width),
+            )
+        } else Modifier)
+        .heightIn(min = 37.dp).alpha(if (enabled || chosen || armed) 1f else 0.45f)
+}
+
+/** The color of a choice's words. */
+internal fun choiceWords(palette: PhonePalette, primary: Boolean, danger: Boolean, muted: Boolean): Color = when {
+    muted -> palette.muted
+    primary -> palette.onAccent
+    danger -> palette.danger
+    else -> palette.text
 }
 
 /** The arrow at a row's end that opens another page, in a right-to-left language pointing left ([PhoneIcons.rowChevron]). */
@@ -198,7 +211,7 @@ fun PhoneField(
             state, enabled = enabled, keyboardOptions = keyboard,
             onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
-            textStyle = PhoneFonts.callout.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
+            textStyle = PhoneFonts.callout.copy(color = palette.text).ownDirectionFromLeading(), cursorBrush = SolidColor(palette.accent),
             modifier = Modifier.contentReceiver { if (pastes) takePictures(it, onPastePictures) else it }.then(fieldModifier),
             decorator = { inner -> decoration(inner) },
         )
@@ -209,7 +222,7 @@ fun PhoneField(
         keyboardOptions = if (secret) keyboard.copy(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else keyboard,
         keyboardActions = if (onDone != null) KeyboardActions(onAny = { onDone() }) else actions,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        textStyle = PhoneFonts.callout.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
+        textStyle = PhoneFonts.callout.copy(color = palette.text).let { if (secret) it else it.ownDirectionFromLeading() }, cursorBrush = SolidColor(palette.accent),
         modifier = fieldModifier,
         decorationBox = { inner -> decoration(inner) },
     )

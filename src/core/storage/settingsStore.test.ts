@@ -1,6 +1,11 @@
-import { DEFAULT_DICTATION } from "@shared/dictation";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { DEFAULT_DICTATION, dictationKeySchema } from "@shared/dictation";
+import { DEFAULT_LIVE_VOICE_STYLE } from "@shared/liveVoiceStyle";
 import { appearanceSchema, DEFAULT_CREW_LABELS } from "@shared/preferences";
 import { describe, expect, it } from "vitest";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { ComputerDictation } from "./computerDictation";
 import { openInMemoryDatabase } from "./db";
 import { SettingsStore } from "./settingsStore";
 
@@ -178,6 +183,26 @@ describe("SettingsStore preferences", () => {
     settings.setAppearance({ theme: "light", sideBySideViews: true });
     expect(readRow("side-by-side-views")).toBeUndefined();
     expect(new SettingsStore(db).getAppearance().sideBySideViews).toBeUndefined();
+  });
+
+  // Hiding personal details on screen is on from the start (docs/private-details.md); showing them is kept in its own
+  // row only while on, so an older build's strict read of the appearance row never meets it.
+  it("keeps personal details shown only in their own row, and hides them without one", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    const readRow = (key: string) =>
+      db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+    expect(settings.getAppearance().privateDetailsShown).toBeUndefined();
+    settings.setAppearance({ theme: "dark", privateDetailsShown: true });
+    expect(readRow("private-details-shown")).toBeDefined();
+    expect(String((readRow("appearance") as { value: string }).value)).not.toContain(
+      "privateDetailsShown",
+    );
+    settings.setAppearance({ theme: "light", washStrength: 30 });
+    expect(new SettingsStore(db).getAppearance().privateDetailsShown).toBe(true);
+    settings.setAppearance({ theme: "light", privateDetailsShown: false });
+    expect(readRow("private-details-shown")).toBeUndefined();
+    expect(new SettingsStore(db).getAppearance().privateDetailsShown).toBeUndefined();
   });
 
   // #430's approved plan: Size gains 90% and 80%, kept in a row of their own
@@ -811,13 +836,75 @@ describe("SettingsStore preferences", () => {
 });
 
 describe("dictation", () => {
-  it("defaults on and retains the selected key while off, including in a fresh store", () => {
+  // A move carries the first mate's database, never the microphone choice (docs/view.md).
+  it("keeps the old switch, key and first hold on the original computer alone", async () => {
     const db = openInMemoryDatabase();
-    const settings = new SettingsStore(db);
-    expect(settings.getDictation()).toEqual(DEFAULT_DICTATION);
-    settings.setDictation({ enabled: false, key: "ControlRight" });
-    expect(new SettingsStore(db).getDictation()).toEqual({ enabled: false, key: "ControlRight" });
+    const dir = scratchDir("dictation-previous-");
+    const previous = { enabled: false, key: "MetaRight" };
+    db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(
+      "dictation",
+      JSON.stringify(previous),
+    );
+    new SettingsStore(db).setFlag("voice-mic-primed", true);
+    const original = await new SettingsStore(db).openDictation(dir);
+    expect(original.choice).toEqual(previous);
+    expect((await original.read()).primed).toBe(true);
+    const destination = await new SettingsStore(db, "ControlRight").openDictation(
+      scratchDir("dictation-destination-"),
+    );
+    expect(destination.choice).toEqual({ enabled: true, key: "ControlRight" });
+    expect((await destination.read()).primed).toBe(false);
+    const reopened = await new SettingsStore(db).openDictation(dir);
+    expect(reopened.choice).toEqual(previous);
+    expect((await reopened.read()).primed).toBe(true);
     db.close();
+  });
+
+  it("defaults on and retains the selected key while off, including in a fresh store", async () => {
+    const db = openInMemoryDatabase();
+    const dir = scratchDir("dictation-choice-");
+    const settings = await new SettingsStore(db).openDictation(dir);
+    expect(settings.choice).toEqual(DEFAULT_DICTATION);
+    await settings.set({ enabled: false, key: "ControlRight" });
+    const reopened = await new SettingsStore(db).openDictation(dir);
+    expect(reopened.choice).toEqual({ enabled: false, key: "ControlRight" });
+    db.close();
+  });
+
+  // The first hold and a handoff to a view can arrive while settings are saving (docs/saved-data-compatibility.md).
+  it("keeps a first hold between two edits in order through an immediate reopen", async () => {
+    const choices = dictationKeySchema.options.flatMap((key) =>
+      [false, true].map((enabled) => ({ enabled, key })),
+    );
+    for (const first of choices) {
+      for (const last of choices) {
+        const dir = scratchDir("dictation-handoff-");
+        const local = await ComputerDictation.open(dir, "AltRight");
+        const [, , between, , reopened] = await Promise.all([
+          local.set(first),
+          local.prime(),
+          local.read(),
+          local.set(last),
+          ComputerDictation.open(dir, "AltRight"),
+        ]);
+        expect(between).toMatchObject({ choice: first, primed: first.enabled });
+        expect(local.choice).toEqual(last);
+        expect(await reopened.read()).toMatchObject({ choice: last, primed: first.enabled });
+      }
+    }
+  });
+
+  it("never enables the microphone from an unreadable file or a failed save, then accepts a later edit", async () => {
+    const dir = scratchDir("dictation-unreadable-");
+    const path = join(dir, "dictation.json");
+    await mkdir(path);
+    const local = await ComputerDictation.open(dir, "AltRight");
+    expect(local.choice.enabled).toBe(false);
+    await expect(local.set(DEFAULT_DICTATION)).rejects.toThrow();
+    expect(local.choice.enabled).toBe(false);
+    await rm(path, { recursive: true });
+    await local.set(DEFAULT_DICTATION);
+    expect(local.choice).toEqual(DEFAULT_DICTATION);
   });
 });
 
@@ -833,4 +920,78 @@ it("keeps personal resources off until explicitly enabled and persists the choic
   } finally {
     db.close();
   }
+});
+
+/**
+ * INF-16688's plan keeps how calls sound in a row of its own, `live-voice-style`,
+ * apart from `live-voice`, whose strict schema in older builds would read an
+ * extra key as no pick (docs/saved-data/how-calls-sound.md).
+ */
+describe("how calls sound, saved", () => {
+  const write = (db: ReturnType<typeof openInMemoryDatabase>, key: string, value: unknown) =>
+    db
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+      .run(key, JSON.stringify(value));
+  const row = (db: ReturnType<typeof openInMemoryDatabase>, key: string) =>
+    JSON.parse(
+      (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string }).value,
+    );
+
+  it("reads Standard with no speaker when nothing was saved, and when a later build's value cannot be read", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    expect(settings.getLiveVoiceStyle()).toEqual({
+      version: 1,
+      pace: "standard",
+      wait: "standard",
+      speakers: {},
+    });
+    write(db, "live-voice-style", { version: 2, pace: "slowest" });
+    expect(settings.getLiveVoiceStyle()).toEqual(DEFAULT_LIVE_VOICE_STYLE);
+  });
+
+  it("writes its own row and leaves the pick's row as an older build reads it", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    const pick = {
+      version: 1,
+      pick: { source: "xai", model: "grok-voice-latest" },
+      approvals: { xai: 1 },
+    };
+    settings.setLiveVoice(pick as Parameters<SettingsStore["setLiveVoice"]>[0]);
+    settings.setLiveVoiceStyle({
+      ...DEFAULT_LIVE_VOICE_STYLE,
+      pace: "slower",
+      speakers: { "xai/grok-voice-latest": "ara" },
+    });
+    expect(row(db, "live-voice")).toEqual(pick);
+    expect(row(db, "live-voice-style")).toEqual({
+      version: 1,
+      pace: "slower",
+      wait: "standard",
+      speakers: { "xai/grok-voice-latest": "ara" },
+    });
+  });
+
+  it("keeps a later build's own keys through this build's read and write", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    write(db, "live-voice-style", {
+      version: 1,
+      pace: "faster",
+      wait: "longer",
+      speakers: {},
+      refused: { "xai/grok-voice-latest": { pace: "faster", wait: "standard", loudness: "soft" } },
+      laterKey: { kept: true },
+    });
+    settings.setLiveVoiceStyle({ ...settings.getLiveVoiceStyle(), pace: "standard" });
+    expect(row(db, "live-voice-style")).toEqual({
+      version: 1,
+      pace: "standard",
+      wait: "longer",
+      speakers: {},
+      refused: { "xai/grok-voice-latest": { pace: "faster", wait: "standard", loudness: "soft" } },
+      laterKey: { kept: true },
+    });
+  });
 });

@@ -5,8 +5,9 @@ enum PhoneCrewPainter {
     static func circle(_ at: CGPoint, _ r: Double) -> Path {
         Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2))
     }
+    /// `inspected` is the crewmate whose summary is open: in the crew web its solid opens whole and its links brighten.
     static func draw(_ frame: PhoneSceneMotion.Frame, roster: PhoneSceneRoster, now: Double, still: Bool,
-                     in context: inout ScenePen, palette: CharacterPainter.Palette) {
+                     in context: inout ScenePen, palette: CharacterPainter.Palette, inspected: String? = nil) {
         // The large fleet's star dust lies under everything else, each grain its own mix of the accent and the quiet foreground.
         for grain in frame.dust where grain.alpha > 0.005 {
             context.fill(circle(grain.point, grain.size), with: .color(palette.acc.mix(palette.quiet, grain.tint).color(grain.alpha * palette.boost)))
@@ -19,18 +20,25 @@ enum PhoneCrewPainter {
             path.addLine(to: at); path.addLine(to: CGPoint(x: at.x - cos(angle + 0.5) * 6, y: at.y - sin(angle + 0.5) * 6))
             context.stroke(path, with: .color((review ? palette.hot : palette.dim).color(0.5)), style: StrokeStyle(lineWidth: 1, dash: review ? [] : [3, 4]))
         }
-        for mark in frame.marks { program(mark, in: &context, palette: palette) }
+        // Only a program's spokes and the fixed stars' joins name crew by id.
+        let byID = frame.web != nil || !frame.starJoins.isEmpty
+            ? Dictionary(frame.glyphs.filter { $0.programPart || $0.star > 0 }.map { ($0.mate.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+        for mark in frame.marks {
+            program(mark, in: &context, palette: palette)
+            if frame.web != nil { webSpokes(mark, byID: byID, in: &context, palette: palette) }
+        }
+        // The crew web's links lie under its lights.
+        if let web = frame.web { webLinks(web, glyphs: frame.glyphs, inspected: inspected, in: &context, palette: palette) }
         // The hairline joining the fixed stars lies under them (INF-3634).
-        if !frame.starJoins.isEmpty {
-            let byID = Dictionary(frame.glyphs.map { ($0.task.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for join in frame.starJoins {
-                if let from = byID[join.from], let to = byID[join.to] { starJoin(from, to, in: &context, palette: palette) }
-            }
+        for join in frame.starJoins {
+            if let from = byID[join.from], let to = byID[join.to] { starJoin(from, to, in: &context, palette: palette) }
         }
         for glyph in frame.glyphs {
             streak(glyph, in: &context, palette: palette)
-            draw(glyph, now: now, still: still, in: &context, palette: palette)
+            if glyph.web > 0 { webGlyph(glyph, now: now, still: still, inspected: inspected == glyph.mate.id, in: &context, palette: palette) }
+            else { draw(glyph, now: now, still: still, in: &context, palette: palette) }
         }
+        if let web = frame.web { webPulses(web, glyphs: frame.glyphs, in: &context, palette: palette) }
         for (point, strength) in frame.packets {
             context.fill(circle(point, 5), with: .radialGradient(PenGradient(colors: [palette.acc.color(0.6 * strength), palette.acc.color(0)]), center: point, startRadius: 0, endRadius: 5))
             context.fill(circle(point, 2), with: .color(palette.acc.color(strength)))
@@ -134,8 +142,10 @@ enum PhoneCrewPainter {
                            style: StrokeStyle(lineWidth: max(0.6, glyph.size * 0.2 * fade), lineCap: .round))
         }
     }
-    private static func draw(_ glyph: PhoneSceneMotion.Glyph, now: Double, still: Bool, in context: inout ScenePen, palette: CharacterPainter.Palette) {
-        let solid = CharacterCatalog.shared.solids[glyph.task.tier ?? "low"] ?? CharacterCatalog.shared.solids["low"]!
+    /// `spark` is how much of an arriving crewmate's spark shows, its unfolding's by default.
+    static func draw(_ glyph: PhoneSceneMotion.Glyph, now: Double, still: Bool, in context: inout ScenePen, palette: CharacterPainter.Palette,
+                     spark: Double? = nil) {
+        let solid = glyph.mate.solid
         let work = glyph.unknown ? 0 : glyph.work
         // A background wait banks to idle strength; its wires stay ember only for local work, ice cyan for checks (INF-1777).
         let waits = CharacterCatalog.shared.wait, wait = glyph.unknown ? 0 : glyph.wait
@@ -169,7 +179,8 @@ enum PhoneCrewPainter {
             let halo = glyph.size * (0.95 + 0.2 * spill), alpha = (0.14 * work + 0.5 * spill) * glyph.alpha * glyph.unfold
             context.fill(circle(at, halo), with: .radialGradient(PenGradient(colors: [color.color(alpha), color.color(0)]), center: at, startRadius: 0, endRadius: halo))
         }
-        if glyph.unfold < 1 { context.fill(circle(at, 2.8 * (1 - glyph.unfold)), with: .color(palette.acc.color(glyph.alpha))) }
+        let sparkK = spark ?? (1 - glyph.unfold)
+        if sparkK > 0 { context.fill(circle(at, 2.8 * sparkK), with: .color(palette.acc.color(glyph.alpha))) }
         // The wait ring: dashed, never the beacon's full ring, with a brighter arc travelling round it; a still frame holds it whole.
         let ringK = wait * glyph.alpha * glyph.unfold
         if ringK > 0.01 && glyph.batch {

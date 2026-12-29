@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "placed-kept-answers-tests-split",
+      "reason": "Internal: the tests of the answers kept for a computer that runs work get a file of their own; every case is kept and nothing a person sees changes."
+    }
+  ]
+}

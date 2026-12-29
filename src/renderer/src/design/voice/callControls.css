@@ -60,6 +60,11 @@
 .call-chip .call-words {
   color: var(--fg-2);
 }
+/* Over other apps it has no buttons: its padding is even, and it stands on its own fill. */
+.call-chip[data-call-chip-display] {
+  padding-inline: 9px;
+  background: var(--bg-1);
+}
 .call-dot {
   flex: none;
   box-sizing: border-box;
@@ -84,7 +89,7 @@
 .call-bars i {
   width: 2px;
   height: 3px;
-  border-radius: 1px;
+  border-radius: calc(1px * var(--corners, 1));
   background: var(--accent);
 }
 .call-chip-buttons {
@@ -96,4 +101,9 @@
   display: inline-flex;
   flex: none;
   color: var(--fg-3);
+}
+/* Each bar grows from its own middle. */
+.spoken-mark[data-hearing] path {
+  transform-box: fill-box;
+  transform-origin: center;
 }

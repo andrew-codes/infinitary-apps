@@ -3,10 +3,18 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 import { type GitRouteHandle, openGitRoute } from "./forge/gitEndpoint/openGitRoute";
-import { configureBundledGit, GIT_KEY_ENV, hostEnv, withTaskGitKey } from "./hostEnv";
+import {
+  configureBundledGit,
+  configureGitRoute,
+  GIT_KEY_ENV,
+  hostEnv,
+  shellScriptEnv,
+  withTaskGitKey,
+  withTaskShell,
+} from "./hostEnv";
 import { resolveBundledGit } from "./workspace/bundledGit";
 
 /**
@@ -103,6 +111,9 @@ async function setup(signedIn: Map<string, { user: string; token: string }>, por
       routedGitHosts: (hosts = []) => hosts.filter((host) => signedIn.has(host)),
       noteGit: () => {},
       rejected: () => {},
+      // One sign-in on each host, kept under the host's own name.
+      keyServing: ({ host: on }) => on,
+      keyOn: (on) => on,
     },
     resetHosts: () => [`127.0.0.1:${port}`],
     upstream: (host) => ({ origin: `https://${host}`, ca: tls.cert }),
@@ -204,6 +215,45 @@ describe.each(gits)("$name under the app", ({ bundled }) => {
     const result = await lsRemote(host.port, globalConfig, home, { [GIT_KEY_ENV]: undefined });
     expect(result.code).not.toBe(0);
     expect(host.auths).toEqual([]);
+  });
+});
+
+// INF-16298: the evaluation runner's `git ls-remote origin`, started from a
+// crewmate's shell, failed for want of a user name under `hostEnv`, which
+// keeps the shell's route settings and drops its key.
+describe("a developer script started from a task's shell", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reaches the host through the endpoint with the shell's own key", async () => {
+    const host = await challengingHost();
+    const signedIn = new Map([
+      [`127.0.0.1:${host.port}`, { user: "x-access-token", token: TOKEN }],
+    ]);
+    const { home, globalConfig } = await setup(signedIn, host.port);
+    const shell = withTaskShell(
+      hostEnv({
+        HOME: home,
+        GIT_CONFIG_GLOBAL: globalConfig,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_SSL_NO_VERIFY: "1",
+      }),
+      withTaskGitKey(undefined, "task-1"),
+    );
+    // The script is a process the shell started: it holds the shell's
+    // environment and opens no route of its own.
+    for (const [name, value] of Object.entries(shell)) vi.stubEnv(name, value);
+    configureGitRoute(undefined);
+    const result = await new Promise<{ code: number | null; stderr: string }>((resolve) => {
+      execFile(
+        "git",
+        ["ls-remote", `https://127.0.0.1:${host.port}/o/r.git`],
+        { cwd: home, env: shellScriptEnv(), timeout: 20_000 },
+        (error, _stdout, stderr) =>
+          resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, stderr }),
+      ).stdin?.end();
+    });
+    expect(result.stderr).not.toMatch(/terminal prompts disabled/);
+    expect(host.auths).toContain(`x-access-token:${TOKEN}`);
   });
 });
 

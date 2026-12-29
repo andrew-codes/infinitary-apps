@@ -10,6 +10,8 @@ export type RailRoomPanel = {
   body: number;
   collapsed: boolean;
   pinned: boolean;
+  /** The rail's newest explicit expand, which folds after every other panel. */
+  newest?: boolean;
 };
 
 /** The panels a rail folds to their headers, and the ones it hides into its More row. */
@@ -61,6 +63,7 @@ export function railRoom(
   // re-summing: each fold/hide spends exactly the physical room it releases.
   const candidates = [...panels].sort(
     (a, b) =>
+      Number(a.newest ?? false) - Number(b.newest ?? false) ||
       Number(a.pinned) - Number(b.pinned) ||
       (distances.get(b.id) ?? 0) - (distances.get(a.id) ?? 0),
   );

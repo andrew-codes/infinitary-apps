@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-replaced-check-run",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A merge batch no longer stops for a check that was only replaced",
+      "body": "When GitHub cancels a check because a newer run of the same check took its place, Infinitary now waits for the newer run. Before, a merge batch could be held and a repair started although nothing had failed. A check that failed, or that someone cancelled, still holds the batch.",
+      "noPicture": "Nothing on screen looks different; a hold that should not have appeared no longer does.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -2,13 +2,17 @@ import { EventEmitter } from "node:events";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disposeRuntimes, harness, PANEL } from "../../../tests/helpers/personalExtensionsHarness";
+import {
+  disposeRuntimes,
+  harness,
+  PANEL,
+  until,
+} from "../../../tests/helpers/personalExtensionsHarness";
 import { PersonalExtensions } from "./personalExtensions";
 
-// The workspace's folder watch, with every event macOS would deliver lost:
-// libuv restarts the process's one FSEvents stream whenever a folder watch
-// opens or closes, and a save in that moment is never reported. `report`
-// delivers one event by hand.
+// The workspace's folder watch, with every event the system would deliver
+// lost: a new watch hears nothing for its first moment, and the system drops
+// changes when the disk is busy. `report` delivers one event by hand.
 const folderWatch = vi.hoisted(() => ({
   report: null as ((event: string, name: string) => void) | null,
 }));
@@ -19,6 +23,13 @@ vi.mock("node:fs", async (importOriginal) => {
     return Object.assign(new EventEmitter(), { close: () => {} });
   };
   return { ...actual, default: { ...actual, watch }, watch };
+});
+// The stand-in above reaches only this thread, so the watch stays on it, as it does off Linux.
+vi.mock("../treeWatch", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../treeWatch")>();
+  const watchTree: typeof actual.watchTree = (dir, changed) =>
+    actual.watchTree(dir, changed, { apart: false });
+  return { ...actual, watchTree };
 });
 
 afterEach(async () => {
@@ -44,10 +55,14 @@ async function atRest(): Promise<void> {
 // rails even when macOS loses its folder event, while a workspace at rest
 // still wakes nothing.
 describe("a save whose folder event is lost", () => {
-  async function started(h: Awaited<ReturnType<typeof harness>>) {
+  async function started(
+    h: Awaited<ReturnType<typeof harness>>,
+    installed?: Parameters<typeof PersonalExtensions.start>[0]["installed"],
+  ) {
     h.write("clock/panel.tsx", PANEL);
     const service = await PersonalExtensions.start({
       ...h,
+      ...(installed ? { installed } : {}),
       debounceMs: 20,
       pollMs: POLL_MS,
       settleMs: SETTLE_MS,
@@ -65,7 +80,7 @@ describe("a save whose folder event is lost", () => {
       h.write("clock/panel.tsx", `${PANEL}\n// edited`);
       await vi.waitFor(() => expect(versionOf()).not.toBe(first), { timeout: 3_000 });
     } finally {
-      service.dispose();
+      await service.dispose();
       rmSync(join(h.workspaceDir, ".."), { recursive: true, force: true });
     }
   });
@@ -81,7 +96,7 @@ describe("a save whose folder event is lost", () => {
       service.windowFocused();
       await vi.waitFor(() => expect(versionOf()).not.toBe(first), { timeout: 3_000 });
     } finally {
-      service.dispose();
+      await service.dispose();
       rmSync(join(h.workspaceDir, ".."), { recursive: true, force: true });
     }
   });
@@ -107,7 +122,48 @@ describe("a save whose folder event is lost", () => {
         { timeout: 3_000 },
       );
     } finally {
-      service.dispose();
+      await service.dispose();
+      rmSync(join(h.workspaceDir, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("still reloads when it lands as a rebuild finishes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const h = await harness();
+    // A rebuild asks for the runbooks' panels after it has read and compiled
+    // the workspace's own, so a save made here lands after the read.
+    let saveDuringRebuild: string | null = null;
+    const { service, versionOf, first } = await started(h, {
+      dir: join(h.workspaceDir, "..", "plugins"),
+      cacheRoot: join(h.workspaceDir, "..", "installed-cache"),
+      list: () => [],
+      runbooks: () => {
+        if (saveDuringRebuild) h.write("clock/panel.tsx", saveDuringRebuild);
+        saveDuringRebuild = null;
+        return [];
+      },
+    });
+    try {
+      await atRest();
+
+      h.write("clock/panel.tsx", `${PANEL}\n// first save`);
+      saveDuringRebuild = `${PANEL}\n// second save, as the rebuild ends`;
+      folderWatch.report?.("change", "clock/panel.tsx");
+      // On the real clock, so no look runs while the rebuild does and only a
+      // look after it can find the second save.
+      await until(() => versionOf() !== first);
+      expect(saveDuringRebuild, "the second save landed during the rebuild").toBeNull();
+      const rebuilt = versionOf();
+
+      await vi.waitFor(
+        async () => {
+          await vi.advanceTimersByTimeAsync(POLL_MS);
+          expect(versionOf()).not.toBe(rebuilt);
+        },
+        { timeout: 3_000 },
+      );
+    } finally {
+      await service.dispose();
       rmSync(join(h.workspaceDir, ".."), { recursive: true, force: true });
     }
   });

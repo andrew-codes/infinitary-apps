@@ -32,6 +32,19 @@ describe("the accepted rail fold ladder", () => {
       "Computers",
     ]);
   });
+  // INF-21578: with all of them expanded by hand, the press on a folded one opens it.
+  it("keeps the newest explicit expand open when every panel was expanded by hand", () => {
+    const pinned = panels.map((panel) => ({
+      ...panel,
+      pinned: true,
+      newest: panel.id === "Open changes",
+    }));
+    expect([...railRoom(pinned, 600, 12, 40).folded]).toEqual([
+      "Mac CI",
+      "Subscriptions",
+      "Computers",
+    ]);
+  });
   it("reserves the More header and hides at least two when one header no longer fits", () => {
     const result = railRoom(panels, 240, 12, 40);
     expect([...result.hidden]).toEqual(["Open changes", "Mac CI"]);

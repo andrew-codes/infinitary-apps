@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "iphone-call-loudspeaker",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Hear your first mate's first reply on the iPhone's loudspeaker",
+      "body": "On a call from the iPhone or iPad app with no headset in, your first mate's voice now plays from the loudspeaker from its very first reply, where iOS could start it on the earpiece. Headphones, USB and Bluetooth devices still take the call when connected.",
+      "noPicture": "The change is in where the voice is heard; nothing on the screen changes.",
+      "noDocsSite": "The iPhone and iPad page says calls work as they do from the computer, and no page describes which speaker a call plays on.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

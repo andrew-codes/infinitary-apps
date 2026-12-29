@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "card-words-whole-when-loading-pauses",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Cards keep every word and whole links when their loading pauses",
+      "body": "When a card paused partway through loading, the words of a very long link could go missing, and a web address or a task's key could link only its first part, which opened the wrong page. A card now shows every word and links each address and key whole, however it loads.",
+      "noPicture": "A card looks as it always has once loaded; only a card whose loading paused at the wrong moment ever looked different.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

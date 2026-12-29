@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-own-ask-refused",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A site can no longer answer its own ask in a task's browser",
+      "body": "A site can no longer answer its own ask to read your clipboard or use the camera, the microphone or notifications. Before, it could get past the ask while a crewmate drove a task's browser, wherever you had allowed that site in another browser you hold. A read through a window the site opened asks the same way.",
+      "noPicture": "The view looks as it did; what changes is whether a site can answer its own ask, which a still of the view cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

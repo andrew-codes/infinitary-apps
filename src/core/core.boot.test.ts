@@ -1,4 +1,4 @@
-import { X509Certificate } from "node:crypto";
+import { randomUUID, X509Certificate } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { dirname, join } from "node:path";
@@ -13,6 +13,11 @@ import { BATCHES_OFF_REFUSAL } from "@shared/repos";
 import { BATCHED_PULL_REQUESTS_OFFER } from "@shared/runbooks";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  seedAccountAuth,
+  seedAccountRegistry,
+  seedAccountStore,
+} from "../../tests/e2e/accountFixtures";
 import { MOCK_PROVIDER_ID, mockModelsJson } from "../../tests/e2e/mockModels";
 import { fakeHost, listening, quotaFixture, waitFor } from "../../tests/helpers/bootedCore";
 import { recordNewerMigration } from "../../tests/helpers/database";
@@ -164,6 +169,18 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
         if (state === "failed") await expect(earlier).rejects.toThrow("configured reader failed");
         else expect((await earlier).map((task) => task.id)).toEqual(["archived-audit"]);
         expect(windowSearch).toHaveBeenCalledTimes(state === "absent" ? 0 : 1);
+        // So does the first mate's card search (`open_work` search).
+        const shown = booted.services.supervisor.cards.addFirstmateCard({
+          id: "audit-export",
+          title: "Send the audit export?",
+          body: "<p>The export is drafted.</p>",
+          actions: [{ id: "send", label: "Send it", default: true }],
+        } as never);
+        const cardSearch = vi.spyOn(booted.services.recordReader, "cards");
+        const cards = booted.services.supervisor.cards.search(["AUDIT"], 20);
+        if (state === "failed") await expect(cards).rejects.toThrow("configured reader failed");
+        else expect((await cards).map((card) => card.id)).toEqual([shown]);
+        expect(cardSearch).toHaveBeenCalledTimes(state === "absent" ? 0 : 1);
         seedTask(tasks, {
           id: "ranking",
           title: "Audit the next session",
@@ -334,7 +351,7 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
       expect(Object.hasOwn(emitCard.parameters.properties, "browser_button")).toBe(hasBrowser);
       // So does its request that the captain take the browser over.
       expect(Object.hasOwn(emitCard.parameters.properties, "browser_handoff")).toBe(hasBrowser);
-      booted.dispose();
+      await booted.dispose();
       core = undefined;
       await catalogRefreshesSettled();
     }
@@ -430,13 +447,14 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
       ).rejects.toThrow("No computer that runs work has that id");
       // A crewmate's conversation on a computer that runs work: every work
       // request is read, here refused only for its malformed request. The Web
-      // search list's and Image generation's asks carry nothing beyond the
+      // search, Image generation and Video generation lists' asks carry nothing beyond the
       // task and its call, so they read whole and are refused for the task
       // that is not on that computer.
       const device = { kind: "device" as const, deviceId: "mini" };
       const nothingToRead = new Set<string>([
         "inf:work:web-search-choice",
         "inf:work:image-choice",
+        "inf:work:video-choice",
       ]);
       for (const channel of WORK_INVOKE_CHANNELS)
         await expect(
@@ -545,18 +563,13 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
           return "offered";
         },
       });
-      const catalog = JSON.parse(
-        (await tools.find((tool) => tool.name === "app_state")?.run({ area: "general" }))?.text ??
-          "[]",
-      ) as { action: string }[];
+      const area = async (name: string) =>
+        (await tools.find((tool) => tool.name === "app_state")?.run({ area: name }))?.text ?? "";
+      const general = await area("general");
       for (const action of ["device-invite", "device-remove", "device-address", "device-update"])
-        expect(catalog.some((line) => line.action === action)).toBe(true);
+        expect(general).toContain(`\n- ${action} (`);
       // Signing a computer that runs work in to its own subscriptions.
-      const intelligence = JSON.parse(
-        (await tools.find((tool) => tool.name === "app_state")?.run({ area: "intelligence" }))
-          ?.text ?? "[]",
-      ) as { action: string }[];
-      expect(intelligence.some((line) => line.action === "device-sign-in")).toBe(true);
+      expect(await area("intelligence")).toContain("\n- device-sign-in (");
       expect(await booted.dispatch("inf:devices:sign-ins", [])).toEqual([]);
       // Each device line offers its card, and the captain's click alone acts.
       const change = tools.find((tool) => tool.name === "app_change");
@@ -574,15 +587,12 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
         evidence: "sign in to codex on the mini",
       });
       expect(signIn?.text).toBe(
-        "No computer that runs work has that deviceId. Look with app_state.",
+        "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
       );
       // A project's Runs on is offered to the Firstmate and asked by the captain.
-      const projects = JSON.parse(
-        (await tools.find((tool) => tool.name === "app_state")?.run({ area: "projects" }))?.text ??
-          "[]",
-      ) as { action: string }[];
-      expect(projects.some((line) => line.action === "project-runs-on")).toBe(true);
-      expect(projects.some((line) => line.action === "project-settings")).toBe(true);
+      const projects = await area("projects");
+      expect(projects).toContain("\n- project-runs-on (");
+      expect(projects).toContain("\n- project-settings (");
       const { repo } = await booted.dispatch("inf:repos:setup", [
         { kind: "init", name: "website" },
       ]);
@@ -593,7 +603,7 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
         on_words: true,
       });
       expect(runsOn?.text).toBe(
-        "No computer that runs work has that deviceId. Look with app_state.",
+        "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
       );
       await expect(booted.dispatch("inf:devices:runs-on", [repo.id, null])).resolves.toMatchObject({
         id: repo.id,
@@ -627,7 +637,7 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
       expect(await booted.dispatch("inf:devices:list", [])).toEqual([
         expect.objectContaining({ id: held.grant.deviceId, heldOnLocalNetwork: true }),
       ]);
-      booted.dispose();
+      await booted.dispose();
       core = undefined;
       await catalogRefreshesSettled();
     }
@@ -750,7 +760,7 @@ describe("safe mode takes back the panels the captain added", () => {
   let quotaDir: string;
 
   afterEach(async () => {
-    core?.dispose();
+    await core?.dispose();
     core = undefined;
     await catalogRefreshesSettled();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -871,7 +881,7 @@ describe("the knowledge browser's reads, gated at the protocol", () => {
   }
 
   afterEach(async () => {
-    core?.dispose();
+    await core?.dispose();
     core = undefined;
     await catalogRefreshesSettled();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -1260,7 +1270,8 @@ describe("the captain's language choice at boot", () => {
  * the whole Windows environment, Pi reads a provider's key from it when
  * nothing is saved, and that key outlives an uninstall and a data wipe.
  * A key only the environment holds is no account the person added, so the
- * gate stays open (docs/first-launch.md).
+ * gate stays open (docs/first-launch.md), no session without an account runs
+ * on it, and it never steers the first mate's automatic pick.
  */
 describe("a provider key in the environment at first launch", () => {
   let core: Core | undefined;
@@ -1275,8 +1286,23 @@ describe("a provider key in the environment at first launch", () => {
     rmSync(quotaDir, { recursive: true, force: true });
     delete process.env.INFINITARY_QUOTA_FIXTURE_DIR;
     delete process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
     delete process.env.INFINITARY_MOCK_PROVIDER_KEY;
   });
+
+  function seedOpenRouterKey(dir: string): void {
+    const account = {
+      id: "acct_router",
+      providerId: "openrouter",
+      kind: "api_key",
+      label: "OpenRouter",
+    };
+    seedAccountStore(dir, account.providerId, account.id);
+    seedAccountRegistry(dir, [{ ...account, enabled: true, createdAt: 1 }]);
+    seedAccountAuth(dir, account.providerId, account.id, {
+      openrouter: { type: "api_key", key: "sk-or-not-a-real-key" },
+    });
+  }
 
   it("leaves the sign-in screen up on a packaged build with OPENAI_API_KEY set", async () => {
     userDataDir = scratchDir("infinitary-core-env-key-");
@@ -1285,17 +1311,61 @@ describe("a provider key in the environment at first launch", () => {
     process.env.OPENAI_API_KEY = "not-a-real-key";
     core = await startCore(fakeHost(userDataDir, true).host);
     const { auth } = core.services;
-    // Pi's first availability pass has read the key once OpenAI's models serve account-less.
-    await waitFor(
-      () =>
-        auth
-          .accountless()
-          .accountlessModels()
-          .some((model) => model.provider === "openai"),
-      30_000,
-    );
+    expect(auth.accountless().accountlessModels()).toEqual([]);
     expect(await core.dispatch("inf:app:first-run", [])).toMatchObject({ gateOpen: true });
   }, 60_000);
+
+  it("picks the first mate's model from the OpenRouter account alone with OpenAI and Gemini keys set", async () => {
+    userDataDir = scratchDir("infinitary-core-env-key-");
+    quotaDir = quotaFixture("infinitary-core-env-key-quota-");
+    process.env.PI_OFFLINE = "1";
+    process.env.OPENAI_API_KEY = "not-a-real-key";
+    process.env.GEMINI_API_KEY = "not-a-real-key";
+    seedOpenRouterKey(userDataDir);
+    core = await startCore(fakeHost(userDataDir, true).host);
+    const { firstmate, settings, vault } = core.services;
+    await waitFor(() => vault.availableModels().length > 0, 30_000);
+    expect(new Set(vault.availableModels().map((model) => model.provider))).toEqual(
+      new Set(["openrouter"]),
+    );
+    expect(firstmate.preflightModel()).toMatchObject({ provider: "openrouter" });
+    expect(settings.getFirstmateModel()).toMatchObject({ provider: "openrouter" });
+  }, 60_000);
+
+  it.each([
+    [
+      "moves a first mate an earlier version saved on the computer's OpenAI key",
+      false,
+      "openrouter",
+    ],
+    // The person's own definition, on a start without the variable its key names.
+    ["keeps a first mate on an OpenAI models.json defines", true, "openai"],
+  ])(
+    "%s",
+    async (_what, defined, provider) => {
+      userDataDir = scratchDir("infinitary-core-env-key-");
+      quotaDir = quotaFixture("infinitary-core-env-key-quota-");
+      process.env.PI_OFFLINE = "1";
+      if (!defined) process.env.OPENAI_API_KEY = "not-a-real-key";
+      seedOpenRouterKey(userDataDir);
+      mkdirSync(join(userDataDir, "auth"), { recursive: true });
+      if (defined)
+        writeFileSync(
+          join(userDataDir, "auth", "models.json"),
+          JSON.stringify({ providers: { openai: { apiKey: "$OPENAI_API_KEY" } } }),
+        );
+      const database = openDatabase(userDataDir);
+      new SettingsStore(database).setFirstmateModel({ provider: "openai", id: "chat-latest" });
+      database.close();
+      core = await startCore(fakeHost(userDataDir, true).host);
+      const { firstmate, settings, vault } = core.services;
+      await waitFor(() => vault.availableModels().length > 0, 30_000);
+      expect(vault.availableModels().some((model) => model.provider === "openai")).toBe(false);
+      expect(firstmate.preflightModel()).toMatchObject({ provider });
+      expect(settings.getFirstmateModel()).toMatchObject({ provider });
+    },
+    60_000,
+  );
 
   it("still counts a models.json provider whose key names an environment variable", async () => {
     userDataDir = scratchDir("infinitary-core-env-key-");
@@ -1518,5 +1588,43 @@ describe("Batched pull requests across the update that starts it off", () => {
       offerInUse(BATCHED_PULL_REQUESTS_OFFER, ["meter"]),
     );
     expect(await batches(next)).toBe(true);
+  }, 60_000);
+});
+
+// INF-18873 (outside report #2384): after a move by an earlier version and the join that followed,
+// the computer kept its whole copy of the record, the first mate's own key in it, through every
+// later start and update.
+describe("a copy of the record left by a work service since joined", () => {
+  it("goes at the first mate's next start, with the first mate's own record as it was", async () => {
+    const userData = scratchDir("fm-core-left-copy-");
+    const db = openDatabase(userData);
+    seedTask(new TaskService({ db }), { id: "t1", title: "Fix the title", status: "queued" });
+    db.close();
+    mkdirSync(join(userData, "devices"), { mode: 0o700 });
+    writeFileSync(
+      join(userData, "devices", "home-key.pem"),
+      createKeyIdentity("Infinitary home").key,
+    );
+    // As the lab's computer held them after its join: no grant beside the copy.
+    const standby = join(userData, "work", "standby");
+    const copy = join(standby, "copy");
+    mkdirSync(join(copy, "devices"), { recursive: true });
+    for (const file of ["firstmate.db", join("devices", "home-key.pem")])
+      writeFileSync(join(copy, file), readFileSync(join(userData, file)));
+    writeFileSync(join(standby, "home.json"), "{}");
+    writeFileSync(
+      join(standby, "state.json"),
+      JSON.stringify({ version: 1, stream: randomUUID(), seq: 12, at: 1_798_301_443_095 }),
+    );
+    const key = readFileSync(join(userData, "devices", "home-key.pem"), "utf8");
+
+    const core = await startCore(fakeHost(userData).host);
+    try {
+      await waitFor(() => !existsSync(standby));
+      expect(readFileSync(join(userData, "devices", "home-key.pem"), "utf8")).toBe(key);
+      expect(core.services.tasks.get("t1")?.title).toBe("Fix the title");
+    } finally {
+      await core.dispose();
+    }
   }, 60_000);
 });

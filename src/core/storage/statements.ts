@@ -26,3 +26,16 @@ export function prepared(db: AppDatabase, sql: string): Statement {
   }
   return statement;
 }
+
+/**
+ * Moves with every row written on this connection and every commit another
+ * makes to the file, so what a reader kept from the whole record stands
+ * while this does. A write rolled back moves it too, which costs one reading.
+ */
+export function writeStamp(db: AppDatabase): string {
+  // i18n-exempt: SQL, never shown to a person
+  const written = prepared(db, "SELECT total_changes()").pluck().get();
+  // i18n-exempt: SQL, never shown to a person
+  const committed = prepared(db, "PRAGMA data_version").pluck().get();
+  return `${written}:${committed}`;
+}

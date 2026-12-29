@@ -26,15 +26,19 @@ import { atUtilityQos } from "../utilityQos";
 import type { IntegrationCaller } from "./binding";
 import { INFINITARY_COMMAND } from "./commandWords";
 import type { InsideJobModels } from "./insideJob";
+import { integrationGateway } from "./integrationGateway";
 import { keptWriteHand } from "./keptWriteHand";
+import type { KeysReady } from "./keysReady";
 import { OutsideReads } from "./outsideReads";
 import { PanelAsks } from "./panelAsks";
+import { type DiscordBinding, discordIntegration } from "./providers/discord/discordIntegration";
 import { forgeHostIntegration } from "./providers/forgeHosts";
 import { githubIntegration } from "./providers/github";
 import { googleSetup } from "./providers/google/client";
 import { googleIntegration } from "./providers/google/googleIntegration";
 import { INBOX_ID, Inbox, launcherDataDir } from "./providers/inbox";
 import { mcpIntegration } from "./providers/mcp/mcpIntegration";
+import { type OfferingPanels, panelOffersIntegration } from "./providers/panelOffers";
 import { standInIntegration } from "./providers/standIn";
 import type { IntegrationKeys } from "./secrets";
 import { IntegrationsService } from "./service";
@@ -54,10 +58,14 @@ export type HomeIntegrations = {
   integrations: IntegrationsService;
   /** The inbox (docs/integrations.md, "The inbox"): the door the person's own programs drop events through. */
   inbox: Inbox;
+  /** Discord's own asks beside the service's: a row's new token, and which team member is the person. */
+  discord: DiscordBinding;
   /** One ask per panel and action at a time (docs/integrations.md, "Panels"). */
   panelAsks: PanelAsks;
   /** Move a key an earlier version kept outside Secrets - a sign-in's file, an MCP server's line - into Secrets, once Secrets exists. */
   moveKeys: () => Promise<void>;
+  /** The panels that offer actions, once they have loaded (docs/integrations.md, "A panel's own actions"). */
+  offerPanels: (panels: OfferingPanels) => void;
   /** Which conversations received fenced words, and when, so they go when due. */
   outsideReads: OutsideReads;
 };
@@ -77,6 +85,8 @@ export function startHomeIntegrations(options: {
   forgeSignIns: ForgeSignIns;
   /** Secrets, where a sign-in keeps its key (docs/integrations.md, "Keys"). */
   keys: IntegrationKeys;
+  /** Whether those keys and the code-host sign-ins are attached yet (`KeysReady`). */
+  keysReady?: Pick<KeysReady, "wait" | "end">;
   gateway: GithubGatewayService;
   tasks: Pick<
     TaskService,
@@ -85,7 +95,7 @@ export function startHomeIntegrations(options: {
   /** The decision models, built after the integrations and read only once a call would ask (INF-7339 piece 6). */
   decisions: () => InsideJobModels;
   /** A panel holds words from outside no longer than their kind does. */
-  panelOutside: Pick<PanelOutsideData, "noted">;
+  panelOutside: Pick<PanelOutsideData, "noted" | "labelsOf">;
   /** The crew, built after the integrations and read only once an ask comes. */
   crew: () => IntegrationsCrew;
   /** The delete of words from outside, built after the integrations (`IntegrationsServiceOptions.deleteOutside`). */
@@ -128,6 +138,9 @@ export function startHomeIntegrations(options: {
   const google = googleSetup({ packaged: host.app.packaged });
   const slackReach = host.app.packaged ? undefined : settingFrom(process.env, "SLACK_URL")?.trim();
   const xReach = host.app.packaged ? undefined : settingFrom(process.env, "X_URL")?.trim();
+  const discordReach = host.app.packaged
+    ? undefined
+    : settingFrom(process.env, "DISCORD_URL")?.trim();
   // A binding's own change reaches the service once it exists.
   let integrationsChanged: () => void = () => {};
   const outsideReads = new OutsideReads(paths.integrationsDir);
@@ -185,6 +198,15 @@ export function startHomeIntegrations(options: {
     ...(slackReach ? { slackReach } : {}),
     ...(xReach ? { xReach } : {}),
   });
+  const discordBinding = discordIntegration({
+    root: paths.integrationsDir,
+    keys: options.keys,
+    now,
+    changed: () => integrationsChanged(),
+    version: host.app.version,
+    // An unpackaged run may name a stand-in Discord, reached in Discord's place.
+    ...(discordReach ? { reach: discordReach } : {}),
+  });
   options.policy.home.subscribe(() => {
     void mcpBinding.policyChanged();
     integrationsChanged();
@@ -193,41 +215,39 @@ export function startHomeIntegrations(options: {
   // The inbox's switch is its connection's pause (INF-1567): off, its door refuses.
   integrationInbox.pausedThrough(() => integrationSettings.read()[INBOX_ID]?.paused === true);
   const panelAsks = new PanelAsks(paths.integrationsDir);
-  const integrations = new IntegrationsService({
+  let offering: OfferingPanels | undefined;
+  const integrations: IntegrationsService = new IntegrationsService({
     bindings: [
       githubIntegration({
         signIns: forgeSignIns,
-        gateway: {
-          read: (taskId, input, through) => githubGateway.read(taskId, input, through),
-          write: (taskId, input, through) => githubGateway.write(taskId, input, through, true),
-          readAsSeat: (input) => githubGateway.readAsSeat(input),
-          writeAsSeat: (input) => githubGateway.writeAsSeat(input),
-          readAsPanel: (panel, input) => githubGateway.readAsPanel(panel, input),
-          writeAsPanel: (panel, input) => githubGateway.writeAsPanel(panel, input),
-          readForLook: (input) => githubGateway.readForLook(input),
-        },
+        gateway: integrationGateway(githubGateway),
         now,
       }),
       ...SERVER_INTEGRATION_KINDS.map((kind) =>
         forgeHostIntegration(kind, {
           signIns: forgeSignIns,
-          gateway: (forgeHost) => ({
-            read: (taskId, input) => githubGateway.read(taskId, input, { host: forgeHost }),
-            write: (taskId, input) => githubGateway.write(taskId, input, { host: forgeHost }, true),
-            readAsSeat: (input) => githubGateway.readAsSeat(input, forgeHost),
-            writeAsSeat: (input) => githubGateway.writeAsSeat(input, forgeHost),
-            readAsPanel: (panel, input) => githubGateway.readAsPanel(panel, input, forgeHost),
-            writeAsPanel: (panel, input) => githubGateway.writeAsPanel(panel, input, forgeHost),
-            readForLook: (input) => githubGateway.readForLook(input, forgeHost),
-          }),
+          gateway: (forgeHost) => integrationGateway(githubGateway, forgeHost),
         }),
       ),
       ...(googleBinding ? [googleBinding] : []),
       mcpBinding,
+      discordBinding,
+      panelOffersIntegration({
+        panels: () => offering,
+        // What a panel read may come back in its answers, so they go when the shortest-kept of it does.
+        keptFor: (panel) => {
+          const labels = options.panelOutside.labelsOf(`yours:${panel}`);
+          return integrations
+            .kept()
+            .filter((kind) => labels.includes(kind.label))
+            .sort((a, b) => a.days - b.days)[0];
+        },
+      }),
       integrationInbox.binding(),
       ...(standIns.integrationDir ? [standInIntegration({ dir: standIns.integrationDir })] : []),
     ],
     store: integrationSettings,
+    ...(options.keysReady ? { keysReady: options.keysReady } : {}),
     mcpPolicy,
     // The first mate's calls are its own, a task's its task's, and a panel's by the panel's key.
     ...(options.audit
@@ -244,18 +264,19 @@ export function startHomeIntegrations(options: {
         }
       : {}),
     asks: {
-      keep: (taskId, ask) => tasks.delivery.keepWriteAsk(taskId, ask),
+      keep: (taskId, ask, replaces) => tasks.delivery.keepWriteAsk(taskId, ask, replaces),
       present: (taskId, ask) => options.crew().integrationAsks.askIntegration(taskId, ask),
-      keepForFirstmate: (ask) => options.crew().integrationAsks.askIntegrationForFirstmate(ask),
+      keepForFirstmate: (ask, replaces) =>
+        options.crew().integrationAsks.askIntegrationForFirstmate(ask, replaces),
       // One ask per panel and action at a time (docs/integrations.md, "Panels").
       keepForPanel: (ask) => {
         const held = ask.panel
           ? panelAsks.held(ask.panel.key, ask.integration, ask.action)
           : undefined;
         if (held) return { held: held.state };
-        const card = options.crew().integrationAsks.askIntegrationForPanel(ask);
-        panelAsks.asking(ask, card);
-        return { card };
+        const kept = options.crew().integrationAsks.askIntegrationForPanel(ask);
+        panelAsks.asking(kept.ask, kept.card);
+        return { card: kept.card };
       },
       take: (taskId, askId) => tasks.delivery.takeWriteAsk(taskId, askId),
       record: (taskId, askId, outcome) =>
@@ -321,8 +342,13 @@ export function startHomeIntegrations(options: {
   return {
     integrations,
     inbox: integrationInbox,
+    discord: discordBinding,
     panelAsks,
     outsideReads,
+    offerPanels: (panels) => {
+      offering = panels;
+      integrationsChanged();
+    },
     moveKeys: async () => {
       await Promise.all([googleBinding?.moveKeys(), mcpBinding.moveKeys()]);
     },

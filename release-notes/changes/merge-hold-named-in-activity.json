@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "merge-hold-named-in-activity",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Activity says what held a change that merges on its own",
+      "body": "When a change that merges on its own into a project kept on your computer is held because its crewmate is waiting on you, a question about it is waiting for your answer, or its story does not match the version to merge, Activity now names that reason. Before, it read \"Cannot merge: something went wrong - try again\", and trying again was held the same way.",
+      "noPicture": "Only the words of one Activity line change; no layout changes.",
+      "noDocsSite": "No docs site page lists the reasons Activity gives when a merge is refused.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

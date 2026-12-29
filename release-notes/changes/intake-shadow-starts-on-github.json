@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-starts-on-github",
+      "reason": "Internal: this repository's own intake shadow workflow installs what Claude Code needs to start on GitHub and counts the crew's replies there; the app and its users see no change."
+    }
+  ]
+}

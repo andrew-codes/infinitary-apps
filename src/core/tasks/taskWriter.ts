@@ -6,6 +6,7 @@ import { throughNow } from "../askedFromTheCommand";
 import { AskStore } from "../storage/askStore";
 import { currentChange, placeStories, storyLedgers } from "../storage/changeProjection";
 import type { AppDatabase } from "../storage/db";
+import { changeOutcome, mergeEvents } from "../storage/mergeReceipt";
 import { ProjectStore } from "../storage/projectStore";
 import {
   type AskAttribution,
@@ -26,20 +27,13 @@ import type { TaskServiceOptions } from "./taskService";
 import { compactTimeline } from "./timelineCompaction";
 
 /**
- * The ref every go carries, so one indexed read finds it: the captain's
- * queue's line, a requested start's line when it ended short of its claim,
- * the start as is, and a claim's starting line, since a claim follows only
- * a go (`TaskStarts.recordGo`).
- */
-export const START_GO_REF = "start-go";
-
-/**
  * Who invalidated the presentation (`TaskService.invalidatePresentation`):
  * a computer's declared runs as the home reads them, this computer's own
- * heavy-run line, the card stack, or the projects the board names. The
+ * heavy-run line, the card stack, the projects the board names, or the
+ * language the core words the board in. The
  * freeze recorder's pass record names the board push it sets off by it.
  */
-export type PresentationSource = "computer-loads" | "load-line" | "cards" | "projects";
+export type PresentationSource = "computer-loads" | "load-line" | "cards" | "projects" | "language";
 
 /**
  * One committed mutation, as the protocol sees it: the board sequence it
@@ -244,7 +238,7 @@ export class TaskWriter {
   startGoAt(id: string): number | undefined {
     const goes = this.projection?.startGoes;
     if (goes?.has(id)) return goes.get(id);
-    const at = this.events.latestAtForRefEach([id], START_GO_REF).get(id);
+    const at = this.events.startGoAtEach([id]).get(id);
     goes?.set(id, at);
     return at;
   }
@@ -305,6 +299,42 @@ export class TaskWriter {
     return this.store.get(trimmed) ?? this.store.byKey(trimmed);
   }
 
+  repoOf(record: Pick<TaskRecord, "repoId">) {
+    return record.repoId ? this.options.repos?.get(record.repoId) : undefined;
+  }
+
+  mergeWrites(
+    record: TaskRecord,
+    delivery: TaskDelivery | null,
+    patch: Partial<TaskDelivery>,
+    close?: { reason: string; at: number },
+  ) {
+    const merges = mergeEvents(record, delivery, patch, close);
+    if (
+      merges.length &&
+      record.repoId != null &&
+      this.options.repos?.get(record.repoId)?.mergeNotes === false
+    )
+      for (const event of merges) event.quiet = true;
+    if (delivery && merges.length) {
+      delete delivery.mergeResult;
+      if (!this.store.changes.hasOwnChange(record.id)) {
+        for (const event of merges)
+          if (event.own)
+            delivery.standaloneReceipt =
+              changeOutcome(delivery.standaloneReceipt ?? null, null, event) ?? undefined;
+      }
+      // Commit queries on tasks without a managed project have no change to read.
+      if (delivery.standaloneReceipt) delivery.mergedSha = delivery.standaloneReceipt.sha;
+      else {
+        delete delivery.mergedSha;
+        delete delivery.landedFrom;
+        delete delivery.landedBy;
+      }
+    }
+    return merges;
+  }
+
   writeDeliveryRecords(
     id: string,
     patch: Partial<TaskDelivery>,
@@ -314,11 +344,12 @@ export class TaskWriter {
     const run = this.write(() => {
       const record = this.mustGet(id);
       const delivery = this.mergeDelivery(record, patch);
+      const merges = this.mergeWrites(record, delivery, patch);
       // A write that would save every record as it stands is an exact no-op:
       // the task keeps its updated time and the board does not move
       // (INF-2220). An observation's timeline line is always written.
-      if (!event && !this.store.deliveryMoves(id, delivery)) return;
-      this.patch(id, { delivery, updatedAt: at });
+      if (!event && !merges.length && !this.store.deliveryMoves(id, delivery)) return;
+      this.patch(id, { delivery, merges, updatedAt: at });
       if (event) {
         const { liveValidation: _validationState, ...eventPatch } = patch;
         this.addEvent({

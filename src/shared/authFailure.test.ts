@@ -3,7 +3,7 @@ import {
   classifyClaudeSignal,
   isAuthFailureMessage,
   isLapsedRefresh,
-  isOutOfCreditsRefusal,
+  spentRefusalOf,
 } from "./authFailure";
 
 describe("isAuthFailureMessage", () => {
@@ -373,29 +373,48 @@ describe("classifyClaudeSignal", () => {
   });
 });
 
-// INF-443 piece 1: only xAI's 402 is the typed fact "credits are spent".
-describe("isOutOfCreditsRefusal", () => {
+// INF-443 piece 1: xAI's 402 is the typed fact "credits are spent".
+describe("spentRefusalOf", () => {
   it("reads xAI's 402 from where Pi's error puts the status", () => {
     // pi-ai's formatProviderError "<prefix> (<status>): <body>".
     expect(
-      isOutOfCreditsRefusal(
+      spentRefusalOf(
         "xai",
         "xai API error (402): Your team has either used all available credits or reached its monthly spending limit.",
       ),
-    ).toBe(true);
-    expect(isOutOfCreditsRefusal("xai", "402: payment required")).toBe(true);
+    ).toEqual({ class: "no_headroom" });
+    expect(spentRefusalOf("xai", "402: payment required")).toEqual({ class: "no_headroom" });
   });
 
   it("leaves every other provider, status and mention of 402 an ordinary failure", () => {
     // OpenRouter's 402 can be about one oversized request.
-    expect(isOutOfCreditsRefusal("openrouter", "402: This request requires more credits")).toBe(
-      false,
-    );
-    expect(isOutOfCreditsRefusal(undefined, "xai API error (402): out of credits")).toBe(false);
-    expect(isOutOfCreditsRefusal("xai", "xai API error (403): forbidden")).toBe(false);
-    expect(isOutOfCreditsRefusal("xai", "xai API error (429): too many requests")).toBe(false);
+    expect(spentRefusalOf("openrouter", "402: This request requires more credits")).toBeUndefined();
+    expect(spentRefusalOf(undefined, "xai API error (402): out of credits")).toBeUndefined();
+    expect(spentRefusalOf("xai", "xai API error (403): forbidden")).toBeUndefined();
+    expect(spentRefusalOf("xai", "xai API error (429): too many requests")).toBeUndefined();
     // The words alone are not the status.
-    expect(isOutOfCreditsRefusal("xai", "Error: a 402 appeared in a tool's output")).toBe(false);
+    expect(spentRefusalOf("xai", "Error: a 402 appeared in a tool's output")).toBeUndefined();
+  });
+
+  // The captain's plan for OpenCode Go's credits: a refusal is known by
+  // OpenCode's machine error type, never by its words or status alone.
+  it("never reads an OpenCode Go failure from its status, its words or another provider", () => {
+    const limit =
+      '429 {"type":"error","error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"}}';
+    expect(spentRefusalOf("opencode-go", limit)).toEqual({
+      class: "no_headroom",
+      creditsState: "off",
+    });
+    expect(spentRefusalOf("opencode", limit)).toBeUndefined();
+    for (const other of [
+      "429: GoUsageLimitError",
+      "opencode-go API error (402): Your OpenCode Go limit is used up.",
+      '429 {"type":"error","error":{"type":"FreeUsageLimitError","message":"Go usage limit exceeded"}}',
+      '403 {"type":"error","error":{"type":"EntitlementError","message":"OpenCode Go subscription required."}}',
+      '500 {"type":"error","error":{"type":"api_error","message":"GoUsageLimitError"}}',
+      '429 {"error":{"code":429,"details":[{"reason":"GoUsageLimitError","domain":"example.com"}]}}',
+    ])
+      expect(spentRefusalOf("opencode-go", other), other).toBeUndefined();
   });
 });
 

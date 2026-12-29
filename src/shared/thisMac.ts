@@ -140,6 +140,12 @@ export const thisMacSchema = z.discriminatedUnion("role", [
      */
     controlOff: z.literal(true).optional(),
     /**
+     * With `controlOff`: this computer's work runs and heard from the first
+     * mate there that it may take work, so the window says it does
+     * (docs/view.md, "A computer that cannot control").
+     */
+    takesWork: z.literal(true).optional(),
+    /**
      * While `readOnly`, the first mate there still hears this Mac's
      * plain-text messages (the `messages-while-reading` contract change), so
      * the message box stays on (docs/view.md, "Two versions apart").
@@ -167,6 +173,10 @@ export const thisMacSchema = z.discriminatedUnion("role", [
     homeResets: z.literal(true).optional(),
     /** Login, panel recovery and runbook files on the first mate's computer. */
     homeSettings: z.literal(true).optional(),
+    /** The first mate there starts sharing a panel or runbook (`inf:settings:share`, docs/listing-share.md). */
+    sharesListings: z.literal(true).optional(),
+    /** The home checks the steps this computer can run over its own SSH. */
+    adminSteps: z.literal(true).optional(),
     /**
      * The first mate takes a whole set of pictures in one message (the
      * `message-picture-sets` contract change), so a message from this Mac may
@@ -187,6 +197,8 @@ export const thisMacSchema = z.discriminatedUnion("role", [
      * "Changing settings").
      */
     panelSettings: z.literal(true).optional(),
+    /** The first mate targets this window for a panel's dictation changes (`window-dictation`). */
+    windowDictation: z.literal(true).optional(),
     /**
      * The first mate takes >25 MB file references in one message (the
      * `message-file-references` contract change), so a computer that runs work
@@ -220,7 +232,8 @@ export const thisMacSchema = z.discriminatedUnion("role", [
      * (`card-annotations`), a note's place (`card-note-places`), a button
      * that carries the field (`choice-attachments`), the Crewmate tab's
      * files (`crewmate-tab-files`), the exact update seen
-     * (`card-current-update-seen`) and shared card drafts (`card-drafts`).
+     * (`card-current-update-seen`), shared card drafts (`card-drafts`) and
+     * the model menu on a card's review buttons (`review-model-menu`).
      */
     cardAnnotations: z.literal(true).optional(),
     notePlaces: z.literal(true).optional(),
@@ -228,6 +241,7 @@ export const thisMacSchema = z.discriminatedUnion("role", [
     crewmateFiles: z.literal(true).optional(),
     seenUpdates: z.literal(true).optional(),
     cardDrafts: z.literal(true).optional(),
+    reviewModelMenu: z.literal(true).optional(),
     heardAt: z.number().int().nonnegative().nullable(),
     caughtUp: z.number().int().nonnegative(),
     /**
@@ -255,6 +269,18 @@ export const thisMacSchema = z.discriminatedUnion("role", [
      * Infinitary there (docs/view.md, "A task's browser on a view").
      */
     browserNeedsUpdateThere: z.literal(true).optional(),
+    /**
+     * The first mate there is too old to answer Settings, Community's Find
+     * (the `community-find` contract change), so it says to update
+     * Infinitary there (docs/personal-panels.md, "In Community").
+     */
+    communityNeedsUpdateThere: z.literal(true).optional(),
+    /**
+     * The first mate there is too old to answer Community's Added and Mine
+     * (the `community-tabs` contract change), so those two tabs say to
+     * update Infinitary there.
+     */
+    communityTabsNeedUpdateThere: z.literal(true).optional(),
     /**
      * The first mate there cannot take a sign-in's return from this computer
      * (the `sign-in-return` contract change), so a sign-in whose page comes
@@ -301,7 +327,8 @@ export const thisMacSchema = z.discriminatedUnion("role", [
      * This Mac's own work half is not running, or has not reached the first
      * mate's computer, and why (docs/view.md, "A Mac that runs work"): the
      * window's notice says so with Try again. Absent while it runs and is
-     * in reach, or is still being set up.
+     * in reach. With `controlOff` this Mac's own work folder says it, since
+     * the first mate's list does not come.
      */
     workSetup: deviceWorkSetupSchema.optional(),
     /**
@@ -326,6 +353,10 @@ export const thisMacSchema = z.discriminatedUnion("role", [
   }),
 ]);
 export type ThisMac = z.infer<typeof thisMacSchema>;
+
+export function screenSharingHost(window: ThisMac | null, mac: boolean): string | null {
+  return mac && window?.role === "view" ? window.address : null;
+}
 
 /**
  * How joining another Mac with a pasted link went (docs/view.md). A refusal

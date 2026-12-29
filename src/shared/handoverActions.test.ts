@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTIONS } from "./actions";
 import type { DeviceView } from "./devices";
-import { KEPT_ITEM_PREFIX, type KeptJobView } from "./keptJobs";
 import { SECRETS_AREAS } from "./secrets";
 import type { DeviceSignIns } from "./signIns";
 
@@ -39,8 +38,8 @@ function offer(action: keyof typeof ACTIONS, value: unknown, current: unknown, a
 }
 
 describe("cards for a computer's own acts", () => {
-  it("opens the computer's own row for its address, a move and a copy", () => {
-    for (const action of ["device-change-address", "home-move", "standby-keep"] as const) {
+  it("opens the computer's own row for its address and a move", () => {
+    for (const action of ["device-change-address", "home-move"] as const) {
       expect(offer(action, { deviceId: MINI.id }, [AIR, MINI], { standbys: [] })).toMatchObject({
         label: "Open Mac mini",
         arrival: { item: MINI.id },
@@ -59,23 +58,17 @@ describe("cards for a computer's own acts", () => {
   // A card opens a row only where the row shows that act.
   it("offers none where the computer's row shows no such control", () => {
     const left: DeviceView = { ...MINI, ssh: { state: "stopped", reason: "other-home" } };
-    for (const action of ["device-change-address", "home-move", "standby-keep"] as const)
+    for (const action of ["device-change-address", "home-move"] as const)
       expect(() => offer(action, { deviceId: MINI.id }, [left], { standbys: [] })).toThrow(
         "another first mate",
       );
     expect(() =>
       offer("device-change-address", { deviceId: MINI.id }, [{ ...MINI, ssh: undefined }]),
     ).toThrow("does not reach Mac mini by its address");
-    const copying = {
-      standbys: [{ deviceId: MINI.id, state: "in-sync" as const, copyAt: 1 }],
-    };
-    expect(() => offer("standby-keep", { deviceId: MINI.id }, [MINI], copying)).toThrow(
-      "keeps a copy already",
-    );
   });
 
   it("offers none for a Mac that only controls the first mate, or one being removed", () => {
-    for (const action of ["device-change-address", "home-move", "standby-keep"] as const) {
+    for (const action of ["device-change-address", "home-move"] as const) {
       expect(() => offer(action, { deviceId: AIR.id }, [AIR, MINI])).toThrow("runs no work");
       expect(() =>
         offer(action, { deviceId: MINI.id }, [{ ...MINI, removal: "when-back" }]),
@@ -150,28 +143,6 @@ describe("the other acts that stay the captain's", () => {
     expect(offer("keep-home", {}, two)).toMatchObject({ label: "Open Devices" });
     expect(offer("keep-home", {}, two).arrival).toEqual({ fromHome: true });
     expect(() => offer("keep-home", {}, { standbys: [] })).toThrow("Only one first mate");
-  });
-
-  it("opens a kept job in Automation to forget it, only once its remove did not finish", () => {
-    const job: KeptJobView = {
-      id: "inf-12-1@mini",
-      label: "Nightly backup",
-      computer: "mini",
-      computerName: "Mac mini",
-      account: "sam",
-      task: "task-1",
-      key: "INF-12",
-      at: 1,
-      removeFailed: { at: 2, outcome: "unreachable" },
-    };
-    expect(offer("kept-job-forget", { id: job.id }, { jobs: [job] })).toMatchObject({
-      label: "Open Automation",
-      arrival: { section: "automation", item: `${KEPT_ITEM_PREFIX}${job.id}` },
-    });
-    const { removeFailed: _, ...running } = job;
-    expect(() => offer("kept-job-forget", { id: job.id }, { jobs: [running] })).toThrow(
-      "kept-job-remove",
-    );
   });
 
   it("opens each page of Secrets by name", () => {

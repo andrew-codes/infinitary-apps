@@ -13,6 +13,7 @@ import { CLAUDE_FOLDER_FILE } from "../../src/core/claude/claudeAuth.ts";
 import type { Ticker } from "../../src/core/orchestrator/ticker.ts";
 import { claudeAccountFolder, writeMockClaudeClient } from "../e2e/mockClaudeClient.ts";
 import { mockModelsJson } from "../e2e/mockModels.ts";
+import { servedCall } from "./scriptedCalls.ts";
 
 /** The run's options. A Claude role names a disposable Claude account (`disposableClaudeFolder`). */
 export function options(root: string, backend: "pi" | "claude" = "pi"): Options {
@@ -125,31 +126,34 @@ type ScriptedMessage = { role: string; text: string };
 /**
  * A local chat-completions endpoint, in the stream shape the mock provider serves. Given one
  * call, its first reply calls that tool; given a script, each reply calls the tool the script
- * picks from the request's messages. Every other reply is plain text.
+ * picks from the request's messages, as the command the seat is served where it holds no such
+ * tool. Every other reply is plain text. A read, such as an account's own list of models, is
+ * answered not found and is no request of the seat's.
  */
 export async function scriptedEndpoint(
   script: ScriptedCall | ((messages: ScriptedMessage[]) => ScriptedCall | undefined),
 ) {
   let requests = 0;
   const server = createServer((req, res) => {
+    if (req.method !== "POST") return void res.writeHead(404).end();
     const body: Buffer[] = [];
     req.on("data", (part: Buffer) => body.push(part));
     req.on("end", () => {
       const request = ++requests;
-      const messages = (
-        (
-          JSON.parse(Buffer.concat(body).toString("utf8")) as {
-            messages?: { role: string; content?: unknown }[];
-          }
-        ).messages ?? []
-      ).map(({ role, content }) => ({
+      const asked = JSON.parse(Buffer.concat(body).toString("utf8")) as {
+        messages?: { role: string; content?: unknown }[];
+        tools?: { function: { name: string } }[];
+      };
+      const messages = (asked.messages ?? []).map(({ role, content }) => ({
         role,
         text: Array.isArray(content)
           ? content.map((part: { text?: string }) => part.text ?? "").join("")
           : String(content ?? ""),
       }));
-      const call =
+      const scripted =
         typeof script === "function" ? script(messages) : request === 1 ? script : undefined;
+      const offered = (asked.tools ?? []).map((tool) => tool.function.name);
+      const call = scripted && servedCall(scripted, offered);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       const base = { id: `chatcmpl-${request}`, object: "chat.completion.chunk", model: "mock-1" };
       const chunk = (delta: unknown, finish: string | null = null) =>

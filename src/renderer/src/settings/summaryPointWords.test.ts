@@ -38,9 +38,11 @@ describe("the summary point row's words", () => {
     );
   });
 
+  // INF-17701's approved plan: Automatic's first mate waits longer with a large
+  // crew, so its sentence says so; a chosen number still covers both.
   it("says where conversations summarize for each kind of choice", () => {
     expect(summaryPointDescription({ point: "automatic", steps: [] })).toBe(
-      "Your first mate and crew summarize a conversation at 300,000 tokens, or sooner where a model charges more past a lower point.",
+      "Your crew summarize a conversation at 300,000 tokens, and your first mate later when its crew is large. Both do so sooner where a model charges more past a lower point.",
     );
     expect(summaryPointDescription({ point: 500_000, steps: [] })).toBe(
       "Your first mate and crew summarize a conversation at 500,000 tokens, or at a model's own limit when it is smaller.",

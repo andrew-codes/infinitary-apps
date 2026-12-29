@@ -5,16 +5,23 @@ import { SEAT_COMMAND_TOOL_NAME } from "../../src/core/axi/seatCommands";
 import { FIRSTMATE_PERSONA } from "../../src/core/pi/piResources";
 import { type LaunchedApp, launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
-import { isTaskRequest, requestToolNames, servedInstructions } from "./providerRequest";
+import {
+  isTaskRequest,
+  providerToolCalls,
+  requestToolNames,
+  servedInstructions,
+} from "./providerRequest";
 import { reportLine } from "./rails";
 import { PI_COMMAND_SUMMARY, PI_COMMANDS_MARKER, piCrewCommands } from "./scenarios/piCrewCommands";
 
 /**
- * INF-15109's answer `release`: a release build serves Pi crewmates the app's tools as commands,
- * and INF-9709's seat answer `first-mate-stays` keeps the Pi first mate on its tools there. The
- * app runs at the repository's own version, which is no alpha, and reads the shipped switch
- * (docs/axi-commands.md, "The switch"). The crewmate's report crosses Pi's own shell and the task
- * command channel to land on its task.
+ * INF-15109's answer `release`: a release build serves Pi crewmates the app's tools as commands;
+ * INF-15553's answer `switch-now`, "Switch Claude now; Pi after its title fix passes a rerun",
+ * serves them to the Pi first mate there too since INF-16711's rerun passed. The app runs at the
+ * repository's own version, which is no alpha, and serves every seat commands
+ * (docs/axi-commands.md, "Served as commands"). The first mate commissions the crewmate through its
+ * command tool, and the crewmate's report crosses Pi's own shell and the task command channel to
+ * land on its task.
  */
 
 const TITLE = `count the hatch hinges ${PI_COMMANDS_MARKER}`;
@@ -26,11 +33,9 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-test("a Pi crewmate in a release build reports through its shell commands", async () => {
-  // The empty setting replaces the hermetic start's `none`, so the app reads the shipped switch.
+test("a Pi first mate and crewmate in a release build work through their commands", async () => {
   launched = await launchApp({
     withMockProvider: true,
-    env: { INFINITARY_APP_TOOL_COMMANDS: "" },
     scenarios: [piCrewCommands],
   });
   const { page, mockProvider } = launched;
@@ -63,11 +68,14 @@ test("a Pi crewmate in a release build reports through its shell commands", asyn
     expect(servedInstructions(body)).toContain("infinitary-task-axi report");
   }
 
-  // The first mate, on Pi, keeps its tools: no request of its offers the command tool.
   const firstmate = bodies.filter((body) => body.includes(FIRSTMATE_PERSONA));
   expect(firstmate.length).toBeGreaterThan(0);
   for (const body of firstmate) {
-    expect(requestToolNames(body)).toContain("spawn_crewmate");
-    expect(requestToolNames(body)).not.toContain(SEAT_COMMAND_TOOL_NAME);
+    expect(requestToolNames(body).sort()).toEqual([SEAT_COMMAND_TOOL_NAME, "read_more"]);
+    expect(servedInstructions(body)).toContain("infinitary-crew-axi spawn");
   }
+  const commissions = firstmate
+    .flatMap(providerToolCalls)
+    .filter((call) => call.name === "spawn_crewmate" && String(call.args.title).includes(TITLE));
+  expect(commissions.length).toBeGreaterThan(0);
 });

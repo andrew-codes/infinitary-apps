@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "batch-keeps-carried-version",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A batch being checked no longer loses a change its crewmate rebuilds meanwhile",
+      "body": "On a project with batched pull requests, a crewmate that rebuilds its approved change while the batch carrying it is checked now waits for that batch. The batch keeps the approved version and merges it once its checks pass, instead of dropping the change and checking the rest again. If the batch sends the change back, its crewmate then offers the rebuilt version as usual.",
+      "noPicture": "No screen changes: the batch keeps its changes and merges sooner.",
+      "noDocsSite": "The Projects page describes batched pull requests at the level of approving and merging; it says nothing about rebuilds during a batch, so nothing on it becomes untrue.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

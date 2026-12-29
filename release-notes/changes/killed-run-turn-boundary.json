@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "killed-run-turn-boundary",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A turn cut off as its computer stops no longer shows as a problem",
+      "body": "When one of your other computers stopped without warning just as a crewmate's turn began there, the task could say it hit a problem. The turn now counts as cut off, as it does at any other restart.",
+      "noPicture": "Nothing new on screen: a false problem line no longer appears on the task.",
+      "noDocsSite": "No page describes what a task shows when its computer stops in the middle of a turn.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

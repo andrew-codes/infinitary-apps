@@ -1,6 +1,9 @@
+import type { OwnWindowAsked } from "@shared/ownWindow";
 import { SECRET_COPY_SECONDS, SECRET_COPY_WORDS } from "@shared/secrets";
 import { describe, expect, it, vi } from "vitest";
 import { fixture, INPUT, TOKEN } from "../../../tests/helpers/settingsHome";
+import type { BrowserViewer } from "../browser/browserViews";
+import { OwnWindow } from "../ownWindow";
 import type { SecretClipboard } from "./clipboard";
 import type { SecretsSettings } from "./settings";
 
@@ -92,5 +95,58 @@ describe("Copy value in Settings", () => {
     const f = fixture();
     await f.settings.put(INPUT);
     expect((await f.settings.view()).copy).toBeUndefined();
+  });
+
+  // Outside issue #873, reproduced in INF-12339: beside a command on Linux, Copy value went
+  // to the command's hidden display, which no desktop app reads. The window opened beside
+  // it writes the value with its own writer; the 90 seconds and Clear now reach it too.
+  it("beside a command, the window's own writer takes the copy and its clears", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const f = fixture();
+      const command = standInClipboard();
+      const window = standInClipboard();
+      const asked: OwnWindowAsked[] = [];
+      const own: OwnWindow = new OwnWindow((one) => {
+        asked.push(one);
+        // The window's program: it takes the value by its token and writes it itself.
+        queueMicrotask(async () => {
+          const { ask } = one;
+          if (ask.kind !== "secret-copy") return;
+          if (ask.step === "clear") await window.clipboard.clear();
+          const written =
+            ask.step === "write" && ask.token
+              ? await window.clipboard.write(
+                  Buffer.from(own.takeSecretCopy(viewer, ask.token).value, "base64"),
+                )
+              : false;
+          own.answer(one.id, { kind: "secret-copy", written });
+        });
+      });
+      const viewer: BrowserViewer = {
+        show: () => {},
+        onGone: () => {},
+        changes: ["window-secret-copy"],
+      };
+      own.here(viewer);
+      const settings = f.make(true, undefined, own.secretClipboard(command.clipboard, "linux"));
+      await settings.put(INPUT);
+      const view = await settings.action(await row(settings));
+      expect(window.held.value).toBe(TOKEN);
+      expect(command.held.value).toBeNull();
+      expect(view.copied).toMatchObject({ ref: INPUT.ref });
+      expect(JSON.stringify(asked)).not.toContain(TOKEN);
+      expect(JSON.stringify(view)).not.toContain(TOKEN);
+      await vi.advanceTimersByTimeAsync(SECRET_COPY_SECONDS * 1000);
+      expect(window.held.value).toBeNull();
+      await settings.action(await row(settings));
+      expect(window.held.value).toBe(TOKEN);
+      expect((await settings.action({ kind: "clear-copy" })).message).toBe(
+        SECRET_COPY_WORDS.cleared,
+      );
+      expect(window.held.value).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

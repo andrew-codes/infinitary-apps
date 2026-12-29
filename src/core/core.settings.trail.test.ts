@@ -1,10 +1,13 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIONS } from "@shared/actions";
+import type { DeviceView } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
 import { feedLineFrom } from "@shared/feed";
+import type { KeptFilesLength } from "@shared/keptFiles";
 import { remoteLoginWords } from "@shared/remoteLogin";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { giveToAnother, takeBack } from "../../tests/helpers/anothersFolders";
 import { fakeHost, quotaFixture } from "../../tests/helpers/bootedCore";
 import { SAMPLE_NOTES } from "../../tests/helpers/mcpStandIn";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
@@ -12,6 +15,8 @@ import { SETTLE_MS } from "./dispatcher/actionTrail";
 import { type Core, startCore } from "./index";
 import { actionValue, createAppTools } from "./pi/appTools";
 import { catalogRefreshesSettled } from "./pi/modelRuntime";
+import { removeUnlocking } from "./removePastRefusals";
+import { KeptFilesStore } from "./tasks/keptFilesStore";
 
 // This file is not about the utility-QoS clamp, so what the product spawns
 // runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -98,6 +103,60 @@ describe("the trail a change leaves, driven through the core with no Electron in
       up.mockRestore();
       answered.mockRestore();
     }
+  });
+
+  // Users ask to set "how fast it talks and which voice it uses" (INF-16688): Activity once named
+  // the pace and wait for a chosen voice, and nothing for a voice of a model not picked.
+  it("names only what a change to how calls sound changed, in one Activity line", async () => {
+    const grok = { source: "xai", model: "grok-voice-latest" } as const;
+    const realtime = { source: "openai", model: "gpt-realtime-2.1" } as const;
+    const feed = async () =>
+      (await core.dispatch("inf:feed:recent", []))
+        .map((entry) => entry.text)
+        .filter((text) => text.includes("set calls to"));
+    const change = createAppTools({
+      dispatch: core.dispatch,
+      actor: () => ({ kind: "firstmate", wake: "captain" }),
+    }).find((tool) => tool.name === "app_change");
+    if (!change) throw new Error("Missing app_change");
+    const operations = () => core.services.tasks.list().filter((task) => task.kind === "operation");
+    /** The titles of the operations one asked change files. */
+    const asked = async (value: Record<string, unknown>) => {
+      const before = operations().length;
+      const evidence = "From now on, change how calls sound.";
+      const { text } = await change.run({ action: "live-voice-style", value, evidence });
+      expect(JSON.parse(text)).toHaveProperty("current");
+      return operations()
+        .slice(before)
+        .map((task) => task.title);
+    };
+    core.services.settings.setLiveVoice({ version: 1, pick: grok, approvals: {} });
+    const titles = [
+      ["set calls to pace slower", { pace: "slower" }],
+      ["set calls to grok-voice-latest voice ara", { speaker: { ...grok, speaker: "ara" } }],
+      ["set calls to gpt-realtime-2.1 voice cedar", { speaker: { ...realtime, speaker: "cedar" } }],
+      ["set calls to grok-voice-latest voice standard", { speaker: { ...grok, speaker: null } }],
+    ] as const;
+    for (const [title, value] of titles) {
+      const heard = await feed();
+      expect(await asked(value)).toEqual([title]);
+      const now = await feed();
+      expect(now).toHaveLength(heard.length + 1);
+      expect(now.filter((text) => text.includes(title))).toHaveLength(1);
+    }
+    expect(await asked({ pace: "slower" })).toEqual([]);
+
+    // The captain's own steps in Settings: a voice set and set back leaves no line.
+    const heard = await feed();
+    const press = (speaker: string | null) =>
+      core.dispatch("inf:settings:live-voice:style", [{ speaker: { ...grok, speaker } }]);
+    await press("leo");
+    const pressed = await feed();
+    expect(pressed).toHaveLength(heard.length + 1);
+    expect(pressed.filter((text) => text.includes("grok-voice-latest voice leo"))).toHaveLength(1);
+    await press("eve");
+    expect(await feed()).toEqual(heard);
+    core.services.settings.setLiveVoice({ version: 1, pick: null, approvals: {} });
   });
 
   it("records overlapping Settings writes once per actual change, as one settled run", async () => {
@@ -207,16 +266,13 @@ describe("the trail a change leaves, driven through the core with no Electron in
         "firstmate · window size 150%",
       ]);
       expect(operations()).toBe(before + 3);
-      const lines = JSON.parse((await state.run({ area: "appearance" })).text);
-      expect(lines.find((line: { action: string }) => line.action === "window-size")).toMatchObject(
-        {
-          tier: "asked",
-          captainAllowed: true,
-          firstmateAllowed: true,
-          allowedNow: true,
-          current: { size: 150 },
-        },
-      );
+      expect(JSON.parse((await state.run({ action: "window-size" })).text)).toMatchObject({
+        tier: "asked",
+        captainAllowed: true,
+        firstmateAllowed: true,
+        allowedNow: true,
+        current: { size: 150 },
+      });
     } finally {
       detach();
       await core.dispatch("inf:settings:appearance:set", [appearance]);
@@ -397,6 +453,59 @@ describe("the trail a change leaves, driven through the core with no Electron in
     }
   });
 
+  // INF-18986's review, from docs/orchestrator-contract.md: "Each applied catalog change leaves a
+  // feed line and an operation". A shorter time is saved though a file it ends cannot be deleted.
+  it("leaves the trail of a shorter time for kept files that could not delete one, and tells the first mate what stayed", async () => {
+    const { paths, tasks } = core.services;
+    const change = createAppTools({
+      dispatch: core.dispatch,
+      actor: () => ({ kind: "firstmate", wake: "captain" }),
+    }).find((tool) => tool.name === "app_change");
+    if (!change) throw new Error("Missing app_change");
+    const keepFor = async (length: KeptFilesLength) =>
+      JSON.parse(
+        (
+          await change.run({
+            action: "kept-files",
+            value: { length },
+            evidence: "Keep a closed task's files for that long.",
+          })
+        ).text,
+      );
+    const evidence = join(paths.keptFilesDir, "HUL-1", "evidence");
+    try {
+      expect(await keepFor("forever")).not.toHaveProperty("answer");
+      const from = join(scratchDir("kept-files-trail-"), "t-hull");
+      mkdirSync(join(from, "evidence"), { recursive: true });
+      writeFileSync(join(from, "evidence", "after.png"), "x".repeat(3000));
+      await new KeptFilesStore(
+        paths.keptFilesDir,
+        paths.worktreeTrashDir,
+        removeUnlocking,
+      ).keepLeftovers("t-hull", from, ["evidence"], {
+        key: "HUL-1",
+        title: "Rivet the hull",
+        closedAt: 1,
+        until: null,
+        at: 1,
+      });
+      giveToAnother(evidence);
+
+      const answer = await keepFor("week");
+
+      expect(answer.answer.refused).toMatch(/ could not delete some of the files: .*after\.png/);
+      expect(answer.current).toMatchObject({ length: "week", tasks: 0 });
+    } finally {
+      takeBack(userDataDir);
+      await core.dispatch("inf:retention:kept-files:set", ["week"]);
+    }
+    const text = "working files kept for a week";
+    const operations = tasks.list().filter((task) => task.kind === "operation");
+    expect(operations.filter((task) => task.title === text)).toHaveLength(1);
+    const lines = await core.dispatch("inf:feed:recent", []);
+    expect(lines.filter((line) => line.text.includes(text))).toHaveLength(1);
+  }, 20_000);
+
   // INF-1110: adding a server names that server in its operation and Activity,
   // through Settings or app_change; additions are separate acts, not a slider run.
   // It starts three servers as programs, so its budget is five times its fastest
@@ -559,15 +668,25 @@ describe("the trail a change leaves, driven through the core with no Electron in
     const server = vi
       .spyOn(core.services.forges, "signInWithKey")
       .mockResolvedValue({ ok: false, problem: "address", host: null });
+    // Sign in again on a further account's row names that account's key (#2834).
+    const there = vi
+      .spyOn(core.services.deviceSignIns, "startForge")
+      .mockResolvedValue({ signInId: "again-1" });
     try {
+      await core.dispatch("inf:forges:sign-in", ["github.com+96e8e841738464d4", "mini"]);
       await core.dispatch("inf:integrations:sign-in", ["google", { noticeAccepted: true }]);
       await core.dispatch("inf:forges:sign-in-key", [
         { kind: "github", address: "https://code.example.com/team/app", key: "disposable-key" },
       ]);
       expect(titles()).toEqual(
-        ["Google sign-in started", "GitHub Enterprise sign-in started for code.example.com"].sort(),
+        [
+          "GitHub sign-in started",
+          "Google sign-in started",
+          "GitHub Enterprise sign-in started for code.example.com",
+        ].sort(),
       );
     } finally {
+      there.mockRestore();
       google.mockRestore();
       server.mockRestore();
     }
@@ -630,6 +749,102 @@ describe("the trail a change leaves, driven through the core with no Electron in
     } finally {
       detach();
       await core.dispatch("inf:settings:layout:set", [{ ...old, panelProjects: {} }]);
+    }
+  });
+
+  // Intent: INF-16603's plan, part 1: the first mate sets a computer's hours from the captain's
+  // words with device-hours, and each change, the captain's own from the Devices row too, leaves
+  // one Activity line naming the computer, in words that describe what the hours do.
+  it("sets and clears a computer's work hours from the first mate or the captain, one line each", async () => {
+    const change = createAppTools({
+      dispatch: core.dispatch,
+      actor: () => ({ kind: "firstmate", wake: "captain" }),
+    }).find((tool) => tool.name === "app_change");
+    if (!change) throw new Error("Missing app_change");
+    const operations = () => core.services.tasks.list().filter((task) => task.kind === "operation");
+    const asked = async (value: Record<string, unknown>) => {
+      const before = new Set(operations().map((task) => task.id));
+      const { text } = await change.run({
+        action: "device-hours",
+        value,
+        evidence: "The captain said when Mac mini should take work.",
+      });
+      return {
+        reply: JSON.parse(text) as { current?: unknown },
+        lines: operations()
+          .filter((task) => !before.has(task.id))
+          .map((task) => task.title),
+      };
+    };
+    const mini = {
+      id: "mini",
+      kind: "work",
+      name: "Mac mini",
+      inReach: true,
+    } as DeviceView;
+    const list = vi.spyOn(core.services.computers, "list").mockImplementation(() => [mini]);
+    const setHours = vi.spyOn(core.services.devices, "setHours").mockReturnValue({ ok: true });
+    const lines: string[] = [];
+    const detach = core.events.subscribe((channel, payload) => {
+      const event = payload as FmEvent;
+      if (channel === "inf:event" && event.type === "personalized") lines.push(event.text);
+    });
+    try {
+      const set = await asked({
+        deviceId: "mini",
+        hours: {
+          zone: "America/Los_Angeles",
+          windows: [{ days: ["mon", "tue", "wed", "thu", "fri"], from: "22:00", to: "06:00" }],
+        },
+      });
+      expect(setHours).toHaveBeenCalledWith("mini", {
+        zone: "America/Los_Angeles",
+        windows: [{ days: [1, 2, 3, 4, 5], from: 22 * 60, to: 6 * 60 }],
+      });
+      // The Activity line is the event's text; the operation's title is clipped to a task title's
+      // length, so its outcome holds the whole line.
+      const setLine =
+        "set Mac mini to take work the app places on its own only on Monday, Tuesday, Wednesday, Thursday, Friday from 22:00 to 06:00 (America/Los_Angeles)";
+      expect(lines).toEqual([setLine]);
+      expect(operations().filter((task) => task.outcome === setLine)).toHaveLength(1);
+      expect(set.lines).toHaveLength(1);
+      lines.length = 0;
+      const cleared = await asked({ deviceId: "mini", hours: null });
+      expect(setHours).toHaveBeenLastCalledWith("mini", null);
+      expect(cleared.lines).toEqual([
+        "Mac mini takes work the app places on its own at any time again",
+      ]);
+      expect(lines).toEqual(["Mac mini takes work the app places on its own at any time again"]);
+      lines.length = 0;
+      await core.dispatch(
+        "inf:devices:set-hours",
+        ["this", { zone: "America/Los_Angeles", windows: [{ days: [0, 6], from: 120, to: 480 }] }],
+        { kind: "captain" },
+      );
+      expect(lines).toEqual([
+        "set this computer to take work the app places on its own only on Sunday, Saturday from 02:00 to 08:00 (America/Los_Angeles)",
+      ]);
+      // The first mate reads this computer's hours back, which the device list leaves out.
+      const own = vi
+        .spyOn(core.services.devices.hours, "of")
+        .mockImplementation((id) =>
+          id === null
+            ? { zone: "America/Los_Angeles", windows: [{ days: [0, 6], from: 120, to: 480 }] }
+            : undefined,
+        );
+      try {
+        const read = await asked({ deviceId: "this", hours: null });
+        expect(read.reply.current).toMatchObject({
+          this: "on Sunday, Saturday from 02:00 to 08:00 (America/Los_Angeles)",
+          devices: [expect.objectContaining({ id: "mini" })],
+        });
+      } finally {
+        own.mockRestore();
+      }
+    } finally {
+      detach();
+      list.mockRestore();
+      setHours.mockRestore();
     }
   });
 });

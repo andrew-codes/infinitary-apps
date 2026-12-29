@@ -99,10 +99,14 @@ function loads(source: ts.SourceFile): Array<{ specifier: string; line: number }
 }
 
 /**
- * Each relative import without its file's extension in the files plain Node
- * starts from `entries` and the files their relative imports reach.
+ * The files plain Node loads when it starts `entries` - the entries and every
+ * file their relative imports reach - and each relative import among them
+ * without its file's extension, which Node refuses.
  */
-export function refusedImports(root: string, entries: readonly string[]): Refusal[] {
+export function nodeLoads(
+  root: string,
+  entries: readonly string[],
+): { files: string[]; refusals: Refusal[] } {
   const refusals: Refusal[] = [];
   const seen = new Set<string>();
   const queue = [...entries];
@@ -122,7 +126,15 @@ export function refusedImports(root: string, entries: readonly string[]): Refusa
       if (MODULE.test(target) && existsSync(join(root, target))) queue.push(target);
     }
   }
-  return refusals;
+  return { files: [...seen].sort(), refusals };
+}
+
+/**
+ * Each relative import without its file's extension in the files plain Node
+ * starts from `entries` and the files their relative imports reach.
+ */
+export function refusedImports(root: string, entries: readonly string[]): Refusal[] {
+  return nodeLoads(root, entries).refusals;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

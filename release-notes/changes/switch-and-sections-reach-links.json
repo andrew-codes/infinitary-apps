@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "switch-and-sections-reach-links",
+      "reason": "Two links make the branch check run the two tests that pin the command switch's and the Settings section list's words; this changes only how the project checks itself."
+    }
+  ]
+}

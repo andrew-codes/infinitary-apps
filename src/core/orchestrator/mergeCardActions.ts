@@ -12,24 +12,32 @@ import {
   overridePasses,
   overrideWords,
 } from "@shared/holds";
+import { said, saidLine } from "@shared/i18n/said";
 import { storyAtOrigin } from "@shared/presentationDestination";
 import { offersReviewDraft } from "@shared/pullReview";
 import { opensPullRequest } from "@shared/repos";
 import type { Rigor } from "@shared/rigor";
 import { MERGE_WORDS, mergeWordsFor, REVIEW_CAREFULLY_WORDS } from "@shared/vocabulary";
 import { currentChange } from "../storage/changeProjection";
+import type { TaskRecord } from "../storage/taskRecords";
 import { TaskGraphRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
+import type { LocalConflict } from "../workspace/localLand";
 import { branchCheckTarget, currentChecksPassed } from "./branchCheckException";
 import type { CardActionUndone } from "./captainWakes";
+import { FIRSTMATE_CARD_PREFIX } from "./cardIds";
 import { namedFailedChecks } from "./checkVerdicts";
 import type { CrewCore } from "./crewCore";
+import { SUPERVISOR_STEER } from "./crewRuntime";
+import { mergeCardBehindWake } from "./deliveryWakes";
 import { offeredHandoff } from "./draftHandoff";
 import { approvableOffer, matchesOfferDestination, taskPull } from "./mergeAuthorization";
 import { publicationRepo } from "./publicationRepo";
 import { offeredDraftReview, offeredPullReview } from "./pullReviews";
 import { readerWroteCard } from "./readerData";
+import type { PickTarget } from "./reviewModelMenu";
 import type { MergeBehind } from "./settleCardFacts";
+import type { MergeActor } from "./settleRefusals";
 import { mergesInOwnBatch } from "./workShape";
 
 type CheckExceptionTarget =
@@ -61,6 +69,71 @@ export class MergeCardActions {
     return opensPullRequest(this.core.facts.taskDelivery(taskId)) ? "merge-pr" : "land";
   }
 
+  localRepair(taskId: string, clash: LocalConflict, actor: MergeActor): void {
+    const record = this.core.options.tasks.get(taskId);
+    if (!record || TaskService.isClosed(record)) return;
+    const delivery = record.delivery;
+    const offers =
+      delivery?.completionOffers?.filter(
+        (o) => !o.retired && o.headSha === clash.head && o.prNumber === undefined,
+      ) ?? [];
+    // A press already resolved its card. An automatic merge replaced its
+    // offer with a buttonless note, so match that note by card id.
+    const clicked = actor === "captain" ? delivery?.mergeClick?.cardId : undefined;
+    const cardId =
+      clicked ?? offers.at(-1)?.cardId ?? this.core.cards.openMergeAction(taskId)?.cardId ?? taskId;
+    this.core.options.tasks.delivery.recordChangeEvidence(taskId, { localConflict: clash });
+    for (const card of this.core.cards.values()) {
+      if (card.taskId !== taskId) continue;
+      const offer = delivery?.completionOffers?.find(
+        (o) => o.cardId === card.id && o.offerId === card.offerId,
+      );
+      if (offer && offer.headSha !== clash.head) continue;
+      if (card.id === cardId || offers.some((o) => o.cardId === card.id))
+        this.core.cards.takeDown(card.id, "local-conflict");
+    }
+    this.mergeFellBehind(cardId, { why: "conflict", shown: clash.head, conflict: clash }, record);
+  }
+
+  /**
+   * A merge card behind its change (INF-4031): a crewmate's card is redrawn
+   * at its newest story once that story is ready at the current version;
+   * otherwise its author hears it once per card and version, and
+   * show_merge_card revises the card. A first mate card is never redrawn,
+   * since its words are its own. A newer story at the same version is only
+   * redrawn: the click it keeps needs no one woken.
+   */
+  mergeFellBehind(cardId: string, behind: MergeBehind, resolved?: TaskRecord): void {
+    const card = this.core.cards.get(cardId);
+    const record =
+      resolved ?? (card?.taskId ? this.core.options.tasks.get(card.taskId) : undefined);
+    if (!record || TaskService.isClosed(record)) return;
+    const crewmate = !cardId.startsWith(FIRSTMATE_CARD_PREFIX);
+    const tell = () => {
+      if (behind.why === "story") return;
+      const wake = mergeCardBehindWake(
+        { id: cardId },
+        record,
+        behind,
+        crewmate ? "crewmate" : "firstmate",
+      );
+      // A task that merged or closed meanwhile takes no wake: its card goes with it.
+      if (crewmate)
+        void this.core.steer
+          .steerInternal(record.id, wake, SUPERVISOR_STEER)
+          .catch(() => undefined);
+      else this.core.hooks().notifyOp(wake, "agent", record.id);
+    };
+    const runtime = crewmate ? this.core.tasks.get(record.id) : undefined;
+    if (
+      !card ||
+      behind.conflict ||
+      !runtime ||
+      !this.core.crewmateCards.redrawBehind(runtime, card, behind, tell)
+    )
+      tell();
+  }
+
   /**
    * Why an open merge card no longer shows its task's current change
    * (INF-4031), the one fact its click and its drawing both read. A card
@@ -81,6 +154,9 @@ export class MergeCardActions {
     const offered = delivery?.completionOffers?.find(
       (offer) => offer.cardId === card.id && offer.offerId === card.offerId,
     );
+    const clash = delivery?.localConflict;
+    if (clash && this.mergeModeFor(associated.id) === "land" && offered?.headSha === clash.head)
+      return { why: "conflict", shown: clash.head, conflict: clash };
     // A card with no offer of its own shows no version to fall behind.
     if (!offered) return undefined;
     if (offered.retired) return { why: "other", shown: offered.headSha };
@@ -380,15 +456,29 @@ export class MergeCardActions {
    * What the app cannot start it says in the feed and wakes the first mate
    * with at once, to start the review as on any Careful task.
    */
-  async reviewFromCard(card: Card, taskId: string, label: string): Promise<void> {
+  async reviewFromCard(
+    card: Card,
+    taskId: string,
+    label: string,
+    /** Where the model picked on the button's menu leads; absent for Auto, the app's choice as before. */
+    picked?: Promise<PickTarget>,
+  ): Promise<void> {
     const builder = this.core.options.tasks.get(taskId);
     if (!builder || TaskService.isClosed(builder)) return;
     try {
+      const target = await picked;
+      // A picked model that cannot review now starts nothing, and the press is undone saying why.
+      if (target && "miss" in target)
+        throw new Error(
+          `${target.name}, the model picked on the card, cannot review now: ${target.why}.`,
+        );
       const { taskId: reviewId, review: assigned } = await this.core.intake.commissionReview(
         {
           title: `Review: ${builder.title}`,
           intent: builder.intent ?? { goal: builder.goal?.trim() || builder.title, userWords: "" },
           ...(builder.repoId ? { repoId: builder.repoId } : {}),
+          ...(target && "named" in target ? { named: target.named } : {}),
+          ...(target && "level" in target ? { level: target.level } : {}),
         },
         builder.id,
       );
@@ -398,16 +488,34 @@ export class MergeCardActions {
       // when they differ (INF-3141).
       const offered = builder.delivery?.headSha;
       const at = assigned.head.slice(0, 7);
+      const key = review?.key || reviewId;
+      const newer = offered && offered !== assigned.head ? offered.slice(0, 7) : undefined;
       if (this.core.options.tasks.get(taskId))
         this.core.options.tasks.note(
           taskId,
-          `the app started review ${review?.key || reviewId} of version ${at}${
-            offered && offered !== assigned.head
-              ? `, newer than ${offered.slice(0, 7)} on the merge card`
-              : ""
-          }${assigned.uncommitted ? "; edits not yet committed are not in it" : ""}`,
+          newer !== undefined
+            ? assigned.uncommitted
+              ? said("recordNoteMergeReviewStartedNewerUncommitted", { key, at, newer })
+              : said("recordNoteMergeReviewStartedNewer", { key, at, newer })
+            : assigned.uncommitted
+              ? said("recordNoteMergeReviewStartedUncommitted", { key, at })
+              : said("recordNoteMergeReviewStarted", { key, at }),
           { news: true, data: { reviewTaskId: reviewId } },
         );
+      // A pick's line names the model the review routed to, the one picked or its level's.
+      const routed = target ? this.core.options.router?.servedChoice(reviewId)?.model : undefined;
+      if (routed && this.core.options.tasks.get(taskId)) {
+        const line = saidLine(
+          said("cardReviewModelStarted", {
+            review: review?.key || reviewId,
+            model: this.core.options.router?.modelLabel(routed) ?? routed.id,
+          }),
+        );
+        this.core.options.tasks.note(taskId, line.text, {
+          news: false,
+          data: { said: line.said, reviewTaskId: reviewId },
+        });
+      }
       this.toldBuilder(
         taskId,
         {

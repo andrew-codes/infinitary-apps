@@ -8,8 +8,10 @@
 /** A message's fills as a translation reads them: the same object the shared message was given. */
 export type Fills = { readonly [blank: string]: string | number };
 
-/** One language's words for the shared messages, by message name. */
-export type Translation = { readonly [name: string]: ((input: Fills) => string) | undefined };
+/** One language's words for the shared messages, by message name: a string where a message has no blank. */
+export type Translation = {
+  readonly [name: string]: string | ((input: Fills) => string) | undefined;
+};
 
 const loaded = new Map<string, Translation>();
 

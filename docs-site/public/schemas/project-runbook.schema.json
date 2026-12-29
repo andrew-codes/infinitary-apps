@@ -88,6 +88,15 @@
                   "items": {
                     "type": "boolean"
                   }
+                },
+                "changes": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
                 }
               },
               "additionalProperties": false
@@ -183,6 +192,15 @@
                     "items": {
                       "type": "boolean"
                     }
+                  },
+                  "changes": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -224,6 +242,15 @@
     },
     "parts": {
       "type": "string"
+    },
+    "files": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
     },
     "replaces": {
       "type": "string"

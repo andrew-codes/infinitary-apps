@@ -1,6 +1,7 @@
 import type { ComputerDirected } from "@shared/placement";
 import type { ComputerSignIns } from "@shared/signIns";
 import type { HomeDevices } from "../devices/homeDevices";
+import type { HomeForges } from "../forge/homeForges";
 import type { ForgeSignIns } from "../forge/signIns";
 import type { startHomeKnowledge } from "../knowledge/homeKnowledge";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
@@ -27,6 +28,7 @@ export function startHomeAutomaticPlacement({
   homeRouting,
   supervisor,
   forgeSignIns,
+  projectReading,
   homeName,
   decisions,
   knowledge,
@@ -50,6 +52,7 @@ export function startHomeAutomaticPlacement({
   homeRouting: Pick<HomeRouting, "selectors">;
   supervisor: () => Pick<CrewSupervisor, "placement">;
   forgeSignIns: Pick<ForgeSignIns, "view" | "knownHosts">;
+  projectReading: HomeForges["projectReading"];
   homeName: () => string;
   decisions: Parameters<typeof computerChooser>[0];
   knowledge: Pick<ReturnType<typeof startHomeKnowledge>, "directions">;
@@ -74,7 +77,9 @@ export function startHomeAutomaticPlacement({
     eligible: (record): boolean => supervisor().placement.automaticFor(record),
     forgeSignIns: () => forgeSignIns.view().signIns,
     knownForgeHosts: () => forgeSignIns.knownHosts(),
+    projectReading,
     homeName,
+    hoursOf: (computerId) => homeDevices.pairing.hours.of(computerId),
     chooser,
   });
   return { placement, directed: chooser.directed };

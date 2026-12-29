@@ -115,6 +115,7 @@ brew install --cask infinitary-labs/tap/infinitary
 - [Discord](https://discord.gg/Wsy2NpnZDu): أسئلة وما يبنيه أفراد المجتمع.
 - [X](https://x.com/getinfinitary): الأخبار والإصدارات الجديدة.
 - [الإصدارات](https://github.com/infinitary-labs/infinitary-apps/releases): ما تغيّر في كل إصدار.
+- [سجلّ اللوحات وأدلة التشغيل](https://github.com/infinitary-labs/infinitary-apps/tree/registry): اللوحات وأدلة التشغيل التي يشاركها الناس، وكيف تدرج ما لديك.
 
 ## البناء من الشفرة المصدرية
 

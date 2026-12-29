@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isAutomation, isOutside, WRITES } from "./intake/outside.mjs";
+import { readMethodTemplates } from "./intake/draft-check.mjs";
+import { isAutomation, isBotCrewReply, isOutside, WRITES } from "./intake/outside.mjs";
 import { readMark } from "./triage-mark.mjs";
 
 /**
@@ -45,7 +46,7 @@ const AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/web
 const AVATAR_MAX_BYTES = 1_000_000;
 const DAY_MS = 86_400_000;
 const PAGE = 100;
-const RELEASE_LINK = /\/releases\/tag\/(v\d+\.\d+\.\d+(?:-alpha\.\d+)?)(?=[)\s/]|$)/;
+const RELEASE_LINK = /\/releases\/tag\/((?:phone-)?v\d+\.\d+\.\d+(?:-alpha\.\d+)?)(?=[)\s/]|$)/;
 
 /** The equivalent of one release-note change file per merged change, exclusions included. */
 export function stableChanges(root: string, version: string): StableChanges {
@@ -152,7 +153,8 @@ type Issue = { number: number; user: User; created_at: string; pull_request?: un
 /**
  * The outside contributions a stable credits: authors of pull requests whose merge commit the stable
  * holds and the previous stable does not, and reporters of issues whose first thank-you from the crew
- * (a comment carrying the released triage mark, by an account that can write) the stable credits.
+ * (a comment carrying the released triage mark, by an account that can write or by the workflow that
+ * thanks on GitHub) the stable credits.
  * A thank-you on a pull request credits nothing, since the pull request's merge already does.
  */
 export async function readCredits(
@@ -200,9 +202,12 @@ export async function readCredits(
       for (const issue of listed) issues.set(issue.number, issue);
       if (listed.length < PAGE) break;
     }
+  const { crewmateLine } = readMethodTemplates();
   const firstThanks = async (comments: readonly Comment[]) => {
     for (const comment of comments) {
-      if (readMark(comment.body) !== "released" || !comment.user || isAutomation(comment)) continue;
+      if (readMark(comment.body) !== "released" || !comment.user) continue;
+      if (isBotCrewReply(comment, crewmateLine)) return comment;
+      if (isAutomation(comment)) continue;
       if (WRITES.has(await permission(comment.user.login))) return comment;
     }
     return undefined;

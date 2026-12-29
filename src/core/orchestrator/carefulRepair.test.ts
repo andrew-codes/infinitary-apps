@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
-import { noSurfaceProof } from "../../../tests/helpers/liveValidation";
+import { environmentWriteAsked, noSurfaceProof } from "../../../tests/helpers/liveValidation";
 import { HEAD, PR, standingApproval, TASK } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import type { CarefulApproval, CompletionOffer } from "../storage/taskRecords";
@@ -187,6 +187,11 @@ it("does not make an unknown declaration review or merge permission before the a
     );
     const current = tasks.get(TASK)!;
     expect(routineRepairReviewDeferred(current, NEXT)).toBe(true);
+    // INF-16179, the review's finding version-bound-sibling-sites: a validation write asked at the
+    // approved version waits at the repaired one for a review there, so the repair takes one too.
+    seedDelivery(tasks, TASK, { liveValidation: environmentWriteAsked(HEAD) });
+    expect(routineRepairReviewDeferred(tasks.get(TASK)!, NEXT)).toBe(false);
+    seedDelivery(tasks, TASK, { liveValidation: PROOF });
     expect(carefulRepairValidation(current, NEXT)).toBeUndefined();
     const pending = standingAuthorization(current.delivery)!;
     expect(pending.waiting?.on).toBe("evidence");

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-github-sends-and-hands-off",
+      "reason": "Internal: how this repository's own workflows and maintainers answer outside issues; the app and its users see no change."
+    }
+  ]
+}

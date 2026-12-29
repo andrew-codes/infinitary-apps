@@ -41,6 +41,7 @@ extension PhoneJourney {
         try await sentGate("ask", 2, "hold", which: "words")
         try await sentGate("ask", 1, "hold", which: "alone")
         let open = app.buttons["last-turn-reply"]
+        focusBoxForLastTurn()
         XCTAssertTrue(open.waitForPresence(timeout: 20), app.debugDescription)
         tapOnPhone(open)
         let bubble = app.staticTexts.matching(NSPredicate(format: "identifier == 'conversation-you' AND label == %@", words)).firstMatch
@@ -199,7 +200,7 @@ extension PhoneJourney {
         let viewer = app.webViews["card-picture"]
         let across = viewer.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Horizontal scroll bar")).firstMatch
         XCTAssertTrue(across.waitForPresence(timeout: 10), app.debugDescription)
-        viewer.doubleTap()
+        doubleTapOnPhone(viewer)
         let fitted = "Horizontal scroll bar, 1 page"
         XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in across.exists && across.label != fitted }, object: nil, timeout: 10), .completed,
                        "A double-tap zooms the second picture: \(across.label)")
@@ -238,19 +239,16 @@ extension PhoneJourney {
     /// Reads the open viewer again and again from the held read's release until its count shows, and once with it;
     /// answers how many readings it took.
     private func sentSampleUntilJoined(_ name: String, zoomed: String, witness: String) -> Int {
-        let deadline = Date().addingTimeInterval(30)
         var samples = 0
-        while true {
-            let joined = sentPosition("2 of 2").exists
-            sentSample(name, zoomed: zoomed, witness: witness, before: false)
+        let joined = NSPredicate { _, _ in
+            let visible = self.sentPosition("2 of 2").exists
+            self.sentSample(name, zoomed: zoomed, witness: witness, before: false)
             samples += 1
-            if joined { return samples }
-            if Date() >= deadline {
-                XCTFail("The first picture joins before the second once the computer is back\n\(app.debugDescription)")
-                return samples
-            }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            return visible
         }
+        XCTAssertEqual(waitForPhonePredicate(joined, object: nil, timeout: 30), .completed,
+                       "The first picture joins before the second once the computer is back\n\(app.debugDescription)")
+        return samples
     }
 
     /// One reading of the open viewer while a picture joins before the one shown: that picture's caption and image, its

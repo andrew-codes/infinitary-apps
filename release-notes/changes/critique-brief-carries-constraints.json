@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "critique-brief-carries-constraints",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A plan's critic now reads what the first mate asked of it when the critique started",
+      "body": "When the first mate starts a critique of a plan with an extra ask, such as which part to weigh hardest or how to name its findings, the critic now reads that ask with the rest of its instructions. Before, the ask was dropped without a word, so the critic could not follow it.",
+      "noPicture": "No view changes: this changes what a plan's critic is told when its critique starts.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

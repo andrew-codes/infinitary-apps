@@ -1,7 +1,7 @@
 import type { RepoDelivery, RepoKind, RepoSetupKind, RepoView } from "@shared/repos";
 import type { Rigor } from "@shared/rigor";
 import type { AppDatabase } from "../storage/db";
-import { saveNewRepo } from "./repoRegistry";
+import { saveNewRepo } from "./repoRows";
 
 /**
  * Test and script fixture seeding, the project row's twin of `seedTask`: a

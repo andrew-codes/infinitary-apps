@@ -4,7 +4,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Input } from "../design";
 import { focusWithRing } from "../design/focus";
 
-type Connection = Pick<ForgeSignInView, "host" | "commitIdentity" | "identityRevision">;
+type Connection = Pick<
+  ForgeSignInView,
+  "host" | "key" | "commitIdentity" | "identityRevision" | "accountAddress"
+>;
 
 /**
  * A sign-in's Commits as row (docs/forge.md, "Commit identity on a
@@ -12,6 +15,8 @@ type Connection = Pick<ForgeSignInView, "host" | "commitIdentity" | "identityRev
  * as"): under each signed-in host row in its computer's group, on the same
  * grid with no dot and no hairline, the name and email new commits through
  * that sign-in carry, and a small Change that opens the form as an aside.
+ * With none saved, the row names Git's settings and, where the account has
+ * one, the private address that stands in when Git's settings name nobody.
  * The form takes the focus on Name, and Save, Use Git's settings, Cancel
  * or Escape gives it back to Change. `where` names the computer ("on Mac
  * mini"), since each computer keeps its own.
@@ -42,7 +47,7 @@ export function CommitsAs({
     });
   };
   return (
-    <div data-commit-identity={connection.host}>
+    <div data-commit-identity={connection.key ?? connection.host}>
       <div className="fm-forges-row fm-forges-identity" data-commit-identity-row="">
         <span aria-hidden="true" />
         <span className="fm-forges-identity-label">{m.settingsForgeCommitsAs()}</span>
@@ -56,7 +61,12 @@ export function CommitsAs({
               ? m.settingsForgeCommitUnreadable()
               : pair
                 ? `${pair.name} <${pair.email}>`
-                : m.settingsForgeCommitGit({ where })}
+                : connection.accountAddress
+                  ? m.settingsForgeCommitGitElse({
+                      where,
+                      address: `${connection.accountAddress.name} <${connection.accountAddress.email}>`,
+                    })
+                  : m.settingsForgeCommitGit({ where })}
           </span>
         </span>
         <span className="fm-forges-action">
@@ -76,7 +86,7 @@ export function CommitsAs({
       </div>
       {open && (
         <CommitIdentityForm
-          host={connection.host}
+          host={connection.key ?? connection.host}
           pair={pair}
           clearable={saved !== null}
           revision={revision}

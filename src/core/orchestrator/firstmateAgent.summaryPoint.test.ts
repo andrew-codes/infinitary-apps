@@ -3,23 +3,24 @@ import type { SummaryPoint } from "@shared/summaryPoint";
 import { describe, expect, it } from "vitest";
 import { setupWithFlagship } from "../../../tests/helpers/firstmateFlagship";
 import { fakeClockEachTest } from "../../../tests/helpers/firstmateHarness";
+import { seatCommandsNote } from "../axi/seatCommands";
 import { compactionNow } from "../session/compaction";
 import type { SessionSpec } from "../session/session";
+import type { BoundTool } from "../session/tools";
 
-// Intent: INF-15538's approved plan, part fm-summary-point: under Automatic a
-// first mate served commands summarizes after the same work as one served
-// typed tools, its point lowered by the tool text it is no longer served, on
-// Claude and on Pi alike; a number the person chose stays as set, a price step
-// stays where it is, and a first mate served typed tools is unchanged.
+// Intent: INF-15538's approved plan, part fm-summary-point: under Automatic the
+// first mate summarizes after the same work as when its tools' schemas filled
+// its context, its point lowered by the tool text it is no longer served, on
+// Claude and on Pi alike; a number the person chose stays as set and a price
+// step stays where it is.
 
 fakeClockEachTest();
 
 const BACKENDS = ["claude", "pi"] as const;
 
-/** The seat the first mate on `backend` opens, served commands or typed tools, at the person's `point`. */
+/** The seat the first mate on `backend` opens at the person's `point`. */
 async function seat(
   backend: (typeof BACKENDS)[number],
-  commands: boolean,
   point?: SummaryPoint,
 ): Promise<SessionSpec> {
   const provider = backend === "claude" ? CLAUDE_PROVIDER_ID : "openai-codex";
@@ -28,7 +29,6 @@ async function seat(
     accounts: [{ id: "acct", providerId: provider, label: "One", enabled: true }],
     availableModels: [{ provider, id: model }],
     claudeSeat: true,
-    appToolCommands: () => commands,
   });
   settings.setFirstmateModel({ provider, id: model });
   if (point !== undefined) settings.setSummaryPoint(point);
@@ -38,50 +38,39 @@ async function seat(
   return spec;
 }
 
-/** The characters a seat is sent before any message: its prompt and each tool's name, description and schema. */
-const startCharacters = (spec: SessionSpec) =>
-  spec.instructions.base.length +
-  spec.tools.reduce(
-    (sum, tool) =>
-      sum +
-      JSON.stringify({
-        name: tool.name,
-        description: tool.description,
-        input_schema: tool.parameters,
-      }).length,
-    0,
+/** The tokens a tool takes as a provider is sent it, at four characters a token. */
+const toolTokens = (tool: BoundTool) =>
+  Math.ceil(
+    JSON.stringify({
+      name: tool.name,
+      description: tool.description,
+      input_schema: tool.parameters,
+    }).length / 4,
   );
+const sum = (tools: readonly BoundTool[]) => tools.reduce((all, tool) => all + toolTokens(tool), 0);
 
 describe("the first mate's Automatic summary point", () => {
   it.each(BACKENDS)(
-    "on %s comes sooner on commands by the start the typed seat is sent more",
+    "on %s comes sooner by the tool text it is not served, less what stands in for it",
     async (backend) => {
-      const typed = await seat(backend, false);
-      const commands = await seat(backend, true);
-      // Four characters a token, each tool and prompt counted on its own, so
-      // rounding may move the point by under one token for each.
-      const saved = (startCharacters(typed) - startCharacters(commands)) / 4;
-      const rounding = typed.tools.length + commands.tools.length + 2;
-      const rule = compactionNow(commands.compaction);
+      const spec = await seat(backend);
+      const commands = spec.appCommands ?? [];
+      // The command list its prompt carries in place of the schemas.
+      const list = seatCommandsNote(commands);
+      expect(spec.instructions.base).toContain(list);
+      const saved = sum(commands) - Math.ceil(list.length / 4) - sum(spec.tools);
       expect(saved).toBeGreaterThan(5_000);
-      expect(rule?.belowPriceStep).toBe(true);
-      expect(Math.abs((rule?.maxContextTokens ?? 0) - (300_000 - saved))).toBeLessThanOrEqual(
-        rounding,
-      );
+      expect(compactionNow(spec.compaction)).toEqual({
+        maxContextTokens: 300_000 - saved,
+        belowPriceStep: true,
+      });
     },
   );
 
-  it.each(BACKENDS)("on %s stays at 300,000 for a seat served typed tools", async (backend) => {
-    expect(compactionNow((await seat(backend, false)).compaction)).toEqual({
-      maxContextTokens: 300_000,
-      belowPriceStep: true,
-    });
-  });
-
   it.each(BACKENDS)("on %s leaves a point the person chose as set", async (backend) => {
-    expect(compactionNow((await seat(backend, true, 200_000)).compaction)).toEqual({
+    expect(compactionNow((await seat(backend, 200_000)).compaction)).toEqual({
       maxContextTokens: 200_000,
     });
-    expect(compactionNow((await seat(backend, true, "model")).compaction)).toEqual({});
+    expect(compactionNow((await seat(backend, "model")).compaction)).toEqual({});
   });
 });

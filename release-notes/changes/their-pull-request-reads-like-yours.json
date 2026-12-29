@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "their-pull-request-reads-like-yours",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Someone else's pull request reads like your own",
+      "body": "A merge card about a pull request someone else opened now says whose it is, such as @octo-crew's pull request, in its top line, and reads like one of yours. When its author raised it with Infinitary's Careful review, the Review line shows their record from the pull request's description, which the app cannot confirm; your crew's own review comes first, and Review none recorded shows when there is neither. Review carefully asks once more when their record already covers the version on offer. The iPhone, iPad and Android apps show the same mark and question.",
+      "picture": {
+        "dark": "their-pull-request-reads-like-yours-dark.webp",
+        "light": "their-pull-request-reads-like-yours-light.webp",
+        "alt": "A merge card for a contributor's pull request: @octo-crew's pull request in its top line, Review passed in its status line, and Careful rigor at the line's end."
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

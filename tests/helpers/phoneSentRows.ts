@@ -1,5 +1,4 @@
 import { readFileSync, rmSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { attachmentPath, keepImages } from "@core/attachments";
 import type { Core } from "@core/index";
@@ -9,6 +8,7 @@ import { seedTask } from "@core/tasks/seedTask";
 import type { SentPictureOwner } from "@shared/attachments";
 import type { FmEvent } from "@shared/events";
 import { budgetTimer } from "./budgets";
+import type { ControlRequest } from "./phoneControlBody";
 
 /**
  * The computer's side of the sent-rows part (INF-7521's approved plan, parts 2
@@ -302,9 +302,9 @@ export function phoneSentRowControls(core: Core) {
   };
   /** The part's control commands, each reading its body only once it is one of them; undefined for any other. */
   const command = async (
-    request: IncomingMessage,
+    request: ControlRequest,
     name: string | undefined,
-    read: (request: IncomingMessage) => Promise<string>,
+    read: (request: ControlRequest) => Promise<string>,
   ): Promise<unknown> => {
     const body = () => read(request);
     switch (`${request.method} ${name}`) {

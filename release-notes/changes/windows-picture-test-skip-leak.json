@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-picture-test-skip-leak",
+      "reason": "A Windows-only integration test makes its scratch folder in its setup hook, so a run that skips it elsewhere leaves no temp folder; no app behavior changes."
+    }
+  ]
+}

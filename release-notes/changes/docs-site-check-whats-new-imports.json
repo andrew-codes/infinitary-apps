@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-check-whats-new-imports",
+      "reason": "Runs the docs site's check, and its publish after merge, on a change to any file the What's new script loads, such as the release-notes script; nothing in the app or on the site changes."
+    }
+  ]
+}

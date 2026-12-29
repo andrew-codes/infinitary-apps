@@ -6,6 +6,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { seedAccountRegistry, seedAccountRoot, seedAccountStore } from "./accountFixtures";
 import { launchApp } from "./launch";
 import { claudeOwnFolderLogins, writeMockClaudeClient } from "./mockClaudeClient";
+import { openAddProject } from "./projects";
 import { focusOn, pressKey } from "./windowKeys";
 
 const logins = [
@@ -139,7 +140,7 @@ test("INF-8793: Add project asks only about limited accounts, with no permission
     });
     await pressKey(page.getByRole("button", { name: "Settings", exact: true }), "Enter");
     await pressKey(page.getByRole("tab", { name: "Projects", exact: true }), "Enter");
-    const add = page.locator("[data-add-project]");
+    const add = await openAddProject(page);
     const choices = add.getByRole("group", { name: m.settingsAddProjectLimitedAccounts() });
     await expect(add.getByRole("button", { name: "New project", exact: true })).toBeVisible();
     await expect(choices).toHaveCount(0);

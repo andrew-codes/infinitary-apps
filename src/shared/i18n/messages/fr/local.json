@@ -1,5 +1,6 @@
 {
   "localYesAllow": "Autoriser",
+  "localYesAllowHelp": "Autorise un ordinateur en attente si une approbation locale est requise.",
   "localYesAsksTo": "Demande",
   "localYesCliAllowed": "{devices} autorisé. Un accord dure 8 heures, ou jusqu’à ce que vous y mettiez fin ; une mise à jour redemande à chaque fois.",
   "localYesCliAsks": "{device} demande un accord ici : {asksTo}. Lancez allow pour l’autoriser, ou répondez dans la fenêtre d’Infinitary.",

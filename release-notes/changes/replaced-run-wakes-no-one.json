@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "replaced-run-wakes-no-one",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates no longer stop to hear about a check a newer one replaced",
+      "body": "When a crewmate waits on a check run and a newer run of the same workflow on the same branch replaces it, the app now watches the newer run and tells the crewmate only when that one fails or ends. Before, the crewmate was woken just to hear its run was cancelled, which used your plan's allowance for nothing. A run cancelled with nothing newer in its place still tells the crewmate at once. This works on GitHub, GitLab and Bitbucket.",
+      "noPicture": "No screen changes: crewmates are woken less often.",
+      "noDocsSite": "The docs site does not describe when a crewmate is told about the check runs it waits on, so no page goes stale.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

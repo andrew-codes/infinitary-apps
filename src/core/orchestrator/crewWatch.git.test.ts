@@ -26,12 +26,14 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
+import { removeOnceGitEnds } from "../../../tests/helpers/trackedGit";
 import {
   type Forge,
   type ForgeChange,
   type ForgeCheckState,
-  type ForgeError,
+  ForgeError,
   type ForgePull,
   presentationCardBody,
 } from "../forge";
@@ -48,12 +50,16 @@ import { ciFactOf } from "./ciFact";
 import type { CrewmateSpec } from "./crewSession";
 import { QUIET_CARD_MS } from "./crewWatch";
 import { CHECK_OBSERVATIONS_LEAD } from "./deliveryWakes";
+import { quietLookWait } from "./quietLook";
 import { renderWake } from "./wakes";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
+);
+vi.mock("../workspace/gitProcess", async (importOriginal) =>
+  (await import("../../../tests/helpers/trackedGit")).trackedGitProcess(importOriginal),
 );
 
 fakeCrewTimersEachTest();
@@ -75,7 +81,7 @@ describe("CrewSupervisor", () => {
       repoId: repo.id,
     });
     await tick();
-    const read = sessionSpecs[0]?.tools.find((tool) => tool.name === "github_read");
+    const read = heldTools(sessionSpecs[0]).find((tool) => tool.name === "github_read");
     if (!read) throw new Error("the crewmate holds no github_read");
     const start = Date.now();
     crewmate.emit({ type: "tool_start", taskId, callId: "call-1", toolName: "github_read" });
@@ -850,6 +856,111 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     expect(tasks.get(taskId)?.delivery?.ciWatch).toBeUndefined();
   });
 
+  // Outside request #1748's plan: told once at the two-hour bound, a crewmate waiting on checks
+  // that only run on is moving, so the idle ladder nudges nobody, wakes no first mate and shows
+  // no stall card, and its report wakes nobody; a run that never ends is quiet for 24 hours.
+  it("leaves everyone quiet while checks only run on past the bound, then wakes at their end", async () => {
+    const { crewmate, forge, taskId, tasks, specs, sorts, ops, supervisor, at } = await waiting();
+    const record = () => tasks.get(taskId) as TaskRecord;
+    const prompts = crewmate.promptCalls.length;
+    const endTurn = async () => {
+      crewmate.emit({ type: "assistant_delta", taskId, text: "I wait for the checks." });
+      crewmate.emit({ type: "turn_end", taskId });
+      crewmate.finishPrompt();
+      await tick();
+    };
+    await at(minutes(120));
+    expect(crewmate.promptCalls).toHaveLength(prompts + 1);
+    expect(crewmate.promptCalls.at(-1)).toContain(
+      "say so with infinitary-task-axi report needs_firstmate",
+    );
+    expect(await specs[0]?.onCheckChange?.()).toContain("past the app's two-hour watch");
+    await endTurn();
+    expect(sorts.at(-1)).toEqual({ taskId, verdict: "routine", rule: "still-moving" });
+
+    for (let minute = 121; minute <= 220; minute++) await at(minutes(minute));
+    expect(crewmate.promptCalls).toHaveLength(prompts + 1);
+    expect(crewmate.steer).not.toHaveBeenCalled();
+    expect(ops).toEqual([]);
+    expect(supervisor.cards.snapshot()).toEqual([]);
+    expect(record().delivery?.ciWatch).toBeUndefined();
+    expect(supervisor.postures.workPosture(record()).reason).toBe("checks");
+    expect(quietLookWait(record())).toEqual({ kind: "checks" });
+
+    forge.states = ["success", "success"];
+    for (let minute = 221; minute <= 230; minute++) await at(minutes(minute));
+    expect(crewmate.promptCalls).toHaveLength(prompts + 2);
+    await endTurn();
+    expect(supervisor.postures.workPosture(record()).reason).not.toBe("checks");
+  });
+
+  it.each([
+    ["reads work", undefined],
+    ["every read fails", new ForgeError("transient", "could not reach GitHub: ECONNRESET")],
+  ])(
+    "nudges the crewmate about checks that still run a day after their watch began, while %s",
+    async (_name, failure) => {
+      const { crewmate, forge, taskId, tasks, supervisor, at } = await waiting();
+      await at(minutes(120));
+      crewmate.emit({ type: "turn_end", taskId });
+      crewmate.finishPrompt();
+      await tick();
+      const prompts = crewmate.promptCalls.length;
+      const pass = async (from: number, to: number) => {
+        for (let minute = from; minute <= to; minute += 5) {
+          forge.failNext = failure;
+          await at(minutes(minute));
+        }
+      };
+      await pass(125, 24 * 60 - 5);
+      expect(crewmate.promptCalls).toHaveLength(prompts);
+      await pass(24 * 60, 24 * 60 + 15);
+      expect(crewmate.promptCalls).toHaveLength(prompts + 1);
+      expect(watchWakes(crewmate.promptCalls.slice(prompts))).toEqual([]);
+      const record = tasks.get(taskId) as TaskRecord;
+      expect(supervisor.postures.workPosture(record).reason).not.toBe("checks");
+    },
+  );
+
+  // Outside request #1748's plan: past the bound the crewmate waits for news only a read brings.
+  it("tells the crewmate once when the checks it waits on past the bound can no longer be read", async () => {
+    const { crewmate, forge, taskId, tasks, supervisor, at } = await waiting();
+    const endTurn = async () => {
+      crewmate.emit({ type: "turn_end", taskId });
+      crewmate.finishPrompt();
+      await tick();
+    };
+    await at(minutes(120));
+    await endTurn();
+    await at(minutes(125));
+    const prompts = crewmate.promptCalls.length;
+    const refused = async (from: number, to: number) => {
+      for (let minute = from; minute <= to; minute++) {
+        forge.failNext = new ForgeError("sign-in", "Not signed in to GitHub (github.com)");
+        await at(minutes(minute));
+      }
+    };
+    await refused(126, 131);
+    expect(crewmate.promptCalls).toHaveLength(prompts + 1);
+    expect(crewmate.promptCalls.at(-1)).toContain("The app could not read the checks on");
+    await endTurn();
+    const reason = () => supervisor.postures.workPosture(tasks.get(taskId) as TaskRecord).reason;
+    expect(reason()).not.toBe("checks");
+    await refused(132, 139);
+    expect(crewmate.promptCalls).toHaveLength(prompts + 1);
+    // Signed in again: the checks still run, so after the idle ladder's nudge the task waits on
+    // them again, with no notice about checks.
+    forge.failNext = undefined;
+    for (let minute = 140; minute <= 146; minute++) await at(minutes(minute));
+    await endTurn();
+    await at(minutes(147));
+    expect(reason()).toBe("checks");
+    const later = crewmate.promptCalls.slice(prompts + 1);
+    expect(later).toHaveLength(1);
+    expect(later[0]).not.toContain("the checks on");
+    expect(tasks.get(taskId)?.delivery?.ciWatch).toBeUndefined();
+  });
+
   it("a new push re-arms the watch for the new head, and only the new head is woken about", async () => {
     const { crewmate, forge, taskId, tasks, at } = await waiting();
     await at(minutes(1));
@@ -947,7 +1058,7 @@ describe("a local-only branch merged by hand (#1074)", () => {
   it("closes the task its open merge card offered once that version is in main, and not before", async () => {
     const crewmate = fakeCrewmate();
     let story: ChangePresentation | undefined;
-    const { supervisor, tasks, repos, specs } = setup(crewmate, {
+    const { supervisor, tasks, repos, specs, realWorkspace } = setup(crewmate, {
       realWorkspace: true,
       completionPresentation: async () => ({
         title: story?.title ?? "",
@@ -1035,6 +1146,9 @@ describe("a local-only branch merged by hand (#1074)", () => {
       text: `Merged in commit ${head.slice(0, 12)}`,
     });
     await supervisor.disposeAll();
-    project.dispose();
+    // The close hands the task's working copy to the warm pool, whose reset
+    // goes on in the project's git folder after the close and the quit end.
+    await realWorkspace?.poolSettled();
+    await removeOnceGitEnds(project.dir);
   });
 });

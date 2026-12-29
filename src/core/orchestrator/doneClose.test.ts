@@ -15,8 +15,11 @@ import {
 } from "@shared/batches";
 import type { Card } from "@shared/cards";
 import { deliveryFactsOf } from "@shared/deliveryFacts";
+import { inLanguage } from "@shared/i18n/current";
+import { wordedLine } from "@shared/i18n/said";
 import type { MergeReview } from "@shared/mergeReview";
 import { describe, expect, it } from "vitest";
+import { activityWords, lastLine } from "../../../tests/helpers/activityWords";
 import { firstmateSeat } from "../../../tests/helpers/firstmateTools";
 import {
   HEAD,
@@ -29,6 +32,7 @@ import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { combined, hold, repaired, sendBack } from "../batches/line";
 import { type HomeCopiesWorkspace, homeCopies, recordedCopy } from "../computers/homeCopies";
 import type { ForgePull } from "../forge";
+import { currentReceipt } from "../storage/changeProjection";
 import { seedTask } from "../tasks/seedTask";
 
 const EVIDENCE = "The meter reads on time on the bench.";
@@ -74,7 +78,7 @@ describe("the task's own pull request", () => {
     const held = await world.done.close(TASK, { why: "finished", evidence: EVIDENCE });
     expect(held).toMatchObject({ ok: false });
     expect(held.text).toContain(
-      `its own pull request #${PR} is still open. Its merge card merges it: steer its crewmate with steer_crewmate to show it.`,
+      `its own pull request #${PR} is still open. Its merge card merges it: steer its crewmate with infinitary-crew-axi steer to show it.`,
     );
     expect(held.text).toContain(
       "When another task carries its work, close this one with why carried_on.",
@@ -92,6 +96,12 @@ describe("the task's own pull request", () => {
     expect(closed).toMatchObject({ ok: true });
     expect(closed.text).toContain("as finished on the captain's word");
     expect(world.tasks.get(TASK)).toMatchObject({ status: "done", closedReason: "finished" });
+    // A window in another language words the close; agents read its English.
+    expect(lastLine(activityWords(world.tasks, TASK, "status", "fr"))).toEqual({
+      english: `finished: ${EVIDENCE}`,
+      worded: `terminée\u00a0: ${EVIDENCE}`,
+      factsMatch: true,
+    });
     // Left open where the project lives: the close sends nothing to it.
     expect(world.log).not.toContain("close pull request: active/none");
     const { data, facts } = recorded(world);
@@ -100,6 +110,7 @@ describe("the task's own pull request", () => {
       kind: "pull-request",
       basis: "checked",
       text: `Its own pull request #${PR} is still open`,
+      said: { m: "recordDeliveredOwnPullOpen", a: { change: `#${PR}` } },
     });
   });
 
@@ -133,6 +144,7 @@ describe("the task's own pull request", () => {
       kind: "pull-request",
       basis: "unread",
       text: `Its own pull request #${PR} could not be read`,
+      said: { m: "recordDeliveredOwnPullUnread", a: { change: `#${PR}` } },
     });
   });
 });
@@ -371,7 +383,7 @@ describe("a held batch's repair", () => {
     expect(held.text).toContain(
       `it is the recorded repair of the batch held at pull request #${BATCH_PR}`,
     );
-    expect(held.text).toContain("check_change's batch");
+    expect(held.text).toContain("infinitary-change-axi check's batch");
     expect(held.text).toContain("project-batch-answer");
     expect(held.text).not.toContain("merge card");
     expect(held.text).not.toContain("close it where the project lives");
@@ -504,6 +516,12 @@ describe("why the work is done", () => {
     expect(closed).toMatchObject({ ok: true });
     expect(closed.text).toContain("Merged in pull request #65");
     expect(world.tasks.get(TASK)).toMatchObject({ status: "done", closedReason: "merged" });
+    // A merged close is the record's merged line.
+    expect(lastLine(activityWords(world.tasks, TASK, "merged", "fr"))).toEqual({
+      english: "Merged in pull request #65.",
+      worded: "Fusionnée dans la demande de tirage #65.",
+      factsMatch: true,
+    });
     expect(recorded(world).facts).toContainEqual(
       expect.objectContaining({ kind: "pull-request", basis: "checked" }),
     );
@@ -529,6 +547,18 @@ describe("why the work is done", () => {
     expect(recorded(world).facts).toContainEqual(
       expect.objectContaining({ kind: "commit", basis: "checked" }),
     );
+  });
+
+  it("merged in a short commit id saves git's full id, which a tag read matches", async () => {
+    const world = settleWorld();
+    const full = "65c07d3ddc910daaa1007cbaadfd68abd31cc406";
+    world.live.pull = { ...merged(PR), merged: false, headSha: HEAD };
+    world.live.onMain = true;
+    world.live.fullCommit = full;
+    const closed = await world.done.close(TASK, { why: "merged", deliveredIn: "65c07d3ddc9" });
+    expect(closed).toMatchObject({ ok: true });
+    const record = world.tasks.get(TASK);
+    expect(record && currentReceipt(record)?.sha).toBe(full);
   });
 
   // Review finding (INF-11366's plan, part copy-shape): a task whose working
@@ -569,6 +599,23 @@ describe("why the work is done", () => {
       expect(answer.text).toContain(refusal);
     }
     expect(world.tasks.get(TASK)?.status).toBe("active");
+  });
+
+  // INF-17311's goal: "the Close as done button with its question and refusals,
+  // read in the window's language".
+  it("refuses a second press while the first still closes the task, worded in the window's language", async () => {
+    const world = settleWorld();
+    const key = world.tasks.get(TASK)?.key;
+    const first = world.done.close(TASK, { fromRecord: true });
+    const second = await world.done.close(TASK, { fromRecord: true });
+    expect(second).toMatchObject({
+      ok: false,
+      text: `Cannot close ${key} "Correct the meter" as done: another settle of it is already in progress. Wait for its outcome.`,
+    });
+    expect(inLanguage("de", () => wordedLine(second))).toBe(
+      `${key} „Correct the meter“ kann nicht als fertig geschlossen werden: Sie wird bereits auf anderem Weg abgeschlossen. Warte auf das Ergebnis.`,
+    );
+    await expect(first).resolves.toMatchObject({ ok: true });
   });
 
   it("carried_on by a part of its own closes it, keeps the part planned and closes its own pull request", async () => {
@@ -641,7 +688,32 @@ describe("why the work is done", () => {
       kind: "work",
       basis: "checked",
       text: "2 commits not on the main branch and uncommitted edits, saved",
+      said: { m: "recordDeliveredCopyCommitsEdits", a: { count: 2 } },
     });
+  });
+
+  // Intent (INF-17293): the Delivered row reads in the window's language,
+  // while the close's own answer, which an agent reads, stays English and the
+  // words the first mate wrote stay as written.
+  it("saves each delivery fact so a window words it in its own language, the close's answer staying English", async () => {
+    const world = settleWorld();
+    world.live.pull = { ...merged(PR), merged: false, headSha: HEAD };
+    world.live.work = { dirty: true, unlandedCommits: 2 };
+    const closed = await inLanguage("de", () =>
+      world.done.close(TASK, { why: "released", evidence: "Version 1.2.3" }),
+    );
+    expect(closed).toMatchObject({ ok: true });
+    const { facts } = recorded(world);
+    const english = [
+      "2 commits not on the main branch and uncommitted edits, saved",
+      "Release named by the first mate: Version 1.2.3",
+    ];
+    expect(facts.map((fact) => fact.text)).toEqual(english);
+    for (const text of english) expect(closed.text).toContain(text);
+    expect(inLanguage("de", () => facts.map(wordedLine))).toEqual([
+      "2 Commits nicht auf dem Hauptbranch und Änderungen ohne Commit, gespeichert",
+      "Vom ersten Offizier genannte Veröffentlichung: Version 1.2.3",
+    ]);
   });
 
   // The captain on the review finding: "Yes: the task built on it counts as
@@ -683,6 +755,7 @@ describe("why the work is done", () => {
         kind: "work",
         basis: "checked",
         text: "1 commit not on the main branch and uncommitted edits, saved",
+        said: { m: "recordDeliveredCopyCommitsEdits", a: { count: 1 } },
       });
     },
   );
@@ -1022,7 +1095,7 @@ describe("an answer carried on by the task the captain's reply under its card st
       // SSHH-145's close: answered, after starting the follow-up.
       const held = await world.done.close(ANSWER, { why: "answered" });
       expect(held).toMatchObject({ ok: false });
-      const named = /spawn_crewmate from_card (card-[\w-]+),/.exec(held.text)?.[1];
+      const named = /infinitary-crew-axi spawn from_card (card-[\w-]+),/.exec(held.text)?.[1];
       expect(named).toBe(ANSWER_CARD);
       expect(held.text).toContain("closing this task with why carried_on");
       expect(held.text.indexOf("carried_on")).toBeLessThan(held.text.indexOf(OVERRIDE));
@@ -1044,7 +1117,7 @@ describe("an answer carried on by the task the captain's reply under its card st
       const held = await world.done.close(ANSWER, { why: "answered" });
       expect(held).toMatchObject({ ok: false });
       expect(held.text).toContain(
-        "started with spawn_crewmate from_card naming that card, carries it on",
+        "started with infinitary-crew-axi spawn from_card naming that card, carries it on",
       );
       expect(held.text).toContain("Its crewmate's report with finished true passes it too.");
       expect(held.text.indexOf("finished true")).toBeLessThan(held.text.indexOf(OVERRIDE));
@@ -1183,10 +1256,10 @@ it("refuses settle_task done on a step before consulting captain words", async (
     captain_words: "card-meter-release",
     closing_sentence: "The bench is updating through the replacement task.",
   } as never);
-  expect(result.text).toMatch(/Cannot close .* as done:.*update_task drop/);
+  expect(result.text).toMatch(/Cannot close .* as done: .*infinitary-task-axi update drop/);
   expect(
     await supervisor.settling.done.close(step.id, { captainWords: "Take that step card down." }),
-  ).toMatchObject({ ok: false, text: expect.stringContaining("update_task drop") });
+  ).toMatchObject({ ok: false, text: expect.stringContaining("infinitary-task-axi update drop") });
   expect(tasks.get(step.id)).toEqual(step);
 });
 
@@ -1277,7 +1350,7 @@ describe("a close refusal names a wait's own owner and the first mate's way firs
     const held = await world.done.close(TASK, { why: "finished", evidence: EVIDENCE });
     expect(held).toMatchObject({ ok: false });
     expect(held.text).toContain(
-      `Cannot close ${task?.key} while it waits on: ${blocker?.key} "Send the meter reply". Leaving it waiting needs no one: the link already holds ${task?.key} until that task closes. When that task does ${task?.key}'s work itself, close ${task?.key} with settle_task done, why carried_on, carried_by ${blocker?.key}.`,
+      `Cannot close ${task?.key} while it waits on: ${blocker?.key} "Send the meter reply". Leaving it waiting needs no one: the link already holds ${task?.key} until that task closes. When that task does ${task?.key}'s work itself, close ${task?.key} with infinitary-task-axi settle done, why carried_on, carried_by ${blocker?.key}.`,
     );
     expect(held.refusal?.ways[0]).toEqual({
       label: `Close ${task?.key} as carried on by ${blocker?.key}`,

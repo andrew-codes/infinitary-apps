@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { addressParts, type RemoteLoginReach, type RemoteLoginRefusal } from "@shared/remoteLogin";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
-import { type HostKey, preferHostKey, RSA_HOST_KEY_ALGORITHMS } from "./hostTrust";
+import { type HostKey, preferHostKey, RSA_HOST_KEY_ALGORITHMS, sshPathWord } from "./hostTrust";
 import { type SshProgram, sshEnv, systemSshTool } from "./ssh";
 
 /**
@@ -284,9 +284,9 @@ function systemSshKey(
       "-o",
       "ControlMaster=no",
       "-o",
-      `UserKnownHostsFile=${offered}`,
+      `UserKnownHostsFile=${sshPathWord(offered)}`,
       "-o",
-      `GlobalKnownHostsFile=${none}`,
+      `GlobalKnownHostsFile=${sshPathWord(none)}`,
       "-o",
       "StrictHostKeyChecking=accept-new",
       "-o",

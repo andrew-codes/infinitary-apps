@@ -457,6 +457,20 @@ describe("Bitbucket Data Center pull requests", () => {
     }
   });
 
+  // Intent: INF-16705's approved plan, part 1: each pull request read keeps
+  // who opened it by the host's lasting user name, which its sign-ins keep as the number, and their handle.
+  it("keeps who opened a pull request by the server's user name", async () => {
+    const { fetcher } = server({
+      [`GET ${REPO}/pull-requests/7`]: () =>
+        Response.json(
+          pullRequest({ author: { user: { name: "jane", slug: "jane", displayName: "Jane" } } }),
+        ),
+      [`GET ${REPO}/pull-requests/7/merge`]: () =>
+        Response.json({ canMerge: true, conflicted: false, outcome: "CLEAN", vetoes: [] }),
+    });
+    expect((await forgeWith(fetcher).pull(7)).author).toEqual({ id: "jane", handle: "jane" });
+  });
+
   // INF-8759: a vetoed merge names the reviewers it waits on by their typed
   // status, never the veto's words.
   it("reads who a vetoed pull request waits on from its reviewers' statuses", async () => {

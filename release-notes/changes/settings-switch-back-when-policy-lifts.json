@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "settings-switch-back-when-policy-lifts",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Settings shows your own choices again as soon as your organization lifts its policy",
+      "body": "On a computer your organization manages, opening Settings just as a policy was lifted, or losing the connection while it was, could leave Global instructions and skills showing off, or a row still marked as set by your organization, until you left the tab and came back. Settings now shows your saved choices again once the policy is gone.",
+      "noPicture": "The rows look as they always have with no policy set; what changes is that they show it without leaving the tab.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

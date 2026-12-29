@@ -1,12 +1,14 @@
 import { generateKeyPairSync } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import type { Card } from "@shared/cards";
-import { SECRET_DEVICE_WORDS, SECRET_USE_CARD } from "@shared/secrets";
-import { describe, expect, it } from "vitest";
+import { SECRET_DEVICE_WORDS, SECRET_USE_CARD, SECRETS_WORDS } from "@shared/secrets";
+import { describe, expect, it, vi } from "vitest";
+import { freshDatabase } from "../../../tests/helpers/database";
 import { disposableCustody } from "../../../tests/helpers/disposableCustody";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { INPUT } from "../../../tests/helpers/settingsHome";
-import { ListedTasks } from "../tasks/listedTasks";
+import { TaskService } from "../tasks/taskService";
 import { httpSecretBroker } from "./httpBroker";
 import { startSecrets } from "./wiring";
 
@@ -26,7 +28,10 @@ function home() {
   const stack = new Map<string, Card>();
   const withdrawn: { id: string; reason: string }[] = [];
   let confirms = 0;
+  const db = freshDatabase();
   const start = () => {
+    // A task service per run, as a restart makes: the earlier run hears of no later close.
+    const tasks = new TaskService({ db, repos: { get: () => undefined }, strict: true });
     let decide: ((offer: string) => Promise<void>) | undefined;
     const started = startSecrets({
       host: {
@@ -66,8 +71,7 @@ function home() {
         steer: {
           secretsUseStarted: () => {},
           secretsUseEnded: () => {},
-          secretsAskEnded: () => {},
-          secretsBringEnded: () => {},
+          secretsAnswered: () => {},
         },
         hostOps: {
           setSecretsDecision: (decision) => {
@@ -75,7 +79,7 @@ function home() {
           },
         },
       },
-      tasks: { get: () => undefined, onChange: () => () => {}, listedTasks: new ListedTasks() },
+      tasks,
       emit: () => {},
     });
     started.secrets.registerBroker(
@@ -105,9 +109,10 @@ function home() {
         throw new Error(`No ${label} on ${id}.`);
       await decide?.(effect.arg);
     };
-    return { ...started, press };
+    return { ...started, press, tasks };
   };
   return {
+    custody,
     start,
     stack,
     withdrawn,
@@ -176,5 +181,56 @@ describe("Secrets cards across a restart", () => {
 
     expect(h.confirms()).toBe(1);
     expect((await after.secrets.approvals(PHONE.device)).device?.generation).toBe(1);
+  });
+
+  // Intent: INF-17050, the captain's choice "Keep the yes through restarts,
+  // saved on disk until the task closes". The task record's own history tells
+  // Secrets of a close it could not hear, even once the task is open again.
+  it("asks again for a task that closed and opened again while Secrets were locked, and not for one that stayed open", async () => {
+    const h = home();
+    const before = h.start();
+    await before.secrets.put(INPUT);
+    for (const id of ["stream", "steady"])
+      before.tasks.create({ id, title: id, prompt: "p", repoId: null });
+    before.tasks.create({
+      id: "part",
+      title: "Part",
+      prompt: "p",
+      repoId: null,
+      parentId: "stream",
+    });
+    const cwd = await realpath(scratchDir("secrets-restart-work-"));
+    const use = { cwd, argv: ["/usr/bin/env", "true"], env: { KEY: INPUT.ref } };
+    for (const task of ["stream", "steady"]) {
+      const asked = await before.secrets
+        .commandFor({ task })
+        .inject({ ...use, id: `allow-${task}`, reason: "Upload the build" });
+      const card = h.ids().find((id) => id.startsWith(SECRET_USE_CARD)) ?? "";
+      await before.press(card, SECRETS_WORDS.task);
+      await vi.waitFor(async () =>
+        expect(
+          (await before.secrets.view()).history.find((one) => one.request === asked.request)?.state,
+        ).toBe("completed"),
+      );
+    }
+
+    h.custody.state = "locked";
+    const locked = h.start();
+    await locked.secrets.resumeAsks();
+    locked.tasks.close("stream", {
+      status: "done",
+      reason: "finished",
+      actor: "host",
+      data: { container: true },
+    });
+    expect(locked.tasks.reopenHeldContainers()).toEqual(["stream"]);
+
+    const after = h.start();
+    await after.secrets.resumeAsks();
+    h.custody.state = "open";
+    const decision = async (task: string) =>
+      (await after.secrets.commandFor({ task }).check(use)) as unknown;
+    expect(await decision("stream")).toMatchObject({ decision: "ask" });
+    expect(await decision("steady")).toMatchObject({ decision: "allow", allowedBy: "task" });
   });
 });

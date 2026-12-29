@@ -8,7 +8,6 @@ import { TaskStore } from "../../src/core/storage/taskRecords";
 import { FORGE_CLI_WORDS, FORGE_SECTION_WORDS } from "../../src/shared/forges";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { CHECK_WORDS, MERGE_WORDS } from "../../src/shared/vocabulary";
-import { scratchDir } from "../helpers/scratchDirs";
 import { API_WRITE_GUARD_MARKER, mergeWriteCases } from "./apiWriteCases";
 import {
   type ArrangeOptions,
@@ -21,6 +20,7 @@ import {
   send,
   signInStates,
 } from "./forgeSigninFixtures";
+import { standInGitHubCli } from "./forgeStandIns";
 import { cardBody } from "./frames";
 import { type GitHubStub, STUB_LOGIN, STUB_USER_CODE } from "./githubStub";
 import type { LaunchedApp } from "./launch";
@@ -140,7 +140,9 @@ test("Settings -> Integrations offers the GitHub sign-in as optional, and each w
 
   await forges.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator("[data-code-step]")).toHaveCount(0);
-  await expect(page.locator("[data-integrations-quiet]")).toBeVisible();
+  // With nothing signed in, a box holds its name and its buttons alone (INF-17677, candidate 19).
+  await expect(page.locator("[data-forge-row]")).toHaveCount(0);
+  await expect(forges).not.toContainText(m.settingsIntegrationsPlacesLead());
 
   await chip.click();
   await expect(codeOf(page)).toBeVisible();
@@ -161,8 +163,10 @@ test("Settings -> Integrations offers the GitHub sign-in as optional, and each w
   await expect(row).toContainText("GitHub", { timeout: 15_000 });
   await expect(row).toContainText(STUB_LOGIN);
   await expect(row).toHaveAttribute("data-forge-state", "ok");
-  await expect(page.locator("[data-integrations-quiet]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sign in to GitHub", exact: true })).toHaveCount(0);
+  await expect(forges).toContainText(m.settingsIntegrationsPlacesLead());
+  // Several accounts on one host (docs/forge.md, "Several accounts on one host"): the chip
+  // stays to sign in another, and is free again once this code's sign-in ended.
+  await expect(chip).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("forge-signin-signed-in.png") });
 
   // The sign-in lives in its own 0700 folder and 0600 file, and no surface
@@ -446,26 +450,6 @@ test("a crewmate opens its change on GitHub with its own tools, and the captain'
     .poll(() => page.evaluate((id) => window.infinitary.tasks.detail(id), task?.id as string))
     .toMatchObject({ status: "done", closedReason: "merged" });
 });
-
-/**
- * A stand-in GitHub CLI signed in to github.com with the stand-in GitHub's
- * own sign-in: it answers `gh auth token --hostname github.com` and logs
- * every call, as the person's own GitHub CLI would answer the app.
- */
-function standInGitHubCli(): { path: string; calls: () => string[] } {
-  const dir = scratchDir("infinitary-github-cli-");
-  const log = join(dir, "gh-calls.log");
-  const path = join(dir, "gh");
-  writeFileSync(
-    path,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nif [ "$1 $2 $3 $4" = "auth token --hostname github.com" ]; then echo gho_e2e_sign_in; exit 0; fi\necho "no oauth token found for $4" >&2\nexit 1\n`,
-    { mode: 0o755 },
-  );
-  return {
-    path,
-    calls: () => (existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n") : []),
-  };
-}
 
 test("an organization that blocks the app: GitHub CLI's sign-in, chosen under the code, carries a crewmate's change", async () => {
   // INF-1775, the captain: "provide an alternative way for them to connect

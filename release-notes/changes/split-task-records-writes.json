@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-task-records-writes",
+      "reason": "Move the task record's insert and update into their own file to keep taskRecords.ts well under the size warning line; nothing a person sees changes."
+    }
+  ]
+}

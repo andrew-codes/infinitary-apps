@@ -49,6 +49,19 @@ export function noteStep(step: string): void {
   current.getStore()?.step(step);
 }
 
+/**
+ * The crewmate request running now, for work that waits its turn inside it, such as a write to
+ * a project's batches (`BatchTurns`): `step` names its step as `noteStep` does, even once that
+ * work goes on outside the request's own async context, and `signal` aborts once the home gives
+ * up on the request. Outside a crewmate's request, such as the check watch's own read, none.
+ */
+export function currentRequest():
+  | { step: (step: string) => void; signal: AbortSignal }
+  | undefined {
+  const store = current.getStore();
+  return store?.running ? { step: store.step, signal: store.signal } : undefined;
+}
+
 /** A transfer moved bytes for the current crewmate request: progress, with the step unchanged. */
 export function noteProgress(): void {
   current.getStore()?.touch();

@@ -22,6 +22,14 @@ const HEADER_TIMEOUT_MS = 5_000;
 const READY_TIMEOUT_MS = 10_000;
 const CERT_TIMEOUT_MS = 30_000;
 
+/**
+ * The waits before a helper that ended, or did not start, is started again,
+ * one for each try in a row; every later try waits the last.
+ */
+const RESTART_WAITS_MS = [1_000, 2_000, 5_000, 15_000, 30_000, 60_000] as const;
+/** A helper that ran this long before it ended takes the waits from the first again. */
+const STEADY_RUN_MS = 60_000;
+
 export type TailscaleCertPair = {
   readonly domain: string;
   readonly certPem: string;
@@ -239,6 +247,8 @@ function readHeaderLine(socket: Socket, timeoutMs = HEADER_TIMEOUT_MS): Promise<
  *   first mate's consent card.
  * - Spawns the helper via `hostEnv()` with private state in `userData/tailscale`
  *   (mode 0700) and log upload compiled out.
+ * - Starts the helper again by itself whenever it ends or fails to start while
+ *   it is on (`helperDown`).
  * - Incoming Tailscale streams arrive over a token-authenticated loopback channel
  *   and are handed directly into the devices' TLS 1.3 listener unchanged.
  * - Outgoing dials go through the helper's token-authenticated loopback dial proxy
@@ -433,6 +443,9 @@ export class TailscaleService {
   >();
   private closing = false;
   private starting: Promise<void> | null = null;
+  private restartTimer: NodeJS.Timeout | null = null;
+  /** Restarts since a helper last ran for `STEADY_RUN_MS`. */
+  private restarts = 0;
   private readonly role: TailscaleOwnerRole;
   private readonly readEnabledFn: () => boolean;
   private readonly writeEnabledFn: (enabled: boolean) => void;
@@ -530,13 +543,15 @@ export class TailscaleService {
     if (this.options.remoteAccessDisabled?.()) throw new Error(REMOTE_ACCESS_DISABLED);
     this.writeEnabledFn(enabled);
     if (!enabled) {
-      await this.stopHelper();
+      const stopped = this.stopHelper();
+      // Off before the wait, so a restart already under way does not spawn a helper during it.
       this.updateStatus({
         ...DEFAULT_TAILSCALE_STATUS,
         enabled: false,
         available: this.options.binaryPath !== null,
         state: "off",
       });
+      await stopped;
       if (this.role === "work" && !this.closing) {
         this.startWorkYieldWatch();
       }
@@ -634,10 +649,17 @@ export class TailscaleService {
   }
 
   private async startHelper(): Promise<void> {
-    if (this.starting) return this.starting;
-    this.starting = this.doStartHelper().finally(() => {
-      this.starting = null;
-    });
+    // A start that was stopped midway leaves no helper, so one asked for since then runs its own.
+    while (this.starting) {
+      await this.starting;
+      if (this.child || this.restartTimer) return;
+    }
+    this.starting = this.doStartHelper()
+      // A spawn throws instead of ending when the program is only half replaced by an update.
+      .catch((err) => this.helperDown(err instanceof Error ? err.message : String(err)))
+      .finally(() => {
+        this.starting = null;
+      });
     return this.starting;
   }
 
@@ -654,17 +676,13 @@ export class TailscaleService {
     }
 
     await this.stopHelper();
-    if (this.closing || this.options.remoteAccessDisabled?.()) return;
+    if (this.closing || !this.current.enabled || this.options.remoteAccessDisabled?.()) return;
 
     const stateDir = join(this.options.userDataDir, "tailscale");
     try {
       mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     } catch {
-      this.updateStatus({
-        ...this.current,
-        enabled: true,
-        state: "error",
-      });
+      this.helperDown();
       return;
     }
 
@@ -720,11 +738,7 @@ export class TailscaleService {
       } catch {
         forwardServer.close();
         if (this.closing || this.options.remoteAccessDisabled?.() || this.token !== token) return;
-        this.updateStatus({
-          ...this.current,
-          enabled: true,
-          state: "error",
-        });
+        this.helperDown();
         return;
       }
       if (this.closing || this.options.remoteAccessDisabled?.() || this.token !== token) {
@@ -740,19 +754,18 @@ export class TailscaleService {
       env,
     });
     this.child = child;
+    const startedAt = performance.now();
 
     child.on("error", (err) => {
       if (this.child !== child) return;
       this.child = null;
       this.dialAddr = null;
       this.rejectAllPending(err);
-      if (this.current.enabled && !this.closing) {
-        this.updateStatus({
-          ...this.current,
-          state: "error",
-        });
-      }
+      this.helperDown();
     });
+    // Go writes every goroutine's stack as it crashes, more than a pipe holds:
+    // left unread, that write never ends and neither does the helper.
+    child.stderr?.resume();
     child.stdin?.on("error", () => {
       // Handled by child exit/error listeners; prevent uncaught EPIPE.
     });
@@ -768,12 +781,8 @@ export class TailscaleService {
       this.child = null;
       this.dialAddr = null;
       this.rejectAllPending(new Error(`Tailscale helper exited (${code ?? signal ?? "unknown"}).`));
-      if (this.current.enabled && !this.closing) {
-        this.updateStatus({
-          ...this.current,
-          state: "error",
-        });
-      }
+      if (performance.now() - startedAt >= STEADY_RUN_MS) this.restarts = 0;
+      this.helperDown();
     });
 
     const hostname = tailscaleHostname(this.options.computerName());
@@ -801,16 +810,34 @@ export class TailscaleService {
       if (this.token !== token || this.closing || this.options.remoteAccessDisabled?.()) return;
       await this.stopHelper();
       if (this.child || this.closing || this.options.remoteAccessDisabled?.()) return;
-      this.updateStatus({
-        ...this.current,
-        enabled: true,
-        state: "error",
-        error: err instanceof Error ? err.message : String(err),
-      });
+      this.helperDown(err instanceof Error ? err.message : String(err));
     }
   }
 
+  /**
+   * No helper runs while built-in Tailscale is on: says so, and starts one
+   * after a wait. Nobody may be near this computer to do it: a person away
+   * from home can have no other way to reach it. `stopHelper` drops the wait,
+   * so every way off, and every start by other means, ends it.
+   */
+  private helperDown(error?: string): void {
+    if (!this.current.enabled || this.closing) return;
+    this.updateStatus({ ...this.current, state: "error", ...(error ? { error } : {}) });
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    const wait = RESTART_WAITS_MS[Math.min(this.restarts, RESTART_WAITS_MS.length - 1)];
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      this.restarts += 1;
+      void this.ensureStarted();
+    }, wait);
+    this.restartTimer.unref?.();
+  }
+
   private async stopHelper(immediately = false): Promise<void> {
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     if (this.ownerWatch) {
       clearInterval(this.ownerWatch);
       this.ownerWatch = null;

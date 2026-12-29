@@ -1,0 +1,53 @@
+/*
+ * A card's camera and microphone (design skill
+ * components/voice/VoiceInput.prompt.md, "A card's camera and microphone").
+ * Its dot, bars and chip are the call's own (callControls.css).
+ */
+
+.capture-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+.capture-row[data-card-capture="on"] {
+  border-color: var(--accent);
+}
+.capture-marks {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  color: var(--fg-2);
+}
+.capture-words {
+  flex: 1 1 14em;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-1);
+}
+.capture-buttons {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.capture-pick {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 13em;
+  height: 26px;
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+  background: var(--surface-input);
+  border: 1px solid var(--field-line, var(--line-1));
+  border-radius: var(--radius-s);
+}

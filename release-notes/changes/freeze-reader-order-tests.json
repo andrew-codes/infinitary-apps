@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-reader-order-tests",
+      "reason": "Test-only fix: two freeze recorder tests hold the main thread only once the recorder has the system's memory and priority readings they check, so a busy test runner no longer fails them. No app behavior change."
+    }
+  ]
+}

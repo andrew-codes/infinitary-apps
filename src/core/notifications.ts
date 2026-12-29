@@ -14,6 +14,7 @@ import {
   mergeEffectOf,
   onStage,
 } from "@shared/cards";
+import { endedLineWords } from "@shared/endedCard";
 import * as m from "@shared/i18n/messages.generated";
 import { cutText } from "@shared/textCut";
 import { ElementType, parseDocument } from "htmlparser2";
@@ -22,7 +23,8 @@ import { ElementType, parseDocument } from "htmlparser2";
  * Native notifications (capability-gap P2): exactly the events that already
  * raise cards reach Notification Center, and only while the window is not
  * focused. The card/feed split is the noise filter - feed lines never
- * notify. The notifier diffs card snapshots at the broadcast seam, so the
+ * notify - and a note Infinitary wrote from its own copy (`Card.appNote`)
+ * makes none when it arrives, only for an answer to a reply under it. The notifier diffs card snapshots at the broadcast seam, so the
  * supervisor stays notification-free and every card producer is covered by
  * one observer.
  */
@@ -91,6 +93,8 @@ export class CardNotifier {
    * to the captain's reply: their return is a reply, not a new card.
    */
   private away = new Set<string>();
+  /** Ended cards standing in for a closing note, each already offered as one. */
+  private notes = new Set<string>();
   private primed = false;
 
   constructor(private readonly options: CardNotifierOptions) {}
@@ -101,7 +105,9 @@ export class CardNotifier {
    * A card off the stage, awaiting its author, is not there yet: it
    * notifies when it reaches the stage, the moment the window shows it. A
    * kept card the captain replied under stays on the stage: its
-   * author's answer notifies when the wait ends.
+   * author's answer notifies when the wait ends. An ended card is not news,
+   * but one standing in for its task's closing note (`CardEnded.note`)
+   * notifies once, as that note would.
    */
   observe(cards: Card[]): void {
     const live = new Set<string>();
@@ -111,7 +117,6 @@ export class CardNotifier {
         .map((entry) => entry.id)
         .filter((id) => this.seen.has(id) || this.away.has(id)),
     );
-    // An ended card is not news: its author closed it (INF-3071).
     for (const card of cards.filter((entry) => onStage(entry) && !entry.ended)) {
       live.add(card.id);
       const before = this.seen.get(card.id);
@@ -120,15 +125,26 @@ export class CardNotifier {
       // A new card or an answered reply is news; a body update alone is not.
       const becameReady = before === undefined || (before.waiting && card.awaiting === undefined);
       if (!becameReady) continue;
-      if (!this.options.enabled() || this.options.focused()) continue;
       const kind = before === undefined && !this.away.has(card.id) ? "card" : "reply";
-      this.options.show(noticeFor(card, kind, this.options.facts));
+      // Infinitary's own note asks nothing of the person when it arrives
+      // (#656), though the first mate's answer to a reply under it does:
+      // every surface reads these moments, so skipping it here quiets them all.
+      if (card.appNote && kind === "card") continue;
+      this.offer(card, kind);
     }
+    const notes = cards.filter((entry) => entry.ended?.note);
+    for (const card of notes) if (this.primed && !this.notes.has(card.id)) this.offer(card, "card");
+    this.notes = new Set(notes.map((card) => card.id));
     for (const id of this.seen.keys()) {
       if (!live.has(id)) this.seen.delete(id);
     }
     this.away = away;
     this.primed = true;
+  }
+
+  private offer(card: Card, kind: CardNotice["kind"]): void {
+    if (!this.options.enabled() || this.options.focused()) return;
+    this.options.show(noticeFor(card, kind, this.options.facts));
   }
 
   /**
@@ -139,6 +155,7 @@ export class CardNotifier {
   forget(): void {
     this.seen.clear();
     this.away.clear();
+    this.notes.clear();
     this.primed = false;
   }
 
@@ -170,16 +187,21 @@ function noticeWords(
   const ask = askWord(card, kind);
   const title = facts.project ? m.noticeAskInProject({ ask, project: facts.project }) : ask;
   const name = oneLine(facts.storyName || card.title);
-  const gist = oneLine((kind === "reply" && facts.answer) || bodyGist(card.body));
+  const gist = oneLine(
+    card.ended
+      ? endedLineWords(card.ended)
+      : (kind === "reply" && facts.answer) || bodyGist(card.body),
+  );
   return { title, body: cutAtWord(gist ? `${name}\n${gist}` : name, NOTICE_BODY_LIMIT) };
 }
 
 /**
- * What the card asks, from typed facts alone: a merge button, the story
+ * What the card asks, from typed facts alone: that it ended, a merge button, the story
  * note of a task that merges on its own, an author's answer, or else the
  * card's kind chip.
  */
 function askWord(card: Card, kind: CardNotice["kind"]): string {
+  if (card.ended) return m.uiCardKindEnded();
   if (card.actions.some((action) => mergeEffectOf(action))) return m.noticeReadyToMerge();
   if (isStoryNote(card)) return m.mergesOnItsOwn();
   if (kind === "reply") return m.noticeReply();

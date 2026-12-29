@@ -383,7 +383,7 @@ describe("ChangeChecks", () => {
     const change = tasks.changeFor("ab12cd34");
     expect(change?.base).toBe("fm/task-lower");
     expect(await service.checkTool.checkForCrew("ab12cd34", { change: "chg_other" })).toBe(
-      `check_change refused: "chg_other" is not one of this task's changes; its changes are ${change?.id}.`,
+      `infinitary-change-axi check refused: "chg_other" is not one of this task's changes; its changes are ${change?.id}.`,
     );
     expect(await service.checkTool.checkForCrew("ab12cd34", { change: change?.id })).toContain(
       "facts: ",

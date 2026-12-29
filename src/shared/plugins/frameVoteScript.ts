@@ -235,7 +235,7 @@ function frameVoteScript(author: boolean): string {
   });
   var style = document.createElement('style');
   style.textContent = '[data-inf-vote-row]{position:relative;isolation:isolate}' +
-    '[data-inf-vote-fill]{position:absolute;inset-block:0;inset-inline-start:0;z-index:-1;background:var(--accent-dim);border-block-end:2px solid var(--accent);border-radius:inherit;pointer-events:none}' +
+    '[data-inf-vote-fill]{position:absolute;inset-block:0;inset-inline-start:0;z-index:-1;background:var(--accent-dim);border-radius:inherit;pointer-events:none}' +
     '[data-inf-vote-count]{margin-inline-start:var(--space-2);font-family:var(--font-mono);color:var(--fg-1)}' +
     '[data-inf-vote-mine]{outline:1px solid var(--accent);outline-offset:2px;border-radius:var(--radius-s)}' +
     '[data-inf-vote-under]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-3);margin-block:var(--space-1) var(--space-3);font-size:var(--text-sm);color:var(--fg-3)}' +
@@ -283,7 +283,7 @@ export const FRAME_VOTE_AUTHOR_SCRIPT = frameVoteScript(true);
  * The author form's CSP hash, pinned as the bridge's is (`FRAME_BRIDGE_SHA256`): a frame built in the window names it
  * in its policy without hashing at run time. `frameVoteScript.test.ts` fails when an edit moves it; re-pin it then.
  */
-export const FRAME_VOTE_AUTHOR_SHA256 = "sha256-/XOmkuzNg173R+sNH+pKLs0ris7qsUboCVy+1bK3BOg=";
+export const FRAME_VOTE_AUTHOR_SHA256 = "sha256-xvVOIAcjxmObk2TiGuz8yL/JNn8aE5oWkYOqPEwNY84=";
 
 /** The words a vote message may carry: an option's label is the words of its row, cut where the script cuts them. */
 const voteWordSchema = z.string().max(VOTE_WORD_MAX);

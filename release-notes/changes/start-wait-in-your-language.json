@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "start-wait-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A queued task's wait reads in your language",
+      "body": "The line saying what a queued task waits for, such as Waiting for the first mate’s go, Waiting for a computer to start it or Waiting for a model for hard tasks with allowance, now reads in the language you chose for the app, with when the wait began. Before, these lines read in English in every language. Your phone words them in its own language too.",
+      "noPicture": "The change is the language of a queued task's wait line, which keeps its place and look.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -312,6 +312,74 @@ describe("ClaudeAuthBackend", () => {
     expect(claudeLoginUnfinishedText()).not.toMatch(/harness|keychain/i);
   });
 
+  // #1701: adding a Claude account read only "] } Node.js v24.14.1", the
+  // last lines of a stack trace from a Claude Code that died in Node.js.
+  it.each([
+    {
+      where: "on this computer",
+      pasteCode: false,
+      message:
+        "Claude Code on this computer stopped with an error before it could sign in (Error: Cannot find module '@anthropic-ai/claude-code-native-binding'). Reinstall or update Claude Code here, then try again.",
+    },
+    {
+      where: "on a computer that runs work",
+      pasteCode: true,
+      message:
+        "Claude Code there stopped with an error before it could sign in (Error: Cannot find module '@anthropic-ai/claude-code-native-binding'). Reinstall or update Claude Code there, then try again.",
+    },
+  ])(
+    "says Claude Code crashed $where before it could sign in, naming its error (#1701)",
+    async ({ pasteCode, message }) => {
+      // What a broken npm install of Claude Code wrote, run by Node.js v24.14.1.
+      const install = "/home/kun/.npm-global/lib/node_modules/@anthropic-ai/claude-code";
+      const crash = [
+        "node:internal/modules/cjs/loader:1459",
+        "  throw err;",
+        "  ^",
+        "",
+        "Error: Cannot find module '@anthropic-ai/claude-code-native-binding'",
+        "Require stack:",
+        `- ${install}/lib/start.js`,
+        `- ${install}/cli.js`,
+        "    at Module._resolveFilename (node:internal/modules/cjs/loader:1456:15)",
+        "    at Module._load (node:internal/modules/cjs/loader:1242:25)",
+        "    at Module.require (node:internal/modules/cjs/loader:1556:12)",
+        "    at require (node:internal/modules/helpers:152:16)",
+        `    at Object.<anonymous> (${install}/lib/start.js:1:1)`,
+        "    at Module._compile (node:internal/modules/cjs/loader:1812:14) {",
+        "  code: 'MODULE_NOT_FOUND',",
+        "  requireStack: [",
+        `    '${install}/lib/start.js',`,
+        `    '${install}/cli.js'`,
+        "  ]",
+        "}",
+        "",
+        "Node.js v24.14.1",
+        "",
+      ].join("\n");
+      const store = accountDir(pasteCode ? "crash-there" : "crash-here");
+      const backend = new ClaudeAuthBackend({
+        run: async (args) =>
+          args[1] === "login"
+            ? { code: 1, stdout: "", stderr: crash }
+            : { code: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" },
+        available: () => true,
+        readStore: fakeStore,
+        configDir: () => store,
+        pasteCode,
+      });
+      await expect(
+        backend.login({
+          providerId: CLAUDE_PROVIDER_ID,
+          accountId: "acct_crash",
+          dir: accountDir("crash"),
+          type: "oauth",
+          bridge: bridge(),
+        }),
+      ).rejects.toMatchObject({ message });
+    },
+  );
+
   it("counts a login the client saved in the account's own folder before it stopped answering", async () => {
     const store = accountDir("timeout-saved");
     const backend = new ClaudeAuthBackend({

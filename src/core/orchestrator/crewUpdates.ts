@@ -1,8 +1,9 @@
+import { said } from "@shared/i18n/said";
 import { UPDATE_SAVE_LIMIT_MS } from "@shared/workUpdate";
 import type { ComputerBehindError } from "../connection/contractChanges";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import { UpdateStops, type UpdateStopsOutcome } from "../session/updateStops";
-import { QUIT_SETTLE_MS, type TaskRuntime } from "./crewRuntime";
+import { isQuietTurn, QUIT_SETTLE_MS, type TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import type { TurnPause } from "./crewTurn";
 import type { RestartWatch } from "./restartWatch";
@@ -21,7 +22,7 @@ type PauseOutcome = "saved" | "withdrawn";
 /** One turn this computer's own update stops (`stopForUpdate`). */
 type UpdateTurn = {
   task: TaskRuntime;
-  /** The lane row that carries it on; a quiet look has none (`pauseOfLook`). */
+  /** The lane row that carries it on; a quiet turn has none (`pauseOfLook`). */
   row?: number;
   /** How many calls it runs that the stop waits for. */
   running: number;
@@ -93,7 +94,7 @@ type LocalUpdate = {
 export const HELD_ASK_AGAIN_MS = 10_000;
 
 /** A paused task's timeline line while this computer is updated. */
-const UPDATE_PAUSE_NOTE = "paused while Infinitary is updated";
+const UPDATE_PAUSE_NOTE = said("recordNoteCrewPausedForUpdate");
 
 /** Why a task this computer's own update stopped has not carried on (`stopForUpdate`). */
 const LOCAL_UPDATE_WAIT = "Infinitary is being updated";
@@ -369,7 +370,7 @@ export class CrewUpdates {
       `Infinitary on ${computer} must be updated first`,
     );
     if (waiting) return;
-    this.options.tasks.note(taskId, `waits for Infinitary on ${computer} to be updated`, {
+    this.options.tasks.note(taskId, said("recordNoteCrewWaitsForUpdateOn", { computer }), {
       news: true,
     });
     const title = this.options.tasks.get(taskId)?.title;
@@ -603,7 +604,7 @@ export class CrewUpdates {
    */
   private holdTurn(task: TaskRuntime, update: RemoteUpdate): void {
     if (task.turn.pause || task.turn.closing || !task.session) return;
-    if (task.quietLook !== undefined) {
+    if (isQuietTurn(task)) {
       task.turn.hold(pauseOfLook(update));
       update.turns.set(task.id, { task });
       void this.host.untilTurnOver(task).then(() => update.report());
@@ -687,7 +688,7 @@ export class CrewUpdates {
   private async pauseTurn(task: TaskRuntime, update: RemoteUpdate): Promise<void> {
     if (task.turn.pause || task.turn.closing || !task.session) return;
     const { computer } = update;
-    if (task.quietLook !== undefined) task.turn.hold(pauseOfLook(update));
+    if (isQuietTurn(task)) task.turn.hold(pauseOfLook(update));
     else {
       const row = this.options.inbox.enqueue(task.id, {
         facts: { kind: "turn-resumed", stopped: "update", computer },
@@ -710,12 +711,16 @@ export class CrewUpdates {
 
   /** A task paused for its computer's update: its restart record waits, and its timeline says why. */
   private notePaused(task: TaskRuntime, update: RemoteUpdate): void {
-    const done = update.restart ? "restarted" : "updated";
     this.host.restarts.observe(task.id);
     this.host.restarts.recordRestartOutcome(task.id, "waiting", remoteUpdateWait(update));
-    this.options.tasks.note(task.id, `paused while Infinitary on ${update.computer} is ${done}`, {
-      news: true,
-    });
+    const computer = update.computer;
+    this.options.tasks.note(
+      task.id,
+      update.restart
+        ? said("recordNoteCrewPausedForRestartOn", { computer })
+        : said("recordNoteCrewPausedForUpdateOn", { computer }),
+      { news: true },
+    );
   }
 
   /**
@@ -821,13 +826,13 @@ export class CrewUpdates {
     const earlier = update.turns.get(task.id)?.row;
     if (
       (earlier !== undefined && task.turn.pause?.row === earlier) ||
-      (task.quietLook !== undefined && task.turn.pause !== undefined) ||
+      (isQuietTurn(task) && task.turn.pause !== undefined) ||
       task.turn.closing ||
       !session
     )
       return;
     const kept = this.undelivered(earlier);
-    const look = task.quietLook !== undefined;
+    const look = isQuietTurn(task);
     const row = look
       ? undefined
       : (kept ??
@@ -903,20 +908,23 @@ export class CrewUpdates {
    * The tasks whose turn an update stopped and which have not started
    * again, by title, under the computer that update was of - this
    * computer's own under `LOCAL_MACHINE_ID` - read once for every
-   * computer's Resuming work.
+   * computer's Resuming work. The devices list reads it again after each turn
+   * that wrote a task while one resumes, so it reads only the inbox's turn-resumed
+   * rows (`allOfKind`, kept until the next inbox write) and each task's
+   * title, never every row on every lane.
    */
   resumingByComputer(): Map<string, string[]> {
+    const onByTask = new Map<string, Set<string>>();
+    for (const row of this.options.inbox.allOfKind("turn-resumed")) {
+      if (row.facts.stopped !== "update") continue;
+      const taskId = row.recipient;
+      const on = onByTask.get(taskId) ?? new Set<string>();
+      on.add(row.facts.computer === undefined ? LOCAL_MACHINE_ID : this.host.machineOf(taskId));
+      onByTask.set(taskId, on);
+    }
     const byComputer = new Map<string, string[]>();
-    for (const taskId of this.options.inbox.recipientsWithRows()) {
-      const on = new Set<string>();
-      for (const row of this.options.inbox.allFor(taskId))
-        if (
-          row.deliveredAt === null &&
-          row.facts?.kind === "turn-resumed" &&
-          row.facts.stopped === "update"
-        )
-          on.add(row.facts.computer === undefined ? LOCAL_MACHINE_ID : this.host.machineOf(taskId));
-      const title = on.size > 0 ? this.options.tasks.get(taskId)?.title : undefined;
+    for (const [taskId, on] of onByTask) {
+      const title = this.options.tasks.get(taskId)?.title;
       if (title)
         for (const computer of on)
           byComputer.set(computer, [...(byComputer.get(computer) ?? []), title]);
@@ -926,10 +934,11 @@ export class CrewUpdates {
 }
 
 /**
- * A quiet look an update stops (docs/report-sort.md, "The quiet look"): its
- * pause writes no note, sets no restart watch and keeps no lane row, since a
- * row would run the look again as an ordinary turn past the cache's hour;
- * the look's end drops it and the task rests as it was.
+ * A quiet turn an update stops (docs/report-sort.md, "The quiet look" and
+ * "The priority notice"): its pause writes no note, sets no restart watch and
+ * keeps no carry-on row, since that row would run it again as an ordinary
+ * turn. The turn's end drops a look's row and gives a priority notice's back
+ * to the lane, and the task rests as it was.
  */
 function pauseOfLook(update: RemoteUpdate): TurnPause {
   return { computer: update.computer, ...(update.restart ? { restart: true } : {}) };

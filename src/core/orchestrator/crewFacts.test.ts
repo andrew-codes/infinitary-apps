@@ -190,7 +190,7 @@ describe("the task record (task-system P0)", () => {
     crewmate.emit({ type: "turn_end", taskId, usage: { input: 10, output: 2 } });
     crewmate.finishPrompt();
     await tick();
-    expect(supervisor.facts.crewStatus()[0]).toMatchObject({
+    expect(supervisor.facts.crewStatus(taskId)[0]).toMatchObject({
       taskId,
       key: "SCR-1",
       status: "idle",
@@ -207,7 +207,7 @@ describe("the task record (task-system P0)", () => {
       vi.fn(async () => crewmate),
       { tasks: rebooted },
     );
-    expect(fresh.facts.crewStatus()).toEqual([
+    expect(fresh.facts.crewStatus(taskId)).toEqual([
       expect.objectContaining({
         taskId,
         key: "SCR-1",

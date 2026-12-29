@@ -123,7 +123,10 @@ Turning the use off stops new requests at once, lets go of the request in flight
 
 ## Checking existing tasks
 
-The Tags box ends, once the project has tags, with a line saying whether Tag tasks automatically checks each new task and who answers (`ProjectTagCheck`, `src/renderer/src/settings/ProjectTagCheck.tsx`).
+The Tags rows end,
+once the project has tags,
+with a line saying whether Tag tasks automatically checks each new task and who answers (`ProjectTagCheck`,
+`src/renderer/src/settings/ProjectTagCheck.tsx`).
 While the use is on, Check existing tasks follows: which tasks (open; open and done in the last 7 days; every task), how many requests that makes, one per task with an unjudged tag, and who answers, then Start.
 While a check runs, the same place counts the tasks checked of the tasks it set out to check, with Stop.
 After a tag is added or its description changed, the box offers to check that tag alone; Not now returns it to every tag.

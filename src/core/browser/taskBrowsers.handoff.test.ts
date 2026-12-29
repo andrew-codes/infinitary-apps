@@ -684,7 +684,7 @@ describe('the crewmate takes back its request (docs/task-browser.md, "Asking for
     await browsers.requestHelp("t1", request);
     expect((await browser.inspect({})).text).toContain("withdraw");
     expect((await browser.close({ withdraw: true })).text).toBe(
-      `Withdrew your request: the browser is yours again at localhost:5173, with its pages, history and sign-ins as they were. Close your request card with close_card if it is still up, and run \`infinitary-browser-axi snapshot\` to read the page.`,
+      `Withdrew your request: the browser is yours again at localhost:5173, with its pages, history and sign-ins as they were. Close your request card with infinitary-card-axi close if it is still up, and run \`infinitary-browser-axi snapshot\` to read the page.`,
     );
     expect(notes).toContain(
       "t1: withdrew its request for you to take over its browser at localhost:5173",

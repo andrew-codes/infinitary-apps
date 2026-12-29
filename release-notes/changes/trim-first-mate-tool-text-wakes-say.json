@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-first-mate-tool-text-wakes-say",
+      "reason": "Drops words from first mate tool texts that a wake, a guide or the core already says, bringing the served prompt back under its budget; nothing a person sees changes."
+    }
+  ]
+}

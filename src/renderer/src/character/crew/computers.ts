@@ -126,6 +126,9 @@ export class ComputerOrbits extends CrewOrbit {
   private boardProjectOf: CrewGroupingInput["projectOf"] = () => undefined;
   private plan: GroupPlan | null = null;
   private rosterKey = "";
+  /** The projects the crew web places the crew by (`setProjectOf`), before a task's own word. */
+  private webProjects: ReadonlyMap<string, string> = new Map();
+  private sharedProjects: ReadonlyMap<string, string> = new Map();
   constructor(now: number, random: () => number = Math.random) {
     super(now, undefined, random, "adaptive");
     this.clock = now;
@@ -160,7 +163,19 @@ export class ComputerOrbits extends CrewOrbit {
   setProject(id: string, projectId: string): void {
     if (this.projectIds.get(id) === projectId) return;
     this.projectIds.set(id, projectId);
+    this.shareProjects();
     if (this.grouping && this.present().includes(id)) this.regroup();
+  }
+  /** Each crewmate's project for the crew web, at home and in every cluster. */
+  override setProjectOf(projects: ReadonlyMap<string, string>): void {
+    this.webProjects = projects;
+    this.shareProjects();
+  }
+  private shareProjects(): void {
+    // A task's own change names its project ahead of the board, as for grouping.
+    this.sharedProjects = new Map([...this.webProjects, ...this.projectIds]);
+    super.setProjectOf(this.sharedProjects);
+    for (const local of this.locals.values()) local.model.setProjectOf(this.sharedProjects);
   }
   get page(): number {
     return this.pageIndex;
@@ -525,6 +540,7 @@ export class ComputerOrbits extends CrewOrbit {
     for (const [reviewer, builder] of this.reviewEdges) local.model.setReview(reviewer, builder);
     local.model.setCaptainWaits(this.captainIds);
     local.model.setPinned(this.pinnedIds);
+    local.model.setProjectOf(this.sharedProjects);
     this.routeDependencies();
     return local;
   }
@@ -812,11 +828,17 @@ export class ComputerOrbits extends CrewOrbit {
           ...c,
           computerId: computer.id,
           // The glyphs keep their size, with home's depth cue: nearer is
-          // larger, shrinking only as the large fleet's galaxy arms fill.
+          // larger, shrinking only as the large fleet's galaxy arms fill and
+          // back to whole as the crew web takes over, whose lights open their
+          // solid at it.
           size:
             glyph *
             (0.84 + 0.32 * c.depth) *
-            (c.galaxy ? local.model.fleet.glyphShare(c.plane ?? 0, c.galaxy.blend) : 1),
+            (c.galaxy
+              ? local.model.fleet.glyphShare(c.plane ?? 0, c.galaxy.blend) +
+                (1 - local.model.fleet.glyphShare(c.plane ?? 0, c.galaxy.blend)) *
+                  (c.web?.blend ?? 0)
+              : 1),
           ...(!computer.reachable
             ? {
                 work: 0,
@@ -834,6 +856,7 @@ export class ComputerOrbits extends CrewOrbit {
             : {}),
         })),
         packets: computer.reachable ? frame.packets : [],
+        ...(frame.web && !computer.reachable ? { web: { ...frame.web, pulses: [] } } : {}),
       };
       frames.push(frame);
     }
@@ -855,6 +878,15 @@ export class ComputerOrbits extends CrewOrbit {
             galaxy: {
               blend: Math.max(...frames.map((f) => f.galaxy?.blend ?? 0)),
               dust: frames.flatMap((f) => f.galaxy?.dust ?? []),
+            },
+          }
+        : {}),
+      ...(frames.some((f) => f.web)
+        ? {
+            web: {
+              blend: Math.max(...frames.map((f) => f.web?.blend ?? 0)),
+              links: frames.flatMap((f) => f.web?.links ?? []),
+              pulses: frames.flatMap((f) => f.web?.pulses ?? []),
             },
           }
         : {}),

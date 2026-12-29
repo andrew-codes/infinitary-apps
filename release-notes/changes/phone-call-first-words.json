@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-call-first-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A call from your phone no longer loses your first words",
+      "body": "On a call with the first mate from the iPhone, iPad or Android app, up to three seconds of what you said could go missing near the start, while your computer was still sending the phone a long task list. The phone now keeps sending your speech while the computer's answers are held up.",
+      "noPicture": "Nothing on screen changes: the phone keeps sending speech it used to drop.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

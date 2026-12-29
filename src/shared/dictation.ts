@@ -22,17 +22,3 @@ export function dictationKeyCap(key: DictationKey, words: KeySystem = "mac"): st
 export function dictationKeyHoldsShortcuts(key: DictationKey): boolean {
   return key !== "AltRight";
 }
-
-export function dictationKeyLabel(key: DictationKey, words: KeySystem = "mac"): string {
-  return `right ${dictationKeyCap(key, words)}`;
-}
-
-/** The keys Settings' Dictation key takes, as its prompt names them. */
-export function dictationKeyChoices(words: KeySystem = "mac"): string {
-  const [first, second, third] = dictationKeySchema.options.map((key) =>
-    dictationKeyLabel(key, words),
-  );
-  return `${first}, ${second} or ${third}`;
-}
-/** What Settings' Dictation key button says while it waits for the new key. */
-export const DICTATION_KEY_PICKING = "press a key…";

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "hide-page-at-return",
+      "kind": "feature",
+      "area": "crewmates",
+      "title": "Hide a page from the crewmate when you return its browser",
+      "body": "When a page in a task's browser shows a new key or code, tick Hide this page from the crewmate in the line under the address, then press Return control. The crewmate reads nothing of that page until it reloads it, even if it opens another page and comes back. The tick starts empty each time you take control.",
+      "picture": {
+        "dark": "hide-page-at-return-dark.webp",
+        "light": "hide-page-at-return-light.webp",
+        "alt": "A task's browser while you have control, on a page showing a new access token, with Hide this page from the crewmate ticked in the line under the address"
+      },
+      "docsSite": [
+        "the-crews-browser"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

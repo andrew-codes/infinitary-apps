@@ -18,6 +18,9 @@ vi.setConfig({ testTimeout: 30_000 });
 // 1. the command answer keeps whole every field the typed key read keeps, unless keeping them all
 //    would pass the 30,000 characters a crewmate's shell shows whole;
 // 2. it never passes that band, and every field it leaves out is named with its exact size.
+// 3. a closing offer's own body is its words, beside every other part of the resolution as saved,
+//    and the omitted list names its markup with its size (INF-17284: markup was most of what a
+//    closed task's read cost the first mate).
 // Bounded check: goal, outcome, reports and brief each absent, at the typed read's 1,000-character
 // edge or one past it; card_words absent, at the edge, one past it or 14,000; the closing
 // resolution absent, carrying its offer in the card at 1,000, 1,001 or 14,000, or carrying its
@@ -166,6 +169,13 @@ function row(one: Case): TaskQueryRow {
   };
 }
 
+/** A closing resolution as a key read shows it: the offer's own paragraph as its words. */
+function shownResolution(saved: Resolution): Resolution {
+  if (saved.offer?.body === undefined) return saved;
+  const words = saved.offer.body.replace("<p>", "").replace("</p>", "").trim();
+  return { ...saved, offer: { ...saved.offer, body: words } };
+}
+
 /** What `--field` gives back for a field, and so the size an omitted entry names. */
 function fieldChars(value: unknown): number {
   return typeof value === "string" ? value.length : JSON.stringify(value).length;
@@ -176,12 +186,12 @@ const POLICY_VALUES = { delivery: "queue-pr", autonomy: false, rigor: "standard"
 
 /**
  * An upper bound on what the command answer adds beside its fields: the omitted list, at most
- * one TOON row of under 80 characters for each of the row's 17 fields here, one help line, and
+ * one TOON row of under 80 characters for each of the row's 17 fields here and one role, one help line, and
  * the lead line a parked answer is read back under.
  */
 const ANSWER_FRAME = 2_000;
 
-type Omitted = { field: string; as: string; chars: number };
+type Omitted = { field: string; as: string; chars: number; role?: string };
 
 describe("a task key read through the task command", () => {
   it(`keeps every field the typed read keeps unless the answer would pass ${SHELL_WHOLE_MAX_CHARACTERS} characters, and names each field it leaves out with its exact size`, () => {
@@ -218,7 +228,12 @@ describe("a task key read through the task command", () => {
 
       // Rule 2: each of the row's fields is in the answer whole or named with its exact size.
       for (const [field, value] of Object.entries(full)) {
-        if (named.has(field)) {
+        const shown = field === "resolution" ? shownResolution(value as Resolution) : value;
+        if (shown !== value && answer[field] !== undefined) {
+          expect(answer[field], `${field} ${label}`).toEqual(shown);
+          expect(named.get(field)?.chars, `${field} ${label}`).toBe(fieldChars(value));
+          expect(named.get(field)?.role, `${field} ${label}`).toContain("as markup");
+        } else if (named.has(field)) {
           expect(answer[field], `${field} ${label}`).toBeUndefined();
           expect(named.get(field)?.chars, `${field} ${label}`).toBe(fieldChars(value));
         } else {
@@ -240,14 +255,14 @@ describe("a task key read through the task command", () => {
       if (lowerBound + ANSWER_FRAME <= SHELL_WHOLE_MAX_CHARACTERS) {
         keptAll += 1;
         expect(
-          typedKept.filter((field) => named.has(field)),
+          typedKept.filter((field) => answer[field] === undefined),
           label,
         ).toEqual([]);
       }
       if (lowerBound > SHELL_WHOLE_MAX_CHARACTERS) {
         leftOutForBand += 1;
         expect(
-          typedKept.some((field) => named.has(field)),
+          typedKept.some((field) => answer[field] === undefined),
           label,
         ).toBe(true);
       }

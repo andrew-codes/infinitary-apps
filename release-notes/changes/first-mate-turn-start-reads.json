@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "first-mate-turn-start-reads",
+      "reason": "Internal: starting a first mate turn reads whole only the open messages it lists, reads its crew rows on a main-thread turn of their own and no longer writes a file for each long crew report, so on a record the size of a busy person's it holds the main thread for 15 to 35 ms instead of 60 to 90. The first mate is told the same words, and the pauses were too short for most people to notice."
+    }
+  ]
+}

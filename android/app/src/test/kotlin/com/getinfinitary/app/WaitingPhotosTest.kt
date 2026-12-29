@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -154,6 +156,15 @@ class WaitingPhotosTest : PhoneScreenFixture() {
         assertEquals(false, viewerIsOpen())
     }
 
+    /** The cross stands on a 20 dp disc at its touch area's start: the disc shows above the mark, whose strokes meet in its middle. */
+    private fun crossIsDrawnIn(palette: PhonePalette) {
+        val drawn = compose.onAllNodesWithTag("photo-chip-remove")[0].captureToImage().toPixelMap()
+        val density = context.resources.displayMetrics.density
+        fun at(x: Int, y: Int) = drawn[(x * density).toInt(), (y * density).toInt()].toArgb()
+        assertEquals("the cross's disc", palette.surface.toArgb(), at(10, 3))
+        assertEquals("the cross's mark", palette.text.toArgb(), at(10, 10))
+    }
+
     private fun messageBox(dark: Boolean) {
         inReach(StandInComputer(), dark = dark)
         copyAScreenshot()
@@ -164,6 +175,7 @@ class WaitingPhotosTest : PhoneScreenFixture() {
         compose.onNodeWithTag("tab-home").performClick()
         compose.onNodeWithTag("message-input").performSemanticsAction(SemanticsActions.PasteText)
         until { shown("photo-chip") == 2 }
+        crossIsDrawnIn(if (dark) PhonePalette.Dark else PhonePalette.Light)
         picture("waiting-photos-message-" + if (dark) "dark" else "light")
         tapLooksAndCrossRemoves("photo-chip")
     }

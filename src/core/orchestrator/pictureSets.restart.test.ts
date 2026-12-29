@@ -19,9 +19,16 @@ import {
   tick,
   workComputer,
 } from "../../../tests/helpers/crewHarness";
-import { copiesUntil, heard, nextLaunch, waitingOnCards } from "../../../tests/helpers/crewRestart";
+import {
+  copiesUntil,
+  heard,
+  nextLaunch,
+  restartDuringCopies,
+  waitingOnCards,
+} from "../../../tests/helpers/crewRestart";
 import { solidPng } from "../../../tests/helpers/images";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { stopPoints } from "../../../tests/helpers/stopPoints";
 import { keepImages, loadImages } from "../attachments";
 import { CLAUDE_CONTROL_PROFILE } from "../claude/claudeQueryCore";
 
@@ -113,48 +120,12 @@ function expectEveryPicture(crewmate: FakeCrewmate) {
 describe("a quit while a steer's other pictures cross to a task on this computer", () => {
   // Bounded check: every steer kind, quit after each count of the five copies that can arrive.
   const cases = KINDS.flatMap(([kind, send]) =>
-    [0, 1, 2, 3, 4].map((arrived) => [kind, arrived, send] as const),
+    stopPoints(nine.slice(4)).map(({ index }) => [kind, index, send] as const),
   );
   it.each(cases)(
     "%s cut off after %i of five copies: the next launch copies them again before the crewmate reads it",
     async (_kind, arrived, send) => {
-      const crewmate = fakeCrewmate();
-      const h = setup(crewmate);
-      const { taskId, decision, note } = await waitingOnCards(h, crewmate);
-      const first = copiesUntil(
-        arrived,
-        h.supervisor.sessions.deliverHandover.bind(h.supervisor.sessions),
-      );
-      vi.spyOn(h.supervisor.sessions, "deliverHandover").mockImplementation(first.copy);
-      const before = heard(crewmate).length;
-
-      send({ h, taskId, decision, note });
-      await vi.waitFor(() => expect(first.started()).toBe(arrived + 1));
-      await tick();
-      expect(
-        heard(crewmate)
-          .slice(before)
-          .some((read) => read.text.includes(WORDS)),
-      ).toBe(false);
-      await h.supervisor.disposeAll();
-
-      const next = fakeCrewmate();
-      const { fresh, boot } = nextLaunch(h, next);
-      const second = copiesUntil(0, fresh.sessions.deliverHandover.bind(fresh.sessions));
-      vi.spyOn(fresh.sessions, "deliverHandover").mockImplementation(second.copy);
-      boot();
-      await vi.waitFor(() => expect(second.started()).toBeGreaterThan(0));
-      await tick();
-      // The lane is held while its copies cross again: the crewmate has read nothing yet.
-      expect(heard(next)).toEqual([]);
-
-      second.release();
-      await vi.waitFor(() =>
-        expect(heard(next).some((read) => read.text.includes(WORDS))).toBe(true),
-      );
-      expect(second.started()).toBe(5);
-      expectEveryPicture(next);
-      await fresh.disposeAll();
+      await restartDuringCopies(arrived, nine.length - 4, WORDS, send, expectEveryPicture);
     },
   );
 });

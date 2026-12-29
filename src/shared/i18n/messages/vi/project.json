@@ -7,6 +7,10 @@
   "projectFilesFaultEmptyPrompt": "{path} bị trống.",
   "projectFilesFaultGrant": "{path} nêu {key}, vốn chỉ ứng dụng mới cấp.",
   "projectFilesFaultInvalid": "{path} có giá trị không hợp lệ tại {field}.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "other": "{path} có tên dài hơn {limit} ký tự; tên ngắn hơn sẽ dùng được."
+  },
   "projectFilesFaultNotJson": "{path} không phải là JSON hợp lệ.",
   "projectFilesFaultNotText": "{path} không phải là tệp văn bản.",
   "projectFilesFaultPassed": "{path} nêu một thời điểm đã qua.",

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "conversation-new-card",
+      "kind": "fix",
+      "area": "cards",
+      "title": "The New badge opens unread cards from Conversation",
+      "body": "Press the New badge below Conversation to open the next unread card, even if it is the only one.",
+      "picture": {
+        "dark": "conversation-new-card-dark.webp",
+        "light": "conversation-new-card-light.webp",
+        "alt": "The Conversation view above a 1 NEW button beside the card count"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -5,6 +5,17 @@
     "plural": "count",
     "other": "{project} 中的 {count} 个任务现在改为在本地构建，不创建拉取请求。"
   },
+  "projectsFolderCopyStranded": "{copy} 处的工作副本属于一个已不在 {folder} 的项目文件夹，因此保持原样。如果文件夹已移动，请在“设置 → 项目”中输入它的新位置。",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "other": "{project} 现在使用移动后的文件夹。{count} 项未完成的任务随之转移。"
+  },
+  "projectsFolderHoldsSignIns": "{path} 包含应用自己的登录信息或密钥，这些永远不会被复制：请指定不含它们的文件夹。",
+  "projectsFolderIsFile": "{path} 是文件，不是文件夹：请指定项目的文件夹。",
+  "projectsFolderLacksWork": "此文件夹不包含 {tasks} 的工作，因此没有任何更改。请选择移动后的那个文件夹，而不是项目的另一份副本。",
+  "projectsFolderMoveFirst": "请先移动项目的文件夹；更改它的文件夹从不移动文件。",
+  "projectsFolderNotBundled": "无法打包 {path}：{reason}。",
+  "projectsForgeAccountUpdate": "必须先更新 {name}，它才能处理在代码托管平台上使用多个账户之一的项目。",
   "projectsHost": "项目的托管平台",
   "projectsMoveAfterNew": "单独的项目（{key}）",
   "projectsMoveAfterRevive": "重新成为单独的项目（{key}）",
@@ -82,6 +93,9 @@
   "projectsSetupDeliveryDirectPr": "拉取请求",
   "projectsSetupDeliveryLocalOnly": "本地合并",
   "projectsSetupDeliveryQueuePr": "批量拉取请求",
+  "projectsSetupFolderElsewhere": "添加时会把 {computer} 上的文件夹复制到你的项目文件夹：所有分支和标签，以及上次提交以来改动过的文件。git 忽略的文件（如 .env）留在那里。{computer} 上的文件夹保持原样，船员们的工作不会写入其中。",
+  "projectsSetupFolderElsewherePlain": "添加时会把 {computer} 上的文件夹复制到你的项目文件夹，其文件成为副本的第一次提交。只有它的 .gitignore 列出的文件留在那里。{computer} 上的文件夹保持原样，船员们的工作不会写入其中。",
+  "projectsSetupFolderOrigin": "它的 origin {address} 是 {computer} 上的文件夹，所以副本把它保留为远程 {remote}，并以本地合并开始。",
   "projectsSetupLeftFolder": "它的文件夹还在你的项目文件夹中，所以添加时会关联这个文件夹，而不是再克隆一份。",
   "projectsSetupPanels": {
     "plural": "count",

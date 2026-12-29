@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "start-pass-task-reads",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Shorter pause as the app opens with many open tasks",
+      "body": "Soon after the app opens, it checks every open task in one pass. With many open tasks, that pass also opened each task's saved browser page and set up the same lookup of its automation rules again for each task, so it could hold the window for about a fifth of a second. The pass now leaves the browser pages of open tasks alone and sets up the lookup once, so it takes less than half as long.",
+      "noPicture": "Nothing on screen changes: the window pauses less as the app opens.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "reviews-version-test-budget",
+      "reason": "A slow integration test of the review flow gets the time budget its measured runs on the Linux check machine call for; nothing in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "linux-restart-card",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Unlock Secrets from any window after a Linux restart",
+      "body": "If your first mate starts on Linux with Secrets locked, a card in every window tells you what is waiting. Enter your GNOME Keyring password on the card, even from another computer. For KWallet or KeePassXC, the card tells you where to unlock the store. Once Secrets opens, the card disappears everywhere.",
+      "picture": {
+        "dark": "linux-restart-card-dark.webp",
+        "light": "linux-restart-card-light.webp",
+        "alt": "The Secrets card names the locked Linux computer and shows the keyring password field and Unlock button."
+      },
+      "docsSite": ["a-computer-with-no-screen", "secrets"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

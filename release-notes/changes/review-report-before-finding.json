@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "review-report-before-finding",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A reviewer no longer takes an older report as the answer to its new finding",
+      "body": "When a crewmate reported its work while its reviewer was still reading it, the reviewer could get that report back right after sending a finding, read it as a refusal to fix it, and ask you to decide, only to withdraw the question once the fix arrived. A report written before a finding reached the crewmate now never counts as its answer, so the reviewer waits for the real one.",
+      "noPicture": "Nothing on screen looks different: a review question that should not have been asked no longer appears.",
+      "noDocsSite": "The docs site does not describe how a reviewer and a builder hand reports to each other; no page needs to change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

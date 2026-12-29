@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -182,11 +181,8 @@ class HomesJourney : Journey() {
         // Compose reads a radio tile's selected state out as checked, not selected, on the tile's tagged node or the
         // node that carries its name.
         val tagged = By.res(Pattern.compile("phone-theme-own-.*"))
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        var picked = false
-        while (!picked && SystemClock.uptimeMillis() < deadline) {
-            picked = device.hasObject(By.copy(tagged).checked(true)) || device.hasObject(By.desc(OWN_THEME).checked(true))
-            if (!picked) SystemClock.sleep(250)
+        val picked = CardNodes.waitUntil(WAIT_MS) {
+            device.hasObject(By.copy(tagged).checked(true)) || device.hasObject(By.desc(OWN_THEME).checked(true))
         }
         assertTrue("The own theme is picked\n${dump()}", picked)
         // The system Back returns Appearance to Settings' list; the Back row has scrolled away with the tiles, and
@@ -213,12 +209,10 @@ class HomesJourney : Journey() {
      * from the row and everything under it.
      */
     private fun says(tag: String, words: String, why: String, timeout: Long = WAIT_MS) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
+        if (CardNodes.waitUntil(timeout) {
             val rows = runCatching { device.findObjects(By.res(tag)) }.getOrDefault(emptyList())
-            if (rows.any { row -> runCatching { words(row).any { it.contains(words) } }.getOrDefault(false) }) return
-            SystemClock.sleep(250)
-        }
+            rows.any { row -> runCatching { words(row).any { it.contains(words) } }.getOrDefault(false) }
+        }) return
         fail("$why\n${dump()}")
     }
 

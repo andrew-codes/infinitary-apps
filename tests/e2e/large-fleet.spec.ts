@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { HOME_COMPUTER } from "../../src/renderer/src/character/crew/computers";
 import staged from "../fixtures/crew-orbits/large-fleet-settings.json" with { type: "json" };
+import massive from "../fixtures/crew-orbits/massive-fleet-settings.json" with { type: "json" };
 import { scratchDir } from "../helpers/scratchDirs";
 import { clusterFixture } from "./clusterFixture";
 import { waitForFirstmateIdle } from "./crew";
@@ -38,11 +39,13 @@ function initGitRepo(): string {
   return dir;
 }
 
-const galaxies = async (page: Page) =>
-  ((await page.locator('canvas[data-crew-layer="near"]').getAttribute("data-large-fleet")) ?? "")
-    .split(" ")
-    .filter(Boolean)
-    .sort();
+const near = (page: Page, hook: string) =>
+  page
+    .locator('canvas[data-crew-layer="near"]')
+    .getAttribute(hook)
+    .then((ids) => (ids ?? "").split(" ").filter(Boolean).sort());
+const galaxies = (page: Page) => near(page, "data-large-fleet");
+const webs = (page: Page) => near(page, "data-crew-web");
 
 test("each formation becomes a galaxy past 48 crew on its own count, and home glides back at 48", async () => {
   test.setTimeout(4 * 60_000);
@@ -94,6 +97,74 @@ test("each formation becomes a galaxy past 48 crew on its own count, and home gl
         "",
         { timeout: 60_000 },
       );
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+/**
+ * INF-16390's approved plan, the crew web: past 96 crew each formation's
+ * galaxy becomes a web of points of light on its own count, and at 96 or
+ * fewer it glides back to the galaxy. The same journey as the galaxy's one
+ * size up: home at 96 beside clusters of 97 and 96, then a 97th crewmate at
+ * home, then its drop. `data-crew-web` holds settled webs and
+ * `data-gliding-webs` unfinished switches, so a half-finished glide back
+ * cannot pass as the galaxy.
+ */
+test("each formation becomes a web past 96 crew on its own count, and home glides back to the galaxy at 96", async () => {
+  test.setTimeout(5 * 60_000);
+  const limit = massive.massive_fleet.threshold;
+  const app = await launchApp({
+    userDataDir: clusterFixture([limit, limit + 1, limit]),
+    withMockProvider: true,
+  });
+  try {
+    const { page } = app;
+    await resizeWindow(app.app, page, { width: 1280, height: 800 });
+    const board = await page.evaluate(() => window.infinitary.tasks.board());
+    const computerOf = (id: string) =>
+      board.tasks.find((task) => task.id === id)?.executionDeviceId ?? "";
+    const massiveCluster = computerOf("sample-1-0");
+    expect(massiveCluster).not.toBe("");
+    expect(computerOf("sample-2-0")).not.toBe(massiveCluster);
+
+    await test.step("only the cluster of 97 takes the web; home and the other cluster keep the galaxy", async () => {
+      await expect.poll(() => webs(page), { timeout: 60_000 }).toEqual([massiveCluster]);
+      await expect
+        .poll(() => galaxies(page), { timeout: 60_000 })
+        .toEqual([HOME_COMPUTER, massiveCluster, computerOf("sample-2-0")].sort());
+    });
+
+    const repo = initGitRepo();
+    await page.evaluate((path) => window.infinitary.repos.setup({ kind: "adopt", path }), repo);
+    const title = `survey in ${basename(repo)}`;
+    const input = promptInput(page);
+
+    await test.step("a 97th crewmate at home brings home into the web", async () => {
+      await waitForFirstmateIdle(page);
+      await input.click();
+      await input.fill(`${SPAWN_PROMPT_MARKER} ${title}`);
+      await input.press("Enter");
+      await taskKey(page, title);
+      await expect
+        .poll(() => webs(page), { timeout: 60_000 })
+        .toEqual([HOME_COMPUTER, massiveCluster].sort());
+    });
+
+    await test.step("dropping it brings home's galaxy back", async () => {
+      await waitForFirstmateIdle(page, 30_000);
+      await input.click();
+      await input.fill(`${DISCARD_PROMPT_MARKER}${title}`);
+      await input.press("Enter");
+      await noteDone(page).click();
+      await expect.poll(() => webs(page), { timeout: 60_000 }).toEqual([massiveCluster]);
+      await expect(page.locator('canvas[data-crew-layer="near"]')).toHaveAttribute(
+        "data-gliding-webs",
+        "",
+        { timeout: 60_000 },
+      );
+      expect(await galaxies(page)).toContain(HOME_COMPUTER);
     });
   } finally {
     await app.close();

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-recorder-own-waits",
+      "reason": "Alpha-only freeze recorder: the thread that watches the main thread no longer writes the local freeze record or starts the programs that read the system's memory, so a stall that comes while one of those waits still gets its call path. Nothing on screen changes, and no other build runs the recorder."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "claude-update-behind-shim",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "An updated Claude Code is used again without restarting the app",
+      "body": "When Claude Code was too old and you updated it through a Node version manager such as Volta, the app kept saying the old version was installed, and refused Claude work, until you restarted it. It now reads the version again and uses the updated Claude Code at its next check.",
+      "noPicture": "The account row's words return to their usual healthy state; nothing new is shown.",
+      "noDocsSite": "The docs site does not describe how the app reads Claude Code's version.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

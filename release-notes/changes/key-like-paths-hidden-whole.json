@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "key-like-paths-hidden-whole",
+      "kind": "fix",
+      "area": "cards",
+      "title": "File paths that look partly like a key are hidden whole in shared cards",
+      "body": "A file path such as ~/Projects/xai-demo/README.md now reads only as dots in a card you share. Before, the folder that looked like a key was hidden and the rest of the path stayed readable. You can still show the path in the Share panel; the part that looks like a key stays hidden.",
+      "picture": {
+        "dark": "key-like-paths-hidden-whole-dark.webp",
+        "light": "key-like-paths-hidden-whole-light.webp",
+        "alt": "The Share panel's page for a card about demo folders, where each of three file paths in a table reads only as dots"
+      },
+      "noDocsSite": "The Share a card page already says file paths are hidden until you show them and keys are never shown; that now holds for these paths too.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

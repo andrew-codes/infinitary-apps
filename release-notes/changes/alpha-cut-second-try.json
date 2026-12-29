@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "alpha-cut-second-try",
+      "reason": "Internal: a Linux package check, the signed Mac test copies or the update check that fails once while an alpha is built runs once more on a new machine before that alpha stops; nothing in the app changes."
+    }
+  ]
+}

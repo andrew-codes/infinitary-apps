@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "community-tabs",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "See what you added and what you made in Community's own tabs",
+      "body": "Community, in Settings, now has tabs. Find searches what people share, Added holds every runbook and panel you took, and Mine shows what you made and whether it is shared. From Mine you can share something, share a new version of it, or take it back, and a card asks you before anything changes.",
+      "picture": {
+        "dark": "community-tabs-dark.webp",
+        "light": "community-tabs-light.webp",
+        "alt": "Community's Mine tab in Settings: runbooks and a panel the person made, each with a line saying how it is shared, and buttons to share a new version or take it back."
+      },
+      "docsSite": [
+        "settings"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

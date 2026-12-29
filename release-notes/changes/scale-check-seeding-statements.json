@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "scale-check-seeding-statements",
+      "reason": "Internal: the scale check's fixture compiles each statement once while it seeds its records, so the file finishes well inside its time limit on a hosted Linux runner; its records, readings and bounds are unchanged and nothing a person sees changes."
+    }
+  ]
+}

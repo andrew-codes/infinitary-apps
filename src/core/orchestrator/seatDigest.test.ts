@@ -140,7 +140,11 @@ describe("the seat-moved wake", () => {
   const to = { provider: "Codex", model: "gpt-5.5" };
 
   it("says where the seat went and why, and that the conversation carried over when it did", () => {
-    expect(renderWake({ facts: { kind: "seat-moved", from, to, carried: true, recent: [] } })).toBe(
+    expect(
+      renderWake({
+        facts: { kind: "seat-moved", from, to, by: "captain", carried: true, recent: [] },
+      }),
+    ).toBe(
       "[fm-op] Your seat moved on the captain's word: you now answer on Codex (gpt-5.5); before, you answered on Claude (claude-opus). This conversation carried over.",
     );
   });
@@ -152,6 +156,7 @@ describe("the seat-moved wake", () => {
           kind: "seat-moved",
           from,
           to,
+          by: "captain",
           reason: "refused",
           carried: false,
           recent: [
@@ -173,6 +178,24 @@ describe("the seat-moved wake", () => {
       }),
     ).toContain(
       "The host has no record of turns you took there that this conversation has not seen.",
+    );
+  });
+
+  // INF-11448: a wake an earlier version queued never recorded who moved the seat.
+  it("names nobody when the wake does not say who moved the seat", () => {
+    expect(
+      renderWake({
+        facts: {
+          kind: "seat-moved",
+          from,
+          to,
+          reason: "unavailable",
+          carried: true,
+          recent: [],
+        },
+      }),
+    ).toBe(
+      "[fm-op] Your seat moved: you now answer on Codex (gpt-5.5); before, you answered on Claude (claude-opus), which was no longer available. This conversation carried over.",
     );
   });
 

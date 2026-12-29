@@ -77,7 +77,7 @@ class JoinActivityJourney : Journey() {
         back()
         assertTrue(waitForGone(By.res("activity-summary-text")))
         // The key opens the task's record, and Back returns to Activity.
-        device.findObjects(By.res("activity-key")).last().click()
+        device.findObjects(By.res("activity-key")).last().tapWhenStill()
         requireVisible(By.res("task-record-title"), "The record opens")
         back()
         requireVisible(By.res("activity-pane"), "By.res(\"activity-pane\")")

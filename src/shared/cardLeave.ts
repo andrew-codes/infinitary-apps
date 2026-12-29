@@ -8,6 +8,7 @@ import {
   said,
   saidPart,
   saidSchema,
+  saidWords,
   wordedLine,
   wordSaid,
 } from "./i18n/said.ts";
@@ -110,13 +111,17 @@ export const noteDoneSchema = z.object({
   said: z.object({ label: saidSchema, restWords: saidSchema }).optional(),
 });
 export type NoteDone = z.infer<typeof noteDoneSchema>;
-const GOT_IT = saidPart("cardGotIt");
-const ANSWER_DONE = saidPart("cardAnswerDone");
+export function buttonLabel(labelSaid: SaidPart): { label: string; labelSaid: SaidPart } {
+  return { label: englishOf(labelSaid), labelSaid };
+}
+
+export const GOT_IT = saidPart("cardGotIt");
+export const ANSWER_DONE = saidPart("cardAnswerDone");
 /** Got it's English, which the past card saves and the crewmate's read wake names. */
 export const NOTE_GOT_IT_LABEL = englishOf(GOT_IT);
 /**
  * Done's English, which an answer's past card saves and each reader words in
- * their own language (`savedButtonLabelSaid`), whatever the core speaks.
+ * their own language, whatever the core speaks.
  */
 export const ANSWER_DONE_LABEL = englishOf(ANSWER_DONE);
 /** The id the note's button is recorded under, so its past card reads the label. */
@@ -134,19 +139,6 @@ export const ANSWER_DONE_ACTION_ID = "answer-done";
  * Done ends a saved answer, its past card saving Done's English as the label.
  */
 export const SIGNED_OFF_ACTION_ID = "signed-off";
-/**
- * The app's own buttons whose English a past card saves as the chosen label,
- * each under the action it is recorded under: a note's Got it, and Done on an
- * answer (`CardService.readNote`), and the Done a signed-off answer ends on
- * (`CardThreads.signOff`). The past card words them in the reader's language
- * (`savedButtonLabelSaid`), and the phones' generated past-card words read the
- * same list.
- */
-export const SAVED_BUTTON_LABELS: readonly { actionId: string; label: SaidPart }[] = [
-  { actionId: NOTE_DONE_ACTION_ID, label: GOT_IT },
-  { actionId: NOTE_DONE_ACTION_ID, label: ANSWER_DONE },
-  { actionId: SIGNED_OFF_ACTION_ID, label: ANSWER_DONE },
-];
 
 export function noteDoneOf(key: string | undefined, closesTask: boolean): NoteDone {
   if (closesTask && key)
@@ -156,6 +148,11 @@ export function noteDoneOf(key: string | undefined, closesTask: boolean): NoteDo
     );
   const restWords = key ? said("cardGotItRestRecord", { key }) : said("cardGotItRest");
   return noteDoneFrom({ label: GOT_IT, restWords }, false);
+}
+
+/** Done on an answer whose task another card keeps open: it closes nothing, so it has no hint (outside #1940). */
+export function heldAnswerDone(): NoteDone {
+  return noteDoneFrom({ label: ANSWER_DONE, restWords: saidWords({ en: "" }) }, false);
 }
 
 /** A note's button worded in the process's language beside the facts it was worded from. */
@@ -173,27 +170,14 @@ export function wordedNoteDone(done: NoteDone): Pick<NoteDone, "label" | "restWo
 }
 
 /**
- * The fact a past card's saved button label was worded from, when the action
- * and the label's English are one of `SAVED_BUTTON_LABELS`; undefined for any
- * other, whose label the card's author wrote.
- */
-export function savedButtonLabelSaid(
-  actionId: string | undefined,
-  saved: string,
-): SaidPart | undefined {
-  return SAVED_BUTTON_LABELS.find(
-    (button) => button.actionId === actionId && englishOf(button.label) === saved,
-  )?.label;
-}
-
-/**
  * The app's own way to say no on a decision (INF-3108, revised INF-9684): the
  * captain's answer "none of these choices", pressed like any choice and
  * recorded under this id, with their typed words saying why. The core adds it
  * (`withAppDecline`); no author declares it.
  */
 export const DECLINE_ACTION_ID = "app-decline";
-export const DECLINE_LABEL = m.cardDecline();
+export const DECLINE = saidPart("cardDecline");
+export const DECLINE_LABEL = englishOf(DECLINE);
 
 /**
  * How a card ended, carried beside the action it records (INF-1898). An
@@ -219,5 +203,7 @@ export function withdrawsAsk(how: string): boolean {
 
 /** A recorded wait age is information, never a deadline. */
 export function answerWaitWords(since: number, now: number): string {
-  return `Answer ready · waiting ${formatDurationShort(Math.max(0, now - since))}`;
+  return m.taskStatusAnswerReadyWaiting({
+    duration: formatDurationShort(Math.max(0, now - since)),
+  });
 }

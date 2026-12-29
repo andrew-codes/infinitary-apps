@@ -226,8 +226,9 @@ class PhoneSceneRoster(
             val share = if (id == "home") 1.0 else CharacterCatalog.shared.ring["remoteShare"]!!
             // A program keeps room for its rings; no unstarted, finished or remote placeholder dot is added.
             val programReach = roots.flatMap { it.rings }.maxOfOrNull { it.radius } ?: 0.0
-            // Past 48 crew the galaxy's outer rim is the formation's edge (PhoneLargeFleet).
-            val reach = if (PhoneLargeFleet.large(members.size)) PhoneLargeFleet.tuning.outerRadiusPx * ringScale else planeRadius(0, book.counts)
+            // Past 48 crew the galaxy's outer rim is the formation's edge (PhoneLargeFleet), and past 96 the web's (PhoneCrewWeb).
+            val reach = if (PhoneCrewWeb.massive(members.size)) PhoneCrewWeb.tuning.web.outerPx * ringScale
+            else if (PhoneLargeFleet.large(members.size)) PhoneLargeFleet.tuning.outerRadiusPx * ringScale else planeRadius(0, book.counts)
             val radius = if (book.isEmpty) 140.0 else reach * share + programReach
             val parts = roots.flatMap { r -> r.parts.map { it.id } }.toSet(); val memberIds = members.map { it.id }.toSet()
             val pinned = pinnedOrder.filter { it in memberIds && it !in parts }
@@ -271,7 +272,7 @@ class PhoneSceneRoster(
         fun computerID(task: SceneTask): String {
             task.executionDeviceId?.let { return it }
             // An older home's named remote place is not this computer and its reach is unknown.
-            task.place?.let { return "legacy:" + (it.name ?: it.where) }
+            task.place?.let { return "legacy:" + it.key }
             return "home"
         }
 
@@ -320,10 +321,24 @@ class PhoneSceneRoster(
             }
             val a = on(planes[lower]); val b = if (between == 0.0) a else on(planes[upper])
             val point = Pt(a[0] + (b[0] - a[0]) * between, a[1] + (b[1] - a[1]) * between); val depth = a[2] + (b[2] - a[2]) * between
-            if (orbit.galaxy <= 0) return Projected(point, depth)
+            if (orbit.galaxy <= 0) return web(Projected(point, depth), orbit, flatten, radialScale)
             val g = PhoneLargeFleet.scene(orbit.plane, orbit.along, orbit.spiral, flatten); val k = orbit.galaxy
             val reach = orbit.reach * radialScale; val galaxyDepth = 0.5 + (g.depth - 0.5) * radialScale
-            return Projected(Pt(point.x + (g.x * reach - point.x) * k, point.y + (g.y * reach - point.y) * k), depth + (galaxyDepth - depth) * k)
+            return web(
+                Projected(Pt(point.x + (g.x * reach - point.x) * k, point.y + (g.y * reach - point.y) * k), depth + (galaxyDepth - depth) * k),
+                orbit, flatten, radialScale,
+            )
+        }
+
+        /** `today`, the galaxy's (or the orbits') place, blended toward its light in the crew web as far as it has come (PhoneCrewWeb). */
+        private fun web(today: Projected, orbit: SceneOrbit, flatten: Double, radialScale: Double): Projected {
+            val place = orbit.webPlace
+            if (orbit.web <= 0 || place == null) return today
+            val p = PhoneCrewWeb.project(
+                PhoneCrewWeb.Place(place.x * radialScale, place.y * radialScale, place.h * radialScale), orbit.webTurn, flatten,
+            )
+            val (point, depth) = PhoneCrewWeb.blend(today.point, today.depth, Pt(p.x * orbit.reach, p.y * orbit.reach), 0.5 + p.z / 512, orbit.web)
+            return Projected(point, depth)
         }
 
         fun working(task: SceneTask): Boolean {

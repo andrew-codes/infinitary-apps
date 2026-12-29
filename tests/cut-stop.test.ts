@@ -2,10 +2,14 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
+  alphaCut,
   CUT_UNSTOPPED,
   cut,
   cutFailures,
   cutState,
+  NOTHING_PUBLISHED,
+  SECOND_TRIES,
+  SECOND_TRY,
   STOP_CUT,
   UPLOAD,
   WATCH,
@@ -27,7 +31,14 @@ import { scratchDir } from "./helpers/scratchDirs.ts";
 // and ran on until 14:30:10, its signed installer check the last to end. The
 // cut from main run 22 passed and published. The cut from main run 30 reused
 // main's checks, and its Windows installer check failed at 00:20:10, after
-// every other job had ended (INF-6177).
+// every other job had ended (INF-6177). The cut from main run 247, alpha.251,
+// skipped its Linux, Windows, desktop and signed installer jobs behind the
+// stable-only Play job, and with them the upload and the publication, and
+// ended green at 02:22:05 with no release. The cuts from main runs 240 and 254
+// failed at one and at two arm64 package checks, the one from main run 271 at
+// its update check, and the second attempt of the one from main run 257 at its
+// installed Windows app. The rule that waits for the first three's second try
+// is the approved plan for one-off failures that hold alpha cuts.
 type RecordedJob = {
   name: string;
   created_at: string;
@@ -42,6 +53,11 @@ const recorded = (file: string) =>
 const run19 = recorded("alpha-run-19.json");
 const run22 = recorded("alpha-run-22.json");
 const run30 = recorded("alpha-run-30.json");
+const run247 = recorded("alpha-run-247.json");
+const run240 = recorded("alpha-run-240.json");
+const run254 = recorded("alpha-run-254.json");
+const run271 = recorded("alpha-run-271.json");
+const run257 = recorded("alpha-run-257-attempt-2.json");
 
 const trigger = "Automatic alpha";
 const watching = {
@@ -71,8 +87,8 @@ const readingAt = (run: RecordedJob[], time: string) => [
     }),
 ];
 
-/** Runs the watch with the cut's rule over a run's readings every half minute from `from`. */
-async function watchCut(run: RecordedJob[], from: string, refused: string[] = []) {
+/** Runs the watch with an alpha cut's rule, or `rule`, over a run's readings every half minute from `from`. */
+async function watchCut(run: RecordedJob[], from: string, refused: string[] = [], rule = alphaCut) {
   const outputs: Record<string, string> = {};
   const notices: string[] = [];
   const warnings: string[] = [];
@@ -99,7 +115,7 @@ async function watchCut(run: RecordedJob[], from: string, refused: string[] = []
       warning: (words: string) => warnings.push(words),
     },
     everySeconds: 0,
-    rule: cut,
+    rule,
   });
   return { outputs, notices, warnings, last };
 }
@@ -153,7 +169,7 @@ describe("the cut's watch", () => {
   it("lets the cut from main run 22 run to its upload, and ends once the upload is listed", async () => {
     const { outputs, notices, last } = await watchCut(run22, "2026-11-22T00:15:38Z");
     expect(outputs).toEqual({ stop: "none" });
-    expect(notices).toEqual([cut.none]);
+    expect(notices).toEqual([alphaCut.none]);
     const upload = run22.find((job) => UPLOAD.some((end) => job.name.endsWith(end)))!;
     expect(
       last >= upload.created_at && Date.parse(last) - Date.parse(upload.created_at) < 30_000,
@@ -186,11 +202,37 @@ describe("the cut's watch", () => {
         completed_at: "x",
       },
     ];
-    expect(cutFailures([...reading, ...others])).toEqual([]);
+    expect(cutFailures([...reading, ...others], true)).toEqual([]);
     // A job that timed out is a failure.
-    expect(cutFailures([{ ...others[2]!, conclusion: "timed_out" }])).toEqual([
+    expect(cutFailures([{ ...others[2]!, conclusion: "timed_out" }], true)).toEqual([
       "Build, sign and notarize (Mac)",
     ]);
+  });
+
+  it("ends the watch on a cut that skipped its publication once its published job is listed, never stopping for it", async () => {
+    // Run 247 ran before release.yml's published job, which fails such a run, so
+    // that job joins it as release.yml names it, created with the skipped
+    // publication and failing seconds later, as its one step does.
+    const publication = run247.find((job) => job.name.includes(" · Check every copy"))!;
+    const last = {
+      name: workflowString(release.published!.name!, {
+        needs: { resolve: { outputs: { trigger } } },
+      }),
+      created_at: publication.created_at,
+      started_at: "2026-12-23T02:21:24Z",
+      completed_at: "2026-12-23T02:21:31Z",
+      conclusion: "failure",
+    };
+    expect(last.name).toBe(`${trigger}${NOTHING_PUBLISHED}`);
+    const {
+      outputs,
+      notices,
+      last: read,
+    } = await watchCut([...run247, last], "2026-12-23T02:20:50Z");
+    expect(outputs).toEqual({ stop: "none" });
+    expect(notices).toEqual([alphaCut.none]);
+    expect(read).toBe(publication.created_at);
+    expect(cutFailures(readingAt([...run247, last], "2026-12-23T02:21:50Z"), true)).toEqual([]);
   });
 
   it("ends a watch on a cut with no upload only once two readings find nothing else running", async () => {
@@ -205,6 +247,85 @@ describe("the cut's watch", () => {
     expect(outputs).toEqual({ stop: "none" });
     // Its last job ended at 14:30:09; the readings at 14:30:30 and 14:31:00 find nothing running.
     expect(last).toBe("2026-11-21T14:31:00Z");
+  });
+
+  // Each run's checks that failed, as GitHub listed them, and the first
+  // half-minute reading after the first of them ended. What the real cut
+  // stopped from there on shows as cancelled in its list, and what it created
+  // from there on, its stops and the upload it then skipped, an alpha that
+  // waits has not created yet.
+  const waits: [string, RecordedJob[], string, string[]][] = [
+    [
+      "240",
+      run240,
+      "2026-12-21T03:33:00Z",
+      ["Install and run package (ARM64; Arch; latest image)"],
+    ],
+    [
+      "254",
+      run254,
+      "2026-12-24T13:44:30Z",
+      [
+        "Install and run package (ARM64; Ubuntu 26.04 container)",
+        "Install and run package (ARM64; Ubuntu 24.04 container)",
+      ],
+    ],
+    ["271", run271, "2026-12-26T11:37:30Z", ["Apply published-alpha update (Mac; Apple silicon)"]],
+  ];
+  /** The second tries of `failed` as their workflow names them, which start ten minutes after `from` and end two later. */
+  const secondTries = (
+    run: RecordedJob[],
+    failed: string[],
+    from: string,
+    conclusion: string,
+  ): RecordedJob[] => {
+    const minutesOn = (minutes: number) =>
+      new Date(Date.parse(from) + minutes * 60_000).toISOString().replace(".000Z", "Z");
+    return failed.map((name) => ({
+      name: run
+        .find((job) => job.name.endsWith(` · ${name}`))!
+        .name.replace(name, `${SECOND_TRY}${name}`),
+      created_at: from,
+      started_at: minutesOn(10),
+      completed_at: minutesOn(12),
+      conclusion,
+    }));
+  };
+
+  it.each(waits)(
+    "waits for the second try of the checks the cut from main run %s failed on, and stops only when one fails",
+    async (_number, recordedRun, from, failed) => {
+      const run = recordedRun.filter((job) => job.created_at <= from);
+      const reading = readingAt(run, from);
+      expect(cutFailures(reading)).toEqual(failed);
+      expect(cutFailures(reading, true)).toEqual([]);
+
+      const passed = await watchCut([...run, ...secondTries(run, failed, from, "success")], from);
+      expect(passed.outputs).toEqual({ stop: "none" });
+
+      const again = secondTries(run, failed, from, "failure");
+      const stopped = await watchCut([...run, ...again], from);
+      expect(stopped.outputs).toMatchObject({
+        stop: "failed",
+        failed: again.map((job) => job.name.split(" · ").at(-1)).join(", "),
+      });
+      expect(stopped.last).toBe(again[0]!.completed_at);
+
+      // A stable has no second try, so its rule stops at the first.
+      const stable = await watchCut(run, from, [], cut);
+      expect(stable.outputs).toMatchObject({ stop: "failed", failed: failed.join(", ") });
+      expect(stable.last).toBe(from);
+    },
+  );
+
+  it("stops the second attempt of the cut from main run 257 at its installed Windows app at once", async () => {
+    const { outputs, last } = await watchCut(run257, "2026-12-25T00:21:00Z");
+    expect(outputs).toMatchObject({
+      stop: "failed",
+      failed: "Install and run the Windows app (fresh Windows 11)",
+    });
+    // The app's check ended at 00:21:34.
+    expect(last).toBe("2026-12-25T00:22:00Z");
   });
 });
 
@@ -250,7 +371,7 @@ const own = (name: string) => name.split(" / ").at(-1)!.replace(`${trigger} · `
  * stop (`CUT_UNSTOPPED`), the watch, its stops and the upload.
  */
 const stoppedInCut = (each: RunJob) =>
-  cut.stops("failed", { name: each.name, status: "in_progress", conclusion: null });
+  alphaCut.stops("failed", { name: each.name, status: "in_progress", conclusion: null });
 
 describe("release.yml stops the cut at its first failed job", () => {
   // An automatic alpha that runs every part a cut can: every lane of the
@@ -301,6 +422,17 @@ describe("release.yml stops the cut at its first failed job", () => {
         ),
         // Only a stable reads Play's production track, so an alpha skips the Play job.
         play: { result: "skipped" },
+        // A cut with no main run to reuse runs every lane itself, and so not
+        // the live pi.dev catalog job.
+        "live-catalog": { result: "skipped" },
+        // Every check that has a second try failed its first.
+        ...Object.fromEntries(["build-arm64", "check", "check-arm64"].map((id) => [id, pass])),
+        "read-first-tries": {
+          ...pass,
+          outputs: Object.fromEntries(
+            Object.entries(SECOND_TRIES).map(([call, tries]) => [call, JSON.stringify(tries)]),
+          ),
+        },
         build: {
           ...pass,
           outputs: {
@@ -320,7 +452,7 @@ describe("release.yml stops the cut at its first failed job", () => {
     // Each exempt job is one an alpha or a rehearsal runs, so the list never
     // outlives its job.
     const names = [...jobs, ...rehearsalJobs].map((each) => each.name);
-    for (const end of [...CUT_UNSTOPPED, WATCH, ...UPLOAD])
+    for (const end of [...CUT_UNSTOPPED, WATCH, ...UPLOAD, NOTHING_PUBLISHED])
       expect(
         names.some((name) => name.endsWith(end)),
         end,
@@ -401,13 +533,12 @@ describe("release.yml stops the cut at its first failed job", () => {
     expect(failsOn("")).toBe(false);
   });
 
-  it("runs its script on run 19's readings: the workflow's own copy of the cut's rule, which names the failed job", async () => {
+  /** Runs the watch step's own script over `run`'s readings from `from`, in a run of `channel`. */
+  async function runWatch(run: RecordedJob[], from: string, channel: string) {
     const [script] = release.watch!.steps!;
     const outputs: Record<string, string> = {};
     const asked: unknown[] = [];
-    // The first reading after the journey group failed, so the watch stops
-    // at once rather than waiting its half minute between readings.
-    let time = Date.parse("2026-11-21T12:13:30Z");
+    let time = Date.parse(from);
     const github = {
       rest: {
         repos: {
@@ -423,7 +554,7 @@ describe("release.yml stops the cut at its first failed job", () => {
       paginate: async () => {
         const at = new Date(time).toISOString().replace(".000Z", "Z");
         time += 30_000;
-        return readingAt(run19, at);
+        return readingAt(run, at);
       },
     };
     const core = {
@@ -443,9 +574,28 @@ describe("release.yml stops the cut at its first failed job", () => {
       github,
       context,
       core,
-      { ...process, env: { ...process.env, RUNNER_TEMP: temp } },
+      {
+        ...process,
+        env: {
+          ...process.env,
+          RUNNER_TEMP: temp,
+          ...Object.fromEntries(
+            Object.entries(script!.env ?? {}).map(([name, value]) => [
+              name,
+              workflowString(value, { needs: { resolve: { outputs: { channel } } } }),
+            ]),
+          ),
+        },
+      },
       createRequire(import.meta.url),
     );
+    return { outputs, asked };
+  }
+
+  it("runs its script on run 19's readings: the workflow's own copy of the cut's rule, which names the failed job", async () => {
+    // The first reading after the journey group failed, so the watch stops
+    // at once rather than waiting its half minute between readings.
+    const { outputs, asked } = await runWatch(run19, "2026-11-21T12:13:30Z", "alpha");
     expect(asked).toEqual([
       {
         owner: "infinitary-labs",
@@ -459,6 +609,23 @@ describe("release.yml stops the cut at its first failed job", () => {
       stop: "failed",
       failed: "App journeys (Linux; serial group 2/3)",
       running: "4",
+    });
+  });
+
+  it("waits for a second try in an alpha only: a stable stops at the first failed package check", async () => {
+    // Run 240's upload joins its list, so the alpha's watch ends in one reading.
+    const upload = {
+      ...run240[0]!,
+      name: `${trigger}${UPLOAD[0]}`,
+      conclusion: "skipped",
+    };
+    const at = "2026-12-21T03:33:00Z";
+    const alpha = await runWatch([...run240, upload], at, "alpha");
+    expect(alpha.outputs).toEqual({ stop: "none" });
+    const stable = await runWatch([...run240, upload], at, "stable");
+    expect(stable.outputs).toMatchObject({
+      stop: "failed",
+      failed: "Install and run package (ARM64; Arch; latest image)",
     });
   });
 

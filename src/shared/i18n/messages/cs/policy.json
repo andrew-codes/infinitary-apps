@@ -1,0 +1,8 @@
+{
+  "policyAsksFirst": "Nejdřív se zeptá",
+  "policyCareBound": "Lokální sloučení používá důkladnost „Výchozí“; pro pull requesty zůstává vyžádaná „Pečlivá“.",
+  "policyHelper": "Požádejte svého prvního důstojníka, ať to u tohoto úkolu změní.",
+  "policySourceParent": "Nadřazený úkol",
+  "policySourceProject": "Nastavení projektu",
+  "policySourceTask": "Tento úkol"
+}

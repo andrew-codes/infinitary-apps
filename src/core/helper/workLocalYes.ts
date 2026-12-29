@@ -47,7 +47,8 @@ export function startWorkLocalYes(options: WorkLocalYesOptions): {
   const stopAsking = options.ask ? yes.addAsker(localYesNotices(yes, options.ask)) : undefined;
   // The groups the crew's shells here started in, which the door refuses as
   // the crew's even once a program they left running is no longer the run's
-  // (docs/axi-commands.md, "Never the crew's"); kept for this run.
+  // (docs/axi-commands.md, "Never the crew's"); a closed task's go at the
+  // home's clean-up order for it (`SessionHostOptions.shellGroups`).
   const shellGroups = new ShellGroups();
   const door = new LocalYesDoorServer({
     folder: options.dataDir,

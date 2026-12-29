@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "worker-threads-end-idle",
+      "reason": "Internal: the record's thread for a kept copy, the helper's outbox writer, the freeze tally and the disk reader's kept volume thread no longer keep a plain Node process alive once idle, so a script or check that starts one ends on its own after its last answer; the app and the helper end through their own exit and nothing a person sees changes."
+    }
+  ]
+}

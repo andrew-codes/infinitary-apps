@@ -7,31 +7,28 @@ name: share-page
 # a desktop's width, against a stand-in of the share service. Firefox starts
 # only on Linux, so this is where its containment measurement runs. It holds
 # no secret and publishes nothing.
+# A pushed task branch runs it through ci.yml, which calls it when the
+# branch's own files are on the list below (scripts/own-files-checks.ts).
 on:
-  push:
-    branches:
-      - "inf/**"
-      - "fm/task-*"
-    paths:
-      - "src/share-page/**"
-      - "src/shared/share/**"
-      - "src/core/cardLinks/**"
-      - "src/shared/plugins/**"
-      - "src/shared/i18n/**"
-      - "src/shared/linkify.ts"
-      - "src/renderer/src/design/tokens/**"
-      - "src/renderer/src/design/assets/fonts/**"
-      - "tests/share-page/**"
-      - "scripts/build-share-page.ts"
-      - "playwright.share-page.config.ts"
-      - ".github/workflows/share-page.yml"
+  workflow_call:
+    inputs:
+      trigger:
+        description: What started the caller's run, which every job name here leads with (scripts/ci-job-names.mjs)
+        type: string
+        required: true
   pull_request:
     paths:
       - "src/share-page/**"
       - "src/shared/share/**"
       - "src/core/cardLinks/**"
       - "src/shared/plugins/**"
-      - "src/shared/i18n/**"
+      - "src/renderer/src/plugins/frames/**"
+      - "tests/browser/frameFocusPage.ts"
+      - "src/shared/i18n/*.ts"
+      - "src/shared/i18n/messages/*/card.json"
+      - "src/shared/i18n/messages/*/command.json"
+      - "src/shared/i18n/messages/*/share.json"
+      - "scripts/generate-messages.ts"
       - "src/shared/linkify.ts"
       - "src/renderer/src/design/tokens/**"
       - "src/renderer/src/design/assets/fonts/**"
@@ -50,9 +47,20 @@ concurrency:
 jobs:
   # Its name leads with what started it (scripts/ci-job-names.mjs).
   browsers:
-    name: ${{ github.event_name == 'pull_request' && 'Pull request · Shared card page in three browsers (Linux)' || 'Branch push · Shared card page in three browsers (Linux)' }}
-    # Installing the browsers' system libraries needs sudo, which GitHub's
-    # hosted machines give and the project's own Linux machines do not.
+    name: ${{ format('{0} · Shared card page (Linux; {1})', inputs.trigger || 'Pull request', matrix.label) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            label: Chromium
+          - browser: firefox
+            label: Firefox
+          - browser: webkit
+            label: WebKit
+    # The browsers run in a container, which GitHub's hosted machines can
+    # start; some of the project's own Linux machines are containers
+    # themselves.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -69,15 +77,54 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
-      - name: Install the three browsers
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # Playwright's own image for the version the project locks holds the three
+      # browsers and every system library they load. Installing those here
+      # (playwright install --with-deps) takes about 230 Ubuntu packages, and a
+      # mirror sending 180 kB/s spends the job's 30 minutes on them before any
+      # test runs. A pull that stalls ends after seven minutes and starts once
+      # more, which still leaves the tests their time.
+      - name: Fetch the three browsers
+        run: |
+          image="mcr.microsoft.com/playwright:v$(node -p 'require("@playwright/test/package.json").version')-noble"
+          echo "BROWSERS_IMAGE=$image" >> "$GITHUB_ENV"
+          for try in 1 2; do
+            if timeout --kill-after=10s 7m docker pull --quiet "$image"; then exit 0; fi
+            echo "::warning title=The browsers did not arrive::Pull $try of 2 of $image failed or took seven minutes."
+          done
+          echo "::error title=The browsers did not arrive::$image could not be pulled, so no test ran."
+          exit 1
+      # frame-focus.spec.ts needs the Firefox people run: Playwright's own build
+      # loses focus that goes from a field to a frame (docs/card-links.md,
+      # "Testing the page").
+      - name: Fetch the Firefox people run
+        if: ${{ matrix.browser == 'firefox' }}
+        run: |
+          archive="$RUNNER_TEMP/firefox.tar.xz"
+          curl --fail --location --silent --show-error --retry 3 --max-time 300 --output "$archive" \
+            https://archive.mozilla.org/pub/firefox/releases/162.0.2/linux-x86_64/en-US/firefox-162.0.2.tar.xz
+          echo "3d49013a713e8b3d17782bfc691fc1990f8a29b95c6548b6916b9c7a15106a31  $archive" | sha256sum --check
+          mkdir "$HOME/stock-firefox"
+          tar --extract --file "$archive" --directory "$HOME/stock-firefox"
+          echo "STOCK_FIREFOX=$HOME/stock-firefox/firefox/firefox" >> "$GITHUB_ENV"
+      # The tests run as the runner's own user with its home, checkout, Node and
+      # network, as they would outside the container: Firefox starts only with a
+      # home its user owns, and the tests' servers listen on localhost. Chromium
+      # needs more shared memory than Docker's own 64 MiB.
       - name: Shared card page tests
-        run: pnpm exec playwright test --config playwright.share-page.config.ts
+        env:
+          SHARE_PAGE_BROWSER: ${{ matrix.browser }}
+        run: |
+          docker run --rm --init --network host --ipc host \
+            --user "$(id -u):$(id -g)" --env CI --env HOME --env PATH --env SHARE_PAGE_BROWSER --env STOCK_FIREFOX \
+            --volume "$HOME:$HOME" --volume "$RUNNER_TOOL_CACHE:$RUNNER_TOOL_CACHE:ro" \
+            --workdir "$GITHUB_WORKSPACE" "$BROWSERS_IMAGE" \
+            node_modules/.bin/playwright test --config playwright.share-page.config.ts
       - if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: share-page-results
+          name: share-page-results-${{ matrix.browser }}
           path: |
             out/share-page-results/
             out/share-page-report/

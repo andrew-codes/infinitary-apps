@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-release-workflows-pr-checks",
+      "reason": "Internal: the public CI admission tests move unchanged out of tests/release-workflows-pr-checks.test.ts into their own file; nothing a person sees changes."
+    }
+  ]
+}

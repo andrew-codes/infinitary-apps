@@ -1,9 +1,12 @@
 import type { CardResolved } from "@shared/cardLeave";
 import type { Card, ChoiceCarriedRecord } from "@shared/cards";
+import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
+import { closeLineOf } from "../tasks/taskCloses";
 import { TaskService } from "../tasks/taskService";
 import { taskResultResponse } from "./answerTaskResponse";
-import type { AnswerTaskClosedPayload } from "./captainWakes";
+import type { AnswerTaskChosenPayload, AnswerTaskClosedPayload } from "./captainWakes";
+import { type AnswerClose, type CardStillAsking, cardHoldingAnswer } from "./keepsOpen";
 import { readerWroteCard } from "./readerData";
 import type { SettleServiceHost } from "./settleHost";
 import type { TaskClosing } from "./taskClose";
@@ -35,6 +38,12 @@ export class DeclaredCloses {
    * the crewmate's: `CardThreads.signOff` resolves as `signed-off`, an
    * ending the captain never chose, so no receipt, handoff or wake names a
    * choice of theirs (INF-5563).
+   * While another card on the task still asks (`cardHoldingAnswer`), none of
+   * these closes it (outside #1940): the choice reaches the first mate at
+   * once (`answer-chosen`), and the close comes from the last of its answers.
+   * When the last card is no answer of its crewmate's - an app approval, the
+   * first mate's own question, a `continues` card or a withdrawn one - the
+   * first mate closes the task once its crewmate has finished.
    * Interrupt, cancel and `update_task drop` keep their own closes.
    */
   closeAnsweredTask(
@@ -42,7 +51,7 @@ export class DeclaredCloses {
     resolved: CardResolved,
     by: "captain" | "firstmate" | "crewmate" | "host",
     carried?: ChoiceCarriedRecord,
-  ): boolean {
+  ): AnswerClose {
     const record = card.taskId ? this.host.tasks.get(card.taskId) : undefined;
     if (!taskResultResponse(card, record, resolved, by) || !record || !card.taskId) return false;
     const { how, action } = resolved;
@@ -59,6 +68,19 @@ export class DeclaredCloses {
       this.host.tasks.capture.recordResultHandoff(record.id, { cardId: card.id, action });
     if (this.host.deliverableOf(record) !== "answer") return false;
     const settled = how === "settled" ? this.settledWords(card) : undefined;
+    // The captain's own Discard ends the task whatever else asks on it.
+    const stillAsks =
+      choice?.effect?.kind === "settle"
+        ? undefined
+        : cardHoldingAnswer(this.host.cards.values(), record.id, this.host.tasks, card.id);
+    if (stillAsks) {
+      // The answer was read, so the first mate's own close passes once nothing asks.
+      if (!choice || choice.effect)
+        this.host.tasks.capture.recordResultHandoff(record.id, { cardId: card.id, action });
+      if (choice) this.tellChosen(record, card, choice, by, stillAsks, settled, carried);
+      else if (!signedOff) this.host.answerDoneHeld?.(card, stillAsks);
+      return { stillAsks };
+    }
     const text = signedOff
       ? "signed off under the answer"
       : choice
@@ -83,6 +105,52 @@ export class DeclaredCloses {
       })
       .catch(() => {});
     return true;
+  }
+
+  /**
+   * The first mate hears a choice whose task stays open as it hears one that
+   * closed it. The row's ref is the card, never the task: the task's close
+   * purges the rows that name it (`InboxStore.purgeTask`), and a quick answer
+   * to the last card would take this unread choice with them.
+   */
+  private tellChosen(
+    record: TaskRecord,
+    card: Card,
+    choice: Card["actions"][number],
+    by: "captain" | "firstmate" | "crewmate" | "host",
+    stillAsks: CardStillAsking,
+    settled: AnswerTaskClosedPayload["settled"],
+    carried: ChoiceCarriedRecord | undefined,
+  ): void {
+    const {
+      event: _event,
+      close: _close,
+      ...chosen
+    } = this.answerTaskClosedPayload(record, card, choice, by);
+    const handoff: AnswerTaskChosenPayload = {
+      ...chosen,
+      event: "answer_task_chosen",
+      still_asks: stillAsks,
+      ...(settled ? { settled } : {}),
+    };
+    const asking = this.host.cards.get(stillAsks.id);
+    const queued = this.host.inbox.enqueueWake(
+      FIRSTMATE_RECIPIENT,
+      {
+        facts: {
+          kind: "answer-chosen",
+          handoff,
+          ...(carried ? { carried } : {}),
+          ...(readerWroteCard(this.host.tasks, card) ? { readerCard: true as const } : {}),
+          ...(asking && readerWroteCard(this.host.tasks, asking)
+            ? { readerAsking: true as const }
+            : {}),
+        },
+      },
+      "agent",
+      card.id,
+    );
+    if (queued !== null) this.host.pokeInbox();
   }
 
   /**
@@ -139,12 +207,7 @@ export class DeclaredCloses {
     if (carrier.status === "dropped") return;
     if (!carrier.closedReason) return;
     if (this.host.askEnding.threadsOf(oldId).length === 0) return;
-    const close = this.host.tasks
-      .timeline(carrier.id)
-      .findLast(
-        (event) =>
-          event.data?.status === carrier.status && event.data?.reason === carrier.closedReason,
-      );
+    const close = closeLineOf(this.host.tasks.timeline(carrier.id), carrier);
     if (!close) return;
     const sentence =
       typeof close.data?.closingSentence === "string" ? close.data.closingSentence : undefined;

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "android-journey-control-answers",
+      "reason": "An Android journey asks its test home again when the emulator's network drops under a control's ask, the home runs each ask once, and the emulator's bridge logs a connection that breaks; tests only, nothing in the app changes."
+    }
+  ]
+}

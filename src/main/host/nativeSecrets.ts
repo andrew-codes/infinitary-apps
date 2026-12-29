@@ -10,7 +10,9 @@ import { createDarwinFreshAuthentication } from "./darwinFreshAuthentication";
 import { createDarwinSecretCustody, loadDarwinCustodyApi } from "./darwinSecretCustody";
 import type { KeychainFile } from "./keychainProcess";
 import { createLinuxFreshAuthentication, linuxDesktop } from "./linuxFreshAuthentication";
+import { linuxSealedCustody } from "./linuxSealedCustody";
 import { createLinuxSecretCustody, loadLibsecretApi } from "./linuxSecretCustody";
+import { sessionScreen } from "./sessionScreen";
 import { createWindowsFreshAuthentication, type WindowHandle } from "./windowsFreshAuthentication";
 import { createWindowsHelloSigner, loadWindowsHelloApi } from "./windowsHelloKey";
 import { createWindowsSecretCustody, loadWindowsCustodyApi } from "./windowsSecretCustody";
@@ -72,6 +74,7 @@ export const SECRET_STANDBY_NAMES: Readonly<Record<BuildFlavor, string>> = {
 export function nativeStandbyLock(input: {
   platform: NodeJS.Platform;
   flavor: BuildFlavor | undefined;
+  screen?: () => Promise<boolean>;
   /** The window a Windows confirmation belongs to; absent in a run with no window. */
   window?: () => WindowHandle | undefined;
 }): StandbyLockHost | undefined {
@@ -86,8 +89,16 @@ export function nativeStandbyLock(input: {
   if (input.platform === "linux") {
     const api = loadLibsecretApi();
     const authentication = createLinuxFreshAuthentication();
-    if (!api || !authentication) return undefined;
-    return { custody: createLinuxSecretCustody(api, { store: name }), authentication };
+    if (!authentication) return undefined;
+    return {
+      custody: linuxSealedCustody({
+        name,
+        standby: true,
+        screen: input.screen ?? sessionScreen(process.env),
+        keyring: createLinuxSecretCustody(api, { store: name }),
+      }),
+      authentication,
+    };
   }
   if (input.platform === "win32") {
     const api = loadWindowsCustodyApi();
@@ -228,7 +239,7 @@ export function interactiveUnlock(
 ): () => Promise<boolean> {
   const answers = async (custody: SecretCustody) => {
     let answered = true;
-    for (const slot of ["root", "authority-head"] as const) {
+    for (const slot of ["root", "authority-head", "task-uses-head"] as const) {
       const read = await custody.read(slot);
       if (read.kind === "value") read.bytes.fill(0);
       else if (read.kind !== "absent") answered = false;
@@ -287,14 +298,14 @@ export const NATIVE_SECRETS: NativeSecretsPlatforms = {
   },
   linux: (name, host) => {
     const api = loadLibsecretApi();
-    if (!api) return undefined;
-    const custody = createLinuxSecretCustody(api, { store: name });
+    const keyring = createLinuxSecretCustody(api, { store: name });
+    const custody = linuxSealedCustody({ name, screen: host.screen, standby: false, keyring });
     const authentication = createLinuxFreshAuthentication();
     return {
       custody,
       ...(authentication ? { authentication } : {}),
-      unlock: () => custody.unlock(),
-      keyringPassword: custody.keyringPassword,
+      unlock: () => keyring.unlock(),
+      keyringPassword: keyring.keyringPassword,
       screen: host.screen,
       desktop: linuxDesktop(),
     };

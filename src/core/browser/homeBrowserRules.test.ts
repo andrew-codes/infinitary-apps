@@ -8,6 +8,9 @@ import {
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PlacedRequests } from "../placed/placedRequests";
+import { openInMemoryDatabase } from "../storage/db";
+import { seedTask } from "../tasks/seedTask";
+import { TaskService } from "../tasks/taskService";
 import { watchHomeBrowserPolicy } from "./homeBrowsers";
 import { createHomeBrowserStores } from "./homeTaskBrowsers";
 
@@ -78,9 +81,16 @@ describe("the home's answer to a computer that runs its work", () => {
       broadcastEvent: () => undefined,
       policy: () => policy.effective,
     });
+    const tasks = new TaskService({ db: openInMemoryDatabase(), strict: true, now: () => 1 });
+    seedTask(tasks, {
+      id: "t1",
+      title: "Check the billing page",
+      status: "running",
+      deviceId: "work",
+    });
     const requests = new PlacedRequests(
       {
-        tasks: { get: () => ({ id: "t1", status: "active", deviceId: "work" }) } as never,
+        tasks,
         browsers: () => stores?.there,
       } as never,
       {} as never,

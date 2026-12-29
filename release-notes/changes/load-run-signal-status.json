@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "load-run-signal-status",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's long run stopped from outside says so on Linux",
+      "body": "On Linux, when another program stopped a build or check that a crewmate ran in this computer's line, the run could now and then end as an unexplained failure. It now says that a signal from outside ended it, so the crewmate does not look for a fault in the work.",
+      "noPicture": "No screen changes: what changes is the result and the last line a crewmate's stopped run reports.",
+      "noDocsSite": "No page covers how a crewmate's long run reports being stopped from outside.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

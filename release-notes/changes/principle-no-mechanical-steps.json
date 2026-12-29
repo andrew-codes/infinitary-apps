@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "principle-no-mechanical-steps",
+      "reason": "Internal: the project's principle that a person grants permission and never does a mechanical step is written into its documents; nothing a person sees changes."
+    }
+  ]
+}

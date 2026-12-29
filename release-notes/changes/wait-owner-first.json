@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "wait-owner-first",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Your first mate settles a waiting task before asking you",
+      "body": "When a task stands still, your first mate is now asked first, and asked again if it stays silent. You get a card only when the wait is yours, or after your first mate was told twice and did not answer, and that card says so. A wait your first mate owns, such as a task waiting for its go, keeps reminding your first mate instead of reaching you, and a task waiting behind a chain of others points your first mate at the one task that ends the chain.",
+      "noPicture": "This mostly removes cards that used to reach you; the card that remains adds one sentence, which the change's own pictures show.",
+      "noDocsSite": "The docs site does not describe the standing-still card or how your first mate is reminded, so no page needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -13,10 +13,10 @@ import {
   writeAnthropicText,
 } from "../../../tests/helpers/anthropicDialect";
 import { claimedPort } from "../../../tests/helpers/claimedPort";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { manualClock } from "../../../tests/helpers/manualClock";
 import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
 import { homeWorkspace } from "../../../tests/helpers/placedHome";
+import { signedInTo } from "../../../tests/helpers/placedWorld";
 import {
   orderPolicyOnlyRoute,
   preparePolicyOnlyRoute,
@@ -46,7 +46,7 @@ import { CoreEventBus } from "../events";
 import { bindHere, ownAccounts } from "../helper/conversations";
 import { joinHome } from "../helper/join";
 import { PlacedTasks } from "../helper/placedTasks";
-import { type HelperRun, startHelper } from "../helper/run";
+import { startHelper } from "../helper/run";
 import { SessionHost } from "../helper/sessionHost";
 import { WorkingCopies } from "../helper/workingCopies";
 import { absentKeychain } from "../host";
@@ -73,8 +73,6 @@ import { RepoRegistry } from "../workspace/repoRegistry";
 import { WorkspaceService } from "../workspace/workspaceService";
 import { PlacedSessions } from "./placedSessions";
 import { WorkDevices } from "./workDevices";
-
-keepCrewGroupsOff();
 
 /**
  * A task on a computer that runs work meets a typed cut-off, or spends
@@ -104,6 +102,10 @@ keepCrewGroupsOff();
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (2.5 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 15_000 });
 
 const HAIKU = "claude-haiku-4-5";
 
@@ -283,6 +285,7 @@ function startHome(options: {
     inOrder: orderPolicyOnlyRoute,
     decide: () => ({ choice: options.routedTo, bucket: "high" as const, rule: "R8" as const }),
     servedProvider: () => options.routedTo.provider,
+    servedChoice: () => undefined,
     modelLabel: (ref: { provider: string; id: string }) => ref.id,
   } as unknown as Router;
   const supervisor = new CrewSupervisor({
@@ -451,11 +454,12 @@ async function world(options: {
   const noteCutOff = (accountId: string, cutOff: CutOff) =>
     allowance.noteCutOff(accountId, cutOff, null);
   const bound: { described?: string | undefined; resolved?: string | undefined }[] = [];
-  let run: HelperRun | undefined;
+  const loadSignIns = vi.fn(signedInTo([]));
   const started = startHelper({
     dataDir,
     say: () => {},
     retryMs: [20],
+    signIns: loadSignIns,
     conversations: async ({ dataDir: dir, ask }) => {
       const copies = new WorkingCopies(dir, { pool: false });
       const host = new SessionHost({
@@ -478,8 +482,10 @@ async function world(options: {
     },
   });
   if (!started.ok) throw new Error(started.reason);
-  run = started.run;
-  stops.push(() => run?.stop());
+  stops.push(async () => {
+    await started.run.stop();
+    expect.soft(loadSignIns).not.toHaveBeenCalled();
+  });
   await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
   return {
     home,
@@ -531,8 +537,10 @@ describe("a task on another computer, on that computer's own sign-in", () => {
       routedTo: { provider: CLAUDE_PROVIDER_ID, id: HAIKU },
       piRuntime,
       computerVault: async (dataDir) => {
+        // The helper reopens accounts/registry.json at startup and asks the installed
+        // client for models. Only the injected vault should serve these scripted accounts.
         computerVault = AccountVault.create(
-          { accountsDir: join(dataDir, "accounts") },
+          { accountsDir: join(dataDir, "scripted-accounts") },
           { backends: [claudeCredential("mac-mini-login")] },
         );
         const account = await computerVault.add(CLAUDE_PROVIDER_ID, "oauth", bridge);

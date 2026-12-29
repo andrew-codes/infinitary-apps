@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-first-launch-managed-computer",
+      "reason": "Adds a section to the documentation site's First launch page, in every shipped language, on what a computer an organization manages offers at first launch, with a picture; nothing in the app changes."
+    }
+  ]
+}

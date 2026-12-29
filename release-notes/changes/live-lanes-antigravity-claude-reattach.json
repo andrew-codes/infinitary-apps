@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-lanes-antigravity-claude-reattach",
+      "reason": "Test tooling only: the opt-in live tests for the Antigravity tool budget and the Claude idle reattach now run outside the test network fence under their own switches, as the other live tests do; nothing in the app changes."
+    }
+  ]
+}

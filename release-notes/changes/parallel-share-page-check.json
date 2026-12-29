@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "parallel-share-page-check",
+      "reason": "Only changes when repository browser checks run and how they are distributed; the shared card page and its release build are unchanged."
+    }
+  ]
+}

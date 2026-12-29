@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "copying-git-stop-after-note",
+      "reason": "Internal test only: src/core/homeMove/copyingGit.test.ts stops its destination app once the app has saved the number of the git copying a project, instead of as soon as that git shows among the running programs. The app itself does not change."
+    }
+  ]
+}

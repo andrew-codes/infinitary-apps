@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heavy-runs-resume-after-save",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Heavy runs start again once their line can be saved",
+      "body": "When a computer's disk filled up or Infinitary could not write its data folder for a moment, every heavy run there was refused until you restarted the app, even after the problem was gone. Heavy runs now start again on their own as soon as their line saves, and the refusal says why, such as the disk being full. Activity tells you once that heavy runs stopped on that computer and why. An error elsewhere, such as in the task record, no longer stops heavy runs at all.",
+      "noPicture": "No view changes beyond one new Activity line, which reads like the other Activity lines.",
+      "noDocsSite": "The docs site does not describe what happens when the heavy-run line cannot save; the fix makes it recover on its own, so a person needs no new steps.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

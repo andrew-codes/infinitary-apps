@@ -36,9 +36,9 @@ import {
   writeAnthropicToolUse,
 } from "./anthropicDialect";
 import { claimedPort } from "./claimedPort";
-import { keepCrewGroupsOff } from "./crewGroupsOff";
 import { piStubRuntime } from "./piStubRuntime";
 import { scratchDir } from "./scratchDirs";
+import { throughCommandTool } from "./scriptedCalls";
 import { scriptedClaudeCleanup } from "./scriptedClaudeContract";
 import type { ContractWorld } from "./sessionContract";
 import { moveWorkFolder, olderWorkFolder } from "./workFolderMove";
@@ -89,7 +89,7 @@ export function png(width = 4): Buffer {
   ]);
 }
 
-/** What the model does on one request: call tools, or answer and end the turn. */
+/** What the model does on one request: call tools, an app tool through the command tool, or answer and end the turn. */
 export type Step = { tools: { name: string; args: Record<string, unknown> }[] } | { text: string };
 
 /** The model, one step per request from now on; past the last step it answers "Done." */
@@ -103,7 +103,7 @@ export function model(steps: Step[]): void {
       finishAnthropicStream(res, "end_turn", 3);
       return;
     }
-    for (const [index, tool] of step.tools.entries())
+    for (const [index, tool] of step.tools.map((tool) => throughCommandTool(tool)).entries())
       writeAnthropicToolUse(res, index, {
         id: `toolu_${request.n}_${index}`,
         name: tool.name,
@@ -271,7 +271,6 @@ const runs: HelperRun[] = [];
  * closed, every pairing disposed and the scripted Claude client cleaned up.
  */
 export function sessionHostHooks(): void {
-  keepCrewGroupsOff();
   beforeAll(async () => {
     api = await startStubApi(() => true);
     runtime = await piStubRuntime(api.url, { provider: PROVIDER, id: MODEL }, [OTHER_MODEL]);
@@ -328,6 +327,8 @@ export async function placed(
     tools?: readonly CrewmateTool[];
     /** The close order's sweep of what a task left running (docs/leftover-programs.md). */
     leftovers?: SessionHostOptions["leftovers"];
+    /** What commands still running there have printed (`JobManager.runningOutputs`). */
+    runningOutputs?: SessionHostOptions["runningOutputs"];
     /** How long a saved update waits for the home before it lets the save go there. */
     updateReturnMs?: number;
     /** The commit name a conversation's shell carries (`workspace/commitName.ts`). */
@@ -340,6 +341,8 @@ export async function placed(
     webSearch?: SessionHostOptions["webSearch"];
     /** The `generate_image` it runs beside a crewmate (`besideImages`). */
     images?: SessionHostOptions["images"];
+    /** The `generate_video` it runs beside a crewmate (`besideVideos`). */
+    videos?: SessionHostOptions["videos"];
     /** The runtime a binding to one of its Codex accounts gets, in place of the stub model's. */
     codex?: ModelRuntime;
     /** The runtime a binding to one of its Grok accounts gets, in place of the stub model's. */
@@ -412,11 +415,13 @@ export async function placed(
           tasks: new PlacedTasks(dir, copies?.worktreesDir),
           ...(copies ? { copies } : {}),
           ...(options.leftovers ? { leftovers: options.leftovers } : {}),
+          ...(options.runningOutputs ? { runningOutputs: options.runningOutputs } : {}),
           ...(options.commitName ? { commitName: options.commitName } : {}),
           ...(options.accounts ? { accounts: options.accounts } : {}),
           ...(options.commands ? { commands: options.commands } : {}),
           ...(options.webSearch ? { webSearch: options.webSearch } : {}),
           ...(options.images ? { images: options.images } : {}),
+          ...(options.videos ? { videos: options.videos } : {}),
           ...(options.policy ? { policy: options.policy } : {}),
           ask,
           factories: {
@@ -512,6 +517,8 @@ export async function placed(
       "tasks",
       "github_write",
     ],
+    // As the home asks: commands in the shell where a task channel grants them, else a command tool.
+    ...(options.commands ? { appCommands: true } : { appCommandTool: true }),
   };
   return {
     home,

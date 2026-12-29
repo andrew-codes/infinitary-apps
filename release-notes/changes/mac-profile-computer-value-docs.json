@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "mac-profile-computer-value-docs",
+      "reason": "The docs site's page for administrators now says that when a Mac's computer profile and an account profile set the same key, macOS keeps the computer's value alone, so the stricter value belongs in the computer's profile; the app itself does not change."
+    }
+  ]
+}

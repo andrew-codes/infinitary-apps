@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "record-activity-host-lines-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's Activity reads the app's own notes in your language",
+      "body": "On a task's Activity tab, the app's own notes now read in the app's language too: a pin or a queue move, a move under another task or to another project, a move to a stronger model, a review's or plan critique's close, a merge's close, earlier lines folded together, and most notes the app writes while a crewmate works. Before, they always read in English. Lines a task saved before this update and a few other notes still read in English.",
+      "picture": {
+        "dark": "record-activity-host-lines-language-dark.webp",
+        "light": "record-activity-host-lines-language-light.webp",
+        "alt": "A task's Activité tab in a French window, its pin, its moves into and out of the queue, under another task and back, to another project and to a stronger model all reading in French, while the task titles keep their own words"
+      },
+      "noDocsSite": "The docs site says a task's Activity lists every line the task wrote, and does not describe those lines' language; only their language changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

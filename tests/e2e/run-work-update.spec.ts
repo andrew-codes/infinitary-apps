@@ -8,7 +8,16 @@ import { helperWords } from "../../src/core/helper/words";
 import { macRelease } from "../helpers/macRelease";
 import { scratchDir } from "../helpers/scratchDirs";
 import { builtAppDir } from "./launch";
-import { appVersion, endRunWork, home, ME, THIS_MAC, terminal, user } from "./runWork";
+import {
+  appVersion,
+  endRunWork,
+  home,
+  ME,
+  RUN_START_TIMEOUT_MS,
+  THIS_MAC,
+  terminal,
+  user,
+} from "./runWork";
 import { MAC_ONLY_TAG } from "./tags";
 
 /**
@@ -72,7 +81,7 @@ test("updated over the connection: the copy a command kept gets the home's First
     );
   const before = started();
   const inReach = helperWords.inReach(THIS_MAC, "MacBook Pro")[0];
-  await expect.poll(before.lines).toContain(inReach);
+  await expect.poll(before.lines, { timeout: RUN_START_TIMEOUT_MS }).toContain(inReach);
 
   expect(
     await at.connection().ask(device?.id ?? "", "fm:firstmate:update", [], { anyVersion: true }),
@@ -86,7 +95,7 @@ test("updated over the connection: the copy a command kept gets the home's First
   expect(readdirSync(me.dataDir).filter((entry) => entry.startsWith("update-"))).toEqual([]);
 
   const after = started();
-  await expect.poll(after.lines).toContain(inReach);
+  await expect.poll(after.lines, { timeout: RUN_START_TIMEOUT_MS }).toContain(inReach);
 });
 
 /**
@@ -147,7 +156,7 @@ test("updated over the connection, the copy a command kept downloads the publish
     };
 
     const first = started();
-    await expect.poll(first.lines).toContain(inReach);
+    await expect.poll(first.lines, { timeout: RUN_START_TIMEOUT_MS }).toContain(inReach);
     release.mode("corrupt");
     expect(await ask("fm:firstmate:update-download", [download])).toEqual({
       fallback: "mismatch",
@@ -177,7 +186,7 @@ test("updated over the connection, the copy a command kept downloads the publish
     expect(release.verifications()).toHaveLength(1);
 
     const after = started();
-    await expect.poll(after.lines).toContain(inReach);
+    await expect.poll(after.lines, { timeout: RUN_START_TIMEOUT_MS }).toContain(inReach);
   } finally {
     await release.stop();
   }

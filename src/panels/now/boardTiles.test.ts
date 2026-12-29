@@ -1,11 +1,16 @@
-import type { PanelProject, PanelTaskBoard, PanelTaskRow } from "@infinitary/contracts";
+import type {
+  PanelProject,
+  PanelTaskBoard,
+  PanelTaskRow,
+  PanelTaskWait,
+} from "@infinitary/contracts";
+import { taskStatusOf } from "@shared/taskPresentation";
 import { BOARD_RECENT_MS } from "@shared/tasks";
 import { describe, expect, it } from "vitest";
 import {
   type BoardLane,
   type BoardTile,
   boardChipsOf,
-  boardCountOf,
   boardEarlierOf,
   boardLaneOf,
   boardNavMove,
@@ -18,6 +23,7 @@ import {
   failedInBacklog,
   newInBacklog,
   type TilePoint,
+  tileStatusOf,
   tileWordOf,
 } from "./boardTiles";
 
@@ -104,8 +110,6 @@ describe("the task board's lanes", () => {
     expect(keys(tiles, "dropped")).toEqual(["FI3-8"]);
     expect(boardLaneOf(tasks[8] as PanelTaskRow, 1)).toBeNull();
     expect(boardLaneOf(tasks[9] as PanelTaskRow, 1)).toBeNull();
-    // The count is Waiting on you and the four lanes of work; Dropped is aside.
-    expect(boardCountOf(tiles)).toBe(7);
   });
 
   // INF-3127, the approved plan's rule that a pinned task lists in Pinned
@@ -374,6 +378,50 @@ describe("a tile's one dim word", () => {
   });
 });
 
+// The captain's pick of the board that opens on its tasks (candidate 9 of the
+// practice audit): "Show each fact once per page".
+describe("a tile's status under its lane's name", () => {
+  const go: PanelTaskWait = { id: "backlog", kind: "backlog", label: "Waiting for Start" };
+  const said = (overrides: Partial<PanelTaskRow>, lane: BoardLane) => {
+    const row = task(overrides);
+    const { word, reason, plain } = tileStatusOf(row, lane, taskStatusOf(row));
+    return { word, reason, plain };
+  };
+
+  it("says nothing on backlog work that only waits for Start", () => {
+    const waiting = { waits: [go], queueWait: { line: "Waiting for the first mate’s go" } };
+    expect(said(waiting, "backlog")).toEqual({ word: "", reason: "", plain: true });
+    expect(said(waiting, "earlier").word).toBe("Backlog");
+  });
+
+  it("keeps why on backlog work that something else holds", () => {
+    const blocker: PanelTaskWait = {
+      id: "dependency:FI3-2",
+      kind: "dependency",
+      label: "FI3-2",
+      taskKeys: ["FI3-2"],
+    };
+    const held: (Partial<PanelTaskRow> & { startNotice?: { reason: string } })[] = [
+      { waits: [blocker] },
+      { waits: [go, blocker] },
+      { waits: [go], firstmate: "assigned" },
+      {
+        waits: [go],
+        place: { where: "on Studio", name: "Studio", reach: "out-of-reach" },
+      },
+      { waits: [go], startNotice: { reason: "No crewmate could start." } },
+    ];
+    for (const overrides of held) expect(said(overrides, "backlog").plain).toBe(false);
+  });
+
+  it("drops only the word the lane already says", () => {
+    expect(said({ status: "active", activity: "running" }, "working").word).toBe("");
+    expect(said({ status: "active", activity: "idle" }, "working").word).toBe("Idle");
+    expect(said({ status: "done", closedAt: 1 }, "landed").word).toBe("");
+    expect(said({ status: "done", closedAt: 1 }, "earlier").word).toBe("Done");
+  });
+});
+
 describe("the project chips", () => {
   it("lists All projects then each project with tiles, only for two or more", () => {
     const web = project({ id: "proj-web", key: "WEB", name: "website" });
@@ -582,7 +630,7 @@ describe("Find's earlier matches", () => {
   ]);
   const filter = { query: "search", projectId: null };
 
-  it("keeps done work the board does not list, once each, newest first", () => {
+  it("keeps done work the board does not list, once each, in the search's own order", () => {
     const found = [
       task({ id: "old1", key: "FI3-2", title: "Search older", status: "done", closedAt: 5 }),
       task({ id: "old2", key: "FI3-3", title: "Search oldest", status: "done", closedAt: 9 }),
@@ -601,7 +649,7 @@ describe("Find's earlier matches", () => {
       task({ id: "recent", key: "FI3-1", title: "Search history", status: "done", closedAt: 50 }),
     ];
     const earlier = boardEarlierOf(found, listed, filter);
-    expect(earlier.tiles.map((tile) => tile.task.key)).toEqual(["FI3-3", "FI3-2"]);
+    expect(earlier.tiles.map((tile) => tile.task.key)).toEqual(["FI3-2", "FI3-3"]);
     expect(earlier.capped).toBe(false);
   });
 
@@ -642,13 +690,33 @@ describe("Find's earlier matches", () => {
       ),
     ).toEqual(["WEB-2"]);
     expect(boardEarlierOf(found, listed, filter).tiles.map((tile) => tile.task.key)).toEqual([
-      "WEB-2",
       "FI3-2",
+      "WEB-2",
     ]);
     expect(boardEarlierOf(found, listed, { query: "  ", projectId: null })).toEqual({
       tiles: [],
       capped: false,
     });
+  });
+
+  // INF-8383's approved plan, part 2: Find lists what the search found by words
+  // outside the title. A home from before it sends no match and answers goal
+  // finds too, whose rows would say nothing of why they list.
+  it("keeps a row found by words its title lacks only when the search says where they are", () => {
+    const row = { status: "done" as const, closedAt: 5, projectId: "proj-web" };
+    const found = [
+      {
+        ...task({ id: "r", key: "WEB-3", title: "Shrink the archive", ...row }),
+        match: { in: "report" as const, ref: "7", snippet: "The search came back" },
+      },
+      task({ id: "g", key: "WEB-4", title: "Choose the format", ...row }),
+    ];
+    const keys = (projectId: string | null) =>
+      boardEarlierOf(found, listed, { query: "search", projectId }).tiles.map(
+        (tile) => tile.task.key,
+      );
+    expect(keys(null)).toEqual(["WEB-3"]);
+    expect(keys("proj-r1")).toEqual([]);
   });
 
   it("says an answer as long as the search's limit may have been cut, before narrowing it", () => {

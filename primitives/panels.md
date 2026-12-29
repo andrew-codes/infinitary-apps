@@ -27,7 +27,11 @@ A one-off answer the captain reads once is a card ([cards-and-consent.md](cards-
 - The contract a panel is written against: `PanelProps`, `ServerContext` and `PersonalManifest` in [`../src/shared/personal/contracts.ts`](../src/shared/personal/contracts.ts) (type-only; it generates the workspace's `infinitary-env.d.ts`); the manifest schema and `PLUGIN_HOST_SUPPORT` in [`../src/shared/personal/manifest.ts`](../src/shared/personal/manifest.ts).
 - Mounting: `PersonalPlugins` in [`../src/renderer/src/personal/personalPlugins.ts`](../src/renderer/src/personal/personalPlugins.ts) (every source, in a frame through `FramedPanelBody`) and the frame realm in [`../src/renderer/src/frameRealm/`](../src/renderer/src/frameRealm/) (`framePanelProps`), mounted by `FrameMountRegistry.mountPanel`.
 - The app's own folders: `APP_PANEL_FOLDERS` in [`../src/shared/surfaces.ts`](../src/shared/surfaces.ts), under `src/panels/` or, for a built-in runbook's panel, its folder from `builtinPanelSource` and `RUNBOOK_FRAME_PANELS` in [`../src/shared/plugins/frameLib.ts`](../src/shared/plugins/frameLib.ts).
-- Installing panels and guidance runbooks: `PluginInstaller` and `checkPluginTree` in [`../src/core/plugins/pluginInstaller.ts`](../src/core/plugins/pluginInstaller.ts), with `PluginRecords` the one writer of the `plugins` table.
+- Installing panels and guidance runbooks:
+  `PluginInstaller` in [`../src/core/plugins/pluginInstaller.ts`](../src/core/plugins/pluginInstaller.ts),
+  whose verdict on the fetched files is `checkInstallTree` and `checkPluginTree` in [`../src/core/plugins/installTree.ts`](../src/core/plugins/installTree.ts),
+  with `PluginRecords` the one writer of the `plugins` table;
+  a listed one is named by the public index `ListingIndex` in [`../src/core/plugins/listingIndex.ts`](../src/core/plugins/listingIndex.ts) reads.
 - The store: `PersonalStore` over `plugin_kv` in [`../src/core/personal/personalStore.ts`](../src/core/personal/personalStore.ts).
 - The switch: `ShellPreferencesService.setPersonalPanels` in [`../src/core/preferences/shellPreferences.ts`](../src/core/preferences/shellPreferences.ts); safe mode in [`../src/core/personal/safeMode.ts`](../src/core/personal/safeMode.ts).
 
@@ -35,11 +39,30 @@ A one-off answer the captain reads once is a card ([cards-and-consent.md](cards-
 
 Registration is atomic: `registerPlugin` refuses any grant the host cannot serve (`PluginCapabilityError`), requires a binding for every declared contribution and no stray one, and unwinds everything on a refusal.
 Visibility is data, never a verb: a panel's content source returns null while its presence rule is unsatisfied, and `presence: { "code": true }` lets a panel's own code say whether it shows.
-The manifest declares title, placement, order, size, reads, views, integrations, store cap, card views, header buttons and commands; the host draws them as its own chrome and attributes the panel ("yours", the maker's name, or nothing for the app's own).
+The manifest declares title,
+placement,
+order,
+size,
+reads,
+views,
+integrations,
+store cap,
+card views,
+header buttons and commands;
+the host draws them as its own chrome and attributes the panel:
+the maker's or project's name,
+or nothing for the app's own,
+the captain's own and an added one that names no maker.
 A personal panel lives in `userData/fleet/personal/<id>/` and is built by a crewmate on a personal task that builds in place ([projects-and-working-copies.md](projects-and-working-copies.md)); the rails keep the last commit while working files run apart as a draft.
 The compiler output is content-addressed, so a new hash is the version, the hot reload (a new frame) and the core's cache bust.
 A captain's own `server.ts` runs in a process of its own, owned by the core's `PanelRuntimes` for every source: actions are callable by name, its store answers asynchronously one ask at a time, background tasks run on its own timers clamped up to `MIN_BACKGROUND_INTERVAL_MS`, a run in flight is skipped rather than overlapped, and a throw is logged with the timer kept.
 A panel whose loop goes silent past `PANEL_SILENCE_MS`, whose process does not start within `PANEL_START_MS`, or whose process ends, is stopped alone and stays stopped until the captain's Retry (`docs/personal-panels.md`, "Background work runs apart" and "A stopped panel").
+The captain's own panel may offer some of those actions to the first mate,
+the crew and Automation (`offers` in its manifest):
+they reach it as an [integration](integrations.md),
+each action under its own rule,
+and run through the same process call its page makes (`docs/personal-panels.md`,
+"What a panel offers").
 Removing a panel has one owner, `removePanel` in [`../src/core/personal/panelRemoval.ts`](../src/core/personal/panelRemoval.ts), behind every door - `personalize remove`, a Settings → Panels row and the main window's remove zone or ⌫ on a chevron (`inf:plugins:remove`, each after a question): it takes a panel out in one commit (or uninstalls an installed one), forgets its place and says so on the feed, and refuses while a live turn is building it; a runbook's panel goes with its runbook's switch instead, and the `panels` switch and safe mode take back all three roots in the same tick.
 
 ## Authority

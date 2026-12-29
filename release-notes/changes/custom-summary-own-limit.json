@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "custom-summary-own-limit",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate no longer gets stuck shortening a long conversation on a custom provider",
+      "body": "On a custom provider, a long conversation's summary was held to the short limit meant for replies, so a longer one was cut off, thrown away and asked for again with every message, and your first mate could stop answering. A summary now gets all the output your provider's model allows. If one still does not fit, your first mate opens a fresh conversation and answers you there.",
+      "noPicture": "No screen changes: your first mate keeps answering where it used to stop.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

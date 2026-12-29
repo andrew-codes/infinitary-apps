@@ -7,7 +7,6 @@ import { DECISION_APPROVAL_VERSION } from "@shared/decisionUses";
 import { type EffectivePolicy, NO_POLICY } from "@shared/managedPolicy";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { StubApi } from "../../../tests/helpers/anthropicDialect";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { PI_CONTRACT_MODEL, piContractWorld } from "../../../tests/helpers/piContractWorld";
 import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
 import {
@@ -24,8 +23,6 @@ import { ActionGate } from "../policy/actionGateService";
 import { blockedText } from "../policy/actionOrder";
 import type { ModelSession } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
-
-keepCrewGroupsOff();
 
 /**
  * The captain's words: "these model calls all go to the decision model,

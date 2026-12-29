@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-title-moved-line",
+      "reason": "An agent's by-key timeline read now marks a reader-written parent title in the line saying a task moved under it, as link lines already do; the person's screens show the same words as before."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "test-choosing-turn",
+      "reason": "Internal: this repository's own `pnpm test:repeats` command lets two runs at a time choose their tests before they join the load line, so many runs started again after an app restart no longer load their test selections together. Nothing a person sees in the app changes."
+    }
+  ]
+}

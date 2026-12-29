@@ -278,7 +278,7 @@ test("Settings' tabs follow the arrow keys, and F6 moves between the tabs and th
   const launched = await launchApp();
   try {
     const { app, page } = launched;
-    await expect(promptInput(page)).toBeVisible();
+    await expect(page.locator('[data-first-run-gate="open"]')).toBeVisible();
     await pressWindowKey(app, ",", ["meta"]);
     const selected = page.getByRole("tab", { selected: true });
     await expect(selected).toBeVisible();

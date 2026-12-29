@@ -292,19 +292,18 @@ test("an older Jev approval asks once from the keyboard, beside the locked task 
     }, DECISION_FIRST_APPROVAL_VERSION);
     await pressKey(running.page.getByRole("button", { name: "Settings", exact: true }), "Enter");
     await pressKey(running.page.getByRole("tab", { name: "Intelligence", exact: true }), "Enter");
-    const models = await openModelsBoard(running.page);
-    const uses = models.getByRole("region", { name: DECISION_USES_WORDS.group, exact: true });
+    // Decisions is a section beside Models (INF-17677, candidate 23).
+    const section = running.page.locator('[data-slot-group="decisions"]');
+    const uses = section.getByRole("region", { name: DECISION_USES_WORDS.group, exact: true });
     const locked = uses.getByRole("switch", { name: kind.name, exact: true });
     const replies = uses.getByRole("switch", { name: replyChecks.name, exact: true });
 
-    await pressKey(
-      models.getByRole("button", { name: "Decision model actions", exact: true }),
-      "Tab",
-    );
+    // The Uses list follows the Decisions list: Tab from its last step lands on the first switch.
+    await pressKey(section.locator("[data-decisions-list] button").last(), "Tab");
     await expect(locked).toBeFocused();
     await expect(locked).toHaveAttribute("aria-checked", "true");
     await expect(locked).toHaveAttribute("aria-disabled", "true");
-    await expect(locked).toHaveAccessibleDescription(DECISION_USES_WORDS.locked);
+    await expect(locked).toHaveAccessibleDescription(`${DECISION_USES_WORDS.locked} ${kind.reads}`);
     await pressKey(locked, "Space");
     await expect(locked).toHaveAttribute("aria-checked", "true");
     expect(switchOf(await decisions(), kind.id)).toBe(true);

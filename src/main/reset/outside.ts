@@ -28,6 +28,7 @@ import {
   inKeychainTurn,
   loadDarwinCustodyApi,
 } from "../host/darwinSecretCustody";
+import { linuxSealedCustody } from "../host/linuxSealedCustody";
 import {
   createLinuxSecretCustody,
   type LibsecretApi,
@@ -47,7 +48,13 @@ import { accountKeychainPath } from "../runEnvironment";
  * reaches any of it; an isolated or chosen folder has none of these.
  */
 
-const SLOTS: readonly CustodySlot[] = ["root", "authority-head", "post-quantum", "forge-sign-ins"];
+const SLOTS: readonly CustodySlot[] = [
+  "root",
+  "authority-head",
+  "task-uses-head",
+  "post-quantum",
+  "forge-sign-ins",
+];
 
 /** macOS's own folder names under a home folder, the same in every language. */
 const MAC_FOLDERS = {
@@ -89,7 +96,14 @@ export function passwordStoreCustodies(input: {
   }
   if (input.platform === "linux") {
     const api = loadLibsecretApi();
-    return api && names.map((store) => createLinuxSecretCustody(api, { store }));
+    return names.map((name) =>
+      linuxSealedCustody({
+        name,
+        standby: name === SECRET_STANDBY_NAMES[input.flavor],
+        keyring: createLinuxSecretCustody(api, { store: name }),
+        screen: async () => true,
+      }),
+    );
   }
   if (input.platform === "win32") {
     const api = loadWindowsCustodyApi();

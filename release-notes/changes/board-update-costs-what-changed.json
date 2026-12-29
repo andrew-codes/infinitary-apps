@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "board-update-costs-what-changed",
+      "kind": "fix",
+      "area": "other",
+      "title": "Fewer short pauses while your crew works",
+      "body": "Each time a task moved, the app sorted and counted every task it shows before it passed the change on, about once a second on a busy day, and clicks and keys waited meanwhile. It now works out only the tasks the change reached, so an update takes about a fifth of the time.",
+      "noPicture": "No screen changes: the app answers clicks and keys sooner while tasks move.",
+      "noDocsSite": "No docs site page describes how the app brings the task list up to date; what it shows is unchanged.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

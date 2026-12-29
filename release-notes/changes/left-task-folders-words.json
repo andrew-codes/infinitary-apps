@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "left-task-folders-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Google content is deleted from the task folders a move leaves behind",
+      "body": "When a task moves to another computer, a Gmail attachment it saved could stay in its old folder on your first mate's computer until the task closed. When a task moves off a computer that is out of reach, the copy it leaves there kept Google and X content past its 30 days, and Delete Google content missed it. Both now go from those folders, on a computer out of reach once it is back, and content you deleted no longer returns when that copy's record is brought home.",
+      "noPicture": "Nothing on screen changes its look; the content goes from files on disk, and the answer to a delete already had a sentence for a computer that follows later.",
+      "noDocsSite": "The integrations page already says what your first mate and crew read is replaced by a note after 30 days, or at once when you delete it, and this makes that true of the folders a move leaves behind.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

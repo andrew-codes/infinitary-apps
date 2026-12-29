@@ -67,7 +67,16 @@ import Testing
                 else { draft.answers.append(answer) }
             }
             if let words { revisions["words"] = draft.revision; draft.words = words }
+            if case .object(let fields) = asked, let pick = fields["reviewModel"], current("reviewModel") {
+                revisions["reviewModel"] = draft.revision; draft.reviewModel = pick
+            }
             return .object(["draft": draft.json])
+        }
+
+        /// Another screen's model pick, `.null` for Auto, taken as `elsewhere` takes its answers.
+        func elsewhere(pick: PhoneJSON) -> PhoneCardDraft {
+            _ = change(.object(["since": .number(Double(draft.revision)), "reviewModel": pick]))
+            return draft
         }
 
         /// Another screen's change, taken over everything the phone sent: the draft its live frame carries.
@@ -478,6 +487,93 @@ import Testing
         #expect(home.sent.count == 1)
     }
 
+    /// Formal verification, bounded check (docs/card-authoring.md, "Unsent picks follow you"; the ask, a pick "displayed
+    /// more visibly directly in the button", which every screen's button shows): the last model picked for a card's
+    /// review button is the one the phone and the computer both hold, where a pick made here and not yet sent counts as
+    /// later than one another screen makes meanwhile, and Auto is a pick like any other; and a computer that reads no
+    /// pick is sent none and shows none here. Every run of one to three picks, each made here or elsewhere, a model or
+    /// Auto, each with or without a pause past the quiet window before it, on a computer that reads picks and one that
+    /// does not, runs on the real `PhoneCardDrafts` and `PhoneDraftSync`.
+    @Test func theLastModelPickedIsTheOneBothScreensHoldInEveryOrder() async {
+        struct Step { var here: Bool; var pick: PhoneReviewPick? }
+        let sol = PhoneReviewPick(actionID: "critique", model: "openai-codex/gpt-6.2-sol", level: "high", name: "GPT-6.2 Sol")
+        let normal = PhoneReviewPick(actionID: "critique", level: "medium")
+        let steps = [Step(here: true, pick: sol), Step(here: true, pick: nil), Step(here: false, pick: normal), Step(here: false, pick: nil)]
+        var runs: [[Step]] = [[]]
+        for length in 1...3 { runs += runs.filter { $0.count == length - 1 }.flatMap { run in steps.map { run + [$0] } } }
+        runs.removeFirst()
+        var failures: [String] = []
+        var cases = 0
+        for takes in [true, false] {
+            for run in runs {
+                for mask in 0..<(1 << run.count) {
+                    cases += 1
+                    let home = Home()
+                    let kept = Kept(Self.draft("card-1", revision: 1))
+                    home.answer = { _, change in kept.change(change) }
+                    home.drafts.takesReviewModels = takes
+                    home.drafts.cards([Self.card("card-1")])
+                    home.drafts.welcome([kept.draft])
+                    await home.settle()
+                    // What the rule says: the pick the phone shows, the one the computer holds, and whether one here waits.
+                    var shown: PhoneReviewPick?, held: PhoneReviewPick?, waits = false
+                    for (at, step) in run.enumerated() {
+                        if mask & (1 << at) != 0 {
+                            await home.quiet()
+                            if waits { held = shown; waits = false }
+                        }
+                        if step.here {
+                            home.drafts.pick("card-1", reviewModel: step.pick)
+                            if shown != step.pick { shown = step.pick; waits = shown != held }
+                        } else {
+                            home.drafts.heard(kept.elsewhere(pick: step.pick?.stored ?? .null))
+                            held = step.pick
+                            if !waits { shown = held }
+                        }
+                        await home.settle()
+                    }
+                    await home.quiet()
+                    if waits { held = shown }
+                    let got = (home.drafts.reviewModels["card-1"].flatMap(PhoneReviewPick.init), PhoneReviewPick(kept.draft.reviewModel))
+                    let elsewhere = run.last { !$0.here }?.pick
+                    let want: (PhoneReviewPick?, PhoneReviewPick?) = takes ? (shown, held) : (nil, elsewhere)
+                    if got != want || !takes && !home.sent.isEmpty {
+                        let words = run.indices.map { "\(mask & (1 << $0) != 0 ? "pause " : "")\(run[$0].here ? "here" : "elsewhere") \(run[$0].pick?.shown ?? "Auto")" }
+                        failures.append("\(takes ? "reads" : "older"), \(words.joined(separator: ", ")): \(got), not \(want), sent \(home.sent.count)")
+                    }
+                }
+            }
+        }
+        #expect(failures == [])
+        // 4 runs of one pick, 16 of two and 64 of three, each with a pause or none before every pick, on both computers.
+        #expect(cases == 2 * (4 * 2 + 16 * 4 + 64 * 8))
+    }
+
+    /// Going back to Auto reaches the computer as JSON's null, never as a part left out, which would keep the old pick.
+    /// The captain's answer, "a pick holds on that card only": going back to Auto on one card, or picking on it, leaves
+    /// another card's pick as it was and sends nothing for that card.
+    @Test func autoGoesAsANullPick() async {
+        let home = Home()
+        home.answer = { _, change in .object(["draft": Self.draft("card-1", revision: home.sent.count).json]) }
+        home.drafts.takesReviewModels = true
+        home.drafts.cards([Self.card("card-1"), Self.card("card-2")])
+        var held = Self.draft("card-1", revision: 0), other = Self.draft("card-2", revision: 0)
+        held.reviewModel = PhoneReviewPick(actionID: "critique", level: "high").stored
+        let medium = PhoneReviewPick(actionID: "critique", level: "medium")
+        other.reviewModel = medium.stored
+        home.drafts.welcome([held, other])
+        #expect(home.drafts.reviewModels["card-1"] != nil)
+        home.drafts.pick("card-1", reviewModel: nil)
+        await home.pause()
+        #expect(home.sent.map(\.change) == [.object(["since": .number(0), "lifecycle": .string("open-1"), "reviewModel": .null])])
+        #expect(home.drafts.reviewModels["card-2"].flatMap(PhoneReviewPick.init) == medium)
+
+        home.drafts.pick("card-1", reviewModel: PhoneReviewPick(actionID: "critique", level: "low"))
+        await home.pause()
+        #expect(home.sent.map(\.card) == ["card-1", "card-1"])
+        #expect(home.drafts.reviewModels["card-2"].flatMap(PhoneReviewPick.init) == medium)
+    }
+
     @Test func aCardClosedElsewhereLetsItsDraftGo() async {
         let home = await joined()
         home.answer = { _, _ in .object(["refused": .string("closed")]) }
@@ -529,6 +625,7 @@ private extension PhoneCardDraft {
     var json: PhoneJSON {
         var fields: [String: PhoneJSON] = ["cardId": .string(cardID), "revision": .number(Double(revision)),
                                            "answers": .array(answers), "words": .string(words), "notes": .array(notes)]
+        if reviewModel != .null { fields["reviewModel"] = reviewModel }
         if let lifecycle { fields["lifecycle"] = .string(lifecycle) }
         return .object(fields)
     }

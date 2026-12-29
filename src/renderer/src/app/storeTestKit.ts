@@ -2,6 +2,11 @@ import type { Card } from "@shared/cards";
 import { expect } from "vitest";
 import { useShellStore } from "./store";
 
+// The store loads first: it and the look import each other, and reached through the look
+// it would build itself from slices that have not loaded yet.
+
+import { appearanceSlice } from "./appearance";
+
 /**
  * What the window store's test files share (store.test.ts and one file per
  * slice beside its module): a card and its gesture, a picture, and the one
@@ -55,9 +60,19 @@ export const viewOfOlderHome = {
   },
 };
 
-/** Puts the whole store back as it was created: every slice's state and actions. */
+/**
+ * Puts the whole store back as it was created: every slice's state and actions. The look's
+ * slice is made anew, since its saver holds the last saved look outside the store's state,
+ * and unit files share a worker: a kept saver hands one file's look to the next.
+ */
 export function resetShell(): void {
-  useShellStore.setState(useShellStore.getInitialState(), true);
+  useShellStore.setState(
+    {
+      ...useShellStore.getInitialState(),
+      ...appearanceSlice(useShellStore.setState, useShellStore.getState),
+    },
+    true,
+  );
 }
 
 /** Lets every answer the store waits on, and what it does with each, run through. */

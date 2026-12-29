@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "read-only-install-skills-refresh",
+      "kind": "fix",
+      "area": "updates",
+      "title": "Personalizing the app follows the newest guidance on read-only installs",
+      "body": "On an install whose files are read-only, such as one through Nix, the guidance the app gives the crewmate that personalizes it stopped updating after the first version, so that crewmate could follow old design and panel rules. The app now writes that guidance as files it can replace, and the first start after an update refreshes copies an earlier version left read-only.",
+      "noPicture": "No screen changes: the crewmate that personalizes the app reads refreshed guidance.",
+      "noDocsSite": "No docs site page describes how the personalizing crewmate's guidance is kept up to date.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

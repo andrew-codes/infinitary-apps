@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-organization-managed-first-launch",
+      "reason": "Adds to the documentation site's Manage Infinitary in your organization page, in every shipped language, what the first launch offers on a managed computer; nothing in the app changes."
+    }
+  ]
+}

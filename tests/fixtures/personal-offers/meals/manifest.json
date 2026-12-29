@@ -1,0 +1,27 @@
+{
+  "title": "Meals",
+  "api": 2,
+  "placement": { "x": "right", "y": "top" },
+  "offers": [
+    {
+      "id": "add_meal",
+      "description": "Add one meal to a day of this week's plan.",
+      "effect": "changes",
+      "input": {
+        "type": "object",
+        "properties": {
+          "day": { "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] },
+          "meal": { "type": "string", "minLength": 1 }
+        },
+        "required": ["day", "meal"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "list_meals",
+      "description": "Read this week's plan, a meal for each day that has one.",
+      "effect": "reads",
+      "input": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "android-dark-card-body-clear",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Cards on Android no longer show a gray block in dark themes",
+      "body": "In the Android app, a card's words now sit straight on the card in Dark and in every dark color theme, as they do on the iPhone. Before, a flat gray block lay behind them.",
+      "picture": {
+        "dark": "android-dark-card-body-clear-dark.webp",
+        "light": "android-dark-card-body-clear-light.webp",
+        "alt": "A card in the Android app: its question sits straight on the card, with no block behind the words"
+      },
+      "noDocsSite": "The docs site does not describe the color behind a card's words; only that color changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

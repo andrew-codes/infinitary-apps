@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hostPlatformProfile } from "@core/platform";
 import { COLOR_THEME_ATTRIBUTE, COLOR_THEME_SHEET } from "@shared/colorThemes";
+import { BARS_TAKE_ROOM_ATTRIBUTE } from "@shared/scrollBars";
 import { app, BrowserWindow, screen, type WebContents } from "electron";
 import { frontWindows } from "../windows";
 import { pngSize } from "./pageProtocol";
@@ -10,9 +11,10 @@ import {
   buildCaptureHtml,
   CAPTURE_WINDOW_BACKGROUND,
   type CaptureFrame,
+  type CapturePlace,
   type CaptureTheme,
 } from "./panelCaptureDocument";
-import { CaptureDeadline } from "./panelCaptureWait";
+import { CAPTURE_WAIT_MS, CaptureDeadline } from "./panelCaptureWait";
 
 /**
  * Photographs one docked side panel in one token theme.
@@ -22,9 +24,10 @@ import { CaptureDeadline } from "./panelCaptureWait";
  * window's theme attribute is never written: that write used to flash the
  * whole UI into the light theme (and back) on every `capture_panel`, because
  * the token files key `--bg-0` off `body`. The capture window is never shown:
- * it draws for the picture as a hidden capturer (`drawnPicture`), or on Linux
- * offscreen (`DRAW_OFFSCREEN`). Every wait shares one bound
- * (`CaptureDeadline`), whose refusal names the step that never answered.
+ * it draws for the picture as a hidden capturer (`drawnPicture`) on the Mac,
+ * and offscreen elsewhere (`DRAW_OFFSCREEN`). Every wait shares one bound
+ * (`CaptureDeadline`), whose refusal names the step that never answered,
+ * and the caller's stop ends every wait at once.
  */
 
 /** A rail animates its width open; the box is read until two reads agree, bounded. */
@@ -34,14 +37,18 @@ const CAPTURE_STABLE_MAX_POLLS = 30;
 const captureWindows = new Set<BrowserWindow>();
 
 /**
- * Linux draws the hidden copy offscreen, into memory, with no window on the
- * desktop at all. Under a Wayland compositor a window that is never shown is
- * never given a frame, so the screenshot command on it never answers
- * (outside issue #1111); X11 takes the same path, so the Linux journeys,
- * which run on X11, check the one Linux path. Its scale is the display's
- * under the app's window, as a hidden window there draws at.
+ * Linux and Windows draw the hidden copy offscreen, into memory, with no
+ * window on the desktop at all. Under a Wayland compositor a window that is
+ * never shown is never given a frame, so the screenshot command on it never
+ * answers (outside issue #1111); X11 takes the same path, so the Linux
+ * journeys, which run on X11, check the one Linux path. Windows gives a
+ * never-shown window no frame either, shown, covered or minimized app window
+ * alike (outside issues #846, #1371 and #1507), while the offscreen copy
+ * draws there in a quarter of a second. Its scale is the display's under the
+ * app's window, as a hidden window there draws at. The Mac draws the hidden
+ * copy as a hidden capturer and keeps that path.
  */
-const DRAW_OFFSCREEN = hostPlatformProfile().system === "linux";
+const DRAW_OFFSCREEN = !hostPlatformProfile().mac;
 
 /** Ready once the capture copy's own fonts are loaded. */
 const FONTS_READY_SCRIPT =
@@ -52,7 +59,7 @@ const FONTS_READY_SCRIPT =
  * still miss a framed panel's content (outside issue #1111, on Linux under
  * X11 and Wayland). The copy waits for each frame's fonts too and then two
  * animation frames, so a frame holding all of it is drawn before the
- * picture. A hidden window on another system may never run an animation
+ * picture. A hidden window not drawn offscreen may never run an animation
  * frame, so only the offscreen copy waits for one.
  */
 // i18n-exempt: script source the capture copy runs, never read by a person.
@@ -79,6 +86,7 @@ type Snapshot = {
   colorTheme: string | null;
   /** The window's color theme rule and the base it was laid on, or null for plain Dark or Light. */
   colorSheet: { rule: string; base: string | null } | null;
+  place: CapturePlace;
 };
 
 function appWindow(): BrowserWindow | null {
@@ -196,7 +204,13 @@ ${CSS_COLLECTOR}
     const colorTheme = document.body.getAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)});
     const sheet = document.getElementById(${JSON.stringify(COLOR_THEME_SHEET.id)});
     const colorSheet = sheet ? { rule: sheet.textContent || "", base: sheet.getAttribute(${JSON.stringify(COLOR_THEME_SHEET.base)}) } : null;
-    return collectCss().then((css) => ({ html, css, width: box.width, height: box.height, frames, colorTheme, colorSheet }));
+    const root = document.documentElement;
+    const place = {
+      rail: el.closest("[data-panel-draft]") ? "right" : (el.closest("[data-rail]")?.getAttribute("data-rail") ?? null),
+      barsTakeRoom: root.hasAttribute(${JSON.stringify(BARS_TAKE_ROOM_ATTRIBUTE)}),
+      dir: root.getAttribute("dir"),
+    };
+    return collectCss().then((css) => ({ html, css, width: box.width, height: box.height, frames, colorTheme, colorSheet, place }));
   })()`;
 }
 
@@ -372,6 +386,7 @@ async function renderSnapshot(
         theme,
         colorTheme: snapshot.colorTheme,
         colorSheet: snapshot.colorSheet,
+        place: snapshot.place,
         width,
         height,
       }),
@@ -394,13 +409,16 @@ async function renderSnapshot(
   }
 }
 
-export async function captureDockedPanel(input: {
-  panelId: string;
-  theme: CaptureTheme;
-}): Promise<{ png: Buffer; width: number; height: number } | null | "no-window"> {
+export async function captureDockedPanel(
+  input: {
+    panelId: string;
+    theme: CaptureTheme;
+  },
+  signal?: AbortSignal,
+): Promise<{ png: Buffer; width: number; height: number } | null | "no-window"> {
   const win = appWindow();
   if (!win || win.isDestroyed()) return "no-window";
-  const deadline = new CaptureDeadline();
+  const deadline = new CaptureDeadline(CAPTURE_WAIT_MS, Date.now, signal);
   const box = await stablePanelBox(win, input.panelId, deadline);
   if (!box) return null;
   const snapshot = (await deadline.step(

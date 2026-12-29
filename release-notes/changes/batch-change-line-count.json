@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-change-line-count",
+      "kind": "fix",
+      "area": "projects",
+      "title": "The merge card counts only the lines a batch carries of a change",
+      "body": "When a crewmate built its change on a version of a batch, the merge card's line count could include other changes' work that the batch leaves out, or miss lines of the change's own earlier version that the batch still carries. The count now matches what the batch merges of that change.",
+      "noPicture": "Only the numbers in the merge card's line count change, and only for changes built on a batch version; the card looks the same.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

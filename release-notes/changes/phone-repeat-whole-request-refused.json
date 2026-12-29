@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-repeat-whole-request-refused",
+      "reason": "Internal: the phone and Android checks refuse a diagnostic branch's repeat whole request after a failure and name the one-part retry instead; it changes only how the project is checked, and nothing a person sees changes."
+    }
+  ]
+}

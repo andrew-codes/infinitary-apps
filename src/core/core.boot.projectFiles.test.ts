@@ -133,3 +133,101 @@ describe("a merge card on a change to the project's own files, open at a restart
     ]);
   }, 60_000);
 });
+
+/**
+ * INF-14675's approved plan, parts 1 and 2, and INF-8221's: the card that adds
+ * a folder, and the one that moves its repository to another project, say what
+ * the folder's own `.infinitary/` files bring. Each card's own tests hold its
+ * words over counts they are handed; this holds that the booted core counts a
+ * real folder's files for both.
+ */
+describe("a folder whose own files bring a rule, a runbook and a panel", () => {
+  let core: Core | undefined;
+  let userDataDir: string;
+
+  afterEach(async () => {
+    await core?.dispose();
+    core = undefined;
+    await catalogRefreshesSettled();
+    rmSync(userDataDir, { recursive: true, force: true });
+  });
+
+  it("is counted on the card that adds it and on the card that moves it to another project", async () => {
+    userDataDir = scratchDir("infinitary-core-project-files-count-");
+    process.env.PI_OFFLINE = "1";
+    core = await startCore(fakeHost(userDataDir).host);
+    const { repos, projectFiles, projectSetups, projectChanges, supervisor } = core.services;
+    const folder = scratchDir("infinitary-core-tide-tables-");
+    const files: Record<string, string> = {
+      "README.md": "# Tide tables\n",
+      ".infinitary/rules/nightly.json": JSON.stringify({
+        name: "Nightly sweep",
+        when: { kind: "every", minutes: 1440 },
+      }),
+      ".infinitary/rules/nightly.md": "Sweep the docs for broken links.",
+      ".infinitary/runbooks/release/runbook.json": JSON.stringify({
+        id: "release",
+        name: "Release",
+        description: "How a release of the tide tables goes out.",
+        firstmate: "firstmate.md",
+        firstmateWhen: "Before planning a release.",
+      }),
+      ".infinitary/runbooks/release/firstmate.md": "Plan each release with its notes first.\n",
+      ".infinitary/panels/deploys/manifest.json": JSON.stringify({
+        title: "Deploys",
+        placement: { x: "left", y: "top" },
+        size: "content",
+        reads: ["tasks"],
+      }),
+      ".infinitary/panels/deploys/panel.tsx":
+        "export default function Panel() {\n  return <p>Deploys</p>;\n}\n",
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+    await git(folder, ["init", "--quiet", "--initial-branch=main"]);
+    await git(folder, ["add", "-A"]);
+    await git(folder, [
+      "-c",
+      "user.name=Harbour",
+      "-c",
+      "user.email=harbour@localhost",
+      "commit",
+      "--quiet",
+      "-m",
+      "Start the tide tables",
+    ]);
+    const missing = (cardId: string | undefined, lines: string[]) => {
+      const card = supervisor.cards.snapshot().find((each) => each.id === cardId);
+      const body = (card?.body ?? "").replaceAll("&#39;", "'");
+      return lines.filter((line) => !body.includes(`>${line}<`));
+    };
+
+    const setup = await projectSetups.propose({ kind: "adopt", path: folder, name: "tide-tables" });
+    expect(
+      missing(setup.cardId, [
+        "Its files bring 1 runbook, which arrives off; Settings, Runbooks turns it on.",
+        "Its files bring 1 panel, which arrives off; Settings, Panels turns it on.",
+      ]),
+    ).toEqual([]);
+
+    const { repo } = await repos.setup({ kind: "adopt", path: folder, name: "tide-tables" });
+    const { repo: sea } = await repos.setup({ kind: "init", name: "sea" });
+    await projectFiles.read(repo.id, { fetch: false });
+    const project = repos.projectOf(sea.id);
+    if (!project) throw new Error("The sea repository has no project.");
+    await projectChanges.request(
+      "project-move",
+      { repoIds: [repo.id], project: project.key },
+      { kind: "firstmate", wake: "other" },
+    );
+    expect(
+      missing(`card-project-change-project-move-${project.id}`, [
+        "1 automation from the moving repositories' files moves to sea turned off; turn it on again there.",
+        "1 runbook from the moving repositories' files arrives in sea off; add it again there to use it.",
+        "1 panel from the moving repositories' files arrives in sea off; add it again there to show it.",
+      ]),
+    ).toEqual([]);
+  }, 60_000);
+});

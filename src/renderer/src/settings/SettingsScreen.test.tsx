@@ -49,6 +49,7 @@ describe("Settings column", () => {
         "integrations",
         "secrets", // INF-7970's approved plan, part 1: Secrets at the same bar as there.
         "devices",
+        "community", // INF-17153's approved plan: its pages open from every window.
       ]);
     } finally {
       remove();

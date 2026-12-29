@@ -39,10 +39,10 @@ A reference or a Knowledge used row puts it up with the inspector on that entry 
 
 Under the title row, top to bottom:
 
-- **Its row**, over a `--line-1` hairline: Find, a small input ("Concept, alias or finding", or "Direction") at the right.
+- **Its one row**, over a `--line-1` hairline: the tabs at the left and Find at the right, a small input whose placeholder says what it finds ("Concept, alias or finding", or "Direction") with no word beside it; when they do not fit, Find takes a second row.
   There is one captain-owned graph and no Collection picker or Older notes control.
-- **The tabs**: Directions, Graph, Concepts and Findings, text buttons in `--text-sm` `--fg-2` as a `tablist`; the selected one is `--accent-dim` with an `--accent` border and `--fg-1`. ← → move between them.
-  On Directions, a Project filter at the right offers All projects, Everywhere (read by every crewmate in every project), First mate only (the captain scope, which no crewmate reads), and registered projects.
+- **The tabs**, in that row: Directions, Graph, Concepts and Findings, text buttons in `--text-sm` `--fg-2` as a `tablist`; the selected one is `--accent-dim` with an `--accent` border and `--fg-1`. ← → move between them.
+  On Directions, a Project filter beside Find offers All projects, Everywhere (read by every crewmate in every project), First mate only (the captain scope, which no crewmate reads), and registered projects.
   It filters only directions and leaves the graph unchanged.
 - **The body**: the tab's pane on the left and the inspector on the right, a `--line-1` rule between them; the inspector is 300px wide and both scroll on their own.
 - **The live line** under the body: what the last selection or camera move did, `--text-sm` `--fg-3` (`role="status"`), with no height while empty.
@@ -55,14 +55,17 @@ One accent per card: `--accent` marks the selected thing - a concept, a connecti
 
 Concepts only, never findings or sources: a finding's evidence stays beside it in the inspector, not as hundreds of extra points.
 
-- **Its head**: the count in mono `--text-xs` `--fg-3` ("9 concepts · 12 connections · 3D", or "75 of 140 concepts shown · 65 not shown" when the collection is larger than a view), then Focus nearby with its hops select (1 or 2 hops) and Reset view, small quiet buttons, at the right.
+- **Its head**: the count in mono `--text-xs` `--fg-3` ("9 concepts · 12 connections · 3D", or "75 of 140 concepts shown · 65 not shown" when the collection is larger than a view), then Focus nearby with its hops select (1 or 2 hops), small quiet buttons, at the right.
   Focus nearby shows the selected concept and its neighborhood; pressed again it shows the collection.
-- **The drawing**: an SVG at the pane's width and 360px tall on `--bg-1`, a `--line-1` border and `--radius-m`; it is one Tab stop (`role="listbox"`, each concept an option) and draws the focus ring while it has focus.
+- **The drawing**: an SVG at the pane's width and 336px tall on `--bg-1`, so it shows whole with its controls on a 14-inch laptop, a `--line-1` border and `--radius-m`; it is one Tab stop (`role="listbox"`, each concept an option) and draws the focus ring while it has focus.
   Each concept is a dot at its real 3D place, drawn back to front under perspective: a nearer dot is larger and stronger (`--fg-3` at 80% near, down to 40% far), a farther one smaller and fainter.
   The selected concept is `--accent` with a ring; its label and its neighbors' labels are drawn, and every other label only where it fits.
   A label is a `--bg-2` tag at 93% with `--radius-s`, the name in `--text-sm` `--fg-2` (`--fg-1` when selected), placed above or below its dot where it overlaps no other label, with a `--fg-3` leader back to its dot; a label that cannot be placed is not drawn.
   The layout is computed once from the collection and stays put while exploring: no idle rotation, no drift, no simulation running, no stars or decoration.
-- **Under it**: the legend, "Solid arrow: recorded claim · Dashed line: read together · Depth is layout only", in `--text-xs` `--fg-3`; then Orbit left, Orbit right, Zoom in and Zoom out as small quiet buttons with the zoom in mono ("100%"); then the key hint, "Left or right drag: orbit · Scroll while focused: zoom" and "Arrows: select · Shift + arrows: orbit · Enter: inspect · Home: reset", in `--text-sm` `--fg-3`.
+- **Under it**: the legend, "Solid arrow: recorded claim · Dashed line: read together · Depth is layout only", in `--text-xs` `--fg-3`.
+- **Its camera controls**, inside the drawing at its bottom end corner on `--bg-1`: Orbit left, Orbit right, Zoom out, the zoom in mono ("100%"), Zoom in - 24px icon buttons, each naming itself and its key on rest - and Reset view, a small quiet text button.
+  No label is drawn under them.
+  The pointer and key hints are read with the drawing's accessible description and not drawn.
 - At most 75 concepts and 200 connections are drawn; a larger collection draws its most connected concepts and says how many are not shown, and Focus nearby or Find narrows it.
 
 ### Connections

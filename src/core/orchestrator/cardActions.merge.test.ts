@@ -880,7 +880,13 @@ describe("decision actions", () => {
     expect(card.actions).toEqual([
       { id: "mock-clock", label: "Mock the clock", variant: "secondary" },
       { id: "await-queue", label: "Await the queue", variant: "primary", default: true },
-      { id: DECLINE_ACTION_ID, label: DECLINE_LABEL, variant: "ghost", declines: true },
+      {
+        id: DECLINE_ACTION_ID,
+        label: DECLINE_LABEL,
+        labelSaid: { m: "cardDecline" },
+        variant: "ghost",
+        declines: true,
+      },
     ]);
   });
 

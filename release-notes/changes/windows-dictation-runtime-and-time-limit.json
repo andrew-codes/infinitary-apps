@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "windows-dictation-runtime-and-time-limit",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Dictation works on a fresh Windows PC and never stays on transcribing",
+      "body": "On a Windows PC without Microsoft's Visual C++ runtime, dictation was hidden; the Windows app now carries the runtime its speech model needs. A transcription that takes far too long now ends with \"Could not transcribe that. You can still type.\" instead of staying on transcribing, and the next press starts afresh. Turning Dictation off stops a transcription still running. Where a Windows PC's only display adapter is Microsoft's software one, as in a virtual machine, dictation is off.",
+      "noPicture": "The message box shows its existing hints and could-not-transcribe line; what changes is when each appears.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
- * How large the panels' log grows before it moves aside: the file and the
+ * How large a log grows before it moves aside: the file and the
  * one before it stay on disk, so the log never takes more than twice this.
  */
 export const PANEL_LOG_MAX_BYTES = 1024 * 1024;
@@ -13,17 +13,19 @@ export function panelLogAside(path: string): string {
 }
 
 /**
- * The panels' log (docs/personal-panels.md, "The panel log"): one file in
- * the app's data folder (`AppPaths.panelLogPath`) that keeps every panel's
- * lines - what its code hands `context.log`, what its process prints, and
- * the host's own lines about it - whether the app has a window or not.
+ * A bounded log file in the app's data folder, with one writer per path:
+ * the panels' log (docs/personal-panels.md, "The panel log",
+ * `AppPaths.panelLogPath`), written by the home's personal setup
+ * (`personal/homePersonal.ts`) with every line a panel's code hands
+ * `context.log`, what its process prints and the host's own lines about it,
+ * and the voice log (`AppPaths.voiceLogPath`), written by the main process's
+ * voice setup (`src/main/app.ts`).
  * Each line starts with the time it was written; a message of several
  * lines keeps its later lines indented under the first.
  *
- * Its one writer is the home's personal setup (`personal/homePersonal.ts`).
  * A line is appended at once, so nothing is left to write when the app
  * quits. A line that cannot be written - the data folder gone, a full disk -
- * is dropped: the log never stops a panel or the app.
+ * is dropped: the log never stops a panel, voice or the app.
  */
 export class PanelLog {
   /** What the file holds now, read once from disk and counted after. */

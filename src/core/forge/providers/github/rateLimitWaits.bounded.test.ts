@@ -7,7 +7,7 @@ import {
   NAMED_SECONDS,
 } from "../../../../../tests/helpers/githubRateLimitAnswers";
 import { seedDelivery } from "../../../../../tests/helpers/taskDelivery";
-import { RUN_WATCH_TICK_MS, RunWatcher } from "../../../orchestrator/runWatch";
+import { RunWatcher } from "../../../orchestrator/runWatch";
 import { type ListenedEvent, Scheduler } from "../../../orchestrator/scheduler";
 import { InboxStore } from "../../../storage/inboxStore";
 import { ScheduleStore } from "../../../storage/scheduleStore";
@@ -36,7 +36,7 @@ import { GitHubForge } from "./githubForge";
  * either look of a round settling first.
  */
 
-const TICK = RUN_WATCH_TICK_MS;
+const TICK = 60_000;
 const START = Date.parse("2026-12-20T10:00:00Z");
 const REPO = "kunchenguid/infinitary";
 /** The two rules' repositories, both read through one GitHub sign-in. */

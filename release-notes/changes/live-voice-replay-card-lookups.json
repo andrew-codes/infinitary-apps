@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-voice-replay-card-lookups",
+      "reason": "Internal: the call replay, a script run by hand to measure voice models, gains two calls that ask to bring up cards on a stack of about fifty by loose words, a task key or a pull request number, runs the window's own go-to for them, and scores each ask with precision, recall, F1, accuracy and the wrong cards brought up; nothing in the app changes."
+    }
+  ]
+}

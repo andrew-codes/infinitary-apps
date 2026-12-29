@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "windows-browser-pictures-every-time",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates on Windows get a picture of a page in Google Chrome or Microsoft Edge every time",
+      "body": "When a task's browser runs in Google Chrome or Microsoft Edge on a Windows PC, a crewmate's screenshot of the page now comes back each time it asks. Before, the first screenshot of a page failed after about five seconds, and then every other one did.",
+      "noPicture": "Screenshots a crewmate takes come back where they failed before; no view in the app changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

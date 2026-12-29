@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-github-holds-second-answers",
+      "reason": "Internal: this repository's own intake agents on GitHub now hold an issue that two answers fit, such as a reported bug that is recorded design; nothing is posted and the app and its users see no change."
+    }
+  ]
+}

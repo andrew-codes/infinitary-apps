@@ -1,6 +1,6 @@
 import { type Tool, type ToolCall, validateToolArguments } from "@earendil-works/pi-ai";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { type JsonSchema, validateToolArgs } from "../session/toolArgs";
+import { coerceLikePi, type JsonSchema, validateToolArgs } from "../session/toolArgs";
 import { type BoundTool, toolContent } from "../session/tools";
 
 /**
@@ -11,53 +11,33 @@ import { type BoundTool, toolContent } from "../session/tools";
  * (`src/core/claude/claudeTaskTools.ts`).
  */
 
-function allowsNull(schema: JsonSchema): boolean {
-  if (schema.type === "null") return true;
-  if (Array.isArray(schema.type) && schema.type.includes("null")) return true;
-  const members = schema.anyOf ?? schema.oneOf;
-  return Boolean(members?.some((member) => member.type === "null"));
-}
-
 /**
- * Mirror pi-schema's coercion rules on a failed call before handing it to
- * `validateToolArgs`, so a value Pi itself accepts after coercion (such as
- * `null` on an optional field, `"42"` for a number, `"true"` for a boolean,
- * or a single item for a list) is never reported as a fault alongside real ones.
+ * A tool's parameters without their `title` labels. A label names a field in a command's call
+ * template, where the description is too long to show; a session given the schema reads the
+ * description, so the label only spends its fixed context. A parameter named `title` is a key of
+ * `properties` and stays. A schema with no label is returned as it is, and one that changes keeps
+ * TypeBox's non-enumerable marks, which its validator reads.
  */
-function coerceLikePi(schema: JsonSchema, value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  const type = Array.isArray(schema.type)
-    ? schema.type.find((entry) => entry !== "null")
-    : schema.type;
-  if (type === "object" && typeof value === "object" && !Array.isArray(value)) {
-    const props = schema.properties;
-    if (!props) return value;
-    const required = new Set(schema.required ?? []);
-    const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      const prop = props[key];
-      if (entry === null && prop && !required.has(key) && !allowsNull(prop)) continue;
-      out[key] = prop ? coerceLikePi(prop, entry) : entry;
+function untitled(schema: unknown, names = false): unknown {
+  if (schema === null || typeof schema !== "object") return schema;
+  const fields = Object.getOwnPropertyDescriptors(schema);
+  let changed = false;
+  for (const [key, field] of Object.entries(fields)) {
+    if (!field.enumerable) continue;
+    if (!names && key === "title" && typeof field.value === "string") {
+      delete fields[key];
+      changed = true;
+      continue;
     }
-    return out;
+    const value = untitled(field.value, !names && key === "properties");
+    if (value !== field.value) {
+      field.value = value;
+      changed = true;
+    }
   }
-  if (type === "array") {
-    const list = Array.isArray(value) ? value : [value];
-    return schema.items ? list.map((item) => coerceLikePi(schema.items as JsonSchema, item)) : list;
-  }
-  if (
-    (type === "number" || type === "integer") &&
-    typeof value === "string" &&
-    value.trim() !== ""
-  ) {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
-  }
-  if (type === "boolean" && typeof value === "string") {
-    if (value === "true") return true;
-    if (value === "false") return false;
-  }
-  return value;
+  if (!changed) return schema;
+  const copy = Array.isArray(schema) ? [] : Object.create(Object.getPrototypeOf(schema));
+  return Object.defineProperties(copy, fields);
 }
 
 export function piToolOf(tool: BoundTool): ToolDefinition {
@@ -72,7 +52,7 @@ export function piToolOf(tool: BoundTool): ToolDefinition {
     name: tool.name,
     label: tool.label,
     description: tool.description,
-    parameters: tool.parameters,
+    parameters: untitled(tool.parameters) as ToolDefinition["parameters"],
     prepareArguments: (args) => {
       // Pi passes `{}` for unreadable or non-object JSON while keeping the
       // parse reason in `toolCall.argumentsError`, which this hook cannot see.

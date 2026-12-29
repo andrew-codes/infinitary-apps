@@ -4,6 +4,7 @@ import { openDatabase } from "../../src/core/storage/db";
 import { seedTask, type TaskSeed } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import type { Card } from "../../src/shared/cards";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { chordLabel } from "../../src/shared/keyboard";
 import { bindingWarning, DEFAULT_SAVED_KEYMAP, type SavedKeymap } from "../../src/shared/keymap";
 import { scratchDir } from "../helpers/scratchDirs";
@@ -20,6 +21,8 @@ import {
   focusedRegion,
   focusOn,
   keyboardSettings,
+  openKeyMenu,
+  pressKey,
   pressWindowKey,
   regionAfter,
   runFromSearch,
@@ -279,7 +282,12 @@ test("Keyboard settings records a key held with Option, naming what it stops typ
       warning.slice(chordLabel(ownKey, "mac").length),
     );
     await endRecording(app, page, "Enter");
-    await expect(keyboard.keys("move.down").locator("select")).toHaveValue("anywhere");
+    const menu = await openKeyMenu(page, "move.down");
+    await expect(
+      menu.getByRole("menuitemcheckbox", { name: m.settingsKeyboardOnlyNotTyping(), exact: true }),
+    ).toHaveAttribute("aria-checked", "false");
+    await pressKey(menu.getByRole("menuitemcheckbox").first(), "Escape");
+    await expect(menu).toHaveCount(0);
 
     await keyboard.search.fill("next tab");
     await startRecording(page, "cards.next-tab");

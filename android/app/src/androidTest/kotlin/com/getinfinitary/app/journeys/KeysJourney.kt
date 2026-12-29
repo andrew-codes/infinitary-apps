@@ -1,7 +1,6 @@
 package com.getinfinitary.app.journeys
 
 import android.app.Activity
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,7 +37,7 @@ class KeysJourney : CardLayoutJourney() {
         val projects = home("project-filter-fixture").getJSONArray("projects")
         val north = projects.getJSONObject(0).getString("id")
         tap(By.res("project-filter"))
-        sheetRow(By.res("filter-$north"), "the Filter sheet's first project").click()
+        sheetRow(By.res("filter-$north"), "the Filter sheet's first project").tapWhenStill()
         requireVisible(By.res("focus-row"), "A picked project shows the focus row")
         settleFocus()
         chord(KeyEvent.KEYCODE_P, CTRL or ALT or SHIFT)
@@ -47,7 +46,7 @@ class KeysJourney : CardLayoutJourney() {
         // Ctrl+[ from a task's record, opened in the panel's place beside the wide layout's sidebar. The row's press brings
         // its waiting card forward, so the long press's Open record opens the record.
         tab("tasks")
-        requireVisible(By.res("task-project-filter-spr-0"), "south-pier's task row").longClick()
+        requireVisible(By.res("task-project-filter-spr-0"), "south-pier's task row").holdWhenStill()
         tap(By.text(PhoneMessages.`phoneRowMoveOpenRecord`()))
         requireVisible(By.res("task-record"), "the task's record")
         picture("keys-record")
@@ -88,7 +87,7 @@ class KeysJourney : CardLayoutJourney() {
         // comes back to the list. Each key waits for the sheet's window to hold the focus, since a key sent before then
         // reaches the workspace's.
         chord(KeyEvent.KEYCODE_COMMA, CTRL)
-        until("Settings comes to rest") { find("settings-computer")?.takeIf { rest -> SystemClock.sleep(300); rest == find("settings-computer") } }
+        requireVisible(By.res("settings-computer"), "the first Settings row").whenStill()
         until("the Settings sheet holds the focus") { device.findObject(By.focused(true).hasDescendant(By.res("settings-computer"))) }
         chord(KeyEvent.KEYCODE_DPAD_DOWN)
         until("Down focuses Your computer") { device.findObject(By.res("settings-computer").focused(true)) }
@@ -124,7 +123,7 @@ class KeysJourney : CardLayoutJourney() {
         repeat(SCROLLS) {
             if (device.hasObject(shortcut(words))) return
             device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }?.scroll(Direction.DOWN, 0.8f)
-            device.waitForIdle()
+            CardNodes.awaitSettled()
         }
         requireVisible(shortcut(words), "the shortcut list's row $words")
     }
@@ -132,12 +131,10 @@ class KeysJourney : CardLayoutJourney() {
     /** A row of the system's shortcut list, which speaks its command's words and then its keys, as "Home, Press key Ctrl plus 1". */
     private fun shortcut(words: String) = By.desc(Pattern.compile(Pattern.quote(words) + ", .*"))
 
-    private fun find(tag: String) = runCatching { device.findObject(By.res(tag))?.visibleBounds }.getOrNull()
-
     /** A key pressed with these modifiers, through the system's input path to the focused window. */
     private fun chord(code: Int, meta: Int = 0) {
         device.pressKeyCode(code, meta)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /** Waits for the app's own window to hold the focus again after a tap or a sheet, so the next key reaches it. */
@@ -158,12 +155,7 @@ class KeysJourney : CardLayoutJourney() {
 
     /** Reads `read` until it answers, or fails with `why` and the screen's tree. */
     private fun <T : Any> until(why: String, read: () -> T?): T {
-        val deadline = SystemClock.uptimeMillis() + SETTLE_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            runCatching(read).getOrNull()?.let { return it }
-            SystemClock.sleep(250)
-        }
-        return runCatching(read).getOrNull() ?: throw AssertionError("$why\n${dump()}")
+        return eventually(why, SETTLE_MS, read)
     }
 
     private companion object {

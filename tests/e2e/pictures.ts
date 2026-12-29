@@ -176,7 +176,7 @@ export function heroClip(boxes: Box[], window: { width: number; height: number }
  * Activity, or of its newest line on a collapsed panel, would hold it in one
  * theme and not the other.
  */
-async function themed(app: ElectronApplication, page: Page, theme?: Theme): Promise<void> {
+export async function themed(app: ElectronApplication, page: Page, theme?: Theme): Promise<void> {
   const saved = await page.evaluate(() => window.infinitary.settings.getPreferences());
   const shown: ShellPreferences = theme
     ? { ...saved, appearance: { ...saved.appearance, theme } }

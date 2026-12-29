@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "mac-file-service-restart-freeze",
+      "kind": "fix",
+      "area": "other",
+      "title": "A Mac's file change service can restart without freezing the app",
+      "body": "When macOS restarted its file change service, which Restart file change service does too, the app stopped answering clicks and keys until the new copy was ready, almost a minute on a busy Mac. The app now goes on answering through the restart.",
+      "noPicture": "Nothing on screen looks different; the app only stops freezing.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

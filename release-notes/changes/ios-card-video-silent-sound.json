@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "ios-card-video-silent-sound",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Hear a card's video with your iPhone on silent",
+      "body": "Pressing Play on a card's video on an iPhone or iPad now plays its sound with silent mode on, as a card's sound clips already did. A video with no sound leaves your music playing, and a call with your first mate keeps its own sound.",
+      "noPicture": "Only what you hear changed; the video and its controls look the same.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 
 import type { CrewmateSpec } from "../../src/core/orchestrator/crewSession.ts";
 import { isCardClosedSteer } from "../../src/core/orchestrator/captainWakes.ts";
+import { isIdleNudge } from "../../src/core/orchestrator/idleWakes.ts";
 import { PI_CONTROL_PROFILE } from "../../src/core/pi/session.ts";
 import { parsePlanParts } from "../../src/core/tasks/planChain.ts";
 import type { ModelSession, SessionEvent, SessionSpec } from "../../src/core/session/session.ts";
@@ -59,6 +60,17 @@ function unrecordedClose(text: string, state: CrewState): boolean {
   if (!isCardClosedSteer(text)) return false;
   const next = state.recording?.segments[state.cursor];
   return !next || !isCardClosedSteer(next.user);
+}
+
+/**
+ * The idle ladder's nudge, served where its recording's next turn answers
+ * something else: the replay's tick runs the ladder on recorded time, and
+ * a recording whose crewmate was never nudged then holds no answer to it.
+ */
+function unrecordedNudge(text: string, state: CrewState): boolean {
+  if (!isIdleNudge(text)) return false;
+  const next = state.recording?.segments[state.cursor];
+  return !next || !isIdleNudge(next.user);
 }
 
 /** What crewmate playback reads from the rest of the replay. */
@@ -122,7 +134,8 @@ export class CrewPlayback {
       resume: () => undefined,
       recordPath: () => undefined,
       isStreaming: () => state.streaming,
-      modelRef: () => ({ provider: "replay", id: "recorded" }),
+      // Routed only when the recording holds allowances (`./allowances.ts`).
+      modelRef: () => session.model ?? { provider: "replay", id: "recorded" },
       modelLabel: () => undefined,
       subscribe: (listener) => {
         state.listeners.add(listener);
@@ -161,21 +174,27 @@ export class CrewPlayback {
       setTimeout(() => {
         void (async () => {
           try {
+            // Every session says when a request begins, which is what tells the
+            // host its conversation now holds the folders a turn named; without
+            // it each later turn would name them again and match no recorded input.
+            for (const listener of state.listeners) listener({ type: "request_started" });
             const first = this.answering(state, text);
             // Words the recording holds no answer to from here - a close a
-            // recording from before FI3-435 never saw, a steer it refused -
-            // are a silent turn, never the crewmate's recorded answer to
-            // something else.
-            if (!first) {
-              this.host.fidelity.unrecorded_crewmate_turns += 1;
-              emit({ type: "turn_end", taskId: state.taskId });
-              return;
-            }
-            this.playCrewSegment(first, state, spec, emit);
+            // recording from before FI3-435 never saw, a nudge it never saw,
+            // a steer it refused - are a silent turn, never the crewmate's
+            // recorded answer to something else.
+            if (first) this.playCrewSegment(first, state, spec, emit);
+            else this.host.fidelity.unrecorded_crewmate_turns += 1;
+            let ended = first !== null;
+            // A steer can land while the silent turn is still to play: the
+            // tick that nudges runs at the recorded event whose first mate
+            // turn steers the same crewmate. It still plays its own answer.
             for (let steer = state.injected.shift(); steer !== undefined; steer = state.injected.shift()) {
               const next = this.answering(state, steer);
               if (next) this.playCrewSegment(next, state, spec, emit);
+              ended ||= next !== null;
             }
+            if (!ended) emit({ type: "turn_end", taskId: state.taskId });
           } finally {
             state.streaming = false;
             state.injected = [];
@@ -199,9 +218,9 @@ export class CrewPlayback {
    * gone by waited on inputs the current host never served. One that
    * arrives late still plays the turn that answered it. Words the recording
    * holds no answer to from here - a steer it refused, an input whose turn
-   * has played - and a close a recording from before FI3-435 never saw play
-   * nothing. Anything else (a brief, a choice in today's words) is the next
-   * recorded turn, as before.
+   * has played - a close a recording from before FI3-435 never saw, and an
+   * idle nudge it never saw play nothing. Anything else (a brief, a choice
+   * in today's words) is the next recorded turn, as before.
    */
   private answering(state: CrewState, text: string): CrewSegment | null {
     const segments = state.recording?.segments ?? [];
@@ -230,7 +249,12 @@ export class CrewPlayback {
     for (let index = state.cursor - 1; index >= 0; index -= 1) {
       if (holds(index)) return segments[index] as CrewSegment;
     }
-    if (this.heldInputs(state).has(words) || unrecordedClose(text, state)) return null;
+    if (
+      this.heldInputs(state).has(words) ||
+      unrecordedClose(text, state) ||
+      unrecordedNudge(text, state)
+    )
+      return null;
     const next = segments[state.cursor];
     if (next) state.cursor += 1;
     return next ?? null;
@@ -361,6 +385,7 @@ export class CrewPlayback {
             goal: text("goal"),
             why: text("why"),
             blocksMe: args.blocks_me === true,
+            ...(args.priority === "high" ? { priority: "high" as const } : {}),
           });
           break;
         default:

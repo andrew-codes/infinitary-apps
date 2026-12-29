@@ -11,6 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { type FileHandle, link, open } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { DISPLAY_KEY_BYTES, DISPLAY_KEY_FILE, displayKeyPart, xauthority } from "@core/displayKey";
@@ -278,34 +279,69 @@ export function xvfbFailedWords(failed: XvfbFailed): string[] {
  * binds its own there, and the session's X programs reach Xvfb instead.
  *
  * A display is free here with no live lock, no socket file and a free
- * abstract name. The claim is a lock in the X servers' own format naming this
- * process, made only where none is, so another X server that reads locks
- * and another work mode's Xvfb both leave the display alone; `release`
- * removes it once Xvfb is gone. A work mode keeps no `stop`, and one may be
- * killed while it waits for Xvfb, so its lock outlives it: a lock whose
- * process has ended is taken over, as X servers take one over, unless this
- * user may not remove it. /tmp is sticky, so where two users run work on one
- * computer, one user's stopped work leaves a lock only that user can remove,
- * and the other's skips that display as held. Where no lock can be written
- * at all - a read-only /tmp - Xvfb starts on the free number unclaimed, so
- * its own words say why it cannot run there.
+ * abstract name. The name is tried only under the lock: trying it binds it
+ * for a moment, and a start that tried it with no lock could hold it just as
+ * the Xvfb of a run that had claimed the display came to bind it, which then
+ * ended (INF-17443).
  */
-async function claimFreeDisplay(): Promise<{ number: number; release: () => void } | null> {
+export async function claimFreeDisplay(): Promise<{ number: number; release: () => void } | null> {
   for (let number = 0; number <= LAST_DISPLAY; number += 1) {
-    const lock = `/tmp/.X${number}-lock`;
-    const abandoned = present(lock) && lockAbandoned(lock);
-    if ((present(lock) && !abandoned) || present(`${X_SOCKET_DIR}/X${number}`)) continue;
-    if (!(await abstractNameFree(`${X_SOCKET_DIR}/X${number}`))) continue;
-    if (abandoned && !removed(lock)) continue;
-    try {
-      writeFileSync(lock, `${String(process.pid).padStart(10)}\n`, { mode: 0o444, flag: "wx" });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-      return { number, release: () => {} };
-    }
-    return { number, release: () => rmSync(lock, { force: true }) };
+    const socket = `${X_SOCKET_DIR}/X${number}`;
+    if (present(socket)) continue;
+    const release = await lockDisplay(number);
+    if (!release) continue;
+    if (await abstractNameFree(socket)) return { number, release };
+    release();
   }
   return null;
+}
+
+/**
+ * Locks a display for this process and answers what removes the lock, or null
+ * where the display is held. The lock is in the X servers' own format, so
+ * another X server that reads locks leaves the display alone.
+ *
+ * A work mode keeps no `stop`, and one may be killed while it waits for Xvfb,
+ * so its lock outlives it. A lock whose process has ended is taken over, as X
+ * servers take one over, and by their own rule: whoever makes
+ * `/tmp/.tX<number>-lock` has the turn, and only then judges the lock, removes
+ * it and links its own into place. Without the turn, two starts could both
+ * find a lock abandoned, and the second would remove the one the first had
+ * just made (INF-17443). A start never waits for a turn: it leaves the display
+ * to whoever has it. So a process killed within its turn leaves that display
+ * skipped until /tmp is cleared, since a turn taken over would need a turn of
+ * its own.
+ *
+ * /tmp is sticky, so where two users run work on one computer, one user's
+ * stopped work leaves a lock only that user can remove, and the other's skips
+ * that display as held. Where no lock can be written at all - a read-only
+ * /tmp - Xvfb starts on the free number unclaimed, so its own words say why
+ * it cannot run there.
+ */
+async function lockDisplay(number: number): Promise<(() => void) | null> {
+  const lock = `/tmp/.X${number}-lock`;
+  if (present(lock) && !lockAbandoned(lock)) return null;
+  const turn = `/tmp/.tX${number}-lock`;
+  const unclaimed = () => {};
+  let made: FileHandle;
+  try {
+    made = await open(turn, "wx", 0o444);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" || present(lock) ? null : unclaimed;
+  }
+  try {
+    await made.writeFile(`${String(process.pid).padStart(10)}\n`);
+    // A desktop's own Xwayland starter takes no turn, so nothing waits between judging a lock and
+    // removing it, and a lock it makes after that is left alone.
+    if (present(lock) && !(lockAbandoned(lock) && removed(lock))) return null;
+    await link(turn, lock);
+    return () => rmSync(lock, { force: true });
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" ? null : unclaimed;
+  } finally {
+    await made.close();
+    removed(turn);
+  }
 }
 
 /**

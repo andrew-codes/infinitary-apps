@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, GroupedChecks, IconButton, Input } from "../design";
 import { focusWithRing } from "../design/focus";
 import { FileRulePending, FileRuleSource } from "./AutomationFileRule";
+import { WatchPreview } from "./AutomationWatchPreview";
 import {
   Facts,
   FIELD_STYLE,
@@ -30,7 +31,9 @@ import {
   useWhere,
 } from "./automationParts";
 import {
+  ANSWER_CHANGED,
   AUTOMATION_MIN_MINUTES,
+  automationCostWords,
   eventRunsWords,
   hereZone,
   knownZones,
@@ -88,22 +91,29 @@ export function PreviewBody({
   if (!prompt.trim()) return <span style={NOTE_STYLE}>{m.settingsAutomationWritePrompt()}</span>;
   const dates = shown?.dates ?? null;
   if (spec.kind !== "event" && dates === null) return null;
+  const watch =
+    spec.kind === "event" && spec.event === ANSWER_CHANGED ? (
+      <WatchPreview spec={spec} projectId={projectId} />
+    ) : null;
   return (
-    <Facts
-      preview
-      facts={reviewFacts(
-        {
-          spec,
-          dates: dates ?? [],
-          prompt: previewPrompt(spec, prompt, dates ?? [], Date.now()),
-          projectId,
-          listened,
-        },
-        projects,
-        where,
-        { zoneNote: true },
-      )}
-    />
+    <>
+      <Facts
+        preview
+        facts={reviewFacts(
+          {
+            spec,
+            dates: dates ?? [],
+            prompt: previewPrompt(spec, prompt, dates ?? [], Date.now()),
+            projectId,
+            listened,
+          },
+          projects,
+          where,
+          { zoneNote: true },
+        )}
+      />
+      {watch}
+    </>
   );
 }
 
@@ -266,7 +276,7 @@ export function AutomationSetup({
     typeof spec === "string"
       ? spec
       : spec.kind === "event"
-        ? eventRunsWords(listened?.every)
+        ? (automationCostWords(spec, listened) ?? eventRunsWords(listened?.every))
         : shownDates === null
           ? ""
           : shown?.refused
@@ -278,6 +288,11 @@ export function AutomationSetup({
                     .map((at) => automationDateWords(at, automationZoneOf(spec)))
                     .join(" · "),
                 });
+  // A clock rule's cost sits under its next runs; a watch's is its caption.
+  const cost =
+    typeof spec === "string" || spec.kind === "event" || shown?.refused
+      ? null
+      : automationCostWords(spec, listened);
   const calendar = form.kind === "daily" || form.kind === "weekly";
   return (
     <form
@@ -352,6 +367,7 @@ export function AutomationSetup({
           where={where}
           calendar={calendar}
           caption={caption}
+          cost={cost}
         />
         <div style={FIELD_STYLE}>
           <label htmlFor="automation-prompt" style={LABEL_STYLE}>
@@ -512,7 +528,8 @@ function DeleteForGood({
 /**
  * When, as one group: the kind and its parameters on one line with the time
  * zone, the weekdays, an event's filters and Only if, and one caption that
- * says what is missing, else the next runs, else how often Infinitary looks.
+ * says what is missing, else the next runs, else how often Infinitary looks,
+ * with a clock rule's first mate turns under it.
  */
 function When({
   form,
@@ -523,6 +540,7 @@ function When({
   where,
   calendar,
   caption,
+  cost,
 }: {
   form: RuleForm;
   setForm: (form: RuleForm) => void;
@@ -532,6 +550,7 @@ function When({
   where: string | null;
   calendar: boolean;
   caption: string;
+  cost: string | null;
 }) {
   return (
     <fieldset
@@ -661,15 +680,33 @@ function When({
               style={{ ...FIELD_STYLE, ...LABEL_STYLE }}
             >
               {field.label}
-              <Input
-                id={`automation-filter-${field.name}`}
-                aria-label={field.label}
-                placeholder={field.defaultValue}
-                value={form.filter[field.name] ?? ""}
-                onChange={(event) =>
-                  set("filter", { ...form.filter, [field.name]: event.target.value })
-                }
-              />
+              {field.choices ? (
+                <select
+                  id={`automation-filter-${field.name}`}
+                  aria-label={field.label}
+                  value={form.filter[field.name] || field.defaultValue || ""}
+                  onChange={(event) =>
+                    set("filter", { ...form.filter, [field.name]: event.target.value })
+                  }
+                  style={SELECT_STYLE}
+                >
+                  {field.choices.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  id={`automation-filter-${field.name}`}
+                  aria-label={field.label}
+                  placeholder={field.defaultValue}
+                  value={form.filter[field.name] ?? ""}
+                  onChange={(event) =>
+                    set("filter", { ...form.filter, [field.name]: event.target.value })
+                  }
+                />
+              )}
             </label>
           ))}
         </div>
@@ -690,6 +727,11 @@ function When({
       <span data-automation-when-caption aria-live="polite" style={NOTE_STYLE}>
         {caption}
       </span>
+      {cost && (
+        <span data-automation-when-cost aria-live="polite" style={NOTE_STYLE}>
+          {cost}
+        </span>
+      )}
     </fieldset>
   );
 }

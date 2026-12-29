@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CustomApiInput } from "@shared/customApi";
 import type { DeviceView } from "@shared/devices";
+import { isFileOrderChannel } from "@shared/files";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import type { QuotaSnapshotView } from "@shared/quota";
 import type { LimitRefusal } from "@shared/signIns";
@@ -19,6 +20,7 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { DeviceOutOfReachError, type WorkDeviceVersion } from "../connection/connection";
 import { CONTRACT_CHANGES, contractChange } from "../connection/contractChanges";
 import { DeviceSignIns } from "../devices/deviceSignIns";
+import { FileReach } from "../files/fileReach";
 import type { HeldForges } from "../helper/forges";
 import { SignInHost } from "../helper/signIns";
 import { WorkingCopies } from "../helper/workingCopies";
@@ -34,6 +36,7 @@ import { type TaskWorkspace, WorkspaceService } from "../workspace/workspaceServ
 import { ComputerPort } from "./computers";
 import type { ComputerCopiesSide } from "./copies";
 import { deviceComputer } from "./deviceComputer";
+import { homeFolders } from "./folders";
 import { homeComputer } from "./homeComputer";
 import { homeCopies } from "./homeCopies";
 
@@ -131,6 +134,22 @@ function remoteCopyWorld(
   };
 }
 
+/**
+ * That computer's own files reach over a scratch home folder, which `~`
+ * names there, holding nothing of the app's own.
+ */
+function folderWorld(prefix: string): { reach: FileReach; home: string } {
+  const home = scratchDir(`${prefix}folders-home-`);
+  return {
+    home,
+    reach: new FileReach({
+      home,
+      protectedPlaces: [],
+      stagingDir: join(scratchDir(`${prefix}folders-staging-`), "set-aside"),
+    }),
+  };
+}
+
 /** The computer that runs work said hello on this contract, listing every change. */
 const SAID_HELLO: WorkDeviceVersion = {
   contract: "16.0.0",
@@ -151,6 +170,7 @@ async function homeWorld(prefix: string) {
     latest: null,
     refused: [],
   };
+  const folders = folderWorld(prefix);
   const computer = homeComputer({
     policy,
     providers: () => [],
@@ -196,6 +216,7 @@ async function homeWorld(prefix: string) {
             : undefined,
         speeds: () => undefined,
         speedExpiresAt: () => undefined,
+        persistentUntil: () => undefined,
         servedSpeed: () => undefined,
         noteServedSpeed: () => {},
       },
@@ -212,10 +233,14 @@ async function homeWorld(prefix: string) {
       },
     },
     firstRun: () => ({ reconcile: () => {} }),
+    // AccountStore.checkAccount's own cases are accountStore.test.ts's; no case here presses it.
+    checkModels: async () => ({ outcome: "none" }),
     now: Date.now,
     copies: copies.side,
+    folders: homeFolders(() => folders.reach),
   });
   const close = async () => {
+    await folders.reach.close();
     policy.stop();
     await vault.swept();
     db.close();
@@ -228,6 +253,7 @@ async function homeWorld(prefix: string) {
     accounts,
     loginControl,
     copyFixture: copies.fixture,
+    folderHome: folders.home,
     policyFolder,
     policyRead: () => policy.refresh(),
     meter: {
@@ -261,6 +287,7 @@ computerContract("the home's own", async () => {
     accounts,
     loginControl,
     copyFixture,
+    folderHome,
     policyFolder,
     policyRead,
     meter,
@@ -273,6 +300,7 @@ computerContract("the home's own", async () => {
       customConnection,
       loginControl,
       copyFixture,
+      folderHome,
       forgeCancels: () => told.forgeCancels,
       policyFolder,
       policyRead,
@@ -385,6 +413,7 @@ async function remoteWorld(prefix: string) {
   });
   policyReport.reached();
   const copies = remoteCopyWorld(prefix, () => inReach);
+  const folders = folderWorld(prefix);
   const computer = deviceComputer(
     {
       signIns: there,
@@ -392,6 +421,14 @@ async function remoteWorld(prefix: string) {
       reachOf: () => (inReach ? "in-reach" : "out-of-reach"),
       versions: { version: () => SAID_HELLO },
       copies: { copiesOn: () => copies.side },
+      // The link carries JSON, as the helper's answer to the file orders does (`run.ts`).
+      orders: {
+        ask: async (_deviceId, channel, args) => {
+          if (!inReach) throw new DeviceOutOfReachError();
+          if (!isFileOrderChannel(channel)) throw new Error(`${channel} is not a file order`);
+          return JSON.parse(JSON.stringify(await folders.reach.answer(channel, args)));
+        },
+      },
       now: Date.now,
     },
     MINI.id,
@@ -403,6 +440,7 @@ async function remoteWorld(prefix: string) {
       customConnection,
       loginControl,
       copyFixture: copies.fixture,
+      folderHome: folders.home,
       forgeCancels: () => forgeCancels,
       drop: () => {
         inReach = false;
@@ -418,6 +456,7 @@ async function remoteWorld(prefix: string) {
         },
       },
       close: async () => {
+        await folders.reach.close();
         policyReport.stop();
         ownPolicy.stop();
         there.dispose();

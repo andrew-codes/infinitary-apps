@@ -1,0 +1,11 @@
+reviewed ar/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed de/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed es/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed fr/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed ja/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed ko/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed pt-br/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed ru/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed vi/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed zh-hans/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4
+reviewed zh-hant/integrations.md #the-infinitary-command read=08df420b2d1d1d15 lines=a50ac2f2,4abfa6c4

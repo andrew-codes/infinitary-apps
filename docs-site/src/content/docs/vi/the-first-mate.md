@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "92b4fe206b063c18"
-  "#what-your-first-mate-does":
-    "445bb8c333154838"
-  "#what-it-leaves-to-the-crew":
-    "b5449effe754d86b"
-  "#talking-to-your-first-mate":
-    "112ae9108f936249"
-  "#take-back-a-message":
-    "582900af3a0f234f"
-  "#add-pictures-and-files":
-    "87bff9dba19626ee"
-  "#talk-instead-of-typing":
-    "3adc744187b46873"
-  "#call-your-first-mate":
-    "d48caadd371bf438"
-  "#answer-it-on-a-card":
-    "677d2fa50dbf1d37"
-  "#the-whole-conversation":
-    "4b139bdd46dd4da0"
-  "#choosing-its-model":
-    "1c170c380fa1cb10"
-  "#keep-its-computer-on":
-    "08c683de7b7b2fe4"
 title: Thuyền phó
 description: Thuyền phó của bạn là ai, làm gì và không làm gì, cách trò chuyện với thuyền phó, và cách chọn mô hình thuyền phó dùng để trả lời.
 ---
@@ -106,20 +81,54 @@ Bạn có thể nói lâu bao nhiêu tùy ý: khoảng mỗi hai phút, những 
 
 Trong cuộc gọi, bạn nói chuyện thành tiếng với thuyền phó của bạn, và thuyền phó trả lời thành tiếng.
 Thuyền phó biết thẻ nào đang ở trước mặt bạn và làm những gì bạn yêu cầu, như với một tin nhắn gõ.
+Hỏi về thẻ đó và thuyền phó trả lời theo những gì thẻ viết; khi phần nó nghe được không nói tới, chẳng hạn một nút trên thẻ dài sẽ làm gì, nó tra thẻ trước rồi trả lời trong vài giây, thay vì nói rằng nó không biết.
 Trong cuộc gọi, thuyền phó còn chuyển giữa các thẻ ngay khi bạn yêu cầu: thẻ tiếp theo, thẻ trước hoặc thẻ mới tiếp theo, một thẻ theo tiêu đề, cuộn thẻ trước mặt, phóng to nó, chuỗi trao đổi của nó và các thẻ con của thẻ tác vụ, đặt thẻ trước mặt sang một bên hoặc đưa mọi thẻ trở lại.
-Nó cũng trả lời thẻ phía trước thay bạn: chọn tùy chọn, gõ vào các ô và ô trả lời, trả lời trong luồng của thẻ, và nhấn nút trong khi đọc tên nút; nút chờ bạn bấm, như hợp nhất, cần bạn đồng ý: thuyền phó làm sáng nút đó, đọc lại cho bạn và hỏi bạn có chắc không, rồi chỉ nhấn khi ngay sau đó bạn nói có.
+Nó cũng trả lời thẻ phía trước thay bạn: chọn tùy chọn, gõ vào các ô và ô trả lời, trả lời trong luồng của thẻ, và nhấn nút trong khi đọc tên nút.
+Nó chỉ nhấn một nút hoặc chọn một tùy chọn khi bạn yêu cầu đúng điều nút hay tùy chọn đó làm.
+Khi bạn yêu cầu điều mà không nút hay tùy chọn nào làm, chẳng hạn chỉ một phần việc một nút sẽ làm, nó ghi lời bạn vào chuỗi trao đổi của thẻ, và thuyền phó hoặc thủy thủ sở hữu thẻ đó sẽ làm theo đúng lời bạn nói.
+Nút chờ bạn bấm, như hợp nhất, cần bạn đồng ý: thuyền phó làm sáng nút đó, đọc lại cho bạn và hỏi bạn có chắc không, rồi chỉ nhấn khi ngay sau đó bạn nói có.
 Bất cứ điều gì khác xen vào, như một thẻ khác lên phía trước hoặc thẻ thay đổi, sẽ tắt đèn và không nhấn gì cả.
 Một vài nút vẫn phải do chính bạn bấm: luôn cho phép hoặc biến một lần đồng ý thành lâu dài, hợp nhất vượt qua quy tắc của nhánh, một bước bạn chạy trong Terminal, lưu hoặc đưa bí mật vào, và các nút mở Cài đặt.
 Với các mô hình trực tiếp của Gemini và Nova Sonic, vốn không đánh dấu lượt nói của bạn bắt đầu ở đâu, nút chờ bạn bấm vẫn do bạn bấm.
 Trong cuộc gọi từ điện thoại, các nút mở Cài đặt, trao cho bạn trình duyệt của một tác vụ hoặc quyết định một yêu cầu về bí mật sẽ chờ bạn bấm trên máy tính.
 Thẻ bạn gọi theo tiêu đề sẽ ra phía trước dù nó đang ở đâu, kể cả khi bạn đã đặt nó sang một bên hoặc nó hiện bên trong thẻ của một tự động hóa.
+Bạn không cần nói đúng tiêu đề: hãy gọi thẻ bằng lời của bạn, theo tác vụ, mã khóa của tác vụ hoặc nơi thẻ đang ở.
+Khi lời bạn khớp với nhiều thẻ, thuyền phó hỏi bạn muốn thẻ nào, còn khi không thẻ nào khớp, thuyền phó nói vậy và nêu thẻ gần nhất.
+Khi gọi từ máy tính, bạn có thể yêu cầu xem thẻ dưới dạng danh sách hoặc chồng thẻ, hay mở cuộc trò chuyện. Khi các chế độ xem nằm cạnh nhau, tiêu điểm bàn phím sẽ chuyển sang cột bạn yêu cầu.
+Khi gọi từ máy tính, bạn cũng có thể yêu cầu xem một phần của thẻ trước mặt, như một tiêu đề, một phần thu gọn, một câu hỏi hoặc một hình: phần đó được đưa lên đầu thẻ và mở ra nếu đang thu gọn.
+Nói thêm vài từ trong phần đó, và thuyền phó đánh dấu chúng. Thuyền phó chỉ di chuyển thẻ khi bạn yêu cầu xem gì đó, và hỏi bạn muốn phần nào khi có hai phần khớp.
 Điều này hoạt động với mọi mô hình giọng nói trực tiếp trừ GPT-Live, vốn chỉ nói chuyện.
 
-Trước tiên, hãy chọn một mô hình giọng nói trực tiếp trong Cài đặt → **Trí tuệ** → **Mô hình** → **Giọng nói trực tiếp**.
-Danh sách gồm các giọng nói mà các đăng nhập của bạn dùng được: Grok Voice với gói đăng ký Grok, các mô hình trực tiếp của Gemini với khóa Gemini bạn thêm tại đó, GPT-Live và GPT-Realtime với một [API tùy chỉnh](/vi/subscriptions-and-quota/#custom-api) dùng khóa OpenAI của bạn tại `https://api.openai.com/v1`, Nova Sonic với tài khoản Amazon Bedrock, và Grok Voice qua OpenRouter.
+Trước tiên, hãy chọn một mô hình giọng nói trực tiếp trong Cài đặt → **Trí tuệ** → **Giọng nói trực tiếp**.
+Danh sách gồm mọi nhà cung cấp mà Infinitary có thể giữ cuộc gọi qua đó, dù bạn đã đăng nhập vào nhà cung cấp đó hay chưa:
+
+- **Grok**: Grok Voice, với gói đăng ký Grok. Khóa API Grok không bao gồm nó.
+- **Google**: các mô hình trực tiếp của Gemini, với khóa Gemini bạn thêm tại đó. Khóa này được giữ riêng với khóa Gemini cho Quyết định.
+- **OpenAI**: GPT-Live và GPT-Realtime, với một [API tùy chỉnh](/vi/subscriptions-and-quota/#custom-api) dùng khóa OpenAI của bạn tại `https://api.openai.com/v1`. Gói đăng ký Codex không bao gồm chúng.
+- **Amazon Bedrock**: Nova 2.5 Sonic và Nova 2 Sonic, với đăng nhập Amazon Bedrock dùng một hồ sơ AWS ở vùng có Nova Sonic.
+- **OpenRouter**: Grok Voice qua OpenRouter, với đăng nhập OpenRouter.
+
+Mỗi giọng bạn có thể chọn đều cho biết nó làm được gì trong cuộc gọi và ai trả tiền cho nó.
+Một nhà cung cấp bạn chưa dùng được sẽ cho biết nó cần gì, vì sao một đăng nhập bạn đã có không được tính, và có một nút để bắt đầu bước đó: một đăng nhập trong Trí tuệ, khóa Gemini, hoặc biểu mẫu API tùy chỉnh đã điền sẵn cho OpenAI.
+Các giọng của nó xuất hiện ngay khi bước đó xong.
 Lần đầu bạn chọn một mô hình của mỗi nhà cung cấp, màn hình cho biết những gì được gửi đến nhà cung cấp đó và ai tính phí cuộc gọi.
-Sau đó, mỗi lần chọn sẽ thực hiện một cuộc gọi thử ngắn, và mô hình chỉ được giữ nếu cuộc gọi đó hoạt động.
-**Tắt cuộc gọi** ở cùng chỗ đó sẽ bỏ lựa chọn.
+Sau đó, mỗi lần chọn sẽ thực hiện một cuộc gọi thử ngắn, và mô hình chỉ được giữ nếu cuộc gọi đó hoạt động; nếu không được giữ, dòng bên dưới sẽ cho biết lý do.
+**Đã tắt cuộc gọi** ở đầu danh sách sẽ bỏ lựa chọn.
+
+Bên dưới giọng bạn đã chọn, **Âm sắc giọng nói** đặt cách cuộc gọi nghe ra sao:
+
+- **Giọng**: một trong các giọng riêng của mô hình đó. Giọng đầu tiên là giọng mà các cuộc gọi đã dùng trước đây.
+- **Tốc độ nói**: Chậm hơn, Chuẩn hoặc Nhanh hơn.
+- **Chờ trước khi trả lời**: Chuẩn, hoặc Lâu hơn nếu bạn hay ngừng giữa chừng khi đang nghĩ.
+
+**Nghe thử**, bên cạnh **Giọng**, phát vài giây của giọng đó ở tốc độ bạn đã chọn.
+Lần đầu cho mỗi giọng và tốc độ dùng vài giây của một cuộc gọi; mẫu được giữ trên máy tính nơi thuyền phó hoạt động, nên nghe lại không tốn gì.
+
+Ở mức Chuẩn, cuộc gọi nghe như trước giờ vẫn vậy.
+Một giọng không có thiết lập cho tốc độ của nó sẽ được yêu cầu giữ tốc độ trong phần hướng dẫn của nó, còn một giọng không có thiết lập cho thời gian chờ sẽ cho biết điều đó bên dưới hàng của nó.
+Một thay đổi sẽ đến với cuộc gọi đang diễn ra ở lần ngừng tiếp theo, và bạn cũng có thể nhờ thuyền phó của bạn, ví dụ “từ giờ hãy nói chậm hơn một chút trong các cuộc gọi”.
+Khi bạn yêu cầu trong cuộc gọi, Gemini 4 Live đôi khi nói sẽ làm nhưng không thay đổi gì; với giọng đó, hãy đặt **Tốc độ nói** trong Cài đặt hoặc nhập yêu cầu cho thuyền phó của bạn.
+Nếu một nhà cung cấp từ chối một thiết lập, cuộc gọi vẫn tiếp tục ở mức Chuẩn và dòng bên dưới giọng sẽ cho biết thiết lập nào bị từ chối.
 
 Để gọi, hãy nhấn biểu tượng điện thoại ở cuối ô tin nhắn trống, hoặc nhấn ⌥⌘C (Ctrl+Alt+C trên Linux và Windows).
 Trong lúc gọi:
@@ -131,6 +140,8 @@ Trong lúc gọi:
 
 Nhấn **Kết thúc cuộc gọi**, hoặc nhấn ⌥⌘C lần nữa, để gác máy; Esc không bao giờ kết thúc cuộc gọi.
 Nếu cuộc gọi bị ngắt hoặc không thể bắt đầu, một dòng dưới ô tin nhắn sẽ cho biết lý do, kèm một nút cho bước tiếp theo.
+Nhấn **Bỏ qua** để ẩn dòng đó.
+Khi bật **Hiện thẻ phía trên ứng dụng khác** trong Cài đặt → Bàn phím, bạn cũng có thể gọi từ ô tin nhắn dưới các thẻ, kể cả trên một trò chơi toàn màn hình. Cuộc gọi đó kết thúc khi các thẻ biến mất. Cuộc gọi từ cửa sổ Infinitary vẫn tiếp tục, và một nhãn nhỏ ở đầu màn hình hiện nó khi một ứng dụng khác ở phía trước. Trong cuộc gọi, ⌃⇧M (Ctrl+Shift+M trên Windows) tắt và bật tiếng từ mọi ứng dụng.
 Ứng dụng iPhone, iPad và Android gọi thuyền phó của bạn theo cùng cách đó, qua máy tính của bạn ([iPhone và iPad](/vi/iphone-and-ipad/#talk-to-your-first-mate)).
 Những gì một cuộc gọi gửi đi, và gửi cho ai, có trong [Những gì rời khỏi máy tính của bạn](/vi/what-leaves-your-computer/#calls-with-your-first-mate).
 

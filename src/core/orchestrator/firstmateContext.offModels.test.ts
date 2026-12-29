@@ -81,7 +81,7 @@ describe("the model list's off models", () => {
     const list = await modelList([codex, ANTIGRAVITY_WITH_OLDER], true);
     expect(list).toContain('openai-codex/gpt-6.1-sol "GPT 6.1 Sol" (Codex)');
     expect(list).toContain(
-      "off, run only when named: 4 on Antigravity - app_state read models.offered lists their keys and names",
+      "off, run only when named: 4 on Antigravity - infinitary-app-axi state --read models.offered lists their keys and names",
     );
     expect(list).not.toContain("gemini");
   });
@@ -92,7 +92,7 @@ describe("the model list's off models", () => {
     const list = await modelList([custom, ANTIGRAVITY_WITHOUT_STARTERS], false);
     expect(list).toContain("none placed");
     expect(list).toContain(
-      "nothing placed, so automatic routing uses every listed model at medium (Normal); all offered also run when named: 1 on Antigravity, 1 on fm-mock - app_state read models.offered lists their keys and names",
+      "nothing placed, so automatic routing uses every listed model at medium (Normal); all offered also run when named: 1 on Antigravity, 1 on fm-mock - infinitary-app-axi state --read models.offered lists their keys and names",
     );
   });
 });

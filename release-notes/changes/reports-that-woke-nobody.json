@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "reports-that-woke-nobody",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate hears what a waiting task said",
+      "body": "When a crewmate needs a choice from you and has no card up, your first mate now hears it at once, even while checks or a job still run. Reports a task made in the meantime that needed nobody are named in its next one, across a restart too, and your first mate is told when a task's hold ended, and why it was held. Routine reports still wake nobody.",
+      "noPicture": "No screen changes: only what the first mate is told when a crewmate reports.",
+      "noDocsSite": "The docs site describes no rule for which reports reach the first mate, so nothing on a page became untrue.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

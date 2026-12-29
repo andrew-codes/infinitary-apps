@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "linux-runs-started-together-each-start",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Starting Infinitary twice at once works on Linux with no screen",
+      "body": "On a Linux computer with no screen, two Infinitary runs that started at the same moment, such as your first mate's and one that does its work, could both pick the same display. One of them then ended with an error, most often after an earlier run had been stopped abruptly. Each now gets a display of its own and starts.",
+      "noPicture": "The change is in which display each run draws on in the background; no Infinitary window changes, and both simply start.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -90,6 +90,18 @@ export const usageWrappedSchema = z.object({
 export type UsageWrapped = z.infer<typeof usageWrappedSchema>;
 
 /**
+ * Why the record process answered no numbers: a read went past its time
+ * limit, the process stopped while reading, it could not open the record, or
+ * the read met an error.
+ */
+export const recordRefusalSchema = z.enum(["slow", "stopped", "unopened", "failed"]);
+export type RecordRefusal = z.infer<typeof recordRefusalSchema>;
+
+/** Why this home's last Wrapped read of a period answered nothing; null once one was read since, or when none failed. */
+export const usageWrappedRefusalSchema = z.object({ reason: recordRefusalSchema.nullable() });
+export type UsageWrappedRefusal = z.infer<typeof usageWrappedRefusalSchema>;
+
+/**
  * Whole percents of `values` that add up to 100: each takes its floor, and
  * the points left go to the largest remainders, ties to the earlier value.
  * Empty when nothing is above zero.

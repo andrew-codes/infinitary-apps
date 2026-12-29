@@ -41,6 +41,8 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
         val rings: List<List<RingPoint>>,
         /** How much of the gem is wired, and its turn. */
         val gem: Double, val spin: Double,
+        /** How far its formation has come into the crew web, whose spokes join the mark to its running parts. */
+        val web: Double = 0.0,
     ) {
         val id get() = computerID + ":" + task.id
     }
@@ -58,7 +60,12 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
         val starJoins: List<Pair<String, String>> = emptyList(),
         /** The large fleet's star dust along each galaxy's arms, drawn under everything else. */
         val dust: List<PhoneLargeFleet.Dust> = emptyList(),
+        /** Each formation in the massive fleet's crew web: its links and the pulses running along them, by task id. */
+        val webs: List<WebFrame> = emptyList(),
     )
+
+    /** One formation's crew web as a frame draws it: how far it has come, its links and their pulses. */
+    data class WebFrame(val group: String, val blend: Double, val links: List<PhoneCrewWeb.LinkFrame>, val pulses: List<PhoneCrewWeb.Pulse>)
 
     private class Base(val blocker: String, val origin: Pt, val slot: Pt)
 
@@ -100,6 +107,9 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
     /** Each formation's switch into the large fleet's galaxy and its crew's places along the arms. */
     private val fleets = HashMap<String, PhoneLargeFleet.Switch>()
     private val arms = HashMap<String, PhoneLargeFleet.Arms>()
+
+    /** Each formation's crew web past the massive fleet's threshold (PhoneCrewWeb), on its own count. */
+    private val webs = HashMap<String, PhoneCrewWeb.Web>()
     private var ride = CharacterWarp.Ride()
 
     /** The warp the crew ride this frame and how many ride it, for the backdrop under them. */
@@ -188,7 +198,7 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
         if (generation != roster.generation) rosterReady = false
         val initial = generation != roster.generation || !rosterReady
         if (initial) {
-            members.clear(); packets.clear(); computerTime.clear(); drawingBooks.clear(); fleets.clear(); arms.clear()
+            members.clear(); packets.clear(); computerTime.clear(); drawingBooks.clear(); fleets.clear(); arms.clear(); webs.clear()
             generation = roster.generation; home = null
         }
         val firstmate = Pt(roster.homeX, roster.height / 2)
@@ -214,10 +224,12 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
         val eased = if (initial || settled) 1.0 else min(1.0, dt * 6)
         val markPlaces = HashMap<String, MarkPlace>()
         val dust = ArrayList<PhoneLargeFleet.Dust>()
+        val webFrames = ArrayList<WebFrame>()
         val groups = roster.computers.map { it.id }.toSet()
         for (id in fleets.keys.toList()) if (id !in groups) {
             fleets.remove(id); arms.remove(id); computerTime.remove(id); drawingBooks.remove(id)
         }
+        webs.keys.retainAll(groups)
         for (computer in roster.computers) {
             val turning = computer.reachable && !settled
             // A warp lends the home crew its lead, which stays where the warp leaves it; other computers keep their pace.
@@ -229,11 +241,17 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
             val firstFrame = fleets[computer.id] == null
             val fleet = fleets[computer.id] ?: PhoneLargeFleet.Switch(); val arm = arms[computer.id] ?: PhoneLargeFleet.Arms()
             val spiral = PhoneLargeFleet.phase(localTime); val reach = PhoneSceneRoster.ringScale * computer.share
+            // Past 96 crew the crew web takes over from the galaxy, on the same count (PhoneCrewWeb).
+            val webFirst = webs[computer.id] == null
+            val web = webs[computer.id] ?: PhoneCrewWeb.Web()
+            webs[computer.id] = web
             fun orbit(plane: Int, slot: Double, key: String): SceneOrbit {
                 val rate = CharacterCatalog.shared.planes[plane].speedDegPerSec * PI / 180
+                val light = web.place(key)
                 return SceneOrbit(
                     plane.toDouble(), slot - localTime * rate, PhoneSceneRoster.planeRadius(plane, counts) * computer.share,
                     if (turning) -dt * travel * rate else 0.0, fleet.blend, arm.along(key), spiral, reach,
+                    if (light == null) 0.0 else easeInOut(web.share(key)), light, web.turn,
                 )
             }
             fun place(orbit: SceneOrbit, around: Pt): Pair<Pt, Double> {
@@ -284,7 +302,27 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
                 arms[computer.id] = arm
             } else arms.remove(computer.id)
             fleets[computer.id] = fleet
-            dust += PhoneLargeFleet.dust(center, reach, fleet.blend, spiral, fleet.time, fleet.still, if (computer.reachable) 1.0 else 0.45)
+            // The web's members: every crewmate not leaving and each program mark; one circling another, a program's part
+            // or a fixed star takes no links of its own.
+            val webMembers = computer.tasks.map { task ->
+                val unknown = PhoneSceneRoster.unknown(task, computer)
+                PhoneCrewWeb.Member(
+                    task.id, task.projectId, task.id !in excluded,
+                    !unknown && PhoneSceneRoster.wait(task) == null && PhoneSceneRoster.working(task),
+                )
+            } + computer.programs.map { PhoneCrewWeb.Member("mark:" + it.id, it.task.projectId, false) }
+            var newest: String? = null; var newestAt = Double.NEGATIVE_INFINITY
+            for (task in computer.tasks) {
+                val arrived = members[task.id]?.arrived ?: now
+                if (newest == null || arrived > newestAt) { newest = task.id; newestAt = arrived }
+            }
+            web.advance(
+                webMembers, computer.tasks.size, landed, newest, now, settled || initial || (webFirst && !computer.reachable), dt, localTime,
+                computer.reachable,
+            )
+            dust += PhoneLargeFleet.dust(
+                center, reach, fleet.blend * (1 - web.blend), spiral, fleet.time, fleet.still, if (computer.reachable) 1.0 else 0.45,
+            )
             val sky = computer.sky
             val scale = PhoneSceneRoster.ringScale * computer.share
             for ((index, id) in computer.pinned.withIndex()) {
@@ -296,8 +334,16 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
             // In the galaxy a circle round a crewmate, and a program's rings, shrink with the arm's glyphs (the captain's choice).
             val glyphPx = SceneGlyph.px(computer.id, computer.tasks.size, false)
             fun circleScale(plane: Int) = PhoneLargeFleet.glyphShare(arm.seats(plane), computer.share, glyphPx, fleet.blend)
+            // In the web, waiters and reviewers close to the web's own circle, and program parts ride its ring.
+            val massive = tuning()
+            fun circleShare(plane: Int): Double {
+                val galaxy = circleScale(plane)
+                return galaxy + (massive.motion.reviewCirclePx / CharacterCatalog.shared.dependency["radiusPx"]!! - galaxy) * web.blend
+            }
+            val galaxyMoon = circleScale(0)
+            val moon = galaxyMoon + (massive.motion.programRingPx / CharacterCatalog.shared.program["ringPx"]!! - galaxyMoon) * web.blend
             for ((id, cue) in eligible) if (id in excluded) {
-                circles[id] = Circle(cue, computer.share, localTime, circleScale(book.crew[cue.blocker]?.plane ?: 0))
+                circles[id] = Circle(cue, computer.share, localTime, circleShare(book.crew[cue.blocker]?.plane ?: 0))
             }
             val positions = HashMap<String, Position>()
             for ((id, seat) in book.crew) {
@@ -317,7 +363,6 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
                 markPlaces[markID] = root
                 val (rootPoint, _) = place(root.orbit, root.center)
                 // Each running part circles its program's mark on a tilted ring, nearer when it swings in front.
-                val moon = circleScale(0)
                 for (part in program.places(localTime)) {
                     positions[part.id] = Position(Pt(rootPoint.x + part.x * moon, rootPoint.y + part.y * moon), 0.65 + part.z * moon / 512, null)
                 }
@@ -330,7 +375,7 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
                 }
                 marks += Mark(
                     program.task, computer.id, root.center, rootPoint, program.parts.map { it.id }, rings, program.share,
-                    localTime * CharacterCatalog.shared.program["gemSpinRadS"]!!,
+                    localTime * CharacterCatalog.shared.program["gemSpinRadS"]!!, web.blend,
                 )
             }
             for (task in computer.tasks) {
@@ -350,8 +395,21 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
                     it.captain = if (task.group == PhoneTaskGroup.`waiting`) 1.0 else 0.0; it.captainSince = now
                     // In the galaxy a crewmate shrinks only once its arm fills, as on the desktop; the glide's shimmer lights it.
                     it.flash = fleet.shimmer
-                    it.px = taskPx * PhoneLargeFleet.glyphShare(arm.seats(book.crew[task.id]?.plane ?: 0), computer.share, taskPx, fleet.blend)
+                    // The web draws its lights at the orbits' glyph size, whose solid opens at it under a touch.
+                    val share = PhoneLargeFleet.glyphShare(arm.seats(book.crew[task.id]?.plane ?: 0), computer.share, taskPx, fleet.blend)
+                    it.px = taskPx * (share + (1 - share) * web.blend)
+                    if (web.blend > 0) { it.web = web.blend; it.webFlash = web.flash(task.id) }
                 }
+            }
+            if (web.blend > 0) {
+                val links = web.links()
+                // A finished request runs along an orbiting crewmate's links; a computer out of reach sends none.
+                val pulses = if (!computer.reachable) emptyList() else computer.tasks.flatMap { task ->
+                    val member = members[task.id]
+                    if (member == null || member.left != null || now - member.arrived < member.spawnDuration) emptyList()
+                    else web.pulses(task.id, now - member.flickerAt, member.boost)
+                }
+                webFrames += WebFrame(computer.id, web.blend, links, pulses)
             }
         }
         markOrbits = markPlaces
@@ -497,7 +555,7 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
             )
         }
         val lit = glyphs.filter { it.star > 0.01 }.map { it.taskId }.toSet()
-        latest = Frame(glyphs, marks, flying, links, starJoins.filter { it.first in lit && it.second in lit }, dust)
+        latest = Frame(glyphs, marks, flying, links, starJoins.filter { it.first in lit && it.second in lit }, dust, webFrames)
         val drawnAt = uptime()
         drawn += drawnAt to latest
         val stale = drawn.indexOfFirst { drawnAt - it.first <= 0.5 }
@@ -579,7 +637,10 @@ class PhoneSceneMotion(private val uptime: () -> Double = { System.nanoTime() / 
             place.plane += (goal.plane - place.plane) * eased
             place.turn = goal.turn
             place.galaxy = goal.galaxy; place.along = goal.along; place.spiral = goal.spiral; place.reach = goal.reach
+            place.web = goal.web; place.webPlace = goal.webPlace; place.webTurn = goal.webTurn
         }
+
+        private fun tuning() = PhoneCrewWeb.tuning
 
         private fun duration(base: Double, glyph: SceneGlyph, home: Pt, from: Pt? = null): Double {
             if (glyph.group == "home") return base / 1000

@@ -7,7 +7,6 @@ import { remoteLoginWords } from "@shared/remoteLogin";
 import { type UpdateDownload, WORK_SAVE_ORDER } from "@shared/workUpdate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOME_APP, stops, world } from "../../../tests/helpers/computerUpdateWorld";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { DeviceOutOfReachError } from "../connection/connection";
@@ -19,8 +18,6 @@ import { readUpdateMarker } from "../update/updateChannels";
 import { rememberUpdateChannel } from "../update/updateDownload";
 import { RemoteLoginRefusedError } from "./remoteLogin";
 import { saveThereFor } from "./saveThere";
-
-keepCrewGroupsOff();
 
 /**
  * A joined Linux computer whose update order over the connection may meet a

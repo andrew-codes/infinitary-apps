@@ -34,6 +34,14 @@ A captain reply reaches the original card, the planner revises that card and rep
 The second starts one on-request builder grounded in that plan, and the builder plays its first recorded turn.
 Both choices are labeled in `tests/fixtures/approval-labels/labels.jsonl` so the gate distinguishes the miss from the start.
 
+## The Persistent recording: `dec23-persistent`
+
+`dec23-persistent/` is two first mate turns written by hand for INF-16723, like `oct22-program`: the captain asks for long, hard work on a fictional ledger's schema move, then says it will take most of the day, and never names Persistent reasoning.
+The first mate answers with one `spawn_crewmate` and one `update_task`, neither naming an effort, as the served guide asks, since only the captain chooses Persistent.
+The tool answers are written in the live host's words with a made-up key and id, and its tables are empty.
+`tests/replay-captain-session.test.ts` replays it and checks that the task holds no named effort; it has a baseline row like the others.
+It shows the host keeps what the guide serves; it is not evidence that a live model writes it.
+
 ## The finished-answer recording: `answer-finding`
 
 `answer-finding/` is an independently authored recording about a fictional docs project, written by hand for INF-8358.
@@ -62,6 +70,30 @@ The first matches a standing direction asking a careful review of a change rated
 The second matches a direction letting a change rated low on every dimension run at Default; the recorded answer sets its rigor to Default citing it and starts no review.
 The third reads high on Sensitivity with no direction naming a reading, and the recorded answer takes no action.
 `tests/replay-captain-session.test.ts` checks both care edits with their directions, the one review, and that the third wake stays unacted.
+Its cards carry no plain-language labels, so it adds nothing to the copy rows.
+
+## The spent allowance recording: `spent-allowance`
+
+`spent-allowance/` is an independently authored recording about a fictional orchard app, written by hand for outside request #657 (INF-17088).
+Its `tables.json` carries an `allowances` table: the account each crewmate runs on, the level its one model serves, the share left, and for some the moment it runs out and when it resets (`scripts/replay/allowances.ts`).
+The real router, level board and cut-off contract read those rows, so each spent allowance pauses its crewmates and wakes the first mate as it does live.
+Four crewmates start, and four allowances run out in turn:
+
+- Grok, for 7 days, with room at its level elsewhere: the recorded answer carries the work on with `update_task` `unstick` `move`.
+- Kimi Code, for 20 minutes: the recorded answer lets it wait.
+- GitHub Copilot, for 7 days, under a standing direction to wait for it: the recorded answer lets it wait.
+- ChatGPT, for 7 days, once every other model that takes Hard work has run out: the wake names no model, and the recorded answer lets both its tasks wait.
+
+`tests/replay-captain-session.test.ts` checks the reset and the model each wake names, and that the one recorded move is accepted and the only one.
+The recorded answers are written by hand, so they show the host carries each choice out, never that a model makes it (`docs/account-evaluation.md`, "Spent allowance evaluation").
+
+## The closed-choice recording: `closed-choice`
+
+`closed-choice/` is an independently authored recording about a fictional orchard app, written by hand for INF-17284.
+A planner puts up its plan card and then a note, and the captain picks the action the plan did not recommend, answers its question with the option it did not recommend and adds words of their own; the choice closes the plan.
+The captain then asks what they picked, and the first mate reads the task by key.
+The plan's card is not the task's newest, so only the read's `resolution` holds what the captain chose from.
+`tests/replay-captain-session.test.ts` checks that the read holds the picked action, both answers and the card's words, with no markup.
 Its cards carry no plain-language labels, so it adds nothing to the copy rows.
 
 ## The Claude-served recording: `sep26-claude`
@@ -100,3 +132,19 @@ pnpm replay:captain --user-data /path/to/exported/userData \
 ```
 
 copies the evening's window (the trim rule in `docs/replay-harness.md`) through the scrub pass (Observe's redaction on every string, image payloads dropped). Keep exports from private user data out of the repository; to add a fixture, use independently authored or hermetic inputs and review the result by hand - then run `pnpm replay:gate --write-baseline` and explain every new or moved baseline number in the PR.
+
+## The recording with a fold: `after-fold`
+
+`after-fold/` is an independently authored recording about a fictional tide-chart project, written by hand for INF-16820.
+The captain asks for a chart, whose crewmate puts up a color question; then the first mate's older turns are folded into a summary (a `compaction` entry), and the captain asks for a change to the chart, a new name for its task, and a second task.
+After the fold the recorded first mate reads the chart's task whole by its id and steers its crewmate, and never reads the open work list.
+`tests/replay-captain-session.test.ts` checks that the context after the fold says the waiting chart and its card as one line each, that the chart's row comes whole once it changes, and that the steer and the start land.
+Its cards carry no plain-language labels, so it adds nothing to the copy rows.
+
+## The asked-form recording: `asked-form`
+
+`asked-form/` is an independently authored recording about a fictional garden app, written by hand for INF-16652's plan, part cards-take-asked-form.
+The captain asks the first mate for a card that animates on its own, like a radar sweep that keeps going, and the first mate's card brings its own `<style>`, a `<canvas>` and a script that starts on arrival and loops.
+The captain then asks how often the soil sensor syncs, on a card with a slider to drag; the first mate starts the answer task, whose crewmate's card brings its own `<style>` and a slider its script drives, and reports.
+`tests/replay-captain-session.test.ts` checks that both cards go up under today's lint.
+Its cards carry no plain-language labels, so it adds nothing to the copy rows.

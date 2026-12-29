@@ -270,7 +270,12 @@ export function narrowServedThere(
   };
 }
 
-/** Codex: `{ models: [{ slug }] }`, hidden rows included and marked - they are still served. */
+/**
+ * Codex: `{ models: [{ slug }] }`, hidden rows included and marked - they are
+ * still served. A row's `supported_reasoning_levels` naming effort
+ * `persistent` offers OpenAI's Persistent level (docs/model-lists.md,
+ * "Persistent"); the other levels come from Pi's catalog, which drives them.
+ */
 export function parseCodexModelList(body: unknown): ServedModel[] | undefined {
   const models = asRecord(body)?.models;
   if (!Array.isArray(models)) return undefined;
@@ -293,10 +298,14 @@ export function parseCodexModelList(body: unknown): ServedModel[] | undefined {
           }),
         ]
       : undefined;
+    const levels = row?.supported_reasoning_levels;
+    const persistent =
+      Array.isArray(levels) && levels.some((level) => asRecord(level)?.effort === "persistent");
     out.push({
       id,
       ...(typeof row?.display_name === "string" ? { name: row.display_name } : {}),
       ...(speeds ? { speeds } : {}),
+      ...(persistent ? { persistent: true as const } : {}),
       ...(typeof row?.visibility === "string" && row.visibility !== "list"
         ? { hidden: true as const }
         : {}),

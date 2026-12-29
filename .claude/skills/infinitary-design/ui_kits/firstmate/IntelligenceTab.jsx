@@ -207,7 +207,16 @@ function ModelsBoard({open,onToggle,levels,setLevels,onReset}){
           {pickingDecision?<select aria-label="Choose the model that answers decisions" style={{...select,flex:1}} value={decision??""} onChange={(e)=>{setDecision(e.target.value||null);setPickingDecision(false);}}>
             <option value="">Choose</option>{MODELS.filter(m=>placed.has(m.id)).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
           </select>:<span style={{fontFamily:"var(--font-mono)",fontSize:"var(--text-sm)",color:"var(--fg-2)",flex:1}}>{decision?model(decision).label:"auto · your cheapest slotted model"}</span>}
-          <RowMenu label="Decision model actions" size={24} items={[...(decision?[{id:"auto",label:"Use auto",onSelect:()=>setDecision(null)}]:[]),{id:"specific",label:"Use a specific model",onSelect:()=>setPickingDecision(v=>!v)}]}/>
+        </div>
+        {/* Every choice in the open, as components/core/SupportedChoices.prompt.md lays it out. */}
+        <div role="radiogroup" aria-label="Decisions" style={{display:"flex",flexDirection:"column",gap:2}}>
+          <Button variant="ghost" size="sm" role="radio" aria-checked={!decision} onClick={()=>{setDecision(null);setPickingDecision(false);}}>Auto · Your cheapest placed model answers</Button>
+          <Button variant="ghost" size="sm" role="radio" aria-checked={Boolean(decision)} onClick={()=>setPickingDecision(v=>!v)}>A specific model · Pick one of your placed models</Button>
+          <div style={{borderTop:"1px solid var(--line-1)",paddingTop:6,display:"flex",alignItems:"center",gap:10}}>
+            <span style={label}>OpenRouter</span><span style={{fontFamily:"var(--font-mono)",fontSize:"var(--text-xs)",color:"var(--fg-3)"}}>not connected</span>
+            <span style={{fontSize:"var(--text-xs)",color:"var(--fg-3)",flex:1}}>48 decision models · Needs a sign-in to OpenRouter</span>
+            <Button variant="secondary" size="sm">Connect OpenRouter</Button>
+          </div>
         </div>
       </div>
       <div><Button variant="ghost" size="sm" onClick={onReset}>Reset to starting levels</Button></div>

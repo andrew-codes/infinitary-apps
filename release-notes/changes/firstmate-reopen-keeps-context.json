@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "firstmate-reopen-keeps-context",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "The first mate no longer rereads its whole context after the hourly clean-up",
+      "body": "Words from outside, such as mail an integration read, are removed from saved conversations once past their days. That clean-up used to close the first mate's conversation whenever any older conversation needed it, so the next turn waited about a minute and read the whole context again, filling its window faster. Older conversations are now cleaned with the live one left open, and reopening the same conversation sends only what changed.",
+      "noPicture": "The view looks as it did; what changes is how often the first mate's conversation reopens and what each reopen sends to the model, which a still of the view cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

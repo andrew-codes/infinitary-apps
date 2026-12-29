@@ -1,4 +1,4 @@
-import { type Said, said, saidLine } from "./i18n/said";
+import { englishOf, type Said, said, saidLine } from "./i18n/said";
 import type { CrewStop, TaskView } from "./tasks";
 
 /**
@@ -21,18 +21,28 @@ export const QUEUE_POLICY: Record<"queue-task" | "unqueue-task", TaskView["start
   "unqueue-task": "on-request",
 };
 
-/** The record's Activity line for each move, the captain's own. */
-export const QUEUED_ACTIVITY = "You queued this task. It starts by itself when nothing holds it.";
-export const UNQUEUED_ACTIVITY = "You moved this task back to the backlog. It waits for your word.";
+/** The record's Activity line for each move, the captain's own, as a fact (docs/i18n.md, "Saved facts"). */
+export const QUEUED_ACTIVITY_SAID = said("recordNoteTaskQueued");
+export const UNQUEUED_ACTIVITY_SAID = said("recordNoteTaskUnqueued");
+export const QUEUED_ACTIVITY = englishOf(QUEUED_ACTIVITY_SAID);
+export const UNQUEUED_ACTIVITY = englishOf(UNQUEUED_ACTIVITY_SAID);
 
 /**
  * The record's Activity line when started work goes back to the backlog
  * (INF-2062): who moved it, that its work stays, and the one sentence why.
  */
 export function backlogActivity(actor: "captain" | "firstmate", reason?: string): string {
-  const who = actor === "captain" ? "You" : "Your first mate";
-  const why = reason?.trim() ? ` ${reason.trim().replace(/[.!?]*$/, ".")}` : "";
-  return `${who} moved this started task back to the backlog. Its work is kept, and it waits for your word.${why}`;
+  return englishOf(backlogActivitySaid(actor, reason));
+}
+
+/** `backlogActivity` as a fact, worded in the reader's language. */
+export function backlogActivitySaid(actor: "captain" | "firstmate", reason?: string): Said {
+  const why = reason?.trim() ? reason.trim().replace(/[.!?]*$/, ".") : undefined;
+  if (actor === "captain")
+    return why ? said("recordNoteTaskBacklogYouWhy", { why }) : said("recordNoteTaskBacklogYou");
+  return why
+    ? said("recordNoteTaskBacklogFirstmateWhy", { why })
+    : said("recordNoteTaskBacklogFirstmate");
 }
 
 /** The crew's words without the sentence's closing mark, which the line supplies. */
@@ -56,7 +66,14 @@ export type BacklogStart = { words: string } | { reason: string };
 
 /** The record's Activity line when Start picks a started task up from the backlog. */
 export function leftBacklogActivity(actor: "captain" | "firstmate"): string {
-  return `${actor === "captain" ? "You" : "Your first mate"} started this task again from the backlog. Its crewmate carries on in the same conversation.`;
+  return englishOf(leftBacklogActivitySaid(actor));
+}
+
+/** `leftBacklogActivity` as a fact, worded in the reader's language. */
+export function leftBacklogActivitySaid(actor: "captain" | "firstmate"): Said {
+  return actor === "captain"
+    ? said("recordNoteTaskLeftBacklogYou")
+    : said("recordNoteTaskLeftBacklogFirstmate");
 }
 
 /** The record's Activity line when the first mate starts a task from the backlog on a basis it named. */
@@ -80,8 +97,7 @@ export function startedOnActivity(
  * asked for a task to wait (INF-3846 piece 2): until it starts again, the
  * app counts it as stopped by the captain and raises no alarm about it.
  */
-export const CAPTAIN_STOP_ACTIVITY =
-  "Your first mate recorded that you asked for this task to wait. It stays stopped until it starts again.";
+export const CAPTAIN_STOP_ACTIVITY_SAID = said("recordNoteTaskCaptainStop");
 
 export function captainStopRefusal(key: string): string {
   return `Cannot record a stop on ${key}: only work that waits for a start takes one - open work on request, or started work back in the backlog. Pass start_policy on-request with it.`;

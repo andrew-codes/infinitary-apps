@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "quiet-line-wakes",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate hears about work waiting to run only when it could move",
+      "body": "When work waits a long time for room to run on one of your computers, your first mate now hears about it only when another computer could take it and you have not chosen to keep it there, and at most once every 30 minutes for that computer. Before, it heard once for every waiting run, even for work you had kept there, which used your plan's allowance and filled its conversation so it summarized it far more often. It still offers you one card to move that work, as before.",
+      "noPicture": "No screen changes: the first mate is woken less often, and the card it offers looks the same.",
+      "noDocsSite": "The docs site does not describe when the first mate is told about work waiting for room, or its offer to move that work, so no page goes stale.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

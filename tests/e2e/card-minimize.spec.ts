@@ -19,6 +19,7 @@ import { launchApp } from "./launch";
 import { APP_CATALOG_PROMPT_MARKER } from "./mockProvider";
 import { heroShot, regionShot } from "./pictures";
 import { expandDock, nowFrame, pressRow, recordCard, recordFrame, showRecordTab } from "./rails";
+import { joinByLink } from "./replacedPage";
 import {
   cardAnswersLine,
   cardLeave,
@@ -267,9 +268,7 @@ test("legacy minimized-note visibility is shared by Macs that show the same firs
     );
     view = await launchApp();
     const viewing = view.page;
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

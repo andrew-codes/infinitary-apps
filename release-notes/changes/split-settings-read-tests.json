@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-settings-read-tests",
+      "reason": "Internal: the tests of what the first mate and panels read of Settings move to a file of their own; nothing a person sees changes."
+    }
+  ]
+}

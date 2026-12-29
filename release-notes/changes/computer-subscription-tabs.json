@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "computer-subscription-tabs",
+      "kind": "improvement",
+      "title": "Each computer's subscriptions on its own tab",
+      "body": "With a computer that runs work for you, AI subscriptions in Settings shows one computer at a time, chosen from tabs named after each computer, so the list no longer repeats every computer's accounts one after another. A dot on a tab says an account there needs a sign-in or that computer is out of reach.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "computer-subscription-tabs-dark.webp",
+        "light": "computer-subscription-tabs-light.webp",
+        "alt": "AI subscriptions in Settings with a row of computer tabs at the top of the list, the other computer's tab chosen and its own OpenRouter account below."
+      },
+      "docsSite": ["subscriptions-and-quota", "your-other-computers"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

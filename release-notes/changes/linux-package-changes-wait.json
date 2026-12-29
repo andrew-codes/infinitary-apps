@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-package-changes-wait",
+      "reason": "Changes only how this project is checked: a change to how the Linux packages are made or checked waits for their package run."
+    }
+  ]
+}

@@ -99,6 +99,8 @@ export class GitHubAttachments implements ForgeAttachments {
       fetch?: typeof fetch;
       /** The owning forge's check of a 401: whether GitHub still answers for the key. */
       unauthorized: AttachmentUnauthorized;
+      /** The owning forge's bounded read of an attachment address (`GitHubDownloads.attachmentBytes`). */
+      readAttachment: (url: string, maxBytes: number) => Promise<Uint8Array>;
     },
   ) {}
 
@@ -108,6 +110,12 @@ export class GitHubAttachments implements ForgeAttachments {
       this.options.fullName,
       "github.com",
     );
+  }
+
+  async download(url: string, maxBytes: number): Promise<Uint8Array> {
+    const address = githubAttachmentUrl(url);
+    if (!address) throw new ForgeError("refused", "That is not a GitHub attachment's address.");
+    return this.options.readAttachment(address, maxBytes);
   }
 
   async upload(

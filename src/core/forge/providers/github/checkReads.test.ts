@@ -528,12 +528,13 @@ describe("a workflow run GitHub left queued (INF-16066)", () => {
       });
     }
 
-    // A later run cancelled before any job holds no check in the stranded run's place.
+    // A later run cancelled before any job holds no check in the stranded run's
+    // place; docs-site 1653 reads queued, so it waits in its CI's queue.
     docsLater = "cancelled";
     docsJobs = [];
     expect(await read()).toEqual({
       overall: "pending",
-      words: "8 skipped · 19 passed · 1 running",
+      words: "8 skipped · 19 passed · 1 waiting in its CI's queue",
       runRows: [["docs-site (run 1653)", "pending"]],
     });
     // Nor does one of the same workflow that another event started, such as a request by hand.
@@ -542,7 +543,7 @@ describe("a workflow run GitHub left queued (INF-16066)", () => {
     docsJobs = [[docs1673, "Manual request · Docs site build and check (Linux)", "success"]];
     expect(await read()).toEqual({
       overall: "pending",
-      words: "8 skipped · 20 passed · 1 running",
+      words: "8 skipped · 20 passed · 1 waiting in its CI's queue",
       runRows: [["docs-site (run 1653)", "pending"]],
     });
   });

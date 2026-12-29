@@ -4,11 +4,8 @@ import { wordSaid } from "@shared/i18n/said";
 import { RESTART_SAVE_MS } from "@shared/workUpdate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOME_APP, stops, world } from "../../../tests/helpers/computerUpdateWorld";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { deferred } from "../../../tests/helpers/deferred";
 import { CONTRACT_CHANGES } from "../connection/contractChanges";
-
-keepCrewGroupsOff();
 
 /**
  * Restart Infinitary on a computer that runs work (docs/devices.md,

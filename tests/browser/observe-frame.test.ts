@@ -14,6 +14,7 @@ import {
   type ObserveUsageTotals,
 } from "../../src/shared/observe";
 import type { ReadName, ReadResult } from "../../src/shared/reads";
+import { NOTES } from "./notesPanel";
 
 /**
  * The Observe frame program and its stylesheet, the very text the app's own
@@ -266,6 +267,19 @@ test("unchanged pushes and unrelated summary changes leave the reader's text sel
 });
 
 test("discloses category and price coverage without turning ledger rows into turns", async () => {
+  const recorded: NonNullable<ObserveUsageTotals["models"]>[number] = {
+    provider: "test",
+    model: "historical",
+    attribution: "historical",
+    input: 47,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0.000001,
+    records: 3,
+    priced: 1,
+    reported: { input: 2, output: 1, cacheRead: 0, cacheWrite: 3 },
+  };
   const usage: ObserveUsageTotals = {
     input: 47,
     output: 0,
@@ -276,22 +290,11 @@ test("discloses category and price coverage without turning ledger rows into tur
     records: 3,
     priced: 1,
     reported: { input: 2, output: 1, cacheRead: 0, cacheWrite: 3 },
-    models: [
-      {
-        provider: "test",
-        model: "historical",
-        attribution: "historical",
-        input: 47,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        cost: 0.000001,
-        records: 3,
-        priced: 1,
-        reported: { input: 2, output: 1, cacheRead: 0, cacheWrite: 3 },
-      },
-    ],
+    models: [recorded],
   };
+  const modelRows = () =>
+    doc().querySelectorAll("[data-observe-detail-header] [data-observe-model-usage] > div");
+  const modelChip = () => words(one("[data-observe-detail-header] [data-model-chip]"));
   const session: ObserveSessionSummary = { ...main, model: "test/transcript", usage };
   await publish("observe.sessions", [session]);
   await publish("observe.session", detailOf(session, []));
@@ -306,8 +309,36 @@ test("discloses category and price coverage without turning ledger rows into tur
     expect(region()).toContain("3 usage records");
     expect(region()).not.toContain("3 turns");
   }
-  expect(header()).toContain("Session model: test/transcript");
+  expect(modelChip()).toBe("Session model: test/transcript");
+  expect(modelRows()).toHaveLength(1);
   expect(header()).toContain("test/historical (historical label; may combine models)");
+  // One Claude reply served by two models, and a classifier's own record.
+  const mixed: ObserveSessionSummary = {
+    ...main,
+    model: "anthropic-claude/opus",
+    usage: {
+      ...usage,
+      models: [
+        {
+          ...recorded,
+          provider: "anthropic-claude",
+          model: "haiku",
+          attribution: "served",
+        },
+        {
+          ...recorded,
+          provider: "anthropic-claude",
+          model: "opus",
+          attribution: "served",
+        },
+        { ...recorded, provider: "openai-codex", model: "luna", attribution: "requested" },
+      ],
+    },
+  };
+  await publish("observe.sessions", [mixed]);
+  await publish("observe.session", detailOf(mixed, []));
+  await expect.poll(modelRows).toHaveLength(3);
+  expect(modelChip()).toBe("Session model: anthropic-claude/opus");
   const unknown: ObserveSessionSummary = {
     ...main,
     usage: {
@@ -327,6 +358,7 @@ test("discloses category and price coverage without turning ledger rows into tur
   await expect.poll(header).toContain("Not available in");
   expect(header()).toContain("Estimated Not available (0/1 records priced)");
   expect(header()).not.toContain("$0.0000");
+  expect(one("[data-observe-detail-header] [data-model-chip]")).toBeNull();
   // An older producer has no coverage facts. Never infer completeness from its numeric zeroes.
   const legacy: ObserveSessionSummary = {
     ...main,
@@ -479,4 +511,19 @@ test("keeps the transcript in view beside a session's twenty newest re-reads, wh
   await expect.poll(() => doc().activeElement === header).toBe(true);
   await userEvent.keyboard("{PageDown}");
   await expect.poll(() => header.scrollTop).toBeGreaterThan(0);
+});
+
+// Outside issue #2052: Observe names an added panel's maker as its header does, and none as none.
+test("says who made an added panel, and only that it was added when it names no maker", async () => {
+  await publish("personal.mounts", {
+    extensions: [
+      { ...NOTES, id: "mine" },
+      { ...NOTES, id: "nameless", source: "installed" },
+      { ...NOTES, id: "named", source: "installed", by: "Acme" },
+    ],
+  });
+  const badges = (id: string) => words(one(`[data-observe-mount="${id}"] .row-badges`));
+  expect(badges("mine")).not.toContain("added");
+  expect(badges("nameless")).toMatch(/added$/);
+  expect(badges("named")).toMatch(/added · Acme$/);
 });

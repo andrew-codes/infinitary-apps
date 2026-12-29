@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heavy-run-over-ask",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A crewmate hears when its heavy run uses far more than it asked for",
+      "body": "When a crewmate's heavy run, such as a test suite or a local model, uses twice the memory or processors the crewmate planned for, Infinitary now tells the crewmate while the run is still going, and again each time the amount doubles. The crewmate stops the run and starts it again with a limit, or leaves it and says why. Infinitary never stops the run itself. On a Mac, a task's Use line and memory warnings now count graphics and compressed memory too, as Activity Monitor does, so they show what really fills your Mac.",
+      "noPicture": "The nudge goes to the crewmate, and the only thing that looks different is the memory figure in a task's Use line.",
+      "noDocsSite": "The docs site does not describe what a crewmate hears about its own runs or how a task's Use line counts memory, and there is nothing to set.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

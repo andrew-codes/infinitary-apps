@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bundleForElectron } from "../../../tests/helpers/electronBundle";
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (7.7 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 40_000 });
 
 // Integration budget (docs/test-cohorts.md): a vite build and the Electron
 // binary, once.

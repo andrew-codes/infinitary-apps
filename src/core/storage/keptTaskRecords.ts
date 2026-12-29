@@ -23,7 +23,8 @@ export const KEPT_CLOSED = 256;
  *
  * The copy is only as current as the drops it hears, so there is one per
  * connection (`of`): every `TaskWriter` on it drops each task its committed
- * change names, building a `TaskService` drops everything
+ * change names, a write of a stay's state drops its task
+ * (`TaskExecutionStore.setStayState`), building a `TaskService` drops everything
  * (`TaskStore.interruptLeftRunning`), and `current()` drops everything once
  * another connection has committed
  * (SQLite's `PRAGMA data_version`, which moves only for another connection's

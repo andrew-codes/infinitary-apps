@@ -16,6 +16,7 @@ import {
   cardContributorSchema,
   cardRevisionSchema,
 } from "@shared/cards";
+import { saidSchema } from "@shared/i18n/said";
 import { markedThroughOf } from "@shared/through";
 import { z } from "zod";
 import { lineFiles } from "./sentFiles";
@@ -41,11 +42,12 @@ export type MessageRow = {
   attachments_json: string | null;
   captain_text: string | null;
   files_json: string | null;
+  said_json: string | null;
 };
 
 export const MESSAGE_COLUMNS = `m.notes_json, m.id, m.card_id, m.who, m.text, m.at, m.revision_json,
   m.contributor_json, m.answers_message, m.clarification, m.through, m.attachments_json,
-  m.captain_text, m.files_json,
+  m.captain_text, m.files_json, m.said_json,
   (SELECT o.payload_json FROM card_observations o
     WHERE o.card_id = m.card_id AND o.kind = 'message_ref' AND o.message_id = m.id
     ORDER BY o.seq LIMIT 1) AS ref_json`;
@@ -115,6 +117,14 @@ function storedMessageOf(row: MessageRow): CardMessage {
       if (revision.success) message.revision = revision.data;
     } catch {
       /* An unreadable association never becomes guessed links. */
+    }
+  }
+  if (row.said_json) {
+    try {
+      const said = saidSchema.safeParse(JSON.parse(row.said_json));
+      if (said.success) message.said = said.data;
+    } catch {
+      /* An unreadable fact leaves the line's saved English. */
     }
   }
   if (row.notes_json) {

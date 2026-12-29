@@ -165,6 +165,7 @@ async function run(faults: readonly Fault[]) {
       return handle;
     },
     all: (handle, sql, params) => real.all(handle, sql, params),
+    through: (handle, sql, params) => real.through(handle, sql, params),
     write: async (handle, statements) => {
       const index = writes++;
       const fault = faults.find((one) => one.at === "write" && one.index === index);

@@ -16,8 +16,10 @@ import {
 import { endedLineWords } from "@shared/endedCard";
 import { formatTime } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
+import { wordedLine } from "@shared/i18n/said";
 import { hasNotTypingKeys } from "@shared/keyboard";
 import { questionSendKeyLabel } from "@shared/questionSend";
+import { hostLineShown } from "@shared/threadLines";
 import { CAPTAIN_COMMAND, THROUGH_THE_VOICE } from "@shared/through";
 import {
   type CSSProperties,
@@ -526,7 +528,7 @@ export function ReplyRow({
             minHeight: "var(--reply-height)",
             padding: "var(--space-2) var(--space-3)",
             background: "var(--surface-input)",
-            border: `1px solid ${focus ? "var(--line-2)" : "var(--line-1)"}`,
+            border: `1px solid ${focus ? "var(--field-line, var(--line-2))" : "var(--field-line, var(--line-1))"}`,
             borderRadius: "var(--reply-radius)",
             boxShadow: focus ? "var(--focus-ring)" : "none",
             transition:
@@ -1291,10 +1293,14 @@ function WorkingRow({ entrance, doing }: { entrance: boolean; doing?: string | u
 /**
  * A line's words as the thread shows them: a captain's line that sent
  * pictures or files shows their own words, its pictures and files drawn
- * apart, never the line naming them or a file's preview.
+ * apart, never the line naming them or a file's preview; a line saved
+ * beside its fact reads in the window's language, and so does a revision's
+ * line saved before lines kept one (`hostLineShown`).
  */
 function shownText(message: CardMessage): string {
-  return message.who === "captain" && message.words !== undefined ? message.words : message.text;
+  if (message.who === "captain" && message.words !== undefined) return message.words;
+  if (message.who === "host" && !message.said) return hostLineShown(message.text);
+  return wordedLine(message);
 }
 
 /** A collapsed thread's cue for a line that sent only pictures or files. */

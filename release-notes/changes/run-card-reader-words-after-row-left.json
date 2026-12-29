@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "run-card-reader-words-after-row-left",
+      "reason": "An agent's card read and the first mate's card lines now mark every automation run's card's words, answers and thread lines as possible outside words, also after a restart or the tightest fold leaves no reader's row in its body, as the record's views already did; the person's screens show the same words as before."
+    }
+  ]
+}

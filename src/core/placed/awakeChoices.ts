@@ -146,8 +146,9 @@ export class AwakeChoices {
       this.options.log?.(`could not tell ${computerId} whether to stay awake: ${String(error)}`);
       return undefined;
     });
-    if (this.disposed || !reading) return;
-    this.readings.set(computerId, reading);
+    if (this.disposed) return;
+    // Said even with no reading back: the kept answer above moves the line too.
+    if (reading) this.readings.set(computerId, reading);
     this.options.changed();
   }
 

@@ -1,9 +1,10 @@
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { RESOURCE_REFRESH_MS, type ResourceObservation } from "@shared/resources";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { type LoadJournalEntry, LoadLine, UNCOLLECTED_MS } from "./loadLine";
+import { LoadLine, UNCOLLECTED_MS } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
 
 // INF-9225: the line saves an admission before any wrapper hears it. On a
@@ -60,12 +61,8 @@ function setup(folder = scratchDir("uncollected-line-")) {
     lines.push(line);
     return line;
   };
-  const journal = (taskId: string): LoadJournalEntry[] =>
-    readFileSync(join(folder, "journal.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((text) => JSON.parse(text) as LoadJournalEntry)
-      .filter((entry) => entry.taskId === taskId);
+  const journal = async (taskId: string) =>
+    (await readLoadJournal(folder)).filter((entry) => entry.taskId === taskId);
   return { clock, table, open, journal };
 }
 
@@ -93,14 +90,14 @@ describe("an admission no claim collected", () => {
       { taskId: "uncollected", state: "waiting", ahead: 0, reason: "unavailable" },
       { taskId: "behind", state: "running" },
     ]);
-    expect(f.journal("uncollected").map((entry) => entry.event)).toEqual([
+    expect((await f.journal("uncollected")).map((entry) => entry.event)).toEqual([
       "wait",
       "blocked",
       "admit",
       "lapse",
     ]);
     // Started alone: the lapsed run no longer counts as running.
-    expect(f.journal("behind").at(-1)).toMatchObject({
+    expect((await f.journal("behind")).at(-1)).toMatchObject({
       event: "admit",
       basis: "installed",
       running: 0,
@@ -204,6 +201,7 @@ describe("every order of events up to the bound", () => {
         if (event === "tick") f.clock.now += UNCOLLECTED_MS;
         if (event === "restart") {
           line.dispose();
+          await line.written();
           line = f.open();
           if (before?.state === "running" && !told) restored = true;
         }
@@ -233,7 +231,10 @@ describe("every order of events up to the bound", () => {
         }
         before = run;
       }
-      for (const opened of lines.splice(0)) opened.dispose();
+      for (const opened of lines.splice(0)) {
+        opened.dispose();
+        await opened.written();
+      }
     }
     // Each rule was reached, not passed by nothing happening.
     expect(seen.lapses).toBeGreaterThan(0);

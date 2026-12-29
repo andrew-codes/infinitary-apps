@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "grok-fast-reaches-crewmates",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Fast crew speed on Grok now reaches your crewmates",
+      "body": "A crewmate starting on a Grok model set to Fast now asks Grok for Fast. Before, it started at Standard, and its Activity said the model did not offer Codex crew speeds. When a model's provider sells no faster speed, the crewmate still uses Standard, and its Activity now says the provider does not offer that speed.",
+      "noPicture": "The change is in the speed a crewmate's requests ask for; on screen, only one Activity line's words differ.",
+      "noDocsSite": "The docs site already says Grok offers Fast and that an unavailable speed uses Standard.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

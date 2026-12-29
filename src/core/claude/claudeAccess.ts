@@ -4,7 +4,10 @@ import { join } from "node:path";
 import type { ResolvedSettings, ResolveSettingsOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudeAccessSource } from "@shared/claudeAccess";
 import { loginPathCapture } from "../hostEnv";
+import { hostPlatform } from "../platform";
+import { refusePolicyPrefix } from "./claudeCrewShell";
 import { type ClaudeModePolicy, claudeModePolicy } from "./claudePermissionMode";
+import { claudeConfigFile, defaultClaudeConfigDir } from "./claudeQuota";
 
 /**
  * Claude access that is not a Claude subscription sign-in: a token command
@@ -28,14 +31,15 @@ import { type ClaudeModePolicy, claudeModePolicy } from "./claudePermissionMode"
  * organization's tier needs nothing from the app: the client reads it in
  * every session whatever `settingSources` says. Of the person's own
  * settings only these two keys, and the custom headers a gateway asks for
- * (`ANTHROPIC_CUSTOM_HEADERS`, such as a team id), reach a session as the
- * app's own flag settings (`accessSettings`). The only other parts of that
- * file read are a company's usage reporting setup, which the app's receiver
- * passes on (`claudeReporting.ts`), and the Amazon Bedrock address, region
- * and profile the Bedrock sign-in starts from (`readClaudeBedrockSetup`);
- * everything else stays out. The headers
- * may also come from the person's login shell, where the settings file's own
- * win, as they do in the client.
+ * (`ANTHROPIC_CUSTOM_HEADERS`, such as a team id), reach a session
+ * (`accessSettings`), in the client's environment (`carriedAccess`). The
+ * only other parts of that file read are a company's usage reporting setup,
+ * which the app's receiver passes on (`claudeReporting.ts`), the Amazon
+ * Bedrock address, region and profile the Bedrock sign-in starts from
+ * (`readClaudeBedrockSetup`), and the proxy and certificate authority a
+ * client's environment carries (`claudeNetwork.ts`); everything else stays
+ * out. The headers may also come from the person's login shell, where the
+ * settings file's own win, as they do in the client.
  */
 
 /** The organization's access, or the person's own, as a fact the row and the store stamp read. */
@@ -55,10 +59,16 @@ export type ClaudeAccessSettings = {
   env?: { ANTHROPIC_BASE_URL?: string; ANTHROPIC_CUSTOM_HEADERS?: string };
 };
 
+/** Those settings for one client start (`accessForClient`). */
+export type ClientClaudeAccess = ClaudeAccessSettings & {
+  /** The client's own configuration file may set another address or headers, over its environment's. */
+  overridden?: true;
+};
+
 export type ClaudeAccessRead = {
   /** Present when a token command is set: the client signs in with it, ahead of a subscription. */
   access?: ClaudeAccess;
-  /** The person's own token command, address and gateway headers, for the app's flag settings. */
+  /** The person's own token command, address and gateway headers, as `carriedAccess` hands them over. */
   settings?: ClaudeAccessSettings;
   /**
    * Who set the address requests go to when no tier sets a token command:
@@ -136,7 +146,7 @@ export type BedrockClaudeSetup = {
  * Why a Claude crewmate's turn stopped under a policy that turns permission
  * bypass off where the client, asked for auto mode or for ask-first mode
  * under a policy that turns auto mode off too, runs in no mode its action
- * gate can work in (`ClaudeRollingSession.notePermissionMode`): served to
+ * gate can work in (`ClaudeSessionMode.notePermissionMode`): served to
  * the first mate in the task's failure, so it names the ways that can work.
  */
 export const CLAUDE_BYPASS_WITHHELD_TEXT =
@@ -195,6 +205,22 @@ export async function readClaudeWorkSettings(
       );
   }
   return claudeModePolicy(settings.effective);
+}
+
+/**
+ * The policy a conversation's client starts under, `bypassOff` once that
+ * client refused the bypass mode. A policy that would keep a contained task's
+ * commands out of its container refuses the start (`refusePolicyPrefix`).
+ */
+export async function sessionPolicy(
+  deps: { resolveWorkSettings?: ResolveClaudeSettings },
+  configDir: string,
+  shell: Parameters<typeof refusePolicyPrefix>[0],
+  bypassRefused: boolean,
+): Promise<ClaudeModePolicy> {
+  const read = await readClaudeWorkSettings(deps.resolveWorkSettings, configDir);
+  refusePolicyPrefix(shell, read);
+  return bypassRefused ? { ...read, bypassOff: true } : read;
 }
 
 type TierKeys = { command?: string; address?: string; headers?: string };
@@ -284,13 +310,78 @@ function accessDigest(source: ClaudeAccessSource, command: string, address: stri
 }
 
 /**
- * The flag settings a session lays over the app's own: the person's token
- * command, address and gateway headers, and nothing else of their access
- * settings. The organization's tier ranks above flag settings in the client,
- * so where it sets any of these, its own wins.
+ * What a session is handed of the person's access settings: their token
+ * command, address and gateway headers, and nothing else.
  */
 export function accessFlagSettings(read: ClaudeAccessRead | undefined): ClaudeAccessSettings {
   return read?.settings ?? {};
+}
+
+/**
+ * The person's access settings for the client `env` starts. The client's own
+ * configuration file can hold environment variables too, which it lays over
+ * the environment it was started with and under its flag settings. A file
+ * that is there and cannot be read counts as setting others: the token and
+ * the headers go only where the person's settings send them.
+ */
+export async function accessForClient(
+  access: ClaudeAccessSettings | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<ClientClaudeAccess | undefined> {
+  if (!access?.env) return access;
+  const file = await claudeConfigFile(env.CLAUDE_CONFIG_DIR ?? defaultClaudeConfigDir(env), env);
+  let set: Record<string, unknown> | null | undefined;
+  try {
+    set = JSON.parse(await readFile(file, "utf8"))?.env;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return access;
+    return { ...access, overridden: true };
+  }
+  const overridden = Object.entries(access.env).some(
+    ([name, value]) => set?.[name] !== undefined && set[name] !== value,
+  );
+  return overridden ? { ...access, overridden } : access;
+}
+
+/**
+ * Holds the person's token command in the environment of a client on macOS
+ * or Linux. The app's crew shell (`resources/axi-bin/infinitary-crew-shell`)
+ * runs a crewmate's own commands without it; with a shell prefix of the
+ * person's own in its place, they keep it.
+ */
+export const CLAUDE_TOKEN_COMMAND_ENV = "INFINITARY_CLAUDE_TOKEN_COMMAND";
+
+/**
+ * The token command such a client is set: it runs one through `sh -c` in its
+ * own environment, where `eval` reads the person's command as `-c` would.
+ */
+// i18n-exempt: a shell line the client runs, never shown to a person.
+const TOKEN_COMMAND_FROM_ENV = `eval "$${CLAUDE_TOKEN_COMMAND_ENV}"`;
+
+/**
+ * How each client start carries the person's access settings: the token
+ * command, address and gateway headers in the client's environment, with one
+ * flag setting that runs the command from there. On Windows that setting is
+ * the command itself: `cmd.exe` expands variables once, so those a command
+ * names would stay as written if it came out of another. Where the client's
+ * own configuration file would replace the address or a header, both are flag
+ * settings too, which puts that start's flag settings in a file
+ * (`handedSettings`). The client lays its organization's tier over all of
+ * them, so where that tier sets any of these, its own wins.
+ */
+export function carriedAccess(access: ClientClaudeAccess = {}): {
+  env: NonNullable<ClaudeAccessSettings["env"]> & { [CLAUDE_TOKEN_COMMAND_ENV]?: string };
+  settings: ClaudeAccessSettings;
+} {
+  const { apiKeyHelper: command, env } = access;
+  const settings = access.overridden && env ? { env } : {};
+  if (command === undefined) return { env: { ...env }, settings };
+  if (hostPlatform() === "win32")
+    return { env: { ...env }, settings: { ...settings, apiKeyHelper: command } };
+  return {
+    env: { ...env, [CLAUDE_TOKEN_COMMAND_ENV]: command },
+    settings: { ...settings, apiKeyHelper: TOKEN_COMMAND_FROM_ENV },
+  };
 }
 
 /** What one tier's `env` names for Amazon Bedrock, and nothing else of it: never a key. */

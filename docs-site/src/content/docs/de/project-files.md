@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: Projektdateien
 description: Bewahre die Automatisierungen, Leitfäden, Panels und einige Einstellungen eines Repositorys neben seinem Code auf, in einem Ordner .infinitary, damit alle, die daran arbeiten, sie teilen.
 ---
@@ -175,7 +152,7 @@ Bevor du eine Änderung am Ordner zusammenführst, sagt ihre Karte zum Zusammenf
 ## Was in den Einstellungen bleibt {#what-stays-in-settings}
 
 Eine Datei kann nie eine Automatisierung einschalten, Arbeit freigeben oder erweitern, was jemand darf.
-Tags, **Wohin Änderungen gehen**, **Vor dem Zusammenführen fragen**, **Entscheidungskarten**, das Kostenlimit, Geheimnisse und der Computer, auf dem ein Projekt läuft, bleiben in den Einstellungen.
+Tags, **Wohin Änderungen gehen**, **Vor dem Zusammenführen fragen**, **Hinweis zeigen, wenn Arbeit von selbst zusammengeführt wird**, **Entscheidungskarten**, das Kostenlimit, Geheimnisse, der Computer, auf dem ein Projekt läuft, und **Läuft in** bleiben in den Einstellungen.
 Eine Datei, die eines davon nennt, wird nicht verwendet, und die Seite des Projekts nennt die Einstellung, die sie festlegen wollte.
 
 ## Wenn eine Datei ein Problem hat {#when-a-file-has-a-problem}

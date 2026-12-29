@@ -7,6 +7,19 @@
     "many": "{count} tâches de {project} se font désormais en local, sans demande de tirage.",
     "other": "{count} tâches de {project} se font désormais en local, sans demande de tirage."
   },
+  "projectsFolderCopyStranded": "La copie de travail dans {copy} appartient à un dossier de projet qui n’est plus dans {folder}, elle a donc été laissée telle quelle. Si le dossier a été déplacé, saisissez son nouvel emplacement dans Réglages → Projets.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} utilise désormais son dossier déplacé. {count} tâche ouverte l’a suivi.",
+    "many": "{project} utilise désormais son dossier déplacé. {count} de tâches ouvertes l’ont suivi.",
+    "other": "{project} utilise désormais son dossier déplacé. {count} tâches ouvertes l’ont suivi."
+  },
+  "projectsFolderHoldsSignIns": "{path} contient les connexions ou les clés propres à l’app, qui ne sont jamais copiées : indique un dossier qui n’en contient pas.",
+  "projectsFolderIsFile": "{path} est un fichier, pas un dossier : indique le dossier du projet.",
+  "projectsFolderLacksWork": "Ce dossier ne contient pas le travail de {tasks}, donc rien n’a changé. Choisissez le dossier qui a été déplacé, pas une autre copie du projet.",
+  "projectsFolderMoveFirst": "Déplacez d’abord le dossier du projet ; changer son dossier ici ne déplace jamais de fichiers.",
+  "projectsFolderNotBundled": "{path} n’a pas pu être empaqueté : {reason}.",
+  "projectsForgeAccountUpdate": "{name} doit être mis à jour avant de pouvoir travailler sur un projet qui utilise l’un de plusieurs comptes sur son hébergeur de code.",
   "projectsHost": "l’hébergeur du projet",
   "projectsMoveAfterNew": "Un projet à part ({key})",
   "projectsMoveAfterRevive": "De nouveau son propre projet ({key})",
@@ -106,6 +119,9 @@
   "projectsSetupDeliveryDirectPr": "Demandes de tirage",
   "projectsSetupDeliveryLocalOnly": "Fusion locale",
   "projectsSetupDeliveryQueuePr": "Demandes de tirage groupées",
+  "projectsSetupFolderElsewhere": "L’ajouter copie le dossier de {computer} dans votre dossier de projets : chaque branche et chaque tag, et les fichiers modifiés depuis le dernier commit. Les fichiers que git ignore, comme .env, restent là-bas. Le dossier sur {computer} reste tel quel et ne reçoit rien du travail de l’équipage.",
+  "projectsSetupFolderElsewherePlain": "L’ajouter copie le dossier de {computer} dans votre dossier de projets, ses fichiers formant le premier commit de la copie. Seuls les fichiers que nomme son .gitignore restent là-bas. Le dossier sur {computer} reste tel quel et ne reçoit rien du travail de l’équipage.",
+  "projectsSetupFolderOrigin": "Son origin, {address}, est un dossier sur {computer} : la copie le garde donc comme dépôt distant {remote} et commence en Fusion locale.",
   "projectsSetupLeftFolder": "Son dossier est encore dans votre dossier de projets, donc l’ajouter lie ce dossier au lieu de cloner le projet une deuxième fois.",
   "projectsSetupPanels": {
     "plural": "count",

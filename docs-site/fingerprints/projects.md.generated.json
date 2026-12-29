@@ -1,0 +1,399 @@
+{
+
+  "ar": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "de": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "es": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "fr": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "ja": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "ko": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "pt-br": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "ru": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "vi": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "zh-hans": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  },
+
+  "zh-hant": {
+
+    "start": "ffd055e0083c7e6c",
+
+    "#add-a-project": "184597076fa8c8a3",
+
+    "#your-github-gitlab-or-bitbucket-sign-in": "bb876d3cdfb6c2ce",
+
+    "#an-organization-that-blocks-infinitary": "036857f6f4e5a30c",
+
+    "#several-accounts-on-one-host": "84ac770fc26786cb",
+
+    "#several-repositories-in-one-project": "c4337fe1941cc57b",
+
+    "#move-a-repository-to-another-project": "c8f36ce7b626de8d",
+
+    "#move-a-projects-folder": "fa829c469d91b188",
+
+    "#tags": "6943174dfe3fb49d",
+
+    "#working-copies": "62f93ff667256675",
+
+    "#focus-on-one-project": "063e21dd28f4633a",
+
+    "#how-changes-reach-your-project": "de2f3e26e1eda23b",
+
+    "#settings-from-a-projects-files": "082a97436fcc7e45",
+
+    "#the-accounts-a-project-uses": "6b0171e915a198d4",
+
+    "#remove-a-project": "075fb61057ceb150",
+
+    "#next": "064e29330dd32907"
+
+  }
+
+}

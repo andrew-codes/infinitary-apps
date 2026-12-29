@@ -1,7 +1,7 @@
 import { type Card, FIRSTMATE_CARD_META } from "@shared/cards";
 import { cardWordsMark, englishOf, type Said, said, saidMark } from "@shared/i18n/said";
 import { cutText } from "@shared/textCut";
-import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+import { appTool } from "../axi/appToolWords";
 import { escapeCardText } from "./cardText";
 
 /**
@@ -198,11 +198,7 @@ export const ANSWER_ONLY_REFUSAL =
  * message ends"), as the finished report's refusal: the task stays open
  * until the crewmate shows the answering card or says why it cannot.
  */
-export function crewmateAnswerAsk(mode?: AppToolWordsMode): string {
-  return `Report refused once: your task is the last work for the captain's message and no card of yours answers it. Show the card that answers it with ${appTool("emit_card", mode)} and answering true - or revise your open card under the same id with answering true - then ${appTool("report", mode)}. A note the captain closed stays closed: if they closed the note that answers it, or you cannot answer it, ${appTool("report", mode)} finished again saying so, and the first mate answers it.`;
-}
-
-export const CREWMATE_ANSWER_ASK = crewmateAnswerAsk("tools");
+export const CREWMATE_ANSWER_ASK = `Report refused once: your task is the last work for the captain's message and no card of yours answers it. Show the card that answers it with ${appTool("emit_card")} and answering true - or revise your open card under the same id with answering true - then ${appTool("report")}. A note the captain closed stays closed: if they closed the note that answers it, or you cannot answer it, ${appTool("report")} finished again saying so, and the first mate answers it.`;
 
 /**
  * The notice's own words as saved facts (docs/i18n.md, "Saved facts"): the

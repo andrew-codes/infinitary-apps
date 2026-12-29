@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "09458f6a717028f5"
-  "#where-automations-live":
-    "4d752cdec814c83c"
-  "#make-an-automation":
-    "84dbb4621596ed55"
-  "#when-it-runs":
-    "b5d239e3eb4521b1"
-  "#turn-it-on":
-    "daad71929ed133a3"
-  "#pause-change-or-delete":
-    "efd7220e4a5e77e2"
-  "#automations-from-a-projects-files":
-    "b5be092a38a745e0"
-  "#when-infinitary-is-closed":
-    "75c517d6a88b9a2d"
-  "#history":
-    "2bf386bd4c89b88d"
-  "#what-its-tasks-bring-you":
-    "d3bb156750640d67"
-  "#notes":
-    "5f18c1eb44373f41"
-  "#kept-running":
-    "573c0cd70aaa461d"
-  "#the-automation-panel":
-    "1b9072414d50d0fb"
 title: Automatización
 description: Dale a tu primer oficial una indicación que se ejecuta según un horario o cuando pasa algo, y pausa, cambia o vuelve a leer cualquiera de ellas en Configuración.
 ---
@@ -60,7 +33,7 @@ Elige una automatización para leerla o cambiarla.
 5. En **Dile a tu primer oficial**, escribe la indicación.
 6. Elige **Guardar borrador** para guardarla para más adelante, o **Activar…** para revisarla y activarla.
 
-**Vista previa** muestra las próximas tres veces que se ejecutará, y la indicación tal como la recibirá tu primer oficial.
+**Vista previa** muestra las próximas tres veces que se ejecutará, y la indicación tal como la recibirá tu primer oficial. En una automatización con **Su respuesta cambia**, **Leer una vez** en **Vista previa** hace su lectura una vez y muestra las primeras 10 líneas de la respuesta y cuántas hay; no guarda nada.
 No se envía nada.
 
 ## Cuándo se ejecuta {#when-it-runs}
@@ -73,6 +46,13 @@ No se envía nada.
 - **Cuando pasa algo** se ejecuta cada vez que pasa algo nuevo, como **Una tarea se cierra**, **El trabajo llega a un tag**, o un evento de algo que conectaste en Configuración.
 
 **El trabajo llega a un tag** ocurre cuando uno de los tags de tu proyecto contiene todo el trabajo fusionado de las tareas que nombras, y dice qué tag es. Puedes dar un patrón de nombre de tag, como `^v[0-9]`, para que solo cuenten los tags cuyo nombre coincide. Infinitary mira cada 5 minutos, y un tag creado mientras la app estaba cerrada cuenta en la siguiente revisión.
+
+**Su respuesta cambia** vigila una lectura de algo que conectaste, como una ruta de GitHub, una herramienta de un servidor MCP o una lectura de Google, y se ejecuta solo cuando su respuesta difiere de la última vez que miró. Cada ejecución lista las líneas añadidas y cuántas desaparecieron. **Avisar cuando** elige cualquier cambio o solo líneas nuevas, y **Tras una ejecución** espera 15 minutos antes de volver a mirar o avisa de cada cambio. Infinitary mira cada minuto en GitHub y GitLab y cada 5 minutos en Bitbucket y Google, y espera lo que el servicio pida. Una lectura que te pregunta antes solo se hace cuando activas la automatización.
+
+En **Cuándo**, Infinitary dice cuánto cuesta una automatización.
+Cada ejecución de **Se repite**, **Todos los días**, **Los días elegidos** o **Una vez** es un turno de tu primer oficial, aunque nada haya cambiado: cada 15 minutos son unos 96 turnos al día.
+Una automatización con **Su respuesta cambia** revisa sin gastar tu cuota, y solo un cambio es un turno, como máximo 4 por hora con **Esperar 15 minutos**.
+Para enterarte de algo antes que cada 15 minutos, vigila su respuesta en lugar de repetir una revisión.
 
 Una automatización diaria o semanal conserva la **Zona horaria** que elijas, así que se ejecuta a la misma hora dondequiera que esté tu computadora.
 
@@ -89,6 +69,7 @@ Cuando eliges **Activar…**, la página muestra lo que pasará antes de que se 
 - cuándo se ejecuta y en qué zona horaria,
 - el proyecto y la indicación exactamente como los recibe tu primer oficial,
 - las próximas veces que se ejecuta,
+- cuánto cuesta en turnos de tu primer oficial,
 - lo que envía: la indicación y sus datos de programación van a tu suscripción de IA y se quedan en la conversación de tu primer oficial, y nada más obtiene acceso nuevo,
 - qué pasa con una hora perdida.
 
@@ -108,6 +89,9 @@ Una automatización que se repite y que tu primer oficial crea por su cuenta esp
   También puedes buscar **Pausar todas las automatizaciones** en la búsqueda de comandos.
 - **Eliminar**, y luego **Eliminar para siempre**, la quita con su historial.
   Las tareas y tarjetas a las que dio lugar se quedan.
+
+Una automatización que trae un manual, como la de Latido, se puede pausar y reanudar, pero no cambiar ni eliminar.
+Desaparece cuando desactivas su manual en **Configuración** y luego **Manuales**.
 
 ## Automatizaciones desde los archivos de un proyecto {#automations-from-a-projects-files}
 

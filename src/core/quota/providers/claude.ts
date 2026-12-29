@@ -95,6 +95,11 @@ export function parseClaudeUsage(
       const slot = asRecord(root[key]);
       if (slot) push(windowFromSlot(slot, key, now));
     }
+    // The installed client separates model windows from the account totals instead of returning limits[].
+    for (const item of Array.isArray(root.model_scoped) ? root.model_scoped : []) {
+      const slot = asRecord(item);
+      if (slot) push(windowFromLimit({ ...slot, scope: { model: slot } }, now));
+    }
   }
 
   // Purchased extra usage is a real window, but only while it is switched on:

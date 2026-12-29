@@ -51,7 +51,7 @@ describe("the message compiler", () => {
     expect(problems).toEqual([]);
     expect(output).toContain('["en","de","en-XA","ar-XB"]');
     expect(output).not.toContain("Vorbereitung von");
-    expect(translations.de).toMatch(/`Vorbereitung von \$\{name\} abbrechen`/);
+    expect(translations.de).toMatch(/`Vorbereitung von \$\{input\.name\} abbrechen`/);
   });
 
   it("refuses a translation missing a message, or holding one English does not", () => {
@@ -201,6 +201,18 @@ describe("the phone's own messages", () => {
     const { output, phone } = compileCatalogs({ en: english }, infoPlist);
     expect(phone[PHONE_MESSAGES_PATH]).toContain("func `phoneCommonCancel`()");
     expect(output).not.toContain("phoneCommonCancel");
+  });
+
+  // The approved plan for opening the first mate in a browser, part 4: a phone's browser shows the
+  // iPhone app's screens, in every language.
+  it("compile for the window too when its phone layout draws them, in every language", () => {
+    const { output, translations } = compileCatalogs(readCatalogs(), infoPlist);
+    expect(output).toContain("export function phoneActivityEmpty(): string");
+    const without = Object.entries(translations)
+      .filter(([, words]) => !words.includes("  phoneActivityEmpty: `"))
+      .map(([tag]) => tag);
+    expect(Object.keys(translations)).toContain("ja");
+    expect(without).toEqual([]);
   });
 
   it("word each permission prompt in InfoPlist.strings, and refuse an Info.plist that drifted from the catalog", () => {

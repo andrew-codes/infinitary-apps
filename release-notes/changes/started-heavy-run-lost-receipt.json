@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "started-heavy-run-lost-receipt",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Builds and tests no longer wait longer after a brief hiccup",
+      "body": "With the System resource scheduler on, a heavy build or test run that lost its connection to Infinitary just as it started kept all the processors it had asked for set aside until it ended, however few it used, so the runs behind it could wait longer than they needed to. Now it tells Infinitary again that it started, and the processors it does not use go to the next run.",
+      "noPicture": "No screen changes: only how soon a waiting build or test run gets its turn after a lost connection.",
+      "noDocsSite": "No docs site page describes how a started heavy run reports that it began.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

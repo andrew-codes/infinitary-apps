@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "waiting-pictures-test-limit",
+      "reason": "Test-only: the waiting pictures browser test, which walks three message boxes in one window, now has a limit sized to its measured time on the Linux check, so a slow runner no longer ends it partway; its checks and the app are unchanged."
+    }
+  ]
+}

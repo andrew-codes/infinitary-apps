@@ -84,6 +84,9 @@ async function arrange() {
       upload: vi.fn(async () => ({
         url: `https://github.com/user-attachments/assets/846dced7-16ad-44c0-b6f5-${String(++uploads).padStart(12, "0")}`,
       })),
+      download: async () => {
+        throw new Error("No download expected");
+      },
     },
     branchHead: async () => HEAD,
     changeFor: async () => (change ? { ...change } : null),

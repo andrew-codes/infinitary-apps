@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "sent-messages-read-new-lines",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer short freezes while many crewmates work",
+      "body": "Infinitary no longer reads a crewmate's whole conversation again each time it looks for the messages you sent it. With many crewmates at work, the app stops for a moment less often.",
+      "noPicture": "This shortens waits without changing any view or control.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
+import type { ControlRequest } from "./phoneControlBody";
 import { type SshServer, startSshServer } from "./sshServer";
 
 /**
@@ -11,7 +11,7 @@ import { type SshServer, startSshServer } from "./sshServer";
 export function phoneSshControls(root: string, userData: string) {
   let ssh: SshServer | undefined;
   return {
-    async command(command: string, request: IncomingMessage): Promise<unknown> {
+    async command(command: string, request: ControlRequest): Promise<unknown> {
       switch (command) {
         case "POST ssh-start": {
           const sshHome = join(root, "ssh-home");

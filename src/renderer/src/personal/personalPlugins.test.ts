@@ -1,14 +1,13 @@
 import type { PersonalExtensionView, PersonalSnapshot } from "@shared/personal/manifest";
 import { READ_NAMES } from "@shared/reads";
-import type { ThisMac } from "@shared/thisMac";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import crewReports from "../../../../tests/fixtures/personal-skills/crew-reports/manifest.json";
 import openPrs from "../../../../tests/fixtures/personal-skills/open-prs/manifest.json";
 import quotaGlance from "../../../../tests/fixtures/personal-skills/quota-glance/manifest.json";
 import tokenWatch from "../../../../tests/fixtures/personal-skills/token-watch/manifest.json";
 import tokyoClock from "../../../../tests/fixtures/personal-skills/tokyo-clock/manifest.json";
 import { useShellStore } from "../app/store";
-import { resetShell, settle } from "../app/storeTestKit";
+import { resetShell, settle, viewOfOlderHome } from "../app/storeTestKit";
 import { registerBuiltinPlugin } from "../plugins/builtin";
 import { PluginHost, placeSidePanels } from "../plugins/host";
 import { panelDrafts } from "./PanelDrafts";
@@ -196,6 +195,32 @@ describe("PersonalPlugins", () => {
     expect(host.sidePanels.list()).toEqual([]);
   });
 
+  // Outside issue #2052: a panel added from a person's folder that names no maker matches their own
+  // on every surface that reads these facts; Share still knows its files are not the workspace's.
+  it("titles an added panel that names no maker as the person's own, and one that names it by its maker", () => {
+    const host = new PluginHost();
+    new PersonalPlugins(host, () => {}).apply({
+      extensions: [
+        view({ id: "mine" }),
+        view({ id: "nameless", source: "installed" }),
+        view({ id: "named", source: "installed", by: "Acme" }),
+      ],
+    });
+    const read = Object.fromEntries(
+      host.sidePanels
+        .list()
+        .map(({ id, attribution, removal }) => [
+          id,
+          { attribution, maker: removal?.maker, source: removal?.source },
+        ]),
+    );
+    expect(read).toEqual({
+      mine: { attribution: null, maker: null, source: "yours" },
+      nameless: { attribution: null, maker: null, source: "installed" },
+      named: { attribution: "Acme", maker: "Acme", source: "installed" },
+    });
+  });
+
   it("registers a panel's cards, buttons and commands, and takes its cards off when it leaves", () => {
     const host = new PluginHost();
     const plugins = new PersonalPlugins(host, () => {});
@@ -226,23 +251,31 @@ describe("PersonalPlugins", () => {
   });
 });
 
-type ViewMac = Extract<ThisMac, { role: "view" }>;
-
-/** This window, controlling the computer named Studio, in `contact` after `caughtUp` re-reads and `linkBack` returns. */
-function studio(contact: ViewMac["contact"], caughtUp: number, linkBack?: number): ViewMac {
-  return {
-    role: "view",
-    // i18n-exempt: a test's stand-in computer name, never drawn for a person
-    name: "Studio",
-    address: "studio.local",
-    joinedAt: 1_000,
-    contact,
-    readOnly: null,
-    heardAt: contact === "in-reach" ? 2_000 : 1_500,
-    caughtUp,
-    ...(linkBack ? { linkBack } : {}),
-  };
-}
+// docs/view.md: the first reading of the link can itself find a home that refused the boot list.
+it("draws personal panels when the first link reading finds the home already in reach", async () => {
+  stubWindowReads();
+  const host = new PluginHost();
+  const list = vi
+    .fn<() => Promise<PersonalSnapshot>>()
+    .mockRejectedValueOnce(new Error("out of reach"))
+    .mockResolvedValue({
+      extensions: [
+        view({ id: "computers", title: "Computers", placement: { x: "left", y: "top" } }),
+      ],
+    });
+  const stop = startPersonalPlugins(host, { list, onSnapshot: () => () => {} });
+  try {
+    await settle();
+    expect(host.sidePanels.list()).toEqual([]);
+    useShellStore.getState().applyThisMac(viewOfOlderHome.thisMac);
+    await settle();
+    expect(host.sidePanels.list().map((panel) => panel.id)).toEqual(["computers"]);
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    resetShell();
+  }
+});
 
 /** What the store reads again when the link comes back or the window catches up, each answering as the core does. */
 function stubWindowReads(): void {
@@ -259,83 +292,3 @@ function stubWindowReads(): void {
     },
   });
 }
-
-/**
- * How the window learns of its link after asking for its panels at start:
- * its first read of the link (the store's `init`), then each push of it
- * (`applyThisMac`). `answers` says whether the first mate answers the list
- * from that step on.
- */
-type LinkStep = { by: "first read" | "push"; mac: ViewMac; answers: boolean };
-
-// INF-15436: the captain's own panels did not draw in the window on another
-// computer after an update, while the app's own did. That window asked for
-// its panel list once as it started, before its link to the first mate was
-// up, and asked again only when the link counted a full re-read.
-describe("a window whose first panel list was refused", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    resetShell();
-  });
-
-  const cases: [string, LinkStep[]][] = [
-    [
-      "its first read of the link finds it already in reach",
-      [{ by: "first read", mac: studio("in-reach", 1), answers: true }],
-    ],
-    [
-      "a welcome that replays what it missed brings the link back in reach",
-      [
-        { by: "first read", mac: studio("lost", 1), answers: false },
-        { by: "push", mac: studio("in-reach", 1, 1), answers: true },
-      ],
-    ],
-    [
-      "the link comes back after a drop short enough to stay in reach",
-      [
-        { by: "first read", mac: studio("in-reach", 1), answers: false },
-        { by: "push", mac: studio("in-reach", 1, 1), answers: true },
-      ],
-    ],
-    [
-      "a welcome that reads everything again brings the link back in reach",
-      [
-        { by: "first read", mac: studio("lost", 0), answers: false },
-        { by: "push", mac: studio("in-reach", 1), answers: true },
-      ],
-    ],
-  ];
-
-  for (const [label, steps] of cases) {
-    it(`draws the captain's panels once ${label}`, async () => {
-      stubWindowReads();
-      const host = new PluginHost();
-      let answers = false;
-      const list = async (): Promise<PersonalSnapshot> => {
-        if (!answers)
-          throw new Error(
-            // i18n-exempt: not shown, the core's refusal while the other computer is out of reach
-            "The computer this one controls is out of reach, so nothing was sent.",
-          );
-        return {
-          extensions: [
-            view({ id: "computers", title: "Computers", placement: { x: "left", y: "top" } }),
-          ],
-        };
-      };
-      const stop = startPersonalPlugins(host, { list, onSnapshot: () => () => {} });
-      await settle();
-      expect(host.sidePanels.list()).toEqual([]);
-
-      for (const step of steps) {
-        answers = step.answers;
-        if (step.by === "first read")
-          useShellStore.setState({ thisMac: step.mac, rereadThrough: step.mac.caughtUp });
-        else useShellStore.getState().applyThisMac(step.mac);
-        await settle();
-      }
-      expect(host.sidePanels.list().map((panel) => panel.id)).toEqual(["computers"]);
-      stop();
-    });
-  }
-});

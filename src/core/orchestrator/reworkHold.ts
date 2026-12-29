@@ -2,6 +2,7 @@ import { type Card, mergeEffectOf } from "@shared/cards";
 import { heldMerges } from "@shared/mergeHeld";
 import type { CardStore } from "../storage/cardStore";
 import type { TaskRecord } from "../storage/taskRecords";
+import { checksFollowed } from "../tasks/checksFollowed";
 import { TaskService } from "../tasks/taskService";
 import { JOB_BOUND_MS } from "./idleLadder";
 import type { Witnesses } from "./reportSort";
@@ -86,7 +87,7 @@ export function reworkHold(card: Card, host: ReworkHoldHost): ReworkVerdict | un
   if (!offer || offer.retired) return undefined;
   if (offer.destination && offer.destination.branch !== record.branch) return undefined;
   const newer = delivery.headSha !== undefined && delivery.headSha !== offer.headSha;
-  const watched = delivery.ciWatch !== undefined || (delivery.runWatches?.length ?? 0) > 0;
+  const watched = checksFollowed(delivery) !== undefined || (delivery.runWatches?.length ?? 0) > 0;
   // The working copy's tip, when it is past both the card's version and the
   // pushed one: read against the pushed version the record holds now.
   const unpushed = delivery.unpushed;

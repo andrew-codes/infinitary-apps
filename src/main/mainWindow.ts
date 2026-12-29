@@ -96,8 +96,9 @@ function createMainWindow(start: MainWindowStart): BrowserWindow {
     webPreferences: {
       preload: join(mainDir, "../preload/index.cjs"),
       // Empty share data spends activation locally, then fails validation
-      // before any browser/OS request (frameActivation.ts). Enable it only
-      // for the app window, never task browsers or the media probe.
+      // before any browser/OS request (frameActivation.ts, src/preload/index.ts).
+      // Enable it only for the app's own windows, this and the card overlay,
+      // never task browsers or the media probe.
       enableBlinkFeatures: "WebShare",
       // The page learns the material from its preload's argv, before its
       // first paint (src/shared/windowMaterial.ts), and the rest the same way.

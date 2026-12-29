@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "checks-counts-agree-in-number-and-gender",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Checks counts read correctly in Polish, Russian, French, Spanish and Portuguese",
+      "body": "The counts of a task's checks, on its Activity tab and in the iPhone and Android apps, now agree with each number in Polish and Russian, such as 1 trwa and 3 trwają, and with the feminine word for a check in French, Spanish and Portuguese (Brazil), such as 3 réussies. The phones and Activity now use the same words. Before, one form stood before every count.",
+      "picture": {
+        "dark": "checks-counts-agree-in-number-and-gender-dark.webp",
+        "light": "checks-counts-agree-in-number-and-gender-light.webp",
+        "alt": "A task's Aktywność tab in a Polish window, where checks lines read Kontrole pull requesta #612: 5 zaliczonych · 1 niezaliczona · 2 pominięte and Kontrole pull requesta #612: czekają na swój pakiet · 6 zaliczonych · 2 pominięte"
+      },
+      "noDocsSite": "The docs site does not describe the words a task's checks counts use in each language; only those words change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,4 +1,5 @@
 import { GITLAB, serverHostName } from "@shared/forges";
+import { accountAddress } from "../../accountAddress";
 import { ForgeError } from "../../forge";
 import type { ForgeServer, ForgeWhoAmI } from "../../signIns";
 import { GitLabClient } from "./client";
@@ -15,6 +16,7 @@ export function createGitLabServer(options: {
     kind: "gitlab",
     hosts: ["gitlab.com"],
     gitUser: "oauth2",
+    apiBaseFor: options.apiBaseFor,
     signIn: (host, applicationId) => ({
       ...(applicationId
         ? gitlabBrowserSignIn({
@@ -33,15 +35,25 @@ export function createGitLabServer(options: {
           ...(options.fetch ? { fetch: options.fetch } : {}),
         });
         try {
-          const user = await client.get<{ username?: unknown; id?: unknown } | null>("/user");
-          return typeof user?.username === "string" && user.username
-            ? {
-                state: "ok",
-                login: user.username,
-                status: 200,
-                ...(typeof user.id === "number" ? { user: String(user.id) } : {}),
-              }
-            : { state: "unavailable", reason: "unreadable answer", status: 200 };
+          const user = await client.get<{
+            username?: unknown;
+            id?: unknown;
+            name?: unknown;
+          } | null>("/user");
+          if (typeof user?.username !== "string" || !user.username)
+            return { state: "unavailable", reason: "unreadable answer", status: 200 };
+          const address = accountAddress("gitlab", host, {
+            id: user.id,
+            login: user.username,
+            name: user.name,
+          });
+          return {
+            state: "ok",
+            login: user.username,
+            status: 200,
+            ...(typeof user.id === "number" ? { user: String(user.id) } : {}),
+            ...(address ? { address } : {}),
+          };
         } catch (caught) {
           if (caught instanceof ForgeError) {
             if (caught.failure === "sign-in") return { state: "rejected", status: 401 };

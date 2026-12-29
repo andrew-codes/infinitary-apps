@@ -1,10 +1,11 @@
+import type { DeviceView } from "@shared/devices";
 import { SMALLEST_WINDOW } from "@shared/smallestWindow";
 import { inject } from "vitest";
 import { page } from "vitest/browser";
 import { CROWDED_PLANES } from "../../src/renderer/src/character/crew/orbitalPlanes";
 import type { StoryPush } from "../helpers/browserProvided";
 import { type FakeBridge, fakeBridge } from "./bridge";
-import { freshHome } from "./freshHome";
+import { freshHome, subscribed } from "./freshHome";
 import { openWindow } from "./window";
 
 /**
@@ -134,4 +135,39 @@ export async function openCrewWindow(): Promise<CrewWindow> {
     cancel: () => play(story.cancel, story.dropped),
     bridge,
   };
+}
+
+/**
+ * Opens the window with the story's idle crewmate at work on each of the
+ * paired computers named in `crewed`, out of the `count` in reach:
+ * `computer-1` to `computer-<count>`, in pairing order. A crewmate takes its
+ * computer's name for its id.
+ */
+export async function openCrewOnComputers(count: number, crewed: string[]): Promise<void> {
+  const { crewed: board } = inject("crewStory");
+  const [task] = board.tasks;
+  if (!task) throw new Error("The crew story's board holds no crewmate");
+  const devices = Array.from({ length: count }, (_, at): DeviceView => {
+    const id = `computer-${at + 1}`;
+    return {
+      id,
+      kind: "mac",
+      name: `Computer ${at + 1}`,
+      pairedAt: 1_700_000_000_000 + at,
+      onThisMac: false,
+      inReach: true,
+      seenAt: 1_700_000_100_000,
+      tasks: crewed.includes(id) ? 1 : 0,
+      runs: [],
+    };
+  });
+  const tasks = crewed.map((id) => ({ ...task, id, executionDeviceId: id }));
+  await page.viewport(SMALLEST_WINDOW.width, SMALLEST_WINDOW.height);
+  await openWindow(
+    fakeBridge({
+      ...subscribed(freshHome()),
+      "inf:devices:list": () => devices,
+      "inf:tasks:board": () => ({ ...board, tasks }),
+    }),
+  );
 }

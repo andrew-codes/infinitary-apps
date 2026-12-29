@@ -44,6 +44,13 @@
   margin-top: var(--space-3);
 }
 
+.fm-usage-filters-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
 .fm-usage-filters label,
 .fm-usage-task-sort {
   display: inline-flex;
@@ -58,9 +65,27 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--bg-2);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
+}
+
+.fm-usage-total {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 var(--space-4);
+}
+
+.fm-usage-total-value {
+  font-size: 40px;
+  line-height: 1;
+  color: var(--fg-1);
+}
+
+.fm-usage-total-counts {
+  margin-inline-start: auto;
+  text-align: end;
 }
 
 .fm-usage-readouts {
@@ -117,7 +142,7 @@
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 64px;
+  height: 120px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -133,7 +158,6 @@
   display: block;
   width: 100%;
   background: var(--fg-3);
-  border-radius: 2px 2px 0 0;
 }
 
 .fm-usage-day > span[data-active] {
@@ -299,7 +323,7 @@
   height: 3px;
   margin-top: 0;
   background: var(--bg-3);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
   overflow: hidden;
 }
 
@@ -307,7 +331,7 @@
   display: block;
   height: 3px;
   background: var(--fg-3);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
 }
 
 .fm-usage-detail {
@@ -561,7 +585,7 @@
 .fm-usage .fm-usage-cost-filter {
   position: relative;
   margin: 0;
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   background: var(--bg-2);
 }

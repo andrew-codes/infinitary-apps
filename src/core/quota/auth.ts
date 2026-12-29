@@ -10,6 +10,8 @@ import type { ProviderOutcome } from "./outcome";
  */
 
 export type ManagedAuth = {
+  /** A client-owned login: defer the actual read until the sensor's next ask is due. */
+  clientUsage?: (now: number) => Promise<ProviderOutcome>;
   apiKey?: string;
   headers?: Record<string, string>;
   baseUrl?: string;

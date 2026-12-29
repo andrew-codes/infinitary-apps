@@ -7,7 +7,7 @@ import {
   automationStandingStartsSchema,
   scheduleDetailsWords,
 } from "./automation";
-import { automationValue } from "./automationActionValue";
+import { automationValue, changedAutomation } from "./automationActionValue";
 import { commitSchema } from "./workIdentity";
 
 function automationRule(current: unknown, id: unknown): AutomationRule {
@@ -39,7 +39,7 @@ export const automationLines = {
       enable: z.boolean().optional(),
       reconnect: z.literal(true).optional(),
     }),
-    line: `Edit one automation by id when asked: its name, spec, prompt or projectId (null takes it off); what you leave out stays. standingStarts is the captain's standing answer to offers to start work that readers of its runs propose, by the runbook offer's id, each the id of one of its choices that may stand, such as {"reproduce": "start"} to file and start every reproduce step or {"plan": "later"} to file each plan to wait on request, with no row; it replaces the answers the rule had, an offer left out asks again, and {} clears them. enable true turns a draft or a paused one on. reconnect true has an event rule that waits (stopped) listen to what its integration's id is connected to now. ${scheduleDetailsWords()} Its current value is the app's record of each rule: lastFired is when it last ran (null if never), and failing says since when an event rule's every look has failed; app_state read automation.history with its id lists its recent runs. A rule with source comes from a file in that project's repository: its name, spec, prompt and projectId change only in that file, so propose a change to the file instead; enable and standingStarts still work, and pending is a change to its file that runs only after the captain's Apply in Settings.`,
+    line: `Edit one automation by id when asked: its name, spec, prompt or projectId (null takes it off); what you leave out stays. standingStarts is the captain's standing answer to offers to start work that readers of its runs propose, by the runbook offer's id, each the id of one of its choices that may stand, such as {"reproduce": "start"} to file and start every reproduce step or {"plan": "later"} to file each plan to wait on request, with no row; it replaces the answers the rule had, an offer left out asks again, and {} clears them. enable true turns a draft or a paused one on. reconnect true has an event rule that waits (stopped) listen to what its integration's id is connected to now. ${scheduleDetailsWords()} Its current value lists each rule briefly: lastFired is when it last ran (null if never), and failing says since when an event rule's every look has failed. app_state read automation.rule with its id answers one rule whole, its spec and prompt included: read it before you change its prompt, spec or standingStarts. app_state read automation.history with its id lists its recent runs. The change answers the changed rule alone, whole. A rule with source comes from a file in that project's repository: its name, spec, prompt and projectId change only in that file, so propose a change to the file instead; enable and standingStarts still work, and pending is a change to its file that runs only after the captain's Apply in Settings.`,
     toRequest: (v, current) => {
       const rule = automationRule(current, v.id);
       const projectId =
@@ -57,7 +57,8 @@ export const automationLines = {
         },
       ];
     },
-    readValue: (current) => automationValue(current),
+    readValue: (current) => automationValue(current, { runs: true }),
+    changedValue: (current, v) => changedAutomation(current, v.id, "whole"),
     done: (v) => String(v.text),
   },
   "automation-state": {
@@ -75,7 +76,8 @@ export const automationLines = {
         );
       return [rule.id, v.change];
     },
-    readValue: (current) => automationValue(current, true),
+    readValue: (current) => automationValue(current),
+    changedValue: (current, v) => changedAutomation(current, v.id, "named"),
     done: (v) => String(v.text),
   },
   "automation-pause-all": {
@@ -86,7 +88,7 @@ export const automationLines = {
     value: z.strictObject({}),
     line: "Pause every running automation at once on your own judgment; drafts and paused ones stay as they are.",
     toRequest: () => [],
-    readValue: (current) => automationValue(current, true),
+    readValue: (current) => automationValue(current),
     done: (v) => String(v.text),
   },
   // A rule's notes are the captain's to change in Settings and its runs'
@@ -102,7 +104,7 @@ export const automationLines = {
     value: z.strictObject({ id: automationIdSchema, text: z.string() }),
     line: "An automation's notes change only in Settings or by its run's crewmate.",
     toRequest: (v, current) => [automationRule(current, v.id).id, v.text],
-    readValue: (current) => automationValue(current, true),
+    readValue: (current) => automationValue(current),
     done: (v) => String(v.text),
   },
   // A file rule's waiting change is the captain's to apply (docs/project-files.md, "Apply").
@@ -114,7 +116,7 @@ export const automationLines = {
     value: z.strictObject({ id: automationIdSchema, commit: commitSchema }),
     line: "A change to a project file rule that the captain did not merge runs only after their Apply in Settings.",
     toRequest: (v, current) => [automationRule(current, v.id).id, v.commit],
-    readValue: (current) => automationValue(current, true),
+    readValue: (current) => automationValue(current),
     done: (v) => String(v.text),
   },
   "automation-delete": {
@@ -125,7 +127,7 @@ export const automationLines = {
     value: z.strictObject({ id: automationIdSchema }),
     line: "Delete one automation and its run history by id on your own judgment, as cancel_schedule does.",
     toRequest: (v, current) => [automationRule(current, v.id).id],
-    readValue: (current) => automationValue(current, true),
+    readValue: (current) => automationValue(current),
     done: (v) => String(v.text),
   },
 } as const satisfies Record<string, ActionLine>;

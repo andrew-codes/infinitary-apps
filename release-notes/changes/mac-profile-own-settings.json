@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "mac-profile-own-settings",
+      "kind": "fix",
+      "area": "settings",
+      "title": "With two Mac profiles, Settings names only the one that sets each setting",
+      "body": "On a Mac where your organization installed one Infinitary profile for the whole computer and another for your account, each setting it locks in Settings now names only the profile that sets it. Before, a setting only the computer's profile locks also named your account's configuration profile. A setting both profiles lock names the computer's, whose value macOS keeps.",
+      "picture": {
+        "dark": "mac-profile-own-settings-dark.webp",
+        "light": "mac-profile-own-settings-light.webp",
+        "alt": "Settings rows set by your organization: Task browsers, A yes on this computer and MCP servers on this computer each say From the configuration profile, and Diagnostics says From your account's configuration profile; a bar hides the network address in the third row."
+      },
+      "noDocsSite": "The docs site's page for administrators says where a Mac profile is read and does not show how Settings names it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

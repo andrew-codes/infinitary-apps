@@ -6,9 +6,9 @@ import { joinHome } from "@core/helper/join";
 import { catalogRefreshesSettled } from "@core/pi/modelRuntime";
 import { expect, test } from "@playwright/test";
 import { WORK_UPDATE_SINCE } from "@shared/contractFeatures";
+import { deviceJoinedLine } from "@shared/deviceJoined";
 import {
   type DeviceView,
-  deviceJoinedLine,
   deviceLabel,
   deviceWords,
   PAIRING_LINK_PREFIX,

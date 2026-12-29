@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "share-counts",
+      "kind": "improvement",
+      "title": "Diagnostics counts the cards you share as links",
+      "body": "With Diagnostics on, Create link now also sends one anonymous usage event, from your computer or your phone, with only the app version and the install ID: never the card, the link or how long it lasts. Settings → General → Sharing lists it with the other events. The page a shared card opens now tells the share service the first time a browser opens the link, so links can be counted by viewers, with no address and nothing that names the link or the browser.",
+      "area": "cards",
+      "noPicture": "The one visible change is a new row in Settings → Sharing's list of events, which shows nothing a release note's picture would help with.",
+      "docsSite": [
+        "what-leaves-your-computer",
+        "share-a-card"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

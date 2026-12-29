@@ -13,6 +13,12 @@ export type JournalEntry = {
   readonly frame: string;
 };
 
+/**
+ * A push with its frame's length in UTF-8 bytes, measured once when it is
+ * recorded: a whole list runs to megabytes, and measuring reads all of it.
+ */
+export type RecordedPush = JournalEntry & { readonly bytes: number };
+
 export type JournalLimits = {
   /** The most pushes kept for catch-up. */
   entries: number;
@@ -38,7 +44,7 @@ export class EventJournal {
   readonly epoch = randomUUID();
   private head = 0;
   private bytes = 0;
-  private readonly kept: JournalEntry[] = [];
+  private readonly kept: RecordedPush[] = [];
 
   constructor(private readonly limits: JournalLimits = DEFAULT_JOURNAL_LIMITS) {}
 
@@ -52,21 +58,23 @@ export class EventJournal {
    * the earlier pushes included: a cursor behind it reloads, and one at it
    * still has nothing to catch up on.
    */
-  record(frameOf: (seq: number) => string, channel = "", keep = true): JournalEntry {
-    const entry = { seq: ++this.head, channel, frame: frameOf(this.head) };
+  record(frameOf: (seq: number) => string, channel = "", keep = true): RecordedPush {
+    const seq = ++this.head;
+    const frame = frameOf(seq);
+    const entry = { seq, channel, frame, bytes: Buffer.byteLength(frame) };
     if (!keep) {
       this.kept.length = 0;
       this.bytes = 0;
       return entry;
     }
     this.kept.push(entry);
-    this.bytes += Buffer.byteLength(entry.frame);
+    this.bytes += entry.bytes;
     while (
       this.kept.length > 1 &&
       (this.kept.length > this.limits.entries || this.bytes > this.limits.bytes)
     ) {
       const dropped = this.kept.shift();
-      if (dropped) this.bytes -= Buffer.byteLength(dropped.frame);
+      if (dropped) this.bytes -= dropped.bytes;
     }
     return entry;
   }

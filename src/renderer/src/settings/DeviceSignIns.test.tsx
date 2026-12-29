@@ -315,7 +315,7 @@ describe("a computer's Claude account row", () => {
   it("says it is that computer's one Claude sign-in, on its row and its Claude chip", () => {
     const signedIn = { ...claude, label: "alex@example.com", identity: "alex@example.com" };
     expect(row(undefined, undefined, signedIn, "Mac mini")).toContain(
-      "alex@example.com · Claude sign-in on Mac mini",
+      "subscription · Claude sign-in on Mac mini",
     );
     const chips = renderToStaticMarkup(
       <ProviderChips
@@ -353,7 +353,7 @@ describe("a computer's Claude account row", () => {
       claudeLogin: "own-folder" as const,
     };
     const ownRow = row(undefined, undefined, own, "Mac mini");
-    expect(ownRow).toContain("alex@example.com · signed in for Infinitary only");
+    expect(ownRow).toContain("subscription · signed in for Infinitary only");
     expect(ownRow).not.toContain("Claude sign-in on Mac mini");
     const legacy = row(
       undefined,
@@ -361,7 +361,7 @@ describe("a computer's Claude account row", () => {
       { ...own, claudeLogin: "terminal" as const },
       "Mac mini",
     );
-    expect(legacy).toContain("alex@example.com · Claude sign-in on Mac mini");
+    expect(legacy).toContain("subscription · Claude sign-in on Mac mini");
     expect(legacy).not.toContain("your terminal");
     const chips = renderToStaticMarkup(
       <ProviderChips

@@ -31,7 +31,7 @@ vi.mock("../../resources/runbooks/batches/panel/panel.css", () => ({ default: ""
  *
  * Layer: the panel component itself in a page, with the app's reads and the
  * control's answer as stand-ins the test orders; the journey
- * `tests/e2e/batch-panel.spec.ts` drives the same keys through the real app.
+ * `tests/e2e/batch-panel-controls.spec.ts` drives the same keys through the real app.
  */
 
 const REPO = "repo-1";
@@ -78,7 +78,15 @@ function checking(read: number, paused: number | null): PanelBatchRepo {
       queued: false,
       stale: false,
       fixKeys: [],
-      checks: { head: HEAD, at: read, passed: 1, failed: 0, running: 2, failedNames: [] },
+      checks: {
+        head: HEAD,
+        at: read,
+        passed: 1,
+        failed: 0,
+        cancelled: 0,
+        running: 2,
+        failedNames: [],
+      },
       repair: null,
       awaitsFix: false,
       passed: false,
@@ -104,6 +112,11 @@ function formed(read: number): PanelBatchRepo {
   const open = checking(read, null).open;
   if (!open) throw new Error("a checking project has an open batch");
   return { ...checking(read, null), line: [], open: { ...open, number: 32 } };
+}
+
+/** The project once Start now was answered, before its batch opened. */
+function starting(): PanelBatchRepo {
+  return { ...stopped(ago(1)), paused: null, starting: ago(1) };
 }
 
 type Asked = {
@@ -192,7 +205,7 @@ function mount() {
     flushSync(() => deliver({ tasks }));
     await nextFrames();
   };
-  return { host, draw, drawTasks, answer, shownCards };
+  return { host, draw, drawTasks, answer, asked, shownCards };
 }
 
 const nextFrames = () =>
@@ -268,6 +281,64 @@ test("Start now hands the keyboard to the batch it formed when the line still dr
   await expect.poll(focused).toBe("open");
 });
 
+// Intent: the captain's report, "the button turned disabled, but i don't see the batch actually
+// starting": the panel says a saved start is under way, offers no second one, and says why one failed.
+test("Start now shows the batch starting, then hands the keyboard to the batch once it opens", async () => {
+  const { host, draw, answer } = mount();
+  await draw(stopped(NOW));
+  await press("start-now");
+  await answer("start-now", { ok: true });
+  await draw(starting());
+  expect(host.querySelector("[data-batches-starting]")?.textContent).toContain(
+    "The next batch is starting",
+  );
+  expect(stopOf("start-now")).toBeNull();
+  expect(host.querySelector("[data-batches-paused]")).toBeNull();
+  // The keyboard waits inside the panel while the batch forms.
+  expect(focused()).toBe("line");
+  await draw(formed(NOW));
+  await expect.poll(focused).toBe("open");
+});
+
+test("a Start now that failed says why and gives the keyboard back to Start now", async () => {
+  const { host, draw, answer } = mount();
+  const reason = "None of the changes in line could go in a batch, so no batch started.";
+  await draw({ ...stopped(NOW), startFailed: { at: ago(30), reason: "An earlier reason." } });
+  await press("start-now");
+  await answer("start-now", { ok: true });
+  await draw(starting());
+  expect(host.querySelector("[data-batches-start-failed]")).toBeNull();
+  await draw({ ...starting(), starting: undefined, startFailed: { at: NOW, reason } });
+  expect(host.querySelector("[data-batches-start-failed]")?.textContent).toContain(reason);
+  await expect.poll(focused).toBe("start-now");
+});
+
+// Intent: the Android Panels journey's flake (PanelsTabJourney.kt:208, "Resumed, the panel offers
+// Pause"): the phone drew Pause's paused value before Pause's answer came back, the journey tapped
+// the Resume that value drew, and the panel dropped that tap because Pause was still busy, so the
+// project stayed paused. A press on a control the panel draws is the captain's ask even while
+// another control's answer is on its way.
+test("a tap on Resume drawn before Pause's answer still asks the computer to resume", async () => {
+  const { draw, asked } = mount();
+  await draw(checking(ago(2), null));
+  const pause = stopOf("pause");
+  if (!pause) throw new Error("the panel draws no Pause");
+  await userEvent.click(pause);
+  await expect.poll(() => asked.map((ask) => ask.value.control)).toEqual(["pause"]);
+  await draw(checking(ago(1), NOW));
+  const resume = stopOf("resume");
+  if (!resume) throw new Error("the paused value draws no Resume");
+  await userEvent.click(resume);
+  await expect.poll(() => asked.map((ask) => ask.value.control)).toEqual(["pause", "resume"]);
+  const [paused, resumed] = asked;
+  paused?.answer({ ok: true });
+  await nextFrames();
+  expect(stopOf("resume")?.getAttribute("aria-busy")).toBe("true");
+  resumed?.answer({ ok: true });
+  await draw(checking(NOW, null));
+  await expect.poll(() => stopOf("pause")?.hasAttribute("disabled")).toBe(false);
+});
+
 test("a refused Resume keeps the keyboard on Resume and says why", async () => {
   const { host, draw, answer } = mount();
   await draw(checking(ago(2), ago(5)));
@@ -315,7 +386,15 @@ test("held batch states draw by who has the step and Review the fix brings its c
     open: {
       ...baseOpen,
       hold: { reason: "checks", at: ago(52), checks: [fullCheck], detail: null },
-      checks: { head: HEAD, at: NOW, passed: 77, failed: 1, running: 0, failedNames: [fullCheck] },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 77,
+        failed: 1,
+        cancelled: 0,
+        running: 0,
+        failedNames: [fullCheck],
+      },
       ...over,
     },
   });
@@ -350,7 +429,15 @@ test("held batch states draw by who has the step and Review the fix brings its c
     heldRepo({
       passed: true,
       passedChecks: [fullCheck],
-      checks: { head: HEAD, at: NOW, passed: 73, failed: 1, running: 5, failedNames: [fullCheck] },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 73,
+        failed: 1,
+        cancelled: 0,
+        running: 5,
+        failedNames: [fullCheck],
+      },
     }),
   );
   expect(host.querySelector("[data-batches-who]")?.getAttribute("data-batches-who")).toBe("passed");
@@ -527,7 +614,15 @@ test("a held batch whose checks ended draws no bar, failed names, fix lines or c
       hold: { reason: "checks", at: ago(14), checks: failed, detail: null },
       fixKeys: ["INF-10144"],
       checkingFix: { taskId: "t-rep", key: "INF-10144", title: "Repair" },
-      checks: { head: HEAD, at: NOW, passed: 75, failed: 9, running, failedNames: failed },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 75,
+        failed: 9,
+        cancelled: 0,
+        running,
+        failedNames: failed,
+      },
       repair,
     },
   });
@@ -687,7 +782,7 @@ test("a held batch's early run with its fix says the checks run with it now, fai
       number: 895,
       hold: { reason: "checks", at: ago(97), checks: ["Browser tests (Linux)"], detail: null },
       fixKeys: ["INF-10806"],
-      checks: { head: run ? trialHead : HEAD, at: NOW, ...checks, failedNames: [] },
+      checks: { head: run ? trialHead : HEAD, at: NOW, ...checks, cancelled: 0, failedNames: [] },
       repair,
       checkingFix: run?.outcome === "running" ? fix : null,
       fixRun: run ? { ...fix, since: ago(31), ...run } : null,

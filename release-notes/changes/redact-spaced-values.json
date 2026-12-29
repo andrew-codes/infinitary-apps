@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "redact-spaced-values",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Secrets after a space are hidden in what a crewmate shows",
+      "body": "A password, token or key a command takes as a separate word, such as the value after --api-key, is now hidden on a task's Crewmate tab, as it already was after an equals sign. So are the next entry of a quoted list and the password inside a connection address, and the flag's name stays readable. A crewmate's report is also kept on the task with its secrets hidden. A crewmate's saved conversation file still holds what a command printed, so replace a secret that was printed.",
+      "noPicture": "Only the hidden value's characters change, to the marker the tab already shows for other secrets.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

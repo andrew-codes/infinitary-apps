@@ -1,5 +1,6 @@
-import type { Card, CardMessage } from "@shared/cards";
+import { type Card, type CardMessage, cardSchema } from "@shared/cards";
 import type { ChangePresentation } from "@shared/changePresentation";
+import { FIRST_CREWMATE_NOTE } from "@shared/firstCrewmateNote";
 import * as m from "@shared/i18n/messages.generated";
 import { RISK_DIMENSIONS, type RiskDeclaration } from "@shared/risk";
 import { describe, expect, it, vi } from "vitest";
@@ -437,5 +438,221 @@ describe("CardNotifier", () => {
       expect(notice.body).toMatch(/ [a-z.]+…$/);
       expect(`${sentence.repeat(20)}`).toContain(notice.body.split("\n")[1]?.slice(0, -1).trim());
     });
+  });
+});
+
+// #656: the reporter's computer showed a notification for the update's
+// What's new note, and only turning every notification off stopped it. A
+// note Infinitary writes from its own copy asks nothing of the person, so it
+// makes no notification when it arrives, while every card about their work still does.
+describe("CardNotifier and Infinitary's own notes (#656)", () => {
+  /** The first crewmate's note as `CardService.addRecordedFirstmateNote` puts it up. */
+  const appNote = (): Card =>
+    card({
+      id: "firstmate-card-8f2c41d0",
+      title: FIRST_CREWMATE_NOTE.title,
+      body: FIRST_CREWMATE_NOTE.body,
+      width: "regular",
+      appNote: true,
+    });
+  const decisionCard = (): Card =>
+    card({
+      id: "firstmate-card-3-a1b2c3",
+      priority: 30,
+      title: "Which account should the nightly backup use?",
+      body: "<p>The backup needs one account to sign in with.</p>",
+      actions: [
+        { id: "work", label: "Use the work account", variant: "primary", default: true },
+        { id: "home", label: "Use the home account", variant: "secondary" },
+      ],
+    });
+
+  it("#656 shows nothing for Infinitary's own note, then notifies for a decision arriving after it", () => {
+    const { instance, show } = notifier();
+    instance.observe([]);
+    instance.observe([appNote()]);
+    expect(show).not.toHaveBeenCalled();
+    instance.observe([appNote(), decisionCard()]);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show.mock.calls[0]?.[0]).toMatchObject({
+      kind: "card",
+      cardId: "firstmate-card-3-a1b2c3",
+      title: m.uiCardKindDecision(),
+    });
+  });
+
+  it("#656 still notifies for the first mate's answer to a reply under the note", () => {
+    const { instance, show } = notifier();
+    instance.observe([]);
+    instance.observe([appNote()]);
+    instance.observe([{ ...appNote(), awaiting: "answer", sentBackAt: 2 }]);
+    expect(show).not.toHaveBeenCalled();
+    instance.observe([appNote()]);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show.mock.calls[0]?.[0]).toMatchObject({
+      kind: "reply",
+      cardId: "firstmate-card-8f2c41d0",
+    });
+  });
+
+  it("#656 a view keeps the mark through the published card shape and shows nothing for the note", () => {
+    const { instance, show } = notifier();
+    const crossed = cardSchema.parse(JSON.parse(JSON.stringify(appNote())));
+    expect(crossed.appNote).toBe(true);
+    instance.observe([]);
+    instance.observe([crossed]);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  // Bounded check of the rule, against a typed table rather than the
+  // notifier: in every sequence of four broadcasts (the first seeds), with
+  // the note and a decision each absent, ready, waiting on the stage for its
+  // author's answer, waiting off the stage, or ended, the decision makes the
+  // table's notices, and the note makes only the table's answered replies,
+  // never one for its arrival.
+  it("#656 the note never notifies its arrival in any order of four broadcasts, its answered replies and the decision's notices follow the table", () => {
+    type State = "absent" | "ready" | "waitingOnStage" | "away" | "ended";
+    /** What a card was after a broadcast; off the stage, whether it had been on the stage just before it left. */
+    type Was = "absent" | "ready" | "waitingOnStage" | "awayAfterStage" | "awayNew" | "ended";
+    type Step = { now: Was; notice?: "card" | "reply" };
+    const STATES: State[] = ["absent", "ready", "waitingOnStage", "away", "ended"];
+    const SEEDED: Record<State, Was> = {
+      absent: "absent",
+      ready: "ready",
+      waitingOnStage: "waitingOnStage",
+      away: "awayNew",
+      ended: "ended",
+    };
+    const fresh = (now: Was, notice?: "card" | "reply"): Step => ({
+      now,
+      ...(notice ? { notice } : {}),
+    });
+    const offStage = { absent: fresh("absent"), ended: fresh("ended") };
+    const neverOn = {
+      ...offStage,
+      ready: fresh("ready", "card"),
+      waitingOnStage: fresh("waitingOnStage", "card"),
+      away: fresh("awayNew"),
+    };
+    // Each card's state after a broadcast and the notice it makes: a card
+    // arriving on the stage is new, an answer ending its wait (on the stage,
+    // or back from off it) is a reply, and nothing else is news.
+    const TABLE: Record<Was, Record<State, Step>> = {
+      absent: neverOn,
+      awayNew: neverOn,
+      ended: neverOn,
+      ready: {
+        ...offStage,
+        ready: fresh("ready"),
+        waitingOnStage: fresh("waitingOnStage"),
+        away: fresh("awayAfterStage"),
+      },
+      waitingOnStage: {
+        ...offStage,
+        ready: fresh("ready", "reply"),
+        waitingOnStage: fresh("waitingOnStage"),
+        away: fresh("awayAfterStage"),
+      },
+      awayAfterStage: {
+        ...offStage,
+        ready: fresh("ready", "reply"),
+        waitingOnStage: fresh("waitingOnStage", "reply"),
+        away: fresh("awayAfterStage"),
+      },
+    };
+    const ENDED = { by: "firstmate" as const, at: 5, line: "The first mate ended this card." };
+    const inState = (base: Card, state: State): Card[] => {
+      if (state === "absent") return [];
+      if (state === "ready") return [base];
+      if (state === "waitingOnStage") return [{ ...base, awaiting: "answer", sentBackAt: 4 }];
+      if (state === "away") return [{ ...base, awaiting: "answer" }];
+      return [{ ...base, ended: ENDED }];
+    };
+    const snapshots: [State, State][] = STATES.flatMap((n) =>
+      STATES.map((d) => [n, d] as [State, State]),
+    );
+    const note = appNote();
+    const decision = decisionCard();
+    let sequences = 0;
+    let replies = 0;
+    const walk = (sequence: [State, State][]) => {
+      if (sequence.length < 4) {
+        for (const next of snapshots) walk([...sequence, next]);
+        return;
+      }
+      sequences += 1;
+      const shown: string[] = [];
+      const instance = new CardNotifier({
+        enabled: () => true,
+        focused: () => false,
+        show: (notice) => shown.push(`${notice.cardId}:${notice.kind}`),
+      });
+      const expected: string[] = [];
+      const [seed, ...rest] = sequence;
+      if (!seed) return;
+      let [noteWas, decisionWas] = [SEEDED[seed[0]], SEEDED[seed[1]]];
+      instance.observe([...inState(note, seed[0]), ...inState(decision, seed[1])]);
+      for (const [n, d] of rest) {
+        const [noteStep, decisionStep] = [TABLE[noteWas][n], TABLE[decisionWas][d]];
+        if (noteStep.notice === "reply") expected.push(`${note.id}:reply`);
+        if (decisionStep.notice) expected.push(`${decision.id}:${decisionStep.notice}`);
+        [noteWas, decisionWas] = [noteStep.now, decisionStep.now];
+        instance.observe([...inState(note, n), ...inState(decision, d)]);
+      }
+      if (expected.includes(`${note.id}:reply`)) replies += 1;
+      if (shown.join() !== expected.join())
+        throw new Error(`Broadcasts ${JSON.stringify(sequence)} showed ${shown} not ${expected}`);
+    };
+    walk([]);
+    expect(sequences).toBe(25 ** 4);
+    expect(replies).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+// A question stays marked ended when its task closes first, in place of the
+// task's closing note, which told a person who was away.
+describe("CardNotifier and an ended card", () => {
+  const ended = (id: string, patch: Partial<NonNullable<Card["ended"]>> = {}): Card =>
+    card({
+      id,
+      seen: true,
+      ended: {
+        by: "host",
+        at: 2,
+        line: "INF-12 was dropped before you answered, so nothing here was done.",
+        ...patch,
+      },
+    });
+
+  it("notifies once for one standing in for its task's closing note, whenever its mark arrives", () => {
+    const { instance, show } = notifier();
+    instance.observe([card({ id: "charts" })]);
+    instance.observe([ended("charts")]);
+    expect(show).not.toHaveBeenCalled();
+    instance.observe([ended("charts", { note: true })]);
+    instance.observe([ended("charts", { note: true })]);
+    expect(show.mock.calls.map(([notice]) => notice)).toEqual([
+      {
+        kind: "card",
+        cardId: "charts",
+        title: "Ended",
+        body: "A note\nINF-12 was dropped before you answered, so nothing here was done.",
+      },
+    ]);
+  });
+
+  it("stays quiet for one found at start, and for one that ended in front of them", () => {
+    const found = notifier();
+    found.instance.observe([ended("charts", { note: true })]);
+    found.instance.observe([ended("charts", { note: true })]);
+    expect(found.show).not.toHaveBeenCalled();
+    let focused = true;
+    const show = vi.fn();
+    const instance = new CardNotifier({ enabled: () => true, focused: () => focused, show });
+    instance.observe([]);
+    instance.observe([ended("charts", { note: true })]);
+    focused = false;
+    instance.observe([ended("charts", { note: true })]);
+    expect(show).not.toHaveBeenCalled();
   });
 });

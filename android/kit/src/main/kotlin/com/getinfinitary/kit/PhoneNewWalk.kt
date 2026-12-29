@@ -53,6 +53,20 @@ data class PhoneNewWalk(
     }
 
     companion object {
+        /**
+         * Whether a new card lies before `current` in the stack's order, which the previous arrow's dot marks, as the iPhone's
+         * chevrons do (INF-4541): the turn goes round past either end, but a card that way only by going round does not count.
+         */
+        fun newBefore(stack: List<PhoneCard>, current: PhoneCard?, isNew: (PhoneCard) -> Boolean): Boolean =
+            stack.take(at(stack, current)).any(isNew)
+
+        /** Whether a new card lies after `current` before the stack's end, which the next arrow's dot marks. */
+        fun newAfter(stack: List<PhoneCard>, current: PhoneCard?, isNew: (PhoneCard) -> Boolean): Boolean =
+            stack.drop(at(stack, current) + 1).any(isNew)
+
+        /** The shown card's place, the first card's while none is shown yet, as the pager's count reads it. */
+        private fun at(stack: List<PhoneCard>, current: PhoneCard?): Int = stack.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
+
         /** The card's place in the walk: its id and its current update, or its offer where a card names no update. */
         fun key(card: PhoneCard): String = card.id + "\u001F" + (card.currentUpdateId ?: card.offerId ?: "")
     }

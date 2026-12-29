@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "bitbucket-large-pipeline-list",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Busy Bitbucket projects stop a closed change's pipelines again",
+      "body": "On a Bitbucket project whose recent pipelines carry a lot of detail, closing a change or stopping a batch now stops its pipelines that are still running, and a check waiting behind other pipelines no longer counts that wait toward its time limit. Before, Bitbucket's list of recent pipelines was too large for Infinitary to read, so those pipelines kept running.",
+      "noPicture": "This changes how Infinitary reads Bitbucket's pipelines, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

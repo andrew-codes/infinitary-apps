@@ -7,8 +7,8 @@
  * including the three incomplete thank-yous from INF-8353.
  */
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,9 @@ import {
   DEFAULT_DOCS_ORIGIN,
   DEFAULT_PAGE_PATH,
   DEFAULT_REPO,
+  fillAuthor,
   readMethodTemplates,
+  renderBugWelcome,
   renderThankYouBody,
 } from "../scripts/intake/draft-check.mjs";
 import {
@@ -26,6 +28,7 @@ import {
   DEFAULT_TAG_PATTERN,
   findHoldingTags,
 } from "../scripts/intake/release-holds.mjs";
+import { DISPOSITIONS } from "../scripts/triage-mark.mjs";
 
 const RELEASE_HOLDS_CLI = fileURLToPath(
   new URL("../scripts/intake/release-holds.mjs", import.meta.url),
@@ -318,6 +321,17 @@ describe("draft-check.mjs (incidents 7, 20, 21 and INF-8353 recorded drafts)", (
     expect(templates.releasedMark).toBe("<!-- infinitary-triage v1 disposition=released -->");
   });
 
+  it("names the item's author where a reply kept the page's @author, and leaves other logins and addresses alone", () => {
+    const kept =
+      "Thank you, @author, for this report.\n@author-x wrote to me@author.org. (@author)";
+    expect(fillAuthor(kept, "@reporter-117")).toBe(
+      "Thank you, @reporter-117, for this report.\n@author-x wrote to me@author.org. (@reporter-117)",
+    );
+    expect(fillAuthor(kept, "")).toBe(kept);
+    const draft = `${templates.crewmateLine}\n\n${fillAuthor(kept, "reporter-117").split("\n")[0]}\n\n<!-- infinitary-triage v1 disposition=answered -->`;
+    expect(checkDraft({ draft, author: "reporter-117", itemKind: "issue" }).problems).toEqual([]);
+  });
+
   it("rejects all three incomplete thank-yous that reached GitHub on Dec 1-2 (INF-8353)", () => {
     // Crew's own recorded drafts from comments 7328605760 (#92), 7328622107 (#69),
     // and 7328615362 (#95), with reporter logins replaced by stand-ins.
@@ -589,5 +603,323 @@ describe("draft-check.mjs (incidents 7, 20, 21 and INF-8353 recorded drafts)", (
       { input: firstReply, encoding: "utf8" },
     );
     expect(JSON.parse(cliOk).ok).toBe(true);
+  });
+
+  // docs/outside-intake.md, "Which bugs the crew takes": that reply goes out with no click, so
+  // nothing but the page's words may pass, save the one paragraph a caller asks to add before the
+  // mark. A bounded check: every draft of up to 5 paragraphs from these six, with the flag and without.
+  it("passes no bug welcome but the page's words and at most one asked-for paragraph before the mark", () => {
+    const [line, body, mark] = renderBugWelcome({ author: "reporter-3" }).split("\n\n") as [
+      string,
+      string,
+      string,
+    ];
+    const altered = body.replace("will not fix it", "may fix it later");
+    const paragraphs = [line, body, mark, altered, "v0.8.19 clears the card.", "It still stays."];
+    let drafts: string[][] = [[]];
+    const wrong: string[] = [];
+    for (let length = 1; length <= 5; length++) {
+      drafts = drafts.flatMap((draft) => paragraphs.map((next) => [...draft, next]));
+      for (const draft of drafts) {
+        for (const allowAnswerParagraph of [false, true]) {
+          const asWritten =
+            draft.length === 3 && draft[0] === line && draft[1] === body && draft[2] === mark;
+          const answered =
+            allowAnswerParagraph &&
+            draft.length === 4 &&
+            draft[0] === line &&
+            draft[1] === body &&
+            draft[2] !== mark &&
+            draft[3] === mark;
+          const { ok } = checkDraft({
+            draft: draft.join("\n\n"),
+            author: "reporter-3",
+            itemKind: "issue",
+            bug: true,
+            labels: ["bug"],
+            allowAnswerParagraph,
+          });
+          if (ok !== (asWritten || answered))
+            wrong.push(
+              `${allowAnswerParagraph} ${draft.map((p) => paragraphs.indexOf(p)).join(",")}`,
+            );
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  // The captain's answer on INF-17646's plan: a bug that is not high priority welcomes a pull
+  // request with no click, so its reply is the page's words alone and says these three things.
+  it("holds a bug's pull-request-welcome reply to the page's words, its labels and its version", () => {
+    const labels = ["needs triage", "bug"];
+    const check = (draft: string, extra: Partial<Parameters<typeof checkDraft>[0]> = {}) =>
+      checkDraft({ draft, author: "reporter-3", itemKind: "issue", bug: true, labels, ...extra });
+    const plain = renderBugWelcome({ author: "reporter-3" });
+    expect(plain).toContain(
+      "Thank you, @reporter-3, for this report. The maintainer's crew has not reproduced it. The crew",
+    );
+    expect(plain).toContain("the crew will not fix it. A pull request that fixes it is welcome");
+    expect(plain).toContain(`(https://github.com/${DEFAULT_REPO}/blob/main/CONTRIBUTING.md)`);
+    expect(plain).not.toMatch(/\[The|reproduced it on/);
+    expect(check(plain)).toEqual({ ok: true, disposition: "pr-welcome", problems: [] });
+
+    const reproduced = renderBugWelcome({ author: "reporter-3", reproducedOn: "v0.8.14" });
+    expect(reproduced).toContain("The maintainer's crew reproduced it on v0.8.14. The crew");
+    expect(reproduced).not.toContain("has not reproduced it");
+    expect(check(reproduced, { reproducedOn: "v0.8.14" }).ok).toBe(true);
+
+    const refused = (draft: string, extra = {}) => check(draft, extra).problems.map((p) => p.check);
+    expect(refused(plain.replace("will not fix it", "may fix it later"))).toEqual(["bug-welcome"]);
+    expect(refused(reproduced)).toEqual(["bug-welcome"]);
+    expect(refused(reproduced, { reproducedOn: "v0.8.15" })).toEqual(["bug-welcome"]);
+    expect(refused(plain, { labels: ["bug", "pr-welcome"] })).toEqual(["bug-welcome"]);
+    expect(refused(plain, { labels: ["bug", "accepted"] })).toEqual(["bug-welcome"]);
+    expect(refused(plain, { labels: undefined })).toEqual(["bug-welcome"]);
+    // docs/outside-intake.md, "Which bugs the crew takes": a shipped fix a comment says did not
+    // work gets the same words plus one paragraph that answers it.
+    const mark = "<!-- infinitary-triage v1 disposition=pr-welcome -->";
+    const said =
+      "v0.8.19 clears the card when its task closes. A comment reports that the card still stays.";
+    const withAnswer = plain.replace(mark, `${said}\n\n${mark}`);
+    expect(check(withAnswer, { allowAnswerParagraph: true })).toEqual({
+      ok: true,
+      disposition: "pr-welcome",
+      problems: [],
+    });
+    expect(refused(withAnswer)).toEqual(["bug-welcome"]);
+    expect(
+      refused(withAnswer.replace(mark, `One more.\n\n${mark}`), { allowAnswerParagraph: true }),
+    ).toEqual(["bug-welcome"]);
+    expect(
+      refused(withAnswer.replace("will not fix it", "may fix it later"), {
+        allowAnswerParagraph: true,
+      }),
+    ).toEqual(["bug-welcome"]);
+    // An idea's welcome keeps its own words, once the maintainer's name the issue.
+    const idea = `${templates.crewmateLine}\n\nThank you, @reporter-3. A pull request for this idea is welcome.\n\n<!-- infinitary-triage v1 disposition=pr-welcome -->`;
+    expect(check(idea, { bug: false, labels: undefined, maintainerNamed: true }).ok).toBe(true);
+
+    const args = ["--author", "reporter-3", "--item-kind", "issue", "--bug", "--labels"];
+    const cli = (given: string) =>
+      spawnSync(process.execPath, [DRAFT_CHECK_CLI, ...args, given], { input: plain }).status;
+    expect([cli("needs triage,bug"), cli("bug, pr-welcome")]).toEqual([0, 1]);
+  });
+
+  /**
+   * Formal verification, bounded check. The rule, from the captain's words on INF-18519 ("we should
+   * not welcome PR for all feature ideas. only purely corrective fixes, and features that clearly fit
+   * with our vision"): an idea's pull-request-welcome reply passes only when it quotes a line
+   * STRATEGY.md holds or links a file of the project on main, unless the maintainer's own words name
+   * the issue. Every set of the eight things a reply can point to, on both sides of those words, 512
+   * cases, runs on the real check. The expected answer is typed from the rule: which of the eight are
+   * reasons, and that a line STRATEGY.md does not hold spoils any reply.
+   */
+  it("passes an idea's pull-request-welcome reply only when it names the line it fits or the file that already says it", () => {
+    const repo = makeTempDir("intake-idea-welcome-");
+    initRepo(repo);
+    const fits = "every feature works from the keyboard";
+    mkdirSync(join(repo, "docs"));
+    commitFile(repo, "STRATEGY.md", `One surface is like another: ${fits}.\n`, "docs: strategy");
+    commitFile(repo, "CONTRIBUTING.md", "Send a pull request.\n", "docs: contributing");
+    commitFile(repo, "docs/keyboard.md", "Tab reaches every control.\n", "docs: keyboard");
+    const blob = `https://github.com/${DEFAULT_REPO}/blob/main`;
+    const pointers = [
+      { says: `It fits STRATEGY.md: "${fits}".`, reason: true },
+      { says: 'It fits STRATEGY.md: "every idea is welcome here".', reason: false, spoils: true },
+      { says: `It is what [the keyboard page](${blob}/docs/keyboard.md#tab) says.`, reason: true },
+      { says: `It is what [a page](${blob}/docs/gone.md) says.`, reason: false },
+      { says: `It is what [the docs](${blob}/docs) says.`, reason: false },
+      { says: `It is what [the docs folder](${blob}/docs/) says.`, reason: false },
+      { says: `[CONTRIBUTING.md](${blob}/CONTRIBUTING.md) says how to send it.`, reason: false },
+      { says: `[STRATEGY.md](${blob}/STRATEGY.md) says what fits.`, reason: false },
+    ];
+    let passed = 0;
+    for (let set = 0; set < 2 ** pointers.length; set++) {
+      const named = pointers.filter((_, at) => set & (2 ** at));
+      for (const maintainerNamed of [false, true]) {
+        const draft = [
+          templates.crewmateLine,
+          "Thank you, @reporter-4. A pull request for this idea is welcome.",
+          ...named.map(({ says }) => says),
+          "<!-- infinitary-triage v1 disposition=pr-welcome -->",
+        ].join("\n\n");
+        const { ok, problems } = checkDraft({
+          draft,
+          author: "reporter-4",
+          itemKind: "issue",
+          maintainerNamed,
+          cwd: repo,
+        });
+        const spoiled = named.some(({ spoils }) => spoils);
+        // A quote the file does not hold is refused as a misquote, so it needs no second refusal.
+        const lacksReason = !maintainerNamed && !spoiled && !named.some(({ reason }) => reason);
+        expect(
+          problems.map(({ check }) => check),
+          `${maintainerNamed} ${named.map(({ says }) => says).join(" ")}`,
+        ).toEqual([
+          ...(lacksReason ? ["idea-welcome"] : []),
+          ...(spoiled ? ["strategy-quote"] : []),
+        ]);
+        passed += Number(ok);
+      }
+    }
+    // Without the misquote, 128 sets: 96 hold one of the two reasons, and the maintainer's words pass all 128.
+    expect(passed).toBe(96 + 128);
+  });
+
+  /**
+   * Formal verification, bounded check. The rule, from the captain's words on INF-18519 ("assume we
+   * can get it wrong, we tell users why we thought it's a reject and invite users to clarify"): a
+   * reply that turns an idea down passes only when it holds the page's words that ask its author
+   * what the crew missed. Every disposition, on each kind of item, for an idea, a bug and stopped
+   * work, with those words whole, wrapped over lines, cut to their first sentence and left out, 192 cases, runs on the
+   * real check.
+   */
+  it("passes a reply that turns an idea down only when it asks its author what the crew missed", () => {
+    const { invitation } = templates;
+    const endings = {
+      whole: invitation,
+      wrapped: invitation.replace(". ", ".\n"),
+      half: invitation.slice(0, invitation.indexOf(". ") + 1),
+      without: "",
+    };
+    const refused: string[] = [];
+    let cases = 0;
+    for (const disposition of Object.keys(DISPOSITIONS))
+      for (const itemKind of ["issue", "pull"] as const)
+        for (const [of, flags] of [
+          ["an idea", {}],
+          ["a bug", { bug: true, labels: [] }],
+          ["stopped work", { stopped: true }],
+        ] as const)
+          for (const [how, ending] of Object.entries(endings)) {
+            cases++;
+            const draft = [
+              templates.crewmateLine,
+              "Thank you, @reporter-5.",
+              ending,
+              `<!-- infinitary-triage v1 disposition=${disposition} -->`,
+            ]
+              .filter(Boolean)
+              .join("\n\n");
+            const { problems } = checkDraft({ draft, author: "reporter-5", itemKind, ...flags });
+            if (problems.some(({ check }) => check === "idea-invitation"))
+              refused.push(`${disposition} to ${of}, ${itemKind}, ${how}`);
+          }
+    expect(cases).toBe(192);
+    expect(refused).toEqual([
+      "declined to an idea, issue, half",
+      "declined to an idea, issue, without",
+    ]);
+
+    const cli = (...flags: string[]) =>
+      spawnSync(
+        process.execPath,
+        [DRAFT_CHECK_CLI, "--author", "reporter-5", "--item-kind", "issue", ...flags],
+        {
+          input: `${templates.crewmateLine}\n\nThank you, @reporter-5. The maintainer stopped the work.\n\n<!-- infinitary-triage v1 disposition=declined -->`,
+        },
+      ).status;
+    expect([cli(), cli("--stopped")]).toEqual([1, 0]);
+  });
+
+  it("takes the maintainer's words for an idea from its flag alone, and refuses a malformed link", () => {
+    const welcome = (words: string) =>
+      `${templates.crewmateLine}\n\nThank you, @reporter-4. A pull request is welcome. ${words}\n\n<!-- infinitary-triage v1 disposition=pr-welcome -->`;
+    const run = (words: string, ...flags: string[]) =>
+      spawnSync(
+        process.execPath,
+        [DRAFT_CHECK_CLI, "--author", "reporter-4", "--item-kind", "issue", ...flags],
+        { input: welcome(words), encoding: "utf8" },
+      );
+    expect(run("The maintainer asked for it.").status).toBe(1);
+    expect(run("The maintainer asked for it.", "--maintainer-named").status).toBe(0);
+    const malformed = run(`See https://github.com/${DEFAULT_REPO}/blob/main/docs/%zz.md`);
+    expect(JSON.parse(malformed.stdout).problems).toEqual([
+      expect.objectContaining({ check: "idea-welcome" }),
+    ]);
+  });
+
+  // The captain's answer on INF-18899's picks card, question 9: a welcome may say what the crew saw
+  // of a bug it did not test whole. What it saw and the versions are from the replies that went out.
+  it("lets a bug's pull-request-welcome reply say what the crew saw in part, on the version named", () => {
+    const check = (draft: string, reproducedOn?: string) =>
+      checkDraft({
+        draft,
+        author: "reporter-3",
+        itemKind: "issue",
+        bug: true,
+        labels: ["needs triage", "bug"],
+        reproducedOn,
+      });
+    const refused = (draft: string, reproducedOn?: string) =>
+      check(draft, reproducedOn).problems.map((p) => p.check);
+    const main = "main at a42462f2b8";
+    const seen =
+      "2 of the 18 tests in sessionRecordStore.test.ts fail on Node 26.15.1 and none on Node 24.14.0";
+    const sentence = `The maintainer's crew has not tested all of it, but saw ${seen}, on ${main}.`;
+    const plain = renderBugWelcome({ author: "reporter-3" });
+    const partly = plain.replace("The maintainer's crew has not reproduced it.", sentence);
+    expect(partly).toContain(`for this report. ${sentence} The crew fixes only bugs`);
+    expect(renderBugWelcome({ author: "reporter-3", reproducedOn: main, seen })).toBe(partly);
+    expect(check(partly, main)).toEqual({ ok: true, disposition: "pr-welcome", problems: [] });
+
+    // The version comes from the task's report, never from the draft alone.
+    expect(refused(partly)).toEqual(["bug-welcome"]);
+    expect(refused(partly, "v0.8.19")).toEqual(["bug-welcome"]);
+    expect(refused(partly.replace("will not fix it", "may fix it later"), main)).toEqual([
+      "bug-welcome",
+    ]);
+    // Nothing else may slip in where the crew's words go.
+    const link = `https://github.com/${DEFAULT_REPO}/pull/1`;
+    for (const slipped of [
+      `it fail, see ${link}`,
+      "it fail. A fix is under way",
+      "**it** fail",
+      "",
+    ])
+      expect(refused(partly.replace(seen, slipped), main)).toContain("bug-welcome");
+  });
+
+  // docs/outside-intake.md, "Which bugs the crew takes": the welcome carries exactly one of the three
+  // sentences, and one that names a version names the one the caller read in the task's report.
+  // A bounded check: every row of up to 3 of these sentences, under each version and under none.
+  it("passes a bug welcome with exactly one of the page's three sentences, on the version given", () => {
+    const versions = [undefined, "v0.8.18", "main at a42462f2b8"];
+    const notReproduced = "The maintainer's crew has not reproduced it.";
+    const sentences = [
+      { words: notReproduced, on: undefined },
+      ...versions.slice(1).flatMap((on) => [
+        { words: `The maintainer's crew reproduced it on ${on}.`, on },
+        {
+          words: `The maintainer's crew has not tested all of it, but saw files fail to save, on ${on}.`,
+          on,
+        },
+      ]),
+    ];
+    const plain = renderBugWelcome({ author: "reporter-3" });
+    let rows: (typeof sentences)[] = [[]];
+    const wrong: string[] = [];
+    for (let length = 0; length <= 3; length++) {
+      if (length) rows = rows.flatMap((row) => sentences.map((next) => [...row, next]));
+      for (const row of rows) {
+        const said = row.map(({ words }) => words).join(" ");
+        const draft = plain.replace(notReproduced, said);
+        for (const reproducedOn of versions) {
+          const { ok } = checkDraft({
+            draft,
+            author: "reporter-3",
+            itemKind: "issue",
+            bug: true,
+            labels: ["bug"],
+            reproducedOn,
+          });
+          if (ok !== (row.length === 1 && row[0]?.on === reproducedOn))
+            wrong.push(`${reproducedOn}: ${said}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

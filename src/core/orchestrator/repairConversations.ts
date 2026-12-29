@@ -1,4 +1,5 @@
 import { said, saidLine } from "@shared/i18n/said";
+import { onConversationTurn } from "../session/conversationTurns";
 import type { CrewCore } from "./crewCore";
 import type { MoveTarget, TaskRuntime } from "./crewRuntime";
 import type { CrewmateRestart, CrewmateSpec } from "./crewSession";
@@ -92,12 +93,33 @@ export function noteSend(core: CrewCore, taskId: string, sender: Sender): void {
  * own conversation, the newest repair, or the one the record names - and
  * the lane records what opened; a move or a restart opens as asked, and
  * takes the place of the conversation it replaced.
+ *
+ * A start or a computer coming back asks for many plain opens at once, so
+ * each begins on its conversation's turn; a move or a restart registers its
+ * crewmate before this returns.
  */
-export async function openOnLane(
+export function openOnLane(
   core: CrewCore,
   taskId: string,
-  asked: { move: MoveTarget | undefined; restart: CrewmateRestart | undefined },
-  open: (move?: MoveTarget, restart?: CrewmateRestart) => Promise<TaskRuntime>,
+  asked: OpenAsked,
+  open: OpenConversation,
+): Promise<TaskRuntime> {
+  if (asked.move || asked.restart) return openAsked(core, taskId, asked, open);
+  return onConversationTurn(taskId, () =>
+    core.disposed()
+      ? Promise.reject(new Error("This computer is stopping."))
+      : openAsked(core, taskId, asked, open),
+  );
+}
+
+type OpenAsked = { move: MoveTarget | undefined; restart: CrewmateRestart | undefined };
+type OpenConversation = (move?: MoveTarget, restart?: CrewmateRestart) => Promise<TaskRuntime>;
+
+async function openAsked(
+  core: CrewCore,
+  taskId: string,
+  asked: OpenAsked,
+  open: OpenConversation,
 ): Promise<TaskRuntime> {
   const plain = !asked.move && !asked.restart && !core.tasks.has(taskId);
   const laned = plain ? await prepareLaneOpen(core, taskId) : undefined;

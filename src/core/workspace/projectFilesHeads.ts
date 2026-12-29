@@ -15,14 +15,68 @@ const ORIGIN = "refs/remotes/origin/";
  * or a symbolic one naming nothing, has no line.
  */
 export function defaultBranchRefs(repoDir: string, name?: string): Promise<string> {
-  const names = new Set([...FALLBACK_NAMES, ...(name ? [name] : [])]);
   // i18n-exempt: git's own format fields, read only by `listedName`
   return git(repoDir, [
     "for-each-ref",
     "--format=%(refname) %(objectname) %(symref)",
+    ...listedRefs(name),
+  ]);
+}
+
+/** The refs `defaultBranchRefs` lists, origin's `HEAD` first. */
+function listedRefs(name?: string): string[] {
+  const names = new Set([...FALLBACK_NAMES, ...(name ? [name] : [])]);
+  return [
     `${ORIGIN}HEAD`,
     ...[...names].flatMap((each) => [`refs/heads/${each}`, `${ORIGIN}${each}`]),
-  ]);
+  ];
+}
+
+const exists = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
+
+/**
+ * What the git folder `gitFolder` keeps of the refs `refs` names, read with
+ * no git: each one's own file, and the identity of `packed-refs`, where git
+ * keeps a ref it has no file for. Undefined where these do not settle what
+ * a listing of `refs` shows: a folder whose refs git keeps in a reftable, a
+ * ref file naming a ref outside `refs`, or a file that cannot be read.
+ *
+ * A ref's file is compared by its text. `packed-refs` is compared by its
+ * device, inode, size and change times, not its text, which in a project
+ * with many tags runs to megabytes: git writes a new `packed-refs` beside
+ * the old one and renames it over it, so a rewrite brings a new inode or
+ * new times, and git checks its own cached `packed-refs` by the same fields.
+ */
+async function refFiles(gitFolder: string, refs: readonly string[]): Promise<string | undefined> {
+  if (await exists(join(gitFolder, "reftable"))) return undefined;
+  const absent = (error: NodeJS.ErrnoException) => {
+    // A folder in a ref file's place holds other refs under that name, never this ref.
+    if (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "EISDIR") return "";
+    throw error;
+  };
+  try {
+    const [packed, ...files] = await Promise.all([
+      stat(join(gitFolder, "packed-refs"), { bigint: true }).then(
+        (found) => `${found.dev}:${found.ino}:${found.size}:${found.mtimeNs}:${found.ctimeNs}`,
+        absent,
+      ),
+      ...refs.map((ref) =>
+        readFile(join(gitFolder, ref), "utf8").then((text) => text.trim(), absent),
+      ),
+    ]);
+    // A symbolic ref's listing line holds its target's commit, so its target must be read here too.
+    const named = files.some(
+      (text) => text.startsWith("ref:") && !refs.includes(text.slice("ref:".length).trim()),
+    );
+    if (named) return undefined;
+    return [packed, ...refs.map((ref, at) => `${ref} ${files[at]}`)].join("\n");
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -34,13 +88,7 @@ export function defaultBranchRefs(repoDir: string, name?: string): Promise<strin
  * such file, and answers undefined.
  */
 async function originHeadFile(gitFolder: string): Promise<string | undefined> {
-  if (
-    await stat(join(gitFolder, "reftable")).then(
-      () => true,
-      () => false,
-    )
-  )
-    return undefined;
+  if (await exists(join(gitFolder, "reftable"))) return undefined;
   return readFile(join(gitFolder, "refs", "remotes", "origin", "HEAD"), "utf8").catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT" || error.code === "ENOTDIR") return "";
@@ -72,17 +120,23 @@ type Kept = {
   name?: string;
   /** What was seen just before the read, kept only when it holds everything the read used. */
   seen?: string;
+  /** What `refFiles` read before `seen` was listed, kept only beside `seen`. */
+  files?: string;
 };
 
 /**
  * The commit a project's own `.infinitary` files are read at
  * (`WorkspaceService.projectFilesHead`). A full read takes five to eight
  * gits, and the project-files look asks it of every project each minute; on
- * Linux each git start holds the main thread 10 to 20 ms, and a crewmate
- * start's gits waited behind 150 a minute for 30 projects (INF-15981). A
- * read that fetches nothing first lists the refs the head depends on in one
- * git, reads origin's `HEAD` from its file, and answers the last head while
- * both are unchanged.
+ * Linux each git start takes 10 to 30 ms, and a crewmate start's gits waited
+ * behind 150 a minute for 30 projects (INF-15981). A read that fetches
+ * nothing first reads the files git keeps those refs in, with no git, and
+ * answers the last head while they are unchanged; once one changed, it lists
+ * the refs the head depends on in one git, reads origin's `HEAD` from its
+ * file, and answers the last head while both are unchanged. On a Linux
+ * runner, where a journey looks every 2 seconds, those listings were 300 of
+ * the 490 gits started while nine crewmates started together, and git starts,
+ * then on the main thread, held it for most of that time (INF-16816).
  *
  * A head the checked-out branch decides is read in full each time, since no
  * listing holds `HEAD`, and so is one in a reftable folder unless origin's
@@ -100,11 +154,14 @@ export class ProjectFilesHeads {
     // A fetch moves origin's refs, so the read after it lists them again.
     if (fetch) return (await this.read(repoDir, true)).sha;
     const kept = this.kept.get(repoDir);
+    const gitFolder = await this.gitFolder(repoDir);
     // Seen before the read, never after: a ref that moves between the two
     // then shows at the next look, where a later look would vouch for an
-    // earlier head.
+    // earlier head. The files are read before the listing for the same reason.
+    const files = await refFiles(gitFolder, listedRefs(kept?.name));
+    if (files !== undefined && kept?.files === files) return kept.sha;
     const refs = await defaultBranchRefs(repoDir, kept?.name);
-    const originHead = await originHeadFile(await this.gitFolder(repoDir));
+    const originHead = await originHeadFile(gitFolder);
     // With no file to read, a listed origin `HEAD` still shows where it
     // points, since a move to a branch origin lacks drops its line.
     const seen =
@@ -113,7 +170,11 @@ export class ProjectFilesHeads {
         : refs.split("\n").some((line) => line.startsWith(`${ORIGIN}HEAD `))
           ? refs
           : undefined;
-    if (seen !== undefined && kept?.seen === seen) return kept.sha;
+    if (seen !== undefined && kept?.seen === seen) {
+      // Files that changed with no ref moving, as when git packs its refs, vouch for the same head from now on.
+      if (files !== undefined) this.kept.set(repoDir, { ...kept, files });
+      return kept.sha;
+    }
     const base = await this.read(repoDir, false);
     // A local branch itself named `origin/...` parses wrong here, and then
     // never matches the listed name, so it is only read in full each time.
@@ -126,7 +187,7 @@ export class ProjectFilesHeads {
     this.kept.set(repoDir, {
       sha: base.sha,
       ...(name === undefined ? {} : { name }),
-      ...(listed ? { seen } : {}),
+      ...(listed ? { seen, ...(files === undefined ? {} : { files }) } : {}),
     });
     return base.sha;
   }

@@ -1,6 +1,5 @@
 import { formatList } from "@shared/i18n/format";
-import * as m from "@shared/i18n/messages.generated";
-import { englishOf, said } from "@shared/i18n/said";
+import { englishOf, said, saidPart } from "@shared/i18n/said";
 import { type ReviewDraft, reviewerHandle } from "@shared/pullReview";
 import {
   type Forge,
@@ -12,7 +11,7 @@ import {
 import type { ChangeChecks } from "./changeChecks";
 import type { ChangeContext } from "./changeContext";
 import type { MergeAttempt } from "./changeMerge";
-import type { MergeGuard } from "./mergeOutcome";
+import { guidanceOutcome, type MergeGuard, reasonOf } from "./mergeOutcome";
 
 /**
  * Mark the crew's review draft ready for review on the captain's approved
@@ -55,7 +54,9 @@ export async function sendForReview(
       text: sentHere.unanswered
         ? `Cannot merge yet: the ready request for ${label} under this approval got no answer, and it still reads as a draft. The app never sends it again under the same approval, since the host may have taken it and a person returned it to a draft; a new merge click does.`
         : `Cannot merge yet: ${label} is a draft again after the captain's click sent it for review. Someone returned it to a draft where the project lives, and the app does not mark it ready again under the same approval; a new merge click does.`,
-      plain: sentHere.unanswered ? m.settleChangeDraftUnanswered() : m.settleChangeDraftAgain(),
+      ...reasonOf(
+        saidPart(sentHere.unanswered ? "settleChangeDraftUnanswered" : "settleChangeDraftAgain"),
+      ),
       stop: "draft",
     };
   const attempt = { head: change.headSha, at: context.now(), approval, unanswered: true as const };
@@ -69,8 +70,7 @@ export async function sendForReview(
       });
     });
   } catch (caught) {
-    // i18n-exempt: served to the crewmate in the merge answer, stays English
-    if (held) return { ok: false, text: `Cannot merge yet: ${held}.`, stop: "guidance" };
+    if (held) return guidanceOutcome(held);
     const message = caught instanceof Error ? caught.message : String(caught);
     return {
       ok: false,

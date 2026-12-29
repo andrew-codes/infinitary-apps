@@ -3,7 +3,6 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { HOME_APP, stops, world } from "../../../tests/helpers/computerUpdateWorld";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { execStart } from "../../../tests/helpers/unitExecStart";
@@ -25,8 +24,6 @@ import {
 import { hostEnv } from "../hostEnv";
 import * as platform from "../platform";
 import { SANDBOX_PROBE } from "./farSystems";
-
-keepCrewGroupsOff();
 
 const mounts = vi.hoisted(() => ({ paths: null as { work: string; config: string } | null }));
 vi.mock("node:fs", async (actual) => {

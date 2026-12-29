@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-prompt-pointer",
+      "reason": "Repo rule only: this project's own outside intake prompts become short pointers kept in a script, and the steps they start ask for what comes next in their reports. App behavior is unchanged."
+    }
+  ]
+}

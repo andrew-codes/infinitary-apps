@@ -288,6 +288,79 @@ describe("the window beside a command's first mate", () => {
     ).toEqual([]);
   });
 
+  // Outside issue #873, reproduced in INF-12339: on Linux the command draws on a hidden
+  // display of its own, so its Copy value reached no desktop app. This window writes it with
+  // its own writer, on the person's display, and clears it as the first mate's copy does.
+  it("writes a Copy value the first mate asks for with this program's own writer", async () => {
+    const command = commandRun();
+    await command.open().settled();
+    const at = besideShell(command.doorDir);
+    await at.start();
+    const VALUE = "lab-dummy-873-value";
+    command.there.secretCopies.set("token-1", VALUE);
+    command.run.core.events.emit("inf:own-window:ask", {
+      id: "copy-1",
+      ask: { kind: "secret-copy", step: "write", token: "token-1" },
+    });
+    await expect
+      .poll(() => command.there.answers.at(-1))
+      .toEqual(["copy-1", { kind: "secret-copy", written: true }]);
+    expect(at.program.clipboard).toBe(VALUE);
+    expect(command.asked("inf:own-window:secret-copy")).toEqual([["token-1"]]);
+    // A token already taken writes nothing, and the window says it could not.
+    command.run.core.events.emit("inf:own-window:ask", {
+      id: "copy-2",
+      ask: { kind: "secret-copy", step: "write", token: "token-1" },
+    });
+    await expect
+      .poll(() => command.there.answers.at(-1))
+      .toEqual(["copy-2", { kind: "failed", message: "No copy waits for this window." }]);
+    expect(at.program.clipboard).toBe(VALUE);
+    // Clear now, or the first mate's 90 seconds, clears this program's clipboard.
+    command.run.core.events.emit("inf:own-window:ask", {
+      id: "copy-3",
+      ask: { kind: "secret-copy", step: "clear" },
+    });
+    await expect
+      .poll(() => command.there.answers.at(-1))
+      .toEqual(["copy-3", { kind: "secret-copy", written: false }]);
+    expect(at.program.clipboard).toBeNull();
+    // A copy still there when the window closes leaves with it, whatever the first mate can ask.
+    command.there.secretCopies.set("token-2", VALUE);
+    command.run.core.events.emit("inf:own-window:ask", {
+      id: "copy-4",
+      ask: { kind: "secret-copy", step: "write", token: "token-2" },
+    });
+    await expect.poll(() => at.program.clipboard).toBe(VALUE);
+    // Nothing of it reached this window's page.
+    expect(JSON.stringify(at.pushes)).not.toContain(VALUE);
+    await at.shell.dispose();
+    await expect.poll(() => at.program.clipboard).toBeNull();
+  });
+
+  // Outside issues #791 and #2263, reproduced in INF-12094: the command has no window for its
+  // Windows Hello prompt to belong to, so the prompt opened behind this one.
+  it("lends the first mate's Windows prompt this program's window, and none while minimized", async () => {
+    const command = commandRun();
+    await command.open().settled();
+    const at = besideShell(command.doorDir);
+    await at.start();
+    const ask = (id: string) =>
+      command.run.core.events.emit("inf:own-window:ask", {
+        id,
+        ask: { kind: "confirmation-window" },
+      });
+    ask("prompt-1");
+    await expect
+      .poll(() => command.there.answers.at(-1))
+      .toEqual(["prompt-1", { kind: "confirmation-window", window: 264_502 }]);
+    at.program.confirmationWindow = null;
+    ask("prompt-2");
+    await expect
+      .poll(() => command.there.answers.at(-1))
+      .toEqual(["prompt-2", { kind: "confirmation-window", window: null }]);
+  });
+
   // The captain's answer notifications=window: "This computer's window, while Infinitary is
   // running; the run never posts".
   it("posts the first mate's new card on this computer", async () => {

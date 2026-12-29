@@ -50,6 +50,17 @@ export type SignInStandInOptions = {
   listed?: readonly string[];
   /** The scope the token answer grants, whatever the page was asked for. */
   grant?: string;
+  /**
+   * Only requests for this method need a key, and every other answers
+   * without one: a server that refuses only its tool calls (#1613).
+   */
+  gate?: "tools/call" | "tools/list";
+  /**
+   * Where the server's own document is, named only by its 401s; nothing
+   * answers at the well-known address, so only a sign-in that heard the 401
+   * finds it.
+   */
+  documentAt?: string;
 };
 
 type Client = { id: string; redirects: string[]; secret?: string; scopes?: readonly string[] };
@@ -124,7 +135,10 @@ export function serveSignInNotes(
   era: StandInEra,
   options: SignInStandInOptions = {},
 ): Promise<SignInStandIn> {
-  return serveSignIn((guard) => serveNotesHttp(era, undefined, guard), options);
+  return serveSignIn(
+    (guard, bodyGuard) => serveNotesHttp(era, undefined, guard, undefined, bodyGuard),
+    options,
+  );
 }
 
 /**
@@ -133,7 +147,10 @@ export function serveSignInNotes(
  * the server answers the rest (`slackStandIn.ts` serves Slack's tools).
  */
 export async function serveSignIn<Server extends SignedInServer>(
-  serve: (guard: (request: IncomingMessage, reply: ServerResponse) => boolean) => Promise<Server>,
+  serve: (
+    guard: (request: IncomingMessage, reply: ServerResponse) => boolean,
+    bodyGuard: (reply: ServerResponse, body: unknown, bearer: string | undefined) => boolean,
+  ) => Promise<Server>,
   options: SignInStandInOptions = {},
 ): Promise<SignInStandIn<Server>> {
   const clients = new Map<string, Client>();
@@ -335,25 +352,43 @@ export async function serveSignIn<Server extends SignedInServer>(
     ? `http://127.0.0.1:${(tokenSide.address() as AddressInfo).port}/token`
     : `${issuer}/token`;
 
-  const notes = await serve((request, reply) => {
-    const url = new URL(request.url ?? "/", notesOrigin);
-    if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
-      json(reply, 200, {
-        resource: `${notesOrigin}/mcp`,
-        authorization_servers: [issuer],
-        scopes_supported: options.listed ? [...options.listed] : SCOPE.split(" "),
-      });
-      return true;
-    }
-    const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
-    if (standIn.hold?.(bearer, reply)) return true;
-    if (bearer && access.has(bearer) && !options.refuseKeys) return false;
+  const documentPath = options.documentAt ?? "/.well-known/oauth-protected-resource/mcp";
+  const keyed = (bearer: string | undefined) =>
+    bearer !== undefined && access.has(bearer) && !options.refuseKeys;
+  const refuse = (reply: ServerResponse) => {
     reply.writeHead(401, {
-      "www-authenticate": `Bearer resource_metadata="${notesOrigin}/.well-known/oauth-protected-resource/mcp"${options.listed ? "" : `, scope="${SCOPE}"`}`,
+      "www-authenticate": `Bearer resource_metadata="${notesOrigin}${documentPath}"${options.listed ? "" : `, scope="${SCOPE}"`}`,
     });
     reply.end();
-    return true;
-  });
+  };
+  const notes = await serve(
+    (request, reply) => {
+      const url = new URL(request.url ?? "/", notesOrigin);
+      if (url.pathname === documentPath) {
+        json(reply, 200, {
+          resource: `${notesOrigin}/mcp`,
+          authorization_servers: [issuer],
+          scopes_supported: options.listed ? [...options.listed] : SCOPE.split(" "),
+        });
+        return true;
+      }
+      if (options.documentAt && url.pathname.startsWith("/.well-known/")) {
+        reply.writeHead(404).end();
+        return true;
+      }
+      const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+      if (standIn.hold?.(bearer, reply)) return true;
+      if (keyed(bearer) || options.gate) return false;
+      refuse(reply);
+      return true;
+    },
+    (reply, body, bearer) => {
+      const method = body && typeof body === "object" && "method" in body ? body.method : undefined;
+      if (!options.gate || method !== options.gate || keyed(bearer)) return false;
+      refuse(reply);
+      return true;
+    },
+  );
   notesOrigin = new URL(notes.url).origin;
 
   const standIn: SignInStandIn<Server> = {

@@ -168,6 +168,7 @@ export function composed(
           recoveryAt: execution.recoveryAt,
           startNotice: execution.startNotice,
           backlogSince: execution.backlogSince,
+          runsIn: execution.runsIn,
         }
       : {}),
     ...(delivery

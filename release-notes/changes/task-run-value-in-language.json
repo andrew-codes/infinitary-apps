@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "task-run-value-in-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's Run value reads in your language",
+      "body": "On a task's Info tab, the line beside Run now reads whole in the app's language: whether a heavy run is running or waiting in line, how many runs are ahead of it, why it waits and the processors and memory it declared. Before, parts of that line stayed in English in every language.",
+      "picture": {
+        "dark": "task-run-value-in-language-dark.webp",
+        "light": "task-run-value-in-language-light.webp",
+        "alt": "A German task's Info tab whose Run row reads Wartet in der Warteschlange für diesen Computer, keine Messwerte verfügbar, 0,25 Prozessoren, 0,06 GB angegeben"
+      },
+      "noDocsSite": "The docs site does not describe the Run row's wording.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

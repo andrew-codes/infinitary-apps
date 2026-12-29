@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "kept-captain-words-test-split",
+      "reason": "The test that replays every short sequence of session changes and app starts, and checks the captain's words kept for the merge question against a fresh reading, now runs as seven tests, one for each first step, instead of one that ran past its time limit on a slow machine; it replays the same sequences and makes the same checks, and nothing a person sees changes."
+    }
+  ]
+}

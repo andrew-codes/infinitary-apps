@@ -25,8 +25,8 @@ import XCTest
     /// INF-5183: the test home presses `key` once, as an attached keyboard does and naming no display
     /// (scripts/phone-hinge.ts), and answers where BackBoard sent it; the key must reach Infinitary before the journey
     /// reads what the app did with it. On the open Duo, typeKey's key reaches no app, and on any device XCTest's typist
-    /// sends no event at all for Escape. Only the Duo's parts and a part marked `keys` (scripts/phone-test-plan.ts)
-    /// have the route.
+    /// sends no event at all for Escape, and an open UIKit menu ignores the arrows and Return it types. Only the Duo's
+    /// parts and a part marked `keys` (scripts/phone-test-plan.ts) have the route.
     func pressKeyThroughHome(_ key: String) async throws {
         let result = try await home("key-\(key)")
         XCTAssertEqual(result["outcome"] as? String, "delivered", "The \(key) key must reach Infinitary: \(result)")
@@ -100,19 +100,30 @@ import XCTest
     /// of the screen that holds still, draws differently than it did before the change, and settles; INF-1537 then
     /// confirms the whole screen draws the requested appearance before the picture is kept. Its first match is read,
     /// since a line such as Activity's can repeat.
-    func appearances(_ name: String, showing element: XCUIElement, activeWindow: Bool = false) async throws {
+    ///
+    /// A keyboard keeps the look it came up with, so one left up through the change stays light under a dark screen. A
+    /// step whose element shows only while `typing` holds the focus names that field, which is focused afresh in each look.
+    func appearances(_ name: String, showing element: XCUIElement, activeWindow: Bool = false, typing: XCUIElement? = nil) async throws {
         let shown = element.firstMatch
         let window = activeWindow ? app.windows.firstMatch : nil
         let light = waitForRedraw(shown, from: nil, window: window)
         picture(name, screenshot: try appearancePicture(name, dark: false, activeWindow: activeWindow))
         _ = try await home("display-dark", budget: displayBudget)
         app.activate()
+        if let typing { try await focusAfresh(typing) }
         let dark = waitForRedraw(shown, from: light, window: window)
         picture(name + "-dark", screenshot: try appearancePicture(name + "-dark", dark: true, activeWindow: activeWindow))
         _ = try await home("display-light", budget: displayBudget)
         app.activate()
+        if let typing { try await focusAfresh(typing) }
         _ = waitForRedraw(shown, from: dark, window: window)
         _ = try appearancePicture(name + "-restored", dark: false, activeWindow: activeWindow)
+    }
+
+    /// Puts the keyboard away and brings it up again on `field`, so it draws in the appearance the screen has now.
+    private func focusAfresh(_ field: XCUIElement) async throws {
+        if app.keyboards.firstMatch.exists { try await dismissKeyboardForProbe() }
+        focusForPhoneTyping(field, in: app)
     }
 
     /// The whole screen draws `dark` or light without a change of the simulator's own appearance, as when the app's
@@ -147,6 +158,13 @@ import XCTest
     /// the Settings button's value names before its reach; piece 2 takes the top bar's computer button away, so a step
     /// reaches the page through Settings.
     func computerDetails(repeatDiscarded: Bool = true) {
+        // Beside a card the message box keeps the keyboard after a send, and the keyboard's Done stands where Settings sits.
+        let done = app.navigationBars.buttons["dismiss-phone-keyboard"]
+        if done.exists {
+            tapOnPhone(done)
+            XCTAssertTrue(done.waitForAbsence(timeout: 10), app.debugDescription)
+        }
+        chromeBackOnPhone(in: app)
         let settings = app.buttons["phone-settings"]
         XCTAssertTrue(settings.waitForPresence(timeout: 10), app.debugDescription)
         let shown = (settings.value as? String)?.components(separatedBy: " · ").first ?? ""
@@ -168,6 +186,7 @@ import XCTest
 
     func tab(_ name: String, repeatDiscarded: Bool = true) {
         // INF-1062: the tabs are words in the top bar's strip, the same on iPhone and an upright iPad; the pressed one lights.
+        chromeBackOnPhone(in: app)
         let tab = app.buttons["tab-" + name.lowercased()]
         XCTAssertTrue(tab.waitForPresence(timeout: 10), app.debugDescription); tapOnPhone(tab, repeatDiscarded: repeatDiscarded)
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "selected == true"), object: tab, timeout: 10), .completed, "\(name) is the lit tab after its press")
@@ -194,6 +213,7 @@ import XCTest
     var settingsButton: XCUIElement { app.buttons["phone-settings"] }
 
     func reach(_ words: String, timeout: TimeInterval = 20) {
+        chromeBackOnPhone(in: app)
         let button = settingsButton
         // Reading an absent button's value fails at once, so a join still under way is waited for first. While the
         // keyboard is open Done stands in Settings' place, so the reach is read from the line under the bar alone.
@@ -294,7 +314,8 @@ import XCTest
         var steady = PhoneSteadyReading<[CGRect]>()
         var look: (field: CGRect, screen: PhoneScreen)?
         let still = NSPredicate { _, _ in
-            guard let f = (try? field.snapshot())?.frame, let screen = PhoneScreen(self.app), let keys = screen.first(.keyboard) else {
+            guard let f = (try? field.snapshot())?.frame, let screen = PhoneScreen(self.app),
+                  screen.first("card-settled") != nil, let keys = screen.first(.keyboard) else {
                 return steady.read(nil)
             }
             look = (f, screen)
@@ -427,6 +448,19 @@ import XCTest
         return fixture
     }
 
+    /// The message box on an iPhone, where the last turn beside a card shows only while the box is focused; nil on an iPad.
+    var boxShowingLastTurn: XCUIElement? { UIDevice.current.userInterfaceIdiom == .phone ? keyboardInput("message-box") : nil }
+
+    /// With a card on an iPhone's one column the last turn shows only while the message box is focused (docs/ios.md,
+    /// "Reading a card nearly full screen"); with no card a focused box shows it too, so a step may call this either way.
+    /// The iPad's layout shows it unfocused, and its keyboard would only cover what later steps press, so there the
+    /// box is left as it is. Answers whether it raised the keyboard.
+    @discardableResult func focusBoxForLastTurn() -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        focusForPhoneTyping(keyboardInput("message-box"), in: app)
+        return true
+    }
+
     /// INF-1735: reach and the restored last turn can precede the requested appearance's drawn chrome.
     /// Use the same observed-appearance owner as appearances(), not a raw hero screenshot followed by a press.
     /// Each round is a fresh dark/light relaunch pair with exactly one Tasks press; a miss fails immediately.
@@ -439,7 +473,10 @@ import XCTest
                 _ = try await home(command, budget: displayBudget)
                 app.terminate(); try await launchPhoneApp(app)
                 reach("Live", timeout: 20)
+                let focused = focusBoxForLastTurn()
                 XCTAssertTrue(app.staticTexts["last-turn-you"].waitForPresence(timeout: 10))
+                // The hero pictures show the card whole, so the keyboard the last turn needed goes away first.
+                if focused { try await dismissKeyboardForProbe() }
                 let name = dark ? "talk-hero-dark" : "talk-hero-light"
                 let screenshot = try appearancePicture(name, dark: dark)
                 if pictured && round == 1 { picture(name, screenshot: screenshot) }
@@ -474,6 +511,7 @@ import XCTest
         // INF-1651: a pick made while the shown card finishes drawing is lost with the menu still open, so the pager
         // opens once the shown body is revealed: until then it is one closed element with nothing inside.
         waitForShownBodyRevealed()
+        chromeBackOnPhone(in: app)
         // The count opens its menu as a popup; find it by its own stable identity rather than by an element type.
         let pager = app.descendants(matching: .any).matching(identifier: "card-pager").firstMatch
         XCTAssertTrue(pager.waitForPresence(timeout: 10), app.debugDescription); tapOnPhone(pager)
@@ -482,13 +520,11 @@ import XCTest
         XCTAssertTrue(cardHeading(title).waitForPresence(timeout: 10))
     }
 
-    /// INF-1651: the shown card's body, once present, opens as one closed element; it is revealed once something inside shows.
-    func waitForShownBodyRevealed() {
-        let body = app.webViews.matching(identifier: "card-body").firstMatch
-        if body.exists {
-            let revealed = NSPredicate { _, _ in body.descendants(matching: .any).firstMatch.exists }
-            XCTAssertEqual(waitForPhonePredicate(revealed, object: nil, timeout: 10), .completed, "The shown card body was never revealed")
-        }
+    // A missing WebView is not a ready card. The shown pane and its separate facts host publish their own draw.
+    func waitForShownBodyRevealed(facts: Bool = false) {
+        let signal = facts ? "facts-drawn" : "frame-drawn"
+        let drawn = app.descendants(matching: .any).matching(identifier: signal).firstMatch
+        XCTAssertTrue(drawn.waitForPresence(timeout: facts ? 20 : 10), "The shown card never reported \(signal)\n\(app.debugDescription)")
     }
 
     func reveal(_ element: XCUIElement) {
@@ -523,7 +559,11 @@ import XCTest
             // A stale element is scrolled, never asked whether it is hittable: XCTest takes its hit point from the same
             // stale frames, and when they put the element outside an ancestor's frame, as the body's choice once read below
             // its page's container, XCTest records "Activation point invalid" as a test failure instead of answering false.
-            if !stale && element.isHittable { return }
+            // While a card is read its scroller runs to the screen's edge, 8 points past the card's, where a tap presses nothing
+            // (docs/ios.md, "Reading a card nearly full screen"); a control whose middle, where a tap lands, stands there
+            // still reads hittable, so it is scrolled on.
+            let underEdge = !view.isNull && element.exists && element.frame.midY > view.maxY - 8 && app.staticTexts["card-head-count"].exists
+            if !stale && !underEdge && element.isHittable { return }
             // Use the card's actual viewport: a whole-screen swipe hits the keyboard while replying.
             let down = stale || (element.exists && !view.isNull && element.frame.maxY < view.minY)
             if view.isNull { if down { scroll.swipeDown() } else { scroll.swipeUp() }; continue }
@@ -724,7 +764,7 @@ import XCTest
         // holds still. The touch owner records delivery but is forbidden to repeat this press.
         waitForSteadyTarget(setUp)
         picture("secrets-settings")
-        tapOnPhone(setUp, repeatDiscarded: false)
+        toggleOnPhone(setUp, repeatDiscarded: false)
         let code = app.staticTexts["approval-code"]
         XCTAssertTrue(code.waitForPresence(timeout: 20), app.debugDescription)
         let shown = code.label.replacingOccurrences(of: "Code ", with: "")
@@ -977,6 +1017,38 @@ import XCTest
         XCTAssertEqual(remote.count, remoteBefore + 1, "\(state)")
         XCTAssertTrue(remote.allSatisfy { $0["device"] as? String == enrolled }, "\(remote)")
         XCTAssertEqual(state["confirmed"] as? Int, asked, "A Bring approved on this phone asks for no confirmation on the computer")
+
+        // INF-17632: a card that gives a kept secret to a connection carries one Allow, which asks for Face ID once; the
+        // computer starts the connection's program with the secret on that signed Allow.
+        let give = try await home("secrets-give")
+        let giveTitle = try XCTUnwrap(give["title"] as? String)
+        showCard(giveTitle)
+        waitForShownBodyRevealed()
+        let allowGive = app.buttons["card-action-\(try XCTUnwrap(give["pass"] as? String))"]
+        XCTAssertTrue(allowGive.waitForPresence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["approval-allow"].exists, "A give is for every start, so it offers no Only this time")
+        waitUntilEnabled(allowGive)
+        reveal(allowGive)
+        try await appearances("secrets-give-card", showing: allowGive)
+        tapOnPhone(allowGive, repeatDiscarded: false)
+        _ = waitForPhonePredicate(NSPredicate { _, _ in confirmationRefused() || permitted.exists }, object: nil, timeout: 10)
+        if permitted.exists { tapOnPhone(permitted, repeatDiscarded: false) }
+        _ = try await home("face-in-view")
+        let giveEnded = waitForPhonePredicate(NSPredicate { _, _ in
+            confirmationRefused() || !self.cardHeading(giveTitle).exists
+        }, object: nil, timeout: 30)
+        _ = try await home("face-away")
+        XCTAssertNil(confirmationProblem, "The phone did not confirm the give: \(confirmationProblem ?? "")")
+        XCTAssertEqual(giveEnded, .completed, app.debugDescription)
+        _ = try await home("secrets-request-ended")
+        let given = try await home("secrets-give-state", method: "GET")
+        XCTAssertEqual(given["state"] as? String, "given", "\(given)")
+        XCTAssertEqual(given["health"] as? String, "ok", "The program answers only with the key")
+        state = try await home("secrets-state", method: "GET")
+        let giveEnd = try XCTUnwrap((state["history"] as? [[String: Any]])?.first { $0["request"] as? String == give["request"] as? String })
+        XCTAssertEqual(giveEnd["approval"] as? String, "remote")
+        XCTAssertEqual(giveEnd["device"] as? String, enrolled)
+        XCTAssertEqual(state["confirmed"] as? Int, asked, "A give allowed on this phone asks for no confirmation on the computer")
 
         // INF-4241 removed the damaged-record relaunch and the computer stopping approvals from this journey: the phone's
         // side is PhoneSecretsTests' and ApprovalStorageTests', and the damaged key ApprovalKeyTests', on the same rules.

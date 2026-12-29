@@ -14,7 +14,7 @@ import {
   parseRemoteLoginAddress,
   REMOTE_LOGIN_TIME_LIMIT_MS,
   type RemoteLoginReach,
-  remoteLoginWords,
+  remoteLoginSaid,
 } from "@shared/remoteLogin";
 import { copyCount } from "./appArchive";
 import type { FarBuilds } from "./farBuilds";
@@ -123,7 +123,7 @@ export async function homeAt(
     if (cancelled()) return stop("cancelled");
     // 2. A sign-in with the person's own SSH, or the password once, which lets Infinitary's own key in.
     at = "sign-in";
-    step.say("reaching", remoteLoginWords.reaching(address));
+    step.say("reaching", remoteLoginSaid.reaching(address));
     const signedIn = await signIn(reach, address, options.password, step);
     if (!("os" in signedIn)) return "asks" in signedIn ? signedIn : stop(...signedIn.stop);
     let look: Look = signedIn;
@@ -190,7 +190,7 @@ export async function homeAt(
     if (cancelled()) return stop("cancelled");
     // 4. Infinitary: the Ubuntu package, or the copy for its system kept in its Applications folder.
     at = "send";
-    step.say("setting-up", remoteLoginWords.settingUp(computer), {
+    step.say("setting-up", remoteLoginSaid.settingUp(computer), {
       name: computer,
       copy: { state: "preparing" },
     });
@@ -220,7 +220,7 @@ export async function homeAt(
       program = UBUNTU_PACKAGE_BIN;
     } else {
       if (reach.builds.fetches(far, chip))
-        step.say("setting-up", remoteLoginWords.gettingBuild(computer), {
+        step.say("setting-up", remoteLoginSaid.gettingBuild(computer), {
           name: computer,
           copy: { state: "preparing" },
         });
@@ -232,7 +232,7 @@ export async function homeAt(
       const shown = computer;
       const copy = copyCount(
         (bytes) =>
-          step.say("setting-up", remoteLoginWords.sending(shown, bytes), {
+          step.say("setting-up", remoteLoginSaid.sending(shown, bytes), {
             name: shown,
             copy: { state: "sending", sent: bytes },
             run,
@@ -272,7 +272,7 @@ export async function homeAt(
     }
     // 5. Its own start-at-boot starts a first mate there, with that account's record or a fresh one.
     at = "start";
-    step.say("setting-up", remoteLoginWords.starting(computer), {
+    step.say("setting-up", remoteLoginSaid.starting(computer), {
       name: computer,
       copy: { state: "starting" },
     });

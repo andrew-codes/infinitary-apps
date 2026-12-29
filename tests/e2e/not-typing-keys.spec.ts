@@ -38,7 +38,6 @@ import {
 } from "./stack";
 import { browserView, clickOnPage, closeSite, pageSays, stopTaskBrowsers } from "./taskBrowser";
 import {
-  chooseKeyPlace,
   commandSearch,
   endRecording,
   focusOn,
@@ -48,6 +47,7 @@ import {
   pressKeyTakingFrame,
   pressWindowKey,
   runFromSearch,
+  setKeyOnlyNotTyping,
   startRecording,
   typeInto,
 } from "./windowKeys";
@@ -151,7 +151,7 @@ test("a bare key works outside typing and cannot borrow a field, another frame o
       await runFromSearch(app, page, "settings.keyboard");
     });
 
-    await test.step("records a bare key; a modified key's place changes through its keyboard control", async () => {
+    await test.step("records a bare key; a modified key's place changes in its row's menu", async () => {
       await startRecording(page, "settings.open");
       await pressWindowKey(app, "s");
       await expect(keyboard.verdict("settings.open")).toHaveAttribute(
@@ -159,11 +159,8 @@ test("a bare key works outside typing and cannot borrow a field, another frame o
         "free",
       );
       await endRecording(app, page, "Enter");
-      const place = keyboard.row("regions.next").getByRole("combobox");
-      await chooseKeyPlace(place, "not-typing");
-      await expect(place).toHaveValue("not-typing");
-      await chooseKeyPlace(place, "anywhere");
-      await expect(place).toHaveValue("anywhere");
+      await setKeyOnlyNotTyping(page, "regions.next", true);
+      await setKeyOnlyNotTyping(page, "regions.next", false);
       await home();
       await keepsLetter(prompt);
       await pressWindowKey(app, "Escape");

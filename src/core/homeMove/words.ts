@@ -155,6 +155,8 @@ export const HOME_MOVE_WORDS = {
     `${refusal} Let it finish or stop it before moving your first mate.`,
   tasksMoveFirst: (count: number, name: string) =>
     `${count === 1 ? "One started task moves" : `${count} started tasks move`} to ${name} first, keeping ${count === 1 ? "its" : "their"} key, branch, files and record.`,
+  /** The first mate there would run from a copy outside Applications, which cannot update itself. */
+  noSelfUpdate: (name: string) => m.devicesMoveNoSelfUpdate({ computer: name }),
   ownRecord: (name: string) =>
     `${name} keeps a first mate's record of its own. The move sets it aside there and deletes nothing.`,
   signInAgain: (name: string, signIns: readonly string[]) =>
@@ -164,7 +166,7 @@ export const HOME_MOVE_WORDS = {
     m.devicesMoveFirstMateStops({ computer: name, provider: formatList(providers, "or") }),
   destinationSsh: (computer: string) => m.devicesMoveDestinationSsh({ computer }),
   overSsh: (computer: string, name: string) =>
-    `${computer} reaches your first mate only through ${HERE.this}'s SSH connection, so it is out of reach once your first mate runs on ${name}. Add it again from there after the move.`,
+    m.devicesMoveOverSsh({ device: computer, computer: name }),
   secrets: (name: string) =>
     `Your Secrets stay on ${HERE.this}, sealed by its own keychain. Add them again on ${name} after the move.`,
   secretsGo: (name: string) =>
@@ -224,8 +226,6 @@ export const HOME_MOVE_WORDS = {
     }),
   uncommitted: (path: string) =>
     `${path} has changes that are not committed. The move carries every commit and branch, and leaves these changes in the folder on ${HERE.this}.`,
-  dictation: (name: string) =>
-    `Dictation stays off in ${HERE.this}'s window once your first mate runs on ${name}. Dictate from ${name}'s own window.`,
   started: (name: string) => `Moving your first mate to ${name}.`,
   cancelling: "Cancelling the move.",
   cancelled: `The move was cancelled. Your first mate stays on ${HERE.this}.`,

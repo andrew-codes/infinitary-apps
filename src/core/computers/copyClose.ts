@@ -1,20 +1,12 @@
-import type { TaskRecord } from "../storage/taskRecords";
+import { said } from "@shared/i18n/said";
 import type { TaskService } from "../tasks/taskService";
-import { type KeptWork, keptWorkWords } from "../workspace/workspaceService";
+import { type KeptWork, keptWorkSaid } from "../workspace/workspaceService";
 import type { CopyRetirement } from "./copies";
 
 /** What a closed task's copy retirement keeps in step on the task record. */
 export type CopyCloseRecord = Pick<TaskService, "get" | "note"> & {
   placement: Pick<TaskService["placement"], "markWorkspaceRemoved" | "releasePlacement">;
 };
-
-/**
- * The record names a working copy of its task's: here by its folder, or on
- * the computer that runs it, where its folder is that computer's own.
- */
-export function recordsCopy(record: Pick<TaskRecord, "worktreeDir" | "deviceId">): boolean {
-  return Boolean(record.worktreeDir || record.deviceId);
-}
 
 export type ClosedCopy =
   | { outcome: "removed" }
@@ -58,15 +50,11 @@ export async function retireClosedCopy(
     // Git was awaited: a concurrent close may have removed it meanwhile.
     if (tasks.get(taskId)?.workspaceState !== "present") return { outcome: "none" };
     if (options.noteKept !== false)
-      tasks.note(
-        taskId,
-        "working copy kept - its work could not be saved first; discard to remove it",
-        {
-          news: true,
-          feed: true,
-          data: { kept: true, reason },
-        },
-      );
+      tasks.note(taskId, said("recordNoteHostCopyKept"), {
+        news: true,
+        feed: true,
+        data: { kept: true, reason },
+      });
     return { outcome: "kept", reason };
   }
   releaseThere(tasks, taskId, options.there);
@@ -93,11 +81,12 @@ function noteSaved(
   kept: KeptWork,
   there: { deviceId: string; name: string } | undefined,
 ): void {
+  const saved = keptWorkSaid(kept);
   tasks.note(
     taskId,
     there
-      ? `working copy on ${there.name} removed - ${keptWorkWords(kept)} saved here first`
-      : `working copy removed - ${keptWorkWords(kept)} saved first`,
+      ? said("recordNoteHostCopyRemovedThere", { computer: there.name, saved })
+      : said("recordNoteHostCopyRemoved", { saved }),
     { news: false, data: { saved: kept, ...(there ? { device: there.deviceId } : {}) } },
   );
 }

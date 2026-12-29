@@ -17,7 +17,7 @@ const sourceMapSchema = z
 /**
  * Where the Firstmate agent reads its own source. Packaged builds ship the
  * filtered git-tracked source as extraResources (`Contents/Resources/self-source`),
- * without test fixtures, draft data terms or the README's pictures;
+ * without the files scripts/generate-self-source.mjs leaves out;
  * unpackaged / dev uses the checkout itself so both modes look the same to
  * the agent. Nothing ever executes from this tree.
  */

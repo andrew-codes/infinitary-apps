@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "connection-cuts-split",
+      "reason": "Internal: when a device's connection is cut and what the connection's listeners are told move out of src/core/connection/connection.ts into two files beside it, so that file leaves the size check's warning line; every test is kept and nothing a person sees changes."
+    }
+  ]
+}

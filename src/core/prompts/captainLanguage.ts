@@ -9,9 +9,10 @@ import * as m from "@shared/i18n/messages.generated";
  * for anything written to you; the project's own language for commits and
  * pull requests"; docs/i18n.md, "The crew's language").
  *
- * The rule itself is one sentence of `CARD_AUTHORING`, which every persona
- * reads once; this is only the fact it needs, read where the host builds the
- * words. It is the language the app speaks on the computer where the first
+ * The rule itself is one sentence of `CARD_AUTHORING`, which every persona's
+ * prompt carries once (a crewmate's in `CREWMATE_WRITING`, since it covers its
+ * reports and replies too); this is only the fact it needs, read where the
+ * host builds the words. It is the language the app speaks on the computer where the first
  * mate lives, so the crew writes in the language the window shows.
  */
 

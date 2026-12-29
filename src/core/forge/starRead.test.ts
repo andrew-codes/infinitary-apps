@@ -7,7 +7,7 @@ import { StarRead } from "./starRead";
 /**
  * The star ask's read (docs/release-notes.md "The star ask"): GitHub's
  * answer through the person's github.com sign-in, at most once a day, kept
- * for the next note.
+ * for the next note and for Settings' Community tab.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,7 +47,7 @@ describe("reading the star", () => {
     expect(await f.read()).toBe("starred");
     expect(f.asked).toEqual(["/user/starred/infinitary-labs/infinitary-apps"]);
     expect(f.star()).toEqual({ starred: true, readAt: NOW });
-    // A star closes the ask: nothing is asked again, even days later.
+    // A star settles it: nothing is asked again, even days later.
     f.later(5 * DAY);
     expect(await f.read()).toBe("skipped");
     expect(f.asked).toHaveLength(1);
@@ -79,13 +79,18 @@ describe("reading the star", () => {
     expect(f.star()).toEqual({ starred: false, readAt: NOW });
   });
 
-  it("asks nothing with no sign-in, or once the page was opened", async () => {
+  it("asks nothing with no sign-in", async () => {
     const f = setup(async () => ({ status: 204 }));
     f.signOut();
     expect(await f.read()).toBe("skipped");
-    const opened = setup(async () => ({ status: 204 }));
-    recordStarPageOpened(opened.settings, NOW);
-    expect(await opened.read()).toBe("skipped");
-    expect([...f.asked, ...opened.asked]).toEqual([]);
+    expect(f.asked).toEqual([]);
+  });
+
+  // INF-17153: Settings' Community tab says the star is there after the visit that gave it.
+  it("still asks once the page was opened, so a star given there shows", async () => {
+    const f = setup(async () => ({ status: 204 }));
+    recordStarPageOpened(f.settings, NOW);
+    expect(await f.read()).toBe("starred");
+    expect(f.star()).toEqual({ starred: true, readAt: NOW });
   });
 });

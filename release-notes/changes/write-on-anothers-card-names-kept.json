@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "write-on-anothers-card-names-kept",
+      "reason": "The tasks your first mate lists as related are now linked when its reply on a crewmate's card also carries a card body, which the note reply-links-named-tasks already describes; the other fields it names there are refused in words only the first mate reads."
+    }
+  ]
+}

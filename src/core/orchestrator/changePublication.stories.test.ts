@@ -19,6 +19,7 @@ import {
   storyFixture,
 } from "../../../tests/helpers/savedStory";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
+import { inSeatCommands } from "../axi/appToolWords";
 import {
   type Forge,
   type ForgeApi,
@@ -125,7 +126,7 @@ describe("shared story delivery boundaries", () => {
         expect(outcome.text).toContain(
           "The current story and all evidence must be published and read back before the merge card or merge.",
         );
-        expect(outcome.text).toContain(softHoldWords("story", "firstmate"));
+        expect(outcome.text).toContain(inSeatCommands(softHoldWords("story", "firstmate")));
         expect(at.putIn).not.toHaveBeenCalled();
       },
     );
@@ -239,7 +240,7 @@ describe("shared story delivery boundaries", () => {
         }
         expect(outcome.ok).toBe(false);
         expect(outcome.text).toContain("must be published and read back");
-        expect(outcome.text).toContain(softHoldWords("story", "firstmate"));
+        expect(outcome.text).toContain(inSeatCommands(softHoldWords("story", "firstmate")));
         expect(skipping).not.toHaveBeenCalled();
       },
     );
@@ -359,7 +360,7 @@ describe("shared story delivery boundaries", () => {
       presentation: 3,
     });
     expect(refused).toBe(
-      `Nothing was sent: the pull request's title on GitHub reads "fix: ship it today", not the story's "fix: ship it". The app last left "${breaking}" there, so someone renamed it. To keep that title, prepare the story with it and call open_change again. To use the story's title instead, ask the captain on a card first, then set the title alone with github_write and call open_change again.`,
+      `Nothing was sent: the pull request's title on GitHub reads "fix: ship it today", not the story's "fix: ship it". The app last left "${breaking}" there, so someone renamed it. To keep that title, prepare the story with it and call infinitary-change-axi open again. To use the story's title instead, ask the captain on a card first, then set the title alone with infinitary-forge-axi write and call infinitary-change-axi open again.`,
     );
     expect(at.update).toHaveBeenCalledTimes(1);
   });
@@ -463,7 +464,7 @@ describe("shared story delivery boundaries", () => {
       revisions: [...record!.revisions, { ...at.story, revision: 3, head: repaired }],
     }));
     await expect(at.service.publication.completionPresentation("ab12cd34", 3)).rejects.toThrow(
-      "Story revision 3 is prepared at the pushed version but not yet published and read back: publish it with open_change, then show the merge card with presentation 3.",
+      "Story revision 3 is prepared at the pushed version but not yet published and read back: publish it with infinitary-change-axi open, then show the merge card with presentation 3.",
     );
     // The merge path's words reach the captain, so they name no tool.
     await expect(
@@ -492,7 +493,7 @@ describe("shared story delivery boundaries", () => {
     }));
     at.forge.change = { ...(at.forge.change as ForgeChange), headSha: unpushed };
     await expect(at.service.publication.completionPresentation("ab12cd34", 4)).rejects.toThrow(
-      `Story revision 4 was prepared at ${repaired} and never published, and the pushed branch is now at ${unpushed}. Prepare a new story revision at the pushed version with prepare_change, keeping its base and title, publish it with open_change, then show the merge card with the revision prepare_change returns as presentation.`,
+      `Story revision 4 was prepared at ${repaired} and never published, and the pushed branch is now at ${unpushed}. Prepare a new story revision at the pushed version with infinitary-change-axi prepare, keeping its base and title, publish it with infinitary-change-axi open, then show the merge card with the revision infinitary-change-axi prepare returns as presentation.`,
     );
   });
 
@@ -1183,7 +1184,7 @@ describe("shared story delivery boundaries", () => {
         presentation: 1,
       });
       expect(refused).toBe(
-        `Story revision 1 was prepared for ${own}, the branch the working copy has checked out, at ${original}, and ${named} is at ${repaired}. A story goes with a named branch only at the version it was prepared for: check out ${named} (git switch ${named}; where another working copy holds it, git switch --detach ${named}) and prepare its story there with prepare_change.`,
+        `Story revision 1 was prepared for ${own}, the branch the working copy has checked out, at ${original}, and ${named} is at ${repaired}. A story goes with a named branch only at the version it was prepared for: check out ${named} (git switch ${named}; where another working copy holds it, git switch --detach ${named}) and prepare its story there with infinitary-change-axi prepare.`,
       );
       expect(at.forge.calls.filter((call) => call.startsWith("openChange"))).toEqual([]);
       expect(at.tasks.delivery.changePresentation("ab12cd34", own)?.revisions).toHaveLength(1);
@@ -1218,7 +1219,7 @@ describe("shared story delivery boundaries", () => {
         presentation: 1,
       });
       expect(refused).toContain(
-        `${own}, the branch the working copy has checked out, keeps a story already sent where the project lives, so the story stays with that change. Check out ${named} (git switch ${named}; where another working copy holds it, git switch --detach ${named}) and prepare its own story there with prepare_change.`,
+        `${own}, the branch the working copy has checked out, keeps a story already sent where the project lives, so the story stays with that change. Check out ${named} (git switch ${named}; where another working copy holds it, git switch --detach ${named}) and prepare its own story there with infinitary-change-axi prepare.`,
       );
       expect(at.forge.calls.filter((call) => call.startsWith("openChange"))).toEqual([]);
       expect(at.tasks.delivery.changePresentation("ab12cd34", own)?.published?.number).toBe(23);
@@ -1731,7 +1732,7 @@ describe("shared story delivery boundaries", () => {
       const walk = await at.service.mergeCard.walk(task.id);
       expect(walk).toMatchObject({ did: [], stop: { step: "story", by: "crewmate" } });
       expect(walk.stop?.missing).toMatch(
-        /prepare_change.*open_change.*presentation.*emit_card.*asks_first/,
+        /infinitary-change-axi prepare.*infinitary-change-axi open.*presentation.*infinitary-card-axi emit.*asks_first/,
       );
       expect(prepareContribution).not.toHaveBeenCalled();
       expect(headRead).not.toHaveBeenCalled();

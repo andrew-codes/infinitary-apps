@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "standby-first-copy-finishes",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A computer keeping a copy of your first mate finishes its first copy on a slow disk",
+      "body": "A computer you set to keep a copy of your first mate now stays connected while it writes a large copy, and a copy cut short goes on from what it already has. Before, it could lose its connection each time and start over, using more of the disk with every try. On a Mac the first copy now takes about half the free space it did.",
+      "noPicture": "No screen changes: the computer's row in Devices now reaches Copy in sync instead of starting over.",
+      "noDocsSite": "Your other computers already says a computer takes one full copy and then each change; this fix makes that hold for a large record on a slow disk.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

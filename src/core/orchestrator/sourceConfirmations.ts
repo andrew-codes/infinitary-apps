@@ -1,6 +1,6 @@
 import { englishOf, said } from "@shared/i18n/said";
 import type { ComputerMove, MoveCancel } from "@shared/placement";
-import type { MoveEnd } from "../placed/movedPlaces";
+import type { MoveEnding } from "@shared/workStay";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 
@@ -34,8 +34,8 @@ export class SourceConfirmations {
     /** The move's look for its safe pause, once its line confirmed it. */
     private readonly look: (taskId: string) => void,
     private readonly names: { computerName(id: string): string },
-    /** The move ended with the task where it was (`MovedPlaces.moveEnded`). */
-    private readonly ended: (taskId: string, end: MoveEnd) => void = () => {},
+    /** The move was called off: its one ending (`MoveEnding`), written and told once. */
+    private readonly ended: (taskId: string, end: MoveEnding) => void = () => {},
   ) {}
 
   /**
@@ -85,7 +85,14 @@ export class SourceConfirmations {
     const line = { text: englishOf(fact), said: fact, actor: by };
     this.options.tasks.placement.setComputerMove(taskId, null, line, cancel, true);
     // With no line to confirm it, the move ends here; otherwise once that line confirms.
-    if (!cancel) this.ended(taskId, { outcome: "stayed", at: move.at, to: move.to });
+    if (!cancel)
+      this.ended(taskId, {
+        move: move.at,
+        outcome: "called-off",
+        from: move.from,
+        to: move.to,
+        by: move.by,
+      });
     this.host.broadcastCrewCounts();
     return SourceConfirmations.cancelAnswer(handle, fromName, await this.cancel(taskId, cancel));
   }
@@ -151,7 +158,12 @@ export class SourceConfirmations {
     });
     if (!this.options.tasks.placement.endMoveCancel(taskId, cancel.at, fact)) return;
     this.confirmedCancels.add(`${taskId}:${cancel.at}`);
-    this.ended(taskId, { outcome: "stayed", at: cancel.at, to: cancel.to });
+    this.ended(taskId, {
+      move: cancel.at,
+      outcome: "called-off",
+      from: cancel.from,
+      to: cancel.to,
+    });
     this.host.broadcastCrewCounts();
     this.host.deliverLane(taskId);
   }

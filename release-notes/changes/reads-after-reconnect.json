@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "reads-after-reconnect",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Open screens refresh after a brief disconnect",
+      "body": "On Android, a search of older tasks could keep showing an error after the connection came back. Infinitary asks again without waiting for you to type. The desktop, iPhone, iPad and Android apps share matching requests when reconnecting.",
+      "noPicture": "The screens look the same. The change is when they ask for data after a connection returns.",
+      "noDocsSite": "Reconnecting remains automatic and requires no new steps. The fix restores that behavior for reads interrupted by a brief disconnect.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

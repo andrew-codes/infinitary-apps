@@ -5,7 +5,8 @@ import { type MicLine, readMicAccess, settledMicLine } from "../voice/micAccess"
 import { RECORDING_LIMIT_SECONDS } from "../voice/recordingPieces";
 import { voiceController } from "../voice/voiceController";
 import { insertVoiceTranscript } from "../voice/voiceInput";
-import { mainInputHeld, transcribeRecording } from "./composer";
+import { releaseWhisper } from "../voice/whisperClient";
+import { mainInputHeld, transcribeFailedWords, transcribeRecording } from "./composer";
 import type { ShellGet, ShellSet, ShellState } from "./store";
 
 /**
@@ -79,6 +80,7 @@ export function voiceSlice(set: ShellSet, get: ShellGet): VoiceSlice {
     applyDictation: (dictation) => {
       if (!dictation.enabled) {
         voiceController.abandon();
+        releaseWhisper();
         set((s) => ({
           voiceGeneration: s.voiceGeneration + 1,
           recording: false,
@@ -174,9 +176,9 @@ export function voiceSlice(set: ShellSet, get: ShellGet): VoiceSlice {
             onPiece: (text) => {
               if (current()) insertWords(set, get, text);
             },
-            onPieceFailed: () => {
+            onPieceFailed: (error) => {
               if (current())
-                set({ voiceNotice: { kind: "error", message: m.shellTranscribeFailed() } });
+                set({ voiceNotice: { kind: "error", message: transcribeFailedWords(error) } });
             },
             // The guard finishes the capture like a release, and says so.
             onLimit: () => {

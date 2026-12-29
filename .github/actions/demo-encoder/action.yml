@@ -15,6 +15,11 @@ runs:
     # the Mac. Restored here, a job reaches that server only on the pin's
     # first download; a machine that already keeps the build skips the
     # restore and runs its own copy.
+    #
+    # The cache saves and restores the build under a path relative to the
+    # workspace, the same on every kind of runner, so each reads the entry
+    # the others saved (docs/testing.md, "One cache path on every runner");
+    # the journeys read it in the machine's own cache folder.
     - id: encoder
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -29,11 +34,14 @@ runs:
             console.log(`kept=${existsSync(cache.binary)}`);
           }
         ' >> "$GITHUB_OUTPUT"
+        kept=.actions-cache/demo-encoder
+        rm -rf "${GITHUB_WORKSPACE:?}/$kept"
+        printf 'path=%s\n' "$kept" >> "$GITHUB_OUTPUT"
     - id: restore
       if: steps.encoder.outputs.key != '' && steps.encoder.outputs.kept != 'true'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
-        path: ${{ steps.encoder.outputs.dir }}
+        path: ${{ steps.encoder.outputs.path }}
         key: ${{ steps.encoder.outputs.key }}
     # A miss fetches the build here, before any journey, and saves it at once.
     # actions/cache saved only after a job passed every step, and only a run
@@ -48,13 +56,34 @@ runs:
       continue-on-error: true
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        DIR: ${{ steps.encoder.outputs.dir }}
+        KEPT: ${{ steps.encoder.outputs.path }}
       run: |
         node --input-type=module -e '
           const { demoEncoder } = await import("./tests/e2e/demoEncoder.ts");
           console.log(`The pinned encoder runs from ${await demoEncoder()}`);
         '
+        mkdir -p "$(dirname "${GITHUB_WORKSPACE:?}/${KEPT:?}")"
+        cp -R "$DIR" "$GITHUB_WORKSPACE/$KEPT"
     - if: steps.fetch.outcome == 'success'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
-        path: ${{ steps.encoder.outputs.dir }}
+        path: ${{ steps.encoder.outputs.path }}
         key: ${{ steps.encoder.outputs.key }}
+    # A restored build moves to the machine's cache folder, where the
+    # journeys read it, before they run.
+    - if: steps.restore.outcome == 'success'
+      shell: bash
+      env:
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+        DIR: ${{ steps.encoder.outputs.dir }}
+        KEPT: ${{ steps.encoder.outputs.path }}
+      run: |
+        if [[ "$HIT" == true ]]; then
+          rm -rf "${DIR:?}"
+          mkdir -p "$(dirname "$DIR")"
+          mv "${GITHUB_WORKSPACE:?}/${KEPT:?}" "$DIR"
+        fi
+        rm -rf "${GITHUB_WORKSPACE:?}/${KEPT:?}"
+        rmdir "$GITHUB_WORKSPACE/.actions-cache" 2>/dev/null || true

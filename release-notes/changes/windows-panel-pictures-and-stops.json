@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "windows-panel-pictures-and-stops",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Panel pictures work on Windows, and a stop ends a crewmate's wait for one",
+      "body": "On Windows, a crewmate building one of your panels could never photograph it: each picture waited until it gave up. Pictures now come back in both themes, with Infinitary's window shown or minimized. A crewmate on a ChatGPT or other non-Claude sign-in that is stopped or cancelled while waiting on a panel picture now stops at once. A message sent to it just before the stop is no longer lost: it goes into its next turn, or is listed as never delivered if the task is cancelled.",
+      "noPicture": "What changes is that a crewmate's panel pictures arrive on Windows and how long a stop takes; no view of the app looks different.",
+      "noDocsSite": "The docs site does not describe how a crewmate photographs a panel or how long a stop takes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

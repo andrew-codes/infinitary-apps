@@ -9,7 +9,7 @@ import {
   type Card,
   type CardAction,
   type CardAnswer,
-  isPreviewBody,
+  isPlayableBody,
   onStage,
 } from "@shared/cards";
 import { formatTime } from "@shared/i18n/format";
@@ -18,20 +18,9 @@ import { FRAME_TEMPLATE_MAX_BYTES } from "@shared/plugins/frameDocument";
 import type { TaskRecord } from "../storage/taskRecordTypes";
 import type { AutomationOrigin } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
+import { RUN_CARD_PREFIX } from "./cardIds";
 import { escapeCardText } from "./cardText";
-import { RUN_READER_ROW } from "./readerData";
 import { type RowField, rowAlias, rowForm } from "./runRowForm";
-
-/**
- * One card per automation rule (INF-7712 part 2, docs/automation.md, "A
- * run's card"): the decision cards of the crew's own work an automation's
- * runs led to stay in the record, each on its own task, and the stack
- * shows one host card per rule in their place, a row for each. A row is
- * answered through its own card's click (`CardActions.answerRunCard`), so
- * a write, a Build row, a consent and a question each reach the task that
- * asked exactly as a click on its own card would.
- */
-export const RUN_CARD_PREFIX = "card-run-";
 
 /** How many rows take an answer at once; the rest wait in the card's fold, never dropped. */
 export const RUN_CARD_ROWS = 8;
@@ -120,11 +109,11 @@ export function parseRunCardArg(
 /** One card the run card lists: the version the stage shows, its task, and the run it came from. */
 export type RunRow = { card: Card; task: TaskRecord; run: AutomationOrigin; at: number };
 
-/** A row that left the run card while it stood: its card's title, its task, how it ended, and whether a reader wrote it. */
-export type FinishedRow = { title: string; key: string; how: string; reader?: boolean };
+/** A row that left the run card while it stood: its card's title, its task and how it ended. */
+export type FinishedRow = { title: string; key: string; how: string };
 
 /** What the run card keeps of a row it listed. */
-type ListedRow = { title: string; key: string; reader?: boolean };
+type ListedRow = { title: string; key: string };
 
 /** What the run cards read and write, each through the card service that owns the stack. */
 export type RunCardsHost = {
@@ -151,12 +140,12 @@ export type RunCardsHost = {
  * first mate declares) and keeps a run; a task the captain started, or the
  * one the first mate kept as a run's answer, keeps its own cards.
  *
- * A merge, a plan, a preview, a validation question, a required action, a
+ * A merge, a plan, a playable preview, a validation question, a required action, a
  * put-off, a browser or a picture keeps its own card: those decide a change
  * or need the card's own frame. A crewmate's decision joins with a body the
  * run card can draw as it is - words, and a question's own choices, ticks,
- * selects and written-in fields under the row's aliases (`rowForm`) - but
- * no script, button, picture or media. Whether it
+ * selects and written-in fields under the row's aliases (`rowForm`), its
+ * own style sheet left out - but no script, button, picture or media. Whether it
  * declared itself a question (`asking`) is not read, since the card store
  * keeps no such column and a restart would put every row back on the stack.
  * The app's own approval card of the task's held calls joins whole, since
@@ -168,7 +157,7 @@ export function takesRow(card: Card, task: TaskRecord | undefined): boolean {
   if (card.actions.length === 0 || card.ended || card.reviewTaskId) return false;
   if (card.requiredActions || card.attachment || card.designOnly || card.answering) return false;
   if ((card.pictures?.length ?? 0) > 0 || (card.files?.length ?? 0) > 0) return false;
-  if (isPreviewBody(card.body)) return false;
+  if (isPlayableBody(card.body)) return false;
   const plain = card.actions.every(
     (action) =>
       !action.until &&
@@ -505,7 +494,7 @@ function composed(
       `<span class="inf-mono inf-muted">${text(row.task.key || row.task.id)}</span>`,
       "</div>",
       row.task.shape?.unsafe_data_reader === true
-        ? `<p class="inf-muted" ${RUN_READER_ROW}>${text(m.cardRunRowUnsafe())}</p>`
+        ? `<p class="inf-muted">${text(m.cardRunRowUnsafe())}</p>`
         : "",
       `<div class="inf-build-facts">${own.body}</div>`,
       `<fieldset class="inf-build-choice" data-inf-options-only><legend>${text(m.cardRunRowChoice({ task: row.task.key || row.task.id }))}</legend>`,
@@ -518,7 +507,7 @@ function composed(
     ].join("");
   });
   const nameRow = (row: ListedRow, how?: string) =>
-    `<li${row.reader ? ` ${RUN_READER_ROW}` : ""}><span class="inf-mono">${text(row.key)}</span> ${text(row.title)}${how ? `: ${text(how)}` : ""}</li>`;
+    `<li><span class="inf-mono">${text(row.key)}</span> ${text(row.title)}${how ? `: ${text(how)}` : ""}</li>`;
   const card = {
     id: runCardIdOf(ruleId),
     author: "host" as const,
@@ -586,12 +575,11 @@ function composed(
   return { card, drawn };
 }
 
-/** What the run card keeps of a row: its card's title, its task, and whether a reader wrote it. */
+/** What the run card keeps of a row: its card's title and its task. */
 function listedRow(row: RunRow): ListedRow {
   return {
     title: row.card.title,
     key: row.task.key || row.task.id,
-    ...(row.task.shape?.unsafe_data_reader === true ? { reader: true } : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPanelGraph } from "@core/personal/panelGraph";
+import { FRAME_PRIVATE_ATTRIBUTE } from "@shared/plugins/bridge";
 import {
   PANEL_CONFIG_ID,
   PANEL_ROOT_ID,
@@ -247,6 +248,15 @@ describe("a panel mount", () => {
         .sort(),
     );
     expect(mounts.panelFile("b1", "panel.mjs")).toBeUndefined();
+  });
+
+  // A panel's page is born hiding personal details, as a card's page is (docs/private-details.md).
+  it("serves a panel's page born hiding personal details", async () => {
+    const mounts = new FrameMountRegistry({ newId: () => "b1", panels: sources() });
+    await mounts.mountPanel(builtinRequest);
+    expect(mounts.panelDocument("b1")?.body).toMatch(
+      new RegExp(`<html [^>]*${FRAME_PRIVATE_ATTRIBUTE}[ >]`),
+    );
   });
 
   it("draws one of the captain's own panels, and a draft of it, each only from its own graph (INF-2205 piece C)", async () => {

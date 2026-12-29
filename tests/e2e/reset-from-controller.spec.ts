@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { RESET_MARK_SUFFIX } from "../../src/core/reset/mark";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { type LaunchedApp, launchApp } from "./launch";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingRow } from "./settings";
 
@@ -28,10 +29,7 @@ async function paired(opened: LaunchedApp[]) {
   const invite = await home.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
   const studio = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: "Studio" } });
   opened.push(studio);
-  // Joining starts the window over, so its answer may never return to this page.
-  await studio.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(studio.page, invite.link);
   await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",

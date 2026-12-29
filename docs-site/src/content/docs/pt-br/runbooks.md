@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "363a59988a0fbe60"
-  "#where-runbooks-live":
-    "7581826fda5a4a25"
-  "#turn-a-runbook-on-or-off":
-    "4a743c64bda75e82"
-  "#the-built-in-runbooks":
-    "c2a98d4013104fb3"
-  "#read-a-runbook":
-    "24bd42779c54ae45"
-  "#make-your-own":
-    "e8f69a71c316a9d6"
-  "#make-a-built-in-runbook-yours":
-    "33383ed4e56637b8"
-  "#add-a-runbook-someone-shared":
-    "6959af2be494a9d1"
-  "#a-runbook-from-a-project":
-    "ce40ee6e52aa7420"
-  "#from-another-computer":
-    "c3b48cdcab31fb00"
-  "#use-the-keyboard":
-    "5a468dbc69944e02"
 title: Manuais
 description: As orientações escritas que seu imediato e sua tripulação seguem em cada tipo de trabalho, e como ativá-las ou desativá-las, lê-las e criar ou adicionar as suas.
 ---
@@ -30,8 +7,8 @@ Um manual é uma orientação escrita que seu imediato e sua tripulação seguem
 Ele contém palavras, exemplos e imagens, e não executa nada no seu computador.
 O Infinitary vem com manuais próprios, e você pode criar ou adicionar outros.
 
-<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="Ajustes, seção Manuais: a lista Incluídos com Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Programs e Casual projects, cada um com uma descrição curta, um botão Ver e um interruptor ligado." width="1168" height="618" />
-<img class="picture-light" src="/pictures/runbooks-light.webp" alt="Ajustes, seção Manuais: a lista Incluídos com Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Programs e Casual projects, cada um com uma descrição curta, um botão Ver e um interruptor ligado." width="1168" height="618" />
+<img class="picture-dark" src="/pictures/runbooks-dark.webp" alt="Ajustes, seção Manuais: a lista Incluídos com Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Clean UI e Programs, cada um com uma descrição curta, um botão Ver e um interruptor ligado." width="1264" height="642" />
+<img class="picture-light" src="/pictures/runbooks-light.webp" alt="Ajustes, seção Manuais: a lista Incluídos com Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Clean UI e Programs, cada um com uma descrição curta, um botão Ver e um interruptor ligado." width="1264" height="642" />
 
 ## Onde ficam os manuais {#where-runbooks-live}
 
@@ -60,7 +37,7 @@ Um manual desativado não orienta ninguém, mas continua na lista, então você 
 ## Os manuais incluídos {#the-built-in-runbooks}
 
 A maioria dos manuais incluídos começa ativada.
-Seis começam desativados até você ativá-los: **Batched pull requests**, **Pull request comments**, **Heartbeat**, **Computer cleanup**, **Advanced architecture** e **Formal verification**.
+Sete começam desativados até você ativá-los: **Batched pull requests**, **Pull request comments**, **Heartbeat**, **Self-improvement**, **Computer cleanup**, **Advanced architecture** e **Formal verification**.
 **Computer cleanup** começa desativado só em uma instalação nova: se você já usava o Infinitary, ele mantém a configuração que você tinha.
 
 - **Common workflows**: como seu imediato encara o planejamento, a construção, as correções e a pesquisa.
@@ -70,6 +47,9 @@ Seis começam desativados até você ativá-los: **Batched pull requests**, **Pu
   Veja [Cuidado](/pt-br/tasks-and-crewmates/#rigor).
 - **Commit and PR naming**: como commits, solicitações de pull e branches de trabalho são nomeados.
   A tripulação segue primeiro as instruções do projeto e as orientações permanentes aplicáveis. O manual oferece padrões de nomenclatura, mas as expressões de manuais antigos não rejeitam nomes.
+- **Interface limpa**: o que mantém uma tela limpa, como dizer cada informação uma só vez e dar a cada tela um único botão principal.
+  Um tripulante o lê quando o trabalho muda o que as pessoas veem, e a revisão de uma mudança assim procura as mesmas falhas e devolve as pequenas para correção.
+  Ele só alcança projetos com arquivos de que as telas são feitas e projetos novos com dez arquivos ou menos, então os outros projetos não pagam nada por ele.
 - **Programs**: em trabalhos que um script consegue dividir, um tripulante escreve um script curto que registra cada parte como uma tarefa própria.
 - **Casual projects**: como seu imediato monta projetos pequenos por diversão ou para uso pessoal.
   Veja [O que você pode pedir](/pt-br/what-you-can-ask-for/#a-small-project-for-fun).
@@ -85,8 +65,12 @@ Seis começam desativados até você ativá-los: **Batched pull requests**, **Pu
   Cada resposta ou fechamento espera o seu clique, a menos que você tenha permitido.
   Ele também define o que um tripulante que lê uma issue pode propor e as escolhas que o cartão dele dá a você, como **Receber uma solicitação de pull** em uma ideia: nada é registrado, e o tripulante pede para responder, do jeito do projeto, que uma solicitação de pull é bem-vinda.
   Veja [Um passo que espera o trabalho](/pt-br/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Heartbeat**: quando um trabalho começa a esperar sem nada que o mencione, ou depois de um longo período de calma, seu imediato revisa o trabalho em espera, faz ele avançar ou pergunta a você uma vez.
+- **Heartbeat**: quando um trabalho iniciado não avança de verdade por 2 horas, ou depois de um longo período de calma, seu imediato olha o que o está segurando, faz ele avançar ou pergunta a você uma vez.
+  Ele olha de novo cada vez que essa espera dobra, e nunca traz de volta um trabalho que você adiou, a menos que algo nele tenha mudado.
   Ele traz uma automação que você pode pausar em Ajustes → **Automação**, e desativar o manual a remove.
+- **Self-improvement**: revisões de como foi o seu trabalho que propõem mudanças na sua configuração, cada uma em um cartão em que você escolhe o que acontece com cada achado.
+  Ele traz uma revisão semanal da tripulação nas manhãs de segunda-feira, e um cartão de planejamento em que o seu imediato oferece a cada projeto de código seu uma revisão de desenvolvimento, uma revisão de arquitetura e uma manutenção do backlog, cada uma em um dia útil próprio.
+  Uma revisão só lê e não muda nada até você escolher; desativar o manual remove as automações dele.
 - **Computer cleanup**: uma análise que só lê, depois que você concorda, e um cartão para escolher quais sobras parar.
   Veja [O que você pode pedir](/pt-br/what-you-can-ask-for/#a-look-at-a-computer-under-strain).
   Enquanto ele está ativado, o Infinitary também acompanha o serviço de alterações de arquivos do macOS em cada Mac e mostra um cartão quando ele usa memória demais, que oferece **Reiniciar e manter sob controle**; enquanto está desativado, o Infinitary não verifica esse serviço.
@@ -98,6 +82,8 @@ Seis começam desativados até você ativá-los: **Batched pull requests**, **Pu
   Veja [Migrar do kunchenguid/firstmate](/pt-br/from-firstmate/).
 - **Feedback**: digite `/feedback` e algumas palavras em qualquer caixa de mensagem, e um tripulante redige uma issue para o criador do Infinitary que você lê e publica.
   Ela leva fatos sobre o app e o seu sistema, nunca seus nomes, caminhos ou projetos.
+- **Compartilhar**: pressione **Compartilhar** em um painel ou manual que você fez, ou peça ao seu imediato, e um tripulante o prepara para qualquer pessoa adicionar.
+  Um cartão mostra cada arquivo e a ficha como ficarão públicos, e nada é enviado antes de você pressionar **Compartilhar publicamente**.
 - **Advanced architecture**: mapeia as partes de um projeto e como elas se conectam, e mostra o que uma mudança mexe nesse mapa.
   É um experimento.
 - **Formal verification**: quando uma mudança cria ou altera uma regra que precisa valer em todos os casos, como quem pode fazer o quê ou em que ordem as coisas podem acontecer, um tripulante verifica essa regra no código real do seu projeto, com o método mais forte que servir: uma prova, uma verificação de cada ordem de eventos ou de cada caso até um limite, ou então em muitos casos gerados, e o cartão de merge dele nomeia a regra, como ela foi verificada e o que ficou sem verificar.
@@ -127,6 +113,12 @@ Ele aparece em **Seus** e já fica ativado, a não ser que você tenha pedido pa
 **Abrir pasta** abre **Sua pasta de manuais** no seu computador.
 Uma mudança em um manual ali chega ao seu imediato e à sua tripulação do mesmo jeito que um interruptor.
 
+Um manual seu pode trazer automações, como “Crie um manual que revise a minha semana toda segunda de manhã.”
+Enquanto ele está ativado, cada uma aparece em Ajustes → **Automação** como vinda com o manual, e você pode pausá-la ali.
+Desativar o manual as remove, e ativá-lo de novo as traz de volta com o histórico delas.
+
+Um manual sobre um tipo de arquivo pode se limitar aos projetos que o têm, como "Crie um manual com nossas regras de banco de dados, só para projetos com arquivos SQL, e faça as revisões conferi-las quando uma mudança tocar em um deles."
+
 Um manual também pode adicionar sua própria seção aos cartões de merge.
 Ele guarda na própria pasta um esquema do que o tripulante informa e um modelo para o cartão e outro para o pull request.
 Peça um ao seu imediato, como "Crie um manual que adicione uma seção Leitor de tela aos cartões de merge, listando cada página lida em voz alta."
@@ -153,6 +145,10 @@ Para voltar atrás, desative sua cópia e ative o incluído.
 
 Peça ao seu imediato para adicionar um manual de um endereço da web ou de uma pasta, como “Adicione o manual do endereço da web ou da pasta que alguém compartilhou.”
 
+Você também pode pedir um da lista pública de manuais que as pessoas compartilham, como “Encontre um manual para notas de standup.”
+Seu imediato oferece o que encontrar, e o cartão então diz a conta do GitHub do autor e a versão listada.
+Ajustes → **Comunidade** mostra a mesma lista, com **Adicionar** ao lado de cada item.
+
 Nada é adicionado até você responder ao cartão dele, que tem o nome do manual como título, como “Adicionar Release notes?”.
 O cartão diz de onde o manual vem, quem o criou, o que ele alcança e qualquer manual incluído que ele desativa.
 
@@ -160,10 +156,12 @@ O cartão diz de onde o manual vem, quem o criou, o que ele alcança e qualquer 
 - **Não adicionar** recusa e apaga o que foi baixado.
 
 Um cartão que você deixa de lado mantém a oferta esperando.
-Uma atualização de um manual adicionado pergunta de novo a você no mesmo tipo de cartão.
+Uma atualização de um manual adicionado pergunta de novo a você, e [Atualizar ou remover o que você adicionou](/pt-br/panels/#update-or-remove-what-you-added) diz como você fica sabendo.
 
-Para remover um manual adicionado, peça ao seu imediato para removê-lo pelo nome.
+Para remover um manual adicionado, pressione **Remover** na linha dele em **Ajustes**, **Manuais**, ou peça ao seu imediato para removê-lo pelo nome.
 Um manual incluído que ele desativou continua desativado até você ativá-lo de novo.
+
+Só um manual incluído ou um dos seus traz automações, então um manual adicionado ou um manual de um projeto que as tenha mostra o motivo, sem interruptor, e não orienta ninguém.
 
 Um manual em **Seus** que o Infinitary não consegue ler mostra o motivo, sem interruptor, e não orienta ninguém até ser corrigido.
 

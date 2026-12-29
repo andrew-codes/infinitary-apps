@@ -1,0 +1,6 @@
+# A terminal step's PowerShell wrapper under the real Windows PowerShell
+# (docs/required-actions.md, "A step that runs in your terminal"): what
+# it shows before Return is what runs, in any language. It writes only
+# throwaway folders under the runner account's temporary folder.
+name: Run a terminal step's wrapper in Windows PowerShell
+test: src/core/terminalStep/wrapper.integration.test.ts

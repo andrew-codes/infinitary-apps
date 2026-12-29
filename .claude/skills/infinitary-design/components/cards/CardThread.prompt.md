@@ -113,6 +113,14 @@ In a narrow window collapsing brings the folded panels back, and opening folds t
 Any new line - the author's, the app's, or the captain's own reply sent from the collapsed row - opens the thread beside the card again, so nothing written goes unseen; a read that brings nothing new leaves it collapsed.
 The collapse is this window's view of this card while it is up, like a dragged width: nothing is saved or sent to the author.
 
+**Working before a thread**: a crewmate's card nobody wrote under has no thread, so while that crewmate's turn runs the card draws a **working row** where the latest line would sit - between the hairline and the field, or above the buttons on a card with no field (INF-16612, the captain: "because I haven't replied to the card, so there's no thread where we show that spinner").
+It is the latest line's shape: the list's still ember dot (`StatusDot` busy, 6px), `working` in mono `--text-xs` `--fg-3`, then the crewmate's Now line once it is no older than the running turn's start, sans `--text-xs` `--fg-3`, one line cut with an ellipsis, and a 14px chevron pointing toward the trailing edge.
+It is a button named "Crewmate working, show its conversation"; a click, Enter or Space opens the task's Crewmate tab in front of the card, which Hide returns to.
+Unlike the status line it holds no room: when the turn ends the row goes and the field moves back up under the hairline.
+One place at a time says the answerer works: the thread's row while it is open, the latest line while it is collapsed, this row before any message; a first mate card with no thread shows none, since the composer's mark says the first mate works.
+The phones draw the same row with `working`, their own spinner and a chevron, no Now line, and a tap opens the task record's Crewmate tab.
+In the app it is `WorkingBeforeThread` (`src/renderer/src/cards/WorkingBeforeThread.tsx`), placed by `cardWorkingSign`.
+
 In the app this is `src/renderer/src/cards/CardThread.tsx` (`CardThread`, `ThreadCue` and `LatestLine` for the collapsed cue, styled in `cardThread.css`), with the ladder's arithmetic in `threadGeometry.ts` and the prototype the captain reviewed at `board/thread-prototype.html` of `fm3000-card-close-decision-model-s1`.
 
 A newly born message and a newly appearing working row or waiting line fade in and rise 4px with `--dur-med` / `--ease-out`.
@@ -147,8 +155,9 @@ No incoming revision scrolls the card automatically; a collapsed thread keeps it
 ## An ended card's line
 
 When its author ends a card the user has seen, the thread opens beside it with one app line, in the app's quiet row: who ended it (`Its crewmate` or `Your first mate`), the reason it gave, and "Nothing on it waits on you.", with its time.
+When its task's close took the card down before the user answered, the line instead names the task, how it ended and that nothing on the card was done.
 Under it sits a small secondary `Close card` button, a Tab stop, which closes the card as the footer's Close does.
-No waiting line follows it, and the line is never saved on the thread: the card's past view reads "Withdrawn by its author".
+No waiting line follows it, and the line is never saved on the thread: the card's past view reads "Withdrawn by its author", or "Taken down when the task ended".
 The line sits among the messages by when the card ended, so a line written after it, such as the one below naming the work the reply started, reads under it.
 
 ## The line naming the work a reply started

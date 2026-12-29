@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // The tags are the names the emulator journeys find the screens' parts by (UiAutomator reads them as resource ids).
                 Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                    PhoneMotion.Keyboard()
                     when (val shown = screen) {
                         PhoneHome.Screen.Join -> JoinScreen(home)
                         is PhoneHome.Screen.Joined -> if (shown.session.isSample) {

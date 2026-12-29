@@ -16,7 +16,7 @@ import { mateBubble } from "./lastTurn";
 import { type LaunchedApp, launchApp } from "./launch";
 import { type MockProviderServer, startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
-import { firstmateToolNames, latestContext, requestToolNames } from "./providerRequest";
+import { firstmateToolNames, latestContext } from "./providerRequest";
 import { framedKeyPart, linkedTaskKeys, recordCard, recordFrame } from "./rails";
 import { KNOWLEDGE_FACT_PROMPT_MARKER, knowledgeFact } from "./scenarios/knowledgeFact";
 import { clickInBody, showCard, shownCardFrame } from "./stack";
@@ -154,14 +154,12 @@ async function answerAsShown(app: LaunchedApp, taskKey: string, references: numb
   };
 }
 
-/** Each build reads the shipped switch, as it would installed: the empty setting replaces the hermetic start's `none`. */
 async function launch(userDataDir: string, version: string, mockProvider: MockProviderServer) {
   return launchApp({
     packaged: true,
     version,
     userDataDir,
     reuseMockProvider: mockProvider,
-    env: { INFINITARY_APP_TOOL_COMMANDS: "" },
   });
 }
 
@@ -175,7 +173,7 @@ test("stable and alpha share Knowledge reads, tools, citations and purge", async
     const alpha = await launch(userDataDir, ALPHA, mockProvider);
     try {
       const requests = await say(alpha, KNOWLEDGE_FACT_PROMPT_MARKER);
-      // An alpha's first mate holds its tools as commands (docs/axi-commands.md, "The switch").
+      // The first mate holds its tools as commands (docs/axi-commands.md, "Served as commands").
       expect(firstmateToolNames(requests[0] ?? "")).toEqual(
         expect.arrayContaining(["knowledge", "record_knowledge"]),
       );
@@ -199,7 +197,8 @@ test("stable and alpha share Knowledge reads, tools, citations and purge", async
     const stable = await launch(userDataDir, STABLE, mockProvider);
     try {
       const requests = await say(stable, "what do we know about deploy day?");
-      const tools = requestToolNames(requests[0] ?? "");
+      // So does a stable's, whichever runtime serves it.
+      const tools = firstmateToolNames(requests[0] ?? "");
       expect(tools).not.toContain("remember");
       expect(tools).not.toContain("forget");
       expect(tools).toEqual(expect.arrayContaining(["knowledge", "record_knowledge"]));

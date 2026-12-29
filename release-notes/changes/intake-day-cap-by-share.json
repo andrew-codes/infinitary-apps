@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-day-cap-by-share",
+      "reason": "This changes only how this project's own GitHub workflow counts a day of reading outside issues, so it still reads each new one on a busy day. People who use the app see no difference."
+    }
+  ]
+}

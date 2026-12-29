@@ -60,13 +60,24 @@ test("a site's rule survives restart, signs future tasks in by itself, and Ask m
       settingsSection(launched.page, "secrets").locator(`[data-website-sign-in="${site}"]`);
     const rule = () => row().getByRole("combobox", { name: SIGN_IN_RULE_LABEL });
     // INF-4867: the site shows its saved rule before opening the editor.
+    // Answers whether its Enter showed the site's address, which stays shown.
     const openSiteRule = async (label: string) => {
       const disclosure = row().locator("details");
       const summary = disclosure.locator(":scope > summary");
       await expect(summary).toBeVisible();
       await expect(summary).toContainText(label);
-      if ((await disclosure.getAttribute("open")) === null) await pressKey(summary, "Enter");
+      const closed = (await disclosure.getAttribute("open")) === null;
+      if (closed) {
+        // The site's address is hidden on screen, so the first Enter shows it
+        // and the summary keeps the focus; the next opens the rule
+        // (docs/private-details.md, "Showing a detail").
+        await pressKey(summary, "Enter");
+        await expect(summary).toBeFocused();
+        await expect(disclosure).not.toHaveAttribute("open");
+        await pressKey(summary, "Enter");
+      }
       await expect(rule()).toBeVisible();
+      return closed;
     };
     await openSiteRule(ASK_EACH_TIME_LABEL);
     await expect(rule()).toHaveValue("ask");
@@ -116,12 +127,16 @@ test("a site's rule survives restart, signs future tasks in by itself, and Ask m
     const manage = browserView(page, first.id).getByRole("button", { name: "Manage", exact: true });
     await focusOn(manage);
     await pressKey(manage, "Enter");
-    await openSiteRule(USE_WITHOUT_ASKING_LABEL);
+    const addressShown = await openSiteRule(USE_WITHOUT_ASKING_LABEL);
     await expect(rule()).toHaveValue("automatic");
     await focusOn(rule());
     await rule().selectOption("ask");
     await expect(rule()).toHaveValue("ask");
+    // While the address is shown, Esc hides it before it closes Settings
+    // (docs/private-details.md, "Showing a detail").
+    if (addressShown) await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
+    await expect(settingsSection(page, "secrets")).toBeHidden();
     await runFromSearch(app, page, "browser.control");
     await browserView(page, first.id).getByRole("button", { name: "Hide", exact: true }).click();
     await expect(browserView(page, first.id)).toHaveCount(0);

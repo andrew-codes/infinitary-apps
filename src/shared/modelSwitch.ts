@@ -1,6 +1,23 @@
 import { z } from "zod";
+import type { MessageName } from "./i18n/messages.generated";
 import { reasoningChoiceSchema, slotSchema } from "./modelSlots";
 import { reasoningSchema } from "./reasoning";
+
+/**
+ * The spent allowance that held a task when a carry-on move was asked for it
+ * (docs/task-record.md, "Carrying on at the same level"), kept with the move
+ * so its lines name why it moved after the hold has ended: the provider as
+ * the person names it, when it resets, epoch ms, when a reading says, and
+ * for a hold on one model alone that model and, when its model group's own
+ * limit is what is spent, the group (`AccountServeability.modelHeld`).
+ */
+export const spentHoldSchema = z.object({
+  provider: z.string().min(1),
+  resetsAt: z.number().optional(),
+  model: z.string().min(1).optional(),
+  limit: z.string().min(1).optional(),
+});
+export type SpentHold = z.infer<typeof spentHoldSchema>;
 
 /**
  * A switch of a started task to another model, asked while its crewmate's
@@ -29,6 +46,12 @@ export const modelSwitchSchema = z.object({
   from: z.string().min(1).optional(),
   offered: z.string().min(1).optional(),
   keepCrashHold: z.literal(true).optional(),
+  /** A carry-on move (`MoveAsk.carryOn`), which runs at its turn's end by the same rule. */
+  carryOn: z.literal(true).optional(),
+  /** A move off a refused model (`MoveAsk.offRefused`), which runs at its turn's end by the same rule. */
+  offRefused: z.literal(true).optional(),
+  /** With `carryOn`: the spent allowance it moves off, for its lines. */
+  ranOut: spentHoldSchema.optional(),
 });
 export type ModelSwitch = z.infer<typeof modelSwitchSchema>;
 
@@ -72,6 +95,8 @@ export const effortSwitchSchema = z.object({
   by: z.enum(["captain", "firstmate"]),
   running: reasoningSchema.shape.level.optional(),
   before: reasoningChoiceSchema.optional(),
+  /** `before` was Persistent (Max with its mark), with its time budget's start when one began. */
+  beforePersistent: z.object({ since: z.number().int().nonnegative().optional() }).optional(),
   /** Asked while a reopen opened the conversation, after that open read the record. */
   opening: z.literal(true).optional(),
 });
@@ -109,12 +134,30 @@ export const switchMissSchema = z.enum([
 ]);
 export type SwitchMiss = z.infer<typeof switchMissSchema>;
 
-/** One model in a level of the record's model menu, by its `provider/id` and Settings names. */
+/** Why a model cannot take the run, in the catalog's words: the record's model menu, a review button's menu and the Critique and Advice lines. */
+export const SWITCH_MISS_MESSAGES = {
+  provider: "recordModelMenuMissProvider",
+  unserved: "recordModelMenuMissUnserved",
+  kept: "recordModelMenuMissKept",
+  unplaced: "recordModelMenuMissUnplaced",
+  spent: "recordModelMenuMissSpent",
+  pictures: "recordModelMenuMissPictures",
+  context: "recordModelMenuMissContext",
+} as const satisfies Record<SwitchMiss, MessageName>;
+
+/**
+ * One model in a level of a model menu, by its `provider/id` and Settings
+ * names. On a review button's menu (`src/shared/reviewModels.ts`), `tag`
+ * marks the planner's model on Critique, the builder's on Review carefully,
+ * and both the builder's and the reviewer's on Advise; the record's menu
+ * sets none.
+ */
 export const switchModelSchema = z.object({
   key: z.string().min(1),
   name: z.string(),
   provider: z.string(),
   miss: switchMissSchema.optional(),
+  tag: z.enum(["planned", "built", "reviewed"]).optional(),
 });
 export type SwitchModel = z.infer<typeof switchModelSchema>;
 
@@ -125,7 +168,14 @@ export type SwitchModel = z.infer<typeof switchModelSchema>;
  */
 export const switchLevelSchema = z.object({
   level: slotSchema,
-  auto: z.object({ key: z.string().min(1), name: z.string() }).optional(),
+  auto: z
+    .object({
+      key: z.string().min(1),
+      name: z.string(),
+      /** A review button's menu only: a standing direction decided this pick. */
+      direction: z.literal(true).optional(),
+    })
+    .optional(),
   models: z.array(switchModelSchema),
 });
 export type SwitchLevel = z.infer<typeof switchLevelSchema>;

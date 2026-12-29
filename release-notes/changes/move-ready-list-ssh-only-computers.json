@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "move-ready-list-ssh-only-computers",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Moving your first mate no longer says computers on its SSH stay connected",
+      "body": "Before you move your first mate, the Ready list no longer counts a computer reached only through this computer's SSH among the devices that can reach your first mate after the move. Its own note says once, in your app's language, that it is out of reach after the move until you add it again from the new computer. Before, the list said both, and the note was in English only.",
+      "noPicture": "The Ready list only drops a wrong line and translates a note; it shows no new layout, and a move needs two paired computers on one SSH setup to show it.",
+      "noDocsSite": "The docs site's page on moving your first mate does not list the Ready list's notes on other devices; this fix makes the list match what it already says.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

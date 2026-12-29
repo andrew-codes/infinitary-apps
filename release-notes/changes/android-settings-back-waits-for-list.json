@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-settings-back-waits-for-list",
+      "reason": "Internal: two Android journeys wait for the Settings list to show after Back on a page before they press the system Back to close Settings, so the press is not spent returning to the list; the app does not change."
+    }
+  ]
+}

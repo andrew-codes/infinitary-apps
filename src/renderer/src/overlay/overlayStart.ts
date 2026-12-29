@@ -11,7 +11,8 @@ import { useShellStore } from "../app/store";
  * The card overlay page's reads (docs/card-overlay.md): the cards, their
  * threads and drafts, whether this is a view of another computer's first
  * mate, and what its message box needs - the first-launch gate, the last
- * turn and the events that draw the newest round - and nothing else -
+ * turn, whether the first mate works now and the events that draw the
+ * newest round - and nothing else -
  * no board, crew, voice or first mate's pointing, which would change the
  * card being read. It never takes a notification's card
  * (`inf:cards:take-notified`): that is the click's.
@@ -49,6 +50,7 @@ export function startOverlayStore(): Promise<void> {
   // The box takes nothing while the first-launch gate is up, as the window's does (`mainInputHeld`).
   void get().loadFirstRun();
   void get().loadLastTurn();
+  void get().loadFirstmateBusy();
   return readCardsAgain(get, () => set({ cardsSnapshotLoaded: true }));
 }
 

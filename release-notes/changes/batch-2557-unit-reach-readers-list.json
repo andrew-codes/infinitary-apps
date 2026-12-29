@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2557-unit-reach-readers-list",
+      "reason": "Fixes a check where changes in one batch met: the crew tool hooks test now reads the sent-write owner through a type import, so the unit reach split list names it among that owner's readers. The changes' own notes cover what people notice."
+    }
+  ]
+}

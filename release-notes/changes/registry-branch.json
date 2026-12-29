@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-branch",
+      "reason": "Internal: this repository gains a branch for shared panel and runbook listings and the GitHub workflows that check, review and merge them; nothing in the app reads it yet."
+    }
+  ]
+}

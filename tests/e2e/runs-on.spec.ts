@@ -9,7 +9,7 @@ import { NOTHING_SPAWNED } from "../../src/core/pi/crewTools";
 import { catalogRefreshesSettled } from "../../src/core/pi/modelRuntime";
 import { PROJECT_ROW_WORDS } from "../../src/renderer/src/settings/projectsWords";
 import { HERE } from "../../src/shared/deviceNames";
-import { runsHereOnly, runsOnLine } from "../../src/shared/repos";
+import { runsOnLine } from "../../src/shared/repos";
 import { signInPlace } from "../../src/shared/signIns";
 import { RUNS_ON_SOURCE_WORDS } from "../../src/shared/taskPolicies";
 import { resolveWorkComputer } from "../../src/shared/workComputer";
@@ -39,7 +39,8 @@ import { pressKey, pressWindowKey, runFromSearch, typeInto } from "./windowKeys"
  * `components/devices/RunsOn`): with a computer that runs work on the list,
  * Settings -> Projects offers where each project's tasks run, its collapsed
  * row says where, the feed says what changed, and asking Firstmate sets the
- * same row. A project kept on this Mac only runs here.
+ * same row. A project with no origin is offered every computer too, as
+ * its history crosses there (INF-15297's approved plan, part B).
  *
  * The home is the built app in development, where the multi-machine gate is
  * open; the computer is the helper as the work mode composes it, in this
@@ -150,7 +151,7 @@ async function tabTo(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
-test("a project runs on a computer chosen in Settings or by asking, and one kept on this Mac runs here", async () => {
+test("a project runs on a computer chosen in Settings or by asking, and one with no origin can run there too", async () => {
   const { page, deviceId } = await homeAndComputer();
   const website = projectWithOrigin();
   const { repo } = await projectOnThisComputer(page, website);
@@ -179,10 +180,17 @@ test("a project runs on a computer chosen in Settings or by asking, and one kept
     ).toBeVisible();
 
     const notesPage = await openProject(page, notes.id);
-    await expect(notesPage.getByRole("combobox", { name: "Runs on" })).toHaveCount(0);
-    await expect(
-      notesPage.getByText(runsHereOnly({ kind: "project", origin: null }) ?? ""),
-    ).toBeVisible();
+    const notesRunsOn = notesPage.getByRole("combobox", { name: "Runs on" });
+    await expect(notesRunsOn).toHaveValue("");
+    await notesRunsOn.selectOption(deviceId);
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate(() => window.infinitary.repos.list())).find(
+            (entry) => entry.name === "notes",
+          )?.runsOn,
+      )
+      .toBe(deviceId);
     // Escape goes back to the list, then closes Settings.
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -222,8 +230,8 @@ test("asking Firstmate sets where one filed task runs, its record says so, and i
     await expect
       .poll(async () => (await detail(footer.id)).runsOn)
       .toEqual({ label: HERE.This, source: "project" });
-    // A project kept on this Mac only has no other place to say.
-    expect((await detail(tidy.id)).runsOn).toBeUndefined();
+    // A project with no origin can run there too, so it says where.
+    expect((await detail(tidy.id)).runsOn).toEqual({ label: HERE.This, source: "project" });
     await expandDock(page, "now");
     await nowFrame(page)
       .locator('[data-now-group-header="backlog"]')
@@ -260,12 +268,14 @@ test("asking Firstmate sets where one filed task runs, its record says so, and i
     });
   });
 
-  await test.step("a task of a project kept on this Mac is refused in plain words, and changes nothing", async () => {
-    const [refused] = await ask(app, `Run ${tidy.key} on the mini.`, [
+  await test.step("a task of a project with no origin runs there when asked", async () => {
+    const [moved] = await ask(app, `Run ${tidy.key} on the mini.`, [
       { name: "update_task", args: { task: tidy.key, runs_on: deviceId } },
     ]);
-    expect(refused).toContain(runsHereOnly({ kind: "project", origin: null }) ?? "");
-    expect((await detail(tidy.id)).runsOn).toBeUndefined();
+    expect(moved).toContain(tidy.key);
+    await expect
+      .poll(async () => (await detail(tidy.id)).runsOn)
+      .toEqual({ label: PLACE.label, source: "task" });
   });
 
   await test.step("a task with no project runs where the captain asks, and back here when he says project", async () => {

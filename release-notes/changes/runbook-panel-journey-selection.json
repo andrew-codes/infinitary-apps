@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "runbook-panel-journey-selection",
+      "reason": "The branch check's journey chooser now reads a built-in runbook's panel folder, such as Batches, as it reads the app's own panels, so a change there runs the journeys reading the hooks its edited part draws; only how the project checks its changes moves, and nothing in the app changes."
+    }
+  ]
+}

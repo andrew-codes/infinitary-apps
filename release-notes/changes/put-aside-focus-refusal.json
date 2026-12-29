@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "put-aside-focus-refusal",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Bringing cards back while one project is in focus says how many stay put aside elsewhere",
+      "body": "With one project in focus and none of its cards put aside, Put every card aside or bring them back now says how many cards are put aside in other projects, instead of saying no card is put aside. The waiting elsewhere count beside the project pill no longer counts your first mate's own card put aside, which the focus already shows. Choose All projects to bring back every card put aside.",
+      "noPicture": "The change is a refusal's words in command search and one fewer in the waiting elsewhere count.",
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

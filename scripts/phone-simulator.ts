@@ -188,6 +188,11 @@ export const PREWARM_LOG = 'process == "SpringBoard" AND eventMessage CONTAINS "
 // SpringBoard's words once the prewarm's poster extensions are done.
 const PREWARM_DONE =
   /\sSpringBoard\[[^\]]*\] .*PosterBoardUpdate completed\. Background Task: \[com\.apple\.springboard\.posterboardupdate\.prewarm:/;
+// SpringBoard's words once it gave the prewarm up for this boot. On a busy phone Mac SpringBoard did not acknowledge
+// the scheduler's launch within its 61 seconds, the scheduler cancelled the task, and SpringBoard's own resubmission was
+// refused, so the prewarm never ran and could not run during a part either.
+const PREWARM_ABANDONED =
+  /\sSpringBoard\[[^\]]*\] .*Failed to submit task request com\.apple\.springboard\.posterboardupdate\.prewarm\b/;
 /** What says why a prewarm had not finished: SpringBoard's wallpaper lines and the scheduler's about its task. */
 export const PREWARM_FAILURE_LOG =
   '(process == "SpringBoard" AND (category == "Wallpaper" OR eventMessage CONTAINS "posterboardupdate"))' +
@@ -201,8 +206,9 @@ export const PREWARM_FAILURE_LOG =
  * start. The iPhone, the iPad and the Duo all run it, and run it again after each boot. `run` runs `xcrun` with the
  * given arguments, giving each line it prints to `heard` until `stop`, and answers its output: a `log stream` of
  * SpringBoard's prewarm lines, then a query since `booting`, since the stream sees only what follows its start. A
- * prewarm not finished within `budget` fails the wait, naming the device and simulator, after the simulator's log
- * since boot is kept with the command logs.
+ * prewarm SpringBoard gave up for this boot, its resubmission refused, ends the wait too, since it cannot run during a
+ * part. A prewarm neither finished nor given up within `budget` fails the wait, naming the device and simulator, after
+ * the simulator's log since boot is kept with the command logs.
  */
 export async function phonePrewarmFinished({
   device,
@@ -228,9 +234,14 @@ export async function phonePrewarmFinished({
   const done = new Promise<"finished">((resolve) => {
     finished = () => resolve("finished");
   });
+  let gaveUp!: () => void;
+  const abandoned = new Promise<"abandoned">((resolve) => {
+    gaveUp = () => resolve("abandoned");
+  });
   const hear = (line: string) => {
     if (line.startsWith("Filtering the log data using ")) listening();
     else if (PREWARM_DONE.test(line)) finished();
+    else if (PREWARM_ABANDONED.test(line)) gaveUp();
   };
   const stopping = new AbortController();
   const streaming = run(["simctl", "spawn", simulator, "log", "stream", "--style", "compact", "--predicate", PREWARM_LOG],
@@ -240,12 +251,12 @@ export async function phonePrewarmFinished({
   const late = new Promise<"late">((resolve) => {
     timer = budgetTimer(() => resolve("late"), budget);
   });
-  let outcome: "finished" | "ended" | "late";
+  let outcome: "finished" | "abandoned" | "ended" | "late";
   try {
-    const first = await Promise.race([started, done, ended, late]);
+    const first = await Promise.race([started, done, abandoned, ended, late]);
     if (first === "listening") {
       for (const line of (await run(shown(PREWARM_LOG))).split("\n")) hear(line);
-      outcome = await Promise.race([done, ended, late]);
+      outcome = await Promise.race([done, abandoned, ended, late]);
     } else outcome = first;
   } finally {
     timer?.cancel();
@@ -257,6 +268,13 @@ export async function phonePrewarmFinished({
   if (outcome === "finished") {
     console.log(
       `${device}: simulator ${simulator}'s wallpaper prewarm finished ${afterBoot} seconds after its boot began`,
+    );
+    return;
+  }
+  if (outcome === "abandoned") {
+    console.log(
+      `${device}: simulator ${simulator}'s SpringBoard gave up its wallpaper prewarm ${afterBoot} seconds after its` +
+        " boot began, so no prewarm runs during its parts",
     );
     return;
   }

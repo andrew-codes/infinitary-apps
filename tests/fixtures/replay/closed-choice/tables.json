@@ -1,0 +1,30 @@
+{
+  "tasks": [
+    {
+      "id": "c1728401",
+      "title": "Plan how the app counts a harvest",
+      "kind": "work",
+      "repo_id": "repo-orchard",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1796749200000,
+      "started_at": 1796752803000,
+      "shape_json": "{\"kind\": \"plan\", \"deliverable\": \"answer\", \"constraints\": [\"read-only\"]}"
+    }
+  ],
+  "cards": [
+    {
+      "id": "card-c1728401-harvest-count",
+      "task_id": "c1728401",
+      "title": "Count the harvest by tree or by row",
+      "body": "<p>Count each harvest by tree.</p><svg viewBox=\"0 0 750 90\" width=\"100%\"><rect width=\"700\" height=\"60\" fill=\"var(--bg-2)\"/><text x=\"20\" y=\"40\">412 trees</text></svg><p>By row is quicker to enter and loses which tree gave what.</p><fieldset><legend>When should counting start?</legend><label><input type=\"radio\" name=\"start\" value=\"now\" data-inf-recommended> This week</label><label><input type=\"radio\" name=\"start\" value=\"spring\"> In spring</label></fieldset>",
+      "kind": "decision",
+      "actions_json": "[{\"id\": \"tree\", \"label\": \"Count by tree\", \"default\": true}, {\"id\": \"row\", \"label\": \"Count by row\"}]",
+      "created_at": 1796752836000,
+      "resolved_at": 1796752920000,
+      "chosen_action": "row",
+      "answers_json": "[{\"name\": \"start\", \"values\": [\"spring\"], \"labels\": [\"In spring\"], \"changed\": true}, {\"name\": \"anything_else\", \"values\": [], \"changed\": true, \"written\": \"Start with the north field.\"}]"
+    }
+  ],
+  "card_messages": []
+}

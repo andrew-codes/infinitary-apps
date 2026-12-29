@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-pass-over-worked-out-values",
+      "reason": "Repo rule: a rebuilt change keeps its last iPhone check when only the card files its build works out from merged code differ; the project's own checks change, the apps do not."
+    }
+  ]
+}

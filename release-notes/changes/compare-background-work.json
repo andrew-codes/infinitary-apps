@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "compare-background-work",
+      "reason": "Evaluation work: the Claude Code comparison keeps a trial open on both sides while its builder's background work runs, and grades an Infinitary trial at its accepted story's commit; nothing in the app changes."
+    }
+  ]
+}

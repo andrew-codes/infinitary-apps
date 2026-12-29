@@ -1,0 +1,7 @@
+# The built-in task browser's pictures in a real Electron, one after
+# another on a fresh page and after a scroll (docs/task-browser.md,
+# "The page itself"; #540): a never-shown window left every other
+# screenshot unanswered. It serves its page on loopback and writes
+# only throwaway folders, and its Electron ends with it.
+name: Take the built-in task browser's pictures in a row
+test: src/main/host/taskBrowserPictures.windows.integration.test.ts

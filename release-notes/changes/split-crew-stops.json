@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-crew-stops",
+      "reason": "Internal: how a crewmate is stopped, cancelled or ended moves out of crewSessions.ts into its own file, so the file stays under the size warning. Nothing a person sees in the app changes."
+    }
+  ]
+}

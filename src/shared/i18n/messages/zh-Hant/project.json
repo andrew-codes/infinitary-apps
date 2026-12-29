@@ -7,6 +7,10 @@
   "projectFilesFaultEmptyPrompt": "{path} 是空的。",
   "projectFilesFaultGrant": "{path} 寫了 {key}，只有 App 才能授予它。",
   "projectFilesFaultInvalid": "{path} 在 {field} 的值無效。",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "other": "{path} 的名稱超過 {limit} 個字元；較短的名稱即可。"
+  },
   "projectFilesFaultNotJson": "{path} 不是有效的 JSON。",
   "projectFilesFaultNotText": "{path} 不是文字檔。",
   "projectFilesFaultPassed": "{path} 寫了一個已經過去的時間。",

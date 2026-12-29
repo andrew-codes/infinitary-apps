@@ -180,6 +180,9 @@ type CardRow = {
   created_at: number;
   resolved_at: number;
   chosen_action: string | null;
+  /** The row's typed ending (`cardRowEnding.ts`); null in a profile exported before it. */
+  resolved_how?: string | null;
+  resolved_by?: string | null;
 };
 
 type TaskRow = { id: string; title: string; status: string };
@@ -334,6 +337,8 @@ export function cardEvidenceKind(
     chosen_action: string | null;
     actions_json?: string | null;
     resolved_at?: number | null;
+    resolved_how?: string | null;
+    resolved_by?: string | null;
   },
   event?: { actor: string; action?: string } | null,
 ): EvidenceKind | null {
@@ -344,6 +349,8 @@ export function cardEvidenceKind(
       resolved_at: card.resolved_at ?? 1,
       chosen_action: chosen,
       actions_json: card.actions_json ?? null,
+      resolved_how: card.resolved_how,
+      resolved_by: card.resolved_by,
     },
     event,
     { legacy },
@@ -454,6 +461,8 @@ function evidenceFromCard(
       resolved_at: card.resolved_at,
       chosen_action: card.chosen_action,
       actions_json: version.actions_json,
+      resolved_how: card.resolved_how,
+      resolved_by: card.resolved_by,
     },
     event,
     { legacy: version.kind !== "card" },
@@ -770,9 +779,12 @@ export function readTables(dbPath: string): Tables {
         ),
       );
       const author = cardColumns.has("author") ? "author" : "NULL AS author";
+      const ended = cardColumns.has("resolved_how")
+        ? "resolved_how, resolved_by"
+        : "NULL AS resolved_how, NULL AS resolved_by";
       cards = db
         .prepare(
-          `SELECT id, task_id, kind, ${author}, actions_json, title, body, created_at, resolved_at, chosen_action
+          `SELECT id, task_id, kind, ${author}, actions_json, title, body, created_at, resolved_at, chosen_action, ${ended}
            FROM cards
            WHERE task_id IS NOT NULL AND resolved_at IS NOT NULL`,
         )

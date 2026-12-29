@@ -1,5 +1,10 @@
 import type { CustomNetworkMode } from "../../../pi/customApiPolicy";
-import type { IntegrationEventItem, IntegrationEventSpec, IntegrationLook } from "../../binding";
+import {
+  type IntegrationEventItem,
+  type IntegrationEventSpec,
+  type IntegrationLook,
+  PlaceError,
+} from "../../binding";
 import { heldApiFetch, type McpFetch, type McpResolver } from "./guardedFetch";
 import { retryAfterMs } from "./slack";
 
@@ -106,7 +111,7 @@ export function xApiReach(
 }
 
 /** A look could not read X; the words say why, and the rule keeps its place. */
-export class XLookError extends Error {}
+export class XLookError extends PlaceError {}
 
 export type XLookOptions = {
   now: () => number;
@@ -190,7 +195,7 @@ export function xEventLooks(options: XLookOptions) {
         options.through(id);
         return answer;
       }
-      throw new XLookError(refusalWords(options.name(id), path, answer, response.status));
+      throw refusalOf(options.name(id), path, answer, response.status);
     }
   };
 
@@ -353,19 +358,23 @@ export function xMentionItem(found: XMentionFound): IntegrationEventItem {
 }
 
 /** Why X refused a look, in words that say what to do. */
-function refusalWords(
+function refusalOf(
   name: string,
   path: string,
   answer: Record<string, unknown> | undefined,
   status: number,
-): string {
+): XLookError {
   const title = typeof answer?.title === "string" ? answer.title : "";
   const detail = typeof answer?.detail === "string" ? answer.detail : "";
-  if (status === 403)
+  const said = title ? `${title}${detail ? ` (${detail})` : ""}.` : "";
+  if (status === 403) {
     // i18n-exempt: words served to the agents, which stay English
-    return `X refused ${name}'s ${path}${title ? `: ${title}` : ""}${detail ? ` (${detail})` : ""}. The app needs the Pay-per-use package and the tweet.read and users.read permissions; sign in again in Settings → Integrations.`;
+    const own = `X refused ${name}'s ${path}. The app needs the Pay-per-use package and the tweet.read and users.read permissions; sign in again in Settings → Integrations.`;
+    // i18n-exempt: words served to the agents, which stay English
+    return said ? new XLookError(`${own} ${said}`, said) : new XLookError(own);
+  }
   // i18n-exempt: words served to the agents, which stay English
-  if (title) return `X refused ${path}: ${title}${detail ? ` (${detail})` : ""}.`;
+  if (said) return new XLookError(`X refused ${path} with status ${status}: ${said}`, said);
   // i18n-exempt: words served to the agents, which stay English
-  return `X answered ${path} with status ${status}.`;
+  return new XLookError(`X answered ${path} with status ${status}.`);
 }

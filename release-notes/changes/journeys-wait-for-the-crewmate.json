@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "journeys-wait-for-the-crewmate",
+      "reason": "Test-only: journeys that wait for a scripted crewmate's card give the crewmate its own time to start and finish, and keep the shorter limit for the window's drawing. The app is the same."
+    }
+  ]
+}

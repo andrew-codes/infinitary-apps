@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "flaky-clock-and-press-tests",
+      "reason": "Tests only: two tests no longer fail by chance. One moves the clock it reads itself, and one presses a page only once it is drawn, as a person does; nothing in the app changes."
+    }
+  ]
+}

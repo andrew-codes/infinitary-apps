@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "long-rule-name-fault-names-limit",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A project's automation file with too long a name says how long a name may be",
+      "body": "When an automation file in a repository's .infinitary folder has a name of lowercase words joined by hyphens that is longer than 64 characters, the project's file faults in Settings now say the name is longer than 64 characters and that a shorter name works. Before, they said the name was not lowercase words joined by hyphens, which was not true.",
+      "picture": {
+        "dark": "long-rule-name-fault-names-limit-dark.webp",
+        "light": "long-rule-name-fault-names-limit-light.webp",
+        "alt": "A project's file faults in Settings: one automation file named as longer than 64 characters, with a shorter name working, and one named as not lowercase words joined by hyphens."
+      },
+      "noDocsSite": "The project files page already says an automation's name is at most 64 characters; this fix makes the fault say the same.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { appTool } from "../axi/appToolWords";
 import { boundTool } from "../session/tools";
 
 /**
@@ -14,11 +15,10 @@ export function createLocateProjectTool(locate: (name: string) => string | Promi
     name: LOCATE_PROJECT_TOOL_NAME,
     label: "Locate project",
     description: [
-      "Find a named project directory on disk when not yet managed.",
-      "return up to 8 candidates with git repo status, origin remote and repo_id when managed.",
-      "With the captain's sign-in, also search up to 1,000 hosted projects, by owner/name or pasted address;",
-      "matches first, else newest, each with the origin app_change project-setup kind clone takes.",
-      "Not found or only described: spawn a read-only investigation using github_read before asking for a link.",
+      "Find a named project's folder on disk: up to 8 candidates, with repo_id when managed.",
+      "With the captain's sign-in, also up to 1,000 hosted projects, by owner/name or pasted address,",
+      "each with the origin app_change project-setup kind clone takes.",
+      `Not found or only described: spawn a read-only investigation using ${appTool("github_read")} before asking for a link.`,
     ].join(" "),
     parameters: Type.Object({
       name: Type.String(),

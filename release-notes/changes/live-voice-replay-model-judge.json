@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-voice-replay-model-judge",
+      "reason": "Internal: the call replay, a script run by hand to measure voice models, now has a scored model read the voice's words for claims, promises and hand-offs, and the read-backs before held buttons, in place of word rules; nothing in the app changes."
+    }
+  ]
+}

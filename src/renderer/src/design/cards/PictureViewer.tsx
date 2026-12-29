@@ -1,3 +1,4 @@
+import { windowFrameText } from "@shared/browserFrames";
 import { type DrawnMark, keyStep, middleBox, movedBox, sizedBox } from "@shared/cardNoteMarks";
 import type { NotePlace } from "@shared/cardNotes";
 import { isDrawingSource } from "@shared/cardPictures";
@@ -20,6 +21,7 @@ import {
   reducedMotion,
   tabRing,
   useViewerFade,
+  useViewerKeys,
   VIEWER_ICON,
   ViewerShell,
 } from "./ViewerShell";
@@ -514,12 +516,8 @@ export function PictureViewer({
 
   // The keys, while it is open. Captured at the window so they reach the
   // viewer wherever focus stands and never the stack's paging or the
-  // shell's own Escape underneath. The listener stays put while the viewer
-  // is open and reads the newest handler: a listener swapped while a key is
-  // being dispatched, as an earlier window listener's state change can make
-  // React do, never hears that key.
-  const keyHandler = useRef<(event: KeyboardEvent) => void>(() => {});
-  keyHandler.current = (event: KeyboardEvent) => {
+  // shell's own Escape underneath.
+  useViewerKeys(leaving, (event: KeyboardEvent) => {
     // The picture's menu takes the keys while it is open: its Esc closes it alone.
     if (menuAt) return;
     // A dialog of its own over the viewer, the note popover, keeps its keys.
@@ -615,13 +613,7 @@ export function PictureViewer({
     if (!handled) return;
     event.preventDefault();
     event.stopPropagation();
-  };
-  useEffect(() => {
-    if (leaving) return;
-    const onKey = (event: KeyboardEvent) => keyHandler.current(event);
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [leaving]);
+  });
 
   // A queued mark opened from its note is written again where it is drawn, once it is drawn.
   const again = point?.again;
@@ -823,7 +815,7 @@ export function PictureViewer({
           >
             <img
               data-demo-poster=""
-              src={picture.src}
+              src={windowFrameText(picture.src)}
               alt=""
               draggable={false}
               style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
@@ -832,7 +824,7 @@ export function PictureViewer({
               <img
                 key={run}
                 data-demo-animation=""
-                src={`${demo.src}?play=${run}`}
+                src={`${windowFrameText(demo.src)}?play=${run}`}
                 alt=""
                 draggable={false}
                 onLoad={(event) => {
@@ -864,8 +856,8 @@ export function PictureViewer({
           <video
             ref={videoRef}
             data-demo-video=""
-            src={demo.src}
-            poster={picture.src}
+            src={windowFrameText(demo.src)}
+            poster={windowFrameText(picture.src)}
             // Opened from its Play button it plays one pass at once; from its
             // poster it rests on the poster. Nothing else ever starts it.
             autoPlay={demo.play}
@@ -976,7 +968,7 @@ export function PictureViewer({
             <img
               key={picture.src}
               data-picture-image=""
-              src={picture.src}
+              src={windowFrameText(picture.src)}
               alt=""
               draggable={false}
               onLoad={(event) => {
@@ -1249,7 +1241,7 @@ export function PictureViewer({
                 }}
               >
                 <img
-                  src={thumb.src}
+                  src={windowFrameText(thumb.src)}
                   alt=""
                   draggable={false}
                   style={{

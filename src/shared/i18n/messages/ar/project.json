@@ -7,6 +7,15 @@
   "projectFilesFaultEmptyPrompt": "{path} فارغ.",
   "projectFilesFaultGrant": "{path} يذكر {key}، ولا يمنحه إلا التطبيق.",
   "projectFilesFaultInvalid": "{path} فيه قيمة غير صالحة عند {field}.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "zero": "{path} اسمه أطول من {limit} حرف؛ الاسم الأقصر يعمل.",
+    "one": "{path} اسمه أطول من {limit} حرف؛ الاسم الأقصر يعمل.",
+    "two": "{path} اسمه أطول من {limit} حرفين؛ الاسم الأقصر يعمل.",
+    "few": "{path} اسمه أطول من {limit} أحرف؛ الاسم الأقصر يعمل.",
+    "many": "{path} اسمه أطول من {limit} حرفًا؛ الاسم الأقصر يعمل.",
+    "other": "{path} اسمه أطول من {limit} حرف؛ الاسم الأقصر يعمل."
+  },
   "projectFilesFaultNotJson": "{path} ليس JSON صالحًا.",
   "projectFilesFaultNotText": "{path} ليس ملفًا نصيًا.",
   "projectFilesFaultPassed": "{path} يذكر وقتًا قد مضى.",

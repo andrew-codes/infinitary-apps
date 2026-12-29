@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-check-replaces-covered-older-version",
+      "reason": "Repo rule only: a requested phone check of this project ends once a newer one on its branch runs every part it would. Nothing a person sees changes."
+    }
+  ]
+}

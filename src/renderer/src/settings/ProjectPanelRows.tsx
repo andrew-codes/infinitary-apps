@@ -1,6 +1,7 @@
 import * as m from "@shared/i18n/messages.generated";
 import { type ProjectPanelView, projectPanelCardId } from "@shared/projectPanels";
 import { useEffect } from "react";
+import { followPolicyChanges } from "../app/followPolicy";
 import { useShellStore } from "../app/store";
 import { Button } from "../design/core/Button";
 import { Switch } from "../design/core/Switch";
@@ -30,7 +31,7 @@ export function ProjectPanelGroup() {
     () => window.infinitary.plugins.personal.onSnapshot(() => void saved.refresh()),
     [saved.refresh],
   );
-  useEffect(() => window.infinitary.policy.onChange(() => void saved.refresh()), [saved.refresh]);
+  useEffect(() => followPolicyChanges(() => void saved.refresh()), [saved.refresh]);
   const panels = saved.value ?? [];
   if (panels.length === 0) return null;
   const projects = [...new Map(panels.map((one) => [one.project.id, one.project.name])).entries()];

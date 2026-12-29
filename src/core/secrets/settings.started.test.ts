@@ -224,10 +224,9 @@ describe("a waiting crewmate hears its secret run start", () => {
     ]);
   });
 
-  // Intent: a probe nobody asked for, such as the window asking whether the
-  // crew's part is off, keeps no store that read locked, because custody can
-  // unlock before the next use, which must then read it again.
-  it("answers whether the crew's part is off from a locked store without keeping it", async () => {
+  // Native custody (docs/secrets.md): the store can open elsewhere between
+  // the window's silent status probe and the next use.
+  it("reads an external unlock after a window checked the crew status while locked", async () => {
     const f = fixture();
     const { run } = await f.deploy(true);
     const waiting = await run("deploy-waiting");
@@ -236,7 +235,7 @@ describe("a waiting crewmate hears its secret run start", () => {
 
     f.custody.state = "locked";
     const later = f.make(crashed);
-    expect(await later.crewOff()).toBe(false);
+    expect((await later.windowStatus()).crewOff).toBe(false);
     expect(f.told).toEqual([]);
 
     f.custody.state = "open";

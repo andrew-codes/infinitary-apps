@@ -25,6 +25,11 @@ runs:
     # each attempt starts from everything earlier attempts fetched. The key
     # names the archives' own checksums, so a job saves only a set no earlier
     # job saved.
+    #
+    # The cache saves and restores the archives under a path relative to the
+    # workspace, the same on every kind of runner, so each reads the entries
+    # the others saved (docs/testing.md, "One cache path on every runner");
+    # electron-builder reads them in the runner's temporary folder.
     - id: tools
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -32,9 +37,11 @@ runs:
         SAVE: ${{ inputs.save }}
       run: |
         dir="$RUNNER_TEMP/electron-builder-cache"
+        kept=.actions-cache/electron-builder-tools
         version="$(node -p 'require("./package.json").devDependencies["electron-builder"]')"
         prefix="electron-builder-tools-$RUNNER_OS-$RUNNER_ARCH-$version-"
-        printf 'dir=%s\nprefix=%s\n' "$dir" "$prefix" >> "$GITHUB_OUTPUT"
+        printf 'dir=%s\nkept=%s\nprefix=%s\n' "$dir" "$kept" "$prefix" >> "$GITHUB_OUTPUT"
+        rm -rf "${GITHUB_WORKSPACE:?}/$kept"
         if [[ "$SAVE" != true ]]; then
           # electron-builder reads its cache folder from ELECTRON_BUILDER_CACHE.
           printf 'ELECTRON_BUILDER_CACHE=%s\n' "$dir" >> "$GITHUB_ENV"
@@ -52,31 +59,51 @@ runs:
           echo "The cache already holds these tools under $key."
           exit 0
         fi
+        for archive in "${archives[@]}"; do
+          mkdir -p "$GITHUB_WORKSPACE/$kept/$(dirname "$archive")"
+          cp "$archive" "$GITHUB_WORKSPACE/$kept/$archive"
+        done
         printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
     - id: restore
       if: inputs.save != 'true'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
         path: |
-          ${{ steps.tools.outputs.dir }}/*/*.7z
-          ${{ steps.tools.outputs.dir }}/*/*.tar.gz
-          ${{ steps.tools.outputs.dir }}/*/*.tar.xz
-          ${{ steps.tools.outputs.dir }}/*/*.tgz
-          ${{ steps.tools.outputs.dir }}/*/*.zip
+          ${{ steps.tools.outputs.kept }}/*/*.7z
+          ${{ steps.tools.outputs.kept }}/*/*.tar.gz
+          ${{ steps.tools.outputs.kept }}/*/*.tar.xz
+          ${{ steps.tools.outputs.kept }}/*/*.tgz
+          ${{ steps.tools.outputs.kept }}/*/*.zip
         key: ${{ steps.tools.outputs.prefix }}
         restore-keys: ${{ steps.tools.outputs.prefix }}
     - if: inputs.save != 'true'
       shell: bash
       env:
         MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
-      run: printf 'ELECTRON_BUILDER_TOOLS_RESTORED=%s\n' "$MATCHED" >> "$GITHUB_ENV"
+        DIR: ${{ steps.tools.outputs.dir }}
+        KEPT: ${{ steps.tools.outputs.kept }}
+      run: |
+        printf 'ELECTRON_BUILDER_TOOLS_RESTORED=%s\n' "$MATCHED" >> "$GITHUB_ENV"
+        if [[ -d "$GITHUB_WORKSPACE/$KEPT" ]]; then
+          mkdir -p "$DIR"
+          cp -R "$GITHUB_WORKSPACE/$KEPT/." "$DIR/"
+        fi
+        rm -rf "${GITHUB_WORKSPACE:?}/${KEPT:?}"
+        rmdir "$GITHUB_WORKSPACE/.actions-cache" 2>/dev/null || true
     - if: inputs.save == 'true' && steps.tools.outputs.key != ''
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
         path: |
-          ${{ steps.tools.outputs.dir }}/*/*.7z
-          ${{ steps.tools.outputs.dir }}/*/*.tar.gz
-          ${{ steps.tools.outputs.dir }}/*/*.tar.xz
-          ${{ steps.tools.outputs.dir }}/*/*.tgz
-          ${{ steps.tools.outputs.dir }}/*/*.zip
+          ${{ steps.tools.outputs.kept }}/*/*.7z
+          ${{ steps.tools.outputs.kept }}/*/*.tar.gz
+          ${{ steps.tools.outputs.kept }}/*/*.tar.xz
+          ${{ steps.tools.outputs.kept }}/*/*.tgz
+          ${{ steps.tools.outputs.kept }}/*/*.zip
         key: ${{ steps.tools.outputs.key }}
+    - if: inputs.save == 'true' && steps.tools.outputs.key != ''
+      shell: bash
+      env:
+        KEPT: ${{ steps.tools.outputs.kept }}
+      run: |
+        rm -rf "${GITHUB_WORKSPACE:?}/${KEPT:?}"
+        rmdir "$GITHUB_WORKSPACE/.actions-cache" 2>/dev/null || true

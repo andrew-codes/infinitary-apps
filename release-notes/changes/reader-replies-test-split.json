@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-replies-test-split",
+      "reason": "The test that types every reply shape under each kind of card and checks every agent read of it now runs as six tests, each with its own home, instead of one that ran past its time limit on a slow machine; it types the same replies and makes the same checks, and nothing a person sees changes."
+    }
+  ]
+}

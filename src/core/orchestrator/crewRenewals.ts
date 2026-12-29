@@ -1,3 +1,4 @@
+import type { ReplyRefused } from "@shared/customReplyRules";
 import { englishOf, said } from "@shared/i18n/said";
 import { capWithOverflow } from "../overflow";
 import { LOCAL_MACHINE_ID } from "../session/session";
@@ -6,15 +7,14 @@ import { TaskService } from "../tasks/taskService";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import { CONTEXT_CONTINUE_TEXT } from "./noticeWakes";
-import { crashHeldWake, stuckWake } from "./outageWakes";
+import { crashHeldWake, type SpentMove, stuckWake } from "./outageWakes";
 import { crewRefusedCard } from "./refusedAccounts";
 import { ModelWaitError, NotAcceptedError, OpenedNothingError } from "./taskMoves";
 
 export { CONTEXT_CONTINUE_TEXT };
 
 /** The task's timeline line when a new conversation replaces one over the model's context limit. */
-const CONTEXT_RENEWED_NOTE =
-  "its conversation reached the model's context limit, so it continues in a new one; the earlier one is kept";
+const CONTEXT_RENEWED_NOTE = said("recordNoteCrewContextRenewed");
 
 /**
  * A crewmate's conversation let go for a fresh one (docs/inbox.md, "Stuck at
@@ -38,19 +38,9 @@ export class CrewRenewals {
     error: string,
     since: number,
     refusals: number,
-    serverReason?: string,
+    typed: { serverReason?: string | undefined; replyRefused?: ReplyRefused | undefined } = {},
   ): Promise<void> {
-    let moveTo: string | undefined;
-    let provider: string | undefined;
-    try {
-      const plan = await this.core.moves.planMove(task.id);
-      if (!("refused" in plan) && plan.from) {
-        moveTo = this.core.turns.modelName(plan.choice);
-        provider = this.core.moves.providerLabel(plan.from);
-      }
-    } catch (caught) {
-      console.warn("[crew] another model could not be evaluated:", caught);
-    }
+    const move = await this.plannedMove(task.id);
     const record = this.core.options.tasks.get(task.id);
     if (!record || TaskService.isClosed(record) || !this.core.options.inbox.stuck(task.id)) return;
     this.core.routeCrewEvent(
@@ -59,11 +49,11 @@ export class CrewRenewals {
         { id: task.id, title: task.title, key: record.key || task.id, crewmate: task.crewmate },
         {
           error,
-          ...(serverReason ? { serverReason } : {}),
+          ...(typed.serverReason ? { serverReason: typed.serverReason } : {}),
+          ...(typed.replyRefused ? { replyRefused: typed.replyRefused } : {}),
           since,
           refusals,
-          ...(moveTo ? { moveTo } : {}),
-          ...(provider ? { provider } : {}),
+          ...move,
         },
       ),
       "agent",
@@ -78,17 +68,7 @@ export class CrewRenewals {
    * holds the task, so the wake names it by its key.
    */
   async tellCrashHeld(taskId: string): Promise<void> {
-    let moveTo: string | undefined;
-    let provider: string | undefined;
-    try {
-      const plan = await this.core.moves.planMove(taskId);
-      if (!("refused" in plan) && plan.from) {
-        moveTo = this.core.turns.modelName(plan.choice);
-        provider = this.core.moves.providerLabel(plan.from);
-      }
-    } catch (caught) {
-      console.warn("[crew] another model could not be evaluated:", caught);
-    }
+    const move = await this.plannedMove(taskId);
     const record = this.core.options.tasks.get(taskId);
     const held = this.core.options.inbox.stuck(taskId);
     if (!record || TaskService.isClosed(record) || held?.crashes === undefined) return;
@@ -123,12 +103,87 @@ export class CrewRenewals {
           ...(machine !== LOCAL_MACHINE_ID
             ? { computer: this.core.moves.computerName(machine) }
             : {}),
-          ...(moveTo ? { moveTo } : {}),
-          ...(provider ? { provider } : {}),
+          ...move,
         },
       ),
       "agent",
     );
+  }
+
+  /**
+   * Which move `unstick` move runs for a held task, the one rule its answer
+   * and every wake that offers it read: a lane a spent allowance holds, also
+   * held after a crash or by its provider's refusals or not, carries on at
+   * its own level where it runs; a lane its provider kept refusing moves off
+   * that provider, or to another model of it when no other can take the
+   * task; and a lane a crash holds, a policy that stops every model of its
+   * client alike, or a conversation its connection's rules refuse on every
+   * model alike, only off its provider. Undefined while nothing `unstick`
+   * answers holds the lane.
+   */
+  private unstickMove(taskId: string): "off-provider" | "off-refused" | "carry-on" | undefined {
+    // The spent hold first: moving off the provider keeps no level.
+    if (this.core.facts.spentHold(taskId)) return "carry-on";
+    const { inbox, tasks } = this.core.options;
+    const stuck = inbox.stuck(taskId);
+    if (!stuck) return undefined;
+    const met = tasks.turns.lastFailure(taskId)?.typed;
+    return stuck.crashes !== undefined || met?.bypassWithheld || met?.replyRefused?.conversation
+      ? "off-provider"
+      : "off-refused";
+  }
+
+  /** What a stuck or crash-held lane's wake says `unstick` move would do; empty when no move can work. */
+  private async plannedMove(taskId: string): Promise<{ moveTo?: string; provider?: string }> {
+    const { moves, turns } = this.core;
+    try {
+      const move = this.unstickMove(taskId);
+      if (move === "carry-on") {
+        const { moveTo, otherAccount } = await moves.planCarryOn(taskId);
+        if (!moveTo) return {};
+        // i18n-exempt: served to the first mate, never shown to a person
+        return { moveTo: otherAccount ? `${moveTo} on another account` : moveTo };
+      }
+      const plan = await moves.planMove(
+        taskId,
+        undefined,
+        undefined,
+        move === "off-refused" ? move : undefined,
+      );
+      if ("refused" in plan || !plan.from) return {};
+      const moveTo = turns.modelName(plan.choice);
+      const provider = moves.providerLabel(plan.from);
+      // i18n-exempt: served to the first mate, never shown to a person
+      return plan.choice.provider === plan.from
+        ? { moveTo: `${moveTo}, another ${provider} model, since no other provider can take it` }
+        : { moveTo, provider };
+    } catch (caught) {
+      console.warn("[crew] another model could not be evaluated:", caught);
+      return {};
+    }
+  }
+
+  /**
+   * What a spent allowance's wake says of one task it pauses: its level, the
+   * model `unstick` move would carry it on with now, and the captain's own
+   * choices there, which come first.
+   */
+  async spentMove(taskId: string): Promise<SpentMove> {
+    const { options, facts, starts } = this.core;
+    const record = options.tasks.get(taskId);
+    const routed = options.router?.servedChoice(taskId);
+    const { moveTo } = await this.plannedMove(taskId);
+    const named = record?.shape?.override_model_id;
+    return {
+      key: record?.key || taskId,
+      ...(routed ? { level: routed.slot } : {}),
+      ...(moveTo ? { moveTo } : {}),
+      ...(named ? { captainModel: named } : {}),
+      ...(routed &&
+      starts.spent.waitChosen(facts.machineOf(taskId), routed.slot, routed.model.provider)
+        ? { captainWaits: true as const }
+        : {}),
+    };
   }
 
   /** Every crash hold the boot found, told once each (`tellCrashHeld`). */
@@ -141,7 +196,9 @@ export class CrewRenewals {
    * The first mate's answer to a task stuck at its provider (update_task
    * unstick): `restart` lets the conversation go and opens a fresh one told
    * why, which serves its brief and the kept guidance; `move` moves it to
-   * the app's pick off the provider that refused it. A task whose
+   * the app's pick off the provider that refused it, or with no other to
+   * another model of it, or carries on a started
+   * task a spent allowance holds at its own level (`unstickMove`). A task whose
    * conversation is over the model's context limit (`contextSpent`) takes
    * `restart` too. A `move` that carries the provider's refusal, as the
    * first mate read it in the crewmate's report, moves the task whether or
@@ -165,12 +222,28 @@ export class CrewRenewals {
       };
     if (words) return this.moveOffRefused(record, words);
     const full = how === "restart" && this.core.tasks.get(taskId)?.contextSpent === true;
-    if (!full && !this.core.options.inbox.stuck(taskId))
-      return { ok: false, text: `${handle} is not stuck at its provider, so nothing changed.` };
     if (how === "move") {
-      const moved = await this.core.moves.requestMove(taskId, { by: "firstmate" });
-      return moved;
+      const move = this.unstickMove(taskId);
+      if (!move)
+        return {
+          ok: false,
+          // i18n-exempt: a tool answer served to the agent, not shown to a person
+          text: `${handle} is not stuck at its provider, so nothing changed. unstick move also takes a started task that is crash-held or held by a spent allowance, which this one is not, and any started task with refusal, its provider's words refusing the account; on the captain's words, override_model_id moves it to the model they name.`,
+        };
+      return this.core.moves.requestMove(taskId, {
+        by: "firstmate",
+        ...(move === "carry-on" ? { carryOn: true as const } : {}),
+        ...(move === "off-refused" ? { offRefused: true as const } : {}),
+      });
     }
+    if (!full && !this.core.options.inbox.stuck(taskId))
+      return {
+        ok: false,
+        // i18n-exempt: a tool answer served to the agent, not shown to a person
+        text: this.core.facts.spentHold(taskId)
+          ? `${handle} is held by a spent allowance, which a new conversation would meet too, so nothing changed. unstick move carries it on at its level.`
+          : `${handle} is not stuck at its provider, so nothing changed.`,
+      };
     const task = this.core.tasks.get(taskId);
     if (task?.turn.busy)
       return { ok: false, text: `${handle} is in a turn now, so nothing changed.` };
@@ -187,9 +260,8 @@ export class CrewRenewals {
       full
         ? CONTEXT_RENEWED_NOTE
         : crashed
-          ? // i18n-exempt: a restart reason's note stays English (docs/i18n.md)
-            "the first mate restarted it in a new conversation, because the app stopped unexpectedly twice in a row while its turn ran; the earlier one is kept"
-          : "the first mate restarted it in a new conversation, because the provider kept refusing its requests the same way; the earlier one is kept",
+          ? said("recordNoteCrewRestartedAfterCrashes")
+          : said("recordNoteCrewRestartedAfterRefusals"),
       { news: false },
     );
     if (task) {
@@ -197,17 +269,15 @@ export class CrewRenewals {
       this.core.tasks.delete(taskId);
     }
     try {
-      const resumed = await this.core.sessions.resumeTask(taskId, undefined, {
+      const resumed = await this.core.sessions.resumeTask(taskId, "renewal", undefined, {
         from,
         changed: full ? "context" : crashed ? "crashed" : "refused",
       });
       // The full conversation's last words were acknowledged as it failed,
       // so with nothing waiting the new one still takes its turn, on the
       // restart's words, as `recoverContext`'s does.
-      if (full && this.core.facts.deliverableRows(taskId, this.core.now()).length === 0) {
-        if (!resumed.turn.busy && !resumed.turn.closing)
-          void this.core.turns.runTurn(resumed, CONTEXT_CONTINUE_TEXT);
-      } else this.core.turns.deliverPendingToTask(resumed);
+      if (full) this.core.turns.carryOn(resumed);
+      else this.core.turns.deliverPendingToTask(resumed);
       return {
         ok: true,
         text: `${handle} continues in a new conversation with its brief and kept guidance.`,
@@ -229,9 +299,13 @@ export class CrewRenewals {
           // i18n-exempt: a tool answer served to the agent, not shown to a person
           text: `${handle} opens its new conversation on its next try: ${message}`,
         };
-      this.core.options.tasks.note(taskId, `its new conversation could not open: ${message}`, {
-        news: true,
-      });
+      this.core.options.tasks.note(
+        taskId,
+        said("recordNoteCrewNewConversationFailed", { message }),
+        {
+          news: true,
+        },
+      );
       return { ok: false, text: `${handle}'s new conversation could not open: ${message}` };
     }
   }
@@ -344,7 +418,7 @@ export class CrewRenewals {
     this.core.tasks.delete(task.id);
     try {
       if (!from) throw new Error("its earlier conversation is not on its record");
-      const resumed = await this.core.sessions.resumeTask(task.id, undefined, {
+      const resumed = await this.core.sessions.resumeTask(task.id, "renewal", undefined, {
         from,
         changed: "context",
       });
@@ -362,9 +436,13 @@ export class CrewRenewals {
       )
         return;
       const message = caught instanceof Error ? caught.message : String(caught);
-      this.core.options.tasks.note(task.id, `its new conversation could not open: ${message}`, {
-        news: true,
-      });
+      this.core.options.tasks.note(
+        task.id,
+        said("recordNoteCrewNewConversationFailed", { message }),
+        {
+          news: true,
+        },
+      );
       this.core.routeCrewEvent(
         task.id,
         {

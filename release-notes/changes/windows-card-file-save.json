@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "windows-card-file-save",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Files from a Windows computer save and open from their card",
+      "body": "When your first mate lives on a Mac or Linux computer and a crewmate on a Windows computer attaches a file to a card, Save, Save all and View now work. Before, each one was refused. Files already on your cards save too, while their task's files are still kept. Your crew can also copy a file from a Windows computer by its full path, such as one on drive D.",
+      "noPicture": "The card and its file row look the same. Only what happens when you press Save or View changes.",
+      "noDocsSite": "The docs site already says a card's files save, whichever computer they are on; this makes that true for a Windows computer.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

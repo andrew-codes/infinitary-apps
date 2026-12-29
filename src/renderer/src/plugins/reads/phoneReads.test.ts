@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import type { Card } from "@shared/cards";
 import type { FeedLine } from "@shared/feed";
 import type { StoreValue } from "@shared/personal/contracts";
-import type { PersonalStoreRequest } from "@shared/personal/manifest";
+import { PANEL_READ_NAMES, type PersonalStoreRequest } from "@shared/personal/manifest";
 import type { HostMessage } from "@shared/plugins/bridge";
 import type { QuotaSnapshotView } from "@shared/quota";
-import { describe, expect, it } from "vitest";
+import type { TaskBoard, TaskView } from "@shared/tasks";
+import { describe, expect, it, vi } from "vitest";
 import {
   type PhoneAsk,
   phonePanelStore,
@@ -195,5 +198,221 @@ describe("a frame's feed read on the phone", () => {
     await expect.poll(() => values()).toEqual([[LINE]]);
     expect(asked).toEqual([["inf:feed:recent", { panel: true }], ["inf:feed:recent"]]);
     controller.dispose();
+  });
+});
+
+/**
+ * The iPhone app "gets the phone hot really quickly": pages of panels nobody
+ * sees no longer hear the computer's updates, and read again once they show
+ * (docs/ios.md, "Panels"). Such a page is owed every value that changed
+ * meanwhile, the cards a task is drawn against included, which no read of
+ * the board brings.
+ */
+describe("a panel page that shows again after updates it never heard", () => {
+  const harbour: TaskView = {
+    id: "harbour",
+    key: "TID-4",
+    projectId: "scratch",
+    parentId: null,
+    kind: "work",
+    title: "Read the harbour gauge",
+    goal: null,
+    priority: 2,
+    status: "active",
+    activity: "idle",
+    closedReason: null,
+    startPolicy: "when-ready",
+    flags: { blocked: false, held: false, needsYou: false, ready: false },
+    blockedBy: [],
+    blocks: [],
+    children: { total: 0, closed: 0 },
+    assignee: null,
+    model: null,
+    tier: null,
+    repo: null,
+    delivery: null,
+    outcomeSummary: null,
+    waitingCardId: null,
+    createdAt: 1_798_000_000_000,
+    updatedAt: 1_798_000_000_000,
+    startedAt: 1_798_000_000_000,
+    closedAt: null,
+  };
+  const gauge: Card = {
+    id: "gauge-card",
+    taskId: "harbour",
+    author: "crewmate",
+    priority: 30,
+    title: "Which gauge should the reading come from",
+    meta: "Read the harbour gauge",
+    body: "<p>The north gauge reads 4 cm higher.</p>",
+    actions: [
+      { id: "north", label: "North gauge" },
+      { id: "south", label: "South gauge" },
+    ],
+    status: "ready",
+    minimized: true,
+    createdAt: 1_798_000_100_000,
+  };
+
+  // In milliseconds after the page is told to read again: the cards move once more, or not at all.
+  const cardsMove = [null, 20, 60, 100, 140, 180, 220, 260];
+  it.each(cardsMove)("draws every value that changed, the cards moving at %s", async (at) => {
+    vi.useFakeTimers();
+    let board: TaskBoard = {
+      seq: 7,
+      at: 1_798_000_000_000,
+      tasks: [harbour],
+      projects: [],
+      links: [],
+    };
+    let cards: Card[] = [];
+    let feed: FeedLine[] = [];
+    let music = false;
+    // In milliseconds: the cards arrive while the board's own answer is still on its way.
+    const answers: Record<string, [number, () => unknown]> = {
+      "inf:cards:list": [80, () => cards],
+      "inf:tasks:board": [120, () => board],
+      "inf:feed:recent": [20, () => feed],
+      "inf:settings:current": [20, () => ({ "ambient-music": { on: music } })],
+    };
+    const reads = phoneReads(async (channel) => {
+      const [ms, answer] = answers[channel] ?? [0, () => undefined];
+      const value = answer();
+      await new Promise((done) => setTimeout(done, ms));
+      return value;
+    });
+    const shown = new Map<string, unknown>();
+    const stops = (
+      [
+        ["tasks.board", {}],
+        ["feed.recent", {}],
+        ["settings.current", { names: ["ambient-music"] }],
+      ] as const
+    ).map(([name, args]) =>
+      reads.executor.subscribe(name, args, {
+        onValue: (value) => shown.set(name, value),
+        onError: () => {},
+      }),
+    );
+    const rows = () =>
+      (shown.get("tasks.board") as TaskBoard | undefined)?.tasks.map((task) => [
+        task.title,
+        task.minimizedCardId,
+      ]);
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(rows()).toEqual([["Read the harbour gauge", undefined]]);
+
+      const tide = { ...harbour, id: "tide", key: "TID-5", title: "Chart the spring tide" };
+      board = { ...board, seq: 9, tasks: [harbour, tide] };
+      cards = [gauge];
+      feed = [{ kind: "info", text: "The gauge was read", at: 1_798_000_200_000 }];
+      music = true;
+      reads.resync();
+      if (at !== null) {
+        await vi.advanceTimersByTimeAsync(at);
+        reads.push("inf:cards", cards);
+      }
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(rows()).toEqual([
+        ["Read the harbour gauge", "gauge-card"],
+        ["Chart the spring tide", undefined],
+      ]);
+      expect(shown.get("feed.recent")).toEqual(feed);
+      expect(shown.get("settings.current")).toEqual({ "ambient-music": { on: true } });
+    } finally {
+      vi.useRealTimers();
+      for (const stop of stops) stop();
+    }
+  });
+});
+
+/**
+ * The iPhone app "freezes the entire UI for a split second" (INF-20378): a
+ * panel's page is handed only the pushes its declared reads hear, from the
+ * generated list both apps hold. A push left off that list would leave the
+ * panel drawing old data, and one too many is work the phone does for nothing.
+ */
+describe("the pushes both apps hand a panel's page for its reads", () => {
+  const contracts = {
+    iPhone: "ios/Infinitary/InfinitaryKit/Sources/InfinitaryKit/PhoneContract.generated.swift",
+    Android: "android/kit/src/main/kotlin/com/getinfinitary/kit/PhoneContract.generated.kt",
+  };
+  const channelsIn = (text: string) =>
+    [...text.matchAll(/"(inf:[^"]+)"/g)].flatMap((found) => found[1] ?? []).sort();
+  const lines = Object.entries(contracts).map(([phone, path]) => ({
+    phone,
+    lines: readFileSync(path, "utf8").split("\n"),
+  }));
+  const channels = channelsIn(
+    lines[0]?.lines.find((line) => line.includes("static let pagePushes")) ?? "",
+  );
+  const args: Record<string, unknown> = {
+    "tasks.detail": { id: "harbour" },
+    "tasks.search": { query: "gauge" },
+    "knowledge.entry": { id: "c-harb0r" },
+    "knowledge.graph": { scope: "personal" },
+    "knowledge.concepts": { scope: "personal" },
+    "knowledge.directions": { scope: "personal" },
+    "knowledge.findings": { scope: "personal" },
+    "knowledge.direction": { id: "d-1" },
+    "settings.current": { names: ["ambient-music"] },
+    sql: { sql: "select 1" },
+  };
+  const board = { seq: 1, at: 1, tasks: [], projects: [], links: [] };
+  const answers: Record<string, unknown> = {
+    "inf:tasks:board": board,
+    "inf:cards:list": [],
+    "inf:projects:list": [],
+    "inf:feed:recent": [],
+    "inf:tasks:detail": { task: null, children: [], events: [], cards: [{ id: "gauge-card" }] },
+    "inf:computers:resources": { computers: [] },
+  };
+
+  /** Whether a page holding the read's value does anything with a push on the channel. */
+  async function hears(name: string, channel: string): Promise<boolean> {
+    let used = 0;
+    const reads = phoneReads(async (asked) => {
+      used += 1;
+      return answers[asked] ?? {};
+    });
+    const stop = reads.executor.subscribe(name, args[name] ?? {}, {
+      onValue: () => {
+        used += 1;
+      },
+      onError: () => {},
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    used = 0;
+    const payload = new Proxy<unknown[]>([], {
+      get: (target, key) => {
+        used += 1;
+        return Reflect.get(target, key);
+      },
+    });
+    // A read that looks into the payload finds no real change there and may refuse it, which is hearing it too.
+    try {
+      reads.push(channel, payload);
+    } catch {}
+    await vi.advanceTimersByTimeAsync(200);
+    stop();
+    return used > 0;
+  }
+
+  it.each([...PANEL_READ_NAMES, "sql"])("are all that %s hears, and no more", async (name) => {
+    vi.useFakeTimers();
+    try {
+      const heard: string[] = [];
+      for (const channel of channels) if (await hears(name, channel)) heard.push(channel);
+      for (const { phone, lines: contract } of lines) {
+        const from = contract.findIndex((line) => line.includes("readPushes"));
+        const row = contract.slice(from).find((line) => line.trim().startsWith(`"${name}"`));
+        expect(channelsIn(row ?? ""), phone).toEqual(heard);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

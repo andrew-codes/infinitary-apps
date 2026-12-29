@@ -70,6 +70,19 @@ describe("a fold inside a running turn", () => {
     },
   );
 
+  // INF-16001's approved plan, answer `rules`: a task's folders ride its messages, so its prompt is
+  // the same for every task, and a summary that drops them leaves the rest of the turn none.
+  it("names the task's folders with the line, so the turn it goes on with still has them", async () => {
+    const { h, crewmate, taskId, folds } = await foldingTask();
+    const evidence = `Your evidence folder is ${join(h.paths.crewmatesDir, taskId, "evidence")}`;
+    expect(crewmate.servedPrompts.at(-1)).toContain(evidence);
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on" });
+    await tick();
+    expect(folds()).toHaveLength(1);
+    expect(folds()[0]?.text).toContain(evidence);
+  });
+
   it("steers the line ahead of the steers still queued where the session can", async () => {
     const { crewmate, folds } = await foldingTask();
     const first: string[] = [];
@@ -82,6 +95,41 @@ describe("a fold inside a running turn", () => {
     expect(first).toHaveLength(1);
     expect(first[0]).toContain(FOLDED);
     expect(folds()).toHaveLength(0);
+  });
+
+  // Outside issue #1509: Pi retries an overflow once per input it reads, and
+  // a line steered after each retry fold let a turn that never fits fold
+  // without end.
+  it("steers one line after Pi's retry folds, and tells the next one on the next turn (#1509)", async () => {
+    const { h, crewmate, taskId, folds } = await foldingTask();
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on", retry: true });
+    await tick();
+    expect(folds()).toHaveLength(1);
+    crewmate.emit(readOf(folds()[0]?.text ?? ""));
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on", retry: true });
+    await tick();
+    expect(folds()).toHaveLength(1);
+    crewmate.finishPrompt();
+    await tick();
+    await h.supervisor.steer.steerCrewmate(taskId, "Report when the meter passes.");
+    await tick();
+    expect(crewmate.promptCalls.at(-1)).toContain(FOLDED);
+  });
+
+  it("steers a retry fold's line again once the crewmate made a tool call since the last (#1509)", async () => {
+    const { crewmate, taskId, folds } = await foldingTask();
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on", retry: true });
+    await tick();
+    crewmate.emit(readOf(folds()[0]?.text ?? ""));
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "tool_start", taskId, callId: "c1", toolName: "bash" });
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on", retry: true });
+    await tick();
+    expect(folds()).toHaveLength(2);
   });
 
   it("tells the line on the next turn when a request began before the steer was taken and the turn ended without it", async () => {

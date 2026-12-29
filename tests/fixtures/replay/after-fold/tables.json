@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    {
+      "id": "b1682001",
+      "title": "Draw the December tide chart",
+      "kind": "work",
+      "repo_id": "repo-tides",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1796144400000,
+      "started_at": 1796148003000,
+      "shape_json": "{\"kind\": \"implement\"}"
+    },
+    {
+      "id": "b1682002",
+      "title": "Check the spring highs against last year's table",
+      "kind": "work",
+      "repo_id": "repo-tides",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1796144400000,
+      "started_at": 1796148303000,
+      "shape_json": "{\"kind\": \"research\", \"deliverable\": \"answer\", \"constraints\": [\"read-only\"]}"
+    }
+  ],
+  "cards": [],
+  "card_messages": []
+}

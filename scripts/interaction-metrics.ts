@@ -129,6 +129,23 @@ export type PlainLabel = {
   stakes?: boolean;
   stakes_note?: string;
   /**
+   * A reading (INF-16227): true when a recorded card's opening tells a captain
+   * who has forgotten the work which ask or finding it is about, in their terms,
+   * and where that work stands, before its answer; false when it opens on a
+   * result or detail they must remember to place. Every recorded card carries
+   * it. `oriented_note` names the opening it read.
+   */
+  oriented?: boolean;
+  oriented_note?: string;
+  /**
+   * A reading (INF-16227): true when a recorded card says what happens next
+   * and who does it, and a decision's choices each say what follows; false
+   * when the card leaves the next step unsaid or a choice's outcome unsaid.
+   * Every recorded card carries it. `next_step_note` names the words.
+   */
+  next_step?: boolean;
+  next_step_note?: string;
+  /**
    * A reading (INF-2715): true when a decision across several
    * sections - findings, proposals, options - asks each question in the
    * section it is about, and a choice among sections after their comparison;
@@ -215,7 +232,7 @@ export function parsePlainLabelRows(text: string): PlainLabel[] {
     if (row.pr_links !== undefined && typeof row.pr_links !== "boolean") {
       throw new Error(`plain-language label whose pr_links verdict is not true or false: ${trimmed}`);
     }
-    for (const reading of ["affects", "stakes", "sections", "task_words"] as const) {
+    for (const reading of ["affects", "stakes", "oriented", "next_step", "sections", "task_words"] as const) {
       if (row[reading] !== undefined && typeof row[reading] !== "boolean") {
         throw new Error(
           `plain-language label whose ${reading} verdict is not true or false: ${trimmed}`,
@@ -272,6 +289,20 @@ export function parseEffectLabels(text: string): Map<string, boolean> {
     if (row.affects !== undefined) labels.set(row.key, row.affects);
   }
   return labels;
+}
+
+/** The orientation and next-step verdicts in the same file (INF-16227): every recorded card. */
+export function parseOrientLabels(text: string): {
+  oriented: Map<string, boolean>;
+  nextStep: Map<string, boolean>;
+} {
+  const oriented = new Map<string, boolean>();
+  const nextStep = new Map<string, boolean>();
+  for (const row of parsePlainLabelRows(text)) {
+    if (row.oriented !== undefined) oriented.set(row.key, row.oriented);
+    if (row.next_step !== undefined) nextStep.set(row.key, row.next_step);
+  }
+  return { oriented, nextStep };
 }
 
 /** The change-stakes verdicts in the same file: only the cards recommending for or against a change. */
@@ -933,6 +964,10 @@ export type ObservedCard = PairableCard & {
   affects: boolean | null;
   /** The hand-scored change-stakes label (INF-13270): null on a card recommending no change. */
   stakes: boolean | null;
+  /** The hand-scored orientation label (INF-16227): null on a card no one has read for it. */
+  oriented: boolean | null;
+  /** The hand-scored next-step label (INF-16227): null on a card no one has read for it. */
+  nextStep: boolean | null;
   /** The hand-scored section-question label (INF-2715): null unless a decision spans several sections. */
   sections: boolean | null;
   /** The hand-scored task-verb label (INF-2715): null on a card that files, queues or starts no task. */
@@ -1088,6 +1123,14 @@ export function scoreSession(observation: SessionObservation): MetricScores {
     change_stakes_share: (() => {
       const read = observation.cards.filter((card) => card.stakes !== null);
       return ratio(read.filter((card) => card.stakes === true).length, read.length);
+    })(),
+    oriented_share: (() => {
+      const read = observation.cards.filter((card) => card.oriented !== null);
+      return ratio(read.filter((card) => card.oriented === true).length, read.length);
+    })(),
+    next_step_share: (() => {
+      const read = observation.cards.filter((card) => card.nextStep !== null);
+      return ratio(read.filter((card) => card.nextStep === true).length, read.length);
     })(),
     section_question_share: (() => {
       const read = observation.cards.filter((card) => card.sections !== null);

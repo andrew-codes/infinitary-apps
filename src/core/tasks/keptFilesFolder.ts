@@ -10,20 +10,26 @@ import { basename, join } from "node:path";
 import { formatDate } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { z } from "zod";
-import { lstat, mkdir, rename, rm } from "../plainFs";
+import { lstat, mkdir, rm } from "../plainFs";
+import { makeWritable, renameUnlocking } from "../removePastRefusals";
 import { HANDOVER_IN_DIR_NAME } from "./handoverFiles";
 import { NEVER_KEPT_PARTS, sizeOf, trashParts } from "./taskLeftovers";
 import { OLDER_TEMP_MARKER_NAME, TEMP_DIR_NAME, TEMP_MARKER_NAME } from "./taskTemp";
 
 /**
- * The Kept working files folder's layout, which its one owner on every
- * computer, `KeptFilesStore`, writes (docs/task-retention.md, "Keeping
- * working files longer"): one owner-only folder per task key beside a note saying the
- * files are not the task's record, each with its `.kept.json` entry, and an
- * `index.json` listing every entry so a reader never walks the folder.
+ * The Kept working files folder's layout, which `KeptFilesStore` writes on
+ * every computer, and `bringKeptFiles` below as a hand-over moves one folder
+ * into another (docs/task-retention.md, "Keeping working files longer"): one
+ * owner-only folder per task key beside a note saying the files are not the
+ * task's record, each with its `.kept.json` entry, and an `index.json`
+ * listing every entry so a reader never walks the folder.
  */
 
+/** The folder's name, the same in the first mate's data folder and in the work folder of a computer that runs work. */
+export const KEPT_FILES_DIR = "kept-files";
 const INDEX_FILE = "index.json";
+/** The index while it is written, which a crash can leave. */
+const NEXT_INDEX_FILE = `${INDEX_FILE}.next`;
 const ENTRY_FILE = ".kept.json";
 // i18n-exempt: a file name, the same in every language so a language change never leaves a second note
 const NOTE_FILE = "ABOUT THESE FILES.txt";
@@ -83,11 +89,23 @@ export async function keptTaskFolder(
   return into;
 }
 
+const entryText = (entry: KeptEntry) => `${JSON.stringify(entry)}\n`;
+
 /** Writes one task's entry beside its files. */
 export function writeKeptEntry(dir: string, entry: KeptEntry): void {
-  writeFileSync(join(dir, keptFolderName(entry.key), ENTRY_FILE), `${JSON.stringify(entry)}\n`, {
+  writeFileSync(join(dir, keptFolderName(entry.key), ENTRY_FILE), entryText(entry), {
     mode: 0o600,
   });
+}
+
+/** What `dir` holds, by name: nothing where there is no such folder. */
+function namesIn(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch (caught) {
+    if ((caught as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw caught;
+  }
 }
 
 /** Every entry the folder lists, or, when its index is missing or cut short, each task folder's own. */
@@ -101,7 +119,7 @@ export function readKeptIndex(dir: string): Map<string, KeptEntry> {
   const entries = new Map<string, KeptEntry>();
   let names: string[];
   try {
-    names = readdirSync(dir);
+    names = namesIn(dir);
   } catch {
     return entries;
   }
@@ -119,12 +137,64 @@ export function readKeptIndex(dir: string): Map<string, KeptEntry> {
   return entries;
 }
 
+const indexText = (entries: Iterable<KeptEntry>) =>
+  `${JSON.stringify({ entries: [...entries] })}\n`;
+
 /** The index written whole, then moved into place, so a quit never leaves half of it. */
 export function writeKeptIndex(dir: string, entries: Iterable<KeptEntry>): void {
-  const path = join(keptRoot(dir), INDEX_FILE);
-  const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify({ entries: [...entries] })}\n`, { mode: 0o600 });
-  renameSync(next, path);
+  const next = join(keptRoot(dir), NEXT_INDEX_FILE);
+  writeFileSync(next, indexText(entries), { mode: 0o600 });
+  renameSync(next, join(dir, INDEX_FILE));
+}
+
+/**
+ * Brings all that one Kept working files folder holds into another, as a
+ * computer's work is handed to the first mate living there, and answers how
+ * many folders and files came. Files kept for a task `to` already keeps some
+ * for come as an entry of their own, `<key>-2`: each entry ends by its own
+ * close and `keptAt`, and as one entry a Remove pressed between the two would
+ * also delete what was kept after it. `from`'s spent index goes to `spent`.
+ *
+ * `to`'s index is written before the first folder moves and `from`'s goes
+ * last, so a stop anywhere leaves every folder listed by one of them, and
+ * bringing the same folder again finishes it under the same names. It all
+ * runs in one turn of the event loop, as `KeptFilesStore`'s other writers need.
+ */
+export function bringKeptFiles(
+  from: string,
+  to: string,
+  spent: string,
+  disk: { write: (path: string, text: string) => void; rename: (from: string, to: string) => void },
+): number {
+  const names = namesIn(from);
+  if (names.length === 0) return 0;
+  const isIndex = (name: string) => name === INDEX_FILE || name === NEXT_INDEX_FILE;
+  const listed = readKeptIndex(from);
+  const byFolder = new Map([...listed].map(([key, entry]) => [keptFolderName(key), entry]));
+  const entries = readKeptIndex(to);
+  // Macs and Windows usually take two names that differ only in case for one.
+  const folded = (name: string) => name.toLowerCase();
+  const held = new Set(namesIn(to).map(folded));
+  // A new name is none of `from`'s either, so no two of its folders ever name one key.
+  const taken = new Set([...held, ...names.map(folded)]);
+  const coming = names
+    .filter((name) => !isIndex(name))
+    .map((name) => {
+      let into = name;
+      if (held.has(folded(name)))
+        for (let n = 2; taken.has(folded(into)); n++) into = `${name}-${n}`;
+      const entry = byFolder.get(name);
+      const brought = entry && into !== name ? { ...entry, key: into } : entry;
+      if (brought) entries.set(brought.key, brought);
+      return { name, into, renamed: brought !== entry ? brought : undefined };
+    });
+  if (coming.length > 0) disk.write(join(to, INDEX_FILE), indexText(entries.values()));
+  for (const { name, into, renamed } of coming) {
+    if (renamed) disk.write(join(from, name, ENTRY_FILE), entryText(renamed));
+    disk.rename(join(from, name), join(to, into));
+  }
+  for (const name of names.filter(isIndex)) disk.rename(join(from, name), join(spent, name));
+  return coming.length;
 }
 
 /** `name` inside `dir`, or `name-2`, `name-3`... when a part of that name is already kept there. */
@@ -152,6 +222,7 @@ export async function dropOutsideWords(
   const files = named.filter((file) => file === basename(file) && file !== "." && file !== "..");
   if (files.length > 0) {
     const handover = join(temp, HANDOVER_IN_DIR_NAME);
+    await makeWritable(handover);
     for (const file of files) await rm(join(handover, file), { force: true });
     gone.push(...files.map((file) => `${TEMP_DIR_NAME}/${HANDOVER_IN_DIR_NAME}/${file}`));
   }
@@ -210,7 +281,7 @@ export async function keepParts(options: {
     const into = await options.into();
     for (const name of keep) {
       const size = await sizeOf(join(folder, name));
-      await rename(join(folder, name), await freeKeptName(into, name));
+      await renameUnlocking(join(folder, name), await freeKeptName(into, name));
       options.kept(size);
       bytes += size;
     }
@@ -232,7 +303,7 @@ export async function keepTempFolder(options: {
   await dropOutsideWords(options.temp, options.outside, options.trash);
   const bytes = await sizeOf(options.temp);
   const into = await options.into();
-  const moved = await rename(options.temp, await freeKeptName(into, TEMP_DIR_NAME)).then(
+  const moved = await renameUnlocking(options.temp, await freeKeptName(into, TEMP_DIR_NAME)).then(
     () => true,
     () => false,
   );

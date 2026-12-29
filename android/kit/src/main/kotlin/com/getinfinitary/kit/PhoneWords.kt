@@ -63,11 +63,17 @@ data class PhoneSaid(val m: String, val a: Map<String, Fill>? = null) {
 object PhoneWords {
     /** What words a message: the app's string resources, or a test's stand-in. */
     interface Source {
+        /** Whether the app's language reads right to left. */
+        val rightToLeft: Boolean get() = false
+
         /** One message in the app's language, its fills in the order `fills(name)` lists them; `count` picks a plural's form. */
         fun format(name: String, fills: List<Any>, count: Int?): String
 
         /** Items joined as one list, as the Mac's `formatList` joins them in the app's language; `or` joins choices. */
         fun list(items: List<String>, or: Boolean = false): String
+
+        /** The language and region `format` words in now, so words kept for one are worked out again in another. */
+        val language: String get() = ""
     }
 
     @Volatile
@@ -75,9 +81,82 @@ object PhoneWords {
 
     private fun words(): Source = source ?: error("PhoneWords.source is set by the app before any words are read")
 
-    fun format(name: String, fills: List<Any>, count: Int? = null): String = words().format(name, fills, count)
+    fun format(name: String, fills: List<Any>, count: Int? = null): String =
+        worded(name, fills.map { if (it is String) apart(it) else it }, count)
 
-    fun list(items: List<String>, or: Boolean = false): String = words().list(items, or)
+    /**
+     * One message as the app's resources word it. An Arabic line whose own first letter is not Arabic, one that opens
+     * with Infinitary's name or with words set apart, is led by a right-to-left mark (U+200F), so it keeps its
+     * order in a text that takes its direction from its first letter.
+     */
+    private fun worded(name: String, fills: List<Any>, count: Int?): String {
+        val line = words().format(name, fills, count)
+        return if (words().rightToLeft && line.any { readsRightToLeft(it.code) == true } && readings(line).firstOrNull() != true) "\u200F$line" else line
+    }
+
+    /** Which way each letter outside anything set apart reads, true for right to left. */
+    private fun readings(line: String): List<Boolean> {
+        var depth = 0
+        return line.codePoints().toArray().asList().mapNotNull { point ->
+            when (point) {
+                in 0x2066..0x2068 -> depth++
+                0x2069 -> depth--
+            }
+            if (depth == 0) readsRightToLeft(point) else null
+        }
+    }
+
+    /** Whether a letter reads right to left, or null for a character that is not a letter. */
+    private fun readsRightToLeft(point: Int): Boolean? = when (Character.getDirectionality(point)) {
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
+        Character.DIRECTIONALITY_LEFT_TO_RIGHT -> false
+        else -> null
+    }
+
+    fun list(items: List<String>, or: Boolean = false): String = words().list(items.map(::apart), or)
+
+    /**
+     * Words going inside a line of the app's own, set apart in their own direction (U+2068 to U+2069) in a right-to-left
+     * language, as the iPhone's `String(format:)` sets every name it fills in: an English title keeps its full stop, and
+     * an Arabic line that opens with a name still reads as Arabic. What opens with a digit and holds no letter is a
+     * number, a time or a range, whose signs and order are the language's own.
+     *
+     * Words all in the app's own script stay bare. Marks would change nothing in their reading, and would nest their
+     * numbers one level deeper, which Android before 16 can misorder on a wrapped line: `AndroidBidi.directions`
+     * looks a later line's levels up from the paragraph's start.
+     */
+    fun apart(words: String): String = when {
+        !words().rightToLeft || words.isEmpty() || (words[0].isDigit() && words.none(Char::isLetter)) -> words
+        readings(words).let { it.isNotEmpty() && false !in it } -> words
+        else -> "\u2068$words\u2069"
+    }
+
+    /**
+     * Written words led by a key or a name, inside a line of the app's own: the words' own first letter gives the two
+     * their direction, never the lead's, so a task's English title reads left to right with its key and an Arabic one
+     * right to left. The line itself keeps the app's direction, since one that read left to right around the app's
+     * Arabic would meet the fault `apart` names.
+     */
+    fun led(lead: String, words: String, between: String = " "): String = when {
+        !words().rightToLeft -> "$lead$between$words"
+        readings(words).firstOrNull() == true -> "${apart(lead)}$between$words"
+        else -> "\u2066$lead$between$words\u2069"
+    }
+
+    /**
+     * The parts of a row the app joins in one text from a name and its own words, such as a file's name and how much of
+     * it arrived, as pieces that each keep a style of their own and joined are the row (the iPhone's `PhoneWords.row`).
+     *
+     * In a language read right to left, a row that holds any of its letters is led by a right-to-left mark and each part
+     * is set apart, so a text that takes its direction from its first letter lays the parts in the language's order
+     * and a Latin name keeps its own. A row all in Latin letters stays as it is, reading left to right as on the desktop.
+     */
+    fun row(parts: List<String>, between: String = " · "): List<String> {
+        val turns = words().rightToLeft && parts.any { part -> part.any { readsRightToLeft(it.code) == true } }
+        return parts.mapIndexed { at, part ->
+            (if (at == 0) (if (turns) "\u200F" else "") else between) + (if (turns) apart(part) else part)
+        }
+    }
 
     /**
      * Words led by a capital, as a heading reads the Mac's lowercase name of a group: its first letter in upper case,
@@ -109,6 +188,8 @@ object PhoneWords {
      * message it does not have, or a blank the fact never filled - so the caller shows the English saved beside it.
      */
     fun word(said: PhoneSaid): String? {
+        // A note is the app's own wording, so it stays bare, as a part does below.
+        if (said.m == PhoneContract.saidNoted) return numbered(said, 0)?.let { worded("feedNoted", listOf(it), null) }
         val blanks = fills(said.m) ?: return null
         val count = count(said.m)
         val filled = mutableListOf<Any>()
@@ -123,15 +204,19 @@ object PhoneWords {
                 continue
             }
             filled += when (fill) {
-                is PhoneSaid.Fill.words -> fill.words
+                is PhoneSaid.Fill.words -> apart(fill.words)
                 // A number in a blank that is not a count shows as the Mac's template writes it.
                 is PhoneSaid.Fill.count -> if (fill.count % 1.0 == 0.0) fill.count.toLong().toString() else fill.count.toString()
                 is PhoneSaid.Fill.time -> PhoneFormats.time(fill.time)
-                is PhoneSaid.Fill.part ->
-                    (if (fill.part.m == PhoneContract.saidList) list(fill.part) else word(fill.part)) ?: return null
+                // The app's own wording stays bare: a part such as "INF-12: " would otherwise take its colon with the key.
+                is PhoneSaid.Fill.part -> when (fill.part.m) {
+                    PhoneContract.saidList -> list(fill.part)
+                    PhoneContract.saidTally -> tally(fill.part)
+                    else -> word(fill.part)
+                } ?: return null
             }
         }
-        return format(said.m, filled, counted)
+        return worded(said.m, filled, counted)
     }
 
     /**
@@ -148,21 +233,47 @@ object PhoneWords {
     }
 
     /**
-     * A card's saved title or button label in the app's language, when its body carries the fact it was saved from, as
-     * the Mac's `wordedCardText` words it; otherwise, or when the phone cannot word that fact, the words as saved.
+     * A tally fill in the app's language, as the Mac's `saidTally` shapes it and `wordSaid` words it: the tallied messages
+     * under "0", "1" and on, each one's own fills under its number and a dot, joined by a middle dot, or null when the
+     * tally is empty or any message is not one this catalog words.
      */
-    fun cardText(text: String, body: String?): String {
-        if (body == null) return text
+    private fun tally(part: PhoneSaid): String? {
+        val given = part.a.orEmpty()
+        val items = mutableListOf<String>()
+        while (given[items.size.toString()] != null) items += numbered(part, items.size) ?: return null
+        return if (items.isEmpty()) null else items.joinToString(" · ")
+    }
+
+    /**
+     * The message a fact keeps under a number, its own fills under that number and a dot, in the app's language: a tally's
+     * items, and the note a line opens with "Noted:" (the Mac's `saidNoted`), whose fills may be messages.
+     */
+    private fun numbered(said: PhoneSaid, at: Int): String? {
+        val given = said.a.orEmpty()
+        val name = (given[at.toString()] as? PhoneSaid.Fill.words)?.words ?: return null
+        val lead = "$at."
+        val own = given.filterKeys { it.startsWith(lead) }.mapKeys { it.key.removePrefix(lead) }
+        return word(PhoneSaid(name, own.ifEmpty { null }))
+    }
+
+    /**
+     * A card's saved title or button label in the app's language, when its body carried the fact it was saved from
+     * (`cardWords`), as the Mac's `wordedCardText` words it; otherwise, or when the phone cannot word that fact, the words
+     * as saved.
+     */
+    internal fun cardText(text: String, words: List<Pair<String, PhoneSaid>>): String =
+        words.firstOrNull { it.first == text }?.let { word(it.second) } ?: text
+
+    /** The saved words a card's body carries a fact for, each beside its fact; a search of the whole body. */
+    internal fun cardWords(body: String): List<Pair<String, PhoneSaid>> {
         val mark = "${PhoneContract.cardWordsMark}=\""
-        val start = body.indexOf(mark).takeIf { it >= 0 }?.plus(mark.length) ?: return text
-        val end = body.indexOf('"', start).takeIf { it >= 0 } ?: return text
+        val start = body.indexOf(mark).takeIf { it >= 0 }?.plus(mark.length) ?: return emptyList()
+        val end = body.indexOf('"', start).takeIf { it >= 0 } ?: return emptyList()
         val raw = body.substring(start, end)
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-        val words = runCatching {
+        return runCatching {
             (PhoneJson.parse(raw) as JsonArray).map { PhoneFields.readString(it["text"]!!) to PhoneSaid.read(it["said"]!!) }
-        }.getOrNull() ?: return text
-        val saved = words.firstOrNull { it.first == text } ?: return text
-        return word(saved.second) ?: text
+        }.getOrDefault(emptyList())
     }
 
     /**

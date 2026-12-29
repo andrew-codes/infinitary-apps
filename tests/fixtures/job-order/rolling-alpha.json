@@ -1,0 +1,121 @@
+{
+  "source": "What GitHub reported for the stand-ins of release.yml: green from the change's own branch run 51747426753, red from run 51747472142, whose workflows are those of commit 6465a3b84a6.",
+  "green": {
+    "mustRun": "resolve notes verify live-catalog linux share-page windows phone release zip update signed-installer watch upload publish",
+    "results": {
+      "resolve": {
+        "result": "success"
+      },
+      "notes": {
+        "result": "success"
+      },
+      "verify": {
+        "result": "success"
+      },
+      "read-mac-retry": {
+        "result": "skipped"
+      },
+      "mac-retry": {
+        "result": "skipped"
+      },
+      "live-catalog": {
+        "result": "success"
+      },
+      "linux": {
+        "result": "success"
+      },
+      "share-page": {
+        "result": "success"
+      },
+      "windows": {
+        "result": "success"
+      },
+      "play": {
+        "result": "skipped"
+      },
+      "phone": {
+        "result": "success"
+      },
+      "release": {
+        "result": "success"
+      },
+      "zip": {
+        "result": "success"
+      },
+      "update": {
+        "result": "success"
+      },
+      "signed-installer": {
+        "result": "success"
+      },
+      "watch": {
+        "result": "success"
+      },
+      "upload": {
+        "result": "success"
+      },
+      "publish": {
+        "result": "success"
+      },
+      "published": {
+        "result": "skipped"
+      }
+    }
+  },
+  "red": {
+    "mustRun": "resolve notes verify live-catalog linux share-page windows phone release zip update signed-installer watch upload publish",
+    "results": {
+      "resolve": {
+        "result": "success"
+      },
+      "notes": {
+        "result": "success"
+      },
+      "verify": {
+        "result": "skipped"
+      },
+      "read-mac-retry": {
+        "result": "skipped"
+      },
+      "mac-retry": {
+        "result": "skipped"
+      },
+      "linux": {
+        "result": "skipped"
+      },
+      "share-page": {
+        "result": "success"
+      },
+      "windows": {
+        "result": "skipped"
+      },
+      "play": {
+        "result": "skipped"
+      },
+      "phone": {
+        "result": "success"
+      },
+      "release": {
+        "result": "success"
+      },
+      "zip": {
+        "result": "skipped"
+      },
+      "update": {
+        "result": "skipped"
+      },
+      "signed-installer": {
+        "result": "skipped"
+      },
+      "watch": {
+        "result": "success"
+      },
+      "upload": {
+        "result": "skipped"
+      },
+      "publish": {
+        "result": "skipped"
+      }
+    }
+  }
+}

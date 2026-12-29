@@ -283,6 +283,12 @@ describe("the presentation pass (INF-1073)", () => {
         cards: { listOpen: () => [], snapshot: () => [] },
         broadcastEvent: (event) => broadcast(event),
         emit: (channel) => pushes.push(channel),
+        // Each push is sent as it is built: the turn it waits for is the push tests'
+        // (`taskProtocol.push.test.ts`).
+        sendTurn: (run) => {
+          run();
+          return () => {};
+        },
       });
       const broadcast = (event: FmEvent) => {
         events.push(event);
@@ -313,6 +319,57 @@ describe("the presentation pass (INF-1073)", () => {
       presentation.dispose();
       protocol.dispose();
       db.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // INF-17250: a busy computer makes a close's board update and this pass late together, and run
+  // from the wait's own timer the two were one stretch of the main thread.
+  it("waits for a turn past the timers due with its wait, which a hold or the stop still ends", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let passes = 0;
+      let turn: (() => void) | undefined;
+      const presentation = new WorkPresentation({
+        tasks: { onChange: () => () => {}, count: () => 0 },
+        protocol: {
+          refreshPresentation: () => {
+            passes += 1;
+            return false;
+          },
+        },
+        broadcastEvent: () => {},
+        ownTurn: (run) => {
+          turn = run;
+          return () => {
+            turn = undefined;
+          };
+        },
+      });
+      presentation.schedule();
+      vi.advanceTimersByTime(PRESENTATION_WAIT_MS);
+      expect(passes).toBe(0);
+      // An ask while the pass waits for its turn shares it.
+      presentation.schedule();
+      turn?.();
+      vi.advanceTimersByTime(PRESENTATION_WAIT_MS);
+      expect(passes).toBe(1);
+
+      presentation.schedule();
+      vi.advanceTimersByTime(PRESENTATION_WAIT_MS);
+      const release = presentation.hold();
+      turn?.();
+      expect(passes).toBe(1);
+      release();
+      vi.advanceTimersByTime(PRESENTATION_WAIT_MS);
+      turn?.();
+      expect(passes).toBe(2);
+
+      presentation.schedule();
+      vi.advanceTimersByTime(PRESENTATION_WAIT_MS);
+      presentation.dispose();
+      expect(turn).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }

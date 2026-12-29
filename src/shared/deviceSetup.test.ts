@@ -160,7 +160,7 @@ describe("the setup card", () => {
     expect(actions[0]).toMatchObject({
       default: true,
       label: "Add a subscription",
-      effect: { kind: "open", target: "subscriptions" },
+      effect: { kind: "open", target: "subscriptions", item: "computer:d1" },
     });
     expect(actions[1]).toMatchObject({
       label: "Sign in to GitHub on Mac mini",

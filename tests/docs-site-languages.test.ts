@@ -88,12 +88,10 @@ describe("the docs site's languages check", () => {
   });
 
   it("refuses a page with no recorded source", () => {
-    const name = pageWith(/^source:/m);
-    const problems = problemsOf(
-      withPage(name, (text) => text.replace(/^source:\n(?: .*\n)*/m, "")),
-      name,
-    );
-    expect(problems.join("\n")).toContain("names no source");
+    const name = pageWith(/./);
+    const recorded = new Map(site.recorded);
+    expect(recorded.delete(`${language?.segment}/${name}`)).toBe(true);
+    expect(problemsOf({ ...site, recorded }, name).join("\n")).toContain("names no source");
   });
 
   const slips: { part: string; pattern: RegExp; edit: (text: string) => string }[] = [
@@ -221,6 +219,7 @@ describe("the docs site's words", () => {
     english: new Map(),
     languages: new Map([["ar", { segment: "ar", pages: new Map() }]]),
     words: new Map(Object.entries(words)),
+    recorded: new Map(),
   });
   const complete = {
     en: wordsFor("en", true),

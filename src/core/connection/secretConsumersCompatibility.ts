@@ -8,6 +8,9 @@ export const DECISION_MODEL_KEYS = contractChange("decision-model-keys");
 /** The Gemini key a call's live voice model uses, kept in Secrets (`live-voice-calls.md`). */
 export const LIVE_VOICE_CALLS = contractChange("live-voice-calls");
 
+/** A custom API connection's key given from Secrets (`custom-api-secret-keys.md`). */
+export const CUSTOM_API_SECRET_KEYS = contractChange("custom-api-secret-keys");
+
 /**
  * Each Secrets `consumer` a later change added, by that change. A view from
  * before it reads `consumer` as a closed set, so one such entry would leave
@@ -17,6 +20,7 @@ const LATER_CONSUMERS: readonly (readonly [SecretConsumer, ContractChangeName])[
   ["web-search", WEB_SEARCH_SERVICES],
   ["decision-models", DECISION_MODEL_KEYS],
   ["live-voice", LIVE_VOICE_CALLS],
+  ["custom-api", CUSTOM_API_SECRET_KEYS],
 ];
 
 const SECRETS_VIEWS = new Set(["inf:secrets:view", "inf:secrets:entry", "inf:secrets:action"]);

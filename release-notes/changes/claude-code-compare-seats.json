@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "claude-code-compare-seats",
+      "reason": "Fixes the repository-only paired Claude Code evaluation: its seats' clients keep the computer's home folder so they stay signed in, and the first mate seat holds the case's repository as a named project with its base files; no app behavior changes."
+    }
+  ]
+}

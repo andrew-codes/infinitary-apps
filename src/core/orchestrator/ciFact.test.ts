@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { BATCH_CHECK } from "@shared/batches";
+import { type CheckItem, currentCheckSummary } from "@shared/checkSnapshot";
+import { setCurrentLanguage } from "@shared/i18n/current";
+import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
+import { loadLanguage } from "@shared/i18n/load";
+import { CATALOG_LANGUAGES } from "@shared/i18n/messages.generated";
+import { afterEach, describe, expect, it } from "vitest";
+import type { TaskDelivery } from "../storage/taskRecords";
 import { ciFactOf, ciFactWords } from "./ciFact";
 
 describe("the recorded CI reading the Firstmate reads", () => {
@@ -49,5 +56,52 @@ describe("the recorded CI reading the Firstmate reads", () => {
       overall: "red",
       ageMinutes: 0,
     });
+  });
+});
+
+// Intent: text served to a model stays English whatever the captain's language
+// (docs/i18n.md, "What stays English"), and crew_status and a report wake serve this fact
+// (INF-16706); a person's views keep reading the same checks in their language.
+describe("the recorded checks words while the app speaks another language", () => {
+  afterEach(() => setCurrentLanguage(SOURCE_LANGUAGE));
+
+  const now = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const reading = (items: CheckItem[]): TaskDelivery => ({
+    mode: "queue-pr",
+    ci: "pending",
+    ciAt: now - 60_000,
+    headSha: "5f0c2e9a41d7",
+    checks: { headSha: "5f0c2e9a41d7", absenceDeclared: false, items },
+  });
+  const waitingForBatch = reading([
+    { name: "unit-tests", state: "success" },
+    { name: BATCH_CHECK, state: "pending" },
+  ]);
+  const requiredUnreported = reading([
+    { name: "unit-tests", state: "success" },
+    { name: "CodeQL", state: "neutral", manual: true, expected: true },
+  ]);
+
+  it.each(CATALOG_LANGUAGES)("serves them in English in %s", async (tag) => {
+    await loadLanguage(tag);
+    setCurrentLanguage(tag);
+    const batch = ciFactOf(waitingForBatch, now);
+    expect(batch?.checksWords).toBe("waiting for its batch · 1 passed");
+    expect(batch && ciFactWords(batch)).toBe(
+      " The app's recorded checks: waiting for its batch · 1 passed (read 1 min ago, head 5f0c2e9); a merge rechecks them fresh.",
+    );
+    expect(ciFactOf(requiredUnreported, now)?.checksWords).toBe(
+      "1 passed · 1 required, not reported",
+    );
+  });
+
+  it("leaves the app speaking the person's language once it serves them", async () => {
+    await loadLanguage("de");
+    setCurrentLanguage("de");
+    ciFactOf(waitingForBatch, now);
+    expect(currentCheckSummary(waitingForBatch)?.words).toBe("wartet auf sein Bündel · 1 passed");
+    expect(currentCheckSummary(requiredUnreported)?.words).toBe(
+      "1 passed · 1 erforderlich, nicht gemeldet",
+    );
   });
 });

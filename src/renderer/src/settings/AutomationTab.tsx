@@ -24,6 +24,8 @@ import { AutomationSetup } from "./AutomationSetup";
 import { messageOf } from "./automationParts";
 import {
   AUTOMATION_SHEET_WORDS,
+  automationRunbookName,
+  automationRunbookNote,
   automationStoppedNote,
   automationStoppedWhen,
   blankForm,
@@ -188,6 +190,13 @@ export function AutomationTab() {
                       automationNextShort(rule)
                     )
                   }
+                  {...(rule.runbook
+                    ? {
+                        rest: m.settingsAutomationComesWith({
+                          runbook: automationRunbookName(rule.runbook),
+                        }),
+                      }
+                    : {})}
                   selected={selected === rule.id}
                   onClick={() => select(rule.id)}
                 />
@@ -279,8 +288,8 @@ function Sheet({
   const ids = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A brought rule has no Setup: its runbook owns it (docs/automation.md, "The heartbeat").
-  const parts = rule?.brought ? PARTS.filter((one) => one !== "setup") : PARTS;
+  // A brought rule has no Setup: its runbook owns it (docs/automation.md, "Rules a runbook brings").
+  const parts = rule?.runbook?.brought ? PARTS.filter((one) => one !== "setup") : PARTS;
   const shownPart = !rule ? "setup" : parts.includes(part) ? part : "history";
   const toggle = async () => {
     if (!rule) return;
@@ -465,10 +474,15 @@ function NoteSlot({ rule }: { rule: AutomationRule | undefined }) {
       </div>
     );
   }
-  if (rule?.brought) {
+  if (rule?.runbook) {
     return (
-      <div data-automation-brought role="status" style={NOTE_BOX}>
-        {m.settingsAutomationBroughtNote()}
+      <div
+        data-automation-brought={rule.runbook.brought ? "" : undefined}
+        data-automation-tied={rule.runbook.brought ? undefined : ""}
+        role="status"
+        style={NOTE_BOX}
+      >
+        {automationRunbookNote(rule.runbook)}
       </div>
     );
   }

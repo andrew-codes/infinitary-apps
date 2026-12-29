@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { ServedMessage, ServedState } from "../orchestrator/seat";
 import type { SessionClock } from "../session/bounds";
 import type { PersonalResourceDigests } from "../session/personalResources";
@@ -9,8 +11,9 @@ import type {
   SessionRecordStore,
   SessionSidecarRecord,
 } from "../storage/sessionRecordStore";
+import { cutCopyOf } from "./claudeCutCopy";
 import type { ClaudeTranscriptLookup } from "./claudeTranscript";
-import { chainTo, PrefixDigest } from "./prefixDigest";
+import { chainTo, PrefixDigest, type PrefixFingerprint } from "./prefixDigest";
 
 /** A message a rolling session pushed to its client, and whether a turn took it in. */
 export type Pushed = {
@@ -33,7 +36,7 @@ type ContractRecord = Extract<SessionSidecarRecord, { kind: "contract" }>;
  */
 export class ClaudeSessionRecord {
   /** The fingerprint of the recorded chain each prompt was appended to, read as it grows. */
-  private readonly prefix = new PrefixDigest();
+  private readonly prefix: PrefixDigest;
   private readonly mirrors = new Set<Promise<void>>();
   /** The client's transcript stopped extending the app's copy, and the log says so. */
   private divergedNoted = false;
@@ -43,7 +46,9 @@ export class ClaudeSessionRecord {
     private transcripts: ClaudeTranscriptLookup,
     private readonly clock: SessionClock,
     private readonly note: (line: string) => void,
-  ) {}
+  ) {
+    this.prefix = new PrefixDigest((entry) => store.json(entry as SessionRecordEntry));
+  }
 
   /** The Claude Code folder whose transcripts this record reads. */
   get clientFolder(): string {
@@ -58,6 +63,11 @@ export class ClaudeSessionRecord {
   /** Where the client keeps a session's transcript, or null when it has none. */
   clientTranscript(sessionId: string): string | null {
     return this.transcripts.read(sessionId);
+  }
+
+  /** Whether the client has a transcript of the session, looked for wherever it can be. */
+  async clientHolds(sessionId: string): Promise<boolean> {
+    return (await this.transcripts.find(sessionId)) !== null;
   }
 
   /**
@@ -187,6 +197,42 @@ export class ClaudeSessionRecord {
     };
   }
 
+  /**
+   * The cut copy of a session (`claudeCutCopy.ts`) under `to`, written where
+   * the client resumes from; false when there is nothing worth cutting.
+   * `ready` is waited for between judging the cut and making it, so a session
+   * kept whole never lets go of its client, and again once it is made; it
+   * answers whether to go on, and a no leaves no copy behind. The
+   * copy takes the contract its original started under, which is the prompt
+   * the client recorded in the lines carried over.
+   */
+  async cut(from: string, to: string, ready: () => Promise<boolean>): Promise<boolean> {
+    const source = this.clientTranscript(from);
+    if (!source || !cutCopyOf(await readFile(source), from, to)) return false;
+    if (!(await ready())) return false;
+    // Read again: the client writes the last of its transcript as it exits.
+    const transcript = await readFile(source);
+    const copy = cutCopyOf(transcript, from, to);
+    if (!copy || this.clientTranscript(from) !== source) return false;
+    const started = this.startedUnder(from);
+    const opened = join(dirname(source), `${to}.jsonl`);
+    let kept = false;
+    try {
+      await this.store.begin(to, copy.text, [
+        ...(started ? [started] : []),
+        { kind: "cut", at: this.clock.now(), from, lines: copy.lines },
+      ]);
+      await writeFile(opened, copy.text, { flag: "wx", mode: 0o600 });
+      kept = await ready();
+    } finally {
+      if (!kept) {
+        await rm(opened, { force: true });
+        await this.store.discard(to);
+      }
+    }
+    return kept;
+  }
+
   personalAtStart(sessionId: string): PersonalResourceDigests | undefined {
     const started = this.store.sidecar(sessionId).find((record) => record.kind === "served");
     return started?.kind === "served" ? started.personalResources : undefined;
@@ -295,7 +341,7 @@ export class ClaudeSessionRecord {
             const { found, ...served } = asServed(first);
             return {
               ...served,
-              prefix: found ? this.prefix.of(chainTo(byUuid, served.parentEntryId)) : null,
+              prefix: found ? this.prefixOf(chainTo(byUuid, served.parentEntryId)) : null,
             };
           })()
         : null;
@@ -308,6 +354,17 @@ export class ClaudeSessionRecord {
     return { sessionFile: this.store.transcriptPath(sessionId), prompt, steers };
   }
 
+  /** The chain's fingerprint, or null when the copy could not be read for it: a turn closes either way. */
+  private prefixOf(chain: SessionRecordEntry[]): PrefixFingerprint | null {
+    try {
+      return this.prefix.of(chain);
+    } catch (caught) {
+      // i18n-exempt: a line in the app's log
+      this.note(`the prompt's prefix could not be read: ${String(caught)}`);
+      return null;
+    }
+  }
+
   /**
    * The model the client swapped a session off, read from the app's copy of
    * its transcript: the first session-wide refusal fallback it recorded
@@ -316,8 +373,8 @@ export class ClaudeSessionRecord {
    */
   swappedFrom(sessionId: string): string | undefined {
     const entry = this.store
-      .entries(sessionId)
-      .find(
+      .index(sessionId)
+      .entries.find(
         (each) =>
           each.type === "system" &&
           each.subtype === "model_refusal_fallback" &&

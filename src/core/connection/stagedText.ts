@@ -24,12 +24,19 @@ export const STAGED_TEXT_MIN_BYTES = 1024 * 1024;
 export const STAGED_MAX_BYTES = 2 * CONNECTION_MAX_FRAME_BYTES;
 export const STAGED_MAX = 64;
 
+const encoder = new TextEncoder();
+
+/** Counted without Node's `Buffer`, since a paired browser's page packs its requests here too (src/web/doorLink.ts). */
+function utf8Bytes(text: string): number {
+  return encoder.encode(text).length;
+}
+
 /** Whether `staged` stays within what the home holds for one request (`STAGED_MAX` and `STAGED_MAX_BYTES`). */
 export function stagedFitsLimits(staged: readonly StageFrame[]): boolean {
   if (staged.length > STAGED_MAX) return false;
   let bytes = 0;
   for (const frame of staged) {
-    bytes += Buffer.byteLength(frame.text, "utf8");
+    bytes += utf8Bytes(frame.text);
     if (bytes > STAGED_MAX_BYTES) return false;
   }
   return true;
@@ -38,7 +45,8 @@ export function stagedFitsLimits(staged: readonly StageFrame[]): boolean {
 /**
  * Packs one `invoke` request into the JSON frames to write on the wire, staging strings of at
  * least `STAGED_TEXT_MIN_BYTES` when the request exceeds `STAGE_ABOVE_BYTES` and `canStage` holds,
- * naming `held`, the digest of an answer the view holds to the same read (`held-answers`), when given.
+ * naming `held`, the digest of an answer the view holds to the same read (`held-answers`), and
+ * `once`, the view's own id for the request (`request-outcomes`), when given.
  * Returns `null` when staged counts/bytes exceed `STAGED_MAX` / `STAGED_MAX_BYTES` or any frame
  * exceeds `CONNECTION_MAX_FRAME_BYTES`, so the caller refuses before writing anything.
  */
@@ -48,13 +56,20 @@ export function packInvokeFrames(
   args: unknown,
   canStage: boolean,
   held?: string,
+  once?: string,
 ): { frames: string[]; staged: StageFrame[]; compact: unknown; wasStaged: boolean } | null {
-  const asked = { t: "invoke", id, channel: wireChannel, ...(held ? { held } : {}) };
+  const asked = {
+    t: "invoke",
+    id,
+    channel: wireChannel,
+    ...(held ? { held } : {}),
+    ...(once ? { once } : {}),
+  };
   let text = JSON.stringify({ ...asked, args });
   let ahead: StageFrame[] = [];
   let compact: unknown = args;
   let wasStaged = false;
-  if (Buffer.byteLength(text, "utf8") > STAGE_ABOVE_BYTES && canStage) {
+  if (utf8Bytes(text) > STAGE_ABOVE_BYTES && canStage) {
     const split = stagedArgs(id, args);
     ahead = split.staged;
     compact = split.args;
@@ -64,7 +79,7 @@ export function packInvokeFrames(
   const frames = [...ahead.map((frame) => JSON.stringify(frame)), text];
   if (
     !stagedFitsLimits(ahead) ||
-    frames.some((frame) => Buffer.byteLength(frame, "utf8") > CONNECTION_MAX_FRAME_BYTES)
+    frames.some((frame) => utf8Bytes(frame) > CONNECTION_MAX_FRAME_BYTES)
   )
     return null;
   return { frames, staged: ahead, compact, wasStaged };
@@ -107,7 +122,7 @@ export function stagedArgs(
   const staged: StageFrame[] = [];
   const walk = (value: unknown): unknown => {
     if (typeof value === "string") {
-      if (Buffer.byteLength(value, "utf8") < STAGED_TEXT_MIN_BYTES) return value;
+      if (utf8Bytes(value) < STAGED_TEXT_MIN_BYTES) return value;
       const key = String(staged.length);
       staged.push({ t: "stage", id, key, text: value });
       return { $staged: key } satisfies Placeholder;
@@ -142,7 +157,7 @@ export class StagedTexts {
       this.held = new Map();
       this.bytes = 0;
     }
-    const bytes = Buffer.byteLength(frame.text, "utf8");
+    const bytes = utf8Bytes(frame.text);
     if (this.held.has(frame.key)) return;
     if (this.held.size >= STAGED_MAX || this.bytes + bytes > STAGED_MAX_BYTES) return;
     this.held.set(frame.key, frame.text);

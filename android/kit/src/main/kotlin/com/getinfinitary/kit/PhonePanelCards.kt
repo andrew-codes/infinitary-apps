@@ -84,13 +84,16 @@ class PhonePanelCards {
 
     /**
      * A card a header button names, put up by the app itself on the captain's tap, so it comes to the front. Its id is its
-     * name, so a second press brings the same card forward; the button's data stands in for the card's own.
+     * name, so a second press brings the same card forward; the button's data stands in for the card's own. One of the
+     * app's own panels' cards is titled in the app's language, as the desktop words it (`PhonePanelWords.appCardTitle`), or
+     * by the computer's English for one this app has no words for.
      */
     fun emitNamed(panel: PhonePanel, name: String, data: JsonElement?): String? {
         val declared = panel.cards[name] ?: return null
         if (declared.view !in panel.cardViews) return null
+        val title = if (panel.isApp) PhonePanelWords.appCardTitle(panel.id, name) ?: declared.title else declared.title
         val card = PhoneJson.obj(
-            "id" to PhoneJson.of(name), "view" to PhoneJson.of(declared.view), "title" to PhoneJson.of(declared.title),
+            "id" to PhoneJson.of(name), "view" to PhoneJson.of(declared.view), "title" to PhoneJson.of(title),
             "width" to declared.width?.let(PhoneJson::of), "height" to declared.height?.let(PhoneJson::of),
             "data" to (data ?: declared.data),
         )

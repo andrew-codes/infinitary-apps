@@ -1,0 +1,68 @@
+name: cut-second-look
+
+# A check of an alpha cut that passed only on a second look (docs/alpha.md,
+# "Failed alpha checks"): it failed once, then passed three more rounds, or a
+# second try on a new machine, so it did not stop the cut. release.yml starts
+# this run for every cut with such a check, one another job stopped included,
+# and never otherwise.
+# Its name and summary give the cut, the test file or the check, the job and
+# the first failure's log, for whoever repairs the cause. It reads the cut's own
+# jobs and logs (scripts/cut-second-look.mjs), and nothing waits on it.
+
+run-name: Second look in ${{ inputs.cut }} · ${{ inputs.checks }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      cut:
+        description: The version the cut builds
+        required: true
+        type: string
+      run:
+        description: The id of the cut's run, the number in its page's address
+        required: true
+        type: string
+      attempt:
+        description: The attempt of that run whose checks needed a second look
+        required: true
+        type: string
+      checks:
+        description: The test files with their jobs and the checks tried on a new machine, for this run's name only; the summary reads them from the cut
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cut-second-look-${{ inputs.run }}-${{ inputs.attempt }}
+  cancel-in-progress: false
+
+jobs:
+  name:
+    name: Manual request · Name the checks that needed a second look
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Actions reads for the cut's jobs and their logs.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/batch-stop.mjs
+            scripts/cut-second-look.mjs
+            scripts/github-patience.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          CUT: ${{ inputs.cut }}
+          RUN: ${{ inputs.run }}
+          ATTEMPT: ${{ inputs.attempt }}
+        with:
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {nameSecondLooks} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/cut-second-look.mjs`).href);
+            await nameSecondLooks({github, context, core, cut: process.env.CUT, run: Number(process.env.RUN), attempt: Number(process.env.ATTEMPT)});

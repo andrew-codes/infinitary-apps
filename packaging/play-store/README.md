@@ -2,11 +2,11 @@
 
 The Android listing's text and shared graphics live here. A release move adds the generated pictures before it checks or publishes the listing (`docs/android.md`, “The listing”).
 
-- `listings/<locale>/title.txt`, `short-description.txt` and `full-description.txt` hold the words in each of the 13 catalog languages. Play takes up to 30, 80 and 4,000 characters, respectively.
+- `listings/<locale>/title.txt`, `short-description.txt` and `full-description.txt` hold the words in each of the 14 catalog languages. Play takes up to 30, 80 and 4,000 characters, respectively.
 - `listings/en-US/graphics/icon/icon.png` is the 512 by 512 app icon, drawn from `.claude/skills/infinitary-design/assets/app-icon.svg`. Play rounds its corners.
 - `listings/en-US/graphics/feature-graphic/feature-graphic.png` is the mark and the name in Space Grotesk, 1024 by 500 without alpha.
 
-Play's locale codes differ from the App Store's: `ar` is `ar-SA` there, `ja-JP` is `ja`, `ko-KR` is `ko`, `pl-PL` is `pl`, `ru-RU` is `ru`, `zh-CN` is `zh-Hans` and `zh-TW` is `zh-Hant`. Play shows every language the English pictures unless a language has its own. The production listing prepares all 13 sets.
+Play's locale codes differ from the App Store's: `ar` is `ar-SA` there, `ja-JP` is `ja`, `ko-KR` is `ko`, `pl-PL` is `pl`, `cs-CZ` is `cs`, `ru-RU` is `ru`, `zh-CN` is `zh-Hans` and `zh-TW` is `zh-Hant`. Play shows every language the English pictures unless a language has its own. The production listing prepares all 14 sets.
 
 ## Capture and review
 

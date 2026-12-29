@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "settings-row-long-run-wraps",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Settings rows keep long paths and addresses inside the row",
+      "body": "When a setting's words hold a run with no space, such as a long path or address, that run now wraps at the edge of the row's words. It no longer runs under the setting's control and past the row in a small window.",
+      "noPicture": "It shows only when a setting's words hold a run with no space wider than the row's words, which the English Settings screens do not have.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

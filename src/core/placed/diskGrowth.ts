@@ -2,7 +2,7 @@ import { relative, sep } from "node:path";
 import { type DiskGrowth, diskGrowthSchema } from "@shared/diskResources";
 import type { DiskFolder, FolderSize } from "./diskFolders";
 import type { DiskFile } from "./diskOpenFiles";
-import { deepestWriters } from "./diskWriters";
+import { deepestWriters, type ProcessTable, processTable } from "./diskWriters";
 import type { ProcessReading } from "./processResources";
 import { under } from "./workingFolders";
 
@@ -72,7 +72,7 @@ function byFile(frame: DiskFrame<OwnedDiskFile>) {
  * writer the warning names, chosen as the disk pause chooses: a running writer
  * that started no other, one that also reads the file first.
  */
-function namedWriter(file: HeldFile, processes: readonly ProcessReading[] | undefined) {
+function namedWriter(file: HeldFile, processes: ProcessTable | undefined) {
   const writers = [...file.writers];
   const owners = new Set(writers.map(([, descriptor]) => ownerIdentity(descriptor)));
   if (owners.size !== 1) return;
@@ -105,16 +105,20 @@ export function openFileGrowth(
 ): GrowthOnVolume[] {
   const result: GrowthOnVolume[] = [];
   const before = byFile(previous);
+  // Only a file that grew needs its writer chosen; most open files do not grow between scans.
+  let table: ProcessTable | undefined;
   for (const [key, file] of byFile(current)) {
     const old = before.get(key);
-    const named = namedWriter(file, current.processes);
-    if (!old || !named?.writer) continue;
+    if (!old) continue;
+    const growthBytesPerMinute = rate(old.size, file.size, current.at - previous.at);
+    if (!growthBytesPerMinute) continue;
+    if (current.processes) table ??= processTable(current.processes);
+    const named = namedWriter(file, table);
+    if (!named?.writer) continue;
     // Continuity is the same file under the same owner, whichever programs hold it.
     const oldOwners = new Set([...old.writers.values()].map(ownerIdentity));
     if (oldOwners.size !== 1 || !oldOwners.has(named.owner)) continue;
     const [writer, descriptor] = named.writer;
-    const growthBytesPerMinute = rate(old.size, file.size, current.at - previous.at);
-    if (!growthBytesPerMinute) continue;
     const program = descriptor.program.slice(0, 256);
     const folder = descriptor.folder;
     const candidate = diskGrowthSchema.safeParse(

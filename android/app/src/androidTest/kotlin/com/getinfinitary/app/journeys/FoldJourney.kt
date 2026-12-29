@@ -1,7 +1,6 @@
 package com.getinfinitary.app.journeys
 
 import android.graphics.Rect
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
@@ -84,9 +83,9 @@ class FoldJourney : KeyboardJourney() {
             tapSettingsRow("settings-appearance")
             val split = until("Split at the fold shows once a fold was seen") { scrolledTo("phone-fold-split") }
             assertTrue("Split at the fold starts on", split.isChecked)
-            split.click()
+            split.tapWhenStill()
             until("a tap turns Split at the fold off") { device.findObject(By.res("phone-fold-split"))?.takeIf { !it.isChecked } }
-            while (exists(By.res("settings-sheet")) || exists(By.res("settings-back"))) { back(); device.waitForIdle() }
+            while (exists(By.res("settings-sheet")) || exists(By.res("settings-back"))) { back(); CardNodes.awaitSettled() }
             // Off, the window lays out as a tablet of its shape: wider than tall keeps a tablet's sidebar, short of the
             // fold; taller than wide, as the emulator's open inner screen is, has one column whose message box crosses it.
             val off = if (device.displayWidth > device.displayHeight) {
@@ -124,12 +123,7 @@ class FoldJourney : KeyboardJourney() {
 
     /** Reads `read` until it answers, or fails with `why` and the screen's tree. */
     private fun <T : Any> until(why: String, read: () -> T?): T {
-        val deadline = SystemClock.uptimeMillis() + SETTLE_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            read()?.let { return it }
-            SystemClock.sleep(250)
-        }
-        return read() ?: throw AssertionError("$why\n${dump()}")
+        return eventually(why, SETTLE_MS, read)
     }
 
     private companion object {

@@ -133,8 +133,8 @@ class PanelFilesJourney : TalkJourney() {
             part = pageParts().firstOrNull { it.words == words && it.place.height() > 0 && inScreen(it.place) }
             part != null
         }
-        device.click(part!!.place.centerX(), part!!.place.centerY())
-        device.waitForIdle()
+        device.tapWhenStill(part!!.place.centerX(), part!!.place.centerY())
+        CardNodes.awaitSettled()
     }
 
     /** Another app's window shows the file, and the app's cache holds the copy under the file's name; answers the copy. */

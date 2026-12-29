@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "local-merge-rebuild-test-waits-for-park",
+      "reason": "Only a test changes: the local merge rebuild cases wait for a landed task's working copy to be parked before they end, so the unit run's temp check no longer finds their folder left behind. The app is unchanged."
+    }
+  ]
+}

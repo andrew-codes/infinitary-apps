@@ -21,23 +21,29 @@ object PhoneCardLinks {
     /** One length in the Share sheet's Link lasts list: open to pick now, or listed with the day it opens. */
     data class Length(val days: Int, val open: Boolean, val words: String)
 
-    data class Allowance(val inUse: Int, val links: Int, val days: Int, val grows: Double?) {
+    /** [unlimited]: the share service counts no open links for this first mate; an older computer never says so. */
+    data class Allowance(val inUse: Int, val links: Int, val days: Int, val grows: Double?, val unlimited: Boolean = false) {
         companion object {
             fun read(value: JsonElement?): Allowance = Allowance(
                 inUse = value["inUse"].whole ?: 0,
                 links = value["links"].whole ?: PhoneContract.shareLinks,
                 days = value["days"].whole ?: PhoneContract.shareDays,
                 grows = value["grows"].numeric,
+                unlimited = value["unlimited"].flag,
             )
         }
     }
 
-    data class Link(val id: String, val cardId: String, val url: String, val expiresAt: Double, val changed: Boolean, val showDecision: Boolean) {
+    /** [preview]: the link's own preview, `kept` by the share service, `unsure` while it has not said, null for none. */
+    data class Link(
+        val id: String, val cardId: String, val url: String, val expiresAt: Double, val changed: Boolean, val showDecision: Boolean,
+        val preview: String? = null,
+    ) {
         companion object {
             fun read(value: JsonElement?): Link? {
                 val id = value["id"].text ?: return null
                 val url = value["url"].text ?: return null
-                return Link(id, value["cardId"].text ?: "", url, value["expiresAt"].numeric ?: 0.0, value["changed"].flag, value["showDecision"].flag)
+                return Link(id, value["cardId"].text ?: "", url, value["expiresAt"].numeric ?: 0.0, value["changed"].flag, value["showDecision"].flag, value["preview"].text)
             }
         }
     }
@@ -113,6 +119,46 @@ object PhoneCardLinks {
                 )
             }
         }
+    }
+
+    /**
+     * What a post or chat would show for the link now (`linkPostSchema`): the exact picture and words that leave on Create
+     * link or Update link, or the picture every link shares and why ([sealed]). [id] names them for the press that sends
+     * them, and is null when the shared picture stands in; [picture] is the JPEG, base64.
+     */
+    data class Post(val on: Boolean, val sealed: String?, val id: String?, val title: String, val description: String, val picture: String) {
+        companion object {
+            /** Null while the share service is closed to previews, when the sheet offers none. */
+            fun read(value: JsonElement?): Post? {
+                if (!value["offered"].flag) return null
+                return Post(
+                    value["on"].flag, value["sealed"].text, value["id"].text, value["title"].text ?: "",
+                    value["description"].text ?: "", value["picture"].text ?: return null,
+                )
+            }
+        }
+    }
+
+    /** What Update link would change about the link's preview. */
+    enum class PostOwed { Add, Remove }
+
+    /**
+     * The sentence under the preview, as SharePosts.tsx: who sees it, or why the link shows the shared picture. It is about
+     * the link as Update link would leave it, so there is none while the link holds a preview it would take away.
+     */
+    fun postWords(post: Post, on: Boolean, owed: PostOwed?): String? = when {
+        owed == PostOwed.Remove -> null
+        !on -> PhoneMessages.`cardSharePostsOff`()
+        post.sealed == "scripts" -> PhoneMessages.`cardSharePostsScripts`()
+        post.sealed == "failed" -> PhoneMessages.`cardSharePostsFailed`()
+        else -> PhoneMessages.`cardSharePostsOn`()
+    }
+
+    /** Whether Update link would change what the link shows in posts: add the preview shown, or take one away. */
+    fun postOwed(post: Post?, on: Boolean, link: Link): PostOwed? = when {
+        post == null -> null
+        on && post.id != null -> PostOwed.Add.takeIf { link.preview != "kept" }
+        else -> PostOwed.Remove.takeIf { link.preview != null }
     }
 
     /** An answer of the computer's: what it made, or its refusal by the computer's word for it. */
@@ -206,6 +252,9 @@ object PhoneCardLinks {
     private val CONTROLS = Regex("[\\p{Cc}\\p{Cf}\\u2028\\u2029]+")
     private val SPACES = Regex(" {2,}")
 
+    /** The marks that order a right-to-left language's line on the screen (`PhoneWords`), which a typed name never holds (`plainName`). */
+    private const val MARKS = "\u200F\u2068\u2069"
+
     /**
      * A typed name with its control and format characters - line breaks, direction overrides and isolates - made spaces,
      * so a name cannot start a line of its own or turn "(name not checked)" around.
@@ -232,7 +281,7 @@ object PhoneCardLinks {
      * behind "> ", so no line break in the note can end the marking.
      */
     fun noteQuote(note: Note): String =
-        (listOf(PhoneMessages.`cardLinkNoteQuote`(`who` = voterWords(note.voter, onScreen = false))) + note.text.split(LINES).map { "> $it" })
+        (listOf(PhoneMessages.`cardLinkNoteQuote`(`who` = voterWords(note.voter, onScreen = false)).filterNot { it in MARKS }) + note.text.split(LINES).map { "> $it" })
             .joinToString("\n")
 
     /** The quote after what is already typed, a blank line between them. */
@@ -267,8 +316,9 @@ object PhoneCardLinks {
         }
     }
 
-    /** The allowance line: links in use, and in the first week how it grows. */
+    /** The allowance line: links in use, without a limit when the service counts none, and in the first week how it grows. */
     fun allowanceWords(allowance: Allowance): String {
+        if (allowance.unlimited) return PhoneMessages.`cardShareAllowanceUnlimited`(`count` = allowance.inUse)
         val inUse = PhoneMessages.`cardShareAllowance`(`inUse` = number(allowance.inUse), `links` = number(allowance.links))
         if (allowance.links >= PhoneContract.shareLinks) return inUse
         val links = number(allowance.links)
@@ -298,11 +348,12 @@ object PhoneCardLinks {
         else -> PhoneMessages.`cardShareRefusedUnavailable`()
     }
 
-    fun kindWords(kind: String): String = when (kind) {
+    /** A key with its words was found by the name before it, such as `API_KEY=`, and may be ordinary text. */
+    fun kindWords(detail: Detail): String = when (detail.kind) {
         "computer" -> PhoneMessages.`cardShareKindComputer`()
         "email" -> PhoneMessages.`cardShareKindEmail`()
         "address" -> PhoneMessages.`cardShareKindAddress`()
-        "key" -> PhoneMessages.`cardShareKindKey`()
+        "key" -> if (detail.text == null) PhoneMessages.`cardShareKindKey`() else PhoneMessages.`cardShareKindNamed`()
         else -> PhoneMessages.`cardShareKindPath`()
     }
 

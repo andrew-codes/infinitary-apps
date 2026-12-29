@@ -2,7 +2,14 @@ import { expect, test } from "@playwright/test";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { launchApp } from "./launch";
 import { projectSettings } from "./projects";
-import { focusOn, pressKey, pressWindowKey } from "./windowKeys";
+import {
+  focusOn,
+  pressKey,
+  pressWindowKey,
+  runFromSearch,
+  typeInto,
+  untilFocused,
+} from "./windowKeys";
 
 /**
  * The captain's ask: a project's settings open on a page of their own, not
@@ -38,16 +45,8 @@ test("a project's page opens, moves between its repositories and goes back by ke
 
     const walletTab = page.locator(`[data-repository-tab="${wallet.id}"]`);
     const apiTab = page.locator(`[data-repository-tab="${api.id}"]`);
-    const name = page
-      .locator("[data-project-box]")
-      .getByLabel(m.settingsProjectsNameLabel(), { exact: true });
-    const suggestTags = page.getByRole("button", { name: m.settingsProjectsTagsSuggest() });
-    const addTag = page.locator("[data-tag-add]");
-    await pressKey(name, "Tab");
-    await expect(suggestTags).toBeFocused();
-    await pressKey(suggestTags, "Tab");
-    await expect(addTag).toBeFocused();
-    await pressKey(addTag, "Tab");
+    // The settings follow the project's name at once: the tabs are the next Tab stop (INF-17677, candidate 17).
+    await pressKey(back, "Tab");
     await expect(walletTab).toBeFocused();
     await expect(walletTab).toHaveAttribute("aria-selected", "true");
 
@@ -58,6 +57,28 @@ test("a project's page opens, moves between its repositories and goes back by ke
     await expect(apiTab).toHaveAttribute("aria-selected", "true");
     await expect(projectSettings(page, api.id)).toBeVisible();
     await expect(projectSettings(page, wallet.id)).toHaveCount(0);
+
+    // The last tab, Whole project, holds the project's own name and tags.
+    const wholeTab = page.locator("[data-whole-project-tab]");
+    const whole = page.locator("[data-whole-project]");
+    await pressKey(apiTab, "ArrowRight");
+    await expect(wholeTab).toBeFocused();
+    await expect(whole).toHaveCount(0);
+    await pressKey(wholeTab, "Enter");
+    await expect(wholeTab).toHaveAttribute("aria-selected", "true");
+    await expect(projectSettings(page, api.id)).toHaveCount(0);
+    await expect(whole.getByLabel(m.settingsProjectsNameLabel(), { exact: true })).toHaveValue(
+      "wallet",
+    );
+    await expect(whole.locator("[data-tag-add]")).toBeVisible();
+    await pressKey(wholeTab, "ArrowRight");
+    await expect(walletTab).toBeFocused();
+    await pressKey(walletTab, "End");
+    await expect(wholeTab).toBeFocused();
+    await pressKey(wholeTab, "ArrowLeft");
+    await expect(apiTab).toBeFocused();
+    await pressKey(apiTab, "Enter");
+    await expect(projectSettings(page, api.id)).toBeVisible();
 
     const addTab = page.locator("[data-add-repository-tab]");
     await pressKey(apiTab, "Tab");
@@ -77,6 +98,19 @@ test("a project's page opens, moves between its repositories and goes back by ke
     await pressKey(apiTab, "Escape");
     await expect(line).toBeFocused();
     await expect(back).toHaveCount(0);
+
+    // Find a setting opens the project on its Whole project tab.
+    await runFromSearch(app, page, "settings.find");
+    const search = page.getByRole("dialog", { name: m.shellSettingSearchLabel(), exact: true });
+    await untilFocused(search.getByRole("combobox"));
+    await typeInto(search.getByRole("combobox"), "whole project");
+    await expect(search.getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(search).toHaveCount(0);
+    await expect(whole).toBeVisible();
+    await expect(wholeTab).toBeFocused();
+    await pressKey(wholeTab, "Escape");
+    await expect(line).toBeFocused();
 
     await pressKey(line, " ");
     await expect(back).toBeFocused();

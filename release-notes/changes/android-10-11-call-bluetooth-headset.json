@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-10-11-call-bluetooth-headset",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Calls reach your Bluetooth headset on Android 10 and 11",
+      "body": "On a phone with Android 10 or 11, a call with the first mate played from the phone's earpiece while a Bluetooth headset was connected. The call now plays in the headset and hears you through its microphone. If the headset does not join within 5 seconds, or drops out during the call, the call plays on the loudspeaker instead.",
+      "noPicture": "Nothing looks different; only where the call plays and listens changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

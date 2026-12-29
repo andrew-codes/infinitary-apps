@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "refresh-read-ledger",
+      "reason": "Only the record of what each unit test reads, one unit test and its testing page change; the app is unchanged."
+    }
+  ]
+}

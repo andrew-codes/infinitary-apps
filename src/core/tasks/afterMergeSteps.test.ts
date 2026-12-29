@@ -417,6 +417,8 @@ describe("after-merge steps at the merge", () => {
 
     expect(continueTasks(tasks)).toEqual([]);
     expect(tasks.get(queues.id)).toMatchObject({ status: "open", startPolicy: "when-ready" });
+    // The clock's wait for Start ends at this line, whatever later moves the task's row.
+    expect(tasks.startMoves(queues.id, 0).map((each) => each.move)).toEqual(["queued"]);
     expect(tasks.graph.listReady().map((row) => row.id)).not.toContain(queues.id);
     expect(tasks.delivery.filedAfterMergeSteps(origin.id)).toEqual([
       { key: queues.key, title: queues.title },
@@ -597,7 +599,7 @@ describe("after-merge steps at the merge", () => {
     const words = afterMergeWords(crew, firstmate);
     expect(words).toContain(`${filed[0]?.key} "${filed[0]?.title}"`);
     expect(words).toContain(`${row?.key} "${INF2959_RULE_STEP.title}": ${INF2959_RULE_STEP.goal}`);
-    expect(words).toContain("settle_task done, why finished");
+    expect(words).toContain("infinitary-task-axi settle done, why finished");
   });
 
   it("refuses a first mate's step that names a task or a project, and takes its wait as a link", () => {

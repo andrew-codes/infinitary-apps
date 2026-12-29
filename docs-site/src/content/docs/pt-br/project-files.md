@@ -1,27 +1,4 @@
 ---
-source:
-  start:
-    "387883508b51896f"
-  "#the-folder":
-    "3c560b0722f4484d"
-  "#settings":
-    "410f90d783108b00"
-  "#automations":
-    "1138c603a2a9f618"
-  "#runbooks":
-    "d998c3272bc3872e"
-  "#panels":
-    "7966bc843c8f83d6"
-  "#when-a-change-takes-effect":
-    "835bd4a6d485728e"
-  "#what-stays-in-settings":
-    "7f09783d1a143859"
-  "#when-a-file-has-a-problem":
-    "a0f7f73d81d41b2d"
-  "#check-a-file-as-you-write-it":
-    "82d785a704dcf902"
-  "#next":
-    "d3a924d5333736bd"
 title: Arquivos do projeto
 description: Guarde as automações, os manuais, os painéis e alguns dos ajustes de um repositório ao lado do código, numa pasta .infinitary, para que todos que trabalham nele os compartilhem.
 ---
@@ -175,7 +152,7 @@ Antes de você mesclar uma mudança na pasta, o cartão de mesclagem diz o que a
 ## O que fica em Ajustes {#what-stays-in-settings}
 
 Um arquivo nunca pode ativar uma automação, aprovar trabalho ou ampliar o que alguém pode fazer.
-Etiquetas, **Para onde vão as alterações**, **Perguntar antes de mesclar**, **Cartões de decisão**, o limite de custo, os segredos e o computador em que um projeto roda ficam em Ajustes.
+Etiquetas, **Para onde vão as alterações**, **Perguntar antes de mesclar**, **Mostrar uma nota quando o trabalho é mesclado por conta própria**, **Cartões de decisão**, o limite de custo, os segredos, o computador em que um projeto roda e **Roda dentro de** ficam em Ajustes.
 Um arquivo que nomeia um desses não é usado, e a página do projeto mostra o ajuste que ele tentou definir.
 
 ## Quando um arquivo tem um problema {#when-a-file-has-a-problem}

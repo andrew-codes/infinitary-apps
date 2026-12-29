@@ -2,6 +2,10 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { type CustomNetworkMode, customNetworkLabel } from "@shared/customApi";
 import { CUSTOM_EXCEPTION_WORDS } from "../../src/renderer/src/accounts/customApiFailures";
 
+// A journey takes this label from here: an import of its own would count it toward the cap on
+// the journeys an edit under `src/shared/customApi.ts` requests (`JOURNEY_SELECTION_CAP`).
+export { customNetworkLabel };
+
 /**
  * The custom API dialog as a person works it, wherever it opened: Add from
  * Intelligence or first setup, or Edit from a connection's block. The one
@@ -39,12 +43,13 @@ export function customApiForm(page: Page) {
       .locator("[data-custom-listed-models]")
       .getByRole("button", { name: /^(Add \d+ shown|All shown are added)$/ }),
     row,
-    /** A model line's folded name and prices. */
+    /** A model line's folded name, provider name and prices. */
     price: (id: string) => {
       const part = row(id).locator("[data-custom-price]");
       return {
         open: part.locator("summary"),
         name: part.getByLabel("Display name", { exact: true }),
+        provider: part.getByLabel("Provider name", { exact: true }),
         free: part.getByLabel("Free", { exact: true }),
       };
     },

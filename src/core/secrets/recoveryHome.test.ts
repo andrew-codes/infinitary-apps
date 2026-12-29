@@ -104,6 +104,28 @@ describe("native recovery activation", () => {
     expect(await RootKeys.open(f.native, { initialize: true, hasRecords: true })).toBe("lost");
   });
 
+  // INF-17050: a saved task allowance's head is its own item, never the rules'
+  // head inside a recovered home's root item, and a replaced home cannot write it.
+  it("keeps the saved task allowances' head in its own item, for the selected home alone", async () => {
+    const f = await fixture();
+    expect(await commitSecretHome(f.native, f.expected, await stage(f.base))).toBe("committed");
+    const reopened = await readHome(f.base, f.native);
+    if (typeof reopened === "string") throw new Error("No recovered home.");
+    const root = Buffer.from(f.native.slots.get("root") ?? []);
+    expect(await reopened.home.custody.read("task-uses-head")).toEqual({ kind: "absent" });
+    const head = Buffer.from("c".repeat(64));
+    expect(await reopened.home.custody.write("task-uses-head", head)).toBe("stored");
+    expect(await reopened.home.custody.read("task-uses-head")).toEqual({
+      kind: "value",
+      bytes: head,
+    });
+    expect(f.native.slots.get("root")).toEqual(root);
+    expect(await f.home.custody.write("task-uses-head", Buffer.from("d".repeat(64)))).toBe(
+      "unavailable",
+    );
+    expect(f.native.slots.get("task-uses-head")).toEqual(head);
+  });
+
   it("continues to save protected authority in the selected home, not the legacy head slot", async () => {
     const f = await fixture();
     expect(await commitSecretHome(f.native, f.expected, await stage(f.base))).toBe("committed");

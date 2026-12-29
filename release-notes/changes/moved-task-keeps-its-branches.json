@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "moved-task-keeps-its-branches",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A task you move to another computer can still update and delete the branches it pushed",
+      "body": "When you move a started task to another of your computers, the branches it pushed before the move go with it. The task can still push fixes to them and delete its short-lived check branches. Before, the computer it landed on refused those pushes, so the branches stayed in your repository. A branch the task did not make is still refused.",
+      "noPicture": "No screen changes: the crew's pushes after a move are no longer refused.",
+      "noDocsSite": "The docs site does not describe which branches a crewmate may push, so no page changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

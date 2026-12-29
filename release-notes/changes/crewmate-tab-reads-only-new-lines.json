@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "crewmate-tab-reads-only-new-lines",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "The app stalls less while a long crewmate session's tab is open",
+      "body": "While a crewmate worked with its Crewmate tab open, on this computer or a paired phone, each new line made the app read the whole conversation again, and a long conversation stalled the app many times a minute. The app now reuses what it already read and works only on the new lines, so the app stalls far less often and for less time in total.",
+      "noPicture": "The tab looks as before; what changed is how much work each new line costs, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

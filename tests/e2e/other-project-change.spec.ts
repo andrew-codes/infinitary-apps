@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { ChangeStore } from "../../src/core/storage/changeStore";
 import { openDatabase } from "../../src/core/storage/db";
-import { MERGE_CLOSES_WORDS } from "../../src/shared/cards";
 import { MERGE_WORDS } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
@@ -22,7 +21,7 @@ import {
   OTHER_TITLE,
   otherProjectChange,
 } from "./scenarios/otherProjectChange";
-import { factsStrip, shownCard } from "./stack";
+import { factsStrip, mergeClosesOnRest, shownCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
 /**
@@ -136,7 +135,7 @@ test("a crewmate opens its change in another project the app manages, and the co
     );
 
     const facts = factsStrip(cardBody(page, OTHER_CARD_TITLE));
-    await expect(facts.mergeLine).toHaveText(MERGE_CLOSES_WORDS.closes);
+    await expect(mergeClosesOnRest(cardBody(page, OTHER_CARD_TITLE))).toBeVisible();
     await expect(facts.change).toHaveText(`${OTHER_PROJECT} #100`);
     await expect(facts.change.locator("a")).toHaveAttribute(
       "href",

@@ -7,12 +7,14 @@ import {
 import {
   type Card,
   type CardRevisionLinks,
-  isPreviewBody,
+  isPlayableBody,
   REVISION_TARGETS_MAX,
   type RevisionTarget,
 } from "@shared/cards";
+import { englishOf, type Said, said } from "@shared/i18n/said";
 import { actionsKey } from "@shared/quietRevision";
 import { cutText } from "@shared/textCut";
+import { regionLinkSaid } from "@shared/threadLines";
 import { mediaOf } from "./cardChanges";
 
 type Version = Pick<Card, "title" | "body" | "actions" | "pictures">;
@@ -62,7 +64,7 @@ export function revisionPlaces(
   const bodyChanged =
     normalizedCardMarkup(previous.body, mediaOf(previous, identities)) !==
     normalizedCardMarkup(next.body, mediaOf(next, identities));
-  if (bodyChanged && isPreviewBody(next.body)) places.push({ kind: "preview" });
+  if (bodyChanged && isPlayableBody(next.body)) places.push({ kind: "preview" });
   else if (
     (added.length > 0 || changedHeadings.length > 0) &&
     (before.length > REVISION_TARGETS_MAX ||
@@ -99,23 +101,40 @@ export function revisionLinks(previous: Card, next: Card): CardRevisionLinks | u
   if (!previous.offerId || !next.offerId || !next.lifecycleId) return undefined;
   const { places, removed } = revisionPlaces(previous, next);
   const targets: RevisionTarget[] = [];
-  const add = (label: string, region: RevisionTarget["region"], start?: number) =>
+  // A link keeps its English beside the fact it was worded from, if any, so
+  // the window words it in its own language and an older one reads the English.
+  const add = (region: RevisionTarget["region"], words: string | Said, start?: number) =>
     targets.push({
       id: targets.length,
-      label: cutText(label, 160),
+      label: cutText(typeof words === "string" ? words : englishOf(words), 160),
       region,
       ...(start === undefined ? {} : { start }),
+      ...(typeof words === "string" || region !== "body" ? {} : { said: words }),
     });
   let unheaded = 0;
   for (const place of places) {
-    if (place.kind === "title") add("Title", "title");
-    else if (place.kind === "preview") add("Preview updated", "preview");
-    else if (place.kind === "whole") add("Whole card", "whole");
-    else if (place.kind === "buttons") add("Buttons", "buttons");
-    else if (place.kind === "unnamed") add(`Change ${++unheaded}`, "body", place.start);
+    if (
+      place.kind === "title" ||
+      place.kind === "preview" ||
+      place.kind === "whole" ||
+      place.kind === "buttons"
+    )
+      add(place.kind, regionLinkSaid(place.kind));
+    else if (place.kind === "unnamed")
+      add("body", said("cardRevisionLinkChange", { number: ++unheaded }), place.start);
+    else if (!place.label)
+      add(
+        "body",
+        place.number === undefined
+          ? said("cardRevisionLinkBlankHeading")
+          : said("cardRevisionLinkChange", { number: place.number }),
+        place.start,
+      );
+    else if (place.number === undefined) add("body", place.label, place.start);
     else {
-      const number = place.number === undefined ? "" : ` ${place.number}`;
-      add(`${cutText(place.label || "Change", 160 - number.length)}${number}`, "body", place.start);
+      const number = ` ${place.number}`;
+      const name = cutText(place.label, 160 - number.length);
+      add("body", said("cardRevisionLinkNumbered", { name, number: place.number }), place.start);
     }
   }
   return {
@@ -163,7 +182,7 @@ export function resolveRevisionTargets(
   const parsed = versions.map((v) => parts(v, identities));
   return targets.flatMap((target) => {
     if (target.region !== "body") {
-      if (target.region === "preview" && !isPreviewBody(versions.at(-1)?.body ?? "")) return [];
+      if (target.region === "preview" && !isPlayableBody(versions.at(-1)?.body ?? "")) return [];
       return target.region === "buttons" && !versions.at(-1)?.actions.length ? [] : [target];
     }
     const original = parsed[0]?.find((p) => p.start === target.start);

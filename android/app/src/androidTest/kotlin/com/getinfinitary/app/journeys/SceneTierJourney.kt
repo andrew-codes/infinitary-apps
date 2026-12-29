@@ -109,18 +109,14 @@ class SceneTierJourney : Journey() {
         val accessibility = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
         instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val asked = SystemClock.uptimeMillis()
-        while (accessibility.isEnabled) {
-            if (SystemClock.uptimeMillis() - asked > QUIET_MS) return "An accessibility service still listened ${QUIET_MS / 1000} s after the journey's UiAutomation let go of accessibility"
-            SystemClock.sleep(50)
+        if (!CardNodes.waitUntil(QUIET_MS, 50) { !accessibility.isEnabled }) {
+            return "An accessibility service still listened ${QUIET_MS / 1000} s after the journey's UiAutomation let go of accessibility"
         }
         println("SCENE TIER no accessibility service listens ${SystemClock.uptimeMillis() - asked} ms after the ask")
-        var heard = 0
-        val until = SystemClock.uptimeMillis() + WATCH_MS
-        while (SystemClock.uptimeMillis() < until) {
-            if (accessibility.isEnabled) heard++
-            SystemClock.sleep(1_000)
+        CardNodes.staysTrue(WATCH_MS, "An accessibility service listened during the watch, so the stage refreshed its controls beside the scene", 1_000) {
+            !accessibility.isEnabled
         }
-        return if (heard > 0) "An accessibility service listened in $heard of the watch's seconds, so the stage refreshed its controls beside the scene" else null
+        return null
     }
 
     /** Presses the raised card's one choice, which leaves the stage to the scene, and answers the press's epoch time in ms. */
@@ -128,8 +124,8 @@ class SceneTierJourney : Journey() {
         val title = fixture.getString("title")
         requireVisible(By.res("card-title").text(title), "The card $title", 20_000)
         val choice = requireVisible(By.res("card-action-${fixture.getString("action")}").enabled(true), "The card's Got it can be pressed")
-        val pressedAt = System.currentTimeMillis()
-        choice.click()
+        var pressedAt = 0L
+        choice.tapWhenStill(before = { pressedAt = System.currentTimeMillis() })
         if (!waitForGone(By.res("card-title").text(title), 20_000)) fail("The card $title never left\n${dump()}")
         return pressedAt
     }

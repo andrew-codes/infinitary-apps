@@ -1,15 +1,28 @@
 import { secretName as nameOf } from "@shared/secretNames";
-import type { SecretApprovals, SecretDecision, SecretDecisionInput } from "@shared/secrets";
+import {
+  SECRETS_WORDS,
+  type SecretApprovals,
+  type SecretDecision,
+  type SecretDecisionInput,
+} from "@shared/secrets";
 import { askingView, askingViewLists } from "../askedFromAView";
+import { NOT_KEPT } from "./answersForUse";
 import { type SecretAsk, secretApprovers } from "./approvalCard";
 import {
   type ChallengeNonce,
   type RemoteDecision,
+  ROWS_DECISION_ALWAYS,
   ROWS_DECISION_FORMAT,
+  ROWS_DECISION_SHORT,
   ROWS_DECISION_TASK,
+  type RowsDecisionKind,
 } from "./approvals";
 import type { SecretEnrollments } from "./enrollments";
-import { SECRET_APPROVER_FROM_CONTROLLER } from "./fromAWindow";
+import {
+  SECRET_APPROVER_FROM_CONTROLLER,
+  type SecretChangeElsewhere,
+  SIGNED_SECRET_SETTINGS,
+} from "./fromAWindow";
 import type { ProtectedSecrets } from "./protected";
 import { receiptView } from "./receiptView";
 import type { SecretRequests, UseReceipt } from "./requests";
@@ -24,8 +37,12 @@ export type RemoteDecisionsHost = {
   /** The controller's options (`SecretsSettingsOptions`, where each is described). */
   options: {
     open?: (initialize: boolean) => Promise<ProtectedSecrets>;
+    approvingMac?: (paired: string) => boolean;
+    alwaysOff?: () => boolean;
+    changedElsewhere?: (change: SecretChangeElsewhere) => void;
     keyBrings?: (nonce: ChallengeNonce) => SecretApprovals["brings"];
   };
+  namesOf: (owner: Owner, refs: readonly string[]) => Promise<string>;
   /** The protected owner, opened when it is not open yet. */
   ready: () => Promise<Owner | undefined>;
   /** Whether a card of this group is up with its passes. */
@@ -34,7 +51,7 @@ export type RemoteDecisionsHost = {
    * Whether `pass` is the card of `group`'s Only this time now, or with
    * `task` its Allow for this task (Allow for each task on a shared card).
    */
-  offers: (group: string, pass: string, task: boolean) => boolean;
+  offers: (group: string, pass: string, kind: RowsDecisionKind) => boolean;
   /** The switch on each paired device's row and the code cards it leads to. */
   enrollments: Pick<SecretEnrollments, "isAsked" | "confirmHere">;
   /** Uses whose approval card is up. */
@@ -59,6 +76,13 @@ export type RemoteDecisionsHost = {
  */
 export class SecretRemoteDecisions {
   constructor(private readonly host: RemoteDecisionsHost) {}
+
+  private signingComputer() {
+    const view = askingView();
+    return view && askingViewLists(SIGNED_SECRET_SETTINGS) && this.host.options.approvingMac?.(view)
+      ? view
+      : undefined;
+  }
 
   /**
    * What a phone reads (docs/secrets.md, "Remote decisions"): its enrollment, and the uses
@@ -125,7 +149,15 @@ export class SecretRemoteDecisions {
         ? { approvers: secretApprovers(owner.protected) }
         : {}),
       brings: owner ? (this.host.options.keyBrings?.(nonceFor) ?? []) : [],
-      ...(owner ? { formats: [ROWS_DECISION_FORMAT, ROWS_DECISION_TASK] } : {}),
+      ...(owner
+        ? {
+            formats: [
+              ROWS_DECISION_FORMAT,
+              ROWS_DECISION_TASK,
+              ...(this.signingComputer() ? [ROWS_DECISION_ALWAYS, ROWS_DECISION_SHORT] : []),
+            ],
+          }
+        : {}),
       ...(askingViewLists(SECRET_APPROVER_FROM_CONTROLLER)
         ? { confirmHere: this.host.enrollments.confirmHere() }
         : {}),
@@ -176,8 +208,11 @@ export class SecretRemoteDecisions {
   ): Promise<SecretDecision> {
     // No await lies between this check and `answerCard` taking the card's
     // offers down, so no row can join in between.
-    const task = input.allows === "task";
-    if (!this.host.offers(cardGroupOf(input.card), input.pass, task)) return { state: "waiting" };
+    const kind = input.allows ?? "once";
+    const computer = this.signingComputer();
+    if ((kind === "always" || kind === "short") && !computer) return { state: "waiting" };
+    if (kind === "always" && this.host.options.alwaysOff?.()) return { state: "waiting" };
+    if (!this.host.offers(cardGroupOf(input.card), input.pass, kind)) return { state: "waiting" };
     const listed = this.host.useCards.on(input.card).filter((one) => owner.requests.pending(one));
     const signed = input.uses.map((use) => use.request);
     const named = [...signed, ...input.refused];
@@ -189,6 +224,7 @@ export class SecretRemoteDecisions {
     )
       return { state: "waiting" };
     let allowed = false;
+    let notKept: SecretDecision["notKept"];
     const answered = await this.host.answerCard(input.card, async () => {
       for (const request of signed) if (!(await owner.requests.recheck(request))) return;
       const uses: { request: string; digest: string }[] = [];
@@ -197,27 +233,55 @@ export class SecretRemoteDecisions {
         if (!pending) return;
         uses.push({ request, digest: pending.digest });
       }
-      const proofs = owner.protected.confirmRemoteUses(
+      const checked = await owner.protected.confirmRemoteUses(
         {
           device: input.device,
           generation: input.generation,
           signature: input.signature,
           uses: input.uses,
-          ...(task ? { kind: "task" as const } : {}),
+          kind,
         },
         uses,
+        computer,
       );
-      if (!proofs) return;
+      if (!checked) return;
       allowed = true;
       for (const [i, request] of signed.entries())
-        await owner.requests.approve(request, proofs[i], "launched");
+        await owner.requests.approve(request, checked.proofs[i], "launched");
       for (const request of input.refused)
         if (owner.requests.status(request)?.state === "waiting") await owner.requests.deny(request);
+      if (
+        computer &&
+        (kind === "always" || kind === "short") &&
+        signed.every((request) => {
+          const state = owner.requests.status(request)?.state;
+          return state === "executing" || state === "completed";
+        })
+      ) {
+        if (kind === "always") {
+          try {
+            const saved =
+              !this.host.options.alwaysOff?.() && checked.save ? await checked.save() : "refused";
+            if (saved !== "stored") notKept = NOT_KEPT[saved];
+          } catch {
+            // The run started. An interrupted authority write needs reconciliation, not a retry.
+            notKept = "unconfirmed";
+          }
+          if (notKept) return;
+        }
+        this.host.options.changedElsewhere?.({
+          secret: await this.host.namesOf(owner, checked.refs),
+          kind: "decision",
+          window: computer,
+          decision: kind === "always" ? SECRETS_WORDS.always : SECRETS_WORDS.short,
+        });
+      }
     });
     if (!answered) return { state: "waiting" };
     const states = signed.map((one) => owner.requests.status(one)?.state ?? "unavailable");
     if (!allowed) return { state: states.find((one) => one !== "waiting") ?? "waiting" };
     return {
+      ...(notKept ? { notKept } : {}),
       state:
         states.find((one) => one !== "executing" && one !== "completed") ??
         states[0] ??

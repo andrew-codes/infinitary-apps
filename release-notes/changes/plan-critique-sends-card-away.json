@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "plan-critique-sends-card-away",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "A critiqued plan steps aside until its critique is in",
+      "body": "Pressing Critique on a plan card now takes the card off your stack at once, so the next card comes up. The card's thread and the feed say the critique started, and the planner's row names the model reading the plan. The card comes back once the critique is in and the planner has answered it, or at once if the critique could not run, with its Critique line at the end, just above the buttons. You can open it sooner from its task, command search or a phone.",
+      "picture": {
+        "dark": "plan-critique-sends-card-away-dark.webp",
+        "light": "plan-critique-sends-card-away-light.webp",
+        "alt": "A revised plan card back on the stack, its Critique line with a status dot at the end, just above its buttons"
+      },
+      "docsSite": [
+        "cards-and-decisions"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

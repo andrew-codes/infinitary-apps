@@ -200,11 +200,9 @@ describe("approved product formation", () => {
     for (const c of before.crew) {
       const next = after.crew.find((n) => n.id === c.id);
       if (!next) throw new Error("Lost member");
-      const p = c.plane ?? 0;
-      expect(wrapped(angle(next) - angle(c))).toBeCloseTo(
-        planePhase(p, 22000) - planePhase(p, 20000),
-        4,
-      );
+      // Two seconds of travel; a positive speed turns the angle down.
+      const degPerSec = c.plane === 1 ? -14 : 8;
+      expect(wrapped(angle(next) - angle(c))).toBeCloseTo(-2 * degPerSec * DEG, 4);
     }
   });
 

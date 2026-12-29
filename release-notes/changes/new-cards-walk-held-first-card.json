@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "new-cards-walk-held-first-card",
+      "reason": "Only the phone tests change: the new cards walk now holds its slow first card until it has pressed N new, instead of letting the card draw after three seconds; the apps do not change."
+    }
+  ]
+}

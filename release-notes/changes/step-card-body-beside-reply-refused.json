@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "step-card-body-beside-reply-refused",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Your first mate no longer says it changed a step's card when the card kept its words",
+      "body": "When your first mate tries to put new words on a step's card beside its reply, the app now stops it and points it to the way that changes the step itself. Before, the app wrote only the reply, so your first mate could tell you the card was updated while the card kept its old text.",
+      "noPicture": "The step's card and its thread look as they did; what changes is that the first mate's reply matches the card.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

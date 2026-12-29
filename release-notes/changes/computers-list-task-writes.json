@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "computers-list-task-writes",
+      "reason": "Internal: Settings, Devices' list is built again only when a turn's task writes moved something it shows, instead of on every task write, so the app does less work while tasks run; the list says the same as before."
+    }
+  ]
+}

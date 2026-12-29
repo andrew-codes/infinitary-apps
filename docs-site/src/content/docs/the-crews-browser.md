@@ -23,10 +23,10 @@ When Google Chrome or Microsoft Edge is installed on that computer, the task's b
 Google refuses sign-in in a browser built into an app, so a Google sign-in in a task's browser needs Google Chrome on that computer; without it, the line under the address field says so.
 On a computer your organization manages, its administrator can require Chrome or Edge: then each browser starts with a fresh profile under the organization's browser policy, and with neither usable the browser does not open, and the crewmate and the Browser tab say why.
 Its window stays minimized, and the crewmate's pictures of the page never bring it onto your screen.
-It can appear for an instant when a site opens a second page, and on Linux also when the browser opens.
-Nothing a page asks for opens in your own browser or in another app.
-A sign-in that tries to open an app on your computer, such as an authenticator, is refused too.
-While you have control, the line under the address field says so: sign in another way, such as with a code.
+It can appear for an instant when a site opens a second page; on Linux, Chrome and Edge run with no window, so nothing appears.
+Nothing a page asks for opens in your own browser or in another app by itself.
+A sign-in that tries to reach an app on your computer, such as an authenticator, is refused while the crewmate drives.
+While you have control, the line above the page asks you first, or says the page tried to open another app.
 
 A crewmate's browser may open:
 
@@ -36,6 +36,7 @@ A crewmate's browser may open:
 
 While the crewmate drives, the browser says no to a page that asks for your camera, microphone, clipboard or notifications.
 A site that asks for a passkey is told there is none, so it offers another way, such as a password or a code.
+On Linux this holds while you have control too, so a site that signs you in with a security key needs its other way there.
 When a page needs a sign-in, a code or a payment, the crewmate asks you ([below](#when-a-page-needs-you)).
 
 The browser stops when the crewmate closes it, when you press **Stop browser**, when its task closes, after 30 minutes unused while nobody watches, or when Infinitary quits.
@@ -89,11 +90,17 @@ While you have control:
 - you can type or paste a web address in the address field, which a click or ⌥⌘L (Ctrl+Alt+L on Linux and Windows) puts you in, and press Enter to open it; nothing records what you type there, so a sign-in link from your email never needs to pass through a card;
 - a website that does not answer over https, or a link that leads to plain http, offers **Open over http** in the line under the address field; your click opens that site over http until you return control, the field says **Not secure** while you are there, and the crewmate still opens websites over https only;
 - a page that asks for your camera, microphone, clipboard or notifications asks you in a line above the page, with **Allow once** and **Not now**, and Return control takes back what you allowed;
+- a sign-in that tries to reach an app on that computer, such as an authenticator, asks you in the same line, with **Allow once** and **Not now**: for an app that listens on a port, start the sign-in again after you allow it, and for an authenticator's own link, such as Okta Verify's or Microsoft Authenticator's, Allow once opens the app on that computer, where it may ask you to confirm; a link that runs a command, searches the computer or opens a network share, and any app link on a computer that runs work for another, only gets a line saying the page tried to open another app; Return control takes back a port you allowed;
 - a page that asks for a file opens Infinitary's own file picker for you.
+  For a page on your first mate’s computer, choose the file on the computer you’re using.
 
 After you hand it back, the crewmate takes a fresh look at the page.
 It does not read what you typed into the page's fields: they show as filled, with their words hidden.
-It takes a picture of the page only with a reason it gives, which goes in the task's Activity, and never of a page that holds what you typed.
+It takes a picture of the page only with a reason it gives, which goes in the task's Activity, and never of a page that holds what you typed or shows a key, such as a new API key or recovery codes.
+
+If the page shows a new key or code, tick **Hide this page from the crewmate** in the line under the address before you press **Return control**.
+The crewmate then reads nothing of that page until it reloads it, even if it opens another page and comes back.
+The tick starts empty each time you take control.
 
 ## Point at a place on the page
 
@@ -171,6 +178,7 @@ The list is under **Private sites** in Settings → **Integrations**, and applie
 
 A listed site opens over https or http, from any page, as in an ordinary browser.
 It never reaches a program that listens only inside the computer itself.
+A link to a listed site in a card or its thread opens in your default browser too, over https or http ([Links in a card](/cards-and-decisions/#links-in-a-card)).
 
 ## Purchases and bookings are yours
 
@@ -192,6 +200,8 @@ Its button names your part, such as "Open browser and pay", beside one such as "
 ## Files and downloads
 
 A file a page downloads, including one you download while you have control, is saved with the task's evidence, and the task's Activity notes each one.
+If such a file holds a key, such as one you just made while you had control, the crewmate gets a copy with the key hidden, and puts the whole file on a card for you to save.
+This covers text files, such as a table of keys or a settings file, and files that hold only keys; Infinitary does not look inside a PDF, an archive or a picture.
 When a page asks for a file, the crewmate can give it only a file from the task's working copy.
 A file it does not have is yours to give: it asks you on a card that hands you the browser.
 

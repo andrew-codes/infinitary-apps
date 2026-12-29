@@ -1,23 +1,4 @@
 ---
-source:
-  start:
-    "0dc910d2444e7f37"
-  "#start-a-round-on-a-schedule":
-    "007c29018e1e6e12"
-  "#the-crewmate-that-reads":
-    "9e770d9d9cdd5198"
-  "#let-plain-replies-go-without-your-click":
-    "990c8fe91448b224"
-  "#answer-offers-to-start-work-once":
-    "6d6e59e7a39a33ac"
-  "#what-still-waits-for-you":
-    "4bb662c9b91303be"
-  "#see-what-went-out":
-    "8c6b4bffce165db3"
-  "#stop-it":
-    "07deda20b6680a49"
-  "#next":
-    "889af31b9411279d"
 title: Một lượt tiếp nhận
 description: Cho thủy thủ đoàn đọc các issue và pull request mới của một dự án theo lịch, soạn sẵn phản hồi, và đăng những phản hồi đơn giản theo một chỉ dẫn bằng chính lời của bạn.
 ---

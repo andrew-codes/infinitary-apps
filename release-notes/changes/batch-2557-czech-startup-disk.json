@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2557-czech-startup-disk",
+      "reason": "Fixes checks where changes in one batch met: it drops a Czech startup disk label whose English is not in the batch, which no code reads, and regenerates the phone card and panel host bundles the combined changes left out of step with their generator. Nothing people see changes; the change that adds the label brings its own Czech word."
+    }
+  ]
+}

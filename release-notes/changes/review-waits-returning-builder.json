@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "review-waits-returning-builder",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Reviews keep going when a work computer comes back",
+      "body": "When a computer that runs work came back, a review there could stop as failed because the work it reviews was not ready yet, and the messages waiting for that review were lost. The review now waits until that work is ready, keeps its messages, and then goes on by itself.",
+      "noPicture": "Nothing on screen looks different: the review waits instead of failing.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "account-eval-work-data-folder",
+      "reason": "Developer-only evaluation scripts: without --user-data they now open the app data folder that holds the named accounts, the installed app's folder or its work folder on a computer that runs another computer's work, and a refusal names each folder read; nothing in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-check-images-matching-packages",
+      "reason": "The daily fill of the Linux package checks' images fills none while main's packaging files differ from the newest alpha's, so a check never installs from an image that lacks a dependency its package just gained; only how the project checks its Linux packages changes."
+    }
+  ]
+}

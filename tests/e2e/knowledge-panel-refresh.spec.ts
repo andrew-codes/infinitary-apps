@@ -61,21 +61,30 @@ function lifecycles(userDataDir: string, ids: readonly string[]): string[] {
   });
 }
 
-/** The panel page's process, matched by the iframe the window is showing. */
+/**
+ * The panel page's process, matched by the iframe the window is showing. It
+ * waits for the process: a page let go and just born again shows its iframe
+ * before its process holds the page.
+ */
 async function pagePid(app: ElectronApplication, page: Page, panelId: string): Promise<number> {
   const src = await panelElement(page, panelId).getAttribute("src");
   expect(src, `${panelId} has a page`).toBeTruthy();
-  const frames = await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().flatMap((win) =>
-      win.webContents.mainFrame.framesInSubtree.map((frame) => ({
-        url: frame.url,
-        pid: frame.osProcessId,
-        windowPid: win.webContents.getOSProcessId(),
-      })),
-    ),
-  );
-  const match = frames.find((frame) => src && frame.url.startsWith(src));
-  expect(match, `${panelId} page process`).toBeTruthy();
+  const find = async () => {
+    const frames = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().flatMap((win) =>
+        win.webContents.mainFrame.framesInSubtree.map((frame) => ({
+          url: frame.url,
+          pid: frame.osProcessId,
+          windowPid: win.webContents.getOSProcessId(),
+        })),
+      ),
+    );
+    return frames.find((frame) => src && frame.url.startsWith(src));
+  };
+  let match: Awaited<ReturnType<typeof find>>;
+  await expect
+    .poll(async () => (match = await find()), { message: `${panelId} page process` })
+    .toBeTruthy();
   expect(match?.pid).not.toBe(match?.windowPid);
   return match?.pid ?? -1;
 }
@@ -116,13 +125,23 @@ test("a collapsed panel paused past the watchdog still shows new knowledge, and 
     const activityBefore = await activityWords.innerText();
     await waitForFirstmateIdle(page);
 
+    // A collapsed panel's page is let go once the window rests for
+    // `PANEL_LET_GO_MS`; this touch starts that rest over and brings back a
+    // page already let go, so a slow start cannot leave the pause without one.
+    await page.mouse.move(10, 10);
     const knowledgePid = await pagePid(app, page, "knowledge");
     const activityPid = await pagePid(app, page, "activity");
+    const knowledgeSrc = await frameIn(knowledge).getAttribute("src");
+    const activitySrc = await frameIn(activity).getAttribute("src");
     await Promise.all([pauseProcess(knowledgePid), pauseProcess(activityPid)]);
 
     await expect(page.locator("[data-frame-mount-unresponsive]")).toHaveCount(0);
     await expect(frameIn(knowledge)).toHaveCount(1);
     await expect(frameIn(activity)).toHaveCount(1);
+    // A page's first stop mounts a fresh one with no notice (INF-936), so only
+    // the page's own address tells that the watchdog left it alone.
+    await expect(frameIn(knowledge)).toHaveAttribute("src", knowledgeSrc ?? "");
+    await expect(frameIn(activity)).toHaveAttribute("src", activitySrc ?? "");
 
     const targets = RETIRED.map((name) => seeded[name]);
     const named = revisions(userDataDir, targets);

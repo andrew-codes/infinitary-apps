@@ -1,0 +1,8 @@
+{
+  "activityMadeAPicture": "Vytvořil obrázek",
+  "activityMadeAVideo": "Vytvořil video",
+  "activityMadePicture": "Vytvořil obrázek: {path}",
+  "activityMadeVideo": "Vytvořil video: {path}",
+  "activityPanelLinesLabel": "Řádky aktivity",
+  "activitySearchedWebWith": "Hledal na webu „{query}“ pomocí služby {source}"
+}

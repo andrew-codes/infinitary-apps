@@ -22,7 +22,7 @@ import { PanelKeptFiles } from "./panelKeptFiles";
 /**
  * Outside issue #623's plan, part 2: a panel's `server.ts` keeps a file with
  * `context.files.keep(path, { name })` for its pages to show in the app's
- * viewer. The host refuses a link, a folder, the app's own sign-ins or keys,
+ * viewer. The host refuses a link, a folder, a place closed to the files command,
  * a file over 1 GB and a kind the viewer does not show, judged by the file's
  * own bytes; it copies the file into that panel's kept files, named by its
  * sha256; and the copies go when the panel is removed and with the purge.
@@ -69,7 +69,7 @@ function file(name: string, data: Buffer): string {
   return path;
 }
 
-/** The copies and the index a panel's folder holds. */
+/** The copies, their index and the times they were kept: all a panel's folder holds. */
 function folder(slice: string): string[] {
   try {
     return readdirSync(join(userData, "panel-files", slice)).sort();
@@ -107,7 +107,7 @@ describe("keeping a file for a panel's pages to show", () => {
       kind: "video",
     });
     expect(folder("reports")).toEqual(
-      [`${sha256(REPORT)}.file`, `${sha256(RECORDING)}.file`, "kept.json"].sort(),
+      [`${sha256(REPORT)}.file`, `${sha256(RECORDING)}.file`, "kept.json", "kept-at.json"].sort(),
     );
     expect(await readBack(store, "reports", report.id)).toEqual(REPORT);
     const piece = await store.piece("reports", walk.id, 0);
@@ -126,9 +126,11 @@ describe("keeping a file for a panel's pages to show", () => {
     symlinkSync(join(userData, "auth"), linkedKey);
     await expect(store.keep("reports", link)).rejects.toThrow("is a link");
     await expect(store.keep("reports", files)).rejects.toThrow("is a folder");
-    await expect(store.keep("reports", key)).rejects.toThrow("sign-ins or keys");
+    await expect(store.keep("reports", key)).rejects.toThrow(
+      "sign-ins or keys. In app data, name firstmate.db",
+    );
     await expect(store.keep("reports", join(linkedKey, "report.pdf"))).rejects.toThrow(
-      "sign-ins or keys",
+      "sign-ins or keys. In app data, name firstmate.db",
     );
     await expect(store.keep("reports", file("empty.pdf", Buffer.alloc(0)))).rejects.toThrow(
       "is empty",

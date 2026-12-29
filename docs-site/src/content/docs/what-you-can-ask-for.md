@@ -42,6 +42,7 @@ A card recommending for or against a change says beside its recommendation how s
 
 Ask for a prototype or a mock-up, and the card holds a preview you can try and adjust before anything is built.
 To compare, ask for several prototypes side by side, and name the model for each one if you like: "Show me two takes on the sign-up page, one from Claude and one from Codex."
+Any card can take the form you ask for: ask your first mate or a crewmate for a card that moves, responds to your clicks or follows a look you describe, and it builds the whole card that way.
 Your first mate also plans first on its own when an ask is unclear or touches several screens.
 
 ## Research

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "cleanup-spares-starting-copy",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A task no longer fails to start while the app tidies its project",
+      "body": "The app tidies a project's history in the background after bringing it up to date. That tidying could now and then remove the folder of a task's working copy as it was being made, and the task's start failed. It now waits until the working copy is made.",
+      "noPicture": "No screen changes: a task that could have failed to start now starts.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

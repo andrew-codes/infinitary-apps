@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "field-level-context-changes",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate's conversation fills more slowly",
+      "body": "When something changes in your fleet, your first mate now hears only the details that changed, not the whole task or section again. A time moving on its own, such as how long a task has waited, no longer resends anything, and the usage line goes again only when an account runs out, comes back or changes state. On a busy day this cuts what the first mate rereads between your messages by about five sixths, so it folds its conversation less often and keeps more of what you said.",
+      "noPicture": "This changes what the first mate is told between messages, not how any view looks.",
+      "noDocsSite": "No docs site page describes what the first mate is sent between messages.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

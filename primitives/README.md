@@ -52,6 +52,15 @@ They have no page here; the manuals linked beside each own them.
 - Durable messages: steers and wakes reach agents across turns and restarts ([`docs/inbox.md`](../docs/inbox.md), [`docs/report-sort.md`](../docs/report-sort.md)).
 - Work devices: work runs on another computer without a second fleet ([`docs/devices.md`](../docs/devices.md), [`docs/helper.md`](../docs/helper.md), [`docs/view.md`](../docs/view.md), [`docs/connection.md`](../docs/connection.md)).
   A rule about what every computer keeps is written once: the home reads each computer, itself included as null, through the computer port (`ComputerPort.at` in `src/core/computers/`), as `ComputerResources`, `SessionFactories` with `PlacedSessions.factories` and the work mode's ask-the-home `AxiChannel` grants already do, and a second path stands only for a listed reason ([`docs/helper.md`](../docs/helper.md), "A new feature").
+  A task's stay has one holder every door asks before work is done in it (`TaskService.stays`,
+  `atDoor`):
+  an actor that opens a conversation,
+  starts a turn,
+  switches an account or model,
+  orders a working copy,
+  claims a line place or closes a task names its row in `STAY_ACTORS` and passes,
+  waits or is refused,
+  never with a guard of its own ([`docs/helper/stay-holder.md`](../docs/helper/stay-holder.md)).
 
 ## How these pages relate to the manuals
 
@@ -63,4 +72,4 @@ The judgment and authority principles stay in [`docs/principles.md`](../docs/pri
 Every page has the same sections: intended use, when to use it and when not, owner and entry points, operations and lifecycle, authority, compositions, failure and recovery, uses, checks, and where the detail lives.
 A page describes behavior that exists now; a possible future composition is marked "Possible:".
 This folder is guidance for people and agents building Infinitary, not a runtime registry, and no prompt loads it automatically.
-Its Markdown is one sentence per line, held by `tests/reflow-docs.test.ts`.
+Its Markdown is one sentence per line, held by `tests/reflow-docs.test.ts`; `docs/README.md` says when a long line breaks.

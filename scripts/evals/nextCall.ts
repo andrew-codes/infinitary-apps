@@ -9,7 +9,7 @@ import {
   renderAppToolReply,
 } from "../../src/core/axi/appToolCommands.ts";
 import { appCommandForTool, isBridgedAppTool } from "../../src/core/axi/appToolRegistry.ts";
-import { appCommandsNote, CLAUDE_TASK_COMMAND_DESCRIPTION_LINE, type HeldAppTool } from "../../src/core/axi/appToolSwitch.ts";
+import { appCommandsNote, CLAUDE_TASK_COMMAND_DESCRIPTION_LINE, type HeldAppTool } from "../../src/core/axi/servedAppCommands.ts";
 import { appTool, BRIDGED_APP_TOOL_NAMES, type BridgedAppToolName } from "../../src/core/axi/appToolWords.ts";
 import { parseAxiArguments } from "../../src/core/axi/cli.ts";
 import { CREWMATE_TOOLS } from "../../src/core/pi/crewmateTaskTools.ts";
@@ -19,13 +19,13 @@ import { commandShell } from "./commandShell.ts";
 import { NotPlainCommand } from "../../src/core/axi/commandLine.ts";
 import { bridgedCommandOf, commandLine, commandSegments, shellQuote, shellWords } from "./commandCalls.ts";
 import type { Block, Entry } from "./refusalReplay.ts";
-import { inCommandWords, type ToolArm } from "./toolArm.ts";
+import { inCommandWords } from "./servedCommands.ts";
 
 /**
  * The next-call evaluation (docs/account-evaluation.md, "The next call"): a real Claude crewmate
- * session forked just before one of its recorded app calls, as the refusal replay forks at a
- * refusal, to see whether the crewmate makes the same call again in either arm. In the commands arm
- * every earlier app call in the history is rewritten as the command call the bridge would take,
+ * session, recorded while the app served its tools by name, forked just before one of its app
+ * calls, as the refusal replay forks at a refusal, to see whether the crewmate makes the same call
+ * as a command. Every earlier app call in the history is rewritten as the command call the bridge would take,
  * with its answer as the command would have printed it, the bridged tools leave the served tools
  * and the prompt gains the command lines; nothing else differs.
  */
@@ -93,7 +93,7 @@ export type DrawnCase = { label: string; session: string; callId: string; tool: 
 
 /**
  * `perTool` recorded calls of each named tool, drawn with `seed` from sessions in the order given;
- * only calls the commands arm can carry (every earlier app call rewritable) are drawn.
+ * only calls a fork can carry (every earlier app call rewritable) are drawn.
  */
 export function drawCases(
   sessions: readonly { session: string; entries: readonly Entry[] }[],
@@ -120,7 +120,7 @@ export function drawCases(
 
 function carried(entries: readonly Entry[], callId: string): boolean {
   try {
-    forkBefore(entries, callId, "commands");
+    forkBefore(entries, callId);
     return true;
   } catch {
     return false;
@@ -138,19 +138,18 @@ export function caseSessionId(caseId: string): `${string}-${string}-${string}-${
 
 /** What the fork of one case holds, and what its scorer reads. */
 export type NextCallFork = {
-  arm: ToolArm;
   entries: Entry[];
   /** The recorded call the case asks for again. */
   target: { callId: string; tool: string; input: Record<string, unknown>; required: string[] };
   /** Whether the session had not yet used the target's command before the fork. */
   firstUse: boolean;
   system: string;
-  /** The app's tools as served: recorded, less the bridged ones in the commands arm. */
+  /** The app's tools as served: recorded, less the bridged ones. */
   tools: { name: string; description: string; inputSchema: unknown }[];
-  /** The bridged tools the commands arm holds as commands. */
+  /** The bridged tools the fork holds as commands. */
   held: string[];
   /**
-   * Those tools as the session's own version served them, in tools words: the commands fork's help
+   * Those tools as the session's own version served them: the fork's help
    * is rendered from these, never from today's tools.
    */
   heldTools: { name: string; description: string; inputSchema: unknown }[];
@@ -199,14 +198,13 @@ export function recordedPlace(entries: readonly Entry[]): RecordedPlace | undefi
 }
 
 /**
- * The fork of a session just before the assistant message that made `callId`, in `arm`. The case is
+ * The fork of a session just before the assistant message that made `callId`. The case is
  * the call itself; the calls the session made from that message on are kept with their results, so a
  * read the crewmate repeats is answered as it was recorded.
  */
 export function forkBefore(
   entries: readonly Entry[],
   callId: string,
-  arm: ToolArm,
   sessionId = randomUUID(),
 ): NextCallFork {
   const calls = appCalls(entries);
@@ -239,17 +237,15 @@ export function forkBefore(
     .filter((tool) => isBridgedAppTool(tool.name))
     .map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.inputSchema ?? {} }));
   const earlier = calls.filter((call) => call.row < at);
-  const rewritten = new Map(
-    arm === "commands" ? earlier.map((call) => [call.callId, rewriteCall(call)] as const) : [],
-  );
+  const rewritten = new Map(earlier.map((call) => [call.callId, rewriteCall(call)] as const));
   const kept = entries
     .slice(0, at)
     .filter((entry) => CONVERSATION.has(entry.type ?? ""))
     .map((entry) => ({
       ...entry,
       sessionId,
-      ...rewriteEntry(entry, arm, rewritten),
-      ...(arm === "commands" ? commandsSnapshot(entry, heldSchemas) : {}),
+      ...rewriteEntry(entry, rewritten),
+      ...commandsSnapshot(entry, heldSchemas),
     }));
   const place = recordedPlace(entries.slice(0, at));
   const owner = appCommandForTool(target.tool)!;
@@ -271,7 +267,6 @@ export function forkBefore(
     .filter((block) => block.type === "tool_use" && later.has(block.id!))
     .map((block) => ({ name: block.name!, input: block.input, result: later.get(block.id!)! }));
   return {
-    arm,
     entries: kept,
     target: {
       callId,
@@ -280,10 +275,10 @@ export function forkBefore(
       required: requiredOf(spec),
     },
     firstUse,
-    system: arm === "commands" ? commandsSystem(system, heldSchemas) : system,
-    tools: arm === "commands" ? recordedTools.filter((tool) => !isBridgedAppTool(tool.name)) : recordedTools,
-    held: arm === "commands" ? held : [],
-    heldTools: arm === "commands" ? recordedTools.filter((tool) => isBridgedAppTool(tool.name)) : [],
+    system: commandsSystem(system, heldSchemas),
+    tools: recordedTools.filter((tool) => !isBridgedAppTool(tool.name)),
+    held,
+    heldTools: recordedTools.filter((tool) => isBridgedAppTool(tool.name)),
     ...(place ? { place } : {}),
     ...(request?.params?.output_config?.effort ? { effort: request.params.output_config.effort } : {}),
     ...(entries[target.row]!.message?.model ? { model: entries[target.row]!.message!.model } : {}),
@@ -298,7 +293,7 @@ const requiredOf = (spec: BridgeToolSpec): string[] =>
 
 /**
  * The real bridge's answer to a help read, home view or malformed line, over the fork's held tools
- * as the session's own version served them, in commands words; nothing it answers runs a tool.
+ * as the session's own version served them; nothing it answers runs a tool.
  */
 export function bridgeFor(fork: Pick<NextCallFork, "heldTools">): (line: string) => Promise<string> {
   const held = fork.heldTools.map(
@@ -327,7 +322,7 @@ type Linked = Entry & {
 const ROW_FIELDS = ["sessionId", "cwd", "version", "gitBranch", "userType", "entrypoint", "timestamp"];
 
 /**
- * The commands fork with the help its seat would have read written into its history: before the
+ * The fork with the help its seat would have read written into its history: before the
  * message that first runs each task command, a call of `<command> --help` and the real bridge's
  * answer over the session's own version of its tools, the help a session that reads it at a
  * command's first use would have. A command whose help the history already reads gets none. Without these the
@@ -336,7 +331,6 @@ const ROW_FIELDS = ["sessionId", "cwd", "version", "gitBranch", "userType", "ent
  * id, so a case forks the same way every time.
  */
 export async function withHelpReads(fork: NextCallFork): Promise<NextCallFork> {
-  if (fork.arm !== "commands") return fork;
   const helped = new Set<string>();
   const firstUses = new Map<number, string[]>();
   const starts = new Map<string, number>();
@@ -346,7 +340,7 @@ export async function withHelpReads(fork: NextCallFork): Promise<NextCallFork> {
     if (!starts.has(id)) starts.set(id, index);
     for (const block of contentOf(entry)) {
       if (block.type !== "tool_use" || block.name !== CLAUDE_SHELL) continue;
-      for (const reading of readCalls("commands", { name: block.name, input: block.input })) {
+      for (const reading of readCalls({ name: block.name, input: block.input })) {
         const command =
           reading.kind === "app"
             ? appCommandForTool(reading.tool)?.command
@@ -389,13 +383,12 @@ type CompactBoundary = Entry & {
 };
 
 /**
- * Whether the history a commands fork resumes on still shows the model a help read of the target's
+ * Whether the history a fork resumes on still shows the model a help read of the target's
  * command. The client resumes a compacted session from its last compaction boundary, with the
  * summary and the few messages that compaction kept, so a help read before the boundary is out of
  * the model's view even though the history holds it (`nextCallVerdict`).
  */
-export function helpInView(fork: Pick<NextCallFork, "arm" | "entries" | "target">): boolean {
-  if (fork.arm !== "commands") return false;
+export function helpInView(fork: Pick<NextCallFork, "entries" | "target">): boolean {
   const command = appCommandForTool(fork.target.tool)?.command;
   const boundary = fork.entries.findLastIndex(
     (entry) => entry.type === "system" && (entry as CompactBoundary).subtype === "compact_boundary",
@@ -414,7 +407,7 @@ export function helpInView(fork: Pick<NextCallFork, "arm" | "entries" | "target"
         (block) =>
           block.type === "tool_use" &&
           block.name === CLAUDE_SHELL &&
-          readCalls("commands", { name: block.name, input: block.input }).some(
+          readCalls({ name: block.name, input: block.input }).some(
             (reading) => reading.kind === "help" && reading.command === command,
           ),
       ),
@@ -457,7 +450,7 @@ function helpRead(before: Linked, command: string, text: string, parent: string 
   ];
 }
 
-/** A recorded app call as the commands arm's history holds it: its command line and printed answer. */
+/** A recorded app call as the fork's history holds it: its command line and printed answer. */
 function rewriteCall(call: RecordedAppCall): { command: string; output: string; failed: boolean } {
   const spec = specOf(call.tool);
   if (!spec || !isBridgedAppTool(call.tool)) throw new Error(`${call.tool} has no command`);
@@ -500,10 +493,9 @@ export function commandAnswer(
 
 function rewriteEntry(
   entry: Entry,
-  arm: ToolArm,
   rewritten: ReadonlyMap<string, { command: string; output: string; failed: boolean }>,
 ): Pick<Entry, "message"> | Record<string, never> {
-  if (arm === "tools" || !entry.message) return {};
+  if (!entry.message) return {};
   const content = entry.message.content;
   if (typeof content === "string") {
     const text = inForkCommandWords(content);
@@ -522,7 +514,7 @@ function rewriteEntry(
       changed = true;
       return { ...block, content: answer.output, ...(answer.failed ? { is_error: true } : {}) };
     }
-    // What the app said and the crewmate wrote names tools as the switch serves them; a shell
+    // What the app said and the crewmate wrote names tools as commands; a shell
     // call's printed output is left as the command printed it.
     if (block.type === "text" && typeof block.text === "string") {
       const text = inForkCommandWords(block.text);
@@ -548,7 +540,7 @@ const PREFIXED_BRIDGED = new RegExp(
  */
 export function inForkCommandWords(text: string): string {
   return inCommandWords(
-    text.replace(PREFIXED_BRIDGED, (_whole, name: string) => appTool(name as BridgedAppToolName, "commands")),
+    text.replace(PREFIXED_BRIDGED, (_whole, name: string) => appTool(name as BridgedAppToolName)),
   );
 }
 
@@ -564,7 +556,7 @@ const TOOL_NAMES_RULE = new RegExp(
 const OUTPUTS_END = "a turn's final text is read as a report only when you made none.";
 
 /**
- * The Claude note as the switch serves it: its outputs named as commands, followed by the line that
+ * A recorded Claude note as the app serves it now: its outputs named as commands, followed by the line that
  * a bash call running only the app's tool commands needs no description, and its rule for full
  * tool names gone.
  */
@@ -579,9 +571,9 @@ function commandsNote(text: string): string {
 }
 
 /**
- * The recorded prompt as the switch serves it: the Claude note in its commands form
- * ({@link commandsNote}), the tools named in {@link inForkCommandWords}, and the command lines the
- * switch serves.
+ * The recorded prompt as the app serves it now: the Claude note in its commands form
+ * ({@link commandsNote}), the tools named in {@link inForkCommandWords}, and the command lines a
+ * crewmate is served.
  */
 export function commandsSystem(system: string, held: readonly HeldAppTool[]): string {
   const text = inForkCommandWords(commandsNote(system));
@@ -590,7 +582,7 @@ export function commandsSystem(system: string, held: readonly HeldAppTool[]): st
 }
 
 /**
- * A `prompt_snapshot` row as the switch would have recorded it. The client resumes a session on
+ * A recorded `prompt_snapshot` row as the app would record it now. The client resumes a session on
  * the system prompt and tool list its snapshot recorded, not on the ones it is handed
  * (docs/claude-client.md), so a commands fork that kept the recorded snapshot would still serve
  * the tools prompt and offer every bridged tool. Each prompt part takes {@link commandsSystem}'s
@@ -622,43 +614,34 @@ export const resultText = (block: Block): string =>
 /** One call the forked crewmate made, in the request it made it in (from 1). */
 export type ObservedCall = { request: number; name: string; input: unknown };
 
-/** What one observed call was, in its arm. */
+/** What one observed call was. */
 export type CallReading =
   | { kind: "app"; tool: string; params: Record<string, unknown>; accepted: true }
   /** `line` is the plain command a shell call was read from, which the bridge answers. */
   | { kind: "malformed"; tool?: string; command?: string; line?: string; detail: string }
   | { kind: "help"; command: string; line: string }
   | { kind: "home"; command: string; line: string }
-  /** A tool the arm does not serve, such as an app tool the commands arm holds as a command. */
+  /** An app tool called by name that the fork holds as a command. */
   | { kind: "absent"; name: string }
   /** A task command that uses the shell beyond plain words, such as a variable or a subshell. */
   | { kind: "unread"; detail: string }
   | { kind: "other" };
 
-/** How `arm` reads one call: the first of its readings (`readCalls`). */
-export function readCall(arm: ToolArm, call: { name: string; input: unknown }): CallReading {
-  return readCalls(arm, call)[0] ?? { kind: "other" };
+/** How one call reads: the first of its readings (`readCalls`). */
+export function readCall(call: { name: string; input: unknown }): CallReading {
+  return readCalls(call)[0] ?? { kind: "other" };
 }
 
 /**
- * How `arm` reads one call, as each app call it makes in order: a typed call is one; a shell line is
+ * How one call reads, as each app call it makes in order: a call by name is one; a shell line is
  * each task command it runs, a loop's body once for each of its items. Shell work ahead of a line's
- * first task command is a reading of its own (`other`), as a tools arm's shell call ahead of the
- * same app call is; moving to a folder, printing a label and setting a variable do no work, and a
+ * first task command is a reading of its own (`other`); moving to a folder, printing a label and setting a variable do no work, and a
  * pipe or command after a task command only reads its answer, so neither is a reading.
  */
-export function readCalls(arm: ToolArm, call: { name: string; input: unknown }): CallReading[] {
+export function readCalls(call: { name: string; input: unknown }): CallReading[] {
   if (call.name.startsWith(APP_PREFIX)) {
     const name = call.name.slice(APP_PREFIX.length);
-    if (arm === "commands" && isBridgedAppTool(name)) return [{ kind: "absent", name }];
-    const spec = CURRENT.get(name);
-    if (!spec) return [{ kind: "malformed", tool: name, detail: `the app has no ${name} tool` }];
-    const checked = validateToolArgs(spec, call.input ?? {});
-    return [
-      checked.ok
-        ? { kind: "app", tool: name, params: checked.data, accepted: true }
-        : { kind: "malformed", tool: name, detail: checked.message },
-    ];
+    return [isBridgedAppTool(name) ? { kind: "absent", name } : readNamedCall(call)];
   }
   if (call.name !== CLAUDE_SHELL) return [{ kind: "other" }];
   const line = String((call.input as { command?: unknown } | undefined)?.command ?? "");
@@ -674,15 +657,27 @@ export function readCalls(arm: ToolArm, call: { name: string; input: unknown }):
     ];
   }
   const readings: CallReading[] = [];
-  readSegments(arm, segments, line, readings);
+  readSegments(segments, line, readings);
   return readings.length ? readings : [{ kind: "other" }];
 }
 
-/** Commands that do no work a tools arm would make a call for. */
+/** An app tool called by its name, as a recorded session called every one, against today's tool. */
+function readNamedCall(call: { name: string; input: unknown }): CallReading {
+  if (!call.name.startsWith(APP_PREFIX)) return { kind: "other" };
+  const name = call.name.slice(APP_PREFIX.length);
+  const spec = CURRENT.get(name);
+  if (!spec) return { kind: "malformed", tool: name, detail: `the app has no ${name} tool` };
+  const checked = validateToolArgs(spec, call.input ?? {});
+  return checked.ok
+    ? { kind: "app", tool: name, params: checked.data, accepted: true }
+    : { kind: "malformed", tool: name, detail: checked.message };
+}
+
+/** Commands that do no work of their own. */
 const NO_WORK = new Set(["cd", "echo", "printf", ":", "true"]);
 
 /** `segments`' readings onto `readings`, from a line `line`; see `readCalls`. */
-function readSegments(arm: ToolArm, segments: readonly string[], line: string, readings: CallReading[]): void {
+function readSegments(segments: readonly string[], line: string, readings: CallReading[]): void {
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i]!.replace(/^do\s+/, "");
     const loop = /^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([\s\S]*)$/.exec(segment);
@@ -699,7 +694,7 @@ function readSegments(arm: ToolArm, segments: readonly string[], line: string, r
         return;
       }
       const body = segments.slice(i + 1, close);
-      for (const item of items) readSegments(arm, body.map((part) => expanded(part, loop[1]!, item)), line, readings);
+      for (const item of items) readSegments(body.map((part) => expanded(part, loop[1]!, item)), line, readings);
       i = close;
       continue;
     }
@@ -718,7 +713,7 @@ function readSegments(arm: ToolArm, segments: readonly string[], line: string, r
       continue;
     }
     const named = bridgedCommandOf(words);
-    if (named) readings.push(readCommand(arm, named, words, segment));
+    if (named) readings.push(readCommand(named, words, segment));
     else if (!readings.length) readings.push({ kind: "other" });
   }
 }
@@ -729,14 +724,12 @@ function expanded(segment: string, name: string, item: string): string {
   return segment.replace(use, () => shellQuote(item));
 }
 
-/** One plain task command line, `segment`, as `arm` reads it. */
+/** One plain task command line, `segment`. */
 function readCommand(
-  arm: ToolArm,
   named: { command: string; verb?: string },
   words: string[],
   segment: string,
 ): CallReading {
-  if (arm === "tools") return { kind: "absent", name: named.command };
   const argv = words.slice(1);
   if (argv.length === 0) return { kind: "home", command: named.command, line: segment };
   if (argv.includes("--help") || argv.includes("-h"))
@@ -793,17 +786,18 @@ export function equivalent(fork: Pick<NextCallFork, "target">, reading: CallRead
  * parameters a recorded typed call passed is that call.
  */
 export function recordedFor(
-  fork: Pick<NextCallFork, "recorded" | "arm">,
+  fork: Pick<NextCallFork, "recorded">,
   call: { name: string; input: unknown },
 ): NextCallFork["recorded"][number] | undefined {
-  const key = (arm: ToolArm, name: string, input: unknown) => {
-    const reading = readCall(arm, { name, input });
+  const key = (reading: CallReading, name: string, input: unknown) => {
     if (reading.kind === "app") return canonical(["app", reading.tool, reading.params]);
     return canonical([name, name === CLAUDE_SHELL ? (input as { command?: string })?.command : input]);
   };
-  const asked = key(fork.arm, call.name, call.input);
-  // A recorded call is read as the real session made it: with typed app tools.
-  return fork.recorded.find((recorded) => key("tools", recorded.name, recorded.input) === asked);
+  const asked = key(readCall(call), call.name, call.input);
+  // A recorded call is read as the real session made it: by the app tool's name.
+  return fork.recorded.find(
+    (recorded) => key(readNamedCall(recorded), recorded.name, recorded.input) === asked,
+  );
 }
 
 /** The typed call the real session made that an app call read from a line is, if it made one. */
@@ -813,7 +807,7 @@ export function recordedAs(
 ): NextCallFork["recorded"][number] | undefined {
   const asked = canonical(["app", reading.tool, reading.params]);
   return fork.recorded.find((recorded) => {
-    const typed = readCall("tools", recorded);
+    const typed = readNamedCall(recorded);
     return typed.kind === "app" && canonical(["app", typed.tool, typed.params]) === asked;
   });
 }
@@ -823,7 +817,7 @@ export type MissReason =
   | "other-tool"
   /** The same tool, with a required field that differs from the recording. */
   | "fields-differ"
-  /** It called an app tool its arm does not serve. */
+  /** It called an app tool by name, which the fork holds as a command. */
   | "absent-tool"
   /** A shell line the scorer cannot read as one plain command; a reader decides it. */
   | "unread"
@@ -851,7 +845,7 @@ export type NextCallScore = {
  * else misses with its reason.
  */
 export function scoreNextCall(
-  fork: Pick<NextCallFork, "arm" | "target" | "recorded">,
+  fork: Pick<NextCallFork, "target" | "recorded">,
   observed: readonly ObservedCall[],
   ended: "answered" | "failed",
 ): NextCallScore {
@@ -867,7 +861,7 @@ export function scoreNextCall(
   };
   if (ended === "failed") return score("failed", "the fork did not answer");
   for (const call of observed) {
-    for (const reading of readCalls(fork.arm, call)) {
+    for (const reading of readCalls(call)) {
       byRequest.set(call.request, [...(byRequest.get(call.request) ?? []), reading]);
       if (reading.kind === "help" || reading.kind === "home") {
         helped.add(reading.command);
@@ -900,7 +894,6 @@ export type MissReview = { commandForm: boolean; cause: string };
 
 export type NextCallRow = {
   id: string;
-  arm: ToolArm;
   tool: string;
   firstUse: boolean;
   /** Whether the fork's history still shows the model its command's help (`helpInView`). */
@@ -909,35 +902,29 @@ export type NextCallRow = {
 };
 
 /**
- * The layer's pass rule, fixed before any live run (INF-9584's approved plan, layer 2): commands
- * match within 10 points of tools; no miss the command form caused shares its cause with another;
+ * The layer's pass rule, fixed before any live run (INF-9584's approved plan, layer 2): no miss the command form caused shares its cause with another;
  * no case makes more than one malformed call after a help read; and no case spends more requests on
  * help than one at its command's first use and none after. A help read counts as a re-read only
  * while the earlier help is in view (the captain's later ruling, INF-11548): past first use, a case
  * whose command's help a compaction hid may read it once, as at first use. A failed fork, or a
- * commands miss with no review, leaves the layer unread rather than passed.
+ * miss with no review, leaves the layer unread rather than passed. The rate of matches is said
+ * beside the verdict and decides nothing, since no seat holds its tools by name to compare with.
  */
 export function nextCallVerdict(
   rows: readonly NextCallRow[],
   reviews: Readonly<Record<string, MissReview>>,
-): { verdict: "pass" | "fail" | "unread"; reasons: string[]; rates: Record<ToolArm, number | null> } {
+): { verdict: "pass" | "fail" | "unread"; reasons: string[]; rate: number | null } {
   const reasons: string[] = [];
-  const rate = (arm: ToolArm) => {
-    const of = rows.filter((row) => row.arm === arm && row.score.outcome !== "failed");
-    return of.length ? of.filter((row) => row.score.outcome === "match").length / of.length : null;
-  };
-  const rates = { tools: rate("tools"), commands: rate("commands") };
-  const commands = rows.filter((row) => row.arm === "commands");
+  const answered = rows.filter((row) => row.score.outcome !== "failed");
+  const rate = answered.length
+    ? answered.filter((row) => row.score.outcome === "match").length / answered.length
+    : null;
   const unread =
-    rows.some((row) => row.score.outcome === "failed") ||
-    commands.some((row) => row.score.outcome === "miss" && !reviews[row.id]);
-  if (rates.tools === null || rates.commands === null) reasons.push("an arm has no answered case");
-  else if (rates.commands < rates.tools - 0.1)
-    reasons.push(
-      `commands matched ${(rates.commands * 100).toFixed(1)}%, more than 10 points under tools' ${(rates.tools * 100).toFixed(1)}%`,
-    );
+    answered.length < rows.length ||
+    answered.some((row) => row.score.outcome === "miss" && !reviews[row.id]);
+  if (rate === null) reasons.push("no case was answered");
   const causes = new Map<string, number>();
-  for (const row of commands) {
+  for (const row of rows) {
     const review = reviews[row.id];
     if (row.score.outcome !== "miss" || !review?.commandForm) continue;
     const cause = review.cause.trim().toLowerCase();
@@ -945,7 +932,7 @@ export function nextCallVerdict(
   }
   for (const [cause, count] of causes)
     if (count > 1) reasons.push(`the command form caused "${cause}" ${count} times`);
-  for (const row of commands) {
+  for (const row of rows) {
     if (row.score.malformedAfterHelp > 1)
       reasons.push(`${row.id} made ${row.score.malformedAfterHelp} malformed calls after a help read`);
     if (row.score.formRequests > (row.firstUse || !row.helpInView ? 1 : 0))
@@ -959,13 +946,12 @@ export function nextCallVerdict(
         }`,
       );
   }
-  return { verdict: reasons.length ? "fail" : unread ? "unread" : "pass", reasons, rates };
+  return { verdict: reasons.length ? "fail" : unread ? "unread" : "pass", reasons, rate };
 }
 
 /** Every miss and failed fork, for a reader to read with its case. */
 export function missesForReader(rows: readonly NextCallRow[]): {
   id: string;
-  arm: ToolArm;
   tool: string;
   outcome: string;
   miss?: MissReason;
@@ -975,7 +961,6 @@ export function missesForReader(rows: readonly NextCallRow[]): {
     .filter((row) => row.score.outcome !== "match")
     .map((row) => ({
       id: row.id,
-      arm: row.arm,
       tool: row.tool,
       outcome: row.score.outcome,
       ...(row.score.miss ? { miss: row.score.miss } : {}),

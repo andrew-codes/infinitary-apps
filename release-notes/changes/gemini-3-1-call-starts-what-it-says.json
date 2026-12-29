@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "gemini-3-1-call-starts-what-it-says",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, Gemini 3.1 starts what you ask instead of only saying it will",
+      "body": "On a call with your first mate on Gemini 3.1 Flash Live, the voice now starts your request before it speaks, then tells you what happened. It used to answer some requests, such as filing a task or merging, with a line like \"Got it. I'll file that request.\" and start nothing, so nothing reached your first mate. Asking it to open or close settings now goes to your first mate too, instead of moving your cards. This model cannot talk while a request runs, so you hear its answer once the request is done.",
+      "noPicture": "Nothing on screen changes; the change is in what the call's voice is told.",
+      "noDocsSite": "No docs site page describes when a call's voice speaks or starts work.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-home-starts-no-git",
+      "reason": "A test helper repair: the shared home the batch tests run on refuses git itself instead of starting a git program for a folder that is not there. No app change."
+    }
+  ]
+}

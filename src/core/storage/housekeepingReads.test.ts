@@ -5,6 +5,7 @@ import { TaskService } from "../tasks/taskService";
 import { addCardWriterColumns } from "./cardMigrations";
 import { CardStore } from "./cardStore";
 import { HOUSEKEEPING_INDEXES_MIGRATION_VERSION, openDatabase } from "./db";
+import { addCardAppNote } from "./migration-steps/card-app-note";
 import { TaskEventStore } from "./taskEventStore";
 
 // INF-1348's accepted pass fix: seek a task's cards and feed-worthy events,
@@ -32,6 +33,7 @@ it("upgrades existing saved data with card/feed seeks and keeps their results", 
   before.exec("ALTER TABLE cards ADD COLUMN files_json TEXT");
   before.exec("ALTER TABLE cards ADD COLUMN live_reads_json TEXT");
   addCardWriterColumns(before);
+  addCardAppNote(before);
   new CardStore(before).upsert({
     id: "review-card",
     taskId: task.id,

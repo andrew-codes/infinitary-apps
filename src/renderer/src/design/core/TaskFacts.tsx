@@ -5,12 +5,11 @@ import { useMinute } from "./useMinute";
 export { useMinute } from "./useMinute";
 
 import { budgetSpentWords } from "@shared/budgetWords";
-import { checksFinishedAgo, checksRestWords, checksSpanWords } from "@shared/checksSpan";
 import { FACT_DOT, type FactDotState } from "@shared/factDot";
-import { feedRelativeAge } from "@shared/feed";
 import { bandWords, MODEL_WHY_WORDS } from "@shared/modelChoice";
 import { resetWhen } from "@shared/modelWhy";
 import { reasoningWord } from "@shared/reasoning";
+import { feedRelativeAge, relativeAge } from "@shared/relativeAge";
 import type { TaskChecks, TaskFacts, TaskModelWhy, TaskWhyModel } from "@shared/taskFacts";
 import {
   clipPlanLine,
@@ -25,9 +24,17 @@ import { checksWait, taskWaitText } from "@shared/taskWaits";
 import { PULL_REQUEST_WORDS } from "@shared/vocabulary";
 import { type ReactNode, useState } from "react";
 import { SlotBadge } from "../quota/SlotBadge";
+import { checksRest, checksTimeAround, checksTimed } from "./checksWords";
 import { useOverflowTitle } from "./overflowTitle";
 import { useRestLabel } from "./restLabel";
 import "./taskFacts.css";
+
+/** A short age as a time past, `5m ago`, or `just now` within the minute. */
+function ageAgo(at: number, now: number): string {
+  return relativeAge(at, now).unit === "now"
+    ? m.recordAgeJustNow()
+    : m.recordAgeShortAgo({ age: feedRelativeAge(at, now) });
+}
 
 /**
  * A short age beside a fact (`2m`): its exact time shows on rest, the
@@ -48,7 +55,7 @@ export function Age({
   ago?: boolean;
 }) {
   const exact = formatDateTime(at);
-  const short = ago ? checksFinishedAgo(at, now) : feedRelativeAge(at, Math.max(now, at));
+  const short = ago ? ageAgo(at, now) : feedRelativeAge(at, now);
   const rest = useRestLabel(exact, { fact: true });
   return (
     <time
@@ -80,8 +87,8 @@ function ChecksWords({
   now: number;
   focusable: boolean;
 }) {
-  const words = checks.span ? checksSpanWords(checks.words, checks.span, now) : checks.words;
-  const exact = checksRestWords(checks.span, checks.at);
+  const words = checks.span ? checksTimed(checks.words, checks.span, now) : checks.words;
+  const exact = checksRest(checks.span, checks.at, now);
   const rest = useRestLabel(exact, { fact: true });
   if (!exact) return <span data-task-fact-checks="">{words}</span>;
   return (
@@ -136,16 +143,18 @@ function Cell({
   label,
   fact,
   title,
+  className = "cell",
   children,
   ...data
 }: {
   label: string;
   fact: string;
   title?: string;
+  className?: string;
   children: ReactNode;
 } & Record<`data-${string}`, string>) {
   return (
-    <div className="cell">
+    <div className={className}>
       <div className="label" data-task-fact-label="">
         {label}
       </div>
@@ -253,13 +262,32 @@ type PlanNode = Pick<TaskPlanItem, "label" | "short" | "state"> & {
   fold?: "done" | "later";
 };
 
-/** The short label under a progress dot. A fuller name, or a cut short label, stays on hover. */
-function PlanShort({ node }: { node: PlanNode }) {
+/**
+ * The short label under a progress dot. A fuller name, or a cut short label,
+ * stays on hover. A staggered line's first or last label keeps clear of the
+ * words of the one `beside` it, which taskFacts.css measures (`.end`).
+ */
+function PlanShort({ node, beside }: { node: PlanNode; beside?: PlanNode }) {
   const same = node.label === node.short;
   const fit = useOverflowTitle(same ? node.short : undefined);
-  return (
-    <span className="short" ref={same ? fit.ref : undefined} title={same ? fit.title : node.label}>
+  const short = (
+    <span
+      className="short"
+      dir="auto"
+      ref={same ? fit.ref : undefined}
+      title={same ? fit.title : node.label}
+    >
       {node.short}
+    </span>
+  );
+  if (!beside) return short;
+  return (
+    <span
+      className="end"
+      data-beside={beside.short}
+      data-beside-current={beside.state === "current" ? "" : undefined}
+    >
+      {short}
     </span>
   );
 }
@@ -300,11 +328,21 @@ function PlanDots({ plan }: { plan: TaskPlan }) {
       ]
     : unclipped;
   const { done, total } = planCounts(plan.items);
+  const stagger = nodes.length > PLAN_FOLD_PAST;
+  /** The labels beside the first and the last one in their rows: a staggered row holds every other label. */
+  const besideEnds = new Map(
+    stagger
+      ? [
+          [0, nodes[2]],
+          [nodes.length - 1, nodes[nodes.length - 3]],
+        ]
+      : [],
+  );
   return (
     <div
       className="plan-dots"
       data-task-plan-dots={nodes.length}
-      data-stagger={nodes.length > PLAN_FOLD_PAST ? "" : undefined}
+      data-stagger={stagger ? "" : undefined}
       role="img"
       aria-label={m.uiTaskFactsPlanDotsName({
         done: formatNumber(done),
@@ -322,7 +360,7 @@ function PlanDots({ plan }: { plan: TaskPlan }) {
           <span className="mark">
             <PlanMark state={node.state} dot />
           </span>
-          <PlanShort node={node} />
+          <PlanShort node={node} beside={besideEnds.get(index)} />
         </div>
       ))}
     </div>
@@ -332,7 +370,7 @@ function PlanDots({ plan }: { plan: TaskPlan }) {
 function PlanCurrent({ words }: { words: string }) {
   const fit = useOverflowTitle(words);
   return (
-    <span className="current" data-task-plan-current="" ref={fit.ref} title={fit.title}>
+    <span className="current" data-task-plan-current="" dir="auto" ref={fit.ref} title={fit.title}>
       {words}
     </span>
   );
@@ -563,17 +601,19 @@ export function RecordCell({
 /**
  * The hover preview's footer (INF-2528, the captain's direction B): one row
  * that never wraps - the model, then its Difficulty badge, then the change
- * with its checks as one state and its time (`#813 running for 11m`); a
- * long model name gives way first, down to its label's width, then a long
- * branch name, each ending in an ellipsis. A priority other than normal and
- * a review's verdict take a second row, the record's Priority word first. Reasoning, the footnote, the check counts, a
- * refusal's reason and each watched run's next read are the task card's.
+ * with its checks as one state and its time (`#813 running for 11m`). A
+ * pull request's number and the checks' time are never cut (INF-17251); what
+ * gives way, and in which order, is taskFacts.css's `.cells.summary`. A
+ * priority other than normal and a review's verdict take a second row, the
+ * record's Priority word first. Reasoning, the footnote, the check counts, a
+ * refusal's reason and each named watch are the task card's.
  */
 function SummaryStrip({ facts }: { facts: TaskFacts }) {
   const now = useMinute();
   const { change, checks, review } = facts.delivery ?? {};
   if (!facts.model && !change && !checks && !review && !facts.priority) return null;
   const changeWords = change ? (change.label ?? change.noun) : "";
+  const time = checks?.span ? checksTimeAround(checks.span, now) : null;
   return (
     <div className="strip">
       {(facts.model || change || checks) && (
@@ -591,12 +631,17 @@ function SummaryStrip({ facts }: { facts: TaskFacts }) {
             </div>
           )}
           {facts.tier && (
-            <Cell label={m.uiTaskFactsDifficulty()} fact="intelligence" data-slot={facts.tier}>
+            <Cell
+              label={m.uiTaskFactsDifficulty()}
+              fact="intelligence"
+              className="cell level"
+              data-slot={facts.tier}
+            >
               <SlotBadge slot={facts.tier} />
             </Cell>
           )}
           {(change || checks) && (
-            <div className="cell change">
+            <div className={change?.noun === "Branch" ? "cell change branch" : "cell change"}>
               <div className="label" data-task-fact-label="">
                 {change ? change.noun : m.uiTaskFactsChecks()}
               </div>
@@ -609,8 +654,10 @@ function SummaryStrip({ facts }: { facts: TaskFacts }) {
                 {checks && (
                   <span className="state" data-task-fact="checks" data-dot={checks.dot}>
                     <FactDot state={checks.dot} />
-                    <span data-task-fact-checks="">
-                      {checks.span ? checksSpanWords(checks.state, checks.span, now) : checks.state}
+                    <span className="reading" data-task-fact-checks="">
+                      {time?.before && <span className="time">{time.before}</span>}
+                      <span className="word">{checks.state}</span>
+                      {time?.after && <span className="time">{time.after}</span>}
                     </span>
                   </span>
                 )}
@@ -946,8 +993,9 @@ export function TaskFactRows({
 }: {
   facts: TaskFacts;
   /**
-   * Rows the record draws first (INF-2261): the task's relations as keys,
-   * then its goal with the captain's words folded under it.
+   * Rows drawn first, in the same label column: on the record the task's
+   * relations as keys, then its goal with the captain's words folded under
+   * it (INF-2261); on a program's summary its parts (INF-1037).
    */
   lead?: ReactNode;
   withTask?: boolean;
@@ -1002,14 +1050,18 @@ export function TaskFactRows({
   const plan = planView && facts.plan ? facts.plan : null;
   const current = plan ? planCounts(plan.items).current : null;
   return (
-    <div className="fm-task-facts" data-task-facts="">
+    <div
+      className="fm-task-facts"
+      data-task-facts=""
+      data-held-label={planView && m.uiTaskFactsProgress()}
+    >
       {lead}
       {withTask && (
         <div className="row">
           <div className="label" data-task-fact-label="">
             {m.uiTaskFactsTask()}
           </div>
-          <div className="title" data-task-fact="task">
+          <div className="title" data-task-fact="task" dir="auto">
             {facts.title}
           </div>
         </div>
@@ -1032,7 +1084,7 @@ export function TaskFactRows({
             {m.uiTaskFactsNow()}
           </div>
           <div className="now">
-            <span className="note" data-task-fact="now">
+            <span className="note" data-task-fact="now" dir="auto">
               {facts.now ? (
                 <NowWords now={facts.now} words={nowWords} onOpen={onOpenChange} />
               ) : (

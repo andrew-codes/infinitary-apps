@@ -1,6 +1,7 @@
 import type { SecretConsumer } from "@shared/secrets";
 import type { BrokeredUse, SecretBroker } from "../secrets/brokers";
-import type { UseState } from "../secrets/requests";
+import type { KeyPlace } from "../secrets/keyPlaces";
+import type { KeyUnavailable, UseState } from "../secrets/requests";
 
 /**
  * Where an integration keeps a key (docs/integrations.md, "Keys"): in
@@ -37,8 +38,17 @@ export interface IntegrationKeys {
   forgetHidden(ref: string): Promise<boolean>;
   /** Code registered once at composition; never data from an agent or a renderer. */
   registerBroker(broker: SecretBroker): void;
-  /** One use through a registered broker, awaited to its end, with the broker's private result. */
-  use(input: BrokeredUse): Promise<{ state: UseState; result?: unknown }>;
+  /**
+   * A key field of the service's own that a kept secret can be given to
+   * (docs/secrets.md, "The other places a key goes"); absent where no give
+   * reaches this run's Secrets.
+   */
+  registerPlace?(place: KeyPlace): void;
+  /**
+   * One use through a registered broker, awaited to its end, with the
+   * broker's private result, or why it was unavailable.
+   */
+  use(input: BrokeredUse): Promise<{ state: UseState; result?: unknown; why?: KeyUnavailable }>;
 }
 
 /** The words a key is replaced with wherever it might leave. */

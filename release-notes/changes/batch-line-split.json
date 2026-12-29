@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-line-split",
+      "reason": "Internal: the rules of a project's batch line move from one file into files for the open batch's hold and for what a change's crewmate was told to rebuild it on; every rule and test is kept and nothing a person sees changes."
+    }
+  ]
+}

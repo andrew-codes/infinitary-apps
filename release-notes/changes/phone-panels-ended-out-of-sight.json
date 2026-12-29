@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-panels-ended-out-of-sight",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Panels on your phone come back by themselves instead of asking you to retry",
+      "body": "When your iPhone, iPad or Android device closed your panels' pages to save memory while you were elsewhere, every panel could say it stopped responding and offer Retry. Now each panel draws again when you return to it. A panel that stops twice while you are looking at it still offers Retry.",
+      "noPicture": "The panels look as they always do; the change is that they draw again instead of offering Retry.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

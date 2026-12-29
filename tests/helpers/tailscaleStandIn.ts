@@ -14,6 +14,8 @@ export type StandInTailscaleConfig = {
   magicDnsEnabled?: boolean;
   httpsEnabled?: boolean;
   certDomains?: string[];
+  /** The certificate and key a cert request answers, as PEM text; absent, words no server can load. */
+  certificate?: { cert: string; key: string };
   /** Optional TCP port on 127.0.0.1 where the stand-in listens to simulate incoming Tailscale peer connections. */
   peerListenFile?: string;
   /** Caller metadata attached to every simulated incoming peer connection. */
@@ -43,6 +45,12 @@ export type StandInTailscaleConfig = {
    * own status.
    */
   statusLines?: string[];
+  /**
+   * Crashes as the helper's Go runtime does, once for each time `triggerFile`
+   * is created: writes `dumpBytes` of goroutine stacks to stderr in one
+   * blocking write, then exits with code 2.
+   */
+  crash?: { triggerFile: string; dumpBytes: number };
 };
 
 /**
@@ -64,6 +72,10 @@ export function writeTailscaleStandIn(dir: string, config: StandInTailscaleConfi
     magicDnsEnabled: config.magicDnsEnabled ?? true,
     httpsEnabled: config.httpsEnabled ?? true,
     certDomains: config.certDomains ?? ["infinitary-studio.tail1234.ts.net"],
+    certificate: config.certificate ?? {
+      cert: "-----BEGIN CERTIFICATE-----\nSTANDIN\n-----END CERTIFICATE-----\n",
+      key: "-----BEGIN PRIVATE KEY-----\nSTANDIN\n-----END PRIVATE KEY-----\n",
+    },
     peerListenFile: config.peerListenFile ?? "",
     caller: config.caller ?? {
       nodeName: "alex-iphone",
@@ -78,15 +90,26 @@ export function writeTailscaleStandIn(dir: string, config: StandInTailscaleConfi
     pidFile: config.pidFile ?? "",
     listenMap: config.listenMap ?? {},
     statusLines: config.statusLines ?? [],
+    crash: config.crash ?? null,
   });
 
-  const source = `import { existsSync, writeFileSync } from "node:fs";
+  const source = `import { existsSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { createInterface } from "node:readline";
 
 const cfg = ${cfgJson};
 if (cfg.pidFile) {
   writeFileSync(cfg.pidFile, String(process.pid), "utf8");
+}
+
+if (cfg.crash) {
+  setInterval(() => {
+    if (!existsSync(cfg.crash.triggerFile)) return;
+    rmSync(cfg.crash.triggerFile);
+    const dump = Buffer.alloc(cfg.crash.dumpBytes, "goroutine 1 [running]:\\n");
+    for (let at = 0; at < dump.length; ) at += writeSync(2, dump, at);
+    process.exit(2);
+  }, 50);
 }
 
 function emit(obj) {
@@ -260,8 +283,8 @@ rl.on("line", (line) => {
         event: "cert",
         id: cmd.id,
         domain: cmd.domain || cfg.certDomains[0] || cfg.dnsName,
-        certPem: "-----BEGIN CERTIFICATE-----\\nSTANDIN\\n-----END CERTIFICATE-----\\n",
-        keyPem: "-----BEGIN PRIVATE KEY-----\\nSTANDIN\\n-----END PRIVATE KEY-----\\n",
+        certPem: cfg.certificate.cert,
+        keyPem: cfg.certificate.key,
       });
     }
   } else if (cmd.cmd === "logout") {

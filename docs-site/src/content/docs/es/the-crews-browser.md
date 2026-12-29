@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "97a4321c6dc93ec5"
-  "#a-tasks-own-browser":
-    "3ee678d55900e96f"
-  "#how-it-finds-pages":
-    "07592330cd06580f"
-  "#watch-it-work":
-    "5c437ad4a0b07294"
-  "#take-control":
-    "80e0d46038b47f19"
-  "#point-at-a-place-on-the-page":
-    "510b7d8da72dba9b"
-  "#when-a-page-needs-you":
-    "00899ce5117f2c30"
-  "#signed-in-sites":
-    "bdf09ef89570d32c"
-  "#private-sites":
-    "06be0830f254c7a1"
-  "#purchases-and-bookings-are-yours":
-    "9ddf67213f52de9a"
-  "#files-and-downloads":
-    "e5a532ba7dfc59d5"
-  "#on-your-other-computers":
-    "3c5b77fe6edff70f"
 title: El navegador de la tripulación
 description: Un tripulante puede abrir sitios web en un navegador propio para su tarea. Míralo trabajar, toma el control cuando una página te necesite y decide cuáles de tus inicios de sesión pueden usar las tareas posteriores.
 ---
@@ -48,10 +23,10 @@ Cuando Google Chrome o Microsoft Edge está instalado en esa computadora, el nav
 Google rechaza el inicio de sesión en un navegador integrado en una app, así que iniciar sesión en Google en el navegador de una tarea necesita Google Chrome en esa computadora; sin él, la línea bajo el campo de dirección lo dice.
 En una computadora que administra tu organización, su administrador puede exigir Chrome o Edge: entonces cada navegador empieza con un perfil nuevo bajo la política de navegador de la organización y, si ninguno se puede usar, el navegador no se abre, y el tripulante y la pestaña Navegador dicen por qué.
 Su ventana sigue minimizada, y las fotos que el tripulante toma de la página nunca la traen a tu pantalla.
-Puede aparecer un instante cuando un sitio abre una segunda página, y en Linux también cuando se abre el navegador.
-Nada de lo que pide una página se abre en tu propio navegador ni en otra app.
-También se rechaza un inicio de sesión que intenta abrir una app de tu computadora, como un autenticador.
-Mientras tienes el control, la línea bajo la barra de direcciones lo dice: inicia sesión de otra forma, como con un código.
+Puede aparecer un instante cuando un sitio abre una segunda página; en Linux, Chrome y Edge funcionan sin ventana, así que no aparece nada.
+Nada de lo que pide una página se abre por sí solo en tu propio navegador ni en otra app.
+Un inicio de sesión que intenta llegar a una app de tu computadora, como un autenticador, se rechaza mientras conduce el tripulante.
+Mientras tienes el control, la línea sobre la página te pregunta primero, o dice que la página intentó abrir otra app.
 
 El navegador de un tripulante puede abrir:
 
@@ -61,6 +36,7 @@ El navegador de un tripulante puede abrir:
 
 Mientras el tripulante lo maneja, el navegador rechaza una página que pide tu cámara, tu micrófono, tu portapapeles o tus notificaciones.
 A un sitio que pide una llave de acceso se le dice que no hay ninguna, así que ofrece otra forma, como una contraseña o un código.
+En Linux esto también vale mientras tienes el control, así que un sitio en el que inicias sesión con una llave de seguridad necesita allí su otra forma.
 Cuando una página necesita un inicio de sesión, un código o un pago, el tripulante te pregunta ([más abajo](#when-a-page-needs-you)).
 
 El navegador se detiene cuando el tripulante lo cierra, cuando presionas **Detener el navegador**, cuando se cierra su tarea, tras 30 minutos sin uso mientras nadie lo mira, o cuando se cierra Infinitary.
@@ -114,11 +90,17 @@ Mientras tienes el control:
 - puedes escribir o pegar una dirección web en el campo de dirección, al que llegas con un clic o con ⌥⌘L (Ctrl+Alt+L en Linux y Windows), y presionar Enter para abrirla; nada registra lo que escribes ahí, así que un enlace de inicio de sesión de tu correo nunca tiene que pasar por una tarjeta;
 - un sitio web que no responde por https, o un enlace que lleva a http sin cifrar, ofrece **Abrir por http** en la línea bajo el campo de dirección; tu clic abre ese sitio por http hasta que devuelvas el control, el campo dice **No seguro** mientras estás ahí, y el tripulante sigue abriendo sitios web solo por https;
 - una página que pide tu cámara, tu micrófono, tu portapapeles o tus notificaciones te pregunta en una línea sobre la página, con **Permitir una vez** y **Ahora no**, y Devolver el control retira lo que permitiste;
+- un inicio de sesión que intenta llegar a una app de esa computadora, como un autenticador, te pregunta en la misma línea, con **Permitir una vez** y **Ahora no**: si la app escucha en un puerto, vuelve a iniciar sesión después de permitirlo, y si es el enlace propio de un autenticador, como el de Okta Verify o el de Microsoft Authenticator, Permitir una vez abre la app en esa computadora, donde puede pedirte que confirmes; un enlace que ejecuta un comando, busca en la computadora o abre una carpeta compartida de red, y cualquier enlace de app en una computadora que ejecuta trabajo para otra, solo recibe una línea que dice que la página intentó abrir otra app; Devolver el control retira el puerto que permitiste;
 - una página que pide un archivo abre para ti el selector de archivos de Infinitary.
+  Si la página está en la computadora de tu primer oficial, elige el archivo en la computadora que estás usando.
 
 Después de que se lo devuelves, el tripulante vuelve a mirar la página.
 No lee lo que escribiste en los campos de la página: aparecen como llenos, con sus palabras ocultas.
-Solo toma una foto de la página con una razón que da, que queda en la Actividad de la tarea, y nunca de una página que contiene lo que escribiste.
+Solo toma una foto de la página con una razón que da, que queda en la Actividad de la tarea, y nunca de una página que contiene lo que escribiste o que muestra una clave, como una clave de API nueva o códigos de recuperación.
+
+Si la página muestra una clave o un código nuevos, marca **Ocultar esta página al tripulante** en la línea debajo de la dirección antes de presionar **Devolver el control**.
+Así el tripulante no lee nada de esa página hasta que la recarga, aunque abra otra página y vuelva.
+La casilla empieza sin marcar cada vez que tomas el control.
 
 ## Señalar un lugar de la página {#point-at-a-place-on-the-page}
 
@@ -196,6 +178,7 @@ La lista está en **Sitios privados**, en Configuración → **Integraciones**, 
 
 Un sitio de la lista se abre por https o http, desde cualquier página, como en un navegador normal.
 Nunca alcanza un programa que solo escucha dentro de la propia computadora.
+Un enlace a un sitio de la lista en una tarjeta o en su hilo también se abre en tu navegador predeterminado, por https o http ([Enlaces en una tarjeta](/es/cards-and-decisions/#links-in-a-card)).
 
 ## Las compras y las reservas son tuyas {#purchases-and-bookings-are-yours}
 
@@ -217,6 +200,8 @@ Su botón nombra tu parte, como «Abrir el navegador y pagar», al lado de otro 
 ## Archivos y descargas {#files-and-downloads}
 
 Un archivo que descarga una página, incluido uno que descargas mientras tienes el control, se guarda con las pruebas de la tarea, y la Actividad de la tarea anota cada uno.
+Si un archivo así contiene una clave, como una que acabas de crear mientras tenías el control, el tripulante recibe una copia con la clave oculta y pone el archivo completo en una tarjeta para que lo guardes.
+Esto abarca los archivos de texto, como una tabla de claves o un archivo de configuración, y los archivos que solo contienen claves; Infinitary no mira dentro de un PDF, un archivo comprimido o una imagen.
 Cuando una página pide un archivo, el tripulante solo puede darle un archivo de la copia de trabajo de la tarea.
 Un archivo que no tiene te toca darlo a ti: te pregunta en una tarjeta que te entrega el navegador.
 

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "late-break-test-links",
+      "reason": "Changes only how the project checks its own changes before they merge: the branch check also runs the task record's language test, the source start journey and the crash file journey for changes to the files they depend on. Nothing in the app changes."
+    }
+  ]
+}

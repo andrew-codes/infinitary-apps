@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "open-messages-after-a-fold-page",
+      "reason": "Internal: a contributor page now says how the first mate's list of open messages reads after its conversation folds. Nothing in the app changes."
+    }
+  ]
+}

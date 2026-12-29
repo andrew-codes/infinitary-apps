@@ -30,17 +30,23 @@ import type { PanelFailingRead } from "@shared/personal/manifest";
 import type { PlanCritiqueFinding } from "@shared/planCritique";
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { FseventsdReading } from "@shared/resources";
+import type { AdvisedQuestion } from "@shared/reviewAdvice";
 import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
 import { appTool, seatTool } from "../axi/appToolWords";
 import type { CorrectionInput, CorrectionReview } from "../decisions/correctionTypes";
 import type { ForgeReadiness } from "../forge";
 import type { FreezeLine } from "../freeze/freezeRecorder";
-import type { FreezeLocation, VersionSummary } from "../freeze/freezeTally";
+import type { FreezeLocation, SampledStall, VersionSummary } from "../freeze/freezeTally";
 import { capWithOverflow } from "../overflow";
 import { failingReadWords } from "../personal/panelReadWords";
 import type { DiskWarningVolume } from "../placed/diskWarning";
 import type { LeftBehindFacts, LineBlockedRun } from "../placed/leftBehindNotices";
-import { type LineWaitFacts, lineMoveCard, lineMoveOffers } from "../placed/lineWait";
+import {
+  LINE_WAIT_BOUND_MS,
+  type LineWaitFacts,
+  lineMoveCard,
+  lineMoveOffers,
+} from "../placed/lineWait";
 import type {
   PressureLeftover,
   PressureMachine,
@@ -49,6 +55,7 @@ import type {
 import { type SentBackFacts, sentBackLine } from "./deliveryWakes";
 import { critiqueFindingsWords } from "./planCritiqueWords";
 import { readerSavedAnswer } from "./readerData";
+import { reviewAdviceWords } from "./reviewAdviceWords";
 import type { SeatPauseClass } from "./seat";
 import type { SeatDigestTurn } from "./seatDigest";
 import type { KindWords, WakeFacts, WakeKeyedTask } from "./wakes";
@@ -97,7 +104,12 @@ export type NoticeFacts =
       /** Close outcomes only: neither liveness nor current memory use was measured. */
       recordedLeftovers?: PressureLeftover[];
       leftoverUse?: "unknown";
-      other?: { cpuCores?: number; residentBytes: number; processCount: number };
+      other?: {
+        cpuCores?: number;
+        residentBytes: number;
+        heldBytes?: number;
+        processCount: number;
+      };
       processCount?: number;
       swapUsedBytes?: number;
       fseventsd?: FseventsdReading;
@@ -236,8 +248,10 @@ export type NoticeFacts =
       /** Why it did not finish, as its timeline says. */
       reason: string;
       by: "captain" | "firstmate";
-      /** The app asked it because the standing directions stopped allowing `from` (`ComputerMove.hours`). */
+      /** The app asked it because `from`'s own work hours ended (`ComputerMove.hours`). */
       hours?: true;
+      /** The app asked it because the task's heavy run waited in `from`'s line (`ComputerMove.waited`). */
+      waited?: true;
       /** The card whose captain choice asked the move (`ComputerMove.card`). */
       card?: string;
       /** When the move was asked: one move's wake from the next. */
@@ -336,6 +350,16 @@ export type NoticeFacts =
       waitedMs: number;
       /** The changes it carries, by task key, in order. */
       members: string[];
+    }
+  | {
+      /**
+       * A start-now the first mate asked for started no batch (docs/forge.md, "Batch controls"):
+       * the ask was answered before the batch formed, so its end is told here.
+       */
+      kind: "batch-start-failed";
+      project: { id: string; name: string };
+      /** Why, in English, or as the host or git said it. */
+      reason: string;
     }
   | {
       /**
@@ -468,6 +492,22 @@ export type NoticeFacts =
     }
   | {
       /**
+       * The advice on a reviewer's Review finding card, told to that reviewer
+       * once (docs/delivery-rigor.md "Advising on review findings"): the
+       * advisor's typed answers, the model it ran on, the words the captain
+       * sent with the press, and whether it read an earlier version than the
+       * card shows.
+       */
+      kind: "review-advice";
+      task: { id: string; key: string; title: string };
+      cardId: string;
+      earlier: boolean;
+      questions: AdvisedQuestion[];
+      model?: string;
+      words?: string;
+    }
+  | {
+      /**
        * The captain's standing override on the task changed (INF-1216): the
        * one now standing, or the one he took back. Guidance for the next
        * turn, like a policy notice, never a turn of its own.
@@ -581,18 +621,24 @@ export type NoticeFacts =
     }
   | {
       /**
-       * The Firstmate's seat moved on the captain's click (W1 S9): the first
-       * turn after the move is told where it answers now, and - when the
-       * move changed sessions - what the host saw of the turns it cannot
-       * read back (`seatDigest.ts`, bounded there).
+       * The Firstmate's seat moved, on the captain's choice (W1 S9) or the
+       * app's own: the first turn after the move is told where it answers
+       * now, and - when the move changed sessions - what the host saw of the
+       * turns it cannot read back (`seatDigest.ts`, bounded there).
        */
       kind: "seat-moved";
       from: WakeSeat;
       to: WakeSeat;
       /**
-       * Why it moved, when not only on the captain's word: what paused the
-       * seat it left, or its instructions changing under a session that
-       * cannot serve them on resume.
+       * Who chose where the seat went. Absent on a wake queued before this
+       * was recorded, which then names nobody.
+       */
+      by?: SeatMover;
+      /**
+       * Why it left, when a fact beyond that choice says so: what paused the
+       * seat, its provider no longer serving the first mate, or its
+       * instructions changing under a session that cannot serve them on
+       * resume.
        */
       reason?: SeatMoveReason;
       /** The conversation carried over: the new seat resumed the same session. */
@@ -617,8 +663,11 @@ export const POLICY_GUIDANCE_HEADING =
 /** A seat as a wake names it: the provider's name and the model id. */
 export type WakeSeat = { provider: string; model: string };
 
-/** Why the seat moved, beyond the captain's word. */
-export type SeatMoveReason = SeatPauseClass | "instructions";
+/** Who chose where a moved seat went. */
+export type SeatMover = "captain" | "app";
+
+/** Why the seat left where it was, beyond who chose the move. */
+export type SeatMoveReason = SeatPauseClass | "crew_only" | "instructions";
 
 /** The welcome wake's words for a captain new to cards; a scripted stand-in recognizes them. */
 export const WELCOME_WAKE_WORDS = "has never seen a card";
@@ -674,6 +723,27 @@ function freezeLocationLine(location: FreezeLocation, place: number): string {
   return `${place}. ${location.stalls} stalls, ${location.stallMs} ms in all, ${location.cpuMs} ms processor time, longest ${location.longestMs} ms, first ${location.firstAt}, last ${location.lastAt}${marks.length ? `, ${marks.join(", ")}` : ""}: ${path}`;
 }
 
+function sampledStallLine(stall: SampledStall, place: number): string {
+  const path = stall.frames
+    .map(
+      (frame) =>
+        `${frame.name}${frame.offset === undefined ? "" : ` + ${frame.offset}`} (${frame.library})`,
+    )
+    .join(" <- ");
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  const length = stall.wallMs === undefined ? "never finished" : `${stall.wallMs} ms`;
+  const innermost = stall.frames[0]?.samples ?? 0;
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  return `${place}. ${length}, began ${stall.at}, incident ${stall.incidentId}, innermost frame in ${innermost} of ${stall.samples} stacks: ${path}`;
+}
+
+/** The native stacks of a version's sampled stalls, or nothing when it has none. */
+function sampledStallWords(sampled: VersionSummary["sampled"]): string {
+  if (!sampled?.length) return "";
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  return `Native stacks of the main thread, each sampled inside a stall that had gone seconds with no JavaScript frame read, unfinished and longest first; innermost first, each name with the bytes past its start and its library (a very large number of bytes means that library ships without the function's own name, so the name is only the nearest one before it). Carry them into the brief beside the locations:\n${capWithOverflow(sampled.map((stall, index) => sampledStallLine(stall, index + 1)).join("\n"), "freeze-native-stacks")}\n`;
+}
+
 /** One installed version's whole freeze tally, as the first mate hears it at the next version's first start. */
 function renderFreezeSummary(
   project: { id: string; name: string },
@@ -688,8 +758,13 @@ function renderFreezeSummary(
       ? `, and found ${summary.interrupted} that never finished, whose duration, processor time and location are unknown`
       : "";
   const build = ` Version build identity: ${summary.build ? JSON.stringify(summary.build) : "not recorded"}.`;
+  const others = summary.otherLocations;
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  const listed = others
+    ? `The ${summary.locations.length} captured locations with the most time, of ${summary.locations.length + others.locations}, most time first (the other ${others.locations} hold ${others.stalls} stalls, ${others.stallMs} ms in all, ${others.cpuMs} ms processor time, and are not kept one by one)`
+    : "Every captured location, most time first";
   const locations = summary.locations.length
-    ? ` Every captured location, most time first; each is one captured JavaScript call path, innermost first, not a cause or per-function timing ("waited": the main thread spent under half that stall on its own processor, so it was likely waiting outside JavaScript and the names may come from code that ran after the wait; "late": the names were read only after that stall had ended):\n${capWithOverflow(summary.locations.map((location, index) => freezeLocationLine(location, index + 1)).join("\n"), "freeze-locations")}\n`
+    ? ` ${listed}; each is one captured JavaScript call path, innermost first, not a cause or per-function timing ("waited": the main thread spent under half that stall on its own processor, so it was likely waiting outside JavaScript and the names may come from code that ran after the wait; "late": the names were read only after that stall had ended):\n${capWithOverflow(summary.locations.map((location, index) => freezeLocationLine(location, index + 1)).join("\n"), "freeze-locations")}\n`
     : " The recorder captured no completed stall, so no location is known. ";
   const example = summary.example;
   const exampleWords =
@@ -697,7 +772,7 @@ function renderFreezeSummary(
       ? `The longest stopped it for ${example.wallMs} ms at ${example.at}, ${example.cpuMs} ms of that its own processor time`
       : `None finished; the newest that never finished began at ${example.at}`;
   const timing = `capture requested: ${example.captureRequestedAt ?? "not recorded"}; captured: ${example.capturedAt ?? "not recorded"}; incident: ${example.incidentId ?? "not recorded"}; status: ${example.status ?? "not recorded"}.`;
-  return `[fm-op] the app has started on a version after ${summary.version}, so that version's freeze record is complete: over ${summary.runs} runs of it on this computer and ${Math.round(minutes)} minutes awake, the freeze recorder saw its main thread, which handles the captain's clicks and keys, stop answering ${summary.stalls} times${perMinute}, ${summary.stallMs} ms in all, ${summary.cpuMs} ms of that the main thread's own processor time${span}${unfinished}.${build}${locations}${exampleWords}; ${timing} The app's own source is the captain's project "${project.name}" (repo_id ${project.id}). ${FREEZE_GUIDANCE} Carry the version and build identity, each location's counts and times, the longest stall's incident and capture timing and missing evidence into its brief, without inventing unavailable facts. ${FREEZE_REPAIR} You hear one automatic summary per installed app version, when the app first starts on the next one; individual incidents stay in the local record.`;
+  return `[fm-op] the app has started on a version after ${summary.version}, so that version's freeze record is complete: over ${summary.runs} runs of it on this computer and ${Math.round(minutes)} minutes awake, the freeze recorder saw its main thread, which handles the captain's clicks and keys, stop answering ${summary.stalls} times${perMinute}, ${summary.stallMs} ms in all, ${summary.cpuMs} ms of that the main thread's own processor time${span}${unfinished}.${build}${locations}${sampledStallWords(summary.sampled)}${exampleWords}; ${timing} The app's own source is the captain's project "${project.name}" (repo_id ${project.id}). ${FREEZE_GUIDANCE} Carry the version and build identity, each location's counts and times, the longest stall's incident and capture timing and missing evidence into its brief, without inventing unavailable facts. ${FREEZE_REPAIR} You hear one automatic summary per installed app version, when the app first starts on the next one; individual incidents stay in the local record.`;
 }
 
 /** A recorded main thread freeze: a version's summary, or a wake saved before INF-3044. */
@@ -763,7 +838,10 @@ function renderMoveUnfinished(
   const what = `[fm-op] task ${facts.task.key} "${facts.task.title}" did not move from ${facts.from} to ${facts.to}: ${facts.reason.replace(/[.\s]+$/, "")}. It stays on ${facts.from} with its work and conversation, and nothing of it moved.`;
   // i18n-exempt: a wake served to the first mate, never shown to a person
   if (facts.hours)
-    return `${what} The app asked for it itself, because the standing directions no longer allow the task on ${facts.from}; at the next quarter hour it asks again, moving or pausing the task, so nothing is owed to the captain unless they ask about it.`;
+    return `${what} The app asked for it itself, because the hours ${facts.from} takes work the app places have ended; at the next quarter hour it asks again, moving or pausing the task, so nothing is owed to the captain unless they ask about it.`;
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  if (facts.waited)
+    return `${what} The app asked for it itself, because its heavy run waits in the line on ${facts.from}; the run keeps its place there, and the app may ask again after a quarter hour while it still waits, so nothing is owed to the captain unless they ask about it.`;
   // i18n-exempt: a wake served to the first mate, never shown to a person
   const where = facts.card
     ? `The captain asked for it on card ${facts.card}: answer once in that card's thread, with ${seatTool("emit_card")} id ${facts.card} and reply.`
@@ -827,7 +905,7 @@ function renderBatchHeld(facts: Extract<WakeFacts, { kind: "batch-held" }>): str
     ? ` Earlier send-backs from batches: ${history.join(". ")}. Put them in the repair's brief, with the checks that never ran there.`
     : "";
   // i18n-exempt: a wake served to the first mate, never shown to a person
-  return `${BATCH_HELD_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head} failed ${facts.checks.length ? facts.checks.join(", ") : "its checks"}. It carries, in order: ${members}.${earlier} Changes approved meanwhile wait in line behind it. ${facts.repair ? `${facts.repair} is recorded as this batch's repair and is still open: steer it with this pull request and version, and start no other task.` : `Start one task in that project now, with no card first and repairs_batch true in its shape, whose brief names the batch-repair skill, that pull request and that version: it accounts for every failed test against every change in the batch, then sends back the change or changes at fault, each with its reason, or fixes forward with a change it declares the batch's fix, or does both in one declaration, or runs the failed checks again when it judges a flake, which still gets an owner. While the merge decision use is on and a standing direction heard from the captain lets a held batch's fix merge on its own, spawn it with autonomy_ask true, passing direction with that direction's id and direction_item with its item. If a task is already repairing this batch, start nothing.`} Put up no card about the hold: the Batches panel and Settings show who is repairing it, and Settings keeps Try again and Send back with a reason.`;
+  return `${BATCH_HELD_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head} failed ${facts.checks.length ? facts.checks.join(", ") : "its checks"}. It carries, in order: ${members}.${earlier} Changes approved meanwhile wait in line behind it. ${facts.repair ? `${facts.repair} is recorded as this batch's repair and is still open: steer it with this pull request and version, and start no other task.` : `Start one task in that project now, with no card first and repairs_batch true in its shape, whose brief names the batch-repair skill, that pull request and that version: it accounts for every failed test against every change in the batch, then sends back the change or changes at fault, each with its reason, or fixes forward with a change it declares the batch's fix, or does both in one declaration, or runs the failed checks again when it judges a flake, which still gets an owner. While the merge decision use is on and a standing direction heard from the captain lets a held batch's fix merge on its own, spawn it with autonomy_ask true, passing direction with that direction's id and direction_item with its item; when none does, pass leave_merging_to_project true. If a task is already repairing this batch, start nothing.`} Put up no card about the hold: the Batches panel and Settings show who is repairing it, and Settings keeps Try again and Send back with a reason.`;
 }
 
 export const BATCH_STALLED_OPENING =
@@ -851,7 +929,14 @@ export const BATCH_NO_CHECKS_OPENING =
 
 function renderBatchNoChecks(facts: Extract<WakeFacts, { kind: "batch-no-checks" }>): string {
   // i18n-exempt: a wake served to the first mate, never shown to a person
-  return `${BATCH_NO_CHECKS_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, has waited ${formatDurationShort(facts.waitedMs)} since the app pushed it, and nothing counts its empty reading as no checks, so it never merges as it stands. A change's absentChecks declaration covers only its own pushed branch: the batch pull request runs the project's pull request checks. Offer the captain on one card the way that fits what you can find out: 1. if the project's pull requests run no checks, the captain turns off Require pull request checks for it (${seatTool("app_change")}'s project-settings requireChecks false, on their words), and the batch merges at the app's next look; 2. if a change's crewmate holds evidence that the project's pull requests run none, steer it to declare that with check_change absentChecks project true; 3. if the project's pull request checks exist and the host never started them, as in a host outage, stop the batch with ${seatTool("app_change")}'s project-batch-control stop once the host runs again, which closes this pull request and puts its changes back in line, then start-now. You hear this once for this version.`;
+  return `${BATCH_NO_CHECKS_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, has waited ${formatDurationShort(facts.waitedMs)} since the app pushed it, and nothing counts its empty reading as no checks, so it never merges as it stands. A change's absentChecks declaration covers only its own pushed branch: the batch pull request runs the project's pull request checks. Offer the captain on one card the way that fits what you can find out: 1. if the project's pull requests run no checks, the captain turns off Require pull request checks for it (${seatTool("app_change")}'s project-settings requireChecks false, on their words), and the batch merges at the app's next look; 2. if a change's crewmate holds evidence that the project's pull requests run none, steer it to declare that with ${appTool("check_change")} absentChecks project true; 3. if the project's pull request checks exist and the host never started them, as in a host outage, stop the batch with ${seatTool("app_change")}'s project-batch-control stop once the host runs again, which closes this pull request and puts its changes back in line, then start-now. You hear this once for this version.`;
+}
+
+export const BATCH_START_FAILED_OPENING = "[fm-op] your start-now started no batch in project";
+
+function renderBatchStartFailed(facts: Extract<WakeFacts, { kind: "batch-start-failed" }>): string {
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  return `${BATCH_START_FAILED_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.reason} The Batches panel shows this too. Every change still approved and in line keeps its place, and the next batch forms from them once the project's gap passed. Ask start-now again only once that reason is gone.`;
 }
 
 export const BATCH_UNMERGED_OPENING =
@@ -878,14 +963,27 @@ function renderBatchUnmerged(facts: Extract<WakeFacts, { kind: "batch-unmerged" 
   return `${BATCH_UNMERGED_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, passed its checks ${formatDurationShort(facts.waitedMs)} ago and is still open: ${unmergedCause(facts)}. The Batches panel shows it as merging. Its ways out: 1. if the host's words name an outage on its side, wait, since the app sends the merge again at each look and the batch merges once the host takes it; 2. stop the batch with ${seatTool("app_change")}'s project-batch-control stop, which closes this pull request, puts its changes back at the front of the line and pauses new batches, then start-now, which combines them on a new pull request; 3. the captain merges the pull request where the project lives, keeping each commit, and the app's next look records the batch merged. Judge which fits from the host's words and the pull request's page, and tell the captain on one card what keeps it open when the way out needs their choice. You hear this once for this version.`;
 }
 
+/** The opening of a move the captain chose; the browser journeys read it. */
 export const SEAT_MOVED_OPENING = "Your seat moved on the captain's word";
 
-const SEAT_PAUSE_WORDS: Record<SeatPauseClass, string> = {
+// i18n-exempt: a wake served to the first mate, never shown to a person
+const SEAT_MOVED_BY_APP_OPENING = "The app moved your seat by itself, not on the captain's word";
+
+function seatMovedOpening(by: SeatMover | undefined): string {
+  if (by === "captain") return SEAT_MOVED_OPENING;
+  if (by === "app") return SEAT_MOVED_BY_APP_OPENING;
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  return "Your seat moved";
+}
+
+const SEAT_LEFT_WORDS: Record<Exclude<SeatMoveReason, "instructions">, string> = {
   signed_out: "needed a new sign-in",
   no_headroom: "had used up its allowance",
   refused: "had stopped answering",
   client: `could not run on ${HERE.this}`,
   unavailable: "was no longer available",
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  crew_only: "now runs crewmates only",
 };
 
 function renderModelUnasked(facts: Extract<WakeFacts, { kind: "model-unasked" }>): string {
@@ -909,8 +1007,8 @@ function renderSeatMovedHead(facts: Extract<WakeFacts, { kind: "seat-moved" }>):
   const renewed = reason === "instructions";
   const head = renewed
     ? `[fm-op] Your instructions changed, so you now answer in a new conversation on ${seat(facts.to)}.`
-    : `[fm-op] ${SEAT_MOVED_OPENING}: you now answer on ${seat(facts.to)}; before, you answered on ${seat(facts.from)}${
-        reason ? `, which ${SEAT_PAUSE_WORDS[reason]}` : ""
+    : `[fm-op] ${seatMovedOpening(facts.by)}: you now answer on ${seat(facts.to)}; before, you answered on ${seat(facts.from)}${
+        reason ? `, which ${SEAT_LEFT_WORDS[reason]}` : ""
       }.`;
   if (facts.carried) return `${head} This conversation carried over.`;
   const there = renewed ? "before the change" : "there";
@@ -928,6 +1026,8 @@ function renderSeatMovedHead(facts: Extract<WakeFacts, { kind: "seat-moved" }>):
       turn.tools.length > 0 ? `you used ${turn.tools.join(", ")}` : "you used no tool",
       ...(turn.said ? [`you said "${turn.said}"`] : []),
       ...(turn.failed ? ["the turn failed"] : []),
+      // i18n-exempt: a wake served to the first mate, not shown to a person
+      ...(turn.interrupted ? ["the captain interrupted the turn"] : []),
     ];
     return `- ${parts.join("; ")}`;
   });
@@ -946,8 +1046,19 @@ function renderDirectionsToConfirm(
 }
 
 // i18n-exempt: typed operational guidance served to the first mate.
+const HELD_BYTES_WORDS =
+  " Where a share or machine has heldBytes, that is the memory it holds, graphics and compressed memory included: name it, not residentBytes.";
+
+/** Whether the computer read what programs hold beyond resident memory, as a Mac does. */
+function holdsMore(facts: Extract<NoticeFacts, { kind: "resource-pressure" }>): boolean {
+  return [...(facts.tasks ?? []), ...(facts.other ? [facts.other] : [])].some(
+    (share) => "heldBytes" in share,
+  );
+}
+
+// i18n-exempt: typed operational guidance served to the first mate.
 const FSEVENTSD_PRESSURE_WORDS =
-  " Name the measured fseventsd footprint separately from task and unattributed resident memory; these figures are not additive.";
+  " Name the measured fseventsd footprint separately from task and unattributed memory; these figures are not additive.";
 
 // i18n-exempt: typed operational guidance served to the first mate.
 const pressureIdleAskWords = () =>
@@ -972,8 +1083,8 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
           : [
               `A decision model flagged one possible lasting correction. Source: ${facts.source.key}; input: ${facts.inputId}.`,
               "Only this flagged case needs consideration; the flag is not permission to save or start work. The original author handles the current correction normally.",
-              `Use ${seatTool("correction_case")} inspect with inputId to read the source-time text. Check its meaning, the reach it is meant for, existing directions and earlier offers. A current product request alone need not become a direction. When the captain wants the rule applied now and also asked for work that makes it permanent, offer it with untilTask: the app retires it once that task is done. Name the build itself only when its merge is when its effect reaches the captain. When that is a release or another event, first file ${seatTool("create_task")} side_effect true, doer firstmate, start_policy when-ready, blocked_by the build, with moment tag and the product's moment_tag or waits_for naming the event, its goal to close done; name that task, and drop it if the captain declines.`,
-              `If useful for later work, use ${seatTool("correction_case")} offer with the exact proposed text and its reach. Preserve all conditions and numbers, including bounded rules; always and repetition are not required. Otherwise use ${seatTool("correction_case")} ignore. Never silently edit project instruction files.`,
+              `Use ${seatTool("correction_case")} inspect with inputId to read the source-time text. Check its meaning, the reach it is meant for, existing directions and earlier offers. A current product request alone need not become a direction. When the captain wants the rule applied now and also asked for work that makes it permanent, offer it with untilTask: the app retires it once that task is done. Name the build itself only when its merge is when its effect reaches the captain. When that is a release or another event, first file ${seatTool("create_task")} side_effect true, doer firstmate, start_policy when-ready, blocked_by the build, with moment tag and the product's moment_tag or waits_for naming the event, its goal to close done; name that task, and drop it if the captain declines. When an open task writes the same rule into a project's own documents, give its key as fileTask, so the card names it. Add untilTask with the same key when that document will hold the whole rule and only crewmates follow it; otherwise the direction stays, and the card says so.`,
+              `If useful for later work, use ${seatTool("correction_case")} offer with the exact proposed text and its reach. Preserve all the rule's conditions and numbers, including bounded rules; always and repetition are not required. Leave out, the captain's quoted words included, what one task does once, such as its order of work: that is its next step, not a rule. A crewmate whose card or tab took the reply already has it; send a next step from the main conversation or your own card to its task with ${seatTool("steer_crewmate")}. Otherwise use ${seatTool("correction_case")} ignore. Never silently edit project instruction files.`,
               // i18n-exempt: wake guidance served only to the first mate's model
               "Propose the reach by what the rule is about: a rule about one project's code, tools or delivery is for that project (inspect's sourceProject); a rule about how any work is done is everywhere; a rule about how you run the work, such as routing, merges and starts, is captain (First mate only). Give secondReach as the other reach the captain would plausibly want instead, such as everywhere beside a project, so the card offers both Keeps. When the captain replies on the offer card asking for another reach, offer again with that reach, reply and answersMessage.",
               // i18n-exempt: wake guidance served only to the first mate's model
@@ -986,7 +1097,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
   "fseventsd-high-footprint": (facts) =>
     `[fm-op] fseventsd is using more than 1 GB on ${facts.label}. Its measured footprint includes compressed memory, and its CPU is reported as a percent of one core. This notice is sent once per daemon instance. Nothing has been stopped. Facts: ${JSON.stringify(facts)}.`,
   "resource-pressure": (facts) =>
-    `[fm-op] ${facts.label} reports ${facts.pressure} memory pressure. Nothing was killed, paused or slowed. In response to this notice, do not kill, pause or slow running work; judge these facts and steer future work instead. Current resource facts: ${JSON.stringify(facts)}. Task use is attributed only to known process trees, programs working in a task's folders, and container or virtual machines, simulators and emulators one task's folder, registered stop or name ties, with the programs they started; everything else is unclaimed, resident bytes may count shared pages more than once, and missing facts are unknown.${facts.fseventsd ? FSEVENTSD_PRESSURE_WORDS : ""}${facts.warning ? ` This is memory warning ${facts.warning.id}: the computer has read warning or critical since ${facts.warning.since} without a normal reading. It is told once: while it lasts, only a first turn to critical is told again, and its end is told when the computer reads normal after a quiet stretch. Offer the captain at most one card for this warning ID; after their answer, offer again only for a new warning ID.${pressureIdleAskWords()}` : ""}`,
+    `[fm-op] ${facts.label} reports ${facts.pressure} memory pressure. Nothing was killed, paused or slowed. In response to this notice, do not kill, pause or slow running work; judge these facts and steer future work instead. Current resource facts: ${JSON.stringify(facts)}. Task use is attributed only to known process trees, programs working in a task's folders, and container or virtual machines, simulators and emulators one task's folder, registered stop or name ties, with the programs they started; everything else is unclaimed, resident bytes may count shared pages more than once, and missing facts are unknown.${holdsMore(facts) ? HELD_BYTES_WORDS : ""}${facts.fseventsd ? FSEVENTSD_PRESSURE_WORDS : ""}${facts.warning ? ` This is memory warning ${facts.warning.id}: the computer has read warning or critical since ${facts.warning.since} without a normal reading. It is told once: while it lasts, only a first turn to critical is told again, and its end is told when the computer reads normal after a quiet stretch. Offer the captain at most one card for this warning ID; after their answer, offer again only for a new warning ID.${pressureIdleAskWords()}` : ""}`,
   "memory-warning-ended": (facts) =>
     `[fm-op] Memory warning ${facts.warning.id} on ${facts.label}, begun ${facts.warning.since}, ended at ${facts.endedAt}: the computer read normal after ${facts.clearMinutes} minutes without warning or critical. Show no card for this. Take down an offer about this warning that nobody answered. Facts: ${JSON.stringify(facts)}.`,
   "disk-filling": (facts) =>
@@ -1016,42 +1127,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
     `[fm-op] Disk warning ${facts.warningId} ended after 30 minutes without low space or filling. Show no card. Take down any unanswered offer for this warning.`,
   "line-blocked": (facts) =>
     `[fm-op] On ${facts.label}, a run of finished task ${facts.run.key} still counts as running in the heavy-run line while ${facts.waiting} other ${facts.waiting === 1 ? "run waits" : "runs wait"} there. Nothing was stopped. In response to this notice, do not kill, pause or slow running work; judge these facts and steer future work instead. Facts: ${JSON.stringify(facts)}. What finished tasks left is the app's record, not a reading of memory use.`,
-  "line-wait": (facts) => {
-    const movable = lineMoveOffers(facts);
-    const card = facts.card ?? lineMoveCard(facts.computerId);
-    return [
-      // i18n-exempt: instructions served to the first mate
-      `[fm-op] On ${facts.label}, a heavy run of task ${facts.run.key} has waited ${Math.floor(facts.run.ageMs / 60_000)} minutes. Nothing was stopped. Never kill, pause or slow running work in response to this notice.`,
-      movable.length > 0
-        ? // i18n-exempt: instructions served to the first mate
-          `First judge, for each task under movable, whether a standing direction already says where such work runs. For each task one does, call ${seatTool("move_task")} with stay_from that direction's d: id and leave it off the card. Leave off the card, too, each task whose crewmate said its next steps need the computer it is on. If any task under movable is left, offer the captain one card for this computer's line, with id ${card}, listing each task left as a choice and its destinations by label. If that card is up, revise it in place with the same id; never take it down to raise another. Say what each move would wait for, from its waitsFor. Call ${seatTool("move_task")} only on the captain's ask, with the destination's moveTo as computer and from_card ${card}; for each task their choice keeps here, call ${seatTool("move_task")} with stay_from ${card}.`
-        : facts.kept?.length
-          ? // i18n-exempt: instructions served to the first mate
-            "Each task in this line that could move is under kept: the captain already kept it on this computer. Show no card unless a run holding the line looks stuck; then name that run without stopping it."
-          : // i18n-exempt: instructions served to the first mate
-            "No computer with room is known to be able to take this task. Show no card unless a run holding the line looks stuck; then name that run without stopping it.",
-      ...(movable.length > 0 && facts.kept?.length
-        ? [
-            // i18n-exempt: instructions served to the first mate
-            "Tasks under kept were already kept on this computer by the captain and stay off the card.",
-          ]
-        : []),
-      ...(facts.run.diskFreeBytes !== undefined
-        ? [
-            // i18n-exempt: instructions served to the first mate
-            "This run waits for disk space: run.diskFreeBytes is the free space on the disk holding its task's work, under the 10 GiB floor below which the line starts one heavy run at a time on that disk; it starts once the run going there ends or that disk reads more. Say so beside its wait. While Computer cleanup is enabled, this wait alone is reason for one card offering its read-only disk look on this computer, unless an offer or look for disk space there is already open.",
-          ]
-        : []),
-      ...(facts.lineRoom
-        ? [
-            // i18n-exempt: instructions served to the first mate
-            "lineRoom is the room this computer's line compares its first waiting run's ask against, after what running runs reserve; name that room beside that ask, never a sampled reading of free memory.",
-          ]
-        : []),
-      // i18n-exempt: structured facts served to the first mate
-      `Facts: ${JSON.stringify(movable.length > 0 ? { ...facts, card, movable } : facts)}`,
-    ].join("\n");
-  },
+  "line-wait": (facts) => renderLineWait(facts),
   "freeze-recorded": (facts) => renderFreezeRecorded(facts),
   "panel-update-asked": (facts) => renderPanelUpdateAsked(facts),
   "move-space-asked": (facts) => renderMoveSpaceAsked(facts),
@@ -1062,13 +1138,14 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
   "batch-held": (facts) => renderBatchHeld(facts),
   "batch-stalled": (facts) => renderBatchStalled(facts),
   "batch-no-checks": (facts) => renderBatchNoChecks(facts),
+  "batch-start-failed": (facts) => renderBatchStartFailed(facts),
   "batch-unmerged": (facts) => renderBatchUnmerged(facts),
   "away-copy-kept": (facts) => awayCopyKeptWords(facts),
   "computer-move-ended": (facts) => moveEndedWords(facts),
   "left-computer-leftovers": (facts) => leftComputerWords(facts),
   "work-handed-over": ({ running }) =>
     // i18n-exempt: a notice served to a crewmate, never shown to a person
-    `Your first mate moved to the computer your task already ran on and took over the work that computer ran for it. Your conversation reopened here as it was. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your instructions name now. Paths in your earlier messages that name your task's folders name the old ones, so use the ones your instructions name now. ${running ? "Your turn was under way when the work was handed over, and it stopped where nothing was lost: read your task's record, then carry on from where it stopped." : "Keep working without restarting; this notice changes nothing else."}`,
+    `Your first mate moved to the computer your task already ran on and took over the work that computer ran for it. Your conversation reopened here as it was. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your messages name now. Paths in your earlier messages that name your task's folders name the old ones, so use the ones your messages name now. ${running ? "Your turn was under way when the work was handed over, and it stopped where nothing was lost: read your task's record, then carry on from where it stopped." : "Keep working without restarting; this notice changes nothing else."}`,
   "task-policies-changed": (facts) =>
     `Current policies for ${facts.task.key || facts.task.id}: ${JSON.stringify(facts.policies)}. These replace earlier delivery/care/merging instructions, not scope. Keep working without restarting; never start queued work from this notice. Before the next push or merge, perform any validation/review the new care requires. Retain published work, the existing pull request, evidence, repair counts and all unrelated holds. A lower care removes only policy-owned requirements. Explicit self-merging permission can release an already-ready result: the first mate rechecks every requirement and uses the existing settle path, without another approval click. It grants no permission past other decisions, explicit withdrawal holds, dependencies, caps or failed checks. Ask-first cancels unsent merges; a merge already sent cannot be stopped. Read the current record before acting.${facts.guidance?.length ? `\n\n${POLICY_GUIDANCE_HEADING}\n\n${facts.guidance.join("\n\n")}` : ""}`,
   "review-from-card": ({ review, undone }) =>
@@ -1077,6 +1154,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
       ? `The captain pressed Review carefully on your merge card, and the app started review ${review.key} of your committed version ${review.head.slice(0, 7)}${review.offered ? `, newer than ${review.offered.slice(0, 7)} on that card` : ""}${review.uncommitted ? "; edits you have not committed are not in it" : ""}. Do not ask the first mate to start a review of this version: its findings and verdict reach you as any review's do.`
       : `The captain pressed Review carefully on your merge card, and the app could not start its review: ${undone?.trim() || "no reason was given."} The first mate heard this with the reason and starts the review or tells the captain what stops it, so do not ask it again.`,
   "plan-critique-findings": (facts) => critiqueFindingsWords(facts),
+  "review-advice": (facts) => reviewAdviceWords(facts),
   "task-override-changed": ({ override, withdrawn, directionChanged }) => {
     const direction = override.direction;
     if (withdrawn)
@@ -1193,4 +1271,62 @@ function awayCopyKeptWords(facts: Extract<NoticeFacts, { kind: "away-copy-kept" 
       ? `What it held that never merged - its later commits and its uncommitted edits, saved as one commit ${facts.kept.sha.slice(0, 7)} - is in your project's repository at ${facts.kept.ref}. Compare it with your working copy (git diff HEAD ${facts.kept.ref}) and take what your task still needs; nothing of it is applied for you.`
       : `What it held that never merged - its later commits and its uncommitted edits, saved as one commit ${facts.kept.sha.slice(0, 7)} - is kept at ${facts.kept.ref} in your project on the computer the first mate lives on, which your working copy cannot reach. If your task still needs it, report that with needs_firstmate, naming the ref.`;
   return `${facts.computer}, which your task moved off while it was out of reach, is back. Its conversation there is closed, so it no longer runs your task. ${copy}. ${held} Keep working without restarting; this notice changes nothing else.`;
+}
+
+/**
+ * One computer's line with a choice (`LineWait`): the tasks that can move and
+ * are not kept, or a run its low disk holds. A wake saved before one wake per
+ * line is read the same way, its run, running and kept lists left out.
+ */
+function renderLineWait(facts: LineWaitFacts): string {
+  const movable = lineMoveOffers(facts);
+  const card = facts.card ?? lineMoveCard(facts.computerId);
+  const disk =
+    facts.disk ??
+    (facts.run?.diskFreeBytes !== undefined
+      ? { key: facts.run.key, ageMs: facts.run.ageMs, freeBytes: facts.run.diskFreeBytes }
+      : undefined);
+  const room = movable.length > 0 || disk ? facts.lineRoom : undefined;
+  const served = {
+    kind: facts.kind,
+    computerId: facts.computerId,
+    label: facts.label,
+    ...(movable.length > 0 ? { card, movable } : {}),
+    ...(room ? { lineRoom: room } : {}),
+    ...(disk ? { disk } : {}),
+  };
+  // i18n-exempt: instructions served to the first mate
+  const tasks = movable.length === 1 ? "1 task" : `${movable.length} tasks`;
+  return [
+    movable.length > 0
+      ? // i18n-exempt: instructions served to the first mate
+        `[fm-op] On ${facts.label}, ${tasks} with a heavy run waiting over ${LINE_WAIT_BOUND_MS / 60_000} minutes in the line can move to a computer with room (movable, each with its wait in ageMs). Nothing was stopped. Never kill, pause or slow running work in response to this notice.`
+      : disk
+        ? // i18n-exempt: instructions served to the first mate
+          `[fm-op] On ${facts.label}, a heavy run of task ${disk.key} has waited ${Math.floor(disk.ageMs / 60_000)} minutes for disk space. Nothing was stopped. Never kill, pause or slow running work in response to this notice.`
+        : // i18n-exempt: instructions served to the first mate
+          `[fm-op] On ${facts.label}, a heavy run waited over ${LINE_WAIT_BOUND_MS / 60_000} minutes in the line, and no task there could move or each was kept by the captain. Nothing was stopped. Show no card for it.`,
+    ...(movable.length > 0
+      ? [
+          // i18n-exempt: instructions served to the first mate
+          `First judge, for each task under movable, whether a standing direction already says where such work runs. For each task one does, call ${seatTool("move_task")} with stay_from that direction's d: id and leave it off the card. Leave off the card, too, each task whose crewmate said its next steps need the computer it is on. If any task under movable is left, offer the captain one card for this computer's line, with id ${card}, listing each task left as a choice and its destinations by label. If that card is up, revise it in place with the same id; never take it down to raise another. Say what each move would wait for, from its waitsFor. Call ${seatTool("move_task")} only on the captain's ask, with the destination's moveTo as computer and from_card ${card}; for each task their choice keeps here, call ${seatTool("move_task")} with stay_from ${card}.`,
+          // i18n-exempt: instructions served to the first mate
+          `Tasks the captain kept on this computer and the runs going there are not listed; read them with ${seatTool("crew_status")} when you need them. You hear this line again only when a task not on this card can move, at most once every ${LINE_WAIT_BOUND_MS / 60_000} minutes.`,
+        ]
+      : []),
+    ...(disk
+      ? [
+          // i18n-exempt: instructions served to the first mate
+          "disk.freeBytes is the free space on the disk holding that task's work, under the 10 GiB floor below which the line starts one heavy run at a time on that disk; the run starts once the run going there ends or that disk reads more. Say so beside its wait. While Computer cleanup is enabled, this wait alone is reason for one card offering its read-only disk look on this computer, unless an offer or look for disk space there is already open.",
+        ]
+      : []),
+    ...(room
+      ? [
+          // i18n-exempt: instructions served to the first mate
+          "lineRoom is the room this computer's line compares its first waiting run's ask against, after what running runs reserve; name that room beside that ask, never a sampled reading of free memory.",
+        ]
+      : []),
+    // i18n-exempt: structured facts served to the first mate
+    `Facts: ${JSON.stringify(served)}`,
+  ].join("\n");
 }

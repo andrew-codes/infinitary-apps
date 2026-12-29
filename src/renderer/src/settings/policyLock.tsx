@@ -6,8 +6,9 @@ import {
   setBy,
 } from "@shared/managedPolicy";
 import type React from "react";
-import { useEffect, useState } from "react";
 import { SETTINGS_QUIET_TEXT } from "./settingRows";
+
+export { useManagedPolicy } from "./useManagedPolicy";
 
 /**
  * A setting the administrator's policy locks (docs/managed-policy.md, "In
@@ -16,27 +17,6 @@ import { SETTINGS_QUIET_TEXT } from "./settingRows";
  * sets reads (ProjectFileSettings.tsx). Every row a policy key locks uses
  * these pieces, so the organization's rows read alike wherever they are.
  */
-
-/** The first mate's computer's policy, read once and followed on every push; null before the read. */
-export function useManagedPolicy(): ManagedPolicy | null {
-  const [policy, setPolicy] = useState<ManagedPolicy | null>(null);
-  useEffect(() => {
-    let live = true;
-    void window.infinitary.policy
-      .get()
-      .then((read) => {
-        if (live) setPolicy(read);
-      })
-      // A home without the policy read locks nothing a window can show.
-      .catch(() => {});
-    const stop = window.infinitary.policy.onChange((pushed) => setPolicy(pushed));
-    return () => {
-      live = false;
-      stop();
-    };
-  }, []);
-  return policy;
-}
 
 /** A source as a person finds it: its kind in words, or a file by its path. */
 export function policySourceWords(source: {

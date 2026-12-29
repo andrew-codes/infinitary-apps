@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NOTICE_ACCEPTED } from "@shared/integrations";
+import { fencedSpans, GOOGLE_DATA_FENCE, spansLeftOut } from "@shared/outsideData";
 import { afterEach, describe, expect, it } from "vitest";
 import { type GoogleWorld, googleWorld } from "../../../../../tests/helpers/googleWorld";
 import { IntegrationSettingsStore } from "../../store";
@@ -87,6 +88,38 @@ describe("Google asks alone before its reads and changes", () => {
       "send_message",
     ]);
     expect(world.google.sent).toEqual([]);
+  });
+
+  // INF-18841's scope: "Only what the crew uses now". Google's refusal and its question can name a
+  // message, and both are saved, so its words in them carry the marks an answer's do.
+  it("fences Google's own words in a refusal and in the question it asks", async () => {
+    const world = await signedIn();
+    const task = world.integrations.forTask("task-1");
+    world.google.knobs.quoting = "It named Invoice 2214.";
+    const missing = await task.call(
+      "Google",
+      "read_message",
+      { id: "18f0000000000001" },
+      undefined,
+      REASON,
+    );
+    expect(missing.refused).toBe("refused");
+    expect(fencedSpans(missing.text).map(({ label, closed }) => [label, closed])).toEqual([
+      [GOOGLE_DATA_FENCE, true],
+    ]);
+    expect(missing.text).toContain("Invoice 2214");
+    expect(spansLeftOut(missing.text)).not.toContain("Invoice 2214");
+
+    const id = world.google.deliver(ARRIVING);
+    world.google.knobs.confirm.add("get_message");
+    await task.call("Google", "read_message", { id }, undefined, REASON);
+    const [ask] = asksOf(world);
+    const question = ask?.kind === "integration" ? ask.confirm : undefined;
+    for (const kept of [question?.message, question?.question])
+      expect(fencedSpans(kept ?? "")).toEqual([
+        expect.objectContaining({ label: GOOGLE_DATA_FENCE, start: 0, end: kept?.length }),
+      ]);
+    expect(question?.message).toContain("Invoice 2214");
   });
 
   it("refuses a call with no reason, whatever the action's rule, and runs nothing", async () => {

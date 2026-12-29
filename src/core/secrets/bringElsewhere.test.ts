@@ -20,7 +20,12 @@ import { disposableCustody } from "../../../tests/helpers/disposableCustody";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { SecretBringsThere } from "../helper/secretBrings";
 import { hostEnv } from "../hostEnv";
-import { type SecretBringEnded, type SecretBringRequest, SecretBrings } from "./bring";
+import {
+  type SecretBringEnded,
+  type SecretBringFrom,
+  type SecretBringRequest,
+  SecretBrings,
+} from "./bring";
 import { SECRET_BRING_WORDS } from "./commandWords";
 import { ProtectedSecrets } from "./protected";
 import { SecretRequests } from "./requests";
@@ -187,8 +192,8 @@ async function fixture(
 }
 
 function bring(
-  source: SecretBringRequest["from"]["source"],
-  more: Partial<SecretBringRequest["from"]> = {},
+  source: SecretBringFrom["source"],
+  more: Partial<SecretBringFrom> = {},
   id = "build-keys",
 ): SecretBringRequest {
   return {

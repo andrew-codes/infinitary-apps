@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "nix-vulkan-loader-dictation",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Dictation works in the Nix package on NixOS",
+      "body": "On NixOS, holding the dictation key always ended with \"Could not transcribe that\", because the app could not find the computer's graphics drivers. The Nix package now uses NixOS's own graphics library, so dictation finds the graphics card and transcribes what you say.",
+      "noPicture": "The fix changes which graphics library the Nix package loads; the message box and dictation look as they did.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

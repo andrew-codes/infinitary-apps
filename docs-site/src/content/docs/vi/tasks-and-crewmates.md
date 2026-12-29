@@ -1,39 +1,4 @@
 ---
-source:
-  start:
-    "806201a37b5f0720"
-  "#where-a-task-stands":
-    "defd451ae580806b"
-  "#the-mark-beside-each-task":
-    "ebf508fa38b04a21"
-  "#the-task-board":
-    "3e251e34b174a872"
-  "#a-tasks-card":
-    "4364e2928c2d27d5"
-  "#a-task-split-into-parts":
-    "9be64c333b17ce3a"
-  "#tags":
-    "6bed00f97966b8f6"
-  "#steering-a-crewmate":
-    "1d3f51a22bed8474"
-  "#rigor":
-    "033c3ab27c1f5bdc"
-  "#when-a-new-review-runs":
-    "6a247cbcabfa7cff"
-  "#when-a-live-check-cannot-run":
-    "9eacaca65498afce"
-  "#which-model-reviews":
-    "aafa49e9940f1417"
-  "#switch-a-tasks-model":
-    "da013bd4e54bb297"
-  "#change-a-tasks-reasoning":
-    "44d42d6aff6b7ee9"
-  "#asking-before-merging":
-    "253f96cb080d6559"
-  "#a-step-that-waits-on-work":
-    "0b054ac81962355a"
-  "#closing-a-task":
-    "ca2df79640bb1c66"
 title: Tác vụ và thủy thủ
 description: Tác vụ là gì, cách nó đi từ kho chờ đến xong, theo dõi nó ở đâu, và cách điều hướng thủy thủ đang làm nó.
 ---
@@ -65,6 +30,16 @@ Một tác vụ bạn bảo chờ sau một tác vụ khác sẽ quay về với
 
 Nhấp vào một hàng để mở tác vụ.
 Nếu có thẻ trên đó đang chờ bạn, thẻ đó sẽ hiện lên trước.
+
+### Tìm công việc trước đây {#find-earlier-work}
+
+Nhấn **Tìm kiếm tác vụ** ở đầu mục Tác vụ rồi gõ một mã hoặc vài từ.
+Các nhóm thu hẹp còn những tác vụ có mã hoặc tiêu đề chứa nội dung bạn gõ.
+Trong **cũ hơn**, bạn còn tìm được công việc đã xong hoặc đã bỏ qua theo từ ở bất cứ đâu trong hồ sơ của nó: mục tiêu, báo cáo, thẻ, câu trả lời của bạn, tin nhắn của bạn và lời đáp trên các thẻ.
+Một dòng dưới tiêu đề cho biết các từ nằm ở đâu, chẳng hạn “Trong một báo cáo”, kèm những từ xung quanh.
+Tìm kiếm tìm từ chứ không tìm nghĩa, nên “login” không tìm ra “đăng nhập”.
+Đặt các từ trong dấu ngoặc kép thẳng ("") để tìm chúng đứng cạnh nhau.
+**Tìm kiếm tác vụ** trên điện thoại cũng tìm ra cùng công việc đó.
 
 ### Dấu bên cạnh mỗi tác vụ {#the-mark-beside-each-task}
 
@@ -119,7 +94,9 @@ Bảng hiển thị Đang chờ bạn ở trên cùng, rồi ba cột: Kho chờ
 <img class="picture-light" src="/pictures/task-board-light.webp" alt="Bảng tác vụ: một hàng nhãn của dự án, một tác vụ đang chờ bạn ở trên cùng, rồi các cột Kho chờ, Đang xếp hàng và Đang làm." width="876" height="493" />
 
 Các chế độ xem của bảng còn liệt kê toàn bộ kho chờ, Xong · 7 ng, và công việc đã bỏ qua trong tuần này.
-Gõ một mã hoặc tiêu đề vào **Tìm một tác vụ** để thu hẹp mọi làn, kể cả công việc đã xong từ lâu hơn.
+**Yêu cầu của bạn** liệt kê từng tin nhắn của bạn đã bắt đầu công việc trên bảng, mới nhất trước, kèm các tác vụ nó đã bắt đầu.
+Một tác vụ đã hợp nhất cho biết ứng dụng của bạn đã có nó chưa, và các tác vụ đã xong được gộp vào một dòng bạn có thể mở.
+Gõ từ vào **Tìm một tác vụ** để thu hẹp mọi làn theo mã hoặc tiêu đề; **Kết quả cũ hơn** liệt kê công việc đã xong từ lâu hơn có chứa các từ đó ở bất cứ đâu trong hồ sơ.
 Khi dự án của bạn có nhãn, bảng hiển thị một hàng nhãn, và nhấn vào một nhãn sẽ thu hẹp bảng về các tác vụ của nhãn đó; xem [Nhãn](#tags).
 
 Để di chuyển một tác vụ, hãy kéo ô của nó sang cột khác, hoặc dùng menu ⋯ của nó:
@@ -144,7 +121,7 @@ Mở một tác vụ để xem thẻ của nó.
 Dưới tiêu đề là một hàng thẻ mục:
 
 - **Thông tin**: những gì bạn đã yêu cầu, tác vụ đang ở đâu, các nhãn của nó, và cách nó được bàn giao.
-- **Dòng thời gian**: thời gian của tác vụ đã đi đâu, từ lúc tạo đến lúc đóng, hoặc đến bây giờ. Mỗi làn - Đang làm, Các kiểm tra, Rà soát, Đang chờ bạn, Đang xếp hàng, Gộp và Không có ghi nhận - hiện các đoạn của nó trên cùng một đồng hồ và tổng của nó. Các làn có thể chồng lên nhau, nên tổng của chúng có thể lớn hơn toàn bộ. Di chuyển giữa các làn bằng phím mũi tên lên và xuống để nghe tổng của từng làn và xem các đoạn của nó. Khi một tác vụ đóng, ứng dụng giữ lại toàn bộ thời gian của nó và tổng của từng làn, nên bạn có thể hỏi thuyền phó thời gian của các tác vụ trong một tuần đã đi đâu, hoặc vẽ biểu đồ trong một bảng của riêng bạn.
+- **Dòng thời gian**: thời gian của tác vụ đã đi đâu, từ lúc tạo đến lúc đóng, hoặc đến bây giờ. Mỗi làn - Đang làm, Các kiểm tra, Rà soát, Đang chờ bạn, Đang chờ công việc khác, Đang chờ Bắt đầu, Đang xếp hàng, Gộp và Không có ghi nhận - hiện các đoạn của nó trên cùng một đồng hồ và tổng của nó. Các khoảng chờ trước khi bắt đầu cho biết vì sao tác vụ chưa bắt đầu: nó cần công việc khác xong trước, chưa ai yêu cầu bắt đầu nó, hoặc nó đang xếp hàng đợi đến lượt. Các làn có thể chồng lên nhau, nên tổng của chúng có thể lớn hơn toàn bộ. Di chuyển giữa các làn bằng phím mũi tên lên và xuống để nghe tổng của từng làn và xem các đoạn của nó. Khi một tác vụ đóng, ứng dụng giữ lại toàn bộ thời gian của nó và tổng của từng làn, nên bạn có thể hỏi thuyền phó thời gian của các tác vụ trong một tuần đã đi đâu, hoặc vẽ biểu đồ trong một bảng của riêng bạn.
 - **Thẻ**: các thẻ mà tác vụ đã cho bạn xem, kèm số lượng.
 - **Tệp**: mọi tệp, ảnh, bản ghi và đoạn âm thanh trên các thẻ của tác vụ, mỗi thứ một lần, kèm số lượng. Lưu hoặc mở các tệp, lưu tất cả cùng lúc, và mở ảnh cùng bản ghi trong trình xem ảnh. Một tệp là PDF, bản ghi, ảnh hoặc âm thanh có **Xem**, mở tệp trong trình xem riêng của ứng dụng.
 - **Hoạt động**: mọi dòng mà tác vụ đã viết, theo thứ tự.
@@ -237,6 +214,13 @@ Mỗi bước giữa rà soát và thủy thủ hiện trong **Hoạt động** 
 Dòng của một vòng rà soát cũng cho biết thay đổi lớn đến đâu ở phiên bản đó, chẳng hạn "Thay đổi ở 7551832 gồm +4.621 −0 dòng.", các tệp mà dự án đánh dấu là được tạo tự động được đếm riêng, để bạn thấy một thay đổi lớn dần qua từng vòng.
 Khi một thay đổi lớn vượt xa kế hoạch đã duyệt qua các vòng rà soát, người rà soát, hoặc thủy thủ khi không có vòng rà soát nào đang mở, sẽ ngừng thêm vào cùng thiết kế đó và hỏi bạn trên một thẻ: một bước nhỏ hơn mà vẫn dùng được, một thiết kế đơn giản hơn giữ mọi bảo đảm, hoặc tiếp tục như đã xây. Câu trả lời của bạn giữ nguyên cho đến khi thay đổi vượt quá điều bạn đã chấp nhận.
 
+### Khi một bước kiểm tra trực tiếp cần bạn đồng ý {#when-a-live-check-needs-your-yes}
+
+Khi các bước kiểm tra trong phần chứng minh dùng tài khoản, gói hoặc thiết bị của bạn, thủy thủ xin bạn đồng ý trên một thẻ, mỗi bước kiểm tra một dòng: nó làm gì, dùng gì và một lần chạy tốn bao nhiêu.
+Mọi dòng đều được chọn sẵn, nên một lần nhấp chấp thuận tất cả; hãy bỏ chọn dòng nào bạn từ chối.
+Sự đồng ý của bạn áp dụng cho các lần chạy sau của những bước kiểm tra bạn để chọn, còn bước kiểm tra khác sẽ hỏi bạn trên một thẻ mới.
+Thẻ cũng nêu bước kiểm tra đã lên kế hoạch vẫn cần bạn đồng ý mà không có trên thẻ.
+
 ### Khi một bước kiểm tra trực tiếp không chạy được {#when-a-live-check-cannot-run}
 
 Khi một bước kiểm tra trong phần chứng minh không chạy được, chẳng hạn bước cần một máy tính thứ hai, thủy thủ hỏi bạn trên một thẻ những bước kiểm tra nào được đi tiếp mà không có chứng minh trực tiếp; phần còn lại vẫn bị giữ.
@@ -307,6 +291,7 @@ Mỗi dự án hoặc hỏi trước khi gộp, hoặc tự động gộp.
 Công tắc **Hỏi trước khi gộp** trong Cài đặt → Dự án quyết định điều này.
 Khi công tắc bật, công việc đã xong sẽ chờ thẻ gộp của bạn.
 Khi công tắc tắt, công việc đạt các kiểm tra có thể được gộp mà không hỏi bạn, và sau đó bạn nhận được một thẻ kèm bản mô tả của nó.
+Tắt **Hiện ghi chú khi công việc tự động gộp** ngay bên dưới thì thẻ đó không đến nữa.
 Để thay đổi điều này cho một tác vụ, hãy nói với thuyền phó của bạn.
 
 ## Một bước chờ công việc {#a-step-that-waits-on-work}

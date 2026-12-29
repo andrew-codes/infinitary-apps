@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-journeys-through-adb-drop",
+      "reason": "The Android check's emulator journeys now keep running through a dropped adb link and reach their test home over the emulator's network; this changes only how the project is checked, not the app."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crewmate-tab-kept-lines-property-test",
+      "reason": "A test that a Crewmate tab read reusing its kept lines equals a new reader's. The one difference it found, how an earlier call's file path reads between a task's move to another computer and its next line, is too small to notice."
+    }
+  ]
+}

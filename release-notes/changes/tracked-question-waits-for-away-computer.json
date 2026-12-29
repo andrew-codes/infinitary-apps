@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "tracked-question-waits-for-away-computer",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A question for a crewmate on a computer that is away waits for it",
+      "body": "When your first mate asks a crewmate a question while the crewmate's computer is away, the question now waits and reaches the crewmate once that computer is back. Before, the first mate was told to update Infinitary on that computer and nothing was sent, though nothing needed an update.",
+      "noPicture": "No screen changes: the first mate's question is kept instead of refused.",
+      "noDocsSite": "The docs site does not describe how a first mate's question reaches a crewmate on another computer; this fix makes it behave as any message to that computer already does.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

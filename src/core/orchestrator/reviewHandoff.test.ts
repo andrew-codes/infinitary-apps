@@ -322,6 +322,83 @@ describe("renderReviewHandoff", () => {
     expect(handoff(readOf(before), now, false)).toContain(now.builderReport);
   });
 
+  it("serves the constraints and delivery note a review was started with again when they changed, and names them left out when not (#564)", () => {
+    const ask =
+      "On any card you raise, show what src/meter.ts looks like today on the default branch before the first question.";
+    const note = "The captain wants today's file on the card.";
+    const started = {
+      ...intent,
+      constraints: [{ kind: "free" as const, text: ask }],
+      deliveryNote: note,
+    };
+    const at = facts();
+    const handed = (readIntent: typeof started | typeof intent, now: ReviewBriefFacts) =>
+      renderReviewHandoff({
+        built: reviewBriefParts(started, "queue-pr", now),
+        facts: now,
+        read: reviewRead(reviewBriefParts(readIntent, "queue-pr", at), at),
+        builder: BUILDER,
+        reportCarried: true,
+      });
+    expect(handed(intent, at)).toContain(
+      `Constraints this review was started with:\n- ${ask}\nDelivery note this review was started with: ${note}`,
+    );
+    const answered = handed(
+      started,
+      facts({ builderReport: "Answered the finding: the comment now names the source." }),
+    );
+    expect(answered).not.toContain(ask);
+    expect(answered).toMatch(
+      /^Left out as unchanged since your last read: .*the constraints and delivery note this review was started with/m,
+    );
+  });
+
+  /**
+   * Formal verification, bounded check. Rule: whatever rounds came before, a
+   * reviewer who follows each handoff as written holds exactly the runbook
+   * sections the newest code round is served (INF-17678's approved plan: a
+   * runbook switched off adds nothing). Bound: every run of four rounds, each
+   * a code or a proof read with no section, one, or another.
+   */
+  it("leaves a reviewer holding only the sections the newest code round serves", () => {
+    const words = { ask: "Check the page.", other: "Check the tables." };
+    const steps = [[], [words.ask], [words.other]].flatMap((changeSections) =>
+      [false, true].map((proof) => ({ changeSections, proof })),
+    );
+    const at = ({ changeSections, proof }: (typeof steps)[number]) =>
+      facts({
+        changedFiles: ["web/App.tsx"],
+        changeSections,
+        ...(proof ? { passedHead: HEAD } : {}),
+      });
+    const taken = (text: string, before: string[]) => {
+      const kept = text.includes('an earlier "Also check this" part asked for no longer applies')
+        ? []
+        : before;
+      return [...kept, ...Object.values(words).filter((section) => text.includes(section))];
+    };
+    const wrong: string[] = [];
+    const walk = (path: typeof steps, held: string[], served: string[], read?: ReviewRead) => {
+      if (path.length > 0 && String(held) !== String(served))
+        wrong.push(`${JSON.stringify(path)}: holds ${held}`);
+      if (path.length === 4) return;
+      for (const step of steps) {
+        const now = at(step);
+        const built = reviewBriefParts(intent, "queue-pr", now);
+        expect(built.proofRead).toBe(step.proof);
+        const text = read ? (handoff(read, now) ?? "") : whole(now);
+        walk(
+          [...path, step],
+          taken(text, held),
+          step.proof ? served : step.changeSections,
+          reviewRead(built, now, read),
+        );
+      }
+    };
+    walk([], [], []);
+    expect(wrong).toEqual([]);
+  });
+
   /**
    * Formal verification, bounded check. Rule: a handoff inside the same
    * reviewer conversation names every live-validation entry that changed

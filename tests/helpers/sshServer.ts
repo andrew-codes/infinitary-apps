@@ -15,7 +15,7 @@ import { APPIMAGE_LIBRARIES } from "../../src/core/devices/farSystems";
 import { shellWord } from "../../src/core/devices/joinCommand";
 import type { SshProgram } from "../../src/core/devices/ssh";
 import { claimedPort } from "./claimedPort";
-import { scratchDir, socketScratchDir } from "./scratchDirs";
+import { plainPath, scratchDir, socketScratchDir } from "./scratchDirs";
 
 /**
  * A throwaway SSH server on loopback, for the home reaching "another Mac"
@@ -157,6 +157,27 @@ function processTree(pid: number): number[] {
   return [pid, ...childrenOf(pid).flatMap(processTree)];
 }
 
+/**
+ * A path as one value in sshd_config or ssh_config, which split a bare value
+ * at spaces: a scratch folder under a path such as "Application Support"
+ * otherwise makes sshd refuse its settings. Neither file has an escape for a
+ * double quote, which no scratch path holds.
+ */
+function configWord(path: string): string {
+  return `"${path}"`;
+}
+
+/**
+ * Each stand-in that is a path by a name that stays one word wherever the
+ * home's command quotes it (`plainPath`); a stand-in written as shell text,
+ * such as a quoted program and its flag, stays as written.
+ */
+function plainPrograms(programs: Record<string, string> = {}): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(programs).map(([from, to]) => [from, to.startsWith("/") ? plainPath(to) : to]),
+  );
+}
+
 function keygen(path: string, passphrase = ""): string {
   execFileSync("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", passphrase, "-f", path], {
     stdio: "ignore",
@@ -232,7 +253,7 @@ export async function startSshServer(
   // and, the far computer being this one, the sandbox helper its Electron
   // finds where a hosted runner configured one.
   const sessionEnv = [
-    ...(standIns.length > 0 ? [`PATH=${[tools, ...searchPath].join(":")}`] : []),
+    ...(standIns.length > 0 ? [`"PATH=${[tools, ...searchPath].join(":")}"`] : []),
     ...(process.platform === "linux" && process.env.CHROME_DEVEL_SANDBOX
       ? [`CHROME_DEVEL_SANDBOX=${process.env.CHROME_DEVEL_SANDBOX}`]
       : []),
@@ -244,9 +265,9 @@ export async function startSshServer(
     [
       `Port ${port}`,
       "ListenAddress 127.0.0.1",
-      `HostKey ${join(dir, "host")}`,
-      `AuthorizedKeysFile ${authorized}${options.home ? ` ${join(options.home, ".ssh", "authorized_keys")}` : ""}`,
-      `PidFile ${join(dir, "sshd.pid")}`,
+      `HostKey ${configWord(join(dir, "host"))}`,
+      `AuthorizedKeysFile ${configWord(authorized)}${options.home ? ` ${configWord(join(options.home, ".ssh", "authorized_keys"))}` : ""}`,
+      `PidFile ${configWord(join(dir, "sshd.pid"))}`,
       "UsePAM no",
       `PasswordAuthentication ${options.passwords ? "yes" : "no"}`,
       "KbdInteractiveAuthentication no",
@@ -377,7 +398,9 @@ export async function startSshServer(
     } = {},
   ) => {
     made += 1;
-    const settings = join(dir, `ssh_config-${made}`);
+    // ssh writes the -F path bare into the ssh it starts for a ProxyJump, so a
+    // space in it would reach that ssh as two words.
+    const settings = plainPath(join(dir, `ssh_config-${made}`));
     writeFileSync(
       settings,
       [
@@ -385,11 +408,11 @@ export async function startSshServer(
         `  Port ${options.port ?? port}`,
         // The agent's key is named by its public half, as 1Password says to.
         options.key === "agent"
-          ? `  IdentityFile ${join(dir, "good.pub")}`
-          : `  IdentityFile ${join(dir, options.key ?? "good")}`,
+          ? `  IdentityFile ${configWord(join(dir, "good.pub"))}`
+          : `  IdentityFile ${configWord(join(dir, options.key ?? "good"))}`,
         "  IdentitiesOnly yes",
         `  IdentityAgent ${options.key === "agent" ? agentSocket() : "none"}`,
-        `  UserKnownHostsFile ${knownHostsFile}`,
+        `  UserKnownHostsFile ${configWord(knownHostsFile)}`,
         "  GlobalKnownHostsFile /dev/null",
         "",
       ].join("\n"),
@@ -440,7 +463,7 @@ export async function startSshServer(
         "}",
         // A request on a control socket carries no remote command to prefix.
         'let command = args.includes("-O") ? undefined : args.pop();',
-        `for (const [from, to] of Object.entries(${JSON.stringify({ ...options.downloads, ...options.programs })})) if (command) command = command.split(from).join(to);`,
+        `for (const [from, to] of Object.entries(${JSON.stringify({ ...options.downloads, ...plainPrograms(options.programs) })})) if (command) command = command.split(from).join(to);`,
         // Another Mac cannot read the home computer's locality challenge.
         ...(options.elsewhere
           ? [

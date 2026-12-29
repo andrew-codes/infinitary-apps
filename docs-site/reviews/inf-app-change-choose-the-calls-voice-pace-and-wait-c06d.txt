@@ -1,0 +1,11 @@
+reviewed ar/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed de/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed es/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed fr/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed ja/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed ko/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed pt-br/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed ru/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed vi/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed zh-hans/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968
+reviewed zh-hant/the-first-mate.md #call-your-first-mate read=1f12e111364c8e4c lines=090d1409,d8fc7102,cd67ca81,87640f3d,8ce0a875,fdf464da,bb817256,d8d79812,debb6968

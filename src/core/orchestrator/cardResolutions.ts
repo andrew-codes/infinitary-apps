@@ -1,8 +1,11 @@
 import { type CardResolved, withdrawsAsk } from "@shared/cardLeave";
 import type { Card, CardAnswer, ChoiceCarriedRecord } from "@shared/cards";
+import { said } from "@shared/i18n/said";
+import { type CardRowEnding, declaredChoice, readsNote } from "../storage/cardRowEnding";
 import type { CardResolution, DuplicateResult, ResolutionHead } from "../storage/cardStore";
 import type { CardEvidence } from "./cardEvidence";
 import type { CardServiceHost } from "./cardStackTypes";
+import type { AnswerClose } from "./keepsOpen";
 
 /**
  * What a card's resolution does and records: its task's `card_resolved`, the
@@ -36,7 +39,10 @@ export class CardResolutions {
     const result = this.host.tasks.together(() => {
       const result = this.host.cardStore.flagDuplicate(input);
       if (result.status === "flagged" && open) {
-        this.host.cardStore.resolve(open.id, "duplicate");
+        this.host.cardStore.resolve(open.id, "duplicate", undefined, {
+          how: "duplicate",
+          by: "firstmate",
+        });
         // The Firstmate's tool stamps the label the captain confirmed.
         observation = this.evidence.noteExit(open, "firstmate", "tool", {
           reason: "duplicate",
@@ -71,13 +77,15 @@ export class CardResolutions {
    * On an ANSWER task the captain's choice is also the CLOSE (Task B,
    * captain F2 A): the card was the deliverable, and answering it closes
    * the row `done/answered`, unless its crewmate declared the card
-   * `continues` (INF-1226). Explicit Done also receipts a marked saved
+   * `continues` (INF-1226) or another card on the task still asks
+   * (`cardHoldingAnswer`). Explicit Done also receipts a marked saved
    * answer. The corner never ends work: aside and saved-answer reads send
    * no author notification. Only an ordinary read or duplicate closure
    * reaches the live author, through the separate `tellCardClosed` path;
    * only the ordinary read acknowledges its note.
    * Returns whether it closed, because the click's ordinary round-trip to a
-   * still-running crewmate has nowhere to go once the task is closed.
+   * still-running crewmate has nowhere to go once the task is closed, or the
+   * card it stays open for, which that crewmate is told.
    * `observation` is the card evidence's record of the same resolution,
    * which the task's event names as that occurrence (its alias on
    * the unified timeline, docs/task-record.md).
@@ -110,7 +118,7 @@ export class CardResolutions {
     answers?: CardAnswer[],
     observation?: string,
     carried?: ChoiceCarriedRecord,
-  ): boolean {
+  ): AnswerClose {
     const tasks = this.host.tasks;
     const { how, action } = resolved;
     const chosen = how === "chose" ? card.actions.find((entry) => entry.id === action) : undefined;
@@ -126,7 +134,7 @@ export class CardResolutions {
       ...(observation ? { observation } : {}),
       ...(carried ? { carried } : {}),
     };
-    let closedAnswer = false;
+    let closedAnswer: AnswerClose = false;
     if (card.taskId && tasks.get(card.taskId)?.delivery?.captainAction) {
       // The required-action card's own Not now (`requiredActionCard.ts`).
       if (how === "chose" && action === "defer") tasks.delivery.deferCaptainAction(card.taskId);
@@ -150,7 +158,7 @@ export class CardResolutions {
     const row = tasks.capture.openCardTaskFor(card.id);
     if (!row || putOff) return closedAnswer;
     if (this.directionRetention?.(card.id, resolved, by, card.offerId)) {
-      tasks.placement.setGate(row.id, null, "the chosen direction is awaiting verified saving");
+      tasks.placement.setGate(row.id, null, said("recordStatusDirectionSaving"));
       return closedAnswer;
     }
     // A host card's row is the host's bookkeeping: its close is not news.
@@ -160,7 +168,7 @@ export class CardResolutions {
         status: "dropped",
         reason: "superseded",
         actor: by,
-        text: "withdrawn as obsolete",
+        said: said("recordClosedWithdrawn"),
         ...quiet,
       });
     } else {
@@ -169,7 +177,7 @@ export class CardResolutions {
         status: "done",
         reason: "answered",
         actor: by,
-        text: `chose "${label}"`,
+        said: said("recordClosedChose", { label }),
         ...quiet,
       });
     }
@@ -179,10 +187,10 @@ export class CardResolutions {
 
   /**
    * The cards the captain resolved since `since`, newest first, at most
-   * `limit`: a dismissal (`close`) or one of the card's own actions.
-   * Everything else that resolves a card - an emitter's close_card reason,
-   * a duplicate stamp, a settled task retiring its cards - is the app or an
-   * agent, not the captain.
+   * `limit`: Got it or Done on a note, or their choice of one of the card's
+   * own actions. Everything else that resolves a card - an emitter's
+   * close_card reason, a duplicate stamp, a settled task retiring its cards -
+   * is the app or an agent, not the captain, whatever its row's spelling.
    */
   captainResolutionsSince(since: number, limit: number): CardResolution[] {
     return this.captainResolutionHeadsSince(since)
@@ -198,7 +206,7 @@ export class CardResolutions {
   captainResolutionHeadsSince(since: number): ResolutionHead[] {
     return this.host.cardStore
       .resolutionHeadsSince(since)
-      .filter(({ action, actions }) => byCaptain(action, actions));
+      .filter(({ ending, actions }) => byCaptain(ending, actions));
   }
 
   /** One resolved card whole, words and closing offer included. */
@@ -219,16 +227,22 @@ export class CardResolutions {
     return this.host.cardStore.resolvedSince(
       0,
       1,
-      ({ card, offer, action, by }) =>
+      ({ card, offer, ending }) =>
         (cardId === undefined || card.id === cardId) &&
-        (app || by !== "host") &&
-        byCaptain(action, offer?.actions ?? card.actions),
+        byCaptain(ending, offer?.actions ?? card.actions, app),
       taskId,
     )[0];
   }
 }
 
-/** A row of `close` or an offered action: never an agent's `script:` or the app's raw `host:`. */
-function byCaptain(action: string, actions: Card["actions"]): boolean {
-  return action === "close" || actions.some((entry) => entry.id === action);
+/**
+ * The captain's Got it or Done on a note, or their choice of one of
+ * `actions`; with `app`, the app's choice too. Never an agent's choice or an
+ * ending of the app's, whatever its row's spelling (`rowEnding`).
+ */
+function byCaptain(ending: CardRowEnding, actions: Card["actions"], app = false): boolean {
+  return (
+    readsNote(ending) ||
+    declaredChoice(ending, actions, app ? ["captain", "host"] : ["captain"]) !== undefined
+  );
 }

@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import {
   type FolderNoticed,
   type FolderRefreshRefusal,
-  folderRefreshWords,
+  folderCausePart,
 } from "@shared/folderRefresh";
-import { type Said, said, saidLine } from "@shared/i18n/said";
+import { englishOf, type Said, said, saidLine, saidPart } from "@shared/i18n/said";
 import type { RepoView } from "@shared/repos";
 import {
   type InPlaceFacts,
@@ -95,10 +95,25 @@ export class InPlaceWork {
       ...(refusal.status ? { status: refusal.status } : {}),
       ...(merged.key ? { after: merged.key } : {}),
     };
+    const key = merged.key || merged.id;
+    const why = folderCausePart(facts.cause);
+    const fetch = facts.fetch ? fetchFailureWords(facts.fetch) : undefined;
+    const status = facts.status ? statusFailureWords(facts.status) : undefined;
+    const reach =
+      facts.reach ??
+      (facts.branch !== undefined
+        ? saidPart("recordNoteMergeFolderReachOrigin", { branch: facts.branch })
+        : saidPart("recordNoteMergeFolderReachOriginMain"));
     return this.fileRepairFor(
       repo,
       facts,
-      `Another merge, ${merged.key || merged.id}, could not bring the folder up to date either: ${folderRefreshWords(facts.cause)}${facts.fetch ? ` (${fetchFailureWords(facts.fetch)})` : ""}${facts.status ? ` (${statusFailureWords(facts.status)})` : ""}. The folder must now reach ${facts.reach ?? `origin's ${facts.branch ?? "the branch work goes into"}`}.`,
+      fetch !== undefined && status !== undefined
+        ? said("recordNoteMergeFolderAnotherMergeFetchStatus", { key, why, fetch, status, reach })
+        : fetch !== undefined
+          ? said("recordNoteMergeFolderAnotherMergeFetch", { key, why, fetch, reach })
+          : status !== undefined
+            ? said("recordNoteMergeFolderAnotherMergeStatus", { key, why, status, reach })
+            : said("recordNoteMergeFolderAnotherMerge", { key, why, reach }),
     );
   }
 
@@ -117,7 +132,7 @@ export class InPlaceWork {
       repair = this.fileRepairFor(
         repo,
         { cause: "missing", noticed, ...(by?.key ? { after: by.key } : {}) },
-        `The folder ${repo.path} is now missing: bring it back instead. Find out why it is missing, and clone it again into the same path only if it was deleted and the project has an address where it lives; otherwise ask the captain on a card.`,
+        said("recordNoteMergeFolderNowMissing", { path: repo.path }),
       );
     } catch (caught) {
       console.warn("[crew] the folder repair could not be filed:", caught);
@@ -163,7 +178,7 @@ export class InPlaceWork {
             ...(refusal.branch ? { branch: refusal.branch } : {}),
             ...(refusal.remote ? { remote: refusal.remote } : {}),
           },
-          `At the app's start the folder was still behind where the project lives: ${folderRefreshWords(refusal.cause)}.`,
+          said("recordNoteMergeFolderBehindAtStart", { why: folderCausePart(refusal.cause) }),
         );
       } catch (caught) {
         console.warn(`[crew] reading the folder of ${repo.name} at start:`, caught);
@@ -188,13 +203,14 @@ export class InPlaceWork {
 
   /**
    * Files a project's folder repair, or updates the one standing with the
-   * newer facts and tells its crewmate `update`. A folder found missing
-   * again while its repair already knows tells nobody anything new.
+   * newer facts and tells its crewmate `update`, in English, while its record
+   * saves the fact. A folder found missing again while its repair already
+   * knows tells nobody anything new.
    */
   private fileRepairFor(
     repo: RepoView,
     facts: InPlaceFacts,
-    update: string,
+    update: Said,
   ): { record: TaskRecord; filed: boolean } | undefined {
     const standing = [...this.options.tasks.listOpen(), ...this.options.tasks.listActive()].find(
       (row) => row.repoId === repo.id && isFolderRepair(row.shape?.in_place),
@@ -213,7 +229,7 @@ export class InPlaceWork {
       );
       this.options.tasks.note(standing.id, update, { news: true });
       if (this.host.runtime(standing.id)) {
-        void this.host.steer(standing.id, update).catch(() => {});
+        void this.host.steer(standing.id, englishOf(update)).catch(() => {});
       }
       const record = this.options.tasks.get(standing.id);
       return record ? { record, filed: false } : undefined;
@@ -379,7 +395,9 @@ export class InPlaceWork {
           status: "done",
           reason: "finished",
           actor: "host",
-          text: isPullRepair(facts) ? "the pull request is closed" : "the folder is up to date",
+          said: isPullRepair(facts)
+            ? said("recordClosedMergePullRequestClosed")
+            : said("recordClosedMergeFolderUpToDate"),
           feed: false,
         });
       } finally {
@@ -402,9 +420,12 @@ export class InPlaceWork {
         .readPull?.(facts.after_id, facts.pull.number)
         .catch(() => undefined);
       if (pull?.state !== "closed") return undefined;
-      return {
-        text: `The pull request ${facts.pull.label} is ${pull.merged ? "merged" : "closed"} where the project lives.`,
-      };
+      const label = facts.pull.label;
+      return saidLine(
+        pull.merged
+          ? said("recordNoteMergePullRepairMerged", { label })
+          : said("recordNoteMergePullRepairClosed", { label }),
+      );
     }
     const folder = repo.path;
     // A repair that never read the branch work goes into - the folder was missing,
@@ -440,14 +461,19 @@ export class InPlaceWork {
       );
     }
     if (facts.cause === "missing" && repo.origin) {
-      return {
-        text: `The project's folder is back: clean, on ${branch} and level with origin's ${branch}.`,
-      };
+      return saidLine(said("recordNoteMergeFolderBackLevel", { branch }));
     }
-    return { text: folderUpToDateLine(branch, facts.reach) };
+    return saidLine(folderUpToDateSaid(branch, facts.reach));
   }
 }
 
 export function folderUpToDateLine(branch: string, reach: string | undefined | null): string {
-  return `The project's folder is up to date: clean, on ${branch} and at or past ${reach ? reach.slice(0, 7) : `origin's ${branch}`}.`;
+  return englishOf(folderUpToDateSaid(branch, reach));
+}
+
+/** `folderUpToDateLine` as the fact an in-place task's record saves, worded in the reader's language. */
+export function folderUpToDateSaid(branch: string, reach: string | undefined | null): Said {
+  return reach
+    ? said("recordNoteMergeFolderUpToDateAt", { branch, commit: reach.slice(0, 7) })
+    : said("recordNoteMergeFolderUpToDateOrigin", { branch });
 }

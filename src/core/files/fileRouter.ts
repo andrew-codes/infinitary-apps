@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join, win32 } from "node:path";
 import { HOME } from "@shared/deviceNames";
 import {
   FILES_COMMAND,
@@ -12,8 +12,11 @@ import {
   fileOrders,
   fileSnapshotSchema,
 } from "@shared/files";
+import { type Said, said } from "@shared/i18n/said";
+import { pathRulesOf } from "../folderMove/pathRules";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { FileReach } from "./fileReach";
+import type { FilePiece } from "./pieces";
 import type { TaskFiles } from "./taskFiles";
 
 /**
@@ -66,8 +69,8 @@ export type FileRouterOptions = {
     name: string,
     sha256: string,
   ) => Promise<{ file: string; path: string }>;
-  /** One line on the task's record. */
-  note: (taskId: string, text: string) => void;
+  /** One line on the task's record: words, or a fact the record words in the reader's language. */
+  note: (taskId: string, line: string | Said) => void;
   /** The home's own folder for a file it read from another computer, before delivery. */
   stagingDir: string;
 };
@@ -79,6 +82,46 @@ type Reader = { machine: string; path: string; asAnotherUser: boolean };
 
 /** Words a crewmate reads as the command's refusal. */
 class Refused extends Error {}
+
+/** A copy set aside on another computer: its size and sha256. */
+export type CopyToRead = { size: number; sha256: string };
+
+/**
+ * Reads `copy` piece by piece through `read` into `file`, a new file, and
+ * checks it whole against its sha256; removes `file` again when it stops
+ * short or does not match, refusing in `refuse`'s error.
+ */
+export async function readCopy(
+  read: (offset: number) => Promise<FilePiece>,
+  copy: CopyToRead,
+  file: string,
+  from: string,
+  refuse: (words: string) => Error = (words) => new Error(words),
+): Promise<void> {
+  const handle = await open(file, "wx", 0o600);
+  const hash = createHash("sha256");
+  let offset = 0;
+  try {
+    while (offset < copy.size) {
+      const piece = await read(offset);
+      const bytes = Buffer.from(piece.data, "base64");
+      if (piece.offset !== offset || bytes.length === 0)
+        throw refuse(`The copy from ${from} stopped short; ask for it again.`);
+      await handle.write(bytes, 0, bytes.length, offset);
+      hash.update(bytes);
+      offset += bytes.length;
+    }
+  } catch (error) {
+    await handle.close();
+    await rm(file, { force: true });
+    throw error;
+  }
+  await handle.close();
+  if (offset !== copy.size || hash.digest("hex") !== copy.sha256) {
+    await rm(file, { force: true });
+    throw refuse(`The copy from ${from} did not arrive whole; ask for it again.`);
+  }
+}
 
 const HOME_ALIAS = "home";
 
@@ -92,16 +135,17 @@ function plain(name: string): string {
 
 /**
  * `<computer>:<path>` split at the colon that starts its path - the first
- * one followed by `/`, `~` or nothing - so a name may hold a colon too.
+ * one followed by `/`, `~`, a Windows drive or share, or nothing - so a name
+ * may hold a colon too.
  */
 export function splitTarget(target: string): { computer: string; path: string } | undefined {
   const trimmed = target.trim();
   for (let at = trimmed.indexOf(":"); at >= 0; at = trimmed.indexOf(":", at + 1)) {
-    const next = trimmed[at + 1];
-    if (next === undefined || next === "/" || next === "~") {
+    const path = trimmed.slice(at + 1);
+    if (path === "" || /^[/~]/.test(path) || pathRulesOf(path) === win32) {
       const computer = trimmed.slice(0, at).trim();
       if (!computer) return undefined;
-      return { computer, path: trimmed.slice(at + 1) || "~" };
+      return { computer, path: path || "~" };
     }
   }
   return undefined;
@@ -123,6 +167,16 @@ export class FileRouter {
   private emptied: Promise<void> | undefined;
 
   constructor(private readonly options: FileRouterOptions) {}
+
+  /** The computers that run work, named as the files command names them. */
+  computers(): readonly FileComputer[] {
+    return this.options.computers();
+  }
+
+  /** The home's own files reach, which the computer port reads the home's folders through. */
+  get own(): FileReach {
+    return this.options.here;
+  }
 
   forTask(taskId: string): TaskFiles {
     return {
@@ -252,11 +306,17 @@ export class FileRouter {
       if (closed) throw closed;
       if (!local) fetched = await this.fetch({ id: reader.machine, name: source.name }, snapshot);
       const staged = fetched ?? this.options.here.stagedPath(snapshot.id);
-      const name = basename(path.replace(/\/+$/, "")) || basename(snapshot.path);
+      // `path` may start at `~`, so the resolved path says whose rules wrote both.
+      const rules = pathRulesOf(snapshot.path);
+      const name = rules.basename(path) || rules.basename(snapshot.path);
       const delivered = await this.options.deliver(taskId, staged, name, snapshot.sha256);
       this.options.note(
         taskId,
-        `copied ${snapshot.path} from ${source.name} into its hand-over folder (${sizeWords(snapshot.size)})`,
+        said("recordNoteHostFileCopied", {
+          path: snapshot.path,
+          computer: source.name,
+          size: sizeWords(snapshot.size),
+        }),
       );
       return {
         data: {
@@ -284,8 +344,8 @@ export class FileRouter {
    * home file for a task on a computer that runs as another macOS user on
    * the home's own Mac (`FileComputer.onThisMac`). That computer reads it as
    * its own user, so the task reaches only what that user can read itself,
-   * and the home refuses it the captain's private folders and the app's own
-   * sign-ins and keys (`FileReach.closedToAnotherUser`) - the reach the
+   * and the home refuses it the captain's private folders and the app's
+   * closed places (`FileReach.closedToAnotherUser`) - the reach the
    * words for adding that user promise. `~` is the home's own home folder.
    */
   private async reader(taskId: string, source: Source, path: string): Promise<Reader> {
@@ -300,7 +360,27 @@ export class FileRouter {
   }
 
   /** Reads a copy set aside on another computer into the home's own folder, checked against its sha256. */
-  private async fetch(source: Source, snapshot: FileSnapshot): Promise<string> {
+  private fetch(source: Source, snapshot: FileSnapshot): Promise<string> {
+    return this.fetchCopy(
+      async (offset) =>
+        fileOrders["inf:files:read"].response.parse(
+          await this.options.ask(source.id, "inf:files:read", [{ id: snapshot.id, offset }]),
+        ),
+      snapshot,
+      source.name,
+    );
+  }
+
+  /**
+   * Reads a copy set aside on another computer, piece by piece through
+   * `read`, into a new file in the home's staging folder, and answers its
+   * path; the caller removes it once used.
+   */
+  async fetchCopy(
+    read: (offset: number) => Promise<FilePiece>,
+    copy: CopyToRead,
+    from: string,
+  ): Promise<string> {
     // A copy left by an app that stopped mid-read goes before the first new one.
     this.emptied ??= (async () => {
       await rm(this.options.stagingDir, { recursive: true, force: true });
@@ -308,31 +388,7 @@ export class FileRouter {
     })();
     await this.emptied;
     const file = join(this.options.stagingDir, randomUUID());
-    const handle = await open(file, "wx", 0o600);
-    const hash = createHash("sha256");
-    let offset = 0;
-    try {
-      while (offset < snapshot.size) {
-        const piece = fileOrders["inf:files:read"].response.parse(
-          await this.options.ask(source.id, "inf:files:read", [{ id: snapshot.id, offset }]),
-        );
-        const bytes = Buffer.from(piece.data, "base64");
-        if (piece.offset !== offset || bytes.length === 0)
-          throw new Refused(`The copy from ${source.name} stopped short; ask for it again.`);
-        await handle.write(bytes, 0, bytes.length, offset);
-        hash.update(bytes);
-        offset += bytes.length;
-      }
-    } catch (error) {
-      await handle.close();
-      await rm(file, { force: true });
-      throw error;
-    }
-    await handle.close();
-    if (offset !== snapshot.size || hash.digest("hex") !== snapshot.sha256) {
-      await rm(file, { force: true });
-      throw new Refused(`The copy from ${source.name} did not arrive whole; ask for it again.`);
-    }
+    await readCopy(read, copy, file, from, (words) => new Refused(words));
     return file;
   }
 

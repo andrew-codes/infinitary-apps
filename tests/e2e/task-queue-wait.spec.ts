@@ -73,17 +73,19 @@ test("a queued task names its prerequisite and time on every task surface", asyn
     }
     await focusOn(openBoardButton(page));
     await pressKey(openBoardButton(page), "Enter");
-    for (const task of [detail, planDetail]) {
-      const summary = taskWaitSummary(task.waits ?? [], Date.now());
-      if (!summary) throw new Error("The queued task has no grouped wait facts");
-      const tile = boardTile(page, task.key);
-      const wait = tile.locator("[data-board-wait]");
-      await expect(wait.getByText(` · ${summary.names}`, { exact: true })).toBeVisible();
-      // INF-6805: a wait with no recorded event shows no time, never "time unknown".
-      expect(summary.event).toBeNull();
-      await expect(wait.locator("[data-board-wait-event]")).toHaveCount(0);
-      expect(await overflows(tile.locator("[data-board-status]"))).toBe(0);
-    }
+    const summary = taskWaitSummary(detail.waits ?? [], Date.now());
+    if (!summary) throw new Error("The queued task has no grouped wait facts");
+    const tile = boardTile(page, build.key);
+    const wait = tile.locator("[data-board-wait]");
+    // The captain's pick of the board that opens on its tasks: each fact once, so a tile
+    // never repeats its column's name, and backlog work that only waits for Start says neither.
+    await expect(wait).toHaveText(summary.names);
+    // INF-6805: a wait with no recorded event shows no time, never "time unknown".
+    expect(summary.event).toBeNull();
+    await expect(wait.locator("[data-board-wait-event]")).toHaveCount(0);
+    expect(await overflows(tile.locator("[data-board-status]"))).toBe(0);
+    await expect(boardTile(page, plan.key)).toBeVisible();
+    await expect(boardTile(page, plan.key).locator("[data-board-status]")).toHaveCount(0);
     await focusOn(boardTile(page, build.key));
     await pressKey(boardTile(page, build.key), "Enter");
     await expectRecordBody(page);

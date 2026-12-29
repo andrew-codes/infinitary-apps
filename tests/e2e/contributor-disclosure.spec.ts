@@ -69,7 +69,9 @@ test("a project's line saying a crewmate wrote it is edited, turned off and back
     const toggle = row.getByRole("switch", { name: PROJECT_POLICY_WORDS.disclosureTitle });
     const field = row.getByRole("textbox", { name: PROJECT_POLICY_WORDS.disclosureLine });
     await expect(toggle).toBeChecked();
-    await expect(row).toContainText(PROJECT_POLICY_WORDS.disclosure(true));
+    await expect(
+      row.getByRole("img", { name: PROJECT_POLICY_WORDS.disclosure(true), exact: true }),
+    ).toBeVisible();
     await expect(field).toHaveValue(
       "_Written by an Infinitary crewmate, an AI agent working for this project's maintainer._",
     );
@@ -97,7 +99,9 @@ test("a project's line saying a crewmate wrote it is edited, turned off and back
     await pressKey(toggle, " ");
     await expect.poll(saved).toBe("");
     await expect(toggle).not.toBeChecked();
-    await expect(row).toContainText(PROJECT_POLICY_WORDS.disclosure(false));
+    await expect(
+      row.getByRole("img", { name: PROJECT_POLICY_WORDS.disclosure(false), exact: true }),
+    ).toBeVisible();
     await expect(field).toHaveCount(0);
 
     // On again: the default line.

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "saved-run-seek",
+      "reason": "Looking up a task’s automation run reads only its first run note without changing which tasks belong to the run or what people see."
+    }
+  ]
+}

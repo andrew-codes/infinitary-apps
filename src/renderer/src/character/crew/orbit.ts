@@ -49,7 +49,7 @@ import { BATCH_GATE } from "@shared/batchGate";
 // The states it takes and the frames it hands out are declared in
 // ./orbitFrame.ts.
 
-import type { CenterCue } from "@shared/dependencyVisual";
+import { type CenterCue, DEPENDENCY_VISUAL } from "@shared/dependencyVisual";
 import type { Slot } from "@shared/modelSlots";
 import { clamp01, easeInOut, easeOut, Spring, TAU } from "../face";
 import { flickerEnvelope, flickerMerge } from "../flicker";
@@ -57,13 +57,15 @@ import type { MeteorFrame } from "../meteors";
 import type { SupernovaFrame } from "../supernova";
 import { type WarpFrame, warpCrewTravel } from "../warp";
 import { type CircleBase, companionTargets, seatParts, withReviewCues } from "./companions";
-import { type Program, programShare, runningParts } from "./constellation";
+import { CONSTELLATION, type Program, programShare, runningParts } from "./constellation";
+import { CrewWeb, type WebMember } from "./crewWeb";
 import { FIXED_STARS, skyPlaces, twinkleOf } from "./fixedStars";
 import { type ArmSeat, armOf, FleetLook } from "./largeFleet";
 import { lightCrewmate, meteorCrewLights } from "./meteors";
 import {
   CROWDED_PLANES,
   interleaveSeats,
+  MASSIVE_FLEET,
   type OrbitSeat,
   planePhase,
   planeRadius,
@@ -336,8 +338,14 @@ export class CrewOrbit {
   private planeBlend = new Spring(0, 0.8, 1);
   /** The large fleet's galaxy (./largeFleet.ts). */
   readonly fleet = new FleetLook({ px: PLANES_GLYPH_PX, share: 1 });
+  /** The massive fleet's crew web (./crewWeb.ts), over the galaxy past its threshold. */
+  readonly web = new CrewWeb();
+  /** Each crewmate's project, which places it in the web; absent for one the board does not name. */
+  private projects: ReadonlyMap<string, string> = new Map();
   /** Extra travel the black hole's rush and the warps have added to the orbit's clock, ms. */
   private lead = 0;
+  /** This frame's crew on each orbit, which the web reads its distance out against. */
+  private counts: readonly number[] = [];
   /** This frame's warp on the orbits: how far they open face-on, and how much they draw in. */
   private warpFlat = 0;
   private warpShrink = 1;
@@ -376,6 +384,15 @@ export class CrewOrbit {
   private removeCrew(id: string): void {
     this.crew.delete(id);
     this.fleet.forget(id);
+    this.web.forget(id);
+  }
+
+  /**
+   * Name each crewmate's project, which places it in the crew web; a
+   * crewmate missing from `projects` sits with the unnamed project.
+   */
+  setProjectOf(projects: ReadonlyMap<string, string>): void {
+    this.projects = projects;
   }
 
   has(id: string): boolean {
@@ -915,7 +932,15 @@ export class CrewOrbit {
       z: plane.z * mix,
       depth: ring.depth + (0.5 + plane.z / 512 - ring.depth) * mix,
     };
-    return arm ? this.fleet.blendScene(today, onPlane, radius, arm, flat, mix) : today;
+    if (!arm) return today;
+    const galaxy = this.fleet.blendScene(today, onPlane, radius, arm, flat, mix);
+    if (this.web.blend <= 0) return galaxy;
+    // The web reads the crewmate's distance out against its orbit's settled
+    // radius, so a spark flies out to its light and a leaver falls in from it.
+    const settledR =
+      planeRadius(lower, this.counts) +
+        (planeRadius(upper, this.counts) - planeRadius(lower, this.counts)) * between || 1;
+    return this.web.blendScene(galaxy, arm.key, radius / settledR);
   }
 
   private crewScene(c: Crewmate, angle: number, radius: number) {
@@ -961,6 +986,83 @@ export class CrewOrbit {
       };
       return ellipseOf(centre, along(0), along(Math.PI / 2));
     });
+  }
+
+  /**
+   * Advance the crew web on the adaptive formation's crew not leaving and
+   * its program marks: a crewmate circling another, a program's part or a
+   * fixed star takes no links of its own. The ring formation never takes it.
+   */
+  private advanceWeb(
+    roster: readonly Crewmate[],
+    now: number,
+    settled: boolean,
+    dt: number,
+    time: number,
+  ): void {
+    const adaptive = this.formation === "adaptive";
+    const members: WebMember[] = [];
+    let landed = 0;
+    let newest: Crewmate | null = null;
+    if (adaptive) {
+      const parts = new Set<string>();
+      for (const program of this.programs.values())
+        for (const part of program.parts) parts.add(part.id);
+      for (const c of roster) {
+        if (c.phase !== "spawning") landed += 1;
+        if (!newest || c.spawnAt > newest.spawnAt) newest = c;
+        members.push({
+          key: c.id,
+          project: this.projects.get(c.id) ?? "",
+          linked: !this.offMain.has(c.id) && !this.stars.has(c.id) && !parts.has(c.id),
+          working: c.status === "working" && c.wait === null,
+        });
+      }
+      for (const id of this.programs.keys())
+        members.push({
+          key: `mark:${id}`,
+          project: this.projects.get(id) ?? "",
+          linked: false,
+          working: false,
+        });
+    }
+    this.web.advance(members, adaptive ? roster.length : 0, landed, newest?.id ?? null, {
+      now,
+      settled,
+      dt,
+      time,
+      flatten: this.warpFlat,
+    });
+  }
+
+  /**
+   * The share of its size a wait's or a review's circle round a crewmate on
+   * `plane` draws at: the galaxy's, closing to the web's own circle.
+   */
+  private circleShare(plane: number): number {
+    const galaxy = this.fleet.circleShare(plane);
+    const web = MASSIVE_FLEET.motion.reviewCirclePx / DEPENDENCY_VISUAL.radiusPx;
+    return galaxy + (web - galaxy) * this.web.blend * this.planeBlend.x;
+  }
+
+  /** The share of their size a program's rings draw at: the galaxy's, closing to the web's ring. */
+  private programShare(): number {
+    const galaxy = this.fleet.circleShare(0);
+    const web = MASSIVE_FLEET.motion.programRingPx / CONSTELLATION.ringPx;
+    return galaxy + (web - galaxy) * this.web.blend * this.planeBlend.x;
+  }
+
+  /**
+   * What the orbit's frame carries of the web at `web`'s blend: its links as
+   * drawn this frame and the pulses a finished request sends along them.
+   */
+  private webFrame(web: number, now: number): Pick<OrbitFrame, "web"> {
+    if (web <= 0) return {};
+    const links = this.web.links();
+    const pulses = [...this.crew.values()].flatMap((c) =>
+      c.phase === "orbiting" ? this.web.pulses(c.id, now - c.flickerAt, c.flickerBoost) : [],
+    );
+    return { web: { blend: web, links, pulses } };
   }
 
   /** Crew on each orbit, those leaving not counted: what sizes the growing ring. */
@@ -1092,6 +1194,7 @@ export class CrewOrbit {
     const mix = this.planeBlend.x;
     const counts = this.planeCounts(roster);
     const slotTime = settled && this.crowded ? 0 : now + this.lead;
+    this.counts = counts;
     // The ring formation never takes the large fleet's galaxy.
     this.fleet.advance(
       this.formation === "adaptive" ? roster : [],
@@ -1099,6 +1202,8 @@ export class CrewOrbit {
       { now, settled, dt, time: slotTime, counts, mix },
     );
     const galaxy = this.fleet.blend * mix;
+    this.advanceWeb(roster, now, settled, dt, slotTime);
+    const web = this.web.blend * mix;
     const coreR = ringR * CORE_FRACTION;
     const crewFrames: CrewmateFrame[] = [];
     const scenes = new Map<string, SceneSlot>();
@@ -1287,8 +1392,11 @@ export class CrewOrbit {
         size:
           (tuning.glyph * glyphK + (PLANES_GLYPH_PX - tuning.glyph * glyphK) * mix) *
           (0.84 + 0.32 * depth) *
-          this.fleet.glyphShare(c.plane, galaxy),
+          // The web draws lights at the orbits' glyph size: the solid opens at it under the pointer.
+          (this.fleet.glyphShare(c.plane, galaxy) +
+            (1 - this.fleet.glyphShare(c.plane, galaxy)) * web),
         ...this.fleet.crewFrame(c.plane, galaxy),
+        ...this.web.crewFrame(c.id),
         alpha: alpha * (0.78 + 0.22 * depth + (-0.1 + 0.1 * depth) * mix),
         unfold,
         spark,
@@ -1352,7 +1460,7 @@ export class CrewOrbit {
             (onPlane, angle, radius, id) =>
               this.scenePoint(onPlane, angle, radius, armOf(`mark:${id}`, 0, 0)),
             project,
-            this.fleet.circleShare(0),
+            this.programShare(),
           );
     const seats = partSeats(layouts);
     const links = this.applyCompanions(crewFrames, scenes, now, settled, dt, seats);
@@ -1371,6 +1479,7 @@ export class CrewOrbit {
       const program = this.programs.get(id);
       this.programs.delete(id);
       this.fleet.forget(`mark:${id}`);
+      this.web.forget(`mark:${id}`);
       if (program?.leaving === "home" && !settled) this.cues.push({ kind: "receive" });
     }
     if (ended.length > 0) this.bump();
@@ -1402,7 +1511,8 @@ export class CrewOrbit {
       links,
       programs,
       ...(starJoins.length > 0 ? { starJoins } : {}),
-      ...this.fleet.frame(galaxy, now, settled, (p) => this.projectScene(p, 0)),
+      ...this.fleet.frame(galaxy * (1 - web), now, settled, (p) => this.projectScene(p, 0)),
+      ...this.webFrame(web, now),
       formation: this.crowded ? "planes" : "ring",
       planeBlend: mix,
       travel,
@@ -1564,7 +1674,7 @@ export class CrewOrbit {
       if (this.stars.has(id) || (cue.mode === "satellite" && this.stars.has(cue.blockerId)))
         fallback.add(id);
     const { wanted, offMain, circleBases, failed } = companionTargets({
-      circle: (plane) => this.fleet.circleShare(plane),
+      circle: (plane) => this.circleShare(plane),
       cues,
       seats,
       scenes,

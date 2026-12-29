@@ -11,7 +11,7 @@ export function deviceSetupFacts(observe: (result: string) => void): Scenario {
         return undefined;
       const { results } = sinceLastUser(body);
       if (!results.length)
-        return { calls: [{ name: "app_state", args: { area: "intelligence" } }] };
+        return { calls: [{ name: "app_state", args: { action: "device-sign-in" } }] };
       observe(results[0] ?? "");
       return { text: "I checked what it is waiting for." };
     };

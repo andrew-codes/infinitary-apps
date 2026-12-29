@@ -117,6 +117,7 @@ fun JoinScreen(home: PhoneHome) {
     // The Joining and problem lines sit last, under the ways in and Nearby, which fill a small screen or large type: the
     // column scrolls to its end when either shows, so a refused link says why where the person is looking.
     val scroll = rememberScrollState()
+    PhoneMotion.Scroll(scroll)
     LaunchedEffect(joining, problem) { if (joining || problem != null) scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().focusRequester(start).focusable(), contentAlignment = Alignment.Center) {
         Column(
@@ -236,7 +237,7 @@ private fun NearbyLine(found: List<NearbyComputer>, refused: Boolean, onScan: ()
             ) {
                 Box(Modifier.size(8.dp).background(palette.accent, CircleShape))
                 Spacer(Modifier.size(PhoneTheme.space2))
-                Text(computer.name, style = PhoneFonts.callout, color = palette.text, modifier = Modifier.weight(1f))
+                Text(computer.name, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.text, modifier = Modifier.weight(1f))
                 Text(PhoneMessages.`phoneJoinNearbyScan`(), style = PhoneFonts.callout, color = palette.accent)
             }
         }

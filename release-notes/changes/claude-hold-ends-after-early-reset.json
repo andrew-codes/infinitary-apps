@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "claude-hold-ends-after-early-reset",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Claude work resumes once a refresh shows allowance back",
+      "body": "When Claude ran out of allowance before Infinitary had read your usage, and the allowance came back early, such as after a reset, your crew and first mate stayed paused until the old reset date however often you refreshed. Now the first usage reading that shows allowance left ends the pause, and your waiting messages are sent.",
+      "noPicture": "No view changes; the pause card and meters already show the allowance and now clear on the first reading that has room.",
+      "noDocsSite": "The subscriptions page already says work waits until the allowance resets and that a recheck can resume it; this fix makes a reading after an early reset do so.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

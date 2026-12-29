@@ -23,7 +23,11 @@ object PhoneCrewPainter {
         Shading.Radial(PenGradient.colors(color.color(alpha), color.color(0.0)), center, 0.0, r)
     private fun solid(color: PenColor): Shading = Shading.Color(color)
 
-    fun draw(frame: PhoneSceneMotion.Frame, now: Double, still: Boolean, pen: ScenePen, palette: Palette) {
+    /**
+     * `inspected` is the crewmate whose summary is open, by task id and the group it was opened in: in the crew web its
+     * solid opens whole and its links brighten.
+     */
+    fun draw(frame: PhoneSceneMotion.Frame, now: Double, still: Boolean, pen: ScenePen, palette: Palette, inspected: Pair<String, String>? = null) {
         // The large fleet's star dust lies under everything else, each grain its own mix of the accent and the quiet foreground.
         for (grain in frame.dust) if (grain.alpha > 0.005) {
             pen.fill(circle(grain.point, grain.size), solid(palette.acc.mix(palette.quiet, grain.tint).color(grain.alpha * palette.boost)))
@@ -40,19 +44,35 @@ object PhoneCrewPainter {
                 StrokeStyle(lineWidth = 1.0, dash = if (link.review) emptyList() else listOf(3.0, 4.0)),
             )
         }
-        for (mark in frame.marks) program(mark, pen, palette)
+        val byId = HashMap<String, SceneGlyph>(); for (glyph in frame.glyphs) byId.putIfAbsent(glyph.taskId, glyph)
+        for (mark in frame.marks) {
+            program(mark, pen, palette)
+            if (mark.web > 0) PhoneCrewWebPainter.spokes(pen, mark, byId, palette)
+        }
+        // The crew web's links lie under its lights (PhoneCrewWebPainter).
+        for (web in frame.webs) {
+            PhoneCrewWebPainter.links(pen, web, byId, palette, inspected?.takeIf { it.second == web.group }?.first)
+        }
         // The hairline joining the fixed stars lies under them.
         if (frame.starJoins.isNotEmpty()) {
-            val byId = HashMap<String, SceneGlyph>(); for (glyph in frame.glyphs) byId.putIfAbsent(glyph.taskId, glyph)
             for ((fromId, toId) in frame.starJoins) {
                 val from = byId[fromId]; val to = byId[toId]
                 if (from != null && to != null) starJoin(from, to, pen, palette)
             }
         }
         for (glyph in frame.glyphs) {
+            if (glyph.web > 0) {
+                val open = inspected != null && inspected.first == glyph.taskId && inspected.second == glyph.group
+                PhoneCrewWebPainter.crewmate(pen, glyph, now, still, palette, open) { solid, spark ->
+                    streak(solid, pen, palette)
+                    draw(solid, now, still, pen, palette, spark)
+                }
+                continue
+            }
             streak(glyph, pen, palette)
             draw(glyph, now, still, pen, palette)
         }
+        for (web in frame.webs) PhoneCrewWebPainter.pulses(pen, web, byId, palette)
         for (packet in frame.packets) {
             pen.fill(circle(packet.point, 5.0), fade(palette.acc, 0.6 * packet.strength, packet.point, 5.0))
             pen.fill(circle(packet.point, 2.0), solid(palette.acc.color(packet.strength)))
@@ -178,7 +198,8 @@ object PhoneCrewPainter {
         }
     }
 
-    private fun draw(glyph: SceneGlyph, now: Double, still: Boolean, pen: ScenePen, palette: Palette) {
+    /** `spark` draws the spark of a crewmate still arriving; the crew web draws its own under a folding solid. */
+    private fun draw(glyph: SceneGlyph, now: Double, still: Boolean, pen: ScenePen, palette: Palette, spark: Boolean = true) {
         val solids = CharacterCatalog.shared.solids
         val shape = solids[glyph.task.tier ?: "low"] ?: solids["low"]!!
         val work = if (glyph.unknown) 0.0 else glyph.work
@@ -214,7 +235,7 @@ object PhoneCrewPainter {
             val halo = glyph.size * (0.95 + 0.2 * spill); val alpha = (0.14 * work + 0.5 * spill) * glyph.alpha * glyph.unfold
             pen.fill(circle(at, halo), fade(color, alpha, at, halo))
         }
-        if (glyph.unfold < 1) pen.fill(circle(at, 2.8 * (1 - glyph.unfold)), solid(palette.acc.color(glyph.alpha)))
+        if (spark && glyph.unfold < 1) pen.fill(circle(at, 2.8 * (1 - glyph.unfold)), solid(palette.acc.color(glyph.alpha)))
         // The wait ring: dashed, never the beacon's full ring, with a brighter arc travelling round it; a still frame holds it whole.
         val ringK = wait * glyph.alpha * glyph.unfold
         if (ringK > 0.01 && glyph.batch) {

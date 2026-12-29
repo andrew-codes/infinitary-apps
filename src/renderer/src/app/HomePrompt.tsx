@@ -2,14 +2,17 @@ import { type DictationSettings, dictationKeyCap } from "@shared/dictation";
 import { type FirstRunView, isFirstRunHint } from "@shared/firstRun";
 import * as m from "@shared/i18n/messages.generated";
 import { hasNotTypingKeys } from "@shared/keyboard";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mainDestination } from "../attachments/destinations";
 import { useFileIntake } from "../attachments/useFileIntake";
-import { callOn, useCallStore } from "../call/callController";
+import { useAnyCallOn, useCallTurns } from "../call/callController";
 import { CARD_SIZES } from "../cards/cardGeometry";
 import { VoiceInput } from "../design";
 import { thisDesktop } from "../design/core/desktop";
 import { useInstalledKeymap } from "../design/core/installedKeys";
+import { PhonePager } from "../phone/PhonePager";
+import { PHONE_PROMPT_SHARE, PhoneChangesOff, usePhoneFoot } from "../phone/phoneFoot";
+import { phoneLayoutNow, usePhoneLayout } from "../phone/phoneLayout";
 import { CallNotice } from "./CallNotice";
 import { ComposerNotice } from "./ComposerNotice";
 import { ControlOffNotice } from "./ControlOffNotice";
@@ -32,7 +35,7 @@ import { WorkSetupNotice } from "./WorkSetupNotice";
 
 /** Prompt lives on the window overlay, so its cap is the window minus
  *  occupied rails, not the stage's `cqw`. */
-const PROMPT_WIDTH = `min(${CARD_SIZES.regular}px, calc(100vw - var(--occupied-rail-left, 0px) - var(--occupied-rail-right, 0px) - 2 * var(--space-4)))`;
+export const PROMPT_WIDTH = `min(${CARD_SIZES.regular}px, calc(100vw - var(--occupied-rail-left, 0px) - var(--occupied-rail-right, 0px) - 2 * var(--space-4)))`;
 
 /**
  * A key hint as a sentence writes it: a letter pressed with no modifier, the
@@ -66,6 +69,8 @@ export function inputPlaceholder(input: {
   transcribing: boolean;
   returnToMessageKey?: string;
   onCall?: boolean;
+  /** The phone layout's own hint: beside a card it asks shortly, as its box there is narrow. */
+  phone?: "ask" | "message" | undefined;
 }): readonly string[] {
   if (input.transcribing) return [m.shellPromptTranscribing(), m.shellPromptTranscribingShort()];
   if (input.firstRun?.gateOpen)
@@ -73,6 +78,8 @@ export function inputPlaceholder(input: {
       input.firstRun.freshCheck ? m.shellPromptCheckConnection() : m.shellPromptConnectFirst(),
     ];
   if (input.onCall) return [m.shellPromptOnCall()];
+  if (input.phone === "ask") return [m.phoneComposerAskPlaceholder()];
+  if (input.phone === "message") return [m.phoneComposerPlaceholder()];
   const typeOnly = [m.shellPromptMessageFirstMate()];
   if (input.returnToMessageKey) {
     const key = typedKeys(input.returnToMessageKey);
@@ -137,9 +144,15 @@ const PromptRoom = memo(function PromptRoom() {
 
 /**
  * Prompt, window-centred (under the card's column side by side), painted
- * above the stage so it stays clickable.
+ * above the stage so it stays clickable. `focusHandled` is the last focus
+ * request answered, kept by the shell because Settings unmounts the prompt.
  */
-export const HomePrompt = memo(function HomePrompt() {
+export const HomePrompt = memo(function HomePrompt({
+  focusHandled,
+}: {
+  focusHandled: RefObject<number>;
+}) {
+  const phone = usePhoneLayout();
   const [focused, setFocused] = useState(false);
   const cardShift = useShellStore((s) => s.cardColumnShift);
   const inputText = useShellStore((s) => s.inputText);
@@ -176,11 +189,11 @@ export const HomePrompt = memo(function HomePrompt() {
   // rounds, or only the newest while a card is up (./LastTurn).
   const cardUp = useCardUp();
   // The rounds' heights as one value, so the lane reads again only when they change.
-  const caption = useCallStore((s) => s.caption);
-  const onCall = useCallStore(callOn);
+  const turns = useCallTurns();
+  const onCall = useAnyCallOn();
   const call = useMessageBoxCall();
   const lastTurnHeights = useShellStore((s) =>
-    shownStrip(s, cardUp, caption).map(stripRoundHeight).join(","),
+    shownStrip(s, cardUp, turns).map(stripRoundHeight).join(","),
   );
   const heights = lastTurnHeights ? lastTurnHeights.split(",").map(Number) : [];
   const laneRise = lastTurnRise(heights);
@@ -213,14 +226,15 @@ export const HomePrompt = memo(function HomePrompt() {
   // frame and in every preset, so the first letters typed at launch are
   // words, never a command (docs/keyboard.md, "Where focus lands"). A card in
   // front, a recording, or a press that already put focus somewhere keeps it.
+  // On the phone layout it would raise the phone's keyboard over the page.
   useLayoutEffect(() => {
+    if (phoneLayoutNow()) return;
     const s = useShellStore.getState();
     if (s.view !== "home" || s.recording || mainInputHeld(s) || shownEntry(s)) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     inputRef.current?.focus({ preventScroll: true });
   }, []);
-  const focusHandled = useRef(0);
   useEffect(() => {
     // Each request is consumed exactly once, at the moment it fires: a
     // later view or recording change must not replay a stale focus steal
@@ -244,7 +258,7 @@ export const HomePrompt = memo(function HomePrompt() {
         input.setSelectionRange(focusCaret.at, focusCaret.at);
       }
     }
-  }, [focusRequest, focusCaret, focusYields, view, recording]);
+  }, [focusRequest, focusCaret, focusYields, focusHandled, view, recording]);
 
   // The input grows upward, never over the Firstmate's frame.
   const [windowHeight, setWindowHeight] = useState(() => window.innerHeight);
@@ -289,10 +303,19 @@ export const HomePrompt = memo(function HomePrompt() {
   const dockRef = useRef<HTMLDivElement>(null);
   const noticesRef = useRef<HTMLDivElement>(null);
   const footLift = usePromptFoot(dockRef, noticesRef);
+  const outerRef = useRef<HTMLDivElement>(null);
+  usePhoneFoot(outerRef, phone, lane);
+  const noticeWidth = phone ? "100%" : PROMPT_WIDTH;
 
   return (
-    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-      <PromptRoom />
+    <div
+      ref={outerRef}
+      className={phone ? "phone-foot" : undefined}
+      data-focused={phone && focused ? "" : undefined}
+      style={phone ? undefined : { position: "absolute", inset: 0, pointerEvents: "none" }}
+    >
+      {!phone && <PromptRoom />}
+      {phone && <PhonePager />}
       <div
         ref={dockRef}
         data-prompt-dock=""
@@ -309,19 +332,23 @@ export const HomePrompt = memo(function HomePrompt() {
           event.preventDefault();
           event.stopPropagation();
         }}
-        style={{
-          position: "absolute",
-          // Under the card's column side by side (docs/renderer.md, "Side-by-side views").
-          left: `calc(50% + ${cardShift}px)`,
-          // Pinned by its bottom: the input grows upward, and the notices
-          // below hang in their own container, so neither moves its foot.
-          // It is `--space-9` above the floor, less in a short window, and
-          // clear of the collapsed panel headers under it.
-          bottom: "var(--prompt-floor)",
-          transform: "translateX(-50%)",
-          width: PROMPT_WIDTH,
-          pointerEvents: "auto",
-        }}
+        style={
+          phone
+            ? undefined
+            : {
+                position: "absolute",
+                // Under the card's column side by side (docs/renderer.md, "Side-by-side views").
+                left: `calc(50% + ${cardShift}px)`,
+                // Pinned by its bottom: the input grows upward, and the notices
+                // below hang in their own container, so neither moves its foot.
+                // It is `--space-9` above the floor, less in a short window, and
+                // clear of the collapsed panel headers under it.
+                bottom: "var(--prompt-floor)",
+                transform: "translateX(-50%)",
+                width: PROMPT_WIDTH,
+                pointerEvents: "auto",
+              }
+        }
       >
         <div
           data-last-turn-slot=""
@@ -331,7 +358,8 @@ export const HomePrompt = memo(function HomePrompt() {
             position: "absolute",
             left: 0,
             right: 0,
-            bottom: "100%",
+            // On the input's foot while the first launch hides the input (./firstRunGate.css).
+            bottom: "var(--last-turn-foot, 100%)",
             pointerEvents: "none",
           }}
         >
@@ -351,6 +379,7 @@ export const HomePrompt = memo(function HomePrompt() {
             transcribing,
             returnToMessageKey,
             onCall,
+            phone: phone ? (cardUp && !focused ? "ask" : "message") : undefined,
           })}
           call={call}
           attachments={attachments}
@@ -374,31 +403,40 @@ export const HomePrompt = memo(function HomePrompt() {
           onSubmit={submit}
           inputRef={inputRef}
           shellRef={shellRef}
-          maxHeight={promptShellMax(windowHeight) - laneRise - footLift}
+          maxHeight={
+            phone
+              ? windowHeight * PHONE_PROMPT_SHARE
+              : promptShellMax(windowHeight) - laneRise - footLift
+          }
         />
       </div>
       <div
         ref={noticesRef}
         data-prompt-notices=""
-        style={{
-          position: "absolute",
-          left: `calc(50% + ${cardShift}px)`,
-          top: "calc(100% - var(--prompt-floor))",
-          paddingTop: 10,
-          transform: "translateX(-50%)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 10,
-          pointerEvents: "auto",
-        }}
+        style={
+          phone
+            ? undefined
+            : {
+                position: "absolute",
+                left: `calc(50% + ${cardShift}px)`,
+                top: "calc(100% - var(--prompt-floor))",
+                paddingTop: 10,
+                transform: "translateX(-50%)",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 10,
+                pointerEvents: "auto",
+              }
+        }
       >
-        <ComposerNotice width={PROMPT_WIDTH} />
-        <CallNotice width={PROMPT_WIDTH} />
-        <VoiceNotice width={PROMPT_WIDTH} />
-        <DiagnosticsNotice width={PROMPT_WIDTH} />
-        <WorkSetupNotice width={PROMPT_WIDTH} />
-        <ControlOffNotice width={PROMPT_WIDTH} />
+        {phone && <PhoneChangesOff />}
+        <ComposerNotice width={noticeWidth} />
+        <CallNotice width={noticeWidth} leavesFocusTo={() => inputRef.current} />
+        <VoiceNotice width={noticeWidth} />
+        <DiagnosticsNotice width={noticeWidth} />
+        <WorkSetupNotice width={noticeWidth} />
+        <ControlOffNotice width={noticeWidth} />
       </div>
     </div>
   );

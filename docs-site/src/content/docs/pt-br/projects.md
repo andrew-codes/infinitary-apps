@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "ffd055e0083c7e6c"
-  "#add-a-project":
-    "c5bba8ab6df7d818"
-  "#your-github-gitlab-or-bitbucket-sign-in":
-    "8b807317fe0ac828"
-  "#several-repositories-in-one-project":
-    "32a59e372a5d527f"
-  "#move-a-repository-to-another-project":
-    "c8f36ce7b626de8d"
-  "#tags":
-    "6943174dfe3fb49d"
-  "#working-copies":
-    "d41ec02a271c0d74"
-  "#focus-on-one-project":
-    "063e21dd28f4633a"
-  "#how-changes-reach-your-project":
-    "6049a8fd02f8feb8"
-  "#settings-from-a-projects-files":
-    "082a97436fcc7e45"
-  "#the-accounts-a-project-uses":
-    "6b0171e915a198d4"
-  "#remove-a-project":
-    "075fb61057ceb150"
-  "#next":
-    "064e29330dd32907"
 title: Projetos
 description: Como adicionar um projeto ao Infinitary, reunir vários repositórios em um só, criar etiquetas para ele, focar a janela em um deles, escolher como as mudanças dele são mescladas e removê-lo.
 ---
@@ -44,13 +17,16 @@ Você pode adicionar um projeto de dois jeitos.
   Quando o seu pedido nomeia um trabalho a fazer, o cartão de configuração começa com esse trabalho, recolhe as configurações sugeridas em uma linha e começa quando você pressiona **Iniciar**.
   Quando ainda não há trabalho para iniciar, o cartão diz qual é o projeto e os ajustes dele, e nada é adicionado até você pressionar **Adicionar projeto**.
 - **Adicione você mesmo.**
-  Abra **Ajustes → Projetos** e use a linha **Adicionar projeto** no pé da lista.
+  Abra **Ajustes → Projetos** e pressione **Adicionar projeto** no pé da lista.
 
-A linha **Adicionar projeto** tem quatro botões:
+**Adicionar projeto** abre uma linha com quatro botões:
 
 1. **Pasta neste computador** adiciona uma pasta que você já tem no computador onde seu imediato mora.
    Em um computador que controla seu imediato, ela nomeia esse computador, como **Pasta em Mac mini**, e recebe o caminho da pasta lá.
    Se a pasta ainda não usa git, o Infinitary inicia o git nela com um primeiro commit vazio.
+   Para cada outro computador que roda trabalho para seu imediato, a linha também tem um botão como **Pasta em Studio Mac**: digite o caminho da pasta lá, e o Infinitary copia a pasta para sua pasta de projetos com cada branch, cada tag e cada mudança ainda sem commit.
+   Arquivos que o git ignora, como `.env`, ficam para trás, e a pasta naquele computador fica como está e não recebe nada do trabalho da sua tripulação; numa janela naquele computador, **Pasta neste computador** faz a mesma cópia pelo seletor de pastas dele.
+   Numa pasta que não usa git, os arquivos dela chegam como o primeiro commit da cópia, e só ficam para trás os arquivos que o `.gitignore` dela nomeia.
 2. **Repositório do GitHub**, **Repositório do GitLab** ou **Repositório do Bitbucket** clona um projeto de onde ele fica.
    Escolha-o em **Seus repositórios do GitHub**, use **Buscar um repositório** para procurar ou cole o link dele.
    Com muitos repositórios, alguns podem não ter sido verificados, e a lista avisa; cole um link para adicionar um que esteja faltando.
@@ -93,14 +69,38 @@ Seu login fica no computador onde seu imediato mora.
 Se um login parar de funcionar, um cartão pede que você faça login de novo.
 O trabalho que precisa dele espera até você fazer isso.
 
+### Uma organização que bloqueia o Infinitary {#an-organization-that-blocks-infinitary}
+
+Uma organização do GitHub pode limitar quais apps abrem seus projetos privados, e o GitHub os esconde do Infinitary até a organização aprová-lo.
+Quando o GitHub informa o nome da organização, **Adicionar projeto** e seu imediato também informam, e uma tarefa que não pode iniciar espera em um cartão que mostra esse nome.
+Há duas formas de seguir:
+
+- Um dos proprietários da organização aprova o Infinitary na página dele no GitHub, para a qual o cartão tem um link.
+  Um membro pode pedir isso a eles na mesma página.
+- Você escolhe **Usar o GitHub CLI** em **Ajustes → Integrações**, no computador em que a tarefa roda.
+  O Infinitary só pede o login ao GitHub CLI depois que você escolhe isso.
+
+Se a organização exigir o login único dela, o cartão tem um link para essa página no GitHub.
+A tarefa inicia sozinha quando o GitHub abrir o projeto.
+
+### Várias contas em um host de código {#several-accounts-on-one-host}
+
+Você pode fazer login no GitHub, no GitLab, no GitHub Enterprise ou no Bitbucket com mais de uma conta, e cada projeto usa exatamente uma delas para tudo: clonar, fazer push, as solicitações de pull dele e o nome que os commits dele levam.
+Com duas ou mais contas em um host, **Adicionar projeto** tem uma escolha **Conta** que lista os projetos dessa conta, e a página de um projeto em **Ajustes → Projetos** tem uma configuração **Conta**.
+Um link colado, uma pasta adicionada ou um endereço alterado usa a conta que consegue abri-lo, ou, entre essas, a que consegue fazer push; quando isso deixa mais de uma, escolha uma em **Conta** e adicione de novo.
+Projetos que você adicionou antes da segunda conta mantêm a conta que usavam.
+Se a conta de um projeto sair ou perder o acesso, as tarefas dele esperam em um cartão que nomeia a conta e o computador, e nunca usam outra conta.
+
 Em **Configurações → Integrações**, pressione **Alterar** em **Commits como**, abaixo de um login no grupo de um computador, para definir o nome e o e-mail dos novos commits de tarefas nesse computador.
 Escolha **Usar as configurações do Git** para manter o padrão.
+Se nenhum dos dois definir um nome, os novos commits levam o endereço privado de commit que o GitHub ou o GitLab dá à sua conta, que os vincula a você sem mostrar seu e-mail; **Commits como** mostra esse endereço.
+Em um GitHub Enterprise Server, esse endereço pode não ser vinculado à sua conta.
 Isso não altera seu login nem os commits anteriores.
 
 ## Vários repositórios em um projeto {#several-repositories-in-one-project}
 
 Um projeto começa com um repositório e pode ter mais.
-A página dele os lista em **Repositórios**, com uma aba para cada um.
+A página dele tem uma aba para cada um e depois **Projeto inteiro** para o que eles compartilham.
 
 Você pode adicionar um repositório a um projeto de dois jeitos.
 
@@ -130,6 +130,18 @@ As tarefas dele vão junto, e cada uma mantém a própria chave.
 Um projeto que fica sem nenhum repositório sai da lista: as tarefas que restam nele, as etiquetas e as automações dele passam para o outro projeto, e a chave dele nunca mais é usada.
 Para juntar dois projetos, mova os repositórios de um para o outro.
 
+## Mover a pasta de um projeto {#move-a-projects-folder}
+
+Um projeto pode acompanhar a pasta dele até um novo local no computador onde seu imediato vive.
+
+1. Primeiro, mova ou renomeie a pasta você mesmo.
+   Mudar a pasta em Ajustes nunca move arquivos.
+2. Abra o projeto em **Ajustes → Projetos** e digite o novo local em **Pasta**.
+3. Pressione **Salvar detalhes**.
+
+As tarefas abertas vão junto, com os commits e as edições que ainda não têm commit, e um tripulante no meio do trabalho continua.
+Informe a pasta que mudou de lugar, não outra cópia do projeto: se a pasta não tiver o trabalho de uma tarefa começada, o Infinitary diz qual é a tarefa e não muda nada.
+
 ## Etiquetas {#tags}
 
 Cada projeto tem a própria lista de etiquetas, como bug, recurso ou ideia.
@@ -154,6 +166,12 @@ Sua tripulação nunca trabalha direto na pasta do seu projeto.
 Cada tripulante trabalha na própria cópia de trabalho do seu projeto, no próprio branch.
 Seus arquivos ficam como estão até você mesclar uma mudança.
 
+Na página do projeto em **Ajustes → Projetos**, **Roda dentro de** escolhe onde sua tripulação roda os comandos: **Cópia de trabalho**, que é o padrão, ou um contêiner local com **Docker**, **Podman** ou **Apple container**.
+Em um contêiner, os comandos alcançam a rede e a cópia e as pastas da própria tarefa, não os outros arquivos do seu computador.
+Instale o app de contêineres por conta própria e deixe-o aberto em cada computador que roda as tarefas do projeto, ou essas tarefas não começam.
+O Antigravity roda os comandos no próprio computador, então não assume tarefas em um projeto assim.
+Uma tarefa já iniciada fica onde está quando você muda isso.
+
 ## Focar em um projeto {#focus-on-one-project}
 
 Com dois projetos ou mais, a barra do topo mostra uma pílula de projeto.
@@ -168,7 +186,7 @@ Enquanto um projeto está em foco:
 - Os cartões sobre outros projetos esperam até o foco mudar.
   Nada é fechado, e todos os projetos continuam mandando avisos.
 - As linhas acima da caixa de mensagem e a [conversa inteira](/pt-br/the-first-mate/#the-whole-conversation) mostram só as mensagens e os cartões desse projeto e os que não são de nenhum projeto.
-- Uma linha curta ao lado da pílula diz quantas tarefas aguardam você em outros projetos, como “2 aguardando em outros projetos”.
+- Uma linha curta ao lado da pílula diz quantas tarefas aguardam você em outros projetos, como “2 esperando em outros projetos”.
 - Seu imediato fica sabendo do foco a cada mensagem que você envia.
   A não ser que você cite outro projeto, ele põe o trabalho novo nesse projeto, e suas respostas e ações sobre muitas tarefas cobrem só esse projeto e dizem o que deixaram de fora.
 
@@ -227,8 +245,12 @@ Quando um lote cujas verificações foram aprovadas ainda não foi mesclado meia
 Enquanto um reparo está trabalhando ou uma correção aguarda sua aprovação, o painel **Lotes** mostra apenas o estado (com **Revisar a correção** ou **Abrir cartão** quando um cartão espera por você), e as ações manuais ficam em **Configurações → Projetos** em **Intervir você mesmo**.
 O painel diz o que está acontecendo, como **em reparo há 14 min** ou **precisa de você há 14 min**, quem tem o próximo passo e a última linha do relatório do reparo, e mostra sua barra de verificações só enquanto verificações estão rodando.
 Abaixo das mudanças em espera, uma linha conta quantas se encaixam no próximo lote, estão sendo reconstruídas, aguardam um reparo, aguardam outra mudança sobre a qual foram construídas (nomeada pela chave dela) ou ainda não foram verificadas, e nomeia a correção de um lote retido que espera ali, então os números somam as mudanças em espera.
+Essa linha também diz quantas estão em conflito com outra mudança ou com o branch para onde vai o seu trabalho, não podem entrar como foram aprovadas, estão em teste agora ou foram alteradas desde que você as aprovou.
+O resultado de cada mudança aparece assim que o próprio teste dela termina e permanece até o teste seguinte terminar.
+Os números permanecem depois de um reinício e depois que um lote é mesclado: a linha então termina com há quanto tempo a verificação rodou, como **verificado há 8 min**, até uma nova substituí-la.
 Enquanto as verificações de um lote retido rodam de novo com a correção dele, essa linha conta as mudanças em espera contra a versão dessa execução, marcada **na execução antecipada**, e não pede a nenhuma mudança que se reconstrua até essa execução virar a versão do lote; sem essa execução, diz quantas aguardam o reparo do lote.
-Seu cartão de detalhes, pelo botão do cabeçalho do painel ou pela linha de um lote, que o abre nesse lote, lista cada verificação que falhou, a correção e as mudanças do lote, e como cada mudança em espera se encaixa no próximo lote, inclusive quando verificada contra o instantâneo de um lote retido sem misturar o trabalho em espera no reparo dele.
+Seu cartão de detalhes, pelo botão do cabeçalho do painel ou pela linha de um lote, que o abre nesse lote, diz qual verificação falhou primeiro e quantas mais depois, quem está corrigindo e com qual correção, e como cada mudança em espera se encaixa no próximo lote, inclusive quando verificada contra o instantâneo de um lote retido sem misturar o trabalho em espera no reparo dele.
+**Verificações** e **Alterações** ficam recolhidas abaixo com sua contagem, e as listas mais longas mostram cinco linhas até você pedir o resto.
 
 Quando as verificações do seu projeto reescrevem os arquivos gerados dele em um lote (os arquivos que o `.gitattributes` dele marca como `linguist-generated`), uma mudança que entra em conflito com o lote só nesses arquivos entra mesmo assim.
 Esses arquivos mantêm a cópia do lote, o lote os reescreve, e a descrição da solicitação de pull em lote cita esses arquivos.
@@ -237,13 +259,20 @@ Esses arquivos mantêm a cópia do lote, o lote os reescreve, e a descrição da
 Essa opção vem ativada em novos projetos.
 Ao receber uma proposta de mesclagem, o modelo compara o cartão e a lista de arquivos alterados com suas diretrizes permanentes, sem ler o diff.
 Ele também lê o desenho de risco do cartão, então uma diretriz pode citar as avaliações dele, como “mescle sem perguntar uma mudança avaliada como baixa em tudo” ou “me pergunte antes sobre qualquer mudança avaliada como alta em Desfazer”; uma avaliação que o tripulante deixou de fora nunca conta como baixa.
-Se uma diretriz permitir a mudança, o aplicativo mescla a versão proposta e informa qual diretriz seguiu.
-Se você pediu para decidir, o cartão espera seu clique.
+Primeiro ele lê o que cada diretriz diz por si mesma sobre mesclar, então uma diretriz sobre como o trabalho é feito, como a ordem das suas capturas de tela, não aprova nenhuma mesclagem.
+Se uma diretriz que permite mesclar mudanças sem você abranger esta mudança, o aplicativo mescla a versão proposta e informa qual diretriz seguiu.
+Se as suas diretrizes disserem para perguntar, ou proibirem o aplicativo de mesclar esta mudança, a mesclagem espera seu clique.
+Uma diretriz que proíbe algumas mesclagens, como “nunca mescle você mesmo as mudanças de cobrança”, também as segura em um projeto que mescla sozinho, e ali uma mudança também espera por você quando o modelo de decisão não consegue saber se essa diretriz a abrange.
 Quando um reparo muda um trabalho que você já aprovou, como a correção de um lote parado refeita sobre um trabalho mais novo, o novo cartão de mesclagem é comparado às suas diretrizes da mesma forma, então uma correção que elas abrangem é mesclada sem o seu clique.
 Se nenhuma diretriz decidir, vale a configuração do projeto.
-Seu imediato também pode definir que uma tarefa seja mesclada sozinha ao começar, quando uma das suas diretrizes cita esse tipo de trabalho, como a correção de um lote parado; o cartão de mesclagem dela ainda espera o seu clique quando essa diretriz diz para perguntar sobre a mudança, as avaliações de risco dela não atendem essa diretriz ou o modelo de decisão não tem uma leitura clara dessa diretriz; depois que o cartão aparece, uma mudança posterior nessa diretriz não interrompe a mesclagem.
+Seu imediato também pode definir que uma tarefa seja mesclada sozinha ao começar, quando uma das suas diretrizes cita esse tipo de trabalho, como a correção de um lote parado; o cartão de mesclagem dela ainda espera o seu clique quando essa diretriz não diz que mudanças podem ser mescladas sem você ou diz para perguntar sobre a mudança, as avaliações de risco dela não atendem essa diretriz, o modelo de decisão não tem uma leitura clara dessa diretriz ou outra diretriz proíbe a mesclagem; depois que o cartão aparece, uma mudança posterior nessa diretriz não interrompe a mesclagem, mas uma nova diretriz que a proíba interrompe.
 Se você adicionar ou mudar uma diretriz enquanto uma mesclagem aprovada por uma delas ainda espera, o modelo lê de novo essa mesma versão: a mesclagem segue se uma diretriz ainda a permitir e, se não, espera por você, e a tarefa diz qual diretriz mudou.
 Desligue-o, e o trabalho que passa nas verificações pode ser mesclado sem perguntar a você.
+
+**Mostrar uma nota quando o trabalho é mesclado por conta própria** fica ligado em todo projeto.
+Ligado, o trabalho mesclado sem o seu clique deixa uma nota sobre o que mudou.
+Desligado, não deixa nenhuma: a mesclagem aparece em **Atividade**, e o registro da tarefa guarda a nota.
+O que falha ou precisa de você continua chegando como cartão, assim como uma nota que o tripulante diz que você precisa ler.
 
 **Mesclagens precisam de revisão** liga sozinho quando as regras do projeto, ou a primeira solicitação de pull dele, mostram que uma mesclagem espera a revisão de uma pessoa, e você também pode ligar ou desligar.
 Enquanto está ligado, cada solicitação de pull abre como rascunho, e **Enviar para revisão** no cartão dela a marca como pronta para revisão.

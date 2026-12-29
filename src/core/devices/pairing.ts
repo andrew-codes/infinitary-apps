@@ -44,6 +44,8 @@ import {
 import { devicePlace } from "@shared/signIns";
 import type { PhoneStandby } from "@shared/standbyPhone";
 import { type PhoneTailscale, tailscaleCallerLabel } from "@shared/tailscale";
+import type { WorkHours } from "@shared/workHours";
+import { seatTool } from "../axi/appToolWords";
 import {
   isThisMachine,
   LOOPBACK_ADDRESS,
@@ -69,10 +71,11 @@ import type { Locality } from "./locality";
 import type { OwnKey } from "./ownKey";
 import { PairingAbilities } from "./pairingAbilities";
 import { PairingAdded } from "./pairingAdded";
-import { PairingAddresses } from "./pairingAddresses";
+import { type BrowserDoorPort, PairingAddresses } from "./pairingAddresses";
 import { PairingFarewells } from "./pairingFarewells";
 import { PairingHostTrust } from "./pairingHostTrust";
-import { PairingNames } from "./pairingNames";
+import { PairingHours } from "./pairingHours";
+import { OWN_COMPUTER, PairingNames } from "./pairingNames";
 import type { DevicePairingOptions, Link } from "./pairingOptions";
 import { PairingPackageUpdate } from "./pairingPackageUpdate";
 import { type LetterTaken, PairingPushRecords, type PhoneLetterBox } from "./pairingPushRecords";
@@ -202,6 +205,8 @@ export class DevicePairing implements PairedDevices {
   private readonly phonePushRecords: PairingPushRecords;
   /** The names a person chose (docs/devices.md, "A name the person chooses"). */
   readonly names: PairingNames;
+  /** The hours each computer takes work the app places (docs/devices.md, "Work hours"). */
+  readonly hours: PairingHours;
   /** What the captain allows each device (docs/devices.md, "What a computer can do"). */
   private readonly abilities: PairingAbilities;
   /** null when the saved list cannot be read: then nobody is admitted and nothing is written. */
@@ -246,6 +251,7 @@ export class DevicePairing implements PairedDevices {
       options.computer,
     );
     this.names = new PairingNames(this.dir, write, problem);
+    this.hours = new PairingHours(this.dir, write, problem);
     this.farewells = new PairingFarewells(this.dir, () => this.now(), write, problem);
     this.sshRecords = new PairingSshRecords(this.dir, () => this.now(), write, problem);
     this.systems = new PairingSystems(this.dir, write, problem);
@@ -257,6 +263,7 @@ export class DevicePairing implements PairedDevices {
       addOwnEntry: (name) => this.addOwnEntry(name),
       removeOwnEntry: (deviceId) => this.removeOwnEntry(deviceId),
       names: this.names,
+      hours: this.hours,
     });
     this.abilities = new PairingAbilities(this.dir, write, problem);
     this.hostTrust = new PairingHostTrust(this.dir, write, problem);
@@ -265,6 +272,7 @@ export class DevicePairing implements PairedDevices {
       port: this.port,
       addsByAddress: options.addsByAddress ?? true,
       lookAtFirewall: options.firewall ?? null,
+      lookAtBrowserFirewall: options.browserFirewall ?? null,
       interfaces: () => this.interfaces(),
       now: () => this.now(),
       repeat: (ms, run) => this.repeat(ms, run),
@@ -466,6 +474,10 @@ export class DevicePairing implements PairedDevices {
     return this.whereFound.checkFirewall();
   }
 
+  offerBrowserDoor(door: BrowserDoorPort): void {
+    this.whereFound.offerBrowserDoor(door);
+  }
+
   address(): string | undefined {
     return this.whereFound.address();
   }
@@ -534,6 +546,9 @@ export class DevicePairing implements PairedDevices {
   /**
    * Takes a device off the list. Listeners hear of it before this returns,
    * so the connection has cut the device by then (docs/devices.md, "Remove").
+   * With `farewell`, its key's pin is kept until it heard it was removed,
+   * on its connection now (`heardRemoval`) or when it next dials, and the
+   * connection listens for it meanwhile.
    * With `cleanUpThere`, a computer this Mac reaches over its own SSH
    * connection leaves a cleanup-only record (`sshCleanups`), so what
    * Firstmate set up there is removed over SSH once it can be.
@@ -546,8 +561,8 @@ export class DevicePairing implements PairedDevices {
     const gone = this.entries.find((entry) => entry.id === deviceId);
     if (!gone) throw new Error("No device with that id is on the list.");
     this.save(this.entries.filter((entry) => entry !== gone));
-    // Out of reach, it hears it was removed the next time it dials.
-    if (options.farewell) this.farewells.keep(gone.keyPin);
+    // It hears it was removed the next time it dials, unless its connection tells it first.
+    if (options.farewell) this.farewells.keep(gone.keyPin, gone.id);
     const view = this.viewOf(gone);
     this.updatePeers.delete(deviceId);
     if (this.seenAt.delete(deviceId)) this.saveSeen();
@@ -560,6 +575,7 @@ export class DevicePairing implements PairedDevices {
     this.tailscale.forget(deviceId);
     this.systems.forget(deviceId);
     this.names.forget(deviceId);
+    this.hours.forget(deviceId);
     this.abilities.forget(deviceId);
     this.added.forget(deviceId);
     this.phonePushRecords.remove(deviceId);
@@ -1125,6 +1141,10 @@ export class DevicePairing implements PairedDevices {
     return false;
   }
 
+  heardRemoval(deviceId: string): void {
+    if (this.farewells.heardOn(deviceId)) this.changed();
+  }
+
   /** A phone may use a direct computer link; no code or identity leaves this owner. */
   phoneMayJoin(): boolean {
     if (!this.allows("phones")) return false;
@@ -1236,6 +1256,11 @@ export class DevicePairing implements PairedDevices {
     return this.abilities.unreadable();
   }
 
+  /** Whether a computer that `list` does not show running work is off the list, not left out by a file nobody could read. */
+  knowsComputers(): boolean {
+    return this.readable() && !this.abilitiesUnreadable();
+  }
+
   /** Whether the first mate may place a new task on a device on the list: its Can take work is on. */
   takesWork(deviceId: string): boolean {
     const entry = this.unreadable ? undefined : this.entries.find((each) => each.id === deviceId);
@@ -1319,6 +1344,25 @@ export class DevicePairing implements PairedDevices {
       this.entries.filter((entry) => entry.id !== own),
       homeName,
     );
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * A computer's work hours (`PairingHours.set`), or `"this"` for the first
+   * mate's own computer; null is any time. Only a computer that runs work
+   * holds hours.
+   */
+  setHours(target: string, hours: WorkHours | null): { ok: true } {
+    this.refuseWhileUnreadable();
+    if (target !== OWN_COMPUTER) {
+      const entry = this.entries.find((each) => each.id === target);
+      if (!entry || !deviceRunsWork(entry.kind))
+        throw new Error(
+          `No computer that runs work has that id. Look with ${seatTool("app_state")}, or use "${OWN_COMPUTER}" for ${HERE.this}.`,
+        );
+    }
+    this.hours.set(target, hours);
     this.changed();
     return { ok: true };
   }
@@ -1460,6 +1504,7 @@ export class DevicePairing implements PairedDevices {
     const reachedOn = classified.network;
     return {
       ...this.names.shown(view),
+      ...(this.hours.of(entry.id) ? { workHours: this.hours.of(entry.id) } : {}),
       ...(remoteLogin ? { remoteLogin } : {}),
       ...(packageUpdateAt && this.rememberedHost(packageUpdateAt) ? { packageUpdateAt } : {}),
       ...(said?.system ? { system: said.system } : {}),

@@ -176,7 +176,12 @@ class SceneRenderer(
     private fun attach(surface: Surface) {
         val e = egl ?: Egl().also { egl = it }
         e.attach(surface)
-        if (gles == null) gles = ScenePenGles().also { it.init() }
+        if (gles == null) {
+            // The programs build on the window: with nothing current, as where the driver refuses a context with no
+            // surface, every shader fails to compile and closes the app.
+            e.current()
+            gles = ScenePenGles().also { it.init() }
+        }
         votedRate = -1f
         attachedNanos = System.nanoTime()
         this.surface = surface
@@ -377,8 +382,18 @@ class SceneRenderer(
             config = configs[0]!!
             context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
             check(context != EGL14.EGL_NO_CONTEXT)
-            // A context with no surface is current with none, so the pen's programs build before the first window.
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, context)
+            leaveWindow()
+        }
+
+        /**
+         * Keeps the context current with no surface, so the pen can still build or free what it holds. The driver of
+         * Android 10's emulator refuses that (EGL_BAD_MATCH), and then nothing stays current: a window left current
+         * would hold on to the surface Android takes back.
+         */
+        private fun leaveWindow() {
+            if (!EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, context)) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            }
         }
 
         fun attach(surface: Surface) {
@@ -392,7 +407,7 @@ class SceneRenderer(
 
         fun detach() {
             if (window == EGL14.EGL_NO_SURFACE) return
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, context)
+            leaveWindow()
             EGL14.eglDestroySurface(display, window)
             window = EGL14.EGL_NO_SURFACE
         }

@@ -1,6 +1,17 @@
+import { rmSync } from "node:fs";
 import { ACTION_NAMES, ACTIONS, type ActionName } from "@shared/actions";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakeHost, quotaFixture } from "../../../tests/helpers/bootedCore";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { type Core, startCore } from "../index";
 import { actionValue } from "../pi/appTools";
+import { catalogRefreshesSettled } from "../pi/modelRuntime";
+
+// This file is not about the utility-QoS clamp, so what the product spawns
+// runs at this run's own priority (tests/helpers/unclampedQos.ts).
+vi.mock("../utilityQos", async (importOriginal) =>
+  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
+);
 
 /**
  * The lines whose trail has a branch of its own in `createCatalogDispatch`
@@ -57,56 +68,67 @@ function genericTail(): ActionName[] {
 }
 
 /**
- * Any value of any shape: every key holds another, it can be called and
- * iterated, and it reads as text. A line's `readValue` run on it gives the
- * keys the generic tail hands `done`, whatever the setting's state.
+ * Keys a value leaves out on purpose: only a theme of the captain's own has a name, and the
+ * voice model's status says whether it is ready, never that its download was requested.
  */
-function anyCurrent(): unknown {
-  const target = () => undefined;
-  return new Proxy(target, {
-    get: (_target, key) => {
-      if (key === Symbol.toPrimitive) return () => "x";
-      if (key === Symbol.iterator) return function* () {};
-      return anyCurrent();
-    },
-    apply: () => anyCurrent(),
-    has: () => true,
-  });
-}
+const LEFT_OUT: Partial<Record<ActionName, readonly string[]>> = {
+  theme: ["name"],
+  "voice-model": ["requested"],
+};
 
 /** The keys `done` reads that the value it was given does not hold. */
-function missingReads(name: ActionName): string[] {
-  const value = actionValue(name, anyCurrent());
+function missingReads(name: ActionName, current: unknown): string[] {
+  const value = actionValue(name, current);
   const missing = new Set<string>();
   const watched = new Proxy(value, {
     get: (target, key, receiver) => {
-      if (typeof key === "string" && !(key in target)) missing.add(key);
+      if (typeof key === "string" && !(key in target) && !LEFT_OUT[name]?.includes(key))
+        missing.add(key);
       return Reflect.get(target, key, receiver);
     },
   });
-  try {
-    ACTIONS[name].done(watched);
-  } catch {
-    // A done that parses what a key holds refuses the stand-in's shape after reading the key.
-  }
+  ACTIONS[name].done(watched);
   return [...missing];
 }
 
 // #1325: integration-action-rule had no trailOf, so the generic tail handed its done the
 // whole integrations list and Activity read "Changed approval for undefined's undefined".
 describe("the catalog trail's generic tail", () => {
+  let userDataDir: string;
+  let core: Core;
+
+  beforeAll(async () => {
+    userDataDir = scratchDir("infinitary-trail-tail-");
+    process.env.PI_OFFLINE = "1";
+    quotaFixture("infinitary-trail-tail-quota-");
+    core = await startCore(fakeHost(userDataDir).host);
+  }, 60_000);
+
+  afterAll(async () => {
+    // Keep userData until the core has shut down and its background writes
+    // have landed: removing it under a late write fails with ENOTEMPTY.
+    await core?.dispose();
+    await core?.services.workspace.poolSettled();
+    await core?.services.workspace.deletionsSettled();
+    await catalogRefreshesSettled();
+    rmSync(userDataDir, { recursive: true, force: true });
+    delete process.env.INFINITARY_QUOTA_FIXTURE_DIR;
+  });
+
   it("names only lines that have a branch of their own", () => {
     expect(OWN_BRANCH.filter((name) => !ACTION_NAMES.includes(name))).toEqual([]);
   });
 
-  it("words every line it writes from keys its value holds", () => {
+  it("words every line it writes from keys its value holds", async () => {
     const lines = genericTail();
     expect(lines.length).toBeGreaterThan(0);
-    expect(
-      lines.flatMap((name) => {
-        const missing = missingReads(name);
-        return missing.length ? [`${name}: ${missing.join(", ")}`] : [];
-      }),
-    ).toEqual([]);
+    const wrong: string[] = [];
+    for (const name of lines) {
+      const channel = ACTIONS[name].current as Parameters<Core["dispatch"]>[0] | null;
+      const current = channel ? await core.dispatch(channel, []) : null;
+      const missing = missingReads(name, current);
+      if (missing.length) wrong.push(`${name}: ${missing.join(", ")}`);
+    }
+    expect(wrong).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -13,19 +14,35 @@ import { type MockProviderServer, startMockProvider } from "../../tests/e2e/mock
 import { latestContext } from "../../tests/e2e/providerRequest";
 import { fakeHost, quotaFixture, waitFor } from "../../tests/helpers/bootedCore";
 import { followCrewWatches } from "../../tests/helpers/crewWatches";
+import { HourlyLimit } from "../../tests/helpers/hourlyLimit";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
+import { seedDelivery } from "../../tests/helpers/taskDelivery";
+import {
+  CREATED,
+  OWNER,
+  PROJECT,
+  watchedGitHub,
+  watchedRun,
+} from "../../tests/helpers/watchedGitHub";
 import { interruptedJobNote } from "./bootRecovery";
 import { createKeyIdentity } from "./devices/identity";
 import { DevicePairing } from "./devices/pairing";
 import { ForgeSignInStore } from "./forge/signIns";
+import { hostEnv } from "./hostEnv";
 import { type Core, startCore } from "./index";
+import { TICK_PERIOD_MS } from "./orchestrator/ticker";
+import { ROUND_REST_MS } from "./orchestrator/watchGate";
 import { catalogRefreshesSettled } from "./pi/modelRuntime";
+import { restClock } from "./restClock";
 import { openDatabase } from "./storage/db";
+import { DecisionStore } from "./storage/decisionStore";
 import { JobStore } from "./storage/jobStore";
 import { FIRSTMATE_USAGE_TASK_ID, UsageStore } from "./storage/usageStore";
 import { seedTask } from "./tasks/seedTask";
+import { BOARD_PUSH_COALESCE_MS } from "./tasks/taskProtocol";
 import { TaskService } from "./tasks/taskService";
 import { PRESENTATION_WAIT_MS } from "./tasks/workPresentation";
+import { seedProject } from "./workspace/seedProject";
 
 // The core boots real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -38,20 +55,62 @@ vi.mock("./utilityQos", async (importOriginal) =>
  * own, held through the whole booted core before the wiring is split into
  * its owners (INF-2625's plan): the boot notes for background jobs the last
  * run left, the open changes and projects read from every signed-in forge,
- * the names Usage gives what it counts, the first mate's quota line, and the
- * core's stop taking the presentation pass with it.
+ * the names Usage gives what it counts, the first mate's quota line, the
+ * board push a minute sweep holds, the ledger its seat's decisions go on, the
+ * heavy run a task's time counts, the watches asking GitHub together and at
+ * the pace its count allows, and the core's stop taking the presentation pass with it.
  * Each is read the way the window or the first mate reads it, so the same
  * cases hold whichever module the logic moves to.
  */
 
-function forgeStandIn(): Promise<{ server: Server; url: string; gitlabFails: { now: boolean } }> {
+const WATCHED = [1, 2, 3].map((n) =>
+  watchedRun(51_849_000_000 + n, {
+    head: `${n}`.padStart(40, "c"),
+    branch: `inf/watched-${n}`,
+    jobs: [
+      {
+        id: 160_298_000_000 + n,
+        name: "unit-tests",
+        status: "in_progress",
+        conclusion: null,
+        started: CREATED,
+        completed: null,
+      },
+    ],
+  }),
+);
+
+function forgeStandIn(): Promise<{
+  server: Server;
+  url: string;
+  gitlabFails: { now: boolean };
+  watched: ReturnType<typeof watchedGitHub>["requests"];
+  watchedLimits: ReturnType<typeof watchedGitHub>["control"];
+}> {
   const gitlabFails = { now: false };
+  const watched = watchedGitHub(() => WATCHED);
+  const answerWatched = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: string,
+  ) => {
+    const answer = await watched.answer(
+      `https://api.github.com${(request.url ?? "").slice("/github".length)}`,
+      { method: request.method, headers: request.headers as HeadersInit, body },
+    );
+    response.writeHead(answer.status, Object.fromEntries(answer.headers));
+    response.end(await answer.text());
+  };
   const json = (response: ServerResponse, status: number, body: unknown) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   };
-  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+  const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url ?? "";
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    if (path.startsWith(`/github/repos/${OWNER}/${PROJECT}/`) || /resource\(|object\(/.test(body))
+      return answerWatched(request, response, body);
     if (request.method === "POST" && path === "/github/graphql") {
       json(response, 200, {
         data: {
@@ -121,7 +180,13 @@ function forgeStandIn(): Promise<{ server: Server; url: string; gitlabFails: { n
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
-      resolve({ server, url: `http://127.0.0.1:${port}`, gitlabFails });
+      resolve({
+        server,
+        url: `http://127.0.0.1:${port}`,
+        gitlabFails,
+        watched: watched.requests,
+        watchedLimits: watched.control,
+      });
     });
   });
 }
@@ -135,6 +200,8 @@ describe("the app wiring's own answers, through the booted core", () => {
   let mock: MockProviderServer;
   let forge: Awaited<ReturnType<typeof forgeStandIn>>;
   let forgeStore: ForgeSignInStore;
+  /** What the app's start put on its 30-second clock. */
+  let looks: (() => void)[];
 
   beforeAll(async () => {
     process.env.PI_OFFLINE = "1";
@@ -191,7 +258,10 @@ describe("the app wiring's own answers, through the booted core", () => {
     mock = await startMockProvider();
     mkdirSync(join(userDataDir, "auth"), { recursive: true, mode: 0o700 });
     writeFileSync(join(userDataDir, "auth", "models.json"), mockModelsJson(mock.port));
+    const every = vi.spyOn(restClock, "every");
     core = await startCore(fakeHost(userDataDir).host);
+    looks = every.mock.calls.flatMap(([ms, run]) => (ms === 30_000 ? [run] : []));
+    every.mockRestore();
     forgeStore = new ForgeSignInStore(core.paths.forgesDir);
   }, 120_000);
 
@@ -329,6 +399,90 @@ describe("the app wiring's own answers, through the booted core", () => {
     }
   }, 15_000);
 
+  // startHomeWorkPresentation's rule: a sweep sends one push, so the board never shows one half done.
+  it("pushes what a minute sweep wrote only once the sweep is over", async () => {
+    const { tasks, ticker } = core.services;
+    seedTask(tasks, {
+      id: "swept-task",
+      title: "Check the tide tables",
+      status: "queued",
+      startPolicy: "on-request",
+    });
+    const pushed: string[] = [];
+    const stop = core.events.subscribe((channel, payload) => {
+      if (channel === "inf:tasks" || channel === "inf:tasks:delta")
+        pushed.push(JSON.stringify(payload));
+    });
+    const titles = ["Read the north tables", "Read the south tables", "Check every tide table"];
+    const shown = () => titles.filter((title) => pushed.some((push) => push.includes(title)));
+    // Each pass outlasts the wait a push coalesces over, so an unheld one goes out between them.
+    const passes = titles.map((title, index) =>
+      ticker.register(`retitle-${index}`, TICK_PERIOD_MS, () => {
+        tasks.updateFields("swept-task", { title }, "host");
+        const until = performance.now() + BOARD_PUSH_COALESCE_MS * 2;
+        while (performance.now() < until) tasks.get("swept-task");
+      }),
+    );
+    try {
+      // Off the interval, whose own sweep would make this one answer at once,
+      // and past the turn in which one it began lets go.
+      ticker.stop();
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+      await ticker.tickInTurns();
+      await waitFor(() => shown().includes("Check every tide table"), 10_000);
+      expect(shown()).toEqual(["Check every tide table"]);
+    } finally {
+      for (const drop of passes) drop();
+      stop();
+      ticker.start();
+    }
+  }, 30_000);
+
+  // docs/architecture.md, the one decision ledger: why the first mate runs on an account is a row there.
+  it("keeps the first mate's account decisions on the ledger routing reads", () => {
+    core.services.flagship.record("pinned", "acct_seat", ["the setting names Work"]);
+    const db = openDatabase(userDataDir);
+    try {
+      expect(new DecisionStore(db).lastAccountPick("acct_seat")).toEqual(expect.any(Number));
+    } finally {
+      db.close();
+    }
+  });
+
+  // docs/task-record.md, the lanes' table: a heavy run is read from its computer's line while it runs.
+  it("counts a task's heavy run as checks while it runs", async () => {
+    seedTask(core.services.tasks, {
+      id: "sounding-task",
+      title: "Take the soundings",
+      status: "queued",
+      startPolicy: "on-request",
+    });
+    const checksMs = async () => {
+      const { time } = await core.dispatch("inf:tasks:detail", ["sounding-task"]);
+      return time?.lanes.find((each) => each.lane === "checks")?.totalMs;
+    };
+    expect(await checksMs()).toBe(0);
+    // The line takes a run only from the leader of its own process group.
+    const run = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: true,
+      stdio: "ignore",
+      env: hostEnv(),
+    });
+    // Nor from a program no shell of the task's leads to, so this one stands for its crewmate's shell.
+    core.services.shellGroups.add(run.pid ?? 0, "sounding-task");
+    try {
+      const line = core.services.loadLine.forTask("sounding-task");
+      const claim = { pid: run.pid ?? 0, demand: { cpu: 1, memoryBytes: 512 * 1024 ** 2 } };
+      // The line starts nothing while it cannot read the process table, as on a busy computer,
+      // so a run asks until it is told to start.
+      await vi.waitFor(async () => expect((await line.claim(claim)).state).toBe("running"));
+      await vi.waitFor(async () => expect(await checksMs()).toBeGreaterThan(0), 5_000);
+    } finally {
+      run.kill();
+    }
+  }, 15_000);
+
   it("tells the first mate each readable account's quota left in one line", async () => {
     const before = mock.requestBodies().length;
     await core.dispatch("inf:converse", ["hello there, all well?"]);
@@ -395,6 +549,128 @@ describe("the app wiring's own answers, through the booted core", () => {
     },
     120_000,
   );
+
+  /** A task for each watched run, with a run watch on it and a check watch on its version, due at `now`. */
+  function watchRuns(name: string, now: number): string[] {
+    forgeStore.write("github.com", {
+      token: "disposable-forge-sign-in",
+      scopes: [],
+      login: "fixture",
+      createdAt: 1,
+    });
+    const { recordDatabase, tasks } = core.services;
+    const path = scratchDir("infinitary-core-watched-");
+    seedProject(recordDatabase, {
+      id: `${name}-project`,
+      name: PROJECT,
+      path,
+      origin: `https://github.com/${OWNER}/${PROJECT}.git`,
+      delivery: "queue-pr",
+    });
+    return WATCHED.map((run, at) => {
+      const id = `${name}-${at}`;
+      seedTask(tasks, {
+        id,
+        title: `Watch run ${at}`,
+        status: "idle",
+        repoId: `${name}-project`,
+        branch: run.branch,
+        worktreeDir: path,
+      });
+      const since = now - 60_000;
+      tasks.turns.markIdle(id, { at: since });
+      seedDelivery(tasks, id, {
+        headSha: run.head,
+        changeLabel: run.branch,
+        prUrl: `https://github.com/${OWNER}/${PROJECT}/compare/${run.branch}`,
+        ci: "pending",
+        ciAt: since,
+        ciWatch: { head: run.head, since, nextAt: now, tries: 0 },
+        runWatches: [
+          { runId: run.id, name: "ci", attempt: 1, since, nextAt: now, failureSeen: false },
+        ],
+      });
+      return id;
+    });
+  }
+
+  // INF-18500's approved plan, part 1: "One question for every watched run". The watches fall
+  // back to their own reads when nothing hands them the round, so only the load would show it.
+  it("asks GitHub about every watched run and version in one request each on a watch tick", async () => {
+    const { supervisor, tasks } = core.services;
+    const now = Date.now();
+    const ids = watchRuns("watched", now);
+    await supervisor.watch.pollCheckWatches(now);
+    const asked = (item: RegExp) =>
+      forge.watched
+        .filter((request) => request.path === "/graphql")
+        .map((request) => [...request.body.matchAll(item)].map(([, id]) => id))
+        .filter((items) => items.length > 0);
+    expect(asked(/\/actions\/runs\/(\d+)/g)).toEqual([WATCHED.map((run) => `${run.id}`)]);
+    expect(asked(/object\(oid: \\"([0-9a-f]+)/g)).toEqual([WATCHED.map((run) => run.head)]);
+    expect(forge.watched.filter((request) => request.path.includes("/check-runs"))).toEqual([]);
+    for (const id of ids) {
+      expect(tasks.get(id)?.delivery?.ciWatch?.tries).toBe(1);
+      expect(tasks.get(id)?.delivery?.runWatches?.[0]?.reading?.state).toBe("running");
+    }
+  });
+
+  // INF-18500's approved plan, part 4: every 30 seconds with room, held until the reset once
+  // the hour is spent. The minute's tick alone, or a gate without the host's count, would do neither.
+  it("reads the watches every 30 seconds by its own clock, and waits for the reset once GitHub's count leaves no room", async () => {
+    const start = Date.now() + 60 * 60_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    const hour = new HourlyLimit(5000, Date.now, "graphql");
+    forge.watchedLimits.limits = {
+      rest: new HourlyLimit(5000, Date.now, "core"),
+      graphql: hour,
+      points: () => 1,
+    };
+    try {
+      const { tasks, supervisor } = core.services;
+      // The case above watches the same runs.
+      for (const at of WATCHED.keys())
+        if (tasks.get(`watched-${at}`))
+          seedDelivery(tasks, `watched-${at}`, { ciWatch: undefined, runWatches: undefined });
+      const ids = watchRuns("paced", start);
+      const read = () =>
+        ids.map((id) => {
+          const delivery = tasks.get(id)?.delivery;
+          return [delivery?.ciWatch?.nextAt, delivery?.runWatches?.[0]?.nextAt];
+        });
+      const rounds: number[] = [];
+      const lookAt = (seconds: number) => {
+        vi.setSystemTime(start + seconds * 1000);
+        for (const look of looks) look();
+      };
+      const roundAt = async (seconds: number) => {
+        const from = hour.calls;
+        lookAt(seconds);
+        const next = Date.now() + ROUND_REST_MS;
+        await vi.waitFor(() => {
+          expect(read()).toEqual(ids.map(() => [next, next]));
+          // A read goes on past its save, to the task's unpushed commits, and a look skips a task it is out for.
+          const out = ids.filter((id) => {
+            const task = tasks.get(id);
+            return task && supervisor.watch.afterTurnReadOwed(task);
+          });
+          expect(out).toEqual([]);
+        }, 4_000);
+        rounds.push(hour.calls - from);
+      };
+      for (const seconds of [0, 30, 60]) await roundAt(seconds);
+      hour.others(4_991);
+      // This round's answers say one call is left, and a round costs two.
+      await roundAt(90);
+      for (const seconds of [120, 600, 3_540]) lookAt(seconds);
+      await roundAt(3_630);
+      expect(rounds).toEqual([2, 2, 2, 2, 2]);
+      expect(hour.refused).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      forge.watchedLimits.limits = undefined;
+    }
+  }, 20_000);
 });
 
 describe("the core's stop", () => {
@@ -445,7 +721,7 @@ describe("the core's stop", () => {
     vi.stubEnv("PI_OFFLINE", "1");
     const userDataDir = scratchDir("infinitary-core-crew-watch-");
     const quotaDir = quotaFixture("infinitary-core-crew-watch-quota-");
-    const watches = followCrewWatches();
+    const watches = await followCrewWatches();
     const core = await startCore(fakeHost(userDataDir).host);
     try {
       expect(watches.started()).toBe(1);

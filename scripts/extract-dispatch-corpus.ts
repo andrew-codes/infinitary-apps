@@ -159,7 +159,12 @@ export type CardJoin = {
   effect_source?: "declared" | "legacy-id" | null;
   /** What the captain's click actually did, from the effect above. */
   captain_contact?: "steer" | "settle" | "open" | "dismissed" | "withdrawn" | "none";
-  /** Who resolved it, from the timeline's actor-labelled `card_resolved`. */
+  /** How the row says it ended (`cardRowEnding.ts`); null on a profile or row saved before that column. */
+  resolved_how?: string | null;
+  /**
+   * Who resolved it: the row's own `resolved_by`, else the timeline's
+   * actor-labelled `card_resolved`.
+   */
   resolved_by?: string | null;
   /** How many superseded versions the card lineage kept (WI-12). */
   revisions?: number;
@@ -385,7 +390,8 @@ export function buildRecord(
           cardId: row.id,
           author: row.author,
         }),
-        resolved_by: resolved?.actor ?? null,
+        resolved_how: row.resolved_how ?? null,
+        resolved_by: row.resolved_by ?? resolved?.actor ?? null,
         revisions: revisions.length,
         resolution,
         duplicate_of: row.duplicate_of ?? null,

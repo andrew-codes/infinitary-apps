@@ -22,6 +22,6 @@ fun TaskTimelinePicture() = PhoneLook {
     val row = StandInComputer.recorded("PhoneTaskRecord.generated.json")["cases"].list
         .single { it["name"].text == "working, its time read" }["row"]
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).padding(PhoneTheme.space4)) {
-        TimelineContent(PhoneTaskTime.read(row["time"])!!)
+        TimelineContent(PhoneTaskTime.read(row["splitTime"])!!)
     }
 }

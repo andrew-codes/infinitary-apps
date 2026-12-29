@@ -7,7 +7,6 @@ import { absentKeychain, type HostCapabilities } from "../../src/core/host";
 import type { Core } from "../../src/core/index";
 import { forkChildProcess } from "../../src/core/sql/forkChildProcess";
 import { claimedPort } from "./claimedPort";
-import { keepCrewGroupsOff } from "./crewGroupsOff";
 import { bundleRecordProcess } from "./recordProcessBundle";
 import { scratchDir } from "./scratchDirs";
 
@@ -26,8 +25,6 @@ let recordProcessEntry: string;
 beforeAll(async () => {
   recordProcessEntry = await bundleRecordProcess();
 }, 60_000);
-
-keepCrewGroupsOff();
 
 type OpenedUrl = string;
 

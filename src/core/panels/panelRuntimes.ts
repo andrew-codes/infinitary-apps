@@ -120,6 +120,9 @@ export class PanelStoppedError extends Error {
   }
 }
 
+/** What a panel's action threw, in the action's own words; every other rejection of `invoke` is the app's. */
+export class PanelActionError extends Error {}
+
 /** The words a refused call and a crewmate's lint read for a stopped runtime. */
 export function stoppedLine(stop: PanelStop): string {
   return stop.reason === "exited"
@@ -388,7 +391,7 @@ class Runtime implements PanelRuntime {
         this.waiting.delete(message.call);
         if (!waiting) return;
         if (message.ok) waiting.resolve(message.value);
-        else waiting.reject(new Error(message.message));
+        else waiting.reject(new PanelActionError(message.message));
         return;
       }
       case "log":

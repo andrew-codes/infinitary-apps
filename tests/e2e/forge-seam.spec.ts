@@ -10,7 +10,6 @@ import {
   changeLinesShortWords,
   changeLinesWords,
   MERGE_WORDS,
-  RIGOR_WORDS,
 } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
@@ -170,7 +169,7 @@ test("a project on a plain Git host: the work is sent up, the card names it ther
   // there), and the checks.
   const frame = cardBody(page, MOCK_SENT_UP_CARD_TITLE);
   const facts = factsStrip(frame);
-  await expect(facts.care).toHaveText(RIGOR_WORDS.quick);
+  await expect(facts.care).toHaveText("Quick rigor");
   await expect(facts.change).toHaveText(branch);
   await expect(facts.change.locator("a")).toHaveCount(0);
   await expect(facts.checks).toHaveText(CHECKS_ABSENT_WORDS);

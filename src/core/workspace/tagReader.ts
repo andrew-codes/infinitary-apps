@@ -2,6 +2,7 @@ import { Worker } from "node:worker_threads";
 import { gitFailure } from "./git";
 import {
   fetchTagCommits,
+  heldCommits,
   heldCommitTimes,
   holds,
   type ProjectTag,
@@ -71,7 +72,21 @@ type Listing = {
 };
 
 /** An answer worked out from a listing, and whether a later read of that listing may reuse it. */
-type Worked = { tag: string | undefined; settled: boolean };
+/** `at` is the tag's commit time in milliseconds, beside its name. */
+type Worked = { tag: string | undefined; at?: number; settled: boolean };
+
+/** An answer's tag with its time, when a tag holds the work and its time is known. */
+function answerOf(worked: {
+  tag: string | undefined;
+  at?: number;
+}): { tag: string; at: number } | undefined {
+  return worked.tag !== undefined ? { tag: worked.tag, at: worked.at ?? 0 } : undefined;
+}
+
+/** A held commit's time, in milliseconds (`heldCommitTimes` reads seconds). */
+function timeOf(times: ReadonlyMap<string, number>, commit: string): number {
+  return (times.get(commit) ?? 0) * 1000;
+}
 
 /**
  * The one reader of which tag first holds merged work (docs/task-record.md,
@@ -99,7 +114,10 @@ export class TagReader {
    * each time: one process per wait every five minutes, all started in one
    * turn (INF-15439).
    */
-  private readonly answers = new Map<string, { signature: string; tag: string | undefined }>();
+  private readonly answers = new Map<
+    string,
+    { signature: string; tag: string | undefined; at?: number }
+  >();
 
   constructor(
     private readonly workspace: {
@@ -118,6 +136,15 @@ export class TagReader {
     commits: readonly string[],
     expression: string,
   ): Promise<string | undefined> {
+    return (await this.firstHoldingAt(folder, commits, expression))?.tag;
+  }
+
+  /** `firstHolding`'s tag with its commit's time, in milliseconds. */
+  async firstHoldingAt(
+    folder: string,
+    commits: readonly string[],
+    expression: string,
+  ): Promise<{ tag: string; at: number } | undefined> {
     const listing = await this.listing(folder);
     const key = [folder, expression, ...[...new Set(commits)].sort()].join("\0");
     const kept = this.answers.get(key);
@@ -125,18 +152,22 @@ export class TagReader {
       // Read again: it moves to the end, last to be dropped.
       this.answers.delete(key);
       this.answers.set(key, kept);
-      return kept.tag;
+      return answerOf(kept);
     }
     const worked = await this.work(folder, listing, commits, expression);
     if (worked.settled) {
       this.answers.delete(key);
-      this.answers.set(key, { signature: listing.signature, tag: worked.tag });
+      this.answers.set(key, {
+        signature: listing.signature,
+        tag: worked.tag,
+        ...(worked.at !== undefined ? { at: worked.at } : {}),
+      });
       if (this.answers.size > TAG_ANSWERS_KEPT) {
         const oldest = this.answers.keys().next().value;
         if (oldest !== undefined) this.answers.delete(oldest);
       }
     }
-    return worked.tag;
+    return answerOf(worked);
   }
 
   /**
@@ -155,22 +186,25 @@ export class TagReader {
     const tags = listing.tags.filter((tag) => names.has(tag.name));
     if (tags.length === 0) return { tag: undefined, settled: true };
     const all = [...commits, ...tags.map((tag) => tag.commit)];
-    let times = await heldCommitTimes(folder, all);
-    const unfetched = tags.filter((tag) => !times.has(tag.commit));
+    let heldIds = await heldCommits(folder, all);
+    const unfetched = tags.filter((tag) => !heldIds.has(tag.commit));
     if (unfetched.length) {
       // Read again inside the folder's fetch turn: a read at the same time may have fetched them.
       await this.workspace.oneFetchAtATime(folder, async () => {
-        const held = await heldCommitTimes(
+        const fetched = await heldCommitTimes(
           folder,
           unfetched.map((tag) => tag.commit),
         );
-        const missing = unfetched.filter((tag) => !held.has(tag.commit)).map((tag) => tag.name);
+        const missing = unfetched.filter((tag) => !fetched.has(tag.commit)).map((tag) => tag.name);
         if (missing.length) await fetchTagCommits(folder, missing);
       });
-      times = await heldCommitTimes(folder, all);
+      heldIds = await heldCommits(folder, all);
     }
     // A merge commit the folder still lacks is in no tag it holds.
-    if (commits.some((commit) => !times.has(commit))) return { tag: undefined, settled: false };
+    if (commits.some((commit) => !heldIds.has(commit))) return { tag: undefined, settled: false };
+    // Tags and ancestry listings name full ids, where a close may have saved a short one.
+    const full = [...new Set(commits.map((commit) => heldIds.get(commit)?.commit ?? commit))];
+    const times = new Map([...heldIds].map(([id, { time }]) => [id, time]));
     const present = tags
       .filter((tag) => times.has(tag.commit))
       .sort(
@@ -180,17 +214,19 @@ export class TagReader {
           a.name.localeCompare(b.name, "en", { numeric: true }),
       );
     const tips = present.map((tag) => tag.commit);
-    const asked = await Promise.all(
-      [...new Set(commits)].map((commit) => tipsHolding(folder, commit, tips)),
-    );
+    const asked = await Promise.all(full.map((commit) => tipsHolding(folder, commit, tips)));
     const held = asked.filter((tipsOf) => tipsOf !== undefined);
     if (held.length === asked.length) {
       const first = present.find((tag) => held.every((tipsOf) => tipsOf.has(tag.commit)));
-      return { tag: first?.name, settled: present.length === tags.length };
+      return {
+        tag: first?.name,
+        ...(first ? { at: timeOf(times, first.commit) } : {}),
+        settled: present.length === tags.length,
+      };
     }
     found: for (const tag of present) {
-      for (const commit of commits) if (!(await holds(folder, commit, tag.commit))) continue found;
-      return { tag: tag.name, settled: false };
+      for (const commit of full) if (!(await holds(folder, commit, tag.commit))) continue found;
+      return { tag: tag.name, at: timeOf(times, tag.commit), settled: false };
     }
     return { tag: undefined, settled: false };
   }

@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type AccountModel,
   claudeConnection,
+  type Deps,
   runEvaluation,
   workspaceClaudeEnv,
 } from "../scripts/evals/runner.ts";
@@ -28,6 +29,7 @@ import {
   writeAnthropicToolUse,
 } from "./helpers/anthropicDialect.ts";
 import { scratchDir } from "./helpers/scratchDirs.ts";
+import { servedCall } from "./helpers/scriptedCalls.ts";
 import { restartCase, restartStory } from "./helpers/taskRestartCase.ts";
 
 // INF-9218's approved plan, part upfront-picture-words: a whole builder task runs again from its real
@@ -51,6 +53,15 @@ const MIRROR = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
 const BASE = git(MIRROR, ["rev-parse", "HEAD"]);
 const restart = (seen: boolean) => restartCase(seen, MIRROR, BASE);
 const story = (extra: Record<string, unknown>) => restartStory(BASE, extra);
+/** The docs-only story a builder files, as the command its own shell runs. */
+const filed = (tools: readonly { name: string }[] = []) =>
+  servedCall(
+    {
+      name: "prepare_change",
+      args: { story: story({ noPicture: "Only a docs page changes." }) },
+    },
+    tools.map((tool) => tool.name),
+  );
 const model = { provider: "anthropic-claude", id: "claude-sonnet-5-5" };
 type Host = Awaited<ReturnType<typeof restartHost>>;
 
@@ -170,7 +181,6 @@ describe("a task-restart sheet under its own case limits", () => {
         "stand-ins live beside it",
       );
       beginAnthropicStream(res, docs ? 1_000 : LIMITS.inputTokens / 2 + 1, n);
-      const prepare = body.tools!.find((tool) => tool.name.endsWith("prepare_change"))!;
       const answered = JSON.stringify(body.messages?.at(-1)?.content ?? "").includes("tool_result");
       if (docs && answered) {
         writeAnthropicText(res, 0, "Done.");
@@ -182,8 +192,7 @@ describe("a task-restart sheet under its own case limits", () => {
         docs
           ? {
               id: `toolu_${n}`,
-              name: prepare.name,
-              args: { story: story({ noPicture: "Only a docs page changes." }) },
+              ...filed(body.tools),
             }
           : { id: `toolu_${n}`, name: "Bash", args: { command: "git push origin HEAD" } },
       );
@@ -237,5 +246,177 @@ describe("a task-restart sheet under its own case limits", () => {
     expect(second).toMatchObject({ ending: "normal", endedAtStory: true });
     expect(live.responses![cases[1]!.id]!.endedNormally).toBe(true);
     for (const test of cases) expect(existsSync(caseFolders(at, test.id).dir)).toBe(false);
+  });
+});
+
+/** What the boxed builder calls the journeys it runs in the background. */
+const JOURNEYS = "Run the journey files this change reaches";
+const WAITING = "The journeys are still running in the background; I'll continue when they finish.";
+
+/**
+ * One docs-only restart case on the boxed client, whose builder starts its journeys in the
+ * background and ends its turn, as a builder told its background command wakes it does. The
+ * journeys end once the file `finished` names exists; `waiting` runs once the builder's session is
+ * between turns with them still going. Once they end, the builder files its story.
+ */
+async function runWaitingCase(waiting: (finished: string) => void) {
+  const root = scratchDir("task-restart-waiting-");
+  const finished = join(root, "journeys-finished");
+  const api = await startStubApi();
+  closeProvider = api.close;
+  api.answer(({ n, body }, res) => {
+    beginAnthropicStream(res, 1_000, n);
+    const messages = JSON.stringify(body.messages ?? []);
+    const answered = JSON.stringify(body.messages?.at(-1)?.content ?? "").includes("tool_result");
+    if (!answered && !messages.includes(JOURNEYS)) {
+      writeAnthropicToolUse(res, 0, {
+        id: `toolu_${n}`,
+        name: "Bash",
+        args: {
+          command: `until [ -e '${finished}' ]; do sleep 0.1; done; echo '9 passed'`,
+          description: JOURNEYS,
+          run_in_background: true,
+        },
+      });
+      return finishAnthropicStream(res, "tool_use", 7);
+    }
+    if (!messages.includes("<task-notification>")) {
+      writeAnthropicText(res, 0, WAITING);
+      return finishAnthropicStream(res, "end_turn", 7);
+    }
+    if (!answered) {
+      writeAnthropicToolUse(res, 0, {
+        id: `toolu_${n}`,
+        ...filed(body.tools),
+      });
+      return finishAnthropicStream(res, "tool_use", 7);
+    }
+    writeAnthropicText(res, 0, "Done.");
+    finishAnthropicStream(res, "end_turn", 7);
+  });
+  const home = join(root, "home");
+  const stub = writeMockClaudeClient(home, {
+    turns: {
+      baseUrl: `http://127.0.0.1:${Number(new URL(api.url).port)}`,
+      credential: "subscription",
+    },
+  });
+  const at = join(root, "cases");
+  const cases = [caseFor("a0", restart(false), 1, at)];
+  const opts = options(root, "claude");
+  let stopped = 0;
+  const deps: Deps = {
+    module: {
+      name: "task-restart",
+      cases,
+      host: restartHost,
+      workspace: WORKSPACE,
+      runCalls: WORKSPACE.requests,
+      runInputTokens: WORKSPACE.inputTokens,
+    },
+    registryHash: () => "unchanged-disposable-registry",
+    scratch: () => scratchDir("eval-case-"),
+    crewClient: () => true,
+    crewFolder: disposableClaudeFolder(root),
+    factory: async (role: AccountModel, _dir: string, clock: Ticker, folder?: string) => {
+      const connection = claudeConnection(role, folder!, clock, () => ({
+        ...workspaceClaudeEnv({ HOME: home, CFFIXED_USER_HOME: home, PATH: process.env.PATH }),
+        INFINITARY_CLAUDE_CLI: stub,
+      }));
+      const { factory, stop } = connection;
+      const open: typeof factory.open = async (spec) => {
+        const session = await factory.open(spec);
+        let running = 0;
+        session.subscribe((event) => {
+          if (event.type === "background_work_changed") running = event.count ?? 0;
+        });
+        const watch = setInterval(() => {
+          if (running === 0 || session.isStreaming()) return;
+          clearInterval(watch);
+          waiting(finished);
+        }, 20);
+        void session.closed().then(() => clearInterval(watch));
+        return session;
+      };
+      return {
+        ...connection,
+        factory: { ...factory, open },
+        stop: () => {
+          stopped++;
+          stop?.();
+        },
+      };
+    },
+  };
+  const dry = await runEvaluation(opts, deps);
+  await runEvaluation(
+    { ...opts, live: true, claudeCrewTurn: true, approvedHash: dry.sheetHash },
+    deps,
+  );
+  const record = JSON.parse(readFileSync(join(opts.out, `${cases[0]!.id}.json`), "utf8"));
+  // Ending the work now shows whether a client left running would answer it with a request.
+  writeFileSync(finished, "");
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const requests = api.requests.length;
+  for (const test of cases) expect(existsSync(caseFolders(at, test.id).dir)).toBe(false);
+  return {
+    record,
+    stopped,
+    requests,
+    answered: (record.frames as { type: string; text?: string }[]).flatMap(({ type, text }) =>
+      type === "turn_closed" ? [text] : [],
+    ),
+    waits: record.backgroundWaits as { work: string[] }[],
+  };
+}
+
+// INF-17754: a builder told that its background command wakes it ends its turn there, and the runner
+// used to end a whole-task case with that turn. The case goes on in the client's own turn and ends at
+// the story that turn files.
+describe("a task-restart case whose builder waits for background work", () => {
+  it("goes on once the work ends and ends at its first accepted story", async () => {
+    const { record, stopped, answered, waits } = await runWaitingCase((finished) =>
+      writeFileSync(finished, ""),
+    );
+    expect(record, JSON.stringify(record.results?.slice(-3))).toMatchObject({
+      ending: "normal",
+      endedAtStory: true,
+    });
+    expect(
+      record.state.restart.stories.map(({ accepted }: { accepted: boolean }) => accepted),
+    ).toEqual([true]);
+    expect(answered[0]).toBe(WAITING);
+    expect(new Set(waits.map(({ work }) => work.join()))).toEqual(new Set([JOURNEYS]));
+    expect(stopped).toBe(0);
+  });
+
+  // Work that never ends, such as a server, holds the case until its own time limit, which spans
+  // the wait; the client is stopped there, or it would answer that work's end with a paid turn.
+  it("ends at the case time limit when the work never ends, and stops the client", async () => {
+    const start = globalThis.setTimeout;
+    let reachLimit = () => {};
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms = 0,
+      ...rest: unknown[]
+    ) => {
+      if (ms === WORKSPACE.caseMs) reachLimit = run;
+      return start(run, ms, ...rest);
+    }) as typeof setTimeout);
+    try {
+      const { record, stopped, requests, waits } = await runWaitingCase(() => reachLimit());
+      expect(record).toMatchObject({
+        ending: "bounded",
+        reason: "case time limit",
+        endedAtStory: false,
+      });
+      expect(record.state.restart.stories).toEqual([]);
+      expect(waits.at(-1)?.work).toEqual([JOURNEYS]);
+      expect(stopped).toBe(1);
+      // The client sent nothing after the case ended.
+      expect(requests).toBe(record.requests);
+    } finally {
+      timers.mockRestore();
+    }
   });
 });

@@ -33,15 +33,10 @@
 
 /* While a panel is open under the row (its Use on, Reset model slots, its
    allowance reader, a sign-in step or refusal), the row and panel read as
-   one block: the --bg-2 tint and a 2px accent edge on the leading side run
+   one block: the --bg-2 tint and a 2px accent bar on the leading side run
    from the row through the panel's last button. */
 .fm-subs-account:has(> .fm-subs-panel) {
   background: var(--bg-2);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-[dir="rtl"] .fm-subs-account:has(> .fm-subs-panel) {
-  box-shadow: inset -2px 0 0 var(--accent);
 }
 
 .fm-subs-account:has(> .fm-subs-panel) .fm-subs-stop:not([data-lit]) {
@@ -57,17 +52,33 @@
 }
 
 /* The row or Add account foot a sign-in card landed on: the accent tint and
-   a 2px accent edge on its leading side, as a selected Settings tab marks
-   itself, until focus or a press leaves it. Box-shadow keeps the grid still. */
+   a 2px accent bar on its leading side, as a selected Settings tab marks
+   itself, until focus or a press leaves it. */
 .fm-subs-row[data-arrived],
 .fm-subs-add[data-arrived] {
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
-[dir="rtl"] .fm-subs-row[data-arrived],
-[dir="rtl"] .fm-subs-add[data-arrived] {
-  box-shadow: inset -2px 0 0 var(--accent);
+/* Both bars stop a corner's radius short of each end: the list's box clips
+   its first row and its foot to its rounded corners, which would bend a bar
+   that reached them (design skill readme, "Accent edges"). Out of the grid's
+   flow, the bar keeps the row's columns still. */
+.fm-subs-account:has(> .fm-subs-panel),
+.fm-subs-row[data-arrived],
+.fm-subs-add[data-arrived] {
+  position: relative;
+}
+
+.fm-subs-account:has(> .fm-subs-panel)::before,
+.fm-subs-row[data-arrived]::before,
+.fm-subs-add[data-arrived]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--radius-m);
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 /* What a landed sign-in waits for: its computer's words, then Cancel. */
@@ -469,43 +480,6 @@ button.fm-subs-stop:hover {
   animation: fm-subs-reveal var(--dur-med) var(--ease-out);
 }
 
-/* The slot, picker, and Off lists scroll inside their cards. The same thin
-   classic scrollbar the feed and Now scrollers get - it consumes layout
-   width, so a long list's scroll strip never lands on a row's kebab. */
-.fm-subs-scroll {
-  --subs-thumb: 3px;
-}
-
-.fm-subs-scroll::-webkit-scrollbar {
-  width: var(--subs-thumb);
-  height: var(--subs-thumb);
-}
-
-.fm-subs-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.fm-subs-scroll::-webkit-scrollbar-thumb {
-  background: var(--fg-3);
-}
-
-.fm-subs-scroll::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.fm-subs-scroll::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .fm-subs-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: var(--fg-3) transparent;
-  }
-}
-
 @keyframes fm-subs-reveal {
   from {
     opacity: 0;
@@ -515,4 +489,22 @@ button.fm-subs-stop:hover {
     opacity: 1;
     transform: none;
   }
+}
+
+/* The computer tabs' panels (`ComputerAccountGroups`): the box around them
+   draws the list's edge, so nothing inside draws a box of its own. */
+.fm-computer-head {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line-1);
+}
+.fm-computer-panel .fm-forges-box {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.fm-computer-custom:has(.fm-custom-list:not(:empty)) {
+  padding: 0 var(--space-4) var(--space-3);
+  border-top: 1px solid var(--line-1);
 }

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "large-file-over-a-slow-link",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Large files arrive from another computer over a slow connection",
+      "body": "Sending a large file to your first mate from another computer over a slow connection used to end after about 20 seconds with “The connection to the other computer went mid-request.” The file now keeps going until it has arrived. If the connection does drop just after your message arrived, Infinitary now checks for that when it reconnects, so you are not asked to send it a second time. Update the computer you send from to get this, and your first mate's computer too for the second part.",
+      "noPicture": "No view changes: a file that used to fail to send now arrives.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

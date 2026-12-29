@@ -21,6 +21,7 @@ import {
   ME,
   noUbuntuPackage,
   onLinuxThatRunsIt,
+  RUN_START_TIMEOUT_MS,
   THIS_MAC,
   terminal,
   user,
@@ -78,7 +79,7 @@ test("the command for another user on this Mac starts this Mac's app, which asks
     expect(new JoinedHome(me.dataDir).read()?.grant.at).toBe(at.at());
     const running = work(["run"], me.env);
     const inReach = helperWords.inReach(THIS_MAC, "MacBook Pro")[0];
-    await expect.poll(running.lines).toContain(inReach);
+    await expect.poll(running.lines, { timeout: RUN_START_TIMEOUT_MS }).toContain(inReach);
     // This Mac moves to another network, and the home listens anew there.
     address = "192.168.65.77";
     await at.quit();

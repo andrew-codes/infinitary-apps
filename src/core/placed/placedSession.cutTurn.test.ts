@@ -26,6 +26,7 @@ function linkThere(sent: { channel: string; args: unknown }[] = [], firstSteer =
     inReach: () => true,
     takesIdleLetGo: () => true,
     takesFirstSteer: () => firstSteer,
+    takesBackgroundCommands: () => false,
     copy: async () => {},
     interrupted: () => QUIT,
     unheard: () => UNHEARD,

@@ -1,3 +1,4 @@
+import { windowFrameText } from "@shared/browserFrames";
 import * as m from "@shared/i18n/messages.generated";
 import { useEffect, useRef, useState } from "react";
 import { useCommandKeys } from "../app/keyHints";
@@ -89,7 +90,7 @@ export function CardSound({ sound }: { sound: PlayingSound }) {
       {/* biome-ignore lint/a11y/useMediaCaption: a sound clip's words are its caption, shown beside it. */}
       <audio
         ref={audioRef}
-        src={sound.src}
+        src={windowFrameText(sound.src)}
         preload="auto"
         data-card-sound-audio=""
         onPlay={() => {

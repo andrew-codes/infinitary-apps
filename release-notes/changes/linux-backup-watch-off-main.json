@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "linux-backup-watch-off-main",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Your first mate on Linux no longer freezes when a large task folder is deleted while another computer keeps a copy",
+      "body": "When your first mate lives on a Linux computer and another computer keeps a copy of it, deleting a large folder in a task's files, such as one full of installed packages, no longer freezes your first mate for up to minutes or drops the link to your other computers and phones. On Linux, Infinitary now watches for changes to send to the copy in the background, and it skips each task's temporary files, which the copy never holds.",
+      "noPicture": "No screen changes: your first mate on Linux keeps answering while a large folder is deleted.",
+      "noDocsSite": "The docs site's page on keeping a copy says it takes each change your first mate saves; this fix makes that hold without freezing a Linux home, and docs/devices.md records how.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

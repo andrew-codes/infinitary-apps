@@ -76,6 +76,8 @@ public enum PhoneRecord {
         let startable = backlog || (task.status == "open" && !parent && (task.startPolicy == "on-request" || blocked))
         let next: Next? = mark == "waiting"
             ? (task.waitingCardId != nil || (task.requiredAction != nil && task.requiredAction?.state != "blocked") ? .showCard : nil)
+            // A card away for its critique or advice comes forward early from its record, as the Mac's `recordBarOf` says.
+            : task.awayCardId != nil ? .showCard
             : mark == "starting" ? .starting
             : !work ? nil
             : startable ? (task.startNotice != nil ? .tryAgain : .start)
@@ -306,7 +308,7 @@ public enum PhoneRecord {
             guidance = task.outcomeSummary.flatMap { $0.isEmpty ? nil : $0 } ?? PhoneMessages.phoneRecordAttentionPausedGuidance()
         } else if task.status == "open", let children = task.children, children.total > 0 {
             title = PhoneMessages.phoneRecordPartsDo(count: children.total)
-            guidance = PhoneMessages.phoneRecordPartsProgress(closed: String(children.closed), open: String(children.total - children.closed))
+            guidance = PhoneMessages.phoneRecordPartsProgress(closed: PhoneCardLinks.number(children.closed), open: PhoneCardLinks.number(children.total - children.closed))
         }
         let waits = attentionWaits(task)
         if !waits.isEmpty {
@@ -369,11 +371,11 @@ public enum PhoneRecord {
     }
 
     static var closeWords: [String: String] {
-        ["landed": PhoneMessages.phoneRecordClosedMerged(), "merged": PhoneMessages.phoneRecordClosedMerged(),
-         "released": PhoneMessages.phoneRecordClosedReleased(), "answered": PhoneMessages.phoneRecordClosedAnswered(),
-         "settled": PhoneMessages.phoneRecordClosedClosed(), "finished": PhoneMessages.phoneRecordClosedFinished(),
-         "cancelled": PhoneMessages.phoneRecordClosedDropped(), "discarded": PhoneMessages.phoneRecordClosedDiscarded(),
-         "failed": PhoneMessages.phoneRecordClosedFailed(), "superseded": PhoneMessages.phoneRecordClosedSuperseded()]
+        ["landed": PhoneMessages.recordClosedWordMerged(), "merged": PhoneMessages.recordClosedWordMerged(),
+         "released": PhoneMessages.recordClosedWordReleased(), "answered": PhoneMessages.recordClosedWordAnswered(),
+         "settled": PhoneMessages.recordClosedWordClosed(), "finished": PhoneMessages.recordClosedWordFinished(),
+         "cancelled": PhoneMessages.recordClosedWordDropped(), "discarded": PhoneMessages.recordClosedWordDiscarded(),
+         "failed": PhoneMessages.recordClosedWordFailed(), "superseded": PhoneMessages.recordClosedWordSuperseded()]
     }
 
     /// How a closed task closed: a merge with its change and checks, work another task carries on, or the word it
@@ -391,17 +393,27 @@ public enum PhoneRecord {
             let age = at.map { PhoneTaskFacts.checksFinishedAgo($0, now: now) } ?? ""
             switch lead {
             case .merged(let pullRequest, let checksPassed):
-                let merged = change.map { change in
-                    pullRequest ? PhoneMessages.phoneRecordClosedMergedPullRequest(age: age, label: change.label ?? "")
-                        : PhoneMessages.phoneRecordClosedMergedBranch(age: age, label: change.label ?? "")
-                } ?? PhoneMessages.phoneRecordClosedMergedAt(age: age)
-                return checksPassed ? "\(merged) \(PhoneMessages.phoneRecordClosedChecksPassed())" : merged
-            case .carried(let note): return PhoneMessages.phoneRecordClosedCarried(age: age, note: note)
+                let merged = change.map { change -> String in
+                    let label = change.label ?? ""
+                    return pullRequest
+                        ? PhoneMessages.recordClosedLineMergedPullRequest(age: age, change: PhoneMessages.recordClosedLinePullRequest(label: label))
+                        : PhoneMessages.recordClosedLineMergedBranch(age: age, change: PhoneMessages.recordClosedLineBranch(label: label))
+                } ?? PhoneMessages.recordClosedLineMerged(age: age)
+                return checksPassed ? PhoneMessages.recordClosedLineChecksPassed(line: merged) : merged
+            case .carried(let note): return PhoneMessages.recordClosedLineCarried(age: age, note: note)
             case .closed(let word, let note):
-                return note.map { PhoneMessages.phoneRecordClosedWithNote(age: age, note: $0, status: word) }
-                    ?? PhoneMessages.phoneRecordClosedAt(age: age, status: word)
+                return note.map { PhoneMessages.recordClosedLineWithNote(age: age, note: $0, status: word) }
+                    ?? PhoneMessages.recordClosedLineAt(age: age, status: word)
             }
         }
+    }
+
+    /// The line under why a filing was filed, waiting or started (`filingVerdictOf` in src/renderer/src/cards/RecordHead.tsx):
+    /// the first mate's verdict, or that they have not said yet while they owe it a reading; nil when they owe none.
+    public static func filingVerdict(_ task: PhoneTask) -> String? {
+        guard let filing = task.filing else { return nil }
+        if let verdict = filing.verdict { return PhoneMessages.phoneRecordFirstMateVerdict(verdict: verdict) }
+        return task.crewFiling?.state == "unread" ? PhoneMessages.phoneRecordFirstMatePending() : nil
     }
 
     public static func closedLine(_ task: PhoneTask) -> ClosedLine? {
@@ -415,14 +427,14 @@ public enum PhoneRecord {
             // i18n-exempt: the change's kind, not shown; the closed line words it
             let noun = pullRequest ? "pull request" : "branch"
             return ClosedLine(lead: .merged(pullRequest: pullRequest, checksPassed: facts?.ci == "green"), at: at,
-                              change: label.map { PhoneTaskFacts.Change(noun: noun, label: $0, url: facts?.prUrl) })
+                              change: label.map { PhoneTaskFacts.Change(noun: noun, label: $0, url: facts?.prUrl, pullRequest: pullRequest) })
         }
         // Work another task carries on closed done: its words say where that work stands.
         if task.status == "done" && task.closedReason == "superseded", let note = task.closing?.note, !note.isEmpty {
             return ClosedLine(lead: .carried(note: note), at: at, change: nil)
         }
         let word = task.closedReason.map { closeWords[$0] ?? $0 }
-            ?? (task.status == "done" ? PhoneMessages.phoneRecordClosedDone() : PhoneMessages.phoneRecordClosedDropped())
+            ?? (task.status == "done" ? PhoneMessages.recordClosedWordDone() : PhoneMessages.recordClosedWordDropped())
         let note = task.closing?.note.flatMap { $0.isEmpty ? nil : $0 }
         let saved = task.closedReason == "discarded" && bar(task)?.next == .startAgain
             ? PhoneMessages.recordRestoreDiscarded() : nil
@@ -542,17 +554,23 @@ public enum PhoneRecord {
         return task.dropEffects == nil ? PhoneRecordWords.dropReviewStale : nil
     }
 
-    /// Drop task's one question: whether unfinished work is kept, then its parts, who still waits on it and what keeps
+    /// Drop task's one question: whether unfinished work is kept, then the cards it takes down unanswered, its parts, who still waits on it and what keeps
     /// working.
     public static func dropQuestion(_ task: PhoneTask, end: End) -> String {
         let effects = end == .dropTask ? task.dropEffects : nil
-        return [dropLead(task.key, started: end == .stopTask), effects.flatMap { dropParts($0.parts) },
+        return [dropLead(task.key, started: end == .stopTask), dropOpenCards(task.openQuestions), effects.flatMap { dropParts($0.parts) },
                 effects.flatMap { dropWaiting($0.waiting.map(\.key)) },
                 effects.flatMap { dropUnderway($0.underway.map(\.key)) }].compactMap(\.self).joined(separator: " ")
     }
 
     static func dropLead(_ key: String, started: Bool) -> String {
         started ? PhoneMessages.phoneRecordDropStarted(key: key) : PhoneMessages.phoneRecordDropUnstarted(key: key)
+    }
+
+    /// The cards the drop takes down unanswered, one sentence each (`dropOpenCardsLine`).
+    static func dropOpenCards(_ questions: [PhoneTask.OpenQuestion]?) -> String? {
+        guard let questions, !questions.isEmpty else { return nil }
+        return questions.map { PhoneMessages.phoneRecordDropOpenCard(title: $0.title) }.joined(separator: " ")
     }
 
     static func dropWaiting(_ keys: [String]) -> String? {
@@ -617,12 +635,12 @@ public enum PhoneRecord {
     }
 
     /// How long the turn has run: `42s`, `3m 05s`, `1h 07m`.
-    public static func elapsed(_ ms: Double) -> String {
+    public static func elapsed(_ ms: Double, locale: Locale = PhoneFormats.locale) -> String {
         let seconds = max(0, Int((ms / 1000).rounded(.down)))
-        if seconds < 60 { return PhoneMessages.phoneRecordElapsedSeconds(seconds: String(seconds)) }
+        if seconds < 60 { return PhoneMessages.phoneRecordElapsedSeconds(seconds: PhoneFormats.whole(seconds, locale: locale)) }
         let minutes = seconds / 60
-        if minutes < 60 { return PhoneMessages.phoneRecordElapsedMinutes(minutes: String(minutes), seconds: String(format: "%02d", seconds % 60)) }
-        return PhoneMessages.phoneRecordElapsedHours(hours: String(minutes / 60), minutes: String(format: "%02d", minutes % 60))
+        if minutes < 60 { return PhoneMessages.phoneRecordElapsedMinutes(minutes: PhoneFormats.whole(minutes, locale: locale), seconds: PhoneFormats.whole(seconds % 60, digits: 2, locale: locale)) }
+        return PhoneMessages.phoneRecordElapsedHours(hours: PhoneFormats.whole(minutes / 60, locale: locale), minutes: PhoneFormats.whole(minutes % 60, digits: 2, locale: locale))
     }
 }
 

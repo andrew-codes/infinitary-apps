@@ -152,6 +152,7 @@ async function play(tasks: TaskService, sequence: readonly Step[], index: number
       await order(step === "order" ? "deliver" : step);
     else if (step === "computer-restarts") {
       computer.line.dispose();
+      await computer.line.written();
       computer = workLoadLine(options);
     } else {
       home.dispose();
@@ -164,6 +165,7 @@ async function play(tasks: TaskService, sequence: readonly Step[], index: number
   const settled = counts();
   const unsent = computer.line.endedRuns().length;
   computer.line.dispose();
+  await computer.line.written();
   home.dispose();
   return { seen, settled, unsent, ended: ended.length };
 }

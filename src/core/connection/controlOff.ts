@@ -7,8 +7,25 @@ import {
 } from "@shared/connection";
 import type { LocalYes } from "../policy/localYes";
 import type { Client } from "./connectionState";
-import type { PairedDevices } from "./connectionTypes";
+import type { PairedBrowsers, PairedDevices } from "./connectionTypes";
 import { contractChange, listsChange } from "./contractChanges";
+
+/**
+ * The list a connection is cut by: the devices, and beside them each paired
+ * browser, a window held while its key is (docs/browser-door.md), which
+ * controls the first mate and runs no work.
+ */
+export function withBrowsers(
+  devices: Pick<PairedDevices, "holds" | "controls" | "takesWork">,
+  browsers: Pick<PairedBrowsers, "holds"> | undefined,
+): Pick<PairedDevices, "holds" | "controls" | "takesWork"> {
+  const isBrowser = (id: string): boolean => browsers?.holds(id) ?? false;
+  return {
+    holds: (id) => devices.holds(id) || isBrowser(id),
+    controls: (id) => isBrowser(id) || devices.controls(id),
+    takesWork: (id) => !isBrowser(id) && devices.takesWork(id),
+  };
+}
 
 /** Per-computer switches and the window's control-off refusal (`device-abilities.md`). */
 export const DEVICE_ABILITIES_CHANGE = contractChange(DEVICE_ABILITIES);

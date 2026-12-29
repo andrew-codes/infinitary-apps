@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "repaired-approval-no-second-card",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A change you approved stays approved once it is brought up to date after a clash",
+      "body": "When a change you approved clashed with a batch and its crewmate brought it up to date without changing the work, the change now waits for the next batch with your approval. Before, the crewmate could be told that no approval covered it any more and put up a second merge card for a change you had already approved.",
+      "noPicture": "This changes what a crewmate is told about a change waiting for a batch, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

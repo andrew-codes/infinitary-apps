@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-batch-mid-line",
+      "reason": "The outside intake replay scorer reads a list report's batches wherever \"Batch N\" starts on its line; evaluation scorer and its tests only, nothing in the app changes."
+    }
+  ]
+}

@@ -13,17 +13,28 @@ import { asTaskProgram } from "../taskPrograms";
  * on it (INF-3500).
  */
 
+/**
+ * The system's codes for a start refused for want of room for one more
+ * program: a full process table, memory, or open files. They pass, so a
+ * turn whose client met one goes again; a missing or refused program
+ * (ENOENT, EACCES) does not, and keeps its own handling.
+ */
+const START_SHORTAGES: ReadonlySet<string> = new Set(["EAGAIN", "ENOMEM", "EMFILE", "ENFILE"]);
+
 /** Where a session learns when the clients its query spawned have exited. */
 export class ClaudeClientExit {
   private pending: Promise<void> | undefined;
+  private refused: string | undefined;
 
   /** Watches a client the hook spawned until it exits. */
   watch(child: ChildProcess): void {
     const exited = new Promise<void>((resolve) => {
       child.once("exit", () => resolve());
       // A client that never started has nothing to wait for.
-      child.once("error", () => {
-        if (child.pid === undefined) resolve();
+      child.once("error", (error: NodeJS.ErrnoException) => {
+        if (child.pid !== undefined) return;
+        if (error.code !== undefined && START_SHORTAGES.has(error.code)) this.refused = error.code;
+        resolve();
       });
     });
     const before = this.pending;
@@ -32,6 +43,11 @@ export class ClaudeClientExit {
     void all.then(() => {
       if (this.pending === all) this.pending = undefined;
     });
+  }
+
+  /** The shortage code of a client the system refused to start, if one was. */
+  startShortage(): string | undefined {
+    return this.refused;
   }
 
   /** Resolves once every client watched has exited; undefined when none still runs. */
@@ -47,10 +63,11 @@ const CLAUDE_CLIENT_LABEL = "Claude Code";
 /**
  * The hook: the executable, arguments, already-filtered environment and late
  * abort signal the SDK names, unchanged, on piped streams without a terminal.
- * The client's stderr goes to the host log. With an owner, the client's PID
+ * The client's stderr goes to the host log. With an owner, the process started
  * is that task's process root until it exits (docs/helper.md, "Running
- * tasks' resource use"), and it starts as a task's program, which Linux's
- * out-of-memory killer picks before the app (`asTaskProgram`).
+ * tasks' resource use"): the client, or on Linux the keeper above it
+ * (docs/helper/leftover-parent.md). It starts as a task's program, which
+ * Linux's out-of-memory killer picks before the app (`asTaskProgram`).
  */
 export function claudeClientSpawn(input: {
   stderr?: (data: string) => void;
@@ -75,7 +92,7 @@ export function claudeClientSpawn(input: {
     });
     input.exit?.watch(child);
     if (input.owner !== undefined && child.pid) {
-      const release = processRoots.add(child.pid, input.owner, true);
+      const release = processRoots.add(child.pid, input.owner, "session");
       child.once("exit", release);
     }
     child.stderr.setEncoding("utf8");

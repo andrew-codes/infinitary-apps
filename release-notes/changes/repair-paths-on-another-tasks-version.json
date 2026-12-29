@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "repair-paths-on-another-tasks-version",
+      "reason": "Changes only which files the app asks a crewmate to name when it declares a repair of an approved change that sat on another task's approved version: that task's files no longer count. No window, card or phone screen changes."
+    }
+  ]
+}

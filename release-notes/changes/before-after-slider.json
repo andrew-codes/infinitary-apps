@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "before-after-slider",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Compare Before and After on a merge card with a slider",
+      "body": "Each screen a change touches now shows as one picture split by a line, Before on the left and After on the right. Hover over it, drag it with a finger or use the arrow keys to move the line. Side by side above each picture brings back the two pictures next to each other.",
+      "picture": {
+        "dark": "before-after-slider-dark.webp",
+        "light": "before-after-slider-light.webp",
+        "alt": "A merge card showing one screen split by a line, the dark Before on the left and the light After on the right, with a Slider and Side by side switch above it"
+      },
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -7,7 +7,19 @@ import { loadYamlFile, workflowString, workflowValue } from "./helpers/releaseWo
 // phone pool, and none may read secrets. Exercise the real workflow routes;
 // caller-supplied proof-run label overrides are not repository routing policy.
 // INF-7079's fixes 1 and 4: the small and release phone queues are served by the same phone places.
-const pools = ["mini-mac-phone", "mini-mac-phone-small", "mini-mac-release-phone"];
+// The captain's "i want the full priority order to be respected": each priority but normal has its own twin of the
+// phone and small phone queues, on the same places.
+const pools = [
+  "mini-mac-phone",
+  "mini-mac-phone-high",
+  "mini-mac-phone-low",
+  "mini-mac-phone-small",
+  "mini-mac-phone-small-high",
+  "mini-mac-phone-small-low",
+  "mini-mac-phone-small-urgent",
+  "mini-mac-phone-urgent",
+  "mini-mac-release-phone",
+];
 const nativeJobs = ["native-phone"];
 const allowed = nativeJobs.map((id) => `phone.yml:${id}`);
 const kinds = [
@@ -16,6 +28,12 @@ const kinds = [
   "journeys",
   "phone",
   "phone_small",
+  "phone_urgent",
+  "phone_high",
+  "phone_low",
+  "phone_small_urgent",
+  "phone_small_high",
+  "phone_small_low",
   "testflight",
   "build",
   "sign",
@@ -23,6 +41,7 @@ const kinds = [
   "release_split",
   "release_sign",
   "release_light",
+  "release_publish",
   "release_phone",
 ];
 const vars = {
@@ -77,9 +96,11 @@ function inspect(all: Record<string, Workflow>) {
   for (const [file, workflow] of Object.entries(all)) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       if (!job["runs-on"]) continue; // Reusable calls have no runner of their own.
-      for (const [dryRun, small, release] of ["true", "false"].flatMap((dry) =>
+      for (const [dryRun, small, release, priority] of ["true", "false"].flatMap((dry) =>
         ["true", "false"].flatMap((each) =>
-          [true, false].map((call) => [dry, each, call] as const),
+          [true, false].flatMap((call) =>
+            ["urgent", "high", "normal", "low"].map((level) => [dry, each, call, level] as const),
+          ),
         ),
       )) {
         // Both publishing paths matter: release-only queues must not join phone.
@@ -91,11 +112,13 @@ function inspect(all: Record<string, Workflow>) {
         const contexts = {
           vars,
           github: { event_name: "push" },
-          inputs: { release },
+          inputs: { release, priority },
           needs: {
             resolve: { outputs: { dry_run: dryRun } },
             request: { outputs: { small } },
             find: { outputs: { alphas: "[204]" } },
+            // The intake shadow's agent jobs fan out over the batches its list job wrote.
+            list: { outputs: { batches: '[{"index":1,"items":"330,350"}]' } },
             build: {
               outputs: {
                 rounds: "[1]",

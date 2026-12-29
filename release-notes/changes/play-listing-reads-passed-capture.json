@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "play-listing-reads-passed-capture",
+      "reason": "Internal: the Play listing pictures workflow keeps a failed capture attempt's pictures under a name the listing check does not read, so a rerun's check reads the capture that passed. Nothing a person sees in the app changes."
+    }
+  ]
+}

@@ -107,9 +107,10 @@ struct PhoneCardShareMenuList: View {
 }
 
 /// What Share and From the link reach from the keyboard: the shown card's sheets.
-struct PhoneShareActions {
-    let share: (@MainActor () -> Void)?
-    let linkInput: (@MainActor () -> Void)?
+struct PhoneShareActions: Equatable {
+    let share: Bool
+    let linkInput: Bool
+    let home: PhoneHomeMenus
 }
 
 extension FocusedValues {
@@ -123,8 +124,8 @@ struct PhoneShareCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(PhoneMessages.commandCardsShare()) { share?.share?() }.disabled(share?.share == nil)
-            Button(PhoneMessages.commandCardsLinkInput()) { share?.linkInput?() }.disabled(share?.linkInput == nil)
+            Button(PhoneMessages.commandCardsShare()) { share?.home.share() }.disabled(share?.share != true)
+            Button(PhoneMessages.commandCardsLinkInput()) { share?.home.linkInput() }.disabled(share?.linkInput != true)
         }
     }
 }

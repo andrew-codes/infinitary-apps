@@ -32,7 +32,7 @@ describe("the captain_at line on a first mate turn", () => {
     });
     await drained(session, 1);
     expect(decodeContext(session.prompts[0] as string).captain_at).toBe(
-      "Studio - the captain wrote or clicked from that computer's window. A window's own setting (window true in app_state) goes to Studio via app_change computer unless their words name another computer",
+      "Studio - the captain wrote or clicked from that computer's window. A window's own setting (window true in infinitary-app-axi state) goes to Studio via infinitary-app-axi change computer unless their words name another computer",
     );
   });
 
@@ -44,7 +44,7 @@ describe("the captain_at line on a first mate turn", () => {
     });
     await drained(session, 1);
     expect(decodeContext(session.prompts[0] as string).captain_at).toBe(
-      `Sam's MacBook Pro, ${HOME.the} - the captain wrote or clicked from the window here on this computer. Omit app_change computer for a window's own setting unless their words name another computer`,
+      `Sam's MacBook Pro, ${HOME.the} - the captain wrote or clicked from the window here on this computer. Omit infinitary-app-axi change computer for a window's own setting unless their words name another computer`,
     );
   });
 

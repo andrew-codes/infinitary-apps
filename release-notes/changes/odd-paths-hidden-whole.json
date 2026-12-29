@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "odd-paths-hidden-whole",
+      "kind": "fix",
+      "area": "cards",
+      "title": "File paths with unusual folder names are hidden whole in shared cards",
+      "body": "A file path whose folder has a sign in its name, such as ~/Projects/shop (old)/notes.md, now reads only as dots in a card you share. So does your computer's name inside a path, and a local network name that looks partly like a key. Before, some of their words stayed readable. You can still show each one in the Share panel; a part that looks like a key stays hidden.",
+      "picture": {
+        "dark": "odd-paths-hidden-whole-dark.webp",
+        "light": "odd-paths-hidden-whole-light.webp",
+        "alt": "The Share panel's page for a card about an old shop, where two file paths, a disk named after a computer and a test server's name in a table each read only as dots"
+      },
+      "noDocsSite": "The Share a card page already says file paths, computer names and network addresses are hidden until you show them; that now holds for these ones too.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

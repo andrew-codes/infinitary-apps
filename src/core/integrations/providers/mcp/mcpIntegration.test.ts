@@ -97,6 +97,8 @@ describe.each([
     ]);
     expect(row?.events).toEqual([
       { name: "resource_changed", label: "A resource changed", every: 1 },
+      // Outside request #422: a read-only tool's answer is watched at the server's own cadence.
+      expect.objectContaining({ name: "answer_changed", label: "Its answer changes", every: 1 }),
     ]);
     // The first mate and the crew never read what it runs.
     expect(JSON.stringify(service.roster())).not.toContain(served.runs);

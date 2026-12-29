@@ -1,11 +1,13 @@
 import { channelIn, type Spelling } from "@shared/codeNames";
 import { REPLACED_PUSH_CHANNEL } from "@shared/connection";
 import { WebSocket } from "ws";
-import { partsHeader } from "./frameParts";
+import { BETWEEN_PARTS, partsHeader } from "./frameParts";
 import { replacedFrame, WHOLE_LISTS } from "./journal";
 
 /**
- * What the home writes to one device, paced by the device's own answers
+ * What the home writes to one device, and a computer to its home
+ * (`homeLink.ts`, which speaks of the home where this says the device),
+ * paced by the reader's own answers
  * (docs/connection.md, "Pacing and liveness"; INF-2669). Every frame is
  * written in pieces, each followed by a ping that names it, and the device's
  * pong for that ping says the piece arrived. Only so much goes ahead of the
@@ -21,7 +23,9 @@ import { replacedFrame, WHOLE_LISTS } from "./journal";
  * answer of at most one piece goes ahead of longer answers that have not
  * begun (`FrameAbout`), each of which lets at most its own length by, so a
  * click's answer does not wait behind a long read that has not started. A
- * frame already begun always ends whole first.
+ * frame already begun ends whole first, except that to a device that reads a
+ * call between parts (`callsBetween`) a call's frame goes next, ahead of
+ * every push and answer and between the parts of one already begun.
  */
 export type OutboxOptions = {
   /** The smallest piece, and the least that may go ahead of an answer. */
@@ -78,11 +82,12 @@ const RATE_TRIPS = 10;
 export type PushAbout = { seq: number; channel: string; spelling: Spelling };
 /**
  * What a frame is, as its sender knows it, for the order frames wait in: a
- * numbered push, an answer to a request, or a live frame. A frame sent
- * without one (a welcome, an order) keeps its place, and nothing sent after
- * it goes ahead of it.
+ * numbered push, an answer to a request, a live frame, or a frame of a call
+ * (`callFrames.ts`), which a delay would be heard in. A frame sent without
+ * one (a welcome, an order) keeps its place, and nothing sent after it goes
+ * ahead of it.
  */
-export type FrameAbout = PushAbout | "result" | "live";
+export type FrameAbout = PushAbout | "result" | "live" | "call";
 
 type Piece = {
   data: Buffer;
@@ -127,6 +132,22 @@ type Mark = {
   filled: boolean;
 };
 
+/**
+ * Encodes each text once for every outbox it goes to: a whole list runs to
+ * megabytes, and most windows read the same text. Made for one push and
+ * dropped with it, so it holds no text longer than the sends do.
+ */
+export function encodedOnce(): (text: string) => Buffer {
+  const encoded: { text: string; data: Buffer }[] = [];
+  return (text) => {
+    const held = encoded.find((one) => one.text === text);
+    if (held) return held.data;
+    const data = Buffer.from(text, "utf8");
+    encoded.push({ text, data });
+    return data;
+  };
+}
+
 export class Outbox {
   private readonly queue: Frame[] = [];
   /** What waits to join the queue until everything ahead of it has been written (`whenClear`). */
@@ -168,6 +189,8 @@ export class Outbox {
   parts = false;
   /** The longest part the device is sent, a phone's `PHONE_PART_BYTES`; any other gets one piece. */
   longestPart = Number.POSITIVE_INFINITY;
+  /** Whether the device, which reads parts, also reads a call's frame between them (`readsCallBetweenParts`), from its hello. */
+  callsBetween = false;
 
   constructor(
     private readonly ws: WebSocket,
@@ -205,7 +228,7 @@ export class Outbox {
       const kind =
         frame.about === "result"
           ? "answers"
-          : frame.about === "live"
+          : frame.about === "live" || frame.about === "call"
             ? "live"
             : typeof frame.about === "object"
               ? "pushes"
@@ -219,9 +242,10 @@ export class Outbox {
    * Sends one text frame, in pieces if it is longer than one: the pieces of
    * one message, or, to a device that reads parts, a header and then each
    * piece as a whole message. `done` hears the last piece written, or why it
-   * never will be.
+   * never will be. Bytes given instead of a text are its UTF-8, which other
+   * outboxes may be sending too, so nothing writes to them.
    */
-  send(text: string, done?: (error?: Error) => void, about?: FrameAbout): void {
+  send(text: string | Buffer, done?: (error?: Error) => void, about?: FrameAbout): void {
     this.write(text, false, done, about);
   }
 
@@ -268,7 +292,7 @@ export class Outbox {
   }
 
   private write(
-    text: string,
+    text: string | Buffer,
     order: boolean,
     done?: (error?: Error) => void,
     about?: FrameAbout,
@@ -280,8 +304,13 @@ export class Outbox {
       if (done) queueMicrotask(() => done(error));
       return;
     }
-    const data = Buffer.from(text, "utf8");
-    const pieces = this.piecesOf(data, order, done);
+    const encoded = typeof text === "string" ? Buffer.from(text, "utf8") : text;
+    // Whole however long it is: parts between another frame's parts could not be told apart.
+    const whole = about === "call" && this.callsBetween;
+    const data = whole ? Buffer.concat([BETWEEN_PARTS, encoded]) : encoded;
+    const pieces: Piece[] = whole
+      ? [{ data, fin: true, ...(done ? { done } : {}) }]
+      : this.piecesOf(data, order, done);
     if (about === "result") for (const piece of pieces) piece.answer = true;
     const frame: Frame = {
       pieces,
@@ -306,8 +335,13 @@ export class Outbox {
     let at = 0;
     do {
       let end = Math.min(at + size, data.length);
-      // A piece ends between characters, so each one is whole UTF-8 text.
-      while (end < data.length && end > at + 1 && ((data[end] ?? 0) & 0xc0) === 0x80) end--;
+      // A piece ends between characters, so each one is whole UTF-8 text, and none starts as a call's frame does.
+      while (
+        end < data.length &&
+        end > at + 1 &&
+        (((data[end] ?? 0) & 0xc0) === 0x80 || data[end] === BETWEEN_PARTS[0])
+      )
+        end--;
       const last = end >= data.length;
       pieces.push({
         data: data.subarray(at, end),
@@ -326,12 +360,23 @@ export class Outbox {
    * not begun, each while what it lets by, this frame included, comes to at
    * most its own length; anything else goes last. So frames that go ahead
    * keep their order among themselves, pushes keep their numbered order,
-   * and nothing goes ahead of a frame that is not a long answer.
+   * and nothing goes ahead of a frame that is not a long answer. A call's
+   * frame, to a device that reads it between parts, goes ahead of everything
+   * back to the call's own last frame or one sent with nothing said of it,
+   * and counts toward no answer's length.
    */
   private place(frame: Frame): void {
+    if (frame.about === "call" && this.callsBetween) {
+      const after = this.queue.findLastIndex(
+        ({ about }) => about === "call" || about === undefined,
+      );
+      this.queue.splice(after + 1, 0, frame);
+      return;
+    }
     const ahead =
       typeof frame.about === "object" ||
       frame.about === "live" ||
+      frame.about === "call" ||
       (frame.about === "result" && !frame.long);
     let at = this.queue.length;
     if (ahead)
@@ -382,11 +427,15 @@ export class Outbox {
    * it, and pings still are, so `whenAnswered` hears the device has it.
    */
   last(text: string): void {
-    const at = this.queue.findIndex((frame) => !frame.begun);
-    const droppedFrames = at < 0 ? [] : this.queue.splice(at);
-    const dropped = droppedFrames.flatMap((frame) => frame.pieces);
+    // A call's frame waits ahead of a begun one, so a wait for the begun one may cover a dropped frame too.
+    const firstDropped = this.queue.findIndex((frame) => !frame.begun);
+    const waits = this.awaited.filter(
+      (wait) => wait.after && firstDropped >= 0 && this.queue.indexOf(wait.after) >= firstDropped,
+    );
+    const begun = this.queue.filter((frame) => frame.begun);
+    const dropped = this.queue.filter((frame) => !frame.begun).flatMap((frame) => frame.pieces);
+    this.queue.splice(0, this.queue.length, ...begun);
     for (const piece of dropped) this.counted(piece, -1);
-    const waits = this.awaited.filter((wait) => wait.after && droppedFrames.includes(wait.after));
     this.send(text);
     // Who waited for a dropped frame waits for `text` instead, which goes in its place.
     for (const wait of waits) this.waitForLast(wait);
@@ -495,8 +544,17 @@ export class Outbox {
     return Math.max(this.options.pieceBytes, Math.floor(this.window / 4));
   }
 
-  private pump(): void {
-    while (this.queue.length && this.unanswered < this.window) {
+  /**
+   * Writes everything waiting here to the socket at once, whatever the
+   * window. For a sender about to close its connection itself: a close still
+   * delivers what the socket holds, and drops what waits here.
+   */
+  flush(): void {
+    this.pump(Number.POSITIVE_INFINITY);
+  }
+
+  private pump(window = this.window): void {
+    while (this.queue.length && this.unanswered < window) {
       if (this.ws.readyState !== WebSocket.OPEN) return;
       const frame = this.queue[0] as Frame;
       const piece = frame.pieces.shift() as Piece;

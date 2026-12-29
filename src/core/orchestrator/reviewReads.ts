@@ -4,13 +4,15 @@ import {
   validationStateRevision,
 } from "@shared/liveValidation";
 import { isHostAssessment } from "@shared/planCritique";
-import { keepAppToolMentions, renderKeptAppToolMentions } from "../axi/appToolWords";
+import { renderSavedAppToolMentions } from "../axi/appToolWords";
+import { NotOpenThere } from "../placed/crewMachines";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { currentCarefulApproval, routineRepairReviewDeferred } from "./carefulRepair";
 import type { CrewFacts } from "./crewFacts";
 import type { PlacementRecord, TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+import { lostComputer } from "./lostStarts";
 import type { WakeOpenReview } from "./reportWakes";
 import { type ReviewBriefFacts, reviewBriefParts } from "./reviewBrief";
 import { storeFilesTree } from "./reviewCarry";
@@ -31,6 +33,12 @@ export interface ReviewReadsHost {
   reviewFacts: Reviews["reviewFacts"];
   claimRepair: Reviews["claimRepair"];
   taskDelivery: CrewFacts["taskDelivery"];
+  outOfReach: CrewFacts["outOfReach"];
+}
+
+/** The review still has the assignment its commission prepared, and never reported on it. */
+function keepsFirstAssignment(review: TaskRecord): boolean {
+  return Boolean(review.delivery?.headSha && !review.outcome);
 }
 
 /**
@@ -39,6 +47,9 @@ export interface ReviewReadsHost {
  * reads, and the brief a review turn starts from.
  */
 export class ReviewReads {
+  /** Reviews whose last turn lost its computer: their lanes wait for the next sweep. */
+  private readonly lostTurns = new Set<string>();
+
   constructor(private readonly host: ReviewReadsHost) {}
 
   /**
@@ -98,6 +109,54 @@ export class ReviewReads {
   }
 
   /**
+   * Whether a review's next turn must wait for its builder: the turn reads the
+   * builder on the builder's computer, which is away or has not caught up with
+   * the builder's conversation, though it may have with the review's own.
+   * A first assignment is already prepared and reads without it, and a closed
+   * builder may never catch up, so neither waits. Any review waits for its next
+   * sweep once a turn of its lost that computer (`lostTurns`).
+   */
+  awaitsBuilder(review: TaskRecord | undefined): boolean {
+    if (!review) return false;
+    if (this.lostTurns.has(review.id)) return true;
+    if (keepsFirstAssignment(review)) return false;
+    const builder = this.reviewBuilderOf(review);
+    if (!builder || TaskService.isClosed(builder)) return false;
+    return this.host.outOfReach(builder.id);
+  }
+
+  /** The review's lane is swept: a turn that lost its computer goes again. */
+  swept(reviewId: string): void {
+    this.lostTurns.delete(reviewId);
+  }
+
+  /**
+   * What the review's turn reads and prepares on its builder's computer
+   * (`readAssignment`). One that loses the computer on the way began nothing
+   * its model heard, so its words go back to their lane unspent
+   * (`NotOpenThere`) and wait there (`awaitsBuilder`).
+   */
+  async refreshReview(
+    task: TaskRuntime,
+    rows: readonly number[] = [],
+    held?: ReviewRead,
+  ): Promise<ReviewServed | undefined> {
+    try {
+      return await this.readAssignment(task, rows, held);
+    } catch (caught) {
+      const review = this.host.options.tasks.get(task.id);
+      const builder = this.reviewBuilderOf(review);
+      if (!review || !builder || !lostComputer(caught)) throw caught;
+      // A closed builder may never be caught up with, so waiting for it could last forever.
+      if (TaskService.isClosed(builder) && this.host.outOfReach(builder.id)) throw caught;
+      // A closing connection refuses orders before the computer reads as gone,
+      // so a turn that went again at once would repeat without a pause.
+      if (!this.awaitsBuilder(review)) this.lostTurns.add(review.id);
+      throw new NotOpenThere(review.id);
+    }
+  }
+
+  /**
    * Refresh only between review turns; never move a checkout under a running reviewer.
    * A turn whose `rows` open a new conversation is served the assignment even when it
    * is still the first one, unless the restart reason carries the review section itself:
@@ -105,10 +164,10 @@ export class ReviewReads {
    * `held` is what this very conversation already read of its assignment: a turn then
    * serves only what changed since (`renderReviewHandoff`), and nothing when nothing did.
    */
-  async refreshReview(
+  private async readAssignment(
     task: TaskRuntime,
-    rows: readonly number[] = [],
-    held?: ReviewRead,
+    rows: readonly number[],
+    held: ReviewRead | undefined,
   ): Promise<ReviewServed | undefined> {
     const restarted = rows.some((id) => {
       const facts = this.host.options.inbox.get(id)?.facts;
@@ -128,16 +187,23 @@ export class ReviewReads {
     // a turn after a first turn that ended with no report, such as a
     // provider failure, takes the builder's newer commit like any later
     // turn (INF-3141). A head that cannot be read then keeps the prepared one.
-    const firstAssignment = Boolean(review.delivery?.headSha && !review.outcome);
+    const firstAssignment = keepsFirstAssignment(review);
     const facts = await this.host.reviewFacts(builder, read?.head).catch((caught: unknown) => {
       if (firstAssignment) return undefined;
       throw caught;
     });
     if (!facts) {
-      const kept = restarted ? renderKeptAppToolMentions(review.prompt) : "";
+      const kept = restarted ? renderSavedAppToolMentions(review.prompt) : "";
       return kept ? { text: kept } : undefined;
     }
-    if (firstAssignment && !restarted && facts.headSha === review.delivery?.headSha)
+    // A later turn whose prompt came back unread has moved the record's head already, so the brief
+    // told this one only when it names it.
+    if (
+      firstAssignment &&
+      !restarted &&
+      facts.headSha === review.delivery?.headSha &&
+      review.prompt.includes(facts.headSha)
+    )
       return this.briefedRead(review, builder, facts);
     const approval = currentCarefulApproval(builder);
     if (
@@ -204,7 +270,7 @@ export class ReviewReads {
       });
       return text === undefined
         ? undefined
-        : { text, read: reviewRead(built, this.scoped(review, facts)) };
+        : { text, read: reviewRead(built, this.scoped(review, facts), read) };
     }
     // The whole assignment, on every turn of a conversation that holds none of it: the turn
     // leaves it out only when its conversation already read this very one (`CrewTurns.runTurn`,
@@ -242,12 +308,10 @@ export class ReviewReads {
     facts: ReviewBriefFacts,
   ): ReviewServed | undefined {
     if (!review.intent) return undefined;
-    const joined = () =>
-      this.briefParts(review, builder, facts)
-        .parts.flatMap((part) => part.lines)
-        .join("\n");
-    // The commission kept the brief with its tool mentions unrendered; this turn reads its own words.
-    if (keepAppToolMentions(joined) !== review.prompt) return undefined;
+    const joined = this.briefParts(review, builder, facts)
+      .parts.flatMap((part) => part.lines)
+      .join("\n");
+    if (joined !== renderSavedAppToolMentions(review.prompt)) return undefined;
     return {
       read: reviewRead(this.briefParts(review, builder, facts), this.scoped(review, facts)),
     };

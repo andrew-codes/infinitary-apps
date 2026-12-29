@@ -41,6 +41,7 @@ export function startHomeChangeDelivery({
   repos,
   forgeFor,
   accountForge,
+  accountOfSignIn,
   directions,
   placed,
   paths,
@@ -52,12 +53,18 @@ export function startHomeChangeDelivery({
   beforeAct,
   later,
   step,
+  holdUpdates,
   boardRows,
+  forgeAccounts,
+  theirStories,
 }: {
+  forgeAccounts: NonNullable<ChangeDeliveryOptions["forgeAccounts"]>;
+  theirStories: NonNullable<ChangeDeliveryOptions["theirStories"]>;
   tasks: TaskService;
   repos: RepoRegistry;
   forgeFor: ConstructorParameters<typeof WorkflowEvidenceService>[0]["forgeFor"];
   accountForge: ConstructorParameters<typeof GithubGatewayService>[0]["accountForge"];
+  accountOfSignIn?: ConstructorParameters<typeof GithubGatewayService>[0]["accountOfSignIn"];
   /** The standing directions, whose heard captain-origin rows a kept write may name as its yes. */
   directions: Pick<StandingDirections, "standing">;
   placed: Pick<
@@ -71,10 +78,12 @@ export function startHomeChangeDelivery({
   inbox: InboxStore;
   /** The freeze recorder's step runner (docs/freeze-recorder.md, "Work outside the pass"). */
   step: StepRunner;
+  /** One board push and presentation refresh for writes spread over turns (`ChangeDeliveryOptions.holdUpdates`). */
+  holdUpdates: () => () => void;
   broadcastEvent: (event: FmEvent) => void;
   beforeAct: () => Promise<void>;
-  /** The board's rows, which the stuck rule reads of a held batch's repair (`batchHoldFactsOf`). */
-  boardRows: () => readonly BatchHoldRow[];
+  /** The board's rows, which the stuck rule reads of a held batch's repair (`batchHoldFactsOf`); null before the board is built. */
+  boardRows: () => readonly BatchHoldRow[] | null;
   /** Owners built after this one, read when a callback runs. */
   later: {
     supervisor: () => Pick<CrewSupervisor, "settling" | "reportIntake" | "mergeDirections">;
@@ -121,6 +130,9 @@ export function startHomeChangeDelivery({
     }),
     mergeDecision: (record, review, head) =>
       later.supervisor().mergeDirections?.current(record, review, head),
+    mergeOutdated: (record, review, head) =>
+      later.supervisor().mergeDirections?.outdated(record, review, head) ?? false,
+    approvalsRead: () => later.supervisor().mergeDirections?.approvalsRead(),
     firstmate: () => later.firstmate(),
     note: (fact) => broadcastEvent({ type: "firstmate_note", ...saidLine(fact) }),
     // The Batches panel reads the project again (docs/forge.md, "The Batches panel").
@@ -138,11 +150,14 @@ export function startHomeChangeDelivery({
   });
   const changeDelivery: ChangeDelivery = createChangeDelivery({
     step,
+    holdUpdates,
     tasks,
     repos,
     workspace,
     presentations,
     prepareContribution,
+    forgeAccounts,
+    theirStories,
     // The forge seam (git integration PR 1.1): GitHub is the REST forge with
     // the app's own GitHub sign-in (PR 1.2), read at each request. A 401
     // asks the sign-in service to look again; its health read is the proof.
@@ -193,6 +208,7 @@ export function startHomeChangeDelivery({
     repos,
     forgeFor,
     accountForge: accountForge,
+    ...(accountOfSignIn ? { accountOfSignIn } : {}),
     readChecks: (taskId) => changeDelivery.checkTool.checkForCrew(taskId),
     beforeValidationWrite: (taskId, request, write): Promise<void> =>
       later.supervisor().reportIntake.consumeValidationEffect(taskId, request, write),

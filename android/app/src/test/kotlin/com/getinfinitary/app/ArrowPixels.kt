@@ -20,8 +20,8 @@ internal enum class Pointing { Left, Right }
  * A node's box in the pixels its window draws. The node's own window, a sheet's or the activity's, is drawn whole as
  * Robolectric's PixelCopy draws a window, and read within the node's bounds.
  */
-private class DrawnBox(interaction: SemanticsNodeInteraction) {
-    val node = interaction.fetchSemanticsNode("No arrow to read")
+internal class DrawnBox(interaction: SemanticsNodeInteraction) {
+    val node = interaction.fetchSemanticsNode("Nothing drawn to read")
     private val drawn = (node.root as ViewRootForTest).view.rootView.let { window ->
         Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888).also { window.draw(Canvas(it)) }
     }
@@ -29,7 +29,7 @@ private class DrawnBox(interaction: SemanticsNodeInteraction) {
     val xs = box.left.roundToInt() until box.right.roundToInt()
     val ys = box.top.roundToInt() until box.bottom.roundToInt()
 
-    // The box's corner lies outside the arrow's strokes, so it shows what the arrow is drawn on.
+    // The box's corner lies outside an arrow's strokes and over a line's first letter, so it shows what they are drawn on.
     private val surface = drawn.getPixel(xs.first, ys.first)
 
     /** How far a pixel stands from the surface, in its most changed channel. */

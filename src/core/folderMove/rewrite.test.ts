@@ -1,7 +1,9 @@
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { join, posix, sep, win32 } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { openDatabase } from "../storage/db";
+import { watchStatements } from "../../../tests/helpers/statementRuns";
+import { openDatabase, openDatabaseForStart, openInMemoryDatabase } from "../storage/db";
+import { sqliteThread } from "../storage/sqliteThread";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { writeMoveRecord } from "./record";
@@ -66,6 +68,8 @@ function seedMovedHome(dir: string, from: string, to: string): void {
   }
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("the folder move's rewrite of a task's folders", () => {
   it("rewrites a placed task's project folder and working copy, and keeps its conversation file", () => {
     const from = scratchDir("infinitary-rewrite-from-");
@@ -115,7 +119,7 @@ describe("the folder move's rewrite of a task's folders", () => {
       },
     ];
     expect(readTasks(home)).toEqual(repaired);
-    // Opening again changes nothing: the rewrite matches no path twice.
+    // Opening again changes nothing.
     expect(readTasks(home)).toEqual(repaired);
     expect(readTasks(kept)).toEqual([
       {
@@ -129,6 +133,116 @@ describe("the folder move's rewrite of a task's folders", () => {
         repo_dir: join(from, "fleet", "site"),
         worktree_dir: join(from, "worktrees", "placed"),
         session_file: join(from, "crewmates", "placed", "sessions", "pi.jsonl"),
+      },
+    ]);
+  });
+
+  // INF-17565: a start holds the main thread under 50 ms at a time while it opens the record, also
+  // when the system's file cache holds none of its pages. The repair reads every task's row, so the
+  // main thread never makes it, and each move is repaired once.
+  it("repairs a moved home once per move at a start, on the database thread", async () => {
+    const from = scratchDir("infinitary-rewrite-start-older-");
+    const home = scratchDir("infinitary-rewrite-start-home-");
+    seedMovedHome(home, from, home);
+    const moved = (at: string) =>
+      writeMoveRecord(home, { schemaVersion: 1, state: "done", from, to: home, at });
+    const placed = {
+      repo_dir: join(home, "fleet", "site"),
+      worktree_dir: join(home, "worktrees", "placed"),
+    };
+    const write = vi.spyOn(sqliteThread(), "write");
+    const start = async () => {
+      const onMainThread: string[] = [];
+      const probe = openInMemoryDatabase();
+      const restore = watchStatements(probe.prepare("SELECT 1"), ({ source }) =>
+        onMainThread.push(source),
+      );
+      try {
+        (await openDatabaseForStart(home)).close();
+      } finally {
+        restore();
+        probe.close();
+      }
+      expect(onMainThread.filter((sql) => /\b(tasks|task_execution) SET\b/.test(sql))).toEqual([]);
+    };
+
+    moved("2026-08-01T00:00:00.000Z");
+    await start();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(readTasks(home)[1]).toMatchObject(placed);
+
+    await start();
+    expect(write).toHaveBeenCalledTimes(1);
+
+    // Another move into this folder leaves its own rows to repair.
+    const db = openDatabase(home);
+    seedTask(new TaskService({ db }), {
+      id: "placed-later",
+      title: "Placed later",
+      deviceId: "mini",
+      repoDir: join(from, "fleet", "site"),
+      worktreeDir: join(from, "worktrees", "placed"),
+      status: "idle",
+    });
+    db.close();
+    moved("2026-09-01T00:00:00.000Z");
+    await start();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(readTasks(home)[2]).toMatchObject({ id: "placed-later", ...placed });
+  });
+
+  it("repairs a moved home at a start whose database thread fails", async () => {
+    const from = scratchDir("infinitary-rewrite-lost-older-");
+    const home = scratchDir("infinitary-rewrite-lost-home-");
+    seedMovedHome(home, from, home);
+    const at = "2026-08-01T00:00:00.000Z";
+    writeMoveRecord(home, { schemaVersion: 1, state: "done", from, to: home, at });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(sqliteThread(), "write").mockRejectedValue(new Error("the database thread stopped"));
+
+    const db = await openDatabaseForStart(home);
+    try {
+      expect(
+        db.prepare("SELECT repo_dir, worktree_dir FROM tasks WHERE id = 'placed'").get(),
+      ).toEqual({
+        repo_dir: join(home, "fleet", "site"),
+        worktree_dir: join(home, "worktrees", "placed"),
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  // #1550: a home moved from Windows to Linux kept its Windows paths, because the arrive matched
+  // them with this computer's separator. The old home is the other kind of computer from this one.
+  it("rewrites paths another kind of computer wrote, by that computer's separator, into this computer's form", () => {
+    const other = sep === "\\" ? posix : win32;
+    const from =
+      other === win32
+        ? "C:\\Users\\Ada\\AppData\\Roaming\\Infinitary"
+        : "/home/ada/.config/Infinitary";
+    const staged = scratchDir("infinitary-rewrite-foreign-");
+    const db = openDatabase(staged);
+    try {
+      seedTask(new TaskService({ db }), {
+        id: "here",
+        title: "Here",
+        repoDir: other.join(from, "fleet", "site"),
+        worktreeDir: other.join(from, "worktrees", "here"),
+        sessionFile: other.join(from, "crewmates", "here", "sessions", "pi.jsonl"),
+        status: "idle",
+      });
+    } finally {
+      db.close();
+    }
+    rewriteDatabases(staged, [from], staged, other.sep);
+
+    expect(readTasks(staged)).toEqual([
+      {
+        id: "here",
+        repo_dir: join(staged, "fleet", "site"),
+        worktree_dir: join(staged, "worktrees", "here"),
+        session_file: join(staged, "crewmates", "here", "sessions", "pi.jsonl"),
       },
     ]);
   });

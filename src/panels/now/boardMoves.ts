@@ -5,8 +5,9 @@ import type {
   PanelTaskRow,
 } from "@infinitary/contracts";
 import {
-  DROP_TASK_LABEL,
+  DROP_WORDS,
   dropConfirmLead,
+  dropOpenCardsLine,
   dropPartsLine,
   dropReviewKeys,
   dropUnderwayLine,
@@ -97,19 +98,29 @@ export type BoardMove =
   /** Brings the task's completion card forward; it writes nothing. */
   | { kind: "card"; cardId: string; text: string };
 
-/*
- * The menu's labels and sub-lines below are worded once, when the module
- * loads: the panel's frame is born in the app's language and a language
- * change mounts it anew, and the phone's contract generator reads them in
- * Node, in English, as plain values (scripts/generate-phone-contract.ts).
- */
-export const QUEUE_LABEL = m.nowPanelBoardQueueLabel();
-export const UNQUEUE_LABEL = m.nowPanelBoardUnqueueLabel();
-export const START_LABEL = m.nowPanelBoardStartLabel();
-export const START_NOW_LABEL = m.nowPanelBoardStartNowLabel();
-/** The board menu's Pin and Unpin sub-lines (INF-3127), which the phone's long press says too. */
-export const PIN_DETAIL = m.nowPanelBoardPinDetail();
-export const UNPIN_DETAIL = m.nowPanelBoardUnpinDetail();
+export const BOARD_LABELS = {
+  get QUEUE_LABEL() {
+    return m.nowPanelBoardQueueLabel();
+  },
+  get UNQUEUE_LABEL() {
+    return m.nowPanelBoardUnqueueLabel();
+  },
+  get START_LABEL() {
+    return m.nowPanelBoardStartLabel();
+  },
+  get START_NOW_LABEL() {
+    return m.nowPanelBoardStartNowLabel();
+  },
+  get PIN_DETAIL() {
+    return m.nowPanelBoardPinDetail();
+  },
+  get UNPIN_DETAIL() {
+    return m.nowPanelBoardUnpinDetail();
+  },
+  get STARTED_BACKLOG_TEXT() {
+    return m.nowPanelBoardStartedBacklogText();
+  },
+};
 
 /** What the board's live line says as a move goes. */
 export const BOARD_SAID = {
@@ -222,7 +233,7 @@ export function boardMoveOf(
       kind: "ask",
       op: "queue-task",
       sentence: m.nowPanelBoardAskQueue({ key }),
-      confirm: QUEUE_LABEL,
+      confirm: BOARD_LABELS.QUEUE_LABEL,
     };
   }
   // Working: the record's Start.
@@ -257,7 +268,7 @@ export function boardMoveOf(
     kind: "ask",
     op: "start-task",
     sentence: m.nowPanelBoardAskStart({ key }),
-    confirm: START_LABEL,
+    confirm: BOARD_LABELS.START_LABEL,
   };
 }
 
@@ -274,7 +285,7 @@ function startedMoveOf(task: PanelTaskRow, from: BoardLane, target: BoardColumn)
       : {
           kind: "now",
           op: "unqueue-task",
-          text: STARTED_BACKLOG_TEXT,
+          text: BOARD_LABELS.STARTED_BACKLOG_TEXT,
           done: m.nowPanelBoardMovedStartedToBacklog({ key }),
         };
   }
@@ -283,7 +294,7 @@ function startedMoveOf(task: PanelTaskRow, from: BoardLane, target: BoardColumn)
       kind: "ask",
       op: "start-task",
       sentence: m.nowPanelBoardAskStartAgain({ key }),
-      confirm: START_LABEL,
+      confirm: BOARD_LABELS.START_LABEL,
     };
   }
   return {
@@ -296,7 +307,7 @@ function startedMoveOf(task: PanelTaskRow, from: BoardLane, target: BoardColumn)
 }
 
 /** What Back to backlog does to started work, before and as it moves. */
-export const STARTED_BACKLOG_TEXT = m.nowPanelBoardStartedBacklogText();
+export const STARTED_BACKLOG_TEXT = BOARD_LABELS.STARTED_BACKLOG_TEXT;
 
 /** The Drop task tray: the record's own Drop task, which asks once. */
 function dropMoveOf(task: PanelTaskRow): BoardMove {
@@ -307,7 +318,7 @@ function dropMoveOf(task: PanelTaskRow): BoardMove {
       kind: "ask",
       op: "drop-task",
       sentence: dropConfirmLead(task.key),
-      confirm: DROP_TASK_LABEL,
+      confirm: DROP_WORDS.task,
     };
   }
   if (task.moves?.["stop-task"].ok) {
@@ -315,27 +326,29 @@ function dropMoveOf(task: PanelTaskRow): BoardMove {
       kind: "ask",
       op: "stop-task",
       sentence: dropConfirmLead(task.key, true),
-      confirm: DROP_TASK_LABEL,
+      confirm: DROP_WORDS.task,
     };
   }
   return { kind: "refused", text: m.nowPanelBoardMoveCannotDrop() };
 }
 
 /**
- * The record's own confirmation for never-started work, read from the
- * effects its record lists (`tasks.detail`'s `dropEffects`): the sentence the
- * record asks with, saying its open parts stay planned, and the review the
- * host checks again.
+ * The record's own confirmation for never-started work, read from what its
+ * record lists (`tasks.detail`'s `dropEffects` and `openQuestions`): the
+ * sentence the record asks with, naming the cards the drop takes down and
+ * saying its open parts stay planned, and the review the host checks again.
  */
 export function dropAskOf(
   key: string,
   effects: DropEffects | null | undefined,
+  questions?: PanelTaskDetail["openQuestions"],
 ): { kind: "ask"; sentence: string; review: PanelDropReview } | { kind: "refused"; text: string } {
   if (!effects) return { kind: "refused", text: m.nowPanelBoardDropChanged({ key }) };
   return {
     kind: "ask",
     sentence: [
       dropConfirmLead(key),
+      dropOpenCardsLine(questions),
       dropPartsLine(effects.parts),
       dropWaitingLine(effects.waiting),
       dropUnderwayLine(effects.underway),
@@ -344,6 +357,11 @@ export function dropAskOf(
       .join(" "),
     review: dropReviewKeys(effects),
   };
+}
+
+/** The record's confirmation for started work, naming the cards its stop takes down unanswered. */
+export function stopSentenceOf(key: string, questions?: PanelTaskDetail["openQuestions"]): string {
+  return [dropConfirmLead(key, true), dropOpenCardsLine(questions)].filter(Boolean).join(" ");
 }
 
 /** What Pin or Unpin did, for the live line. */
@@ -422,7 +440,7 @@ export function boardMenuOf(
     const move = boardMoveOf(task, lane, "backlog", context);
     entries.push({
       id: "unqueue",
-      label: UNQUEUE_LABEL,
+      label: BOARD_LABELS.UNQUEUE_LABEL,
       detail: move.kind === "refused" ? move.text : m.nowPanelBoardMenuStopDetail(),
       disabled: move.kind === "refused",
       target: "backlog",
@@ -433,7 +451,7 @@ export function boardMenuOf(
     const move = boardMoveOf(task, lane, target, context);
     entries.push({
       id: lane === "backlog" ? "queue" : "unqueue",
-      label: lane === "backlog" ? QUEUE_LABEL : UNQUEUE_LABEL,
+      label: lane === "backlog" ? BOARD_LABELS.QUEUE_LABEL : BOARD_LABELS.UNQUEUE_LABEL,
       detail:
         move.kind === "refused"
           ? move.text
@@ -450,7 +468,7 @@ export function boardMenuOf(
     const start = boardMoveOf(task, lane, "working", context);
     entries.push({
       id: "start",
-      label: START_NOW_LABEL,
+      label: BOARD_LABELS.START_NOW_LABEL,
       detail: start.kind === "refused" ? start.text : m.nowPanelBoardMenuStartDetail(),
       disabled: start.kind === "refused",
       target: "working",
@@ -459,15 +477,15 @@ export function boardMenuOf(
   // After the moves, so the keys and the hand that walk a menu to a move find it where it was.
   entries.push(
     task.pinnedAt === undefined
-      ? { id: "pin", label: PIN_WORDS.pin, detail: PIN_DETAIL }
-      : { id: "pin", label: PIN_WORDS.unpin, detail: UNPIN_DETAIL },
+      ? { id: "pin", label: PIN_WORDS.pin, detail: BOARD_LABELS.PIN_DETAIL }
+      : { id: "pin", label: PIN_WORDS.unpin, detail: BOARD_LABELS.UNPIN_DETAIL },
   );
   const drop = boardMoveOf(task, lane, "drop", context);
   entries.push(
     { separator: true },
     {
       id: "drop",
-      label: DROP_TASK_LABEL,
+      label: DROP_WORDS.task,
       detail: drop.kind === "refused" ? drop.text : m.nowPanelBoardMenuDropDetail(),
       disabled: drop.kind === "refused",
       danger: true,

@@ -67,7 +67,7 @@ describe("the first mate's start of a change its crew stopped", () => {
     await wakeTurn(f);
     const text = await f.startNow();
     expect(text).toContain(
-      "if neither holds, leave it waiting, since its stop said someone outside the captain and crew ends the wait; when another task's close ends it, link it with link_tasks blocks from that task.",
+      "if neither holds, leave it waiting, since its stop said someone outside the captain and crew ends the wait; when another task's close ends it, link it with infinitary-task-axi link blocks from that task.",
     );
     expect(text).not.toContain("ask the captain");
   });

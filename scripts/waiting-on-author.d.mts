@@ -6,10 +6,10 @@ export function reminderComment(item: { user: { login: string }; pull_request?: 
 export function closeComment(item: { user: { login: string }; pull_request?: unknown }): string;
 /** When an item started waiting, from its timeline, as milliseconds; null when the label's addition is not found. */
 export function waitingSince(item: { user?: { id: number } }, timeline: readonly unknown[]): number | null;
-/** Runs once and returns the items it reminded and closed. */
+/** Runs once and returns the items it reminded and closed, those due one that no longer wait on their author, and those GitHub refused. */
 export function tick(script: {
   github: unknown;
   context: unknown;
-  core: { info(text: string): void };
+  core: { info(text: string): void; setFailed(why: string): void };
   now?: () => Date;
-}): Promise<{ reminded: number[]; closed: number[] }>;
+}): Promise<{ reminded: number[]; closed: number[]; passed: number[]; failed: number[] }>;

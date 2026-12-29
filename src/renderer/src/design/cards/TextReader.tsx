@@ -8,6 +8,7 @@ import {
   NO_DRAG,
   tabRing,
   useViewerFade,
+  useViewerKeys,
   ViewerShell,
 } from "./ViewerShell";
 
@@ -73,12 +74,8 @@ export function TextReader({
     if (dialog && document.activeElement === dialog) textRef.current?.focus();
   }, [readable]);
 
-  // Esc and the Tab ring, captured at the window so they never reach the stack underneath. The
-  // listener stays put while the reader is open and reads the newest handler: one swapped while a
-  // key is being dispatched, as an earlier window listener's state change can make React do, never
-  // hears that key.
-  const keyHandler = useRef<(event: KeyboardEvent) => void>(() => {});
-  keyHandler.current = (event) => {
+  // Esc and the Tab ring, captured at the window so they never reach the stack underneath.
+  useViewerKeys(leaving, (event) => {
     if (event.key === "Escape") {
       close();
     } else if (event.key !== "Tab" || !tabRing(event, dialogRef.current)) {
@@ -86,13 +83,7 @@ export function TextReader({
     }
     event.preventDefault();
     event.stopPropagation();
-  };
-  useEffect(() => {
-    if (leaving) return;
-    const onKey = (event: KeyboardEvent) => keyHandler.current(event);
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [leaving]);
+  });
 
   return (
     <ViewerShell

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "migrations-split-along-owners",
+      "reason": "Moves the card, project and Automation steps out of the list of saved database migrations into a file for each owner. The saved database runs the same migrations at the same numbers, so nothing changes for people using the app."
+    }
+  ]
+}

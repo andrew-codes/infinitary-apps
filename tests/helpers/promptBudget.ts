@@ -2,14 +2,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OLLAMA_MIN_CONTEXT } from "../../src/core/pi/ollamaProfile";
 import { LOCAL_CONTEXT_RESERVE } from "../../src/core/pi/ollamaStream";
+import { realTokens } from "./realTokens";
 
 /**
  * The one measurement of the prompt budgets (docs/orchestrator-contract.md,
  * "The fixed-context budget"; docs/testing.md, "The prompt budget's two
  * lines"). Both fixed-context tests and `scripts/prompt-budget.ts` read it.
  *
- * Each budget is derived from the smallest local window; only the captain
- * raises one, when a trim finds that what every task needs no longer fits.
+ * Each budget is held in real tokens (`realTokens`), what the model reads.
+ * It is derived in the app's own count, characters / 4, since that is the unit
+ * the pre-send check of the smallest local window uses, and then restated.
+ * Only the captain raises one, when a trim finds that what every task needs no longer fits.
  * The first mate's budget is its derived one, since its situational guides
  * moved behind a read, and the captain raised a crewmate's by 4,096 tokens
  * after per-task notes were counted and by a further 3,072 tokens (to 33,792)
@@ -32,19 +35,33 @@ const WINDOW_AFTER_RESERVE = OLLAMA_MIN_CONTEXT - LOCAL_CONTEXT_RESERVE;
  */
 const CREWMATE_DERIVED_BUDGET = WINDOW_AFTER_RESERVE / 2;
 
-/** The captain's raises of a crewmate's budget (+4,096, then +3,072), to 33,792. */
-export const CREWMATE_BUDGET = CREWMATE_DERIVED_BUDGET + 7_168;
+/** The captain's raises of a crewmate's budget (+4,096, then +3,072), to 33,792 in the app's count. */
+export const CREWMATE_WINDOW_BUDGET = CREWMATE_DERIVED_BUDGET + 7_168;
+
+/**
+ * Real tokens per token of the app's count, the lowest of the seat's readings
+ * when the unit changed, rounded down. A higher ratio would have let a reading
+ * hold more text than its budget allowed before.
+ */
+const CREWMATE_REAL_PER_WINDOW = 1.295;
+const FIRSTMATE_REAL_PER_WINDOW = 1.343;
+
+/** A crewmate's budget in real tokens. */
+export const CREWMATE_BUDGET = Math.floor(CREWMATE_WINDOW_BUDGET * CREWMATE_REAL_PER_WINDOW);
 
 /**
  * The first mate's budget: the window less ten status blocks of the size
  * FI3-539 recorded (2,938 tokens) and the 4,096 recent tokens shortening
  * always keeps, which is 19,772, raised by 2,048 tokens (21,820) until the
- * AXI change (INF-11011) brings the prompt back down.
+ * AXI change (INF-11011) brings the prompt back down. In the app's count.
  */
-export const FIRSTMATE_BUDGET = WINDOW_AFTER_RESERVE - (10 * 2_938 + 4_096) + 2_048;
+export const FIRSTMATE_WINDOW_BUDGET = WINDOW_AFTER_RESERVE - (10 * 2_938 + 4_096) + 2_048;
+
+/** The first mate's budget in real tokens. */
+export const FIRSTMATE_BUDGET = Math.floor(FIRSTMATE_WINDOW_BUDGET * FIRSTMATE_REAL_PER_WINDOW);
 
 /** The conversation the smallest local window still promises the first mate. */
-export const FIRSTMATE_PROMISED_CONVERSATION = WINDOW_AFTER_RESERVE - FIRSTMATE_BUDGET;
+export const FIRSTMATE_PROMISED_CONVERSATION = WINDOW_AFTER_RESERVE - FIRSTMATE_WINDOW_BUDGET;
 
 /** The captain's "exceed budget by a lot (say 50%)". */
 const HARD_LINE_FACTOR = 1.5;
@@ -68,9 +85,9 @@ export function hardLine(budget: number, factor = HARD_LINE_FACTOR): number {
   return Math.floor(budget * factor);
 }
 
-/** The conversation the smallest local window still holds when the fixed part reaches the hard line. */
-export function roomAtHardLine(budget: number, factor = HARD_LINE_FACTOR): number {
-  return WINDOW_AFTER_RESERVE - hardLine(budget, factor);
+/** The conversation the smallest local window still holds at the hard line, all in the app's count. */
+export function roomAtHardLine(windowBudget: number, factor = HARD_LINE_FACTOR): number {
+  return WINDOW_AFTER_RESERVE - hardLine(windowBudget, factor);
 }
 
 type Counted = { systemPrompt: string; tools: unknown; commandHelp?: unknown };
@@ -78,7 +95,12 @@ type Counted = { systemPrompt: string; tools: unknown; commandHelp?: unknown };
 /** Each fixed part counted since the last `overLine`, while `SERVED_TEXT_OUT` is set. */
 const counted: Counted[] = [];
 
-/** The app's own count of a fixed part (`localInputFits`): characters / 4. */
+/** The app's own count of a fixed part (`localInputFits`): characters / 4, which reads low. */
+export function windowTokens(context: Counted): number {
+  return Math.ceil((context.systemPrompt.length + JSON.stringify(context.tools).length) / 4);
+}
+
+/** The real tokens of a fixed part. */
 export function fixedTokens(context: Counted): number {
   if (process.env.SERVED_TEXT_OUT)
     counted.push({
@@ -86,7 +108,7 @@ export function fixedTokens(context: Counted): number {
       tools: context.tools,
       ...(context.commandHelp ? { commandHelp: context.commandHelp } : {}),
     });
-  return Math.ceil((context.systemPrompt.length + JSON.stringify(context.tools).length) / 4);
+  return realTokens(context.systemPrompt) + realTokens(JSON.stringify(context.tools));
 }
 
 /**

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-card-scroll-after-body-redraws",
+      "kind": "fix",
+      "area": "cards",
+      "title": "On Android the app no longer closes as you scroll a card whose words just drew again",
+      "body": "On an Android phone, the app could close as you scrolled a card on Home after you had tapped in the card's words and they drew again, such as when the card changed or the app's theme did. Scrolling now keeps going, and the card shows its new words.",
+      "noPicture": "The card looks the same before and after; the fix only stops the app from closing during a scroll, which a still picture does not show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

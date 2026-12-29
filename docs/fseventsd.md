@@ -7,20 +7,24 @@ The prompt opens only on the Mac in front of the person; a Mac not yet in reach,
 Turning it off withdraws an open card, except one whose restart prompt is still waiting, which is withdrawn once that prompt's three minutes pass.
 The optional daemon reading does not hold up ordinary CPU or memory sampling.
 The reading uses the footprint that `top` reports, already including compressed memory, and processor use as a percentage of one core.
-The memory warning identifies this footprint separately from task resident memory and swap.
+The memory warning identifies this footprint separately from what tasks hold and swap.
 A footprint over 1 GB raises one first-mate notice per process identity and a card naming the Mac and its reading.
 A healthy copy typically uses a few megabytes; brief growth can subside, so Infinitary restarts the service on its own only where the person turned on automatic restart, and only past 2 GB.
 
 ## Restart on that Mac
 
 Choose Restart file change service on the affected Mac to open the macOS administrator prompt.
-Infinitary does not read or store the administrator password.
-From another computer, open Restart from Terminal on the card and run its one line on the affected Mac.
-Both paths check the daemon’s identity and footprint, save a ten-second diagnostic, then recheck identity and ensure the footprint still exceeds 1 GB before signaling it.
+That local prompt belongs to macOS; Infinitary receives no password from it.
+If that Mac runs the first mate, Restart file change service in a paired computer's window reviews the same one-time command over SSH (`docs/required-actions.md`, "Running from another computer").
+The current incident must still name that Mac and process; the first mate records the pending restart before allowing the command and waits for a replacement reading afterwards.
+During the SSH run the card in every window says Running over SSH instead of asking for approval in a macOS prompt.
+The SSH choice does not install the separate automatic restart job.
+Restart from Terminal on the card still gives the manual command for the affected Mac.
+All paths check the daemon’s identity and footprint, save a ten-second diagnostic, then recheck identity and ensure the footprint still exceeds 1 GB before signaling it.
 An identity mismatch, a healthy reading, or a failed sample does not signal the daemon.
 After the sample, the same step sends `SIGUSR1`, which makes the daemon log its client list (each client's process, path count, events and bytes held), and saves the next ten seconds of the daemon's log beside the sample as `fseventsd.clients.txt`; a failure there does not hold up the restart.
 The sample and client list stay on that Mac in a private administrator-owned directory under `/private/var/tmp`. macOS starts a fresh copy; the card measures the new footprint before reporting the difference.
-The in-app restart uses the footprint measured immediately before signaling.
+The native restart uses the footprint measured immediately before signaling; the SSH restart compares the last reading before the request with the replacement.
 The card reports an unconfirmed restart if the replacement cannot be measured within the confirmation window.
 Reopening Infinitary does not replay a pending restart.
 Do not assume this difference is the change in free RAM or swap.
@@ -28,6 +32,40 @@ Do not assume this difference is the change in free RAM or swap.
 Restarting does not change your file contents, but applications watching files can miss changes, lose a watch or rescan files.
 Infinitary reopens its own long-running Claude Code attachments on their next turn once it observes a new copy, without interrupting the current turn.
 It does not reopen other applications’ watches.
+
+## The app's own folder watches
+
+The app keeps answering while the service restarts,
+whoever restarted it,
+because on a Mac it watches folders through a small program of its own,
+`infinitary-folder-watch` (`scripts/folder-watch.c`),
+never in its own process.
+When the service ends,
+CoreFoundation tells each program that watches on a run loop,
+as Node's `fs.watch` does,
+on that program's main dispatch queue,
+whichever thread opened the watch,
+and FSEvents registers the watch again right there with a call that returns only once the new copy answers.
+In the app that queue is the main thread, so with `fs.watch` it stopped for as long as the new copy took to be ready: 58 seconds on a busy Mac (INF-18705).
+A worker thread changes nothing, and a plain Node child never drains that queue, so its watches hear nothing more after a restart.
+The program watches on a dispatch queue of its own, so only it waits, and it hears the changes that follow the restart.
+
+`watchFolder` (`src/core/folderWatch.ts`) is the one way the app's processes watch a folder, and the `folder-watch` lint refuses `fs.watch` anywhere else in `src/`.
+A window, `run` and the work mode each point it at the shipped program before their first watch (`src/main/folderWatchProgram.ts`); Windows and Linux use `fs.watch`.
+A watch on a file, such as a database's log, uses the kernel's own file events and never waits for the service.
+The reading of force stops (`docs/run.md`, "When the command does not answer") starts a program of its own from its thread, so a stuck main thread does not hold it up.
+
+The program starts with a process's first watch, ends with its last, and ends when its input closes, so it never outlives the app; it holds about 2 MB.
+Ended early, it is started again a second later and each watch's reader is told that any name may have changed.
+A program that is missing or ends early four times in a row is given up, and the process goes on with `fs.watch`.
+Its watches then tell no change of the watched folder itself, as the program does not, though `fs.watch` names one by the folder's own name (a Mac says late that a folder just made was made).
+It takes each change from the service at once and keeps up to 4 MB the app has not read yet,
+since the service holds in its own memory whatever a slow program leaves;
+past that it lets changes go and says so.
+As with `fs.watch`, a change the system itself drops, under a busy disk or across a restart, is not told, so each reader keeps a slower look of its own.
+The release gate (`scripts/verify-app.sh`) refuses a build whose copy is missing or lacks the release signature.
+
+To measure a restart, use a disposable Mac, never one someone uses: end `fseventsd` as root, stop its new copy with `SIGSTOP` before it answers anyone, and let it go after a known time.
 
 ## Automatic restart
 

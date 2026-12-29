@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The branch check's Languages on main step (ci.yml; docs/testing.md, "A
-# pushed branch"): the catalog check, the docs site's Keyboard page check and
-# its languages check, which `pnpm check` runs at the branch's own version,
+# pushed branch"): the catalog check, the docs site's Keyboard page check, its
+# languages check and the review records check, which `pnpm check` runs at the branch's own version,
 # run again on the branch merged onto main's current version, as the batch
 # will read them. A language main gained after the branch left it then
 # refuses the branch's missing words or out-of-step pages here rather than

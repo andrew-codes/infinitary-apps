@@ -116,6 +116,20 @@ export function volatile(turn: string): Record<string, string> {
  */
 export const NUMBER_LIKE_ID = /"\d+(?:e\d+)?"/;
 
+/**
+ * Whether the turn quotes a drawn id that reads as a number. The captain's `words` read the same
+ * in the free preparation and the live run, so a number they quote, such as edition = "2021", or
+ * an id-shaped token they hold never counts.
+ */
+export function drewNumberLikeId(turn: string, words = ""): boolean {
+  const theirs = new Set(Object.values(volatile(words)));
+  return Object.values(volatile(turn)).some((id) => {
+    const quoted = `"${id}"`;
+    // The whole id must read as a number: a scratch path can run on over other quoted values.
+    return NUMBER_LIKE_ID.exec(quoted)?.[0] === quoted && turn.includes(quoted) && !theirs.has(id);
+  });
+}
+
 async function showCase(test: SignOffCase, dir: string, model: { provider: string; id: string }, protectedDirs: readonly string[]) {
   const host = await approvalHost(test, dir, model, protectedDirs);
   let cardId: string;
@@ -143,11 +157,11 @@ async function showCase(test: SignOffCase, dir: string, model: { provider: strin
 export const signOffHost: typeof approvalHost = async (test, dir, model, protectedDirs) => {
   let shown = await showCase(test as SignOffCase, join(dir, "attempt-1"), model, protectedDirs);
   // Fresh ids each attempt; five number-like draws in a row are vanishingly rare.
-  for (let attempt = 2; NUMBER_LIKE_ID.test(shown.turn) && attempt <= 5; attempt++) {
+  for (let attempt = 2; drewNumberLikeId(shown.turn) && attempt <= 5; attempt++) {
     await shown.host.close();
     shown = await showCase(test as SignOffCase, join(dir, `attempt-${attempt}`), model, protectedDirs);
   }
-  if (NUMBER_LIKE_ID.test(shown.turn)) throw new Error("Every attempt drew an id that reads as a number");
+  if (drewNumberLikeId(shown.turn)) throw new Error("Every attempt drew an id that reads as a number");
   const { host, cardId, turn } = shown;
   return {
     ...host,

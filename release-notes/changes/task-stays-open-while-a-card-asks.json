@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "task-stays-open-while-a-card-asks",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Answering one card no longer takes another away",
+      "body": "When a task has two cards asking you something, your choice on one still acts at once, and the other stays with its buttons. Once you have answered them all, the task closes by itself or the first mate closes it. An app approval counts too when it would send or change something, but not when it only reads or opens a page. The first mate can no longer drop such a task on its own.",
+      "noPicture": "Both cards look as before; the change is that the second one stays after you answer the first.",
+      "noDocsSite": "No docs site page says when answering a card closes its task.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

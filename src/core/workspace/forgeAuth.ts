@@ -1,5 +1,6 @@
 import { forgeOf, forgePlace, GITHUB_COM, type KnownForgeHost } from "@shared/forge";
 import { signInHost, signsInTo } from "@shared/forgeKinds";
+import { type ProjectBlock, projectBlockText } from "@shared/projectBlocks";
 
 /** A host refusal that the app's own sign-in for that host can recover. */
 export class ForgeAuthRequiredError extends Error {
@@ -13,6 +14,56 @@ export class ForgeAuthRequiredError extends Error {
     super(message);
     this.name = "ForgeAuthRequiredError";
   }
+}
+
+/** A host refused a project to a sign-in that works elsewhere, for the organization it names. */
+export class OrganizationBlocksError extends Error {
+  constructor(readonly block: ProjectBlock) {
+    super(projectBlockText(block));
+    this.name = "OrganizationBlocksError";
+  }
+}
+
+/** Everything a failed git command printed. */
+function gitWords(caught: unknown): string {
+  const failure = caught as { stderr?: unknown; message?: unknown };
+  return [failure?.stderr, failure?.message]
+    .filter((part): part is string => typeof part === "string")
+    .join("\n");
+}
+
+/**
+ * A host's own HTTPS address, or the app's git endpoint's for it
+ * (`gitEndpoint/`), which git names when the host refused the sign-in the
+ * endpoint added.
+ */
+function httpsOf(name: string): RegExp {
+  const host = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    `(?:https://(?:[^\\s/'@]+@)?${host}(?::\\d+)?|http://127\\.0\\.0\\.1:\\d+/forge/${host})(?:/|['"\\s])`,
+    "i",
+  );
+}
+
+/**
+ * Whether git says, over HTTPS, that the project's host answered and
+ * refused it to the sign-in it was asked with: GitHub's 404 for a project the
+ * sign-in may not see, or its 403. The host's API can then say why
+ * (`ProjectBlocks`). An SSH address uses the person's own key, which no
+ * organization's app restriction reaches, and a lost connection says nothing.
+ */
+export function projectRefused(
+  origin: string | null | undefined,
+  caught: unknown,
+  known: readonly KnownForgeHost[] = [],
+): boolean {
+  const where = forgeOf(origin, known);
+  if (!signsInTo(where.kind) || !where.host) return false;
+  const words = gitWords(caught);
+  return (
+    httpsOf(where.host).test(words) &&
+    /repository '[^']+' not found|The requested URL returned error: 40[34]\b/i.test(words)
+  );
 }
 
 /**
@@ -40,18 +91,8 @@ export function forgeAuthRequired(
     !known.some((entry) => entry.host === where.host && entry.kind === where.kind)
   )
     return undefined;
-  const failure = caught as { stderr?: unknown; message?: unknown };
-  const message = [failure?.stderr, failure?.message]
-    .filter((part): part is string => typeof part === "string")
-    .join("\n");
-  const host = where.host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // The host's own address, or the app's git endpoint's for it
-  // (`gitEndpoint/`), which git names when the host refused the sign-in the
-  // endpoint added.
-  const https = new RegExp(
-    `(?:https://(?:[^\\s/'@]+@)?${host}(?::\\d+)?|http://127\\.0\\.0\\.1:\\d+/forge/${host})(?:/|['"\\s])`,
-    "i",
-  );
+  const message = gitWords(caught);
+  const https = httpsOf(where.host);
   // No credential helper answers a host the app signs in to but has no
   // sign-in for yet, and git may not ask the person.
   const unableToPrompt =

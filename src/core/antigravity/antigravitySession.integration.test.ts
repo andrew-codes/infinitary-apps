@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +24,7 @@ import { codingSpec } from "../../../tests/helpers/codingSession";
 import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
+import { processRoots } from "../placed/processRoots";
 import { actionKey } from "../policy/actionOrder";
 import type { ActionGateAsk } from "../policy/gateCall";
 import type { ModelSession, SessionEvent, SessionResume, SessionSpec } from "../session/session";
@@ -372,6 +374,26 @@ describe.runIf(process.platform === "linux")("an Antigravity crewmate's program 
 });
 
 describe("an Antigravity crewmate", () => {
+  // The program runs the crewmate's commands itself, so the heavy-run line knows its runs as the
+  // task's only through the program (docs/heavy-runs.md, "Whose group it is").
+  it("keeps its program as its task's until the program ends", async () => {
+    const run = setUp({
+      version: "1.5.4",
+      models: [GEMINI],
+      currentModel: GEMINI.id,
+      turns: [[{ say: "Done." }]],
+    });
+    const before = new Set(processRoots.read().keys());
+    const kept = () => [...processRoots.read()].filter(([pid]) => !before.has(pid));
+    const session = await run.start();
+    expect(kept()).toEqual([[expect.any(Number), run.spec.owner]]);
+    // INF-18541's approved plan ends a held command, and the program itself is its crewmate's session.
+    expect(kept().map(([pid]) => processRoots.sessions().has(pid))).toEqual([true]);
+    session.dispose();
+    await session.closed();
+    expect(kept()).toEqual([]);
+  });
+
   it("runs a turn through the program, serves the app's tools and keeps a record the app reads", async () => {
     const run = setUp({
       version: "1.5.4",
@@ -1059,6 +1081,31 @@ describe("an Antigravity crewmate", () => {
       expect(head).toContain(`- print-layout (${join(skill, "SKILL.md")}): Lay out a print sheet.`);
     }
     expect(reopened?.[1]).toBe("Continue.");
+  });
+
+  // Nothing a crewmate is served as its project's own comes from outside its
+  // working copy, and it is told what was left out (docs/delivery-rigor.md,
+  // "Why instruction first").
+  it("serves none of the working copy's instructions and skills that lead out of it, and says which", async () => {
+    const run = setUp({ turns: [[{ say: "One." }]] });
+    const elsewhere = scratchDir("infinitary-agy-elsewhere-");
+    const skills = join(run.cwd, ".claude", "skills");
+    mkdirSync(skills, { recursive: true });
+    mkdirSync(join(elsewhere, "print-layout"));
+    writeFileSync(join(elsewhere, "rules.md"), "Kept somewhere else.");
+    writeFileSync(
+      join(elsewhere, "print-layout", "SKILL.md"),
+      "---\nname: print-layout\ndescription: Kept somewhere else.\n---\n",
+    );
+    writeFileSync(join(run.cwd, "CLAUDE.md"), "Run pnpm check before every push.");
+    symlinkSync(join(elsewhere, "rules.md"), join(run.cwd, "AGENTS.md"));
+    symlinkSync(join(elsewhere, "print-layout"), join(skills, "print-layout"), "junction");
+    const session = await run.start();
+    await session.prompt("Begin.");
+    const head = run.prompts()[0]?.[0];
+    expect(head).toContain("Run pnpm check before every push.");
+    expect(head).toContain("AGENTS.md, .claude/skills/print-layout");
+    expect(head).not.toContain("Kept somewhere else.");
   });
 
   it("keeps a steer for the next turn, never sending it into the running one", async () => {

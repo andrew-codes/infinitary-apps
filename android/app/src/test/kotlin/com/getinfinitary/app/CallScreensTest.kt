@@ -7,11 +7,15 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.getinfinitary.kit.PhoneCall
 import com.getinfinitary.kit.PhoneCallAudio
+import com.getinfinitary.kit.PhoneCallOutput
+import com.getinfinitary.kit.PhoneCallPlayed
 import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneRequest
@@ -44,13 +48,19 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class CallScreensTest : PhoneScreenFixture() {
-    @After fun ownSoundAgain() { phoneCallSound = ::PhoneCallSound }
+    @After fun ownSoundAgain() { phoneCallSound = ::PhoneCallSound; Silence.heard = null }
 
     @Test fun call() = drawCall("light")
     @Test @Config(qualifiers = "+night") fun callInDark() = drawCall("dark", dark = true)
     @Test @Config(qualifiers = "+ar") fun callInArabic() = drawCall("arabic")
     @Test @Config(fontScale = 2.0f) fun callAtTwiceTheTextSize() = drawCall("text-200")
     @Test @Config(qualifiers = WIDE) fun callOnAWideTablet() = drawCall("wide", wide = true)
+
+    @Test fun turns() = drawTurns("light")
+    @Test @Config(qualifiers = "+night") fun turnsInDark() = drawTurns("dark", dark = true)
+    @Test @Config(qualifiers = "+ar") fun turnsInArabic() = drawTurns("arabic", arabic = true)
+    @Test @Config(fontScale = 2.0f) fun turnsAtTwiceTheTextSize() = drawTurns("text-200")
+    @Test @Config(qualifiers = WIDE) fun turnsOnAWideTablet() = drawTurns("wide")
 
     /** The phones start "the same call with the home computer's first mate", so a computer that holds none offers none. */
     @Test fun aComputerFromBeforeCallsOffersNone() {
@@ -108,14 +118,86 @@ class CallScreensTest : PhoneScreenFixture() {
         compose.onNodeWithTag("card-action-publish").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
-    private fun liveCall(): Pair<StandInComputer, PhoneSession> {
+    /**
+     * INF-15922's approved plan, "one bubble and one line per exchange": the bubble opens with the spoken mark alone, fills
+     * with words that keep their newest end in sight, holds the words added before the answer beside the request, and its
+     * line is Working, then the answer; the voice's words stop where the captain cut in; and a card answered by voice stands
+     * under the bubble that asked for it.
+     */
+    private fun drawTurns(look: String, dark: Boolean = false, arabic: Boolean = false) {
+        val (computer, session) = liveCall(dark)
+        val long = if (arabic) "وهل هناك أي شيء عن الميناء أو الإصدار أو التذييل يجب أن أنظر إليه قبل الغداء اليوم؟"
+            else "And is there anything about the harbour, the release or the footer that I should look at before lunch today?"
+        fun turn(vararg fields: Pair<String, Any?>) {
+            val whole = mapOf("key" to "c.1", "words" to emptyList<Any>(), "requests" to emptyList<Any>(), "presses" to emptyList<Any>(),
+                "hearing" to false, "working" to false) + fields
+            fun drawn() = session.call.turns.value.map { it.turn }
+            val before = drawn()
+            says(computer, "kind" to "turn", "turn" to whole)
+            // The session decodes off the main thread, which an idle screen does not wait for.
+            until { computer.answer(); drawn() != before }
+            // Past the cross-fade between a line's two ways to draw.
+            compose.mainClock.advanceTimeBy(600)
+            compose.waitForIdle()
+        }
+        fun word(id: String, text: String, settled: Boolean, sent: Boolean) = mapOf("id" to id, "text" to text, "settled" to settled, "sent" to sent)
+        fun reads(tag: String, words: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).assertTextEquals(words)
+
+        turn("hearing" to true)
+        compose.onNodeWithTag("last-turn", useUnmergedTree = true).assert(hasAnyDescendant(hasTestTag("spoken-mark")))
+        reads("last-turn-you", "")
+        picture("call-turn-heard-$look")
+
+        turn("hearing" to true, "words" to listOf(word("w1", long, settled = false, sent = false)))
+        reads("last-turn-you", long)
+        picture("call-turn-arriving-$look")
+
+        val request = mapOf("id" to "r1", "ask" to "ask-1", "text" to "Show me the next.", "open" to true)
+        turn("working" to true, "requests" to listOf(request), "words" to listOf(
+            word("w1", "Show me the next.", settled = true, sent = true), word("w2", "important card", settled = true, sent = false),
+        ))
+        reads("last-turn-you", "Show me the next. important card")
+        reads("last-turn-reply", PhoneMessages.`phoneComposerWorking`())
+        picture("call-turn-added-$look")
+
+        val whole = listOf(mapOf("id" to "r2", "ask" to "ask-2", "text" to long, "open" to false))
+        turn("requests" to whole, "answer" to "The next important card is in front of you.", "closed" to "answered")
+        reads("last-turn-you", long)
+        reads("last-turn-reply", "The next important card is in front of you.")
+        picture("call-turn-answered-$look")
+
+        val reply = "All calm here. Three tasks are running, two are done since breakfast, and nothing waits on you."
+        Silence.heard = PhoneCallPlayed(1.2, 6.0)
+        turn("key" to "c.2", "words" to listOf(word("w3", "How are we?", settled = true, sent = false)),
+            "voice" to mapOf("reply" to "v", "text" to reply, "ended" to "cut"))
+        reads("last-turn-reply", "All calm here.")
+        picture("call-turn-cut-$look")
+
+        turn("key" to "c.3", "words" to listOf(word("w4", "Publish it, please.", settled = true, sent = true)),
+            "presses" to listOf(mapOf("id" to "p1", "move" to "card.press")), "closed" to "answered")
+        reads("last-turn-you", "Publish it, please.")
+        assertEquals("One bubble for each exchange", listOf("call:c.1", "call:c.2", "call:c.3"), session.call.turns.value.map { it.id })
+    }
+
+    /** "A phone whose home sends no turn snapshots keeps today's captions" (INF-15922's plan, part call-turns-phones). */
+    @Test fun anOlderComputersWordsShowUntilTheirRoundIsRecorded() {
+        val (computer, session) = liveCall()
+        says(computer, "kind" to "words", "who" to "captain", "text" to "Which card needs me first?")
+        says(computer, "kind" to "words", "who" to "first-mate", "text" to "The harbour card does.")
+        until { computer.answer(); session.call.turns.value.singleOrNull()?.said == "The harbour card does." }
+        compose.onNodeWithTag("last-turn-you", useUnmergedTree = true).assertTextEquals("Which card needs me first?")
+        compose.onNodeWithTag("last-turn-reply", useUnmergedTree = true).assertTextEquals("The harbour card does.")
+        picture("call-older-home-light")
+    }
+
+    private fun liveCall(dark: Boolean = false): Pair<StandInComputer, PhoneSession> {
         phoneCallSound = { _, _ -> Silence }
         val computer = StandInComputer(OFFERS + mapOf(
             PhoneRequest.`liveVoice`.raw to StandInComputer.json(mapOf("state" to "ready")),
             PhoneRequest.`callStart`.raw to StandInComputer.json(mapOf("started" to true, "callId" to CALL)),
             PhoneRequest.`callMoved`.raw to StandInComputer.json(true),
         ))
-        val session = inReach(computer, changes = listOf(PhoneContract.callsOffered, PhoneContract.callVoiceMoves, PhoneContract.callVoiceHeldPresses))
+        val session = inReach(computer, dark = dark, changes = listOf(PhoneContract.callsOffered, PhoneContract.callVoiceMoves, PhoneContract.callVoiceHeldPresses))
         until { computer.answer(); session.homeOffersCalls.value }
         compose.onNodeWithTag("call-start").performClick()
         until { computer.answer(); computer.invokes.any { it["channel"].text == PhoneRequest.`callStart`.raw } }
@@ -155,8 +237,8 @@ class CallScreensTest : PhoneScreenFixture() {
         }
         says(computer, "kind" to "words", "who" to "captain", "text" to "Which card needs me first?")
         says(computer, "kind" to "words", "who" to "first-mate", "text" to "The harbour card does.")
-        until { computer.answer(); session.call.shown.value.caption?.mate == "The harbour card does." }
-        compose.onNodeWithTag("call-caption-mate", useUnmergedTree = true).assertTextEquals("The harbour card does.")
+        until { computer.answer(); session.call.turns.value.singleOrNull()?.said == "The harbour card does." }
+        compose.onNodeWithTag("last-turn-reply", useUnmergedTree = true).assertTextEquals("The harbour card does.")
         whole("call-end"); whole("call-mute")
         picture("call-$look")
 
@@ -176,8 +258,17 @@ class CallScreensTest : PhoneScreenFixture() {
         says(computer, "kind" to "state", "state" to "ended", "ended" to "provider-closed")
         until { computer.answer(); !session.call.on }
         compose.onNodeWithTag("call-problem").assertTextEquals(PhoneMessages.`phoneCallDropped`())
-        whole("call-problem-action"); whole("call-start")
+        whole("call-problem-action"); whole("call-problem-dismiss"); whole("call-start")
         picture("call-dropped-$look")
+
+        // The captain's ask of the dropped call's line: "this banner should have a dismiss button, right?"
+        val starts = { computer.invokes.count { it["channel"].text == PhoneRequest.`callStart`.raw } }
+        val started = starts()
+        compose.onNodeWithTag("call-problem-dismiss").performClick()
+        computer.answer()
+        compose.onNodeWithTag("call-problem").assertDoesNotExist()
+        whole("call-start")
+        assertEquals("Dismiss calls nobody", started, starts())
     }
 
     /** On the screen with no part of it cut off. */
@@ -192,15 +283,18 @@ class CallScreensTest : PhoneScreenFixture() {
 
     private object Silence : PhoneCallAudio {
         override suspend fun allowed() = true
-        override suspend fun start(hear: (FloatArray) -> Unit, lost: () -> Unit) {}
-        override fun play(pcm: ByteArray) {}
+        override suspend fun start(hear: (FloatArray) -> Unit, lost: () -> Unit, played: (PhoneCallOutput) -> Unit) {}
+        /** How much of every reply the captain has heard. */
+        var heard: PhoneCallPlayed? = null
+        override fun play(pcm: ByteArray, reply: String?) {}
+        override fun played(reply: String) = heard
         override fun cut() {}
         override fun stop() {}
         override val speaking = false
         override val level = 0.0
     }
 
-    private companion object {
+    internal companion object {
         const val CALL = "call-1"
         /** A computer on an alpha build, which offers calls. */
         val OFFERS = mapOf(PhoneRequest.`callShown`.raw to StandInComputer.json(mapOf("shown" to true)))

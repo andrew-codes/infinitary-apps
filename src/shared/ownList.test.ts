@@ -194,6 +194,36 @@ describe("joining a computer's own list to the one list", () => {
   });
 });
 
+// The approved plan for a theme's look: a computer on a build from before looks heard the shared
+// list without them, so joining with that copy must not split a theme in two.
+describe("joining own themes that carry a look", () => {
+  const square: SavedOwnTheme = {
+    id: "own-moss",
+    name: "Moss",
+    colors: MOSS,
+    look: { corners: 0 },
+  };
+  const { look: _look, ...plain } = square;
+
+  it("takes a joining theme without its look as the kept one, look and all", () => {
+    expect(
+      joinOwnList({ ...NO_OWN_LIST, themes: [square] }, { ...NO_OWN_LIST, themes: [plain] }),
+    ).toEqual({
+      list: { styles: [], themes: [square] },
+      renamed: { styles: {}, themes: {} },
+    });
+  });
+
+  it("keeps both when the joining one has a look of its own", () => {
+    const round = { ...square, look: { corners: 24 } };
+    const joined = joinOwnList(
+      { ...NO_OWN_LIST, themes: [square] },
+      { ...NO_OWN_LIST, themes: [round] },
+    );
+    expect(joined.list.themes).toEqual([square, { ...round, id: "own-moss-2", name: "Moss 2" }]);
+  });
+});
+
 describe("removing one own style or theme", () => {
   // Bounded check: every saved list of up to three themes, removing each id
   // any theme above has. A saved list holds each id once, so the one named

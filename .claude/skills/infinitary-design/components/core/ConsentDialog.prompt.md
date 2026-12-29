@@ -28,8 +28,11 @@ Closing gives focus back to what opened it: the switch, the menu's button, or th
 **On a card.**
 A consent the app raises as a card, adding a runbook or a panel someone else made, takes the same rows inside the card's body (`dl.inf-grants`), not the dialog.
 The card's title says the act ("Add Studio workflows?", "Add the PR checks panel by Acme?"); its body never repeats it.
+A panel from a folder that names no maker has nothing after its title ("Add the My clock panel?"), and a project's own panel is from its project, never by it ("Add the Deploys panel from harbour?").
 A runbook's description leads, then the rows: From (the author, then the whole source in mono on its own line at `--text-sm` / `--fg-3`, a folder's own name lit in `--fg-1`), Reaches, Turns off (only when it replaces a built-in) and Shows a panel or Shows panels, one value for each panel: its name, then one `--text-sm` line for each thing it may do.
 A panel's own card has From, Reads, Uses, Moves and Changes, the settings it may change, one value each.
+When a folder's panel names no maker, From starts with the whole folder, and a quiet sentence under it says "It names no maker, so it shows as one of your own panels."
+A newer version's card, "Update the My clock panel?", opens with a sentence above the rows saying what differs: that it no longer names its maker, whom the sentence names, that it asks for something different, or both.
 Labels sit in a column of their own at `--text-sm` / `--fg-3`, values at `--fg-2` with names at weight 500 in `--fg-1`, baseline aligned, `--space-2` between rows and `--space-4` between the columns.
 Under the rows one quiet line at `--text-sm` / `--fg-3` says what holds for every panel once: it runs no code of its own and sends nothing off this computer.
 Every permission stays in the open in plain words; the exact names, each integration's rule and reason, the moves and settings fine print and what a panel keeps fold under a borderless Full details, with a `h6` per panel on a runbook's card.

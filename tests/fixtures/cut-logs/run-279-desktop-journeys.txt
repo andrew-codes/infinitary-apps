@@ -1,0 +1,61 @@
+2026-12-27T18:27:08.4771420Z ··F
+2026-12-27T18:27:08.5834280Z ##[error]  1) [desktop] › tests/e2e/task-browser-small-view.spec.ts:236:1 › a paired phone gets one sharp still of a page that rests, which the page does not notice @mac-only 
+    Error: expect(received).toHaveLength(expected)
+
+    Expected length: 1
+    Received length: 2
+    Received array:  [[Object], [Object]]
+
+      251 |     const drawn = jpegSize(Buffer.from(still.data, "base64"));
+      252 |     expect([drawn?.width, drawn?.height]).toEqual([2 * still.width, 2 * still.height]);
+    > 253 |     expect(pictures(phone).filter((frame) => frame.data === still.data)).toHaveLength(1);
+          |                                                                          ^
+      254 |     expect(pictures(phone).at(-2)?.sharp).toBeUndefined();
+      255 |     expect(pictures(other).some((frame) => "field" in frame || "sharp" in frame)).toBe(false);
+      256 |   } finally {
+        at /Users/runner/work/infinitary-apps/infinitary-apps/Application Support/firstmate/tests/e2e/task-browser-small-view.spec.ts:253:74
+2026-12-27T18:28:11.5672360Z ··[host-env] children search the interactive path, 46 entries
+2026-12-27T18:28:21.6893620Z ·warning: You appear to have cloned an empty repository.
+2026-12-27T18:28:23.8552230Z [workspace] cleaning up /private/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/infinitary-runs/e2e-10009-Tdgtjw/infinitary-e2e-web-search-beside-computer-Z2cwjh/repos/.cloning-d3db0017: fatal: cannot change to '/private/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/infinitary-runs/e2e-10009-Tdgtjw/infinitary-e2e-web-search-beside-computer-Z2cwjh/repos/.cloning-d3db0017': No such fi...; not again for 1 h
+2026-12-27T18:28:31.0462270Z ·
+2026-12-27T18:28:31.0478930Z 
+2026-12-27T18:28:31.0540020Z   1) [desktop] › tests/e2e/task-browser-small-view.spec.ts:236:1 › a paired phone gets one sharp still of a page that rests, which the page does not notice @mac-only 
+2026-12-27T18:28:31.0544850Z 
+2026-12-27T18:28:31.0545740Z     Error: expect(received).toHaveLength(expected)
+2026-12-27T18:28:31.0547450Z 
+2026-12-27T18:28:31.0548200Z     Expected length: 1
+2026-12-27T18:28:31.0549370Z     Received length: 2
+2026-12-27T18:28:31.0550510Z     Received array:  [[Object], [Object]]
+2026-12-27T18:28:31.0551200Z 
+2026-12-27T18:28:31.0552040Z       251 |     const drawn = jpegSize(Buffer.from(still.data, "base64"));
+2026-12-27T18:28:31.0554300Z       252 |     expect([drawn?.width, drawn?.height]).toEqual([2 * still.width, 2 * still.height]);
+2026-12-27T18:28:31.0593610Z     > 253 |     expect(pictures(phone).filter((frame) => frame.data === still.data)).toHaveLength(1);
+2026-12-27T18:28:31.0596450Z           |                                                                          ^
+2026-12-27T18:28:31.0598490Z       254 |     expect(pictures(phone).at(-2)?.sharp).toBeUndefined();
+2026-12-27T18:28:31.0600570Z       255 |     expect(pictures(other).some((frame) => "field" in frame || "sharp" in frame)).toBe(false);
+2026-12-27T18:28:31.0602090Z       256 |   } finally {
+2026-12-27T18:28:31.0621910Z         at /Users/runner/work/infinitary-apps/infinitary-apps/Application Support/firstmate/tests/e2e/task-browser-small-view.spec.ts:253:74
+2026-12-27T18:28:31.0622920Z 
+2026-12-27T18:28:31.0623920Z     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0625410Z     test-results/runs/20261227T181109Z-10009/task-browser-small-view-a--d11be-ch-the-page-does-not-notice-desktop/test-failed-1.png
+2026-12-27T18:28:31.0626730Z     ────────────────────────────────────────────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0627120Z 
+2026-12-27T18:28:31.0627610Z     attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0628830Z     test-results/runs/20261227T181109Z-10009/task-browser-small-view-a--d11be-ch-the-page-does-not-notice-desktop/test-failed-2.png
+2026-12-27T18:28:31.0629890Z     ────────────────────────────────────────────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0630760Z 
+2026-12-27T18:28:31.0631540Z     Error Context: test-results/runs/20261227T181109Z-10009/task-browser-small-view-a--d11be-ch-the-page-does-not-notice-desktop/error-context.md
+2026-12-27T18:28:31.0632090Z 
+2026-12-27T18:28:31.0632590Z     attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0633830Z     test-results/runs/20261227T181109Z-10009/task-browser-small-view-a--d11be-ch-the-page-does-not-notice-desktop/trace.zip
+2026-12-27T18:28:31.0634860Z     Usage:
+2026-12-27T18:28:31.0635100Z 
+2026-12-27T18:28:31.0635920Z         pnpm exec playwright show-trace test-results/runs/20261227T181109Z-10009/task-browser-small-view-a--d11be-ch-the-page-does-not-notice-desktop/trace.zip
+2026-12-27T18:28:31.0636710Z 
+2026-12-27T18:28:31.0637260Z     ────────────────────────────────────────────────────────────────────────────────────────────────
+2026-12-27T18:28:31.0637700Z 
+2026-12-27T18:28:31.0638070Z   1 failed
+2026-12-27T18:28:31.0639220Z     [desktop] › tests/e2e/task-browser-small-view.spec.ts:236:1 › a paired phone gets one sharp still of a page that rests, which the page does not notice @mac-only 
+2026-12-27T18:28:31.0640440Z   55 passed (17.4m)
+2026-12-27T18:28:31.0676890Z ##[notice]  1 failed
+    [desktop] › tests/e2e/task-browser-small-view.spec.ts:236:1 › a paired phone gets one sharp still of a page that rests, which the page does not notice @mac-only 

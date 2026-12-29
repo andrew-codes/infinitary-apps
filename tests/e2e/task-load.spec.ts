@@ -2,10 +2,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { HERE } from "../../src/shared/deviceNames";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { loadRunWords } from "../../src/shared/load";
-import { TASK_USE_UNAVAILABLE } from "../../src/shared/resources";
+import { taskResourceWords } from "../../src/shared/resources";
 import { launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
+import { failHomeReading, homeSchedulerOn } from "./placementMemory";
 import { promptInput } from "./prompt";
 import { expandDock, expectRecordBody, pressRow, recordCard, taskKey } from "./rails";
 import { readSavedData } from "./savedData";
@@ -31,22 +33,7 @@ test("a declared run waits visibly, starts after readings recover, and releases 
   let work: string | undefined;
   try {
     const { page } = app;
-    await app.app.evaluate(() => {
-      (
-        globalThis as typeof globalThis & { loadFixtureMemory?: typeof process.getSystemMemoryInfo }
-      ).loadFixtureMemory = process.getSystemMemoryInfo;
-      process.getSystemMemoryInfo = () => {
-        throw new Error("Isolated unavailable load reading");
-      };
-    });
-    await expect
-      .poll(async () => {
-        const view = await page.evaluate(() =>
-          window.infinitary.plugins.read("computers.resources", {}),
-        );
-        return view.computers.find((computer) => computer.computerId === null)?.reading.status;
-      })
-      .toBe("unknown");
+    const restoreReading = await failHomeReading(app);
     await promptInput(page).fill(`${SPAWN_PROMPT_MARKER} ${LOAD_RUN_MARKER}`);
     await promptInput(page).press("Enter");
     const key = await taskKey(page, LOAD_RUN_MARKER);
@@ -87,21 +74,29 @@ test("a declared run waits visibly, starts after readings recover, and releases 
     const row = recordCard(page).locator("[data-task-load]");
     await expect(row).toHaveText(loadRunWords(waiting, HERE.this));
     await expect(recordCard(page).locator("[data-task-resource-use]")).toHaveText(
-      TASK_USE_UNAVAILABLE,
+      m.uiTaskResourceUseUnavailable(),
     );
-    await app.app.evaluate(() => {
-      const original = (
-        globalThis as typeof globalThis & { loadFixtureMemory?: typeof process.getSystemMemoryInfo }
-      ).loadFixtureMemory;
-      if (!original) throw new Error("Missing native memory reader");
-      process.getSystemMemoryInfo = original;
-    });
+    await restoreReading();
     await expect.poll(() => existsSync(join(work as string, LOAD_RUN_READY))).toBe(true);
     await expect.poll(async () => (await ownRun())?.state).toBe("running");
     const running = await ownRun();
     if (!running) throw new Error("Missing running declaration");
     await expect(row).toHaveText(loadRunWords(running, HERE.this));
-    await expect(recordCard(page).locator("[data-task-resource-use]")).toContainText("resident");
+    await expect
+      .poll(async () => {
+        const view = await page.evaluate(() =>
+          window.infinitary.plugins.read("computers.resources", {}),
+        );
+        const home = view.computers.find((computer) => computer.computerId === null);
+        const read = home?.reading.status === "fresh" ? home.reading.observation : undefined;
+        const processes = read?.status === "sampled" ? read.processes : undefined;
+        const share =
+          processes?.status === "sampled" &&
+          processes.tasks.find((share) => share.taskId === task.id);
+        const use = await recordCard(page).locator("[data-task-resource-use]").textContent();
+        return !!share && use === `${home?.label} · ${taskResourceWords(share)}`;
+      })
+      .toBe(true);
     writeFileSync(join(work, LOAD_RUN_RELEASE), "done");
     work = undefined;
     await expect.poll(ownRun).toBeUndefined();
@@ -131,6 +126,7 @@ test("a second declared run waits for disk space while its disk reads under 10 G
   const works: string[] = [];
   try {
     const { page } = app;
+    await homeSchedulerOn(page);
     // The line holds nothing before its first disk reading, so tasks start once the
     // home has read its disk.
     await expect

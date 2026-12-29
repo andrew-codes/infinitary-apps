@@ -1,21 +1,4 @@
 ---
-source:
-  start:
-    "63f61c5cb7a186c3"
-  "#1-say-what-you-want":
-    "b50c11d9c34edf40"
-  "#2-your-first-mate-takes-it":
-    "d40fcd89239331ef"
-  "#3-a-crewmate-does-the-work":
-    "974293cbde085de0"
-  "#4-the-merge-card":
-    "e2cebaa298c2fa5b"
-  "#5-merge-it":
-    "a002dae10d49ad94"
-  "#6-after-the-merge":
-    "77229c584df7e6f0"
-  "#merging-without-asking":
-    "9370703c65490bd4"
 title: 你的第一个任务
 description: 完整走一遍一个任务，从输入你想要的内容，到合并改动。
 ---
@@ -49,6 +32,7 @@ description: 完整走一遍一个任务，从输入你想要的内容，到合�
 船员在你的项目的独立工作副本中工作，所以你自己的文件保持原样。
 工作时，它会围绕窗口中央的大副转动。
 船员超过 48 名时，两条轨道会舒展成一个缓缓旋转的星系。
+超过 96 名时，星系会变成一张缓缓旋转的光点网络，每名船员与同一项目中最近的同伴相连。
 关于它正在做什么的简短条目，会出现在左侧的动态中。
 
 你不需要一直盯着。

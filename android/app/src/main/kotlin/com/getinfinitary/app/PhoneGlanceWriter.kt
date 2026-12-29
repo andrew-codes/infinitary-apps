@@ -2,37 +2,24 @@ package com.getinfinitary.app
 
 import androidx.compose.ui.graphics.Color
 import com.getinfinitary.kit.PhoneGlance
-import com.getinfinitary.kit.PhoneGlanceSlots
+import com.getinfinitary.kit.PhoneGlanceSaves
+import com.getinfinitary.kit.PhoneGlanceSaves.Change
 import com.getinfinitary.kit.PhoneLook as LookChoice
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
  * The app's slot of the home screen widget's record (docs/android.md, "The home screen widget"). While a computer shows
  * and its board is read, each change of what Home shows writes the slot and asks the widget to draw again; leaving or
  * forgetting the computer shown, or showing none, writes a record that names no computer, so the widget keeps no card of
- * a computer the phone let go of. The sample writes nothing. Used on the main thread.
+ * a computer the phone let go of. The sample writes nothing. Used on the main thread, which it never keeps waiting: the
+ * writes are made off it, in order (`PhoneGlanceSaves`).
  */
-class PhoneGlanceWriter(
-    private val save: (PhoneGlance) -> Unit,
-    private val forgetPushed: () -> Unit,
-    private val read: (PhoneGlance.Slot) -> PhoneGlance?,
-    private val keepPushed: (PhoneGlance) -> Boolean,
-    private val redraw: () -> Unit,
-    private val now: () -> Long = System::currentTimeMillis,
-) {
-    constructor(store: PhoneGlanceStore, redraw: () -> Unit) : this(
-        save = { store.save(it, PhoneGlance.Slot.App) },
-        forgetPushed = { store.forget(PhoneGlance.Slot.Push) },
-        read = store::read,
-        keepPushed = store::keepPushed,
-        redraw = redraw,
-    )
-
+class PhoneGlanceWriter(private val saves: PhoneGlanceSaves, private val now: () -> Long = System::currentTimeMillis) {
     /** The colors last drawn, kept for a record that names no computer. */
     var colors: PhoneGlance.Colors? = null
         private set
-    /** The record last written, so the same facts at the same time ask for no redraw. */
-    private var last: PhoneGlance? = null
 
     /**
      * Writes `facts`, what Home shows of the computer shown, stamped with when that computer was last heard (`heard`, in
@@ -42,38 +29,21 @@ class PhoneGlanceWriter(
     fun shown(facts: PhoneGlance, heard: Long?) {
         facts.colors?.let { colors = it }
         heard ?: return
-        val record = facts.copy(at = minOf(heard, now()).toDouble())
-        if (record == last) return
-        keep { save(record); last = record }
+        saves.add(Change.Shown(facts.copy(at = minOf(heard, now()).toDouble())))
     }
 
     /** No computer shows: the widget says to open Infinitary, and the push slot is emptied (`PhoneGlanceSlots.showNone`). */
-    fun none() {
-        keep {
-            val none = PhoneGlance.none(now().toDouble(), colors)
-            PhoneGlanceSlots.showNone(none, save, forgetPushed)
-            last = none
-        }
-    }
+    fun none() = saves.add(Change.None(PhoneGlance.none(now().toDouble(), colors)))
 
     /** A computer the app does not show was forgotten: the widget's record lets go of it (`PhoneGlanceSlots.forgot`). */
-    fun forgot(pin: String) {
-        runCatching {
-            PhoneGlanceSlots.forgot(pin, { read(PhoneGlance.Slot.App) }, { read(PhoneGlance.Slot.Push) }, ::none) {
-                forgetPushed(); redraw()
-            }
-        }
-    }
+    fun forgot(pin: String) = saves.add(Change.Forgot(pin, PhoneGlance.none(now().toDouble(), colors)))
 
-    /** A sealed push's facts for the computer shown (`PhoneGlanceSlots.keepPushed`), drawn when they were kept. */
-    fun pushed(glance: PhoneGlance) {
-        if (runCatching { keepPushed(glance) }.getOrDefault(false)) redraw()
-    }
-
-    private fun keep(write: () -> Unit) {
-        // A write that fails, such as when the disk is full, is tried again at the next change.
-        if (runCatching(write).isFailure) { last = null; return }
-        redraw()
+    /**
+     * A sealed push's facts for the computer shown (`PhoneGlanceSlots.keepPushed`), drawn when they were kept. It returns
+     * once they are, since Android may end the process as soon as the push's message is handled (`CardAlertService`).
+     */
+    suspend fun pushed(glance: PhoneGlance) = suspendCancellableCoroutine { waiter ->
+        saves.add(Change.Pushed(glance)) { waiter.resume(Unit) }
     }
 
     companion object {

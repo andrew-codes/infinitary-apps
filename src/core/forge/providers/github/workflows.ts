@@ -2,6 +2,9 @@ import { checkTimes, ForgeError } from "../../forge";
 import {
   type ArchiveRanges,
   type ForgeWorkflows,
+  mayBeReplaced,
+  REPLACEMENT_PAGE,
+  replacementOf,
   WORKFLOW_ARTIFACT_MAX_BYTES,
   WORKFLOW_JOB_PAGES,
   WORKFLOW_JOBS_PER_PAGE,
@@ -16,8 +19,13 @@ import {
 type RunJson = {
   id: number;
   name: string;
+  workflow_id?: number;
   head_sha: string;
   head_branch: string | null;
+  /** What started it, such as `push` or `workflow_dispatch`. */
+  event?: string;
+  /** A fork's branch may carry the same name as the project's own. */
+  head_repository?: { id?: number } | null;
   run_attempt: number;
   status: string;
   conclusion: string | null;
@@ -54,10 +62,33 @@ export class GitHubWorkflows implements ForgeWorkflows {
     private readonly json: (path: string) => Promise<unknown>,
     private readonly bytes: (path: string, maxBytes: number) => Promise<Uint8Array>,
     private readonly ranges: (path: string, size: number) => Promise<ArchiveRanges>,
+    private readonly defaultBranch: () => Promise<string>,
   ) {}
 
   async run(id: number) {
     return runOf((await this.json(`${this.repoPath()}/actions/runs/${id}`)) as RunJson);
+  }
+
+  async newerRun(id: number): Promise<WorkflowRun | undefined> {
+    const cancelled = (await this.json(`${this.repoPath()}/actions/runs/${id}`)) as RunJson;
+    const { workflow_id: workflow, head_branch: branch } = cancelled;
+    if (workflow === undefined || !branch) return undefined;
+    const byHand = cancelled.event === "workflow_dispatch";
+    if (!(await mayBeReplaced({ branch, byHand }, this.defaultBranch))) return undefined;
+    const read = (await this.json(
+      `${this.repoPath()}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&exclude_pull_requests=true&per_page=${REPLACEMENT_PAGE}`,
+    )) as { workflow_runs?: RunJson[] } | null;
+    if (!Array.isArray(read?.workflow_runs))
+      throw new ForgeError("transient", "GitHub's list of a workflow's runs could not be read.");
+    const newer = replacementOf(
+      { id, endedAt: checkTimes(null, cancelled.updated_at).finishedAt },
+      read.workflow_runs.filter(
+        (run) =>
+          run.head_branch === branch && run.head_repository?.id === cancelled.head_repository?.id,
+      ),
+      (run) => ({ id: run.id, createdAt: checkTimes(run.created_at, null).startedAt }),
+    );
+    return newer && runOf(newer);
   }
 
   /** Latest attempt only (`filter=latest`), 100 a page, up to ten pages. */

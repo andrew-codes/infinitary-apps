@@ -8,6 +8,7 @@ import { PastCardColumn, PastCardUnreadable, PastThreadColumn } from "../../card
 import type { CollectAnswers } from "../../cards/PrototypeBody";
 import { RevisionNavigation } from "../../cards/RevisionNavigation";
 import type { StageRole } from "../../cards/SurfaceReveal";
+import { WorkingBeforeThread } from "../../cards/WorkingBeforeThread";
 import { CARD_MAX_HEIGHT, cardFloor } from "../../design/cards/ResponseCard";
 import { useCardKind } from "../../plugins/host";
 import { ConversationCard } from "../ConversationCard";
@@ -17,11 +18,15 @@ import type { StackEntry } from "../stack";
 import { useShellStore } from "../store";
 import { BrowserRequestColumn, BrowserRequestLine } from "./BrowserRequestColumn";
 import type { EntryView } from "./entryView";
+import { cardWorkingSign } from "./entryWorking";
 import { StackedCard, type StackedCardProps } from "./StackedCard";
 
-// A task's record, its crewmate, its browser and a panel's card load the
+// Shell-held views such as a task record or the restart card load the
 // first time one is shown, never with the window, whose first frame draws
 // only the home view (docs/renderer.md, "What the first frame loads").
+const RestartLockCard = lazy(() =>
+  import("./RestartLockCard").then((module) => ({ default: module.RestartLockCard })),
+);
 const RecordCard = lazy(() =>
   import("../../cards/RecordCard").then((module) => ({ default: module.RecordCard })),
 );
@@ -145,6 +150,7 @@ export function EntrySurface({
           !entry.conversation &&
           !entry.browserTaskId &&
           !entry.crewmateTaskId &&
+          !entry.restartLock &&
           !entry.panelCard
         ? cardPresentation(entry)
         : "",
@@ -172,6 +178,7 @@ export function EntrySurface({
     card: useShellStore((s) => dockedCardOf(s.cards, entry)?.card),
     request: useShellStore((s) => dockedCardOf(s.cards, entry)?.request ?? false),
   };
+  const messageCount = useShellStore((s) => s.threads[entry.id]?.length ?? 0);
 
   if (entry.pastCardId) {
     const past = view.past?.state === "ready" ? view.past.card : undefined;
@@ -222,6 +229,7 @@ export function EntrySurface({
         onInteraction={onInteraction}
         onPicture={onPicture}
         onDraft={draftFromPastCard}
+        threadBelow={view.home === "below"}
       />
     );
   }
@@ -240,6 +248,13 @@ export function EntrySurface({
           onDrawn={drew}
           onPicture={onPicture}
         />
+      </Suspense>
+    );
+  }
+  if (entry.restartLock) {
+    return (
+      <Suspense fallback={null}>
+        <RestartLockCard lock={entry.restartLock} onDrawn={drew} />
       </Suspense>
     );
   }
@@ -320,6 +335,7 @@ export function EntrySurface({
   // control. It needs a stage under 720px: never in the window, whose minimum
   // is 960px, and always in the card overlay's narrow panel.
   const inPlace = view.home === "in-place";
+  const below = view.home === "below";
   // The card's one field (INF-924): above its choices, under one hairline,
   // while no thread is open beside it, and the foot of the thread column
   // once one is. The same draft either way; the focus follows the field.
@@ -327,6 +343,36 @@ export function EntrySurface({
   const collect: CollectAnswers = (focusUnpicked) =>
     collectRef.current?.(focusUnpicked) ??
     Promise.resolve(useShellStore.getState().cardAnswers[id]);
+  // One place shows that the answerer works: the thread, its folded latest
+  // line, or the row a crewmate's card has before its first message.
+  const sign = cardWorkingSign(
+    entry,
+    { replyable, home: view.home, collapsed: view.collapsed, messages: messageCount },
+    working,
+  );
+  // Mounted while the card could show it, so its held height outlives the turn.
+  const beforeThread =
+    replyable && !beside && messageCount === 0 && sign !== "thread" ? (
+      <WorkingBeforeThread card={entry} working={sign === "before-thread"} />
+    ) : undefined;
+  const cue =
+    view.collapsed && !inPlace ? (
+      <ThreadCue
+        cardId={id}
+        card={entry}
+        working={sign === "latest-line"}
+        onOpen={(byKey) => onThread?.(true, byKey)}
+      />
+    ) : undefined;
+  const lead =
+    cue && beforeThread ? (
+      <>
+        {cue}
+        {beforeThread}
+      </>
+    ) : (
+      (cue ?? beforeThread)
+    );
   return (
     <RevisionNavigation
       cardId={id}
@@ -344,31 +390,14 @@ export function EntrySurface({
           reply={
             replyable && !beside && view.chatFirst ? (
               // No field under masked ones: the collapsed thread's latest
-              // line alone, and Chat opens the thread beside the card.
-              view.collapsed && !inPlace ? (
-                <ThreadCue
-                  cardId={id}
-                  card={entry}
-                  working={working}
-                  onOpen={(byKey) => onThread?.(true, byKey)}
-                />
+              // line or the working row alone, above the choices, and Chat
+              // opens the thread beside the card. With no field to hold its
+              // room, the row comes and goes with the turn.
+              cue || sign === "before-thread" ? (
+                lead
               ) : undefined
             ) : replyable && !beside ? (
-              <ReplyRow
-                cardId={id}
-                onScrollCard={scrollShownCard}
-                lead={
-                  view.collapsed && !inPlace ? (
-                    <ThreadCue
-                      cardId={id}
-                      card={entry}
-                      working={working}
-                      onOpen={(byKey) => onThread?.(true, byKey)}
-                    />
-                  ) : undefined
-                }
-                collect={collect}
-              />
+              <ReplyRow cardId={id} onScrollCard={scrollShownCard} lead={lead} collect={collect} />
             ) : undefined
           }
           {...(replyable && !beside && view.chatFirst
@@ -385,9 +414,10 @@ export function EntrySurface({
           onBorn={born}
           onInteraction={onInteraction}
           inPlaceThread={inPlace}
+          threadBelow={below}
           // Wherever its field is drawn: under it, or at the thread's foot.
           pointAt={replyable && (beside || !view.chatFirst)}
-          threadWorking={working}
+          threadWorking={sign === "thread"}
           // A card with masked fields keeps its choices under them, the
           // fields its Save sends.
           choicesIn={replyable && beside && !view.chatFirst ? choicesSlot : null}
@@ -397,7 +427,7 @@ export function EntrySurface({
           <CardThread
             cardId={id}
             card={entry}
-            working={working}
+            working={sign === "thread"}
             onCollapse={(byKey) => onThread?.(false, byKey)}
             style={{ gridColumn: 2, gridRow: 1 }}
           />

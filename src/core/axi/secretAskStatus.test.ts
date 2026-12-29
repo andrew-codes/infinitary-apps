@@ -11,7 +11,12 @@ import { disposableCustody } from "../../../tests/helpers/disposableCustody";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { SecretUsesThere } from "../helper/secretUses";
 import { hostEnv } from "../hostEnv";
-import { SECRET_ASK_WORDS, SECRETS_STATUS_WORDS } from "../secrets/commandWords";
+import {
+  SECRET_ASK_WORDS,
+  SECRET_GIVE_COMMAND_WORDS,
+  SECRETS_STATUS_WORDS,
+} from "../secrets/commandWords";
+import type { GiveConnections } from "../secrets/give";
 import { ProtectedSecrets } from "../secrets/protected";
 import { SECRETS_COMMAND, type SecretsCommand } from "../secrets/requests";
 import { SecretsSettings } from "../secrets/settings";
@@ -40,7 +45,7 @@ afterEach(async () => {
   for (const channel of channels.splice(0)) channel.close();
 });
 
-function secrets() {
+function secrets(connections?: GiveConnections) {
   const cards: Omit<Card, "author" | "priority" | "status" | "createdAt">[] = [];
   const dir = scratchDir("secret-ask-status-");
   const custody = disposableCustody();
@@ -58,6 +63,7 @@ function secrets() {
     },
     withdraw: () => {},
     changed: () => {},
+    ...(connections ? { connections: () => connections } : {}),
   });
   return { settings, cards };
 }
@@ -191,5 +197,165 @@ describe("reading an ask's state with status", () => {
       unknown: "checkout",
       help: SECRETS_STATUS_WORDS.askNotRead,
     });
+  });
+});
+
+// Intent: INF-17632, "naming a kept secret, a local program connection (or one
+// being added), a variable, a reason and an id ... each refusal says what
+// passes": the command carries those five and nothing else, on the first
+// mate's computer and on one that runs work. Which connections there are is a
+// stand-in; the command process, its channel, the asks and Secrets are real.
+describe("giving a kept secret to a connection by command", () => {
+  const TO = { connection: "Notes", variable: "NOTES_KEY" };
+  const REASON = "The notes service needs its key";
+  const PLACE = "usage-report";
+
+  async function kept() {
+    const { settings, cards } = secrets({
+      target: (to) =>
+        to.connection === TO.connection
+          ? {
+              name: TO.connection,
+              program: "node notes.js",
+              at: { id: "notes", ref: "notes", revision: "1" },
+              keeps: { actions: [], groups: [] },
+              keyed: [],
+            }
+          : { refused: "connection" },
+      stands: () => true,
+      give: async () => undefined,
+      holding: () => [],
+      restart: async () => undefined,
+    });
+    const { entries } = await settings.put({
+      label: STRIPE.name,
+      environment: "",
+      value: VALUE,
+      expectedVersion: 0,
+      expectedRevision: null,
+    });
+    const ref = entries[0]?.ref;
+    if (!ref) throw new Error("The secret was not kept.");
+    return { settings, cards, ref };
+  }
+
+  const giveArgs = (ref: string, id: string, to: object = TO) => [
+    "give",
+    ref,
+    "--to",
+    JSON.stringify(to),
+    "--reason",
+    REASON,
+    "--id",
+    id,
+  ];
+
+  it("asks once, reads and withdraws by its id, and answers a refusal with what passes", async () => {
+    const { settings, cards, ref } = await kept();
+    const run = await command(settings.commandFor({ task: "status-task" }));
+    const answer = await run(...giveArgs(ref, "notes"));
+    expect(answer).toEqual({
+      give: { give: "notes", state: "waiting" },
+      help: SECRET_GIVE_COMMAND_WORDS.waiting,
+    });
+    expect(cards).toHaveLength(1);
+    for (const fact of [TO.connection, TO.variable, REASON]) expect(cards[0]?.body).toContain(fact);
+    expect(JSON.stringify([answer, cards])).not.toContain(VALUE);
+    expect(await run("status", "notes")).toEqual({ give: { give: "notes", state: "waiting" } });
+    expect(await run("cancel", "notes")).toEqual({ give: { give: "notes", state: "withdrawn" } });
+
+    expect(await run(...giveArgs(ref, "other", { ...TO, connection: "Mail" }))).toEqual({
+      give: { give: "other", state: "unavailable", refused: "connection" },
+      help: SECRET_GIVE_COMMAND_WORDS.refused.connection,
+    });
+    expect(cards).toHaveLength(1);
+  });
+
+  it("carries the same ask from a computer that runs work, and says so where the home takes none", async () => {
+    const { settings, cards, ref } = await kept();
+    const uses = new SecretUsesThere({
+      home: {
+        list: async () => [],
+        use: async () => ({ receipt: null }),
+        take: async () => ({ state: "unavailable" }),
+      },
+      runsDir: scratchDir("secret-give-there-"),
+      environment: () => ({}),
+    });
+    const run = await command(uses);
+    expect(await run(...giveArgs(ref, "too-old"))).toEqual({
+      unavailable: true,
+      help: SECRET_GIVE_COMMAND_WORDS.notHere,
+    });
+    expect(cards).toHaveLength(0);
+
+    // Every order and answer crosses as the work request's published shapes.
+    uses.offerGives(async (input) =>
+      placedSecretAskAnswerSchema.parse(
+        await settings.askElsewhere(
+          "status-task",
+          placedSecretAskInputSchema.parse(structuredClone(input)),
+        ),
+      ),
+    );
+    expect(await run(...giveArgs(ref, "notes"))).toMatchObject({
+      give: { give: "notes", state: "waiting" },
+    });
+    expect(cards).toHaveLength(1);
+    expect(await run("status", "notes")).toEqual({ give: { give: "notes", state: "waiting" } });
+    expect(await run("cancel", "notes")).toEqual({ give: { give: "notes", state: "withdrawn" } });
+
+    // This home takes connections only, so another key field asks nothing there.
+    expect(await run(...giveArgs(ref, "field", { place: PLACE }))).toEqual({
+      give: { give: "field", state: "unavailable", refused: "not-offered" },
+      help: SECRET_GIVE_COMMAND_WORDS.placesNotThere,
+    });
+    expect(cards).toHaveLength(1);
+  });
+
+  // Intent: INF-17634, "each service registers itself as a target": the command
+  // carries a place's own settings to it, whole or not at all.
+  it("carries another key field's place and settings, and refuses a setting named twice", async () => {
+    const { settings, cards, ref } = await kept();
+    const asked: unknown[] = [];
+    settings.registerPlace({
+      id: PLACE,
+      takes: "with: address",
+      settings: ["address"],
+      find: (to) => {
+        asked.push(to);
+        return {
+          name: "Collector",
+          field: "x-api-key",
+          sentTo: ["https://collector.example.com"],
+          adds: true,
+          replaces: false,
+          at: () => ({ address: "one" }),
+          give: async () => {},
+        };
+      },
+      holding: () => [],
+    });
+    const run = await command(settings.commandFor({ task: "status-task" }));
+    const raw = (id: string, to: string) =>
+      run("give", ref, "--to", to, "--reason", REASON, "--id", id);
+    const address = "https://collector.example.com/v1";
+    expect(await run(...giveArgs(ref, "field", { place: PLACE, with: { address } }))).toMatchObject(
+      {
+        give: { give: "field", state: "waiting" },
+      },
+    );
+    expect(asked[0]).toEqual({ with: { address } });
+    expect(cards).toHaveLength(1);
+
+    const reached = asked.length;
+    for (const to of [
+      `{"place":"${PLACE}","with":{"address":"${address}","address":"https://other.example.com"}}`,
+      `{"place":"${PLACE}","with":{"address":443}}`,
+      `{"place":"${PLACE}","name":{"address":"${address}"}}`,
+    ])
+      await expect(raw("twice", to)).rejects.toThrow();
+    expect(asked).toHaveLength(reached);
+    expect(cards).toHaveLength(1);
   });
 });

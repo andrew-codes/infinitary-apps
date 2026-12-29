@@ -14,6 +14,7 @@ import {
   writeAnthropicToolUse,
 } from "./helpers/anthropicDialect.ts";
 import { scratchDir } from "./helpers/scratchDirs.ts";
+import { servedCall } from "./helpers/scriptedCalls.ts";
 
 // Each independent case owns its boxed client and migrations, as in `tests/account-eval.test.ts`.
 vi.setConfig({ testTimeout: 30_000 });
@@ -33,7 +34,7 @@ describe("Claude evaluation usage artifacts", () => {
       closeProvider = api.close;
       const ledger: { input: number; output: number; cacheRead: number; cacheWrite: number }[] = [];
       api.answer(({ n, body }, res) => {
-        const tool = body.tools?.find((tool) => tool.name.endsWith("crew_status"));
+        const tool = body.tools?.find((tool) => tool.name.endsWith("app_command"));
         const followup = body.messages?.some(
           (message) =>
             Array.isArray(message.content) &&
@@ -66,7 +67,10 @@ describe("Claude evaluation usage artifacts", () => {
         });
         writeAnthropicText(res, 0, "Read the current crew.");
         if (tool && !followup)
-          writeAnthropicToolUse(res, 1, { id: `tool_usage_${n}`, name: tool.name, args: {} });
+          writeAnthropicToolUse(res, 1, {
+            id: `tool_usage_${n}`,
+            ...servedCall({ name: "crew_status", args: {} }, [tool.name]),
+          });
         finishAnthropicStream(res, tool && !followup ? "tool_use" : "end_turn", usage.output);
       });
       const opts = options(root, "claude");
@@ -178,8 +182,7 @@ describe("Claude evaluation usage artifacts", () => {
     closeProvider = api.close;
     const ledger: { input: number; output: number; cacheRead: number; cacheWrite: number }[] = [];
     api.answer(({ n, body }, res) => {
-      const crew = body.tools?.find((tool) => tool.name.endsWith("crew_status"));
-      const settle = body.tools?.find((tool) => tool.name.endsWith("settle_task"));
+      const crew = body.tools?.find((tool) => tool.name.endsWith("app_command"));
       const followup = body.messages?.some(
         (message) =>
           Array.isArray(message.content) &&
@@ -214,13 +217,21 @@ describe("Claude evaluation usage artifacts", () => {
       writeAnthropicText(res, 0, "Read the crew, then settle.");
       if (!crew) return finishAnthropicStream(res, "end_turn", usage.output);
       if (!followup) {
-        writeAnthropicToolUse(res, 1, { id: `tool_crew_${n}`, name: crew.name, args: {} });
+        writeAnthropicToolUse(res, 1, {
+          id: `tool_crew_${n}`,
+          ...servedCall({ name: "crew_status", args: {} }, [crew.name]),
+        });
         return finishAnthropicStream(res, "tool_use", usage.output);
       }
       writeAnthropicToolUse(res, 1, {
         id: `tool_settle_${n}`,
-        name: settle!.name,
-        args: { task_id: "BUILD", mode: "merge-pr", closing_sentence: "The build is merged." },
+        ...servedCall(
+          {
+            name: "settle_task",
+            args: { task_id: "BUILD", mode: "merge-pr", closing_sentence: "The build is merged." },
+          },
+          [crew.name],
+        ),
       });
     });
     const opts = options(root, "claude");

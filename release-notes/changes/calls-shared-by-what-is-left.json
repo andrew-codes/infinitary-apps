@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "calls-shared-by-what-is-left",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates no longer stop at 200 calls to GitHub, GitLab or Bitbucket",
+      "body": "A crewmate used to stop after 200 calls to the place your project lives, until you restarted Infinitary, even with thousands left in the hour. Now none is stopped while the hour has room. When the hour is on course to run out, the tasks calling share what is left evenly and hear when calls return. The last tenth is kept for starting your project's checks, merging and what you click.",
+      "noPicture": "What changes is how many calls a crewmate may make; no view of the app looks different.",
+      "noDocsSite": "The docs site names no number of calls a crewmate may make, so nothing on it became untrue.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

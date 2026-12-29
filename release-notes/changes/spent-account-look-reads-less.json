@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "spent-account-look-reads-less",
+      "reason": "After a change to a task, the look for work to move off a spent Claude account no longer opens every Claude account's folder record or reads the kept model lists while no account is spent, so the app's main thread does less after each task write. The same work moves at the same moment and the same cards show; nothing on screen changes."
+    }
+  ]
+}

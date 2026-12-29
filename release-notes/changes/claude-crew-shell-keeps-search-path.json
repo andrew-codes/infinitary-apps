@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "claude-crew-shell-keeps-search-path",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Claude crewmates keep the app's commands when many start at once",
+      "body": "When many Claude crewmates started or resumed at the same moment, such as after Infinitary restarted, some could lose the app's commands and the tools they build and test with: every command they ran answered command not found, so a crewmate could wait hours in line for a test run that then ran nothing. Each crewmate's commands now keep both, however long your computer takes to set up the shell they run in.",
+      "noPicture": "No view changes: commands that answered command not found now run.",
+      "noDocsSite": "No page covers how a crewmate's commands find the app's tools.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

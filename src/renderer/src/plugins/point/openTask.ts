@@ -2,6 +2,7 @@ import { type Card, onStage } from "@shared/cards";
 import type { TaskView } from "@shared/tasks";
 import { minimizedRowId, presentTask } from "@shared/taskWaiting";
 import { z } from "zod";
+import { bringForwardHeld } from "../../app/bringForwardHeld";
 import { readCardsAgain } from "../../app/cardsReadAgain";
 import { pressesSoFar } from "../../app/presses";
 import { isHeldEntry, shownEntry } from "../../app/stack";
@@ -53,7 +54,8 @@ function showableRequiredAction(detail: Pick<TaskView, "status" | "requiredActio
 
 /**
  * Tasks rows and board tiles restore put-aside cards, then show the waiting
- * decision, a deferred required action, the newest showable card, or the record.
+ * decision, a deferred required action, a card away for its critique or advice,
+ * the newest showable card, or the record.
  * Use the task already presented to the row; bringing a held card forward
  * does not wait for a task lookup. Task links have their own record-only rule.
  */
@@ -85,6 +87,12 @@ export async function openTask(value: OpenTaskValue, since = pressesSoFar()): Pr
       detail = await window.infinitary.tasks.detail(value.taskId);
       waitingCardId = presentTask(detail, useShellStore.getState().cards).waitingCardId;
     }
+  }
+  // A card away for its critique or advice comes forward early from its task's row
+  // (docs/delivery-rigor.md, "Critiquing a plan").
+  if (!waitingCardId && detail.awayCardId) {
+    const away = detail.awayCardId;
+    if (await bringForwardHeld(away)) waitingCardId = away;
   }
   openTaskOn(
     {

@@ -1,5 +1,6 @@
 {
   "localYesAllow": "許可",
+  "localYesAllowHelp": "ローカルでの承認が必要な場合に、待機中のコンピュータを許可します。",
   "localYesAsksTo": "依頼内容",
   "localYesCliAllowed": "{devices} を許可しました。許可は 8 時間、または終了するまで続きます。アップデートは毎回あらためて確認します。",
   "localYesCliAsks": "{device} がここで許可を求めています：{asksTo}。許可するには allow を実行するか、Infinitary のウインドウで答えてください。",

@@ -5,7 +5,7 @@ import { forgePlace, kindByName } from "./forge";
 import { changeRequestKind } from "./forgeKinds";
 import { catalogEntry } from "./providers";
 import type { RepoHost } from "./repos";
-import type { ComputerSignIns, PlaceWords } from "./signIns";
+import { type ComputerSignIns, computerItem, type PlaceWords } from "./signIns";
 import { signInsUnansweredInEnglish } from "./workSetupWords";
 
 /**
@@ -229,7 +229,8 @@ export function deviceSetupActions(facts: DeviceSetupFacts): CardAction[] {
         actions.push({
           id: DEVICE_SETUP_ACTIONS.subscription,
           label: "Add a subscription",
-          effect: { kind: "open", target: "subscriptions" },
+          // Intelligence opens on this computer's own tab, where its Add account foot is.
+          effect: { kind: "open", target: "subscriptions", item: computerItem(facts.deviceId) },
         });
         break;
       case "github":

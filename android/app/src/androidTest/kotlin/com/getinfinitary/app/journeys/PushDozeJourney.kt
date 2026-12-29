@@ -125,11 +125,7 @@ class PushDozeJourney : AlertJourney() {
     private fun shell(command: String): String = device.executeShellCommand(command)
 
     private fun pollFor(what: String, timeout: Long, done: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(done).getOrDefault(false)) return true
-            SystemClock.sleep(500)
-        }
+        if (CardNodes.waitUntil(timeout, 500, tolerateRedraw = true, test = done)) return true
         println("Gave up waiting for $what")
         return false
     }

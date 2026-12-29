@@ -15,7 +15,7 @@ import { takeRunAgentMark } from "./runEnvironment";
 import { statusCommand } from "./runStatus";
 import { helpCommand, startAtBootCommand } from "./startAtBoot";
 import { windowStartFailed } from "./startFailed";
-import { workCommand } from "./workCommand";
+import { commandWords, workCommand } from "./workCommand";
 
 /**
  * The main entry: it decides which app this process is, and loads only
@@ -24,6 +24,7 @@ import { workCommand } from "./workCommand";
  * `<app> run`, it is the app itself with no window (./runCommand.ts,
  * docs/run.md); `<app> status` and `<app> link` read that app's status or ask
  * it for a link, and start nothing (./runStatus.ts, ./linkCommand.ts);
+ * `<app> allow [name]` answers a managed local approval in the running core;
  * `<app> start-at-boot` sets that run up to start at boot, and `<app> help`
  * says how to start it (./startAtBoot.ts); `<app> reset` resets Infinitary
  * on this computer once the person confirms (./reset/command.ts); any
@@ -58,6 +59,7 @@ preferHybridKeyExchange();
 // A copy that shows one word for a window launch refused the folder's lock (./personWord.ts): it
 // asks for no lock and opens nothing else.
 const word = personWordArg(process.argv);
+const terminal = commandWords(process.argv, Boolean(process.defaultApp));
 const work = word ? null : workCommand(process.argv, Boolean(process.defaultApp));
 const run = word || work ? null : runCommand(process.argv, Boolean(process.defaultApp));
 const status = work || run ? null : statusCommand(process.argv, Boolean(process.defaultApp));
@@ -151,10 +153,19 @@ if (word) {
     await new Promise((done) => process.stderr.write(`${errorText(error)}\n`, done));
     process.exit(1);
   }
+} else if (terminal?.[0] === "allow") {
+  const { answerLocalYes } = await import("@core/helper/cli");
+  const result = await answerLocalYes(
+    await commandDataDir(),
+    "home-allow",
+    terminal.slice(1).join(" ").trim(),
+  );
+  const stream = result.ok ? process.stdout : process.stderr;
+  stream.write(`${result.words.join("\n")}\n`, () => process.exit(result.ok ? 0 : 1));
 } else if (status) {
   // Read before readiness: no screen, lock, core, migration or saved-data write.
   const { runStatusCommand } = await import("./runStatus");
-  const result = runStatusCommand(status, await commandDataDir());
+  const result = await runStatusCommand(status, await commandDataDir());
   const stream = result.error ? process.stderr : process.stdout;
   stream.write(result.error || result.out, () => process.exit(result.code));
 } else if (link) {
@@ -242,7 +253,8 @@ if (word) {
   // the data folder private on Windows - says why and ends with 1 (./startFailed.ts), instead of
   // staying up with no window and, past the folder's lock, taking every later launch.
   try {
-    if (await finishAskedReset()) {
+    const { leftForInstalledCopy } = await import("./installedCopy");
+    if (!(await leftForInstalledCopy()) && (await finishAskedReset())) {
       const { startApp } = await import("./app");
       await startApp(dirname(fileURLToPath(import.meta.url)));
     }

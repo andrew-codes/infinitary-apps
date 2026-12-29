@@ -1,0 +1,6 @@
+# A heavy run's job after the app that made it exits (docs/heavy-runs.md,
+# "On Windows"): real Node programs in a real job that another Node
+# program led and then exited, reopened by the job's name. It starts
+# only Node programs and ends each one.
+name: Find a heavy run's job after the app that made it exits
+test: src/core/placed/windowsJobRestart.integration.test.ts

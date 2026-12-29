@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "mac-journeys-declare-build-memory",
+      "reason": "How the project is developed: the script that runs the Mac-only journeys before a push now asks this computer's load line for the memory its app build uses, not only the journeys' share; nothing in the app changes."
+    }
+  ]
+}

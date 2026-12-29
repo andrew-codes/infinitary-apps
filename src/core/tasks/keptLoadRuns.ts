@@ -1,4 +1,11 @@
-import { LOAD_ENDINGS, type LoadEndedRun, loadDemandSchema } from "@shared/load";
+import { type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
+import {
+  LOAD_ENDINGS,
+  type LoadEndedRun,
+  type LoadEnding,
+  loadDemandSchema,
+  peakFootprintSchema,
+} from "@shared/load";
 import type { LinePlace } from "@shared/placement";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { z } from "zod";
@@ -6,6 +13,15 @@ import type { TaskEvent } from "../storage/taskEventStore";
 import { type TaskWriter, withShapeKey } from "./taskWriter";
 
 const wholeMs = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+/** How a run left its line, by the word its English line has always used. */
+const RUN_LEFT_HOW: Record<LoadEnding, SaidPart> = {
+  released: saidPart("recordNoteTaskHeavyRunReleased"),
+  cancelled: saidPart("recordNoteTaskHeavyRunCancelled"),
+  left: saidPart("recordNoteTaskHeavyRunLeft"),
+  lapsed: saidPart("recordNoteTaskHeavyRunLapsed"),
+  refused: saidPart("recordNoteTaskHeavyRunRefused"),
+};
 
 /**
  * A run that left its line, as the home keeps it on its task: its times on
@@ -18,6 +34,7 @@ export const keptLoadRunSchema = z.object({
   how: z.enum(LOAD_ENDINGS),
   demand: loadDemandSchema,
   peakBytes: wholeMs.optional(),
+  peakFootprint: peakFootprintSchema,
   readings: z.number().int().nonnegative(),
   /** The app restarted while it ran (`LoadEndedRun.countedSinceRestart`). */
   countedSinceRestart: z.literal(true).optional(),
@@ -45,6 +62,7 @@ export function keptLoadRunOf(run: LoadEndedRun, computer: string | null, at: nu
     how: run.how,
     demand: run.demand,
     ...(run.peakBytes === undefined ? {} : { peakBytes: run.peakBytes }),
+    ...(run.peakFootprint ? { peakFootprint: true } : {}),
     readings: run.readings,
     ...(run.countedSinceRestart ? { countedSinceRestart: true } : {}),
     ...(joined !== undefined && joined >= 0 ? { joined } : {}),
@@ -91,14 +109,14 @@ export function keepLoadRuns(
       if (!writer.store.get(taskId)) continue;
       const ref = `${KEPT_LOAD_RUN_PREFIX}${run.id}`;
       if (writer.events.latestAtForRef(taskId, "note", ref) !== undefined) continue;
+      const line = saidLine(said("recordNoteTaskHeavyRunLeftLine", { how: RUN_LEFT_HOW[run.how] }));
       writer.addEvent({
         taskId,
         at: run.ended,
         actor: "host",
         kind: "note",
-        // i18n-exempt: a timeline evidence line Activity never shows; the facts are in data
-        text: `A heavy run left its line (${run.how}).`,
-        data: { heavyRun: run, news: false, journal: true },
+        text: line.text,
+        data: { heavyRun: run, news: false, journal: true, said: line.said },
         ref,
         feed: false,
       });

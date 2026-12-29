@@ -1,5 +1,10 @@
 /** A failed job of a batch pull request's checks, with the test files its log named as failed. */
-export type FailedJob = { name: string; files: readonly string[]; run_attempt?: number };
+export type FailedJob = {
+  name: string;
+  files: readonly string[];
+  run_attempt?: number;
+  confirm?: "passed" | "failed" | null;
+};
 /** The test files a failed job's log names as failed, in the order it names them. */
 export function failedTestFiles(log: string): string[];
 /** The confirm's plan: the failed jobs' names, one a line, and the failed files, separated by spaces; null when nothing runs again. */
@@ -14,14 +19,15 @@ export function readFailedJobs(
 ): Promise<FailedJob[]>;
 /** Whether a job is one of the checks': a job of a workflow the batch's checks call. */
 export function isCheckJob(job: { name: string }): boolean;
-/** What is left to confirm once every check ended, beside the jobs the test groups' confirms took. */
+/** What is left to confirm once every check ended, beside the jobs earlier confirms took, and the jobs none can answer. */
 export function laterPlan(
   failedJobs: readonly FailedJob[],
   confirmed: readonly string[],
 ):
-  | { left: "nothing" | "unanswerable"; jobs?: undefined; files?: undefined }
-  | { left: "confirm"; jobs: string; files: string };
-/** What the test groups' own confirms answered: the failed jobs they took, and whether every one that ran passed. */
+  | { left: "nothing" | "unanswerable"; jobs?: undefined; files?: undefined; unnamed?: undefined }
+  | { left: "confirm"; jobs: string; files: string; unnamed?: undefined }
+  | { left: "partial"; jobs: string; files: string; unnamed: string[] };
+/** What the test groups' and jobs' own confirms answered: the failed jobs they took, and whether every one that ran passed. */
 export function groupConfirms(
   failedJobs: readonly FailedJob[],
   jobs: readonly { name: string; status: string; conclusion: string | null; run_attempt?: number }[],

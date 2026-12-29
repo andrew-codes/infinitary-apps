@@ -620,44 +620,22 @@ export default function KnowledgeBrowser({ card, reads, point, view }: PanelProp
     >
       <style>{styles}</style>
       <div className="fm-kb-chrome">
-        <label className="fm-kb-field fm-kb-find">
-          <span>{m.knowledgePanelFind()}</span>
-          <input
-            ref={findRef}
-            type="search"
-            className="fm-kb-input"
-            placeholder={
-              place.tab === "directions"
-                ? m.knowledgePanelFindDirection()
-                : m.knowledgePanelFindEntry()
-            }
-            data-knowledge-find=""
-            value={place.query}
-            onChange={(event) =>
-              patch({
-                query: event.target.value,
-                pages: { concepts: 0, findings: 0, directions: 0 },
-              })
-            }
-          />
-        </label>
-      </div>
-      <div className="fm-kb-tabs" role="tablist" aria-label={m.knowledgePanelViews()}>
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            aria-selected={place.tab === tab}
-            tabIndex={place.tab === tab ? 0 : -1}
-            data-knowledge-tab={tab}
-            onClick={() => setTab(tab, false)}
-            onKeyDown={onTabKey}
-          >
-            {TAB_WORDS[tab]}
-          </button>
-        ))}
-        <span className="fm-kb-spacer" />
+        <div className="fm-kb-tabs" role="tablist" aria-label={m.knowledgePanelViews()}>
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={place.tab === tab}
+              tabIndex={place.tab === tab ? 0 : -1}
+              data-knowledge-tab={tab}
+              onClick={() => setTab(tab, false)}
+              onKeyDown={onTabKey}
+            >
+              {TAB_WORDS[tab]}
+            </button>
+          ))}
+        </div>
         {place.tab === "directions" ? (
           <label className="fm-kb-field">
             <span>{m.knowledgePanelProject()}</span>
@@ -686,6 +664,27 @@ export default function KnowledgeBrowser({ card, reads, point, view }: PanelProp
             </select>
           </label>
         ) : null}
+        <label className="fm-kb-field fm-kb-find">
+          <input
+            ref={findRef}
+            type="search"
+            className="fm-kb-input"
+            placeholder={
+              place.tab === "directions"
+                ? m.knowledgePanelFindDirection()
+                : m.knowledgePanelFindEntry()
+            }
+            aria-label={m.knowledgePanelFind()}
+            data-knowledge-find=""
+            value={place.query}
+            onChange={(event) =>
+              patch({
+                query: event.target.value,
+                pages: { concepts: 0, findings: 0, directions: 0 },
+              })
+            }
+          />
+        </label>
       </div>
       <div className="fm-kb-body">
         {showPane ? (

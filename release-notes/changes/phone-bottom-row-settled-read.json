@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-bottom-row-settled-read",
+      "reason": "The iPhone checks read whether the pager and the Photos button stand in the bottom row from a screen that holds still, instead of waiting for a control the app has rightly put away; the apps are unchanged."
+    }
+  ]
+}

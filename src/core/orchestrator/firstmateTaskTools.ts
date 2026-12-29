@@ -1,10 +1,12 @@
+import { cardWord } from "@shared/cards";
 import { formatUsd } from "@shared/costLimit";
 import type { CrewStopOwner } from "@shared/crewStopOwners";
 import { standingOverride } from "@shared/holds";
 import { effectiveTaskPolicies } from "@shared/taskPolicies";
 import type { BacklogStart } from "@shared/taskQueue";
+import type { CaptainGives } from "@shared/tasks";
 import { cutText } from "@shared/textCut";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import type { TaskToolsDelegate } from "../pi/taskTools";
 import { START_DIRECTION_REFUSED, START_DIRECTION_STARTED } from "../prompts/startDirection";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -12,19 +14,23 @@ import { tagWaitWords } from "../tasks/planChain";
 import { eventStartWait } from "../tasks/queueWait";
 import { addedWaitRefusal } from "../tasks/sideEffectMoment";
 import { TaskGraph, TaskGraphRefusal } from "../tasks/taskGraph";
+import { TaskMarkerRefusal } from "../tasks/taskMarkers";
 import { queryTasksAsync } from "../tasks/taskQuery";
 import { TaskService } from "../tasks/taskService";
 import { TaskTagRefusal } from "../tasks/taskTags";
 import type { DeliveryNote } from "./answerDelivery";
+import type { HeldSources } from "./askAttribution";
 import type { AskCapture } from "./askCapture";
 import { cancelWhyRefusal, clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
 import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
 import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
 import { cardMutationText } from "./cardMutationText";
+import { persistentBefore } from "./effortSwitches";
 import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
 import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
 import { startedReply } from "./replyLine";
 import { RepositoryMoves } from "./repositoryMoves";
+import { questionsNaming } from "./reviewCard";
 import { intoChecker } from "./taskInto";
 import type { ActionAuthority } from "./turnSources";
 import { gapAcceptanceRoute, stackAsks } from "./validationQuestion";
@@ -40,6 +46,8 @@ export type FirstmateTaskToolsHost = {
    * when the action left its source to a turn where the host would pick.
    */
   authority(): ActionAuthority;
+  /** The captain's messages the running turn holds and the other sources it read. */
+  heldSources(): HeldSources;
   /**
    * Save one action that took effect for the messages the turn has read;
    * with `under`, only for those typed under that card; `answers` adds the
@@ -103,12 +111,27 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
       ? ` These open parts carry an override of their own: ${named(parts)}. Where the captain's words take it back there too, take it back on each with ${seatTool("update_task")} override, empty holds.`
       : "";
   };
+  /**
+   * The head of a part's work stream, for a pin's answer. A closed part lists
+   * in Done, not under its pinned head (`pinnedRowsOf`, src/panels/now/rows.ts),
+   * so only open parts are counted.
+   */
+  const headWords = (record: TaskRecord): string => {
+    const head = tasks.graph.ancestors(record.id).at(-1);
+    if (!head) return "";
+    const count = openParts(head.id).length;
+    const lists =
+      count === 0
+        ? ""
+        : `, which lists ${count === 1 ? "its 1 open part" : `all ${count} open parts`} when pinned`;
+    return ` ${record.key} is a part of ${head.key}${lists}.`;
+  };
   const resolve = (ref: string): TaskRecord => {
     const record = tasks.resolve(ref);
     if (!record) {
       throw new Error(
         // i18n-exempt: served to the first mate in English
-        `Unknown task "${ref}". Use a task id or key from the context's crew, ${seatTool("crew_status")}, or ${seatWords("the tasks tool")}.`,
+        `Unknown task "${ref}". Use a task id or key from the context's crew, ${seatTool("crew_status")}, or ${inSeatCommands("the tasks tool")}.`,
       );
     }
     return record;
@@ -174,6 +197,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
   };
   return {
     checkInto: intoChecker({ repos: host.options.repos, tasks }),
+    namedWords: () => host.asks.namedWords(host.heldSources().messages),
     plan: ({ captainStop, waitsFor, ...input }) => {
       let record: TaskRecord;
       // A side-effect task's outside event is watched as a plan part's is: filed waiting with
@@ -472,6 +496,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
               ? { verdict: cutText(input.verdict?.trim() ?? "", 280) || null }
               : {}),
           };
+          let priorityTold = false;
           const changes = tasks.atomic(
             () => {
               const waited = tasks.graph.waitingOn(record.id).length > 0;
@@ -535,6 +560,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 });
                 if (held) throw new TaskGraphRefusal(held);
               }
+              priorityTold = supervisor.notePriority(record.id, record.priority);
               return changed;
             },
             () => {},
@@ -551,7 +577,12 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           const effort =
             input.reasoning !== undefined &&
             tasks.get(record.id)?.shape?.override_reasoning !== effortBefore
-              ? supervisor.moves.efforts.asked(record.id, "firstmate", effortBefore)
+              ? supervisor.moves.efforts.asked(
+                  record.id,
+                  "firstmate",
+                  effortBefore,
+                  persistentBefore(record.shape),
+                )
               : undefined;
           const effortText = effort && !move?.ok ? effort.text : undefined;
           const repositoryMove =
@@ -581,7 +612,16 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
               : stop.changed
                 ? `Recorded that the captain asked ${record.key || record.id} to wait.`
                 : `${record.key || record.id} is already recorded as stopped by the captain.`;
+          // The first mate's captain outcome on standing work (INF-15889's
+          // plan, part owner-first): only beside its own card asking it.
+          const part = input.captainPart
+            ? captainPartOutcome(supervisor, tasks, record, input.captainPart)
+            : undefined;
+          if (part?.ok) tookEffect(record.id);
           if (changes.length === 0) {
+            if (part && !part.ok && !stop && !move && !backlog)
+              throw new TaskGraphRefusal(part.text);
+            if (part && !stop && !move && !backlog && !repositoryMove) return part.text;
             if (repositoryMove && !repositoryMove.ok)
               throw new TaskGraphRefusal(repositoryMove.text);
             if (move && !move.ok) throw new TaskGraphRefusal(move.text);
@@ -605,6 +645,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           const policyNote = input.policies
             ? supervisor.policiesChanged(record.id, input.policies, beforePolicies)
             : "";
+          if (priorityTold) supervisor.deliverPriority(record.id);
           const ended = tasks.get(record.id)?.delivery?.mergeAuthorization;
           const wrote =
             clicked.length && ended?.status !== "standing"
@@ -615,18 +656,18 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           if (runsOn !== undefined || input.parent !== undefined || input.project !== undefined)
             supervisor.placement.runsOnChanged(record.id);
           // Policy edits alone never dispatch a queued row.
-          if (
-            Object.keys(input).some(
-              (key) => key !== "task" && key !== "policies" && key !== "direction",
-            )
-          ) {
+          const edited = Object.keys(input).filter(
+            (key) => key !== "task" && key !== "policies" && key !== "direction",
+          );
+          if (edited.length > 0) {
             // An edit its crewmate never hears still sparks to it: its task
-            // changed (INF-759). A policy notice sparks as it lands.
-            supervisor.steer.announceReach(record.id);
+            // changed (INF-759). A policy or priority notice sparks as it lands.
+            if (!priorityTold || edited.some((key) => key !== "priority"))
+              supervisor.steer.announceReach(record.id);
             supervisor.intake.graphChanged();
           }
           const now = tasks.get(record.id);
-          return `Updated ${now?.key || record.id}: ${changes.join(", ")}.${policyNote ? ` ${policyNote}` : ""}${wrote.length ? ` The app wrote your reason as your line under card ${wrote.join(", ")}, where the captain's merge click ended.` : ""}${repositoryMove ? ` ${repositoryMove.text}` : ""}${move ? ` ${move.text}` : ""}${effortText ? ` ${effortText}` : ""}${backlog ? ` ${backlog.text}` : ""}${stopText ? ` ${stopText}` : ""}`;
+          return `Updated ${now?.key || record.id}: ${changes.join(", ")}.${priorityTold ? " The app tells its crewmate the new priority." : ""}${policyNote ? ` ${policyNote}` : ""}${wrote.length ? ` The app wrote your reason as your line under card ${wrote.join(", ")}, where the captain's merge click ended.` : ""}${repositoryMove ? ` ${repositoryMove.text}` : ""}${move ? ` ${move.text}` : ""}${effortText ? ` ${effortText}` : ""}${backlog ? ` ${backlog.text}` : ""}${stopText ? ` ${stopText}` : ""}${part ? ` ${part.text}` : ""}`;
         })();
         // The change took effect: the task is the message's work.
         if (about) host.asks.attach(about, "update_task");
@@ -642,6 +683,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         host.asks.attach(record.id, "update_task", undefined, "tie");
         const text = supervisor.intake.dropTask(record.id, {
           reason: input.reason,
+          own: true,
           ...(input.confirm ? { confirm: true } : {}),
           ...(input.replacedBy ? { replacedBy: input.replacedBy } : {}),
         });
@@ -783,10 +825,11 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         const words = input.pinned
           ? `Pinned ${record.key} to the top of Tasks: ${record.title}`
           : `Unpinned ${record.key}: ${record.title}`;
+        const head = input.pinned ? headWords(record) : "";
         if (!pinned.changed)
-          return `${record.key} is already ${input.pinned ? "pinned" : "not pinned"}; nothing changed.`;
+          return `${record.key} is already ${input.pinned ? "pinned" : "not pinned"}; nothing changed.${head}`;
         tookEffect(record.id, words);
-        return `${words}.`;
+        return `${words}.${head}`;
       }),
     tags: (input) =>
       asText(() => {
@@ -802,6 +845,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         return now.length > 0
           ? `${record.key}'s tags: ${now.join(", ")}.`
           : `${record.key} carries no tags.`;
+      }),
+    markers: (input) =>
+      asText(() => {
+        const record = resolve(input.task);
+        try {
+          const set = tasks.replaceMarkers(record.id, input.markers, "firstmate");
+          if (set.added.length + set.removed.length > 0) tookEffect(record.id);
+        } catch (caught) {
+          if (caught instanceof TaskMarkerRefusal) return caught.message;
+          throw caught;
+        }
+        const now = tasks.markersOf(record.id);
+        return now.length > 0
+          ? `${record.key}'s markers: ${now.join(", ")}.`
+          : `${record.key} carries no markers.`;
       }),
     override: (input) =>
       asText(() => {
@@ -1001,5 +1059,50 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         (taskId) => servedResolutionForTask(host.options.supervisor.cards, taskId),
         host.options.supervisor.toolHooks.taskQueryReach(),
       ),
+  };
+}
+
+/**
+ * Record the first mate's captain outcome on standing work: what only the
+ * captain gives, beside an open decision card that asks them about the task
+ * - the first mate's own, a first mate question naming it, or its
+ * crewmate's card. The crewmate's card counts because the first mate may
+ * not put a second card beside it (`steerNotAnswerRefusal`): it revises
+ * that card or steers the crewmate to ask there. With no such card up
+ * nothing is written, and the refusal names the card it needs.
+ */
+function captainPartOutcome(
+  supervisor: FirstmateAgentOptions["supervisor"],
+  tasks: TaskService,
+  record: TaskRecord,
+  gives: CaptainGives,
+): { ok: boolean; text: string } {
+  const key = record.key || record.id;
+  const questions = new Set(
+    questionsNaming(record.id, tasks).flatMap((asking) =>
+      asking.status === "open" && asking.gate?.ref ? [asking.gate.ref] : [],
+    ),
+  );
+  const card = supervisor.cards
+    .snapshot()
+    .find(
+      (shown) =>
+        cardWord(shown) === "decision" &&
+        ((shown.author === "firstmate" &&
+          (shown.taskId === record.id || questions.has(shown.id))) ||
+          (shown.author === "crewmate" && shown.taskId === record.id)),
+    );
+  if (!card)
+    // i18n-exempt: served to the first mate's update_task, never shown to a person
+    return {
+      ok: false,
+      text: `Cannot record captain_part on ${key}: no decision card asks the captain about it. Put the question only they can answer on your own card naming ${key} in task_id first, or on its crewmate's card when one is up (revise it with ${seatTool("emit_card")} and its id, or steer the crewmate to ask it there), then record captain_part.`,
+    };
+  const written = tasks.starts.declareCaptainPart(record.id, { gives, card: card.id }, "firstmate");
+  if (!written.ok) return written;
+  // i18n-exempt: served to the first mate's update_task, never shown to a person
+  return {
+    ok: true,
+    text: `Recorded that ${key} waits on the captain's ${gives}, asked on ${card.author === "crewmate" ? "its crewmate's" : "your"} card ${card.id}; the app raises no card of its own about it while that card is up.`,
   };
 }

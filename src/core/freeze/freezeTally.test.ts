@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { watchFreezeThreads } from "../../../tests/helpers/freezeThreads";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { FreezeIncident, FreezeLine } from "./freezeRecorder";
-import { FreezeTally } from "./freezeTally";
+import { FreezeTally, SAMPLED_STALLS_MAX } from "./freezeTally";
 
 // INF-3044, the captain's ask: "i want the "once per version" alert to cover
 // all freezses that happened from that app version". Their chosen plan: one
@@ -195,6 +195,53 @@ describe("the per-version freeze tally", () => {
     expect(summary?.locations).toHaveLength(1);
     expect(summary?.locations[0]).toMatchObject({ stalls: 2, stallMs: 713 });
     expect(summary?.locations[0]).not.toHaveProperty("gcMs");
+  });
+
+  // INF-16244: the record keeps its newest 500 lines, under two hours of the
+  // alpha whose 48-second stall nobody could name, so the version's summary
+  // carries each sampled stall's native stack to whoever diagnoses it.
+  it("carries sampled stalls to the summary, unfinished and longest first, counting none twice", async () => {
+    const native = {
+      samples: 89,
+      frames: [
+        { name: "__psynch_cvwait", library: "libsystem_kernel.dylib", samples: 89, offset: 8 },
+      ],
+    };
+    const path = join(scratchDir("infinitary-freeze-tally-native-"), "freeze-tally.json");
+    const tally = new FreezeTally(path, OLD, build(OLD));
+    tally.startRun();
+    // Named while it was stuck, so its one line already has the stack.
+    tally.add({ ...stall(1, FEED, 6_000), native });
+    // Named only after its line was counted.
+    const late = stall(2, FEED, 48_102);
+    tally.add(late);
+    tally.sampled({ ...late, native });
+    // More long stalls than a version keeps, each shorter than the two above.
+    for (let index = 0; index < SAMPLED_STALLS_MAX; index += 1)
+      tally.add({ ...stall(10 + index, [], 4_000 + index), native });
+    tally.stop();
+
+    const next = new FreezeTally(path, NEXT);
+    next.add({
+      incidentId: "fz-force-quit",
+      status: "interrupted",
+      at: "2026-11-07T14:00:00.000Z",
+      build: build(OLD),
+      native,
+    });
+    const [summary] = await next.takeEarlier();
+    next.stop();
+    expect(summary).toMatchObject({
+      stalls: 2 + SAMPLED_STALLS_MAX,
+      interrupted: 1,
+      example: { incidentId: "fz-2", native },
+    });
+    expect(summary?.sampled).toHaveLength(SAMPLED_STALLS_MAX);
+    expect(summary?.sampled?.slice(0, 3)).toEqual([
+      { incidentId: "fz-force-quit", at: "2026-11-07T14:00:00.000Z", ...native },
+      { incidentId: "fz-2", at: late.at, wallMs: 48_102, ...native },
+      { incidentId: "fz-1", at: stall(1, FEED, 6_000).at, wallMs: 6_000, ...native },
+    ]);
   });
 
   // INF-10149, the captain's pick: written whole on the main thread every

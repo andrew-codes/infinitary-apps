@@ -217,9 +217,15 @@ describe("createEmitCardTool", () => {
       "actions",
       "signs_off",
       "settles",
+      "puts_off",
       "task_id",
       "review_task_id",
       "related",
+      // INF-16652 part 1: "your cards should be able to, like, pretty much do
+      // everything the crewmate's cards can do".
+      "reads",
+      "sql",
+      "files",
       // INF-11899 part G: the first mate's card may ask about a task's gaps.
       "validation_request",
     ]);
@@ -407,7 +413,7 @@ describe("createEmitCardTool", () => {
         actions: [{ id: "merge", default: true, effect: { kind: "merge", after: "close" } }],
       }),
     ).rejects.toThrow(
-      "Card refused: give exactly one of body or body_file. A saved-story merge card gives presentation: the newest revision prepare_change returned at the committed version. Publish it with open_change before the card, except on local-only work, which skips publication. After a push the host republishes the published story; a story whose words changed needs a new revision.",
+      "Card refused: give exactly one of body or body_file. A saved-story merge card gives presentation: the newest revision infinitary-change-axi prepare returned at the committed version. Publish it with infinitary-change-axi open before the card, except on local-only work, which skips publication. After a push the host republishes the published story; a story whose words changed needs a new revision.",
     );
     expect(onCard).not.toHaveBeenCalled();
   });
@@ -470,11 +476,12 @@ describe("createEmitCardTool", () => {
     expect(onCard).toHaveBeenCalledWith(expect.not.objectContaining({ riskDeclaration: RISK }));
   });
 
-  // INF-5531 piece 1 (docs/ui-plugins.md, "A card's reads"): a crewmate's
-  // card takes the reads a custom panel may name and the views the app
-  // publishes, as a panel's manifest declares them; anything else refuses it,
-  // and the first mate's cards stay static.
-  it("keeps a crewmate card's declared panel reads and published views, and refuses any other", async () => {
+  // INF-5531 piece 1 (docs/ui-plugins.md, "A card's reads"): a card takes
+  // the reads a custom panel may name and the views the app publishes, as a
+  // panel's manifest declares them; anything else refuses it. The first
+  // mate's card takes them as a crewmate's: the captain's "your cards should
+  // be able to, like, pretty much do everything the crewmate's cards can do".
+  it("keeps a card's declared panel reads and published views from either author, and refuses any other", async () => {
     const onCard = vi.fn(() => "card-t1-4");
     const tool = piToolOf(createEmitCardTool(onCard)) as unknown as AnyTool;
     const card = { title: "Allowance this week", body: "<p>Reading the meter.</p>" };
@@ -500,9 +507,17 @@ describe("createEmitCardTool", () => {
     const fmTool = piToolOf(
       createEmitCardTool(firstmate, undefined, { role: "firstmate" }),
     ) as unknown as AnyTool;
-    expect(fmTool.parameters.properties).not.toHaveProperty("reads");
     await fmTool.execute("f1", { ...card, reads: ["quota.snapshot"], sql: ["v_usage_v1"] });
-    expect(firstmate).toHaveBeenCalledWith({ ...card, actions: [] });
+    expect(firstmate).toHaveBeenCalledWith({
+      ...card,
+      actions: [],
+      reads: ["quota.snapshot"],
+      sql: ["v_usage_v1"],
+    });
+    await expect(fmTool.execute("f2", { ...card, reads: ["crew.counts"] })).rejects.toThrow(
+      /Card refused: reads names "crew\.counts", which is not a read a card may use/,
+    );
+    expect(firstmate).toHaveBeenCalledTimes(1);
   });
 
   it("forwards the author's width hint, which only names a wider card", async () => {
@@ -1021,7 +1036,7 @@ it("carries a Settings row on a crewmate's and the first mate's open effect, and
     await expect(
       tool.execute("t3", card({ kind: "open", target: "settings", section: "inbox" })),
     ).rejects.toThrow(
-      'section "inbox" names no Settings section: give one of general, appearance, panels, keyboard, projects, subscriptions, runbooks, usage, automation, integrations, secrets, devices, observe.',
+      'section "inbox" names no Settings section: give one of general, appearance, panels, keyboard, projects, subscriptions, runbooks, usage, automation, integrations, secrets, devices, community, observe.',
     );
     await expect(
       tool.execute(

@@ -44,13 +44,8 @@ describe("your devices check the computer the first mate moves to", () => {
     { id: "slow", kind: "work", name: "Office PC" },
   ] as const;
 
-  // Real git and the move's copy across both sides to its end; five times its fastest measured run (1.5 s), rounded up to a whole 5 s (docs/test-cohorts.md).
-  it("names who reached it, warns of each device that reached none of its addresses, names who was not checked, and Move now still goes", {
-    timeout: 10_000,
-  }, async () => {
-    const old = oldHome();
-    const to = destination();
-    // Mac mini listens at two addresses, and cannot at a third it does not hold.
+  // Mac mini listens at two addresses, and cannot at a third it does not hold.
+  const listensAtTwo = (to: ReturnType<typeof destination>) => {
     to.incoming = new IncomingHomeMove({
       homeData: to.homeData,
       arrivingDir: join(to.homeData, "work", HOME_ARRIVING_DIR),
@@ -72,6 +67,15 @@ describe("your devices check the computer the first mate moves to", () => {
       startHome: async () => true,
       log: () => {},
     });
+  };
+
+  // Real git and the move's copy across both sides to its end; five times its fastest measured run (1.5 s), rounded up to a whole 5 s (docs/test-cohorts.md).
+  it("names who reached it, warns of each device that reached none of its addresses, names who was not checked, and Move now still goes", {
+    timeout: 10_000,
+  }, async () => {
+    const old = oldHome();
+    const to = destination();
+    listensAtTwo(to);
     // What each device's own dial meets at each address.
     const meets: Record<string, (address: string) => Error | null> = {
       air: () => null,
@@ -180,6 +184,49 @@ describe("your devices check the computer the first mate moves to", () => {
     // both homes' scratch folders after the file's cleanup removed them.
     expect(await finished(progress)).toMatchObject({ stage: "moved" });
     expect(asked).toEqual([]);
+  });
+
+  /**
+   * Outside request #1584: the Ready list said three Linux computers on this
+   * computer's SSH could reach the first mate after the move, and right after
+   * it they were out of reach, since their link stays on SSH (docs/devices.md,
+   * "The Ready list"). Such a computer is named only by its SSH note.
+   */
+  it("leaves a computer only this computer's SSH reaches out of what your devices found, and names it in its SSH note alone", async () => {
+    const old = oldHome();
+    const to = destination();
+    listensAtTwo(to);
+    const host: DevicesReachHost = {
+      devices: () => [
+        { id: "mini", kind: "work", name: "Mac mini" },
+        { id: "wsl", kind: "work", name: "WSL" },
+        { id: "air", kind: "view", name: "MacBook Air" },
+      ],
+      // Both reach Mac mini at every address it listens at.
+      work: { speaks: (id) => id === "wsl", ask: (_id, ask) => answerDial(ask, async () => {}) },
+      window: {
+        speaks: (id) => id === "air",
+        ask: (_id, _name, ask) => answerDial(ask, async () => {}),
+      },
+      phone: { speaks: () => false, ask: async () => undefined },
+    };
+    const { outgoing } = move(old, to, {
+      devicesReach: (deviceId, ask) => devicesReach(host, deviceId, ask, 200),
+      sshComputers: () => [{ id: "wsl", name: "WSL" }],
+    });
+
+    const ready = await outgoing.ready("mini", KEEP_BOTH, undefined, { devices: true });
+    expect(
+      ready.gaps
+        .filter((gap) => gap.id.startsWith("device") || gap.id.startsWith("ssh"))
+        .map(({ id, text }) => ({ id, text })),
+    ).toEqual([
+      {
+        id: "devices-reached",
+        text: m.devicesMoveReachDevices({ devices: "MacBook Air", computer: "Mac mini" }),
+      },
+      { id: "ssh-wsl", text: m.devicesMoveOverSsh({ device: "WSL", computer: "Mac mini" }) },
+    ]);
   });
 
   // An answer lists at most nine addresses (homeReachAnswerSchema), and an ask carries at most nine (homeDialAskSchema).

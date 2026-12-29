@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { codingSpec } from "../../../tests/helpers/codingSession";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
@@ -9,6 +9,7 @@ import {
   scriptedRecordsFlushed,
 } from "../../../tests/helpers/scriptedClaudeQuery";
 import { seatSpec } from "../../../tests/helpers/seatSession";
+import { TICK_PERIOD_MS } from "../orchestrator/ticker";
 import type { SessionEvent } from "../session/session";
 import type { ClaudeCallCost } from "./claudeCallUsage";
 import { encodeClaudeProjectDir } from "./claudeTranscript";
@@ -480,4 +481,115 @@ it("announces a failed first-mate result before its queued usage boundary", asyn
     session.dispose();
     await session.closed();
   }
+});
+
+/**
+ * INF-17886's approved part, point 3: a message the client took is delivered
+ * once, and one it never took is delivered again. The lines are the ones the
+ * installed client was measured saying around a steer pushed as a turn closed.
+ */
+describe("a steer whose turn closed before the client took it", () => {
+  async function closedOnASteer() {
+    const inputs: { uuid?: string; message: unknown }[] = [];
+    const { factory, harness } = scriptedClaudeQuery({
+      onInput: (message) => inputs.push(message),
+    });
+    const checks: ((now: number) => void)[] = [];
+    let now = 0;
+    const session = await scriptedClaudeFactory({
+      configDir: scratchDir("claude-tail-"),
+      query: factory,
+      clock: {
+        now: () => now,
+        register: (_name, _period, check) => {
+          checks.push(check);
+          return () => {};
+        },
+      },
+    }).open(
+      seatSpec({
+        cwd: scratchDir("claude-tail-home-"),
+        sessionsDir: scratchDir("claude-tail-record-"),
+        binding: { backend: "claude", accountId: "dummy" },
+        model: { provider: "anthropic-claude", id: "claude-opus-5-5" },
+        tools: [],
+      }),
+    );
+    const heard: string[] = [];
+    session.subscribe((event) => heard.push(event.type));
+    const took = (at: number) =>
+      harness().emit({
+        type: "user",
+        isReplay: true,
+        uuid: inputs[at]?.uuid,
+        message: inputs[at]?.message,
+      });
+    const state = (value: "running" | "idle") =>
+      harness().emit({ type: "system", subtype: "session_state_changed", state: value });
+    const prompt = session.prompt("Report on the crew.");
+    await vi.waitFor(() => expect(inputs).toHaveLength(1));
+    state("running");
+    took(0);
+    harness().emit({ type: "result", subtype: "success", is_error: false, result: "Idle." });
+    await vi.waitFor(() => expect(heard).toContain("turn_closed"));
+    await session.steer("Is the chain sound?");
+    await vi.waitFor(() => expect(inputs).toHaveLength(2));
+    state("idle");
+    await prompt;
+    const [asked, ...more] = session.steersInQuestion?.() ?? [];
+    if (!asked) throw new Error("the session named no steer in question");
+    expect(more).toEqual([]);
+    expect(asked.text).toBe("Is the chain sound?");
+    // Asked after, it is no longer the owner's to deliver at this turn's end.
+    expect(session.takeUndeliveredSteers()).toEqual([]);
+    const fate: boolean[] = [];
+    void asked.taken.then((taken) => fate.push(taken));
+    const tick = (ms: number) => {
+      now += ms;
+      for (const check of checks) check(now);
+    };
+    return { session, harness, heard, took, state, fate, tick };
+  }
+
+  it("says it was taken once the client reads it in a turn of its own", async () => {
+    const { session, heard, took, state, fate, tick } = await closedOnASteer();
+    state("running");
+    await vi.waitFor(() => expect(heard).toContain("continuation_started"));
+    // The model can take longer than a tick to answer, and the receipt comes with its answer.
+    tick(TICK_PERIOD_MS);
+    expect(fate).toEqual([]);
+    took(1);
+    await vi.waitFor(() => expect(fate).toEqual([true]));
+    session.dispose();
+  });
+
+  it("says it was not taken once the client is gone", async () => {
+    const { session, harness, fate } = await closedOnASteer();
+    harness().end();
+    await vi.waitFor(() => expect(fate).toEqual([false]));
+    session.dispose();
+  });
+
+  it("stops a client that stays idle over it for a tick, and then says it was not taken", async () => {
+    const { session, harness, fate, tick } = await closedOnASteer();
+    tick(TICK_PERIOD_MS - 1);
+    expect(harness().closed()).toBe(false);
+    tick(1);
+    expect(harness().closed()).toBe(true);
+    await vi.waitFor(() => expect(fate).toEqual([false]));
+    session.dispose();
+  });
+
+  it("does not count a read by a client whose input has ended, whose turn nobody hears", async () => {
+    const { session, harness, heard, took, state, fate } = await closedOnASteer();
+    const reads = heard.filter((type) => type === "input_read").length;
+    const detached = session.detach();
+    state("running");
+    took(1);
+    harness().end();
+    await detached;
+    await vi.waitFor(() => expect(fate).toEqual([false]));
+    expect(heard.filter((type) => type === "input_read")).toHaveLength(reads);
+    session.dispose();
+  });
 });

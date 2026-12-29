@@ -139,9 +139,11 @@ function FirstMateRowView({
       ? mac.contact === "lost" || mac.contact === "closed"
       : row.reach === "not-answering";
   const tone = away ? "warn" : reachTone(row);
+  // A window refused for Can control being off says it takes work only once that work is set up.
+  const takesWork = row.runsWork && (mac?.controlOff !== true || mac.takesWork === true);
   const detail = [
     reachWords(row),
-    row.runsWork ? m.settingsFirstMatesRunsWork() : null,
+    takesWork ? m.settingsFirstMatesRunsWork() : null,
     row.listedAsWork ? m.settingsFirstMatesListedAsWork({ name: row.name }) : null,
   ]
     .filter(Boolean)

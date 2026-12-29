@@ -19,6 +19,7 @@ import { disposableCustody } from "../helpers/disposableCustody";
 import { scratchDir } from "../helpers/scratchDirs";
 import type { LaunchedApp } from "./launch";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingsSection } from "./settings";
 import { commandSearch, pressKey, pressWindowKey, runFromSearch } from "./windowKeys";
@@ -51,40 +52,41 @@ test("a computer that cannot confirm the person turns off the crew's part of Sec
   const { app, page } = launched;
   try {
     const { shell, versions } = await app.evaluate(
-      async (_electron, { task, secret, token }) => {
-        const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-        const services = fixture.core.services;
-        await services.secrets.put({
-          ...secret,
-          value: token,
-          expectedVersion: 0,
-          expectedRevision: null,
-          environment: "",
-        });
-        fixture.canConfirm = false;
-        // Replacing a kept value still works here, and is a Secrets change
-        // the window follows, as it follows every one.
-        const version = async () =>
-          (await services.secrets.view()).entries.find(({ ref }) => ref === secret.ref);
-        const kept = await version();
-        if (!kept) throw new Error("Secrets kept no secret.");
-        await services.secrets.put({
-          ...secret,
-          value: `${token}-replaced`,
-          expectedVersion: kept.version,
-          expectedRevision: kept.revision,
-          environment: "",
-        });
-        const replaced = await version();
-        if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
-        services.tasks.create({ ...task, prompt: task.title, repoId: null });
-        return {
-          shell: services.taskCommands.grant("secrets-cannot-confirm", {
-            secrets: services.secrets.commandFor({ task: task.id }),
-          }),
-          versions: { kept: kept.version, replaced: replaced?.version },
-        };
-      },
+      (_electron, { task, secret, token }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+          const services = core.services;
+          await services.secrets.put({
+            ...secret,
+            value: token,
+            expectedVersion: 0,
+            expectedRevision: null,
+            environment: "",
+          });
+          fixture.canConfirm = false;
+          // Replacing a kept value still works here, and is a Secrets change
+          // the window follows, as it follows every one.
+          const version = async () =>
+            (await services.secrets.view()).entries.find(({ ref }) => ref === secret.ref);
+          const kept = await version();
+          if (!kept) throw new Error("Secrets kept no secret.");
+          await services.secrets.put({
+            ...secret,
+            value: `${token}-replaced`,
+            expectedVersion: kept.version,
+            expectedRevision: kept.revision,
+            environment: "",
+          });
+          const replaced = await version();
+          if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+          return {
+            shell: services.taskCommands.grant("secrets-cannot-confirm", {
+              secrets: services.secrets.commandFor({ task: task.id }),
+            }),
+            versions: { kept: kept.version, replaced: replaced?.version },
+          };
+        }),
       { task: TASK, secret: SECRET, token: TOKEN },
     );
     // A refused replacement would still be a Secrets change; this one was kept.
@@ -167,64 +169,70 @@ test("a computer that cannot confirm the person turns off the crew's part of Sec
 
     // The app's own sign-in, kept hidden as Integrations keeps one, still runs
     // here: signing in was the consent (docs/secrets.md, "App sign-ins").
-    const signedIn = await app.evaluate(async () => {
-      const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-      const secrets = fixture.core.services.secrets;
-      const refresh = "1//invented-cannot-confirm-refresh";
-      const ref = await secrets.keepHidden({
-        label: "Calendar sign-in",
-        value: Buffer.from(refresh),
-      });
-      if (!ref) throw new Error("Secrets kept no sign-in.");
-      fixture.readProbe = { deliveries: 0, credentialMatched: true };
-      secrets.registerBroker(
-        fixture.httpBroker({
-          id: "calendar-sign-in",
+    const signedIn = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+        const secrets = core.services.secrets;
+        const refresh = "1//invented-cannot-confirm-refresh";
+        const ref = await secrets.keepHidden({
           label: "Calendar sign-in",
-          signIn: true,
-          resolve: () => ({
-            url: "https://oauth2.googleapis.com/token",
-            method: "POST",
-            form: { grant_type: "refresh_token" },
-            credentials: {
-              refresh: {
-                ref,
-                delivery: { kind: "form", name: "refresh_token" },
+          value: Buffer.from(refresh),
+        });
+        if (!ref) throw new Error("Secrets kept no sign-in.");
+        fixture.readProbe = { deliveries: 0, credentialMatched: true };
+        secrets.registerBroker(
+          fixture.httpBroker({
+            id: "calendar-sign-in",
+            label: "Calendar sign-in",
+            signIn: true,
+            resolve: () => ({
+              url: "https://oauth2.googleapis.com/token",
+              method: "POST",
+              form: { grant_type: "refresh_token" },
+              credentials: {
+                refresh: {
+                  ref,
+                  delivery: { kind: "form", name: "refresh_token" },
+                },
               },
+              operation: "Renew the calendar sign-in",
+              read: false,
+              result: "A new access key for the app",
+            }),
+            send: async (_url, options) => {
+              const probe = fixture.readProbe;
+              if (!probe) throw new Error("No sign-in proof was prepared.");
+              probe.deliveries += 1;
+              probe.credentialMatched &&=
+                new URLSearchParams(String(options?.body)).get("refresh_token") === refresh;
+              return new Response(JSON.stringify({ access_token: "invented-access" }));
             },
-            operation: "Renew the calendar sign-in",
-            read: false,
-            result: "A new access key for the app",
           }),
-          send: async (_url, options) => {
-            const probe = fixture.readProbe;
-            if (!probe) throw new Error("No sign-in proof was prepared.");
-            probe.deliveries += 1;
-            probe.credentialMatched &&=
-              new URLSearchParams(String(options?.body)).get("refresh_token") === refresh;
-            return new Response(JSON.stringify({ access_token: "invented-access" }));
-          },
-        }),
-      );
-      return (
-        await secrets.broker({
-          id: "renew-calendar",
-          reason: "Renew the calendar sign-in",
-          broker: "calendar-sign-in",
-          input: {},
-        })
-      ).request;
-    });
+        );
+        return (
+          await secrets.broker({
+            id: "renew-calendar",
+            reason: "Renew the calendar sign-in",
+            broker: "calendar-sign-in",
+            input: {},
+          })
+        ).request;
+      }),
+    );
     await expect
       .poll(() =>
-        app.evaluate(async (_electron, request) => {
-          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-          const view = await fixture.core.services.secrets.view();
-          return {
-            state: view.uses.find((use) => use.request === request)?.state,
-            probe: fixture.readProbe,
-          };
-        }, signedIn),
+        app.evaluate(
+          (_electron, request) =>
+            (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+              const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+              const view = await core.services.secrets.view();
+              return {
+                state: view.uses.find((use) => use.request === request)?.state,
+                probe: fixture.readProbe,
+              };
+            }),
+          signedIn,
+        ),
       )
       .toEqual({
         state: "completed",
@@ -232,13 +240,10 @@ test("a computer that cannot confirm the person turns off the crew's part of Sec
       });
     // Every answer came before any card: none waits for the captain.
     expect(
-      await app.evaluate(async () =>
-        (
-          await (globalThis as SecretsJourneyGlobal).secretsJourney.core.dispatch(
-            "inf:cards:list",
-            [],
-          )
-        ).map((card) => card.title),
+      await app.evaluate(() =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) =>
+          (await core.dispatch("inf:cards:list", [])).map((card) => card.title),
+        ),
       ),
     ).toEqual([]);
   } finally {
@@ -278,21 +283,20 @@ test("Secrets needing recovery on a computer that cannot confirm the person says
       (globalThis as SecretsJourneyGlobal).secretsJourney.canConfirm = false;
     });
     const read = () =>
-      home.app.evaluate(async () => {
-        const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-        const view = (await fixture.core.services.secrets.view()) as SecretsView;
-        return { availability: view.availability, confirmations: fixture.confirmations };
-      });
+      home.app.evaluate(() =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+          const view = (await core.services.secrets.view()) as SecretsView;
+          return { availability: view.availability, confirmations: fixture.confirmations };
+        }),
+      );
     const before = await read();
     expect(["lost", "tampered"]).toContain(before.availability);
     // The way out follows how this computer installed the app, which differs by platform.
-    const install = await home.app.evaluate(
-      async () =>
-        (
-          (await (
-            globalThis as SecretsJourneyGlobal
-          ).secretsJourney.core.services.secrets.view()) as SecretsView
-        ).install,
+    const install = await home.app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(
+        async (core) => ((await core.services.secrets.view()) as SecretsView).install,
+      ),
     );
 
     const offered = async (page: Page, there: string | null, note: string) => {
@@ -330,9 +334,7 @@ test("Secrets needing recovery on a computer that cannot confirm the person says
       window.infinitary.devices.invite({ kind: "mac" }),
     );
     desk = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: "Desk PC" } });
-    await desk.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(desk.page, invite.link);
     // Joining starts the window over, which takes longer than one look.
     await expect(desk.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",

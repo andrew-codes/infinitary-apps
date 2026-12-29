@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crew-update-clears-waiting-label",
+      "reason": "Internal: the project's own failed-check workflow now takes the waiting on author label off an outside pull request once the maintainers' crew's update of it passes every check; nothing in the app changes."
+    }
+  ]
+}

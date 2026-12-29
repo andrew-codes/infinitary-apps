@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "allowed-to-fail-github-jobs",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A GitHub job your project lets fail no longer holds a change",
+      "body": "A GitHub workflow can mark a job as one that may fail. When such a job failed and its run still passed, Infinitary counted it as a failed check and held your merge or batch until someone ran it again. The checks now say it was allowed to fail, and your change goes on. A check your branch's rules require still holds.",
+      "noPicture": "Only the words and mark in the checks line differ, in a rare case, and both were already there for GitLab projects.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

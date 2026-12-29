@@ -2,19 +2,25 @@ import type { WorkInvokeChannel } from "@shared/ipc";
 import { ROUTED_SEARCH } from "@shared/webSearch";
 import type { PlacedSpec } from "@shared/work";
 import { GENERATE_IMAGE_TOOL_NAME } from "../pi/generateImageTool";
+import { GENERATE_VIDEO_TOOL_NAME } from "../pi/generateVideoTool";
 import type { SessionBinding } from "../session/session";
 import { conversationImages } from "./besideImages";
+import { conversationVideos } from "./besideVideos";
 import { conversationWebSearch } from "./besideWebSearch";
 import type { SessionHostOptions } from "./sessionHostOptions";
 
 /**
  * The hosted-tool calls a conversation opening here runs beside it, on this
- * computer's own accounts: the routed `web_search` (`web-search-list.md`) and
- * `generate_image` (`image-generation.md`). Each asks the home only its
+ * computer's own accounts: the routed `web_search` (`web-search-list.md`),
+ * `generate_image` (`image-generation.md`) and `generate_video`
+ * (`video-generation.md`). Each asks the home only its
  * switches and books what it spent there.
  */
 export function conversationHostedTools(
-  host: Pick<SessionHostOptions, "webSearch" | "images" | "factories" | "bind">,
+  host: Pick<
+    SessionHostOptions,
+    "webSearch" | "images" | "videos" | "mediaProbe" | "factories" | "bind"
+  >,
   spec: Pick<PlacedSpec, "tools" | "model" | "providerSearch"> & {
     binding: Pick<PlacedSpec["binding"], "project">;
   },
@@ -40,14 +46,17 @@ export function conversationHostedTools(
     providerSearch: spec.providerSearch,
   });
   const pictures = conversationImages(host, spec, input);
+  const videos = conversationVideos(host, spec, input);
   return {
     /** Whether a crewmate tool by this name is run here rather than forwarded. */
     runsHere: (name: string) =>
       (search.onWebSearch !== undefined && name === ROUTED_SEARCH.tool) ||
-      (pictures !== undefined && name === GENERATE_IMAGE_TOOL_NAME),
+      (pictures !== undefined && name === GENERATE_IMAGE_TOOL_NAME) ||
+      (videos !== undefined && name === GENERATE_VIDEO_TOOL_NAME),
     callbacks: {
       ...(search.onWebSearch ? { onWebSearch: search.onWebSearch } : {}),
       ...(pictures ? { onGenerateImage: pictures } : {}),
+      ...(videos ? { onGenerateVideo: videos } : {}),
     },
     providerSearch: search.providerSearch,
   };

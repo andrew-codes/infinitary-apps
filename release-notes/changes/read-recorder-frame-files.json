@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "read-recorder-frame-files",
+      "reason": "Tests only: the recorder of the files each unit test reads resolves each source file on a read's stack once instead of at every read, so tests that read thousands of files take less of their Linux group's time. It changes only how the app is checked."
+    }
+  ]
+}

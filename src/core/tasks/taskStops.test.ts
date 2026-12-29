@@ -71,8 +71,12 @@ describe("task stops", () => {
     const command = taskStopsCommand(folder, () => 0);
     command.add(TART_STOP);
     command.add(SIM_STOP);
-    expect(takeStops(folder).map((stop) => stop.label)).toEqual([SIM_STOP.label, TART_STOP.label]);
-    expect(takeStops(folder)).toEqual([]);
+    const HERE = { inside: false };
+    expect(takeStops(folder, HERE).map((stop) => stop.label)).toEqual([
+      SIM_STOP.label,
+      TART_STOP.label,
+    ]);
+    expect(takeStops(folder, HERE)).toEqual([]);
   });
 
   it("hands its stops to the task that carries the work on, after that task's own", () => {
@@ -124,7 +128,7 @@ describe("task keeps", () => {
     expect(again.add(SIM_STOP).added?.id).toBe("s3");
 
     // The close takes the stops alone first; the keeps stay for their own take.
-    expect(takeStops(folder).map((stop) => stop.id)).toEqual(["s3", "s1"]);
+    expect(takeStops(folder, { inside: false }).map((stop) => stop.id)).toEqual(["s3", "s1"]);
     expect(readStops(folder).keeps?.map((keep) => keep.label)).toEqual([BACKUP.label]);
     expect(takeKeeps(folder).map((keep) => keep.label)).toEqual([BACKUP.label]);
     expect(takeKeeps(folder)).toEqual([]);
@@ -172,6 +176,24 @@ describe("task keeps", () => {
     expect(later).toMatchObject({ id: "s2", folder: join(keptRoot(tasksDir), "task-7-s2") });
     expect(again.add(TART_STOP).added?.id).toBe("s3");
     expect(existsSync(earlier?.folder ?? "")).toBe(true);
+  });
+
+  // After a first mate's move, one computer lists the jobs kept in its first mate's kept
+  // folders and in its work's under one entry, each by its folder's name (`keptJobId`;
+  // docs/leftover-programs.md, "A first mate's move"), so two of one task never share a name.
+  it("gives a new kept folder a name that neither the first mate's nor the work's kept folders there hold", () => {
+    const data = scratchDir("infinitary-keeps-");
+    const asHome = join(data, "crewmates", "task-7");
+    const first = taskStopsCommand(asHome, () => 0).keep(BACKUP).kept;
+    expect(first?.folder).toBe(join(data, "kept", "task-7-s1"));
+
+    const inWork = taskStopsCommand(join(data, "work", "tasks", "task-7"), () => 0);
+    const second = inWork.keep({ ...BACKUP, label: "weekly photo backup" }).kept;
+    expect(second).toMatchObject({ id: "s2", folder: join(data, "work", "kept", "task-7-s2") });
+
+    rmSync(asHome, { recursive: true });
+    const third = taskStopsCommand(asHome, () => 0).keep({ ...BACKUP, label: "monthly sync" }).kept;
+    expect(third).toMatchObject({ id: "s3", folder: join(data, "kept", "task-7-s3") });
   });
 
   it("hands its keeps to the task that carries the work on, its kept folder unmoved", () => {

@@ -353,8 +353,8 @@ export function KeepHomeQuestionView({
 /**
  * This Mac was the first mate's computer until a computer that kept a copy
  * took over (docs/devices.md, "An old home that returns"), under Controlling:
- * what it saved after that copy, which never reached it. Its record stays
- * set aside on this Mac.
+ * what it saved after that copy, which never reached it. Its record was set
+ * aside on this Mac, until a person removes it (`SetAsideRow`).
  */
 export function SteppedDownNote({ steppedDown, now }: { steppedDown: SteppedDown; now: number }) {
   return (

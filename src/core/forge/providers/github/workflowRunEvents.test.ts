@@ -21,7 +21,7 @@ import { FIRSTMATE_RECIPIENT, InboxStore } from "../../../storage/inboxStore";
 import { ScheduleStore } from "../../../storage/scheduleStore";
 import { TaskService } from "../../../tasks/taskService";
 import { RepoRegistry } from "../../../workspace/repoRegistry";
-import { API_CALLS_PER_TASK } from "../../api";
+import { HostCalls } from "../../hostCalls";
 import { GitHubForge } from "./githubForge";
 
 /**
@@ -197,7 +197,8 @@ async function setup() {
    * the old address with GitHub's redirect to the repository by its number;
    * `gone` answers every read of the repository's runs with GitHub's 404;
    * `limited` answers every read of a repository with GitHub's recorded
-   * refusal for its secondary rate limit.
+   * refusal for its secondary rate limit; `used` counts the hour's 5,000
+   * calls, named on each answer once a test sets it.
    */
   const github = {
     runs: [BEFORE, PASSING] as StandInRun[],
@@ -205,6 +206,7 @@ async function setup() {
     moved: false,
     gone: false,
     limited: false,
+    used: undefined as number | undefined,
   };
   const sent: string[] = [];
   const server = createServer(async (req, res) => {
@@ -212,7 +214,17 @@ async function setup() {
     const url = new URL(req.url ?? "/", "http://stand-in");
     sent.push(`${req.method} ${url.pathname}${url.search}`);
     const json = (value: unknown, status = 200) => {
-      res.writeHead(status, { "Content-Type": "application/json" });
+      if (github.used !== undefined) github.used += 1;
+      res.writeHead(status, {
+        "Content-Type": "application/json",
+        ...(github.used === undefined
+          ? {}
+          : {
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-used": String(github.used),
+              "x-ratelimit-reset": String(Date.parse("2026-10-31T16:50:00Z") / 1000),
+            }),
+      });
       res.end(JSON.stringify(value));
     };
     const query = url.searchParams;
@@ -270,20 +282,26 @@ async function setup() {
   // The rule is turned on at 9:00 AM Pacific on Oct 31.
   let now = Date.parse("2026-10-31T16:00:00Z");
   const tasks = new TaskService({ db, strict: true, now: () => now });
+  const hostCalls = new HostCalls({ now: () => now, log: () => {} });
   const gateway = new GithubGatewayService({
     tasks,
     repos: new RepoRegistry(db, join(root, "fleet")),
     forgeFor: () => {
       throw new Error("no project forge in this test");
     },
-    accountForge: (host = "github.com") =>
-      new GitHubForge(
+    accountForge: (host = "github.com") => {
+      const apiBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const forge = new GitHubForge(
         { kind: "github", host, dir: "" },
         {
-          apiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          apiBaseUrl,
+          fetch: hostCalls.hearing("github", () => host, apiBaseUrl),
           token: async () => "gho_fixture_owned_by_app",
         },
-      ),
+      );
+      forge.api.calls = hostCalls.share(() => host);
+      return forge;
+    },
     readChecks: async () => "",
     now: () => now,
     sleep: async () => {},
@@ -596,17 +614,13 @@ describe("GitHub's workflow run events (INF-2146)", () => {
     );
   });
 
-  it("looks without spending the first mate's own GitHub allowance", async () => {
-    const { gateway, rule, tick } = await setup();
-    rule("workflow_run_failed", MAIN_VERIFY);
-    // More looks than the first mate's whole allowance.
-    for (let look = 0; look <= API_CALLS_PER_TASK; look++)
-      await gateway.readForLook({ path: `/repos/${REPO}/actions/runs?per_page=1` });
-    await tick();
-    expect(
-      JSON.parse(await gateway.readAsSeat({ path: `/repos/${REPO}/actions/runs?per_page=1` })),
-    ).toMatchObject({
-      status: 200,
-    });
+  it("looks in the hour's last tenth, while the first mate's own reads wait", async () => {
+    const { gateway, github, sent } = await setup();
+    const path = `/repos/${REPO}/actions/runs?per_page=1`;
+    github.used = 4600;
+    await gateway.readForLook({ path });
+    expect(await gateway.readAsSeat({ path })).toContain("the last tenth is kept");
+    await gateway.readForLook({ path });
+    expect(sent).toHaveLength(2);
   });
 });

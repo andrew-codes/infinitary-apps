@@ -1,0 +1,11 @@
+reviewed ar/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed de/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed es/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed fr/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed ja/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed ko/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed pt-br/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed ru/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed vi/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed zh-hans/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf
+reviewed zh-hant/first-launch.md #what-the-window-shows read=9c54483a3c37d088 lines=8ac7b639,6d693aee,bd7875f9,49d319de,e3fa8242,47432daf

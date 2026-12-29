@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "quick-check-before-push",
+      "reason": "How the project itself is developed: a command contributors run before a push to settle the rules that take seconds; it does not change the app."
+    }
+  ]
+}

@@ -17,7 +17,7 @@ import Database from "better-sqlite3";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { Cancelled, type Running } from "./outgoingRun";
 import { Inflight, type ListedFile, type MoveList, PACK_BYTES, packBytes, sha256Of } from "./packs";
-import { COPY_ONLY_ROOTS, hashFile, walkRecordInTurns } from "./record";
+import { crossesInMove, hashFile, walkRecordInTurns } from "./record";
 import { HOME_MOVE_WORDS } from "./words";
 
 /** The size and hash of the bytes a file crossed as. */
@@ -76,7 +76,7 @@ export class OutgoingRecord {
       this.host.userData,
       this.host.claudeDir,
       (entry) => {
-        if (COPY_ONLY_ROOTS.includes(entry.path)) return;
+        if (!crossesInMove(entry.path)) return;
         list.add(entry);
         found += 1;
         if (this.controls.clock() - listedAt < LISTING_SAY_MS) return;

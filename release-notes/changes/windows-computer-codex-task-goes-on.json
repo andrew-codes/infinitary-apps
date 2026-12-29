@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "windows-computer-codex-task-goes-on",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A Codex task on a Windows computer can change model and take messages again",
+      "body": "When your first mate runs on a Mac or Linux computer, a Codex task on a Windows computer could stop for good once its conversation closed, for example when you changed its model: it refused every message and Start with \"has no session to resume\". It now goes on in its conversation, or in a new one when the new model needs it. A started task whose first conversation was never saved, on any computer, now opens a new one with its brief instead of refusing.",
+      "noPicture": "No screen changes: messages, Start and a model change that were refused now go through.",
+      "noDocsSite": "The docs site already says a started task can change model and take messages; this fix makes that true for these tasks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

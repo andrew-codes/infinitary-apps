@@ -13,8 +13,9 @@ import {
 } from "@shared/cards";
 import type { ConversationPage, ConversationPageRequest } from "@shared/conversation";
 import { reportSummary } from "@shared/feed";
-import { englishOf, said } from "@shared/i18n/said";
+import { englishOf, said, saidLine } from "@shared/i18n/said";
 import type { LastTurn, LastTurnReply } from "@shared/lastTurn";
+import type { ConversationWindowInput } from "@shared/reviewWindow";
 import { savedTaskTitle } from "@shared/taskTitle";
 import { messageThroughNow, THROUGH_THE_VOICE, throughNow } from "../askedFromTheCommand";
 import {
@@ -34,17 +35,19 @@ import {
   askReceipt,
 } from "../storage/askStore";
 import { readConversation } from "../storage/conversationRead";
+import { readConversationWindow } from "../storage/conversationWindow";
 import { steerReceipt } from "../storage/sentFiles";
 import type { TaskEvent, TaskEventActor } from "../storage/taskEventStore";
 import type { TaskCoverageFields, TaskRecord } from "../storage/taskRecords";
 import { AskThreads, CARRIED_VIA, type ThreadCoverage } from "./askThreads";
+import { capturedGate, liveGate, liveGates } from "./taskHolds";
 import {
   type AutomationOrigin,
   automationLead,
   HOST_MARK_KEY,
   ORIGIN_NOTE_KEY,
   originAbout,
-  originNoteText,
+  originNoteSaid,
   RUN_NOTE_KEY,
   type SavedOrigin,
   STARTED_RUN_KEY,
@@ -78,6 +81,8 @@ export type OpenAskInput = {
   correctionOf?: string;
   /** Spoken on a call with the first mate (docs/live-voice.md). */
   spoken?: true;
+  /** The call's turn it was spoken in (docs/live-voice.md, "Turns"). */
+  callTurn?: string;
 };
 
 /**
@@ -306,10 +311,10 @@ export class TaskCapture {
   }
 
   private startedRun(id: string): AutomationOrigin | undefined {
-    const events = this.writer.events.listFor(id);
-    for (let index = events.length - 1; index >= 0; index--) {
-      const event = events[index];
-      const run = event ? startedRunOf(event) : undefined;
+    // The merge question reads this for every approved change on each pass: only the notes that
+    // hold a started run are decoded, never the task's whole history.
+    for (const event of this.writer.events.newestWithObject(id, "note", STARTED_RUN_KEY)) {
+      const run = startedRunOf(event);
       if (run) return run;
     }
     return undefined;
@@ -346,7 +351,8 @@ export class TaskCapture {
    * program's run.
    */
   private savedRun(id: string): { run: AutomationOrigin; at: number } | undefined {
-    for (const event of this.writer.events.listFor(id)) {
+    const event = this.writer.events.firstRunNote(id);
+    if (event) {
       const run = savedRunOf(event);
       if (run) return { run, at: event.at };
     }
@@ -378,15 +384,17 @@ export class TaskCapture {
       const origin = this.savedOrigin(fromId) ?? run;
       if (!origin || (!run && !marked)) return;
       const reporter = origin.kind === "report" ? this.writer.store.get(origin.taskId) : undefined;
+      const line = saidLine(originNoteSaid(origin, reporter?.key || reporter?.title));
       this.writer.addEvent({
         taskId: toId,
         at: this.writer.now(),
         actor: "host",
         kind: "note",
-        text: originNoteText(origin, reporter?.key || reporter?.title),
+        text: line.text,
         data: {
           ...(run ? { [RUN_NOTE_KEY]: run } : {}),
           ...(marked ? { [HOST_MARK_KEY]: true } : {}),
+          said: line.said,
         },
         feed: false,
       });
@@ -472,16 +480,18 @@ export class TaskCapture {
       const reporter = origin.kind === "report" ? this.writer.store.get(origin.taskId) : undefined;
       // A report's work keeps the run its reporter came from beside it.
       const run = origin.kind === "report" ? this.automationRun(origin.taskId) : undefined;
+      const line = saidLine(originNoteSaid(origin, reporter?.key || reporter?.title));
       this.writer.addEvent({
         taskId,
         at: this.writer.now(),
         actor: "host",
         kind: "note",
-        text: originNoteText(origin, reporter?.key || reporter?.title),
+        text: line.text,
         data: {
           [ORIGIN_NOTE_KEY]: origin,
           ...(run ? { [RUN_NOTE_KEY]: run } : {}),
           ...(hostMarked ? { [HOST_MARK_KEY]: true } : {}),
+          said: line.said,
         },
         feed: false,
       });
@@ -627,10 +637,12 @@ export class TaskCapture {
    * The captain's pictures, in message order, each copy once: each message's,
    * and those a choice on the task's card carried (`choice-attachments.md`).
    */
-  pictures(id: string): AttachmentRef[] {
+  pictures(
+    id: string,
+    events: readonly TaskEvent[] = this.writer.events.listFor(id),
+  ): AttachmentRef[] {
     const seen = new Set<string>();
-    return this.writer.events
-      .listFor(id)
+    return events
       .flatMap((event) => {
         if (event.kind === "card_resolved") {
           const carried = choiceCarriedRecordSchema.safeParse(event.data?.carried);
@@ -647,6 +659,19 @@ export class TaskCapture {
         seen.add(ref.id);
         return true;
       });
+  }
+
+  /** A page of the followed messages not taken back, newest first, with their ids and times (`AskStore.listFollowedPage`). */
+  followedAsksPage(
+    after: Pick<AskRecord, "id" | "at"> | null,
+    limit: number,
+  ): Pick<AskRecord, "id" | "at">[] {
+    return this.writer.asks.listFollowedPage(after, limit);
+  }
+
+  /** One message's words (`AskStore.textOf`). */
+  askTextOf(id: string): string | undefined {
+    return this.writer.asks.textOf(id);
   }
 
   listAsks(): AskRecord[] {
@@ -673,13 +698,18 @@ export class TaskCapture {
     return readConversation(this.writer.db, request);
   }
 
+  /** The captain's rounds in a review window, newest first (`readConversationWindow`). */
+  conversationWindow(input: ConversationWindowInput): ConversationPage {
+    return readConversationWindow(this.writer.db, input);
+  }
+
   /** One picture the captain sent, by the record that sent it (`inf:pictures:sent`). */
   sentPicture(owner: SentPictureOwner, number: number): SentPictureRead {
     return readSentPicture(this.writer.db, owner, number);
   }
 
-  /** The Firstmate's reply line beside a message, kept for the next launch. */
-  setAskReply(askId: string, reply: LastTurnReply): void {
+  /** The Firstmate's reply line beside a message, kept for the next launch; null takes it away. */
+  setAskReply(askId: string, reply: LastTurnReply | null): void {
     this.writer.write(() => this.writer.asks.setReply(askId, reply))();
   }
 
@@ -702,9 +732,7 @@ export class TaskCapture {
       status: record.status,
       activity: record.activity,
       parentId: record.parentId,
-      gate: record.gate
-        ? { kind: record.gate.kind, ...(record.gate.ref ? { ref: record.gate.ref } : {}) }
-        : null,
+      gate: capturedGate(record),
       delivery: delivery
         ? {
             mode: delivery.mode,
@@ -749,15 +777,14 @@ export class TaskCapture {
         (record) =>
           (record.kind === "decision" ||
             (record.kind === "operation" && !record.delivery?.captainAction)) &&
-          record.gate?.kind === "captain" &&
-          record.gate.ref === cardId,
+          liveGates(record).decision?.ref === cardId,
       );
     if (waiting) return waiting;
     // A chosen card may leave its own operation awaiting a verified effect.
     // The immutable raised-event ref retains that identity after its captain gate clears.
     const id = this.writer.cardRaisedOn(cardId);
     const pending = id ? this.writer.store.get(id) : undefined;
-    return pending?.status === "open" && pending.kind === "operation" && !pending.gate
+    return pending?.status === "open" && pending.kind === "operation" && !liveGate(pending)
       ? pending
       : undefined;
   }
@@ -828,6 +855,7 @@ export class TaskCapture {
       ...(through ? { through } : {}),
       // A call's voice answering a card says its words, like a message said on the call.
       ...(input.spoken || throughNow() === THROUGH_THE_VOICE ? { spoken: true as const } : {}),
+      ...(input.callTurn ? { callTurn: input.callTurn } : {}),
       ...(input.typedUnder ? { typedUnder: input.typedUnder } : {}),
       ...(input.correctionOf ? { correctionOf: input.correctionOf } : {}),
     };
@@ -1157,6 +1185,13 @@ export class TaskCapture {
     return run();
   }
 
+  /** A host card's own row follows its card's title as rows join it; a first mate's decision row keeps its own. */
+  retitleHostCardTask(id: string, title: string): void {
+    const row = this.writer.store.get(id);
+    if (row?.kind !== "operation" || row.title === title) return;
+    this.writer.write(() => this.writer.patch(id, { title, updatedAt: this.writer.now() }))();
+  }
+
   fileDecision(input: FileDecisionInput): TaskRecord {
     const at = this.writer.now();
     const actor = input.actor ?? "firstmate";
@@ -1309,7 +1344,7 @@ export class TaskCapture {
     id: string,
     handoff: { taskId: string } | { cardId: string; action: string },
   ): void {
-    this.tasks.note(id, "Its result was handed on.", {
+    this.tasks.note(id, said("recordNoteTaskResultHandedOn"), {
       news: false,
       feed: false,
       data: { resultHandoff: handoff, journal: true },
@@ -1331,7 +1366,7 @@ export class TaskCapture {
    * from (INF-4526).
    */
   recordStartedFromCard(id: string, start: { cardId: string; reply: number }): void {
-    this.tasks.note(id, "Started from your reply under a card.", {
+    this.tasks.note(id, said("recordNoteTaskStartedFromReply"), {
       news: false,
       feed: false,
       data: { startedFromCard: start, journal: true },

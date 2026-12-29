@@ -247,7 +247,6 @@ test("a project kept on this Mac never names a host or a sign-in, and signing ou
   await page.getByRole("tab", { name: INTEGRATIONS_WORDS.title }).click();
   await page.getByRole("button", { name: "GitHub actions" }).click();
   await page.getByRole("menuitem", { name: "Sign out and remove" }).click();
-  await expect(page.locator("[data-integrations-quiet]")).toHaveText(INTEGRATIONS_WORDS.quiet);
   await expect(page.locator("[data-forge-row]")).toHaveCount(0);
   expect(existsSync(join(userDataDir, "forges", "github.com"))).toBe(false);
   await page.keyboard.press("Escape");

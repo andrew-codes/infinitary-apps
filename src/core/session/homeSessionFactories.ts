@@ -1,19 +1,15 @@
-import type { CutOff } from "@shared/authFailure";
 import { checkMissingLogin } from "../accounts/loginMissing";
 import type { AntigravityHome } from "../antigravity/antigravityHome";
-import {
-  accessFlagSettings,
-  type ResolveClaudeSettings,
-  readClaudeAccess,
-} from "../claude/claudeAccess";
+import type { ResolveClaudeSettings } from "../claude/claudeAccess";
 import { claudeReportingDeps } from "../claude/claudeCostPolicy";
+import { claudePersonSetupDeps } from "../claude/claudeNetwork";
 import { defaultClaudeConfigDir } from "../claude/claudeQuota";
 import { createClaudeSessionFactory } from "../claude/session";
 import type { JobManager } from "../jobs/jobManager";
 import type { AccountStore } from "../models/accountStore";
 import type { AppPaths } from "../paths";
 import { createPiSessionFactory } from "../pi/sessionFactory";
-import { claudeStoreDirOf } from "../quota/homeQuota";
+import { claudeStoreDirOf, type HomeQuota } from "../quota/homeQuota";
 import { BoundsWatcher, type SessionClock } from "./bounds";
 import type { SessionFactories } from "./session";
 
@@ -39,8 +35,7 @@ export function startHomeSessionFactories({
   antigravity,
   loginFolders,
   recordClaudeRateLimit,
-  onLimitRefused,
-  noteCutOff,
+  homeQuota,
   addBypassCard,
   resolveWorkSettings,
 }: {
@@ -55,9 +50,7 @@ export function startHomeSessionFactories({
   recordClaudeRateLimit: NonNullable<
     Parameters<typeof createClaudeSessionFactory>[0]["onRateLimit"]
   >;
-  onLimitRefused: NonNullable<Parameters<typeof createClaudeSessionFactory>[0]["onLimitRefused"]>;
-  /** The home's one rule for a typed cut-off a session met (`HomeQuota.noteCutOff`). */
-  noteCutOff: (accountId: string, cutOff: CutOff) => void;
+  homeQuota: Pick<HomeQuota, "limitRefused" | "noteCutOff" | "noteServedPaid">;
   /** Late-bound: the crew whose stack holds the card is built after the factories. */
   addBypassCard: () => void;
   /** The Claude settings reader each session's admission and mode read; a journey's stand-in. */
@@ -72,6 +65,9 @@ export function startHomeSessionFactories({
         speedCapabilities: (accountId, id) =>
           accountId ? served.speeds(accountId, id) : undefined,
         onServedSpeed: (accountId, id, speed) => served.noteServedSpeed(accountId, id, speed),
+        onServedPaid: homeQuota.noteServedPaid,
+        persistentOffered: (accountId, id) =>
+          accountId ? served.persistent(accountId, id) : false,
       }),
     ),
     claude: bounds.factory(
@@ -81,16 +77,16 @@ export function startHomeSessionFactories({
         loginFolders,
         clock,
         onRateLimit: recordClaudeRateLimit,
-        onLimitRefused,
+        onLimitRefused: homeQuota.limitRefused,
         onServed: (accountId) => vault.noteAccepted(accountId),
         onLoginMissing: (accountId) => {
-          void checkMissingLogin(vault, accountId, noteCutOff).catch((error: unknown) =>
+          void checkMissingLogin(vault, accountId, homeQuota.noteCutOff).catch((error: unknown) =>
             console.warn(`[claude-session] a missing login was not checked: ${String(error)}`),
           );
         },
         onBypassWithheld: addBypassCard,
         log: (line) => console.warn(`[claude-session] ${line}`),
-        accessSettings: async () => accessFlagSettings(await readClaudeAccess()),
+        ...claudePersonSetupDeps(),
         ...(resolveWorkSettings ? { resolveWorkSettings } : {}),
         ...claudeReportingDeps(),
       }),

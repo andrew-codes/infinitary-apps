@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "browser-upload-freeze",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A large upload in a crewmate's browser no longer freezes the app",
+      "body": "While a page a crewmate opened in Google Chrome or Microsoft Edge sent a large file, the app could stop answering for about a second at a time, over and over, and use much more memory. A very large file could also leave every browser the crew had open there unable to go on. Now the app keeps answering while the page uploads, and those browsers keep working whatever the size of the file.",
+      "noPicture": "Nothing on screen looks different: the app only keeps answering while a page uploads.",
+      "noDocsSite": "The docs site does not describe what an upload costs the app, so no page goes stale.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

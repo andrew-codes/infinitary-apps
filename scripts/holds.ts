@@ -23,7 +23,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOLDS } from "../src/shared/holds.ts";
 
-type Registry = Record<string, { level: string; restsOn: string; way?: string }>;
+type Registry = Record<string, { level: string; restsOn: string; appliesWhen: readonly string[]; endedBy: readonly string[]; way?: string }>;
 
 const CALLS = {
   overridePasses: { kindArg: 1, asks: "overridable" },
@@ -87,10 +87,10 @@ export function citationsIn(path: string, text: string): Citation[] {
   return citations;
 }
 
-export function docsRows(markdown: string): { kind: string; level: string; restsOn: string }[] {
+export function docsRows(markdown: string) {
   const section = markdown.split(/^## The holds$/m)[1]?.split(/^## /m)[0] ?? "";
-  return [...section.matchAll(/^\| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \|/gm)].map(
-    ([, kind = "", level = "", restsOn = ""]) => ({ kind, level: level.trim(), restsOn: restsOn.trim() }),
+  return [...section.matchAll(/^\| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \| ([^|]+?) \| ([^|]+?) \|/gm)].map(
+    ([, kind = "", level = "", restsOn = "", appliesWhen = "", endedBy = ""]) => ({ kind, appliesWhen, endedBy, level: level.trim(), restsOn: restsOn.trim() }),
   );
 }
 
@@ -143,6 +143,8 @@ export function holdProblems(
     );
   for (const row of rows) {
     const hold = registry[row.kind];
+    if (hold && (row.appliesWhen !== hold.appliesWhen.join(", ") || row.endedBy !== hold.endedBy.join(", ")))
+      problems.push(`${DOCS_FILE}: "${row.kind}" must list actions ${hold.appliesWhen.join(", ")} and owners ${hold.endedBy.join(", ")} from ${REGISTRY_FILE}`);
     if (hold && (row.level !== hold.level || row.restsOn !== hold.restsOn))
       problems.push(
         `${DOCS_FILE}: "${row.kind}" reads ${row.level}, ${row.restsOn}; the registry holds it ${hold.level}, ${hold.restsOn}`,

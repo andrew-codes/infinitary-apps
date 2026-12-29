@@ -7,13 +7,6 @@ import * as m from "@shared/i18n/messages.generated";
 export const RECORDING_UNPLAYABLE = m.uiPictureViewerUnplayable();
 
 /**
- * Why a picture that fits at its own size has no Actual size to go to
- * (`PictureViewer.tsx`), in English for the tests; the viewer calls the
- * message when it draws.
- */
-export const SHOWN_AT_OWN_SIZE = m.uiPictureViewerShownAtOwnSize();
-
-/**
  * A picture's width, then its height. Where it is drawn it sits in an element
  * marked `dir="ltr"`, since a right-to-left line lays "480 × 270" out as
  * "270 × 480" (docs/i18n.md, "Right to left").

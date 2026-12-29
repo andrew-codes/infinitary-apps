@@ -1,7 +1,7 @@
 import { type ClaudeSignal, type CutOff, classifyClaudeSignal } from "@shared/authFailure";
 import type { FmEvent, FmModelUsage, FmUsage } from "@shared/events";
 import { boundsNothing } from "@shared/quotaSignals";
-import type { ClientBackgroundTask } from "../session/session";
+import type { ClientBackgroundTask, ClientTaskEnd } from "../session/session";
 
 /**
  * Normalizes Claude's session messages into the FmEvent union, the same job
@@ -137,6 +137,14 @@ export type ClaudeNormalizeResult = {
    * model was given, with the description the model gave it.
    */
   backgroundTasks?: ClientBackgroundTask[];
+  /** With `backgroundTasks`, the ids of those that are subagents, whose output file is their transcript. */
+  backgroundSubagents?: string[];
+  /**
+   * A task of the client ended (`task_notification`, measured on 2.1.234),
+   * one the client ran for its subagent or in the foreground included. For
+   * a background task it follows the list that no longer names it.
+   */
+  taskEnded?: { id: string; end: ClientTaskEnd };
   /** A plan-window reading the session pushed, for the quota surface. */
   rateLimit?: ClaudeRateLimit;
   /** The turn's final assistant text, for the task-result card body. */
@@ -190,6 +198,29 @@ export function fmEventsFromClaudeMessage(
                   },
                 ],
           ),
+          backgroundSubagents: tasks.flatMap((task) =>
+            task.task_type === "local_agent" ? [task.task_id] : [],
+          ),
+        };
+      }
+      if (
+        message.subtype === "task_notification" &&
+        typeof message.task_id === "string" &&
+        (message.status === "completed" ||
+          message.status === "failed" ||
+          message.status === "stopped")
+      ) {
+        const { output_file: path, summary } = message;
+        return {
+          events: [],
+          taskEnded: {
+            id: message.task_id,
+            end: {
+              status: message.status,
+              ...(typeof path === "string" && path ? { output: { path } } : {}),
+              ...(typeof summary === "string" && summary.trim() ? { summary: summary.trim() } : {}),
+            },
+          },
         };
       }
       if (

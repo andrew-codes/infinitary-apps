@@ -9,11 +9,14 @@ import {
   readComputerLinkAnswer,
 } from "@shared/phoneLink";
 import {
+  englishRemoteLoginLine,
   parseRemoteLoginAddress,
+  type RemoteLoginLine,
   type RemoteLoginReach,
   type RemoteLoginRefusal,
   type RemoteLoginStage,
-  remoteLoginWords,
+  remoteLoginSaid,
+  wordedRemoteLoginLine,
 } from "@shared/remoteLogin";
 import { hostPlatform } from "../platform";
 import { readStandIns } from "../standIns";
@@ -30,17 +33,26 @@ import { sshRefusal } from "./sshRefusal";
  * The message is those lines, one per line, so Settings can show them apart.
  */
 export class RemoteLoginRefusedError extends Error {
+  /** The two lines in the language the process speaks, for the person who asked. */
+  readonly lines: readonly [string, string];
+  /** The two lines in English, for what a model reads. */
+  readonly english: readonly [string, string];
+
   constructor(
     readonly refusal: RemoteLoginRefusal,
-    readonly lines: readonly [string, string],
-    message: string = lines.join("\n"),
+    /** The two lines as facts, for a reader that words them itself, such as a card. */
+    readonly said: readonly [RemoteLoginLine, RemoteLoginLine],
+    message?: string,
     /** The change there may already have happened, so it is not tried again. */
     readonly uncertain = false,
     /** The step an `unreachable` refusal stopped at, when known. */
     readonly reach?: RemoteLoginReach,
   ) {
-    super(message);
+    const english = [englishRemoteLoginLine(said[0]), englishRemoteLoginLine(said[1])] as const;
+    super(message ?? english.join("\n"));
     this.name = "RemoteLoginRefusedError";
+    this.lines = [wordedRemoteLoginLine(said[0]), wordedRemoteLoginLine(said[1])];
+    this.english = english;
   }
 }
 
@@ -58,7 +70,7 @@ export type SignInTrust = Pick<
 
 /** What a sign-in says of its steps: in the feed for the core, nowhere for a join. */
 export type SignInStep = {
-  say(stage: RemoteLoginStage, text: string): unknown;
+  say(stage: RemoteLoginStage, line: RemoteLoginLine): unknown;
   warn(refusal: RemoteLoginRefusal): void;
   refuse(refusal: RemoteLoginRefusal, at?: { reach?: RemoteLoginReach }): never;
 };
@@ -250,7 +262,7 @@ export class AddressSignIn {
       } catch {
         return step.refuse("failed");
       }
-      step.say("reaching", remoteLoginWords.lettingIn(address));
+      step.say("reaching", remoteLoginSaid.lettingIn(address));
       const outcome = await placeOwnKey({
         ssh: this.options.ssh,
         address,
@@ -354,7 +366,7 @@ function quietStep(address: string): SignInStep {
     say: () => undefined,
     warn: () => undefined,
     refuse: (refusal, at = {}) => {
-      const said = remoteLoginWords.refused(refusal, { address, doing: "add", reach: at.reach });
+      const said = remoteLoginSaid.refused(refusal, { address, doing: "add", reach: at.reach });
       throw new RemoteLoginRefusedError(refusal, said, undefined, false, at.reach);
     },
   };

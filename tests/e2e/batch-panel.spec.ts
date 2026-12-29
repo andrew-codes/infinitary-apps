@@ -1,12 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import batchesManifest from "../../resources/runbooks/batches/panel/manifest.json" with {
   type: "json",
 };
 import * as words from "../../resources/runbooks/batches/panel/messages.generated";
-import { CardStore } from "../../src/core/storage/cardStore";
+import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
@@ -17,25 +16,32 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { panelCommandId } from "../../src/shared/keyboard";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedDelivery } from "../helpers/taskDelivery";
+import {
+  BRANCH,
+  batchesPanel,
+  CHANGES,
+  HEAD,
+  PANEL,
+  REAL_CANCELLED,
+  REAL_FAILED,
+  REAL_RED,
+  REPO,
+  RUNNING,
+} from "./batchPanelFixtures";
 import { panelBody } from "./frames";
 import { seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
 import { leaveSettings } from "./handoverCards";
-import { launchApp, SHORT_TICK } from "./launch";
-import { pressPointer, resizeWindow } from "./layout";
-import { panelHeaderButton, shownPanelCardBody } from "./panelCards";
-import { heroShot, regionShot, windowShot } from "./pictures";
+import { askFirstmate } from "./lastTurn";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
+import { mockSpawnGoal } from "./mockProvider";
+import { shownPanelCardBody } from "./panelCards";
+import { heroShot, regionShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
-import { nowRow, openGroup, recordCard } from "./rails";
+import { served } from "./providerRequest";
+import { recordCard } from "./rails";
+import { FILED_REPAIR_TITLE, filedRepair } from "./scenarios/filedRepair";
 import { settingsSection } from "./settings";
-import { minimizeForLegacyView, shownCard, stageAtRest } from "./stack";
-import {
-  commandSearch,
-  focusOn,
-  pressKey,
-  pressKeyTakingFrame,
-  pressWindowKey,
-  runFromSearch,
-} from "./windowKeys";
+import { focusOn, pressKey, pressKeyTakingFrame, runFromSearch } from "./windowKeys";
 
 /**
  * The Batches panel (docs/forge.md, "The Batches panel"), the captain's ask
@@ -61,10 +67,6 @@ import {
  * - Shared resources: none; its own userData, HOME and GitHub stand-in.
  */
 
-const PANEL = "batches-panel";
-const REPO = "repo-meterlab";
-const HEAD = "9f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6";
-const BRANCH = "infinitary-batch/7c41";
 const FAILED = [
   { name: "build", status: "completed", conclusion: "success" },
   { name: "unit-tests", status: "completed", conclusion: "failure" },
@@ -74,17 +76,7 @@ const PASSED = [
   { name: "unit-tests", status: "completed", conclusion: "success" },
 ];
 
-const CHANGES = {
-  parser: "fix(parser): read dates with a time zone",
-  export: "feat(export): add a CSV export",
-  legend: "fix(chart): keep the legend inside the chart",
-  axis: "fix(chart): label the time axis in local time",
-} as const;
 type Change = keyof typeof CHANGES;
-/** A pull request stacked on another branch (`launchChecking`'s `stacked`). */
-const STACKED_TITLE = "feat(parser): read the units beside each date";
-/** The change of an open task with no approval yet, whose branch a pull request is stacked on. */
-const DATES_TITLE = "feat(parser): read dates written with month names";
 /** Each change's approved version. */
 const HEADS: Record<Change, string> = {
   parser: "1111111111111111111111111111111111111111",
@@ -96,15 +88,9 @@ const HEADS: Record<Change, string> = {
 /** The held batch's fix and the commit its checks run at before approval. */
 const FIX_HEAD = "5555555555555555555555555555555555555555";
 const TRIAL_HEAD = "6666666666666666666666666666666666666666";
-const RUNNING = [{ name: "unit-tests", status: "in_progress", conclusion: null }];
 
 /** The latest report line of the held batch's repair, as the board keeps it. */
 const REPAIR_REPORT = "The parser change breaks the date tests; a fix is on its branch.";
-
-/** The panel on its rail. */
-function batchesPanel(page: Page) {
-  return page.locator(`[data-side-panel="${PANEL}"]`);
-}
 
 /**
  * A batched project whose saved record holds batch #31 of two changes held on
@@ -122,12 +108,15 @@ async function launchHeld({
   trial = false,
   refusal,
   passed,
+  real = false,
 }: {
   repair: false | "working" | "stopped";
   trial?: boolean;
   refusal?: { kind: "fix" | "member"; reason: string; notCarried?: boolean };
   /** The checks a rerun declaration at the held version names. */
   passed?: string[];
+  /** Hold it on batch #3211's real red checks, saved before failed and cancelled were told apart. */
+  real?: boolean;
 }) {
   const userDataDir = scratchDir("infinitary-batch-panel-");
   const { repoDir } = seedRepo(userDataDir);
@@ -138,7 +127,9 @@ async function launchHeld({
     title: "Batch of 2 changes",
     headSha: trial ? TRIAL_HEAD : HEAD,
   });
-  github.setChecks(trial ? RUNNING : refusal?.notCarried ? PASSED : FAILED);
+  github.setChecks(
+    trial ? RUNNING : refusal?.notCarried ? PASSED : real ? [...REAL_RED, ...PASSED] : FAILED,
+  );
   seedGitHubSignIn(userDataDir);
 
   const db = openDatabase(userDataDir);
@@ -284,7 +275,13 @@ async function launchHeld({
       ],
       hold: refusal?.notCarried
         ? { reason: "checks", head: HEAD, checks: [], detail: refusal.reason, at: now - 4 * 60_000 }
-        : { reason: "checks", head: HEAD, checks: ["unit-tests"], at: now - 4 * 60_000 },
+        : {
+            reason: "checks",
+            head: HEAD,
+            checks: real ? [...REAL_CANCELLED, ...REAL_FAILED] : ["unit-tests"],
+            ...(real ? {} : { notRun: [] }),
+            at: now - 4 * 60_000,
+          },
       holds: 1,
       ...(repair ? { repair: "t-repair" } : {}),
     },
@@ -377,12 +374,14 @@ async function launchHeld({
   new RepoRegistry(db, userDataDir).recordBatch(REPO, record);
   db.close();
 
-  const launched = await launchApp({
-    userDataDir,
-    withMockProvider: true,
-    env: { ...github.env, ...SHORT_TICK },
-  });
-  return { launched, github, keys };
+  const start = () =>
+    launchApp({
+      userDataDir,
+      withMockProvider: true,
+      scenarios: [filedRepair],
+      env: { ...github.env, ...SHORT_TICK },
+    });
+  return { launched: await start(), relaunch: start, github, keys };
 }
 
 test("the Batches panel shows a held batch, its line and its last day, and points from each by keys", async () => {
@@ -466,18 +465,24 @@ test("the Batches panel shows a held batch, its line and its last day, and point
       await runFromSearch(app, page, panelCommandId(PANEL, "open"));
       const card = shownPanelCardBody(page, PANEL, "details");
       const open = card.locator("[data-batches-details-open]");
-      await expect(open).toContainText(words.batchesPanelFailedNames({ names: "unit-tests" }));
+      await expect(card.locator("[data-batches-details-lead]")).toHaveText(
+        m.uiChecksFailed({ check: "unit-tests" }),
+      );
       // The host's own reading of the batch's checks, once the app's pass read it.
-      // Every word before the read time, which depends on when the pass ran.
-      await expect(open).toContainText(
-        words
-          .batchesPanelChecksFull({ passed: "1", failed: "1", running: "0", time: "@" })
-          .split("@")[0] as string,
+      const checks = open.locator('[data-batches-details-fold="checks"]');
+      await expect(checks.locator('[data-checks-count="failed"]')).toHaveText(
+        m.uiChecksCountFailed({ count: "1" }),
+      );
+      await expect(checks.locator('[data-checks-count="passed"]')).toHaveText(
+        m.uiChecksCountPassed({ count: "1" }),
       );
       await expect(card.locator('[data-batches-finished-row="30"]')).toContainText(
         words.batchesPanelMergedNumber({ number: "30" }),
       );
       await expect(card.locator("[data-batches-details-line]")).toContainText(keys.legend);
+      const changes = open.locator('[data-batches-details-fold="changes"]');
+      await focusOn(changes);
+      await pressKey(changes, "Enter");
       const member = card.locator('[data-batches-stop="member:t-parser"]');
       await expect(member).toHaveText(keys.parser);
       await expect(card.locator('[data-batches-stop="member:t-export"]')).toHaveText(keys.export);
@@ -577,6 +582,180 @@ test("a held batch whose repair is working names it and asks nothing of the capt
     await github.close();
   }
 });
+
+/**
+ * The captain's ask on the enlarged panel: "we should not need to display so much details there"
+ * and "whenever we do need to show a lot of info, it should not be rendered as a giant text blob".
+ *
+ * - Promised result: on a batch held by 2 failed and 61 cancelled checks, the card and Settings
+ *   each name the check that failed first and fold the rest behind counts, and keys alone open
+ *   them to their kinds and a kind to its checks.
+ * - Data: `launchHeld`'s project, its hold saved without which checks were cancelled, as an earlier
+ *   version of the app saved it, and the GitHub stand-in serving batch #3211's real names.
+ * - Completion signal: the lines, counts and rows as drawn, once the app's own pass read GitHub.
+ * - Platform prerequisites and shared resources: as the file's first journey.
+ */
+test("a batch held by 63 checks names the one that failed first and folds the rest, by keys", async () => {
+  test.setTimeout(3 * 60_000);
+  const evidence =
+    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
+  const { launched, github } = await launchHeld({ repair: "working", real: true });
+  const { app, page } = launched;
+  const first = m.uiChecksFailedFirst({ check: "Code checks and build (Linux)" });
+  try {
+    await expect(batchesPanel(page)).toBeAttached({ timeout: 30_000 });
+    await runFromSearch(app, page, panelCommandId(PANEL, "open"));
+    const card = shownPanelCardBody(page, PANEL, "details");
+    const open = card.locator("[data-batches-details-open]");
+    const checks = open.locator('[data-batches-details-fold="checks"]');
+
+    await test.step("the card opens on the check that failed first, with the rest folded and counted", async () => {
+      await expect(card.locator("[data-batches-details-lead] > span > span").first()).toHaveText(
+        first,
+        { timeout: 30_000 },
+      );
+      await expect(checks.locator("[data-checks-count]")).toHaveText([
+        m.uiChecksCountFailed({ count: "2" }),
+        m.uiChecksCountCancelled({ count: "61" }),
+        m.uiChecksCountPassed({ count: "2" }),
+      ]);
+      await expect(open.locator("[data-checks-list]")).toHaveCount(0);
+      if (evidence) await regionShot(open, join(evidence, "batches-details-63-checks.png"));
+    });
+
+    await test.step("Enter opens the checks to their kinds, and a kind to its checks", async () => {
+      await focusOn(checks);
+      await pressKey(checks, "Enter");
+      await expect(checks).toBeFocused();
+      await expect(open.locator('[data-checks-list="failed"] [data-check]')).toHaveCount(2);
+      const cancelled = open.locator('[data-checks-list="cancelled"]');
+      await expect(cancelled.locator(":scope > ul > li")).toHaveCount(15);
+      const journeys = cancelled.locator('[data-check-kind="Desktop journeys"]');
+      await pressKey(journeys, "Enter");
+      await expect(journeys).toBeFocused();
+      await expect(cancelled.locator("ul ul li")).toHaveCount(13);
+      if (evidence) await regionShot(open, join(evidence, "batches-details-63-checks-open.png"));
+    });
+
+    await test.step("Space opens the batch's changes", async () => {
+      const changes = open.locator('[data-batches-details-fold="changes"]');
+      await focusOn(changes);
+      await pressKey(changes, "Space");
+      await expect(open.locator('[data-batches-stop^="member:"]')).toHaveCount(2);
+    });
+
+    await test.step("Settings says the same and folds them the same way", async () => {
+      await pressKeyTakingFrame(
+        card.getByRole("button", { name: words.batchesPanelOpenSettings() }),
+        "Enter",
+      );
+      const held = settingsSection(page, "projects").locator(`[data-batch-hold="${REPO}"]`);
+      await expect(held.locator("[data-batch-hold-lead] > span > span").first()).toHaveText(first);
+      const fold = held.locator(`[data-batch-hold-checks="${REPO}"]`);
+      await expect(fold.locator("[data-checks-count]")).toHaveText([
+        m.uiChecksCountFailed({ count: "2" }),
+        m.uiChecksCountCancelled({ count: "61" }),
+        m.uiChecksCountPassed({ count: "2" }),
+      ]);
+      if (evidence) await regionShot(held, join(evidence, "batches-settings-63-checks.png"));
+      await pressKey(fold, "Enter");
+      await expect(held.locator('[data-checks-list="failed"] [data-check]')).toHaveCount(2);
+      await expect(held.locator('[data-checks-list="cancelled"] > ul > li')).toHaveCount(15);
+      await leaveSettings(page);
+    });
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+// INF-19750, from the captain's "why no one repairing this?" under batch #3016: the first mate had
+// filed that batch's repair while a pass of the batch ran, and the app closed before the pass
+// ended. Here one waits on the host from before the filing until after the restart.
+test("a repair filed while a pass runs is named at once, and still after the app restarts", async () => {
+  test.setTimeout(4 * 60_000);
+  const evidence =
+    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
+  const { launched: first, relaunch, github } = await launchHeld({ repair: false });
+  let launched = first;
+  const opened = async () => {
+    const panel = batchesPanel(launched.page);
+    await expect(panel).toBeAttached({ timeout: 30_000 });
+    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
+      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
+    return { panel, body: panelBody(launched.page, PANEL) };
+  };
+  /** The panel and Settings name `key` as the repair, and neither says nobody is fixing it. */
+  const named = async (key: string, when: string) => {
+    const { panel, body } = await opened();
+    await expect(body.locator('[data-batches-who="repairing"]')).toHaveText(
+      words.batchesPanelWhoRepairing({ key }),
+    );
+    await expect(body.locator('[data-batches-who="none"]')).toHaveCount(0);
+    await expect(body.locator('[data-batches-control="try-again"]')).toHaveCount(0);
+    if (evidence) await regionShot(panel, join(evidence, `batches-panel-${when}.png`));
+    await runFromSearch(launched.app, launched.page, panelCommandId(PANEL, "open"));
+    await pressKeyTakingFrame(
+      shownPanelCardBody(launched.page, PANEL, "details").getByRole("button", {
+        name: words.batchesPanelOpenSettings(),
+      }),
+      "Enter",
+    );
+    const held = settingsSection(launched.page, "projects").locator(`[data-batch-hold="${REPO}"]`);
+    await expect(held).toHaveAttribute("data-batch-hold-state", "repairing");
+    await expect(held.locator("[data-batch-hold-who]")).toHaveText(
+      BATCH_HOLD_WORDS.who("repairing", key) as string,
+    );
+    if (evidence) await regionShot(held, join(evidence, `batches-settings-${when}.png`));
+    await leaveSettings(launched.page);
+  };
+  let reads: ReturnType<typeof github.holdPullReads> | undefined;
+  try {
+    await expect((await opened()).body.locator('[data-batches-who="none"]')).toHaveText(
+      words.batchesPanelWhoNone(),
+    );
+    reads = github.holdPullReads(31);
+    await expect.poll(reads.waiting, { timeout: 30_000 }).toBeGreaterThan(0);
+
+    const key = await fileRepair(launched);
+    await named(key, "repair-filed");
+
+    await launched.close();
+    launched = await relaunch();
+    await named(key, "repair-after-restart");
+  } finally {
+    reads?.release();
+    await launched.close();
+    await github.close();
+  }
+});
+
+/** The first mate starts the held batch's repair, its call answered; the task's key. */
+async function fileRepair(launched: LaunchedApp): Promise<string> {
+  if (!launched.mockProvider) throw new Error("Filing a repair needs the mock provider");
+  const ask = "Get batch 31 fixed.";
+  const answer = launched.mockProvider.scriptFirstmateTurn(
+    served({ kind: "user", origin: "captain", body: renderWake(captainTurn(ask, false)) }),
+    [
+      {
+        name: "spawn_crewmate",
+        args: {
+          title: FILED_REPAIR_TITLE,
+          goal: mockSpawnGoal(FILED_REPAIR_TITLE),
+          user_words: ask,
+          repo_id: REPO,
+          shape: { repairs_batch: true },
+        },
+      },
+    ],
+  );
+  await askFirstmate(launched.page, ask);
+  await expect.poll(answer.outcome).toMatchObject({ state: "closed" });
+  const { tasks } = await launched.page.evaluate(() => window.infinitary.tasks.board());
+  const filed = tasks.find((task) => task.title === FILED_REPAIR_TITLE);
+  if (!filed) throw new Error(`No repair was filed: ${answer.outcome().results.join("\n")}`);
+  return filed.key;
+}
 
 // INF-9564's approved part 2, from batch #611: a held batch whose repair stopped, with no check
 // running, no fix joining and a rerun declaration that names another check than the one the hold
@@ -702,999 +881,6 @@ test("a held batch whose checks run with its fix before approval says so in the 
       );
       if (evidence) await regionShot(held, join(evidence, "settings-batch-trial-after.png"));
       await leaveSettings(page);
-    });
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-/** The left-out changes of `launchLeftOut`, one for each fact that names a next step. */
-const LEFT_OUT = {
-  merge: {
-    title: "fix(parser): read dates with a time zone",
-    reason: "it no longer combines with the default branch as it is now",
-  },
-  review: {
-    title: "feat(export): add a CSV export",
-    reason: "it no longer combines with the default branch as it is now",
-  },
-  rejoins: {
-    title: "fix(chart): round the axis ticks",
-    reason:
-      "its pushed branch is no longer at the approved version, so the batch could not carry what was approved",
-  },
-  checks: {
-    title: "feat(chart): draw a legend for each series",
-    reason:
-      "its pushed branch is no longer at the approved version, so the batch could not carry what was approved",
-  },
-  idle: {
-    title: "docs(readme): explain the CSV export",
-    reason: "it changes nothing on the default branch as it is now",
-  },
-} as const;
-type LeftOutChange = keyof typeof LEFT_OUT;
-const LEFT_OUT_HEAD = (n: number) => String(n).repeat(40);
-
-/**
- * A batched project whose saved record leaves out five changes and holds no
- * open batch, each change's task seeded with the fact that names its next
- * step: a merge card up, an open review of it, the captain's approval kept
- * at a newer version whose checks run, the app watching the runs its idle
- * crewmate asked for, and an idle crewmate with nothing watched.
- */
-async function launchLeftOut() {
-  const userDataDir = scratchDir("infinitary-batch-left-out-");
-  const { repoDir } = seedRepo(userDataDir);
-  const github = await startGitHubStub();
-  seedGitHubSignIn(userDataDir);
-  const db = openDatabase(userDataDir);
-  seedProject(db, {
-    id: REPO,
-    path: repoDir,
-    name: "meterlab",
-    setupKind: "clone",
-    origin: "https://github.com/o/meterlab.git",
-    runsOn: null,
-    delivery: "queue-pr",
-    rigor: "quick",
-  });
-  seedHostedOrigins(db, userDataDir);
-  const tasks = new TaskService({ db, strict: true });
-  const cards = new CardStore(db);
-  const now = Date.now();
-  const keys = {} as Record<LeftOutChange | "reviewer", string>;
-  const ids = Object.keys(LEFT_OUT) as LeftOutChange[];
-  const workingCopy = (id: LeftOutChange) => {
-    const dir = join(userDataDir, "worktrees", `t-${id}`);
-    mkdirSync(dir, { recursive: true });
-    return dir;
-  };
-  for (const id of ids)
-    keys[id] = seedTask(tasks, {
-      id: `t-${id}`,
-      title: LEFT_OUT[id].title,
-      repoId: REPO,
-      repoDir,
-      branch: `inf/${id}`,
-      status: "idle",
-      startPolicy: "on-request",
-      // A crewmate that still has its change keeps its working copy; without one the app puts
-      // the task back to open at launch, and an open task's board row carries no watched runs.
-      ...(id === "checks" || id === "idle" ? { worktreeDir: workingCopy(id) } : {}),
-    }).key;
-  // Its crewmate brought it up to date and put up a new merge card.
-  cards.upsert({
-    id: "card-merge",
-    taskId: "t-merge",
-    author: "crewmate",
-    title: "Read dates with a time zone",
-    meta: "crewmate",
-    body: "<p>The parser reads dates with a time zone.</p>",
-    priority: 0,
-    actions: [{ id: "merge", label: "Merge", effect: { kind: "merge", after: "close" } }],
-    status: "ready",
-    createdAt: now - 5 * 60_000,
-  });
-  // The host's review of its new version is open.
-  keys.reviewer = seedTask(tasks, {
-    id: "t-reviewer",
-    title: "Review: add a CSV export",
-    parentId: "t-review",
-    shape: { kind: "review", kind_source: "host:review" },
-    repoId: REPO,
-    repoDir,
-    status: "idle",
-    startPolicy: "on-request",
-  }).key;
-  // The captain's approval carries to its rebuilt version, whose checks run.
-  seedDelivery(tasks, "t-rejoins", {
-    mergeAuthorization: {
-      version: 1,
-      id: "approval-rejoins",
-      generation: 1,
-      issuer: "captain",
-      at: now - 60 * 60_000,
-      card: { id: "card-rejoins", offerId: "offer-rejoins", actionId: "merge" },
-      target: {
-        repoId: REPO,
-        host: "github.com",
-        owner: "o",
-        name: "meterlab",
-        branch: "inf/rejoins",
-        delivery: "direct-pr",
-        method: "squash",
-      },
-      approvedHead: LEFT_OUT_HEAD(3),
-      lineage: [
-        {
-          generation: 1,
-          fromHead: LEFT_OUT_HEAD(3),
-          toHead: LEFT_OUT_HEAD(7),
-          newBase: "0".repeat(40),
-          impact: "none",
-          changedPaths: [],
-          evidence:
-            "Brought up to date with the default branch; the approved behavior is unchanged.",
-          validation: "pnpm check:changed",
-          at: now - 10 * 60_000,
-        },
-      ],
-      proceedWithOpen: false,
-      status: "standing",
-      waiting: { on: "checks", head: LEFT_OUT_HEAD(7), at: now - 5 * 60_000 },
-    },
-  });
-  // Its approval ended with its rebuild, and the app watches the journey and phone runs its
-  // crewmate asked for on the new version; the next read is past the journey's end.
-  seedDelivery(tasks, "t-checks", {
-    headSha: LEFT_OUT_HEAD(8),
-    runWatches: [
-      {
-        runId: 41,
-        name: "journeys",
-        attempt: 1,
-        since: now - 20 * 60_000,
-        nextAt: now + 60 * 60_000,
-      },
-      { runId: 42, name: "phone", attempt: 1, since: now - 20 * 60_000, nextAt: now + 60 * 60_000 },
-    ],
-  });
-  const record: BatchRecord = {
-    line: [],
-    receipts: [],
-    leftOut: ids.map((id, index) => ({
-      taskId: `t-${id}`,
-      head: LEFT_OUT_HEAD(index + 1),
-      reason: LEFT_OUT[id].reason,
-      at: now - 30 * 60_000,
-    })),
-  };
-  new RepoRegistry(db, userDataDir).recordBatch(REPO, record);
-  db.close();
-  const launched = await launchApp({
-    userDataDir,
-    withMockProvider: true,
-    env: { ...github.env, ...SHORT_TICK },
-  });
-  return { launched, github, keys };
-}
-
-// The captain's ask that the labels on the right say "what are we doing about each of these
-// rows", and the approved plan's answers: the reason on rest or focus and in Show your batches,
-// and a row that needs the captain brings its card forward.
-test("each left-out row says its next step and who has it, and one that needs you brings its card forward", async () => {
-  test.setTimeout(3 * 60_000);
-  const evidence =
-    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
-  const { launched, github, keys } = await launchLeftOut();
-  const { app, page } = launched;
-  try {
-    await resizeWindow(app, page, { width: 1280, height: 800 });
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    const body = panelBody(page, PANEL);
-    if (evidence) await regionShot(panel, join(evidence, "batches-panel-left-out-collapsed.png"));
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const row = (id: LeftOutChange) => body.locator(`[data-batches-left-out="t-${id}"]`);
-    await expect(row("idle")).toBeVisible();
-    if (evidence) {
-      await regionShot(panel, join(evidence, "batches-panel-left-out.png"));
-      await heroShot(app, page, { region: panel, name: "batch-left-out-next-step" });
-    }
-
-    await test.step("each row ends with its next step, bright where it needs you", async () => {
-      // A crewmate that still has its change is named with what it does: waiting on the runs
-      // the app watches for it, or idle with its task open; no one only once its task closed.
-      const said: Record<LeftOutChange, [string, string]> = {
-        merge: [words.batchesPanelNextMerge(), "merge"],
-        review: [words.batchesPanelNextReview(), "review"],
-        rejoins: [words.batchesPanelNextRejoins(), "rejoins"],
-        checks: [words.batchesPanelNextChecks(), "checks"],
-        idle: [words.batchesPanelNextIdle(), "idle"],
-      };
-      for (const id of Object.keys(said) as LeftOutChange[]) {
-        const next = row(id).locator("[data-batches-next]");
-        await expect(next).toHaveText(said[id][0]);
-        await expect(next).toHaveAttribute("data-batches-next", said[id][1]);
-      }
-      // Only a step that needs you, or that no one has, asks for attention.
-      await expect(row("merge").locator("[data-batches-next]")).toHaveAttribute(
-        "data-batches-next-attention",
-        "true",
-      );
-      for (const id of ["review", "rejoins", "checks", "idle"] as const)
-        await expect(row(id).locator("[data-batches-next]")).toHaveAttribute(
-          "data-batches-next-attention",
-          "false",
-        );
-      // The reason left the row for its rest label, which its name carries too.
-      await expect(row("review")).not.toContainText(LEFT_OUT.review.reason);
-      await expect(
-        row("review").getByRole("button", {
-          name: `${keys.review} · ${words.batchesPanelLeftOut()} · ${words.batchesPanelNextReview()} · ${words.batchesPanelNextReviewSentence({ key: keys.reviewer })} ${words.batchesPanelLeftOutBecause({ reason: LEFT_OUT.review.reason })}`,
-        }),
-      ).toBeVisible();
-    });
-
-    // The captain's ask that each left-out row's dot be drawn as the Tasks panel draws its task.
-    await test.step("each row leads with its task's mark, as the Tasks panel draws it", async () => {
-      const markOf = (mark: Locator) =>
-        mark.evaluate(
-          (element) =>
-            `${element.getAttribute("data-task-mark")}${element.hasAttribute("data-task-wait") ? `:${element.getAttribute("data-task-wait")}` : ""}`,
-        );
-      await openGroup(page, "backlog");
-      for (const id of Object.keys(LEFT_OUT) as LeftOutChange[]) {
-        const drawn = nowRow(page, keys[id]).locator("[data-task-mark]");
-        await expect(drawn).toBeVisible();
-        const mark = row(id).locator("[data-task-mark]");
-        await expect(mark).toBeVisible();
-        // Batches' mark, then the Tasks panel's, equal once both read the same board.
-        await expect
-          .poll(async () => `${await markOf(mark)} = ${await markOf(drawn)}`)
-          .toMatch(/^(\S+) = \1$/);
-      }
-      // The crewmate waiting on the runs the app watches, and the idle one.
-      await expect(row("checks").locator("[data-task-mark]")).toHaveAttribute(
-        "data-task-wait",
-        "checks",
-      );
-      await expect(row("idle").locator("[data-task-mark]")).toHaveAttribute(
-        "data-task-mark",
-        "idle",
-      );
-    });
-
-    await test.step("resting on a row, or focus on it, shows its next step and why it was left out", async () => {
-      const button = row("review").locator("button");
-      const said = `${words.batchesPanelNextReviewSentence({ key: keys.reviewer })} ${words.batchesPanelLeftOutBecause({ reason: LEFT_OUT.review.reason })}`;
-      // The pointer's rest draws the label inside the panel, beside the task's summary.
-      // e2e-frame-actions: native -- This journey proves a real pointer's rest shows the row's label.
-      await button.hover();
-      await expect(body.locator("[data-icon-label]")).toHaveText(said);
-      if (evidence) await windowShot(page, join(evidence, "batches-panel-left-out-rest.png"));
-      await page.mouse.move(0, 0);
-      await focusOn(button);
-      await expect(body.locator("[data-icon-label]")).toHaveText(said);
-    });
-
-    await test.step("Enter on a row that needs you brings its card forward; another opens its task", async () => {
-      await minimizeForLegacyView(page, "Read dates with a time zone");
-      const merge = row("merge").locator("button");
-      await focusOn(merge);
-      await pressKey(merge, "Enter");
-      await expect(shownCard(page, "Read dates with a time zone")).toBeVisible();
-      await expect(recordCard(page)).toHaveCount(0);
-      const idle = row("idle").locator("button");
-      await focusOn(idle);
-      await pressKey(idle, "Enter");
-      await expect(recordCard(page)).toHaveAttribute("data-task-record", "t-idle");
-    });
-
-    await test.step("Show your batches gives each change its next step, then why it was left out", async () => {
-      await runFromSearch(app, page, panelCommandId(PANEL, "open"));
-      const card = shownPanelCardBody(page, PANEL, "details");
-      const group = card.locator("[data-batches-details-left-out]");
-      await expect(group.locator('[data-batches-details-next="t-rejoins"]')).toHaveText(
-        words.batchesPanelNextRejoinsSentence(),
-      );
-      await expect(group.locator('[data-batches-details-why="t-rejoins"]')).toHaveText(
-        words.batchesPanelLeftOutBecause({ reason: LEFT_OUT.rejoins.reason }),
-      );
-      if (evidence) await regionShot(group, join(evidence, "batches-details-left-out.png"));
-    });
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-/**
- * A batched project with a 3-hour gap whose batch #31 of two changes runs its checks, and one
- * more change waiting in line; launched against a disposable GitHub serving the batch's pull
- * request with its checks still running. Each change is a real commit on its own branch, so the
- * app's own combine and push can form the next batch. `paused` instead has no batch open and all
- * three changes waiting with new batches paused, with Chromium's routed pointer for real presses.
- * With `part`, a fourth change waits too, built on another approved change whose task is still
- * open but out of line, as one sent back from its batch is while it is rebuilt. With `stacked`,
- * a fourth change waits ahead of the others: a pull request stacked on the parser change's branch
- * (`"parser"`), or on the branch of a dates task that is open and not approved yet, so no change in
- * line has that branch (`"dates"`).
- */
-async function launchChecking({
-  paused = false,
-  part = false,
-  stacked,
-}: {
-  paused?: boolean;
-  part?: boolean;
-  stacked?: "parser" | "dates";
-} = {}) {
-  const userDataDir = scratchDir("infinitary-batch-controls-");
-  const { repoDir, branchHead } = seedRepo(userDataDir);
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", repoDir, ...args], { stdio: "pipe" });
-  const heads = {} as Record<"parser" | "export" | "legend", string>;
-  for (const id of ["parser", "export", "legend"] as const) {
-    git("checkout", "--quiet", "-b", `inf/${id}`, "main");
-    writeFileSync(join(repoDir, `${id}.txt`), `${CHANGES[id]}\n`);
-    git("add", `${id}.txt`);
-    git("commit", "--quiet", "-m", CHANGES[id]);
-    heads[id] = branchHead(`inf/${id}`);
-    git("checkout", "--quiet", "main");
-  }
-  const github = await startGitHubStub();
-  github.serveNumbered({ number: 31, branch: BRANCH, title: "Batch of 2 changes", headSha: HEAD });
-  // #31's branch was pushed before this copy was made; every later branch is the app's own push.
-  github.headOf((branch) => (branch === BRANCH ? HEAD : branchHead(branch)));
-  // The batch's unit tests run as workflow run 7, which its pull request started on its branch.
-  github.setChecks(RUNNING.map((check) => ({ ...check, run: 7, branch: BRANCH })));
-  seedGitHubSignIn(userDataDir);
-  const db = openDatabase(userDataDir);
-  seedProject(db, {
-    id: REPO,
-    path: repoDir,
-    name: "meterlab",
-    setupKind: "clone",
-    origin: "https://github.com/o/meterlab.git",
-    runsOn: null,
-    delivery: "queue-pr",
-    rigor: "quick",
-  });
-  db.prepare("UPDATE repos SET batch_gap_minutes = 180 WHERE id = ?").run(REPO);
-  seedHostedOrigins(db, userDataDir);
-  const tasks = new TaskService({ db, strict: true });
-  const now = Date.now();
-  const ids = ["parser", "export", "legend"] as const;
-  const keys = {} as Record<(typeof ids)[number], string> & {
-    base?: string;
-    axis?: string;
-    units?: string;
-    dates?: string;
-  };
-  for (const id of ids) {
-    keys[id] = seedTask(tasks, {
-      id: `t-${id}`,
-      title: CHANGES[id],
-      repoId: REPO,
-      repoDir,
-      branch: `inf/${id}`,
-      status: "idle",
-      startPolicy: "on-request",
-    }).key;
-    // The captain's merge click kept each change's approval at its version.
-    seedDelivery(tasks, `t-${id}`, {
-      mergeAuthorization: {
-        version: 1,
-        id: `approval-${id}`,
-        generation: 1,
-        issuer: "captain",
-        at: now - 3 * 60 * 60_000,
-        card: { id: `card-${id}`, offerId: `offer-${id}`, actionId: "merge" },
-        target: {
-          repoId: REPO,
-          host: "github.com",
-          owner: "o",
-          name: "meterlab",
-          branch: `inf/${id}`,
-          delivery: "direct-pr",
-          method: "squash",
-        },
-        approvedHead: heads[id],
-        lineage: [],
-        proceedWithOpen: false,
-        status: "standing",
-      },
-    });
-  }
-  const change = (id: (typeof ids)[number]) => ({
-    taskId: `t-${id}`,
-    branch: `inf/${id}`,
-    head: heads[id],
-    title: CHANGES[id],
-    body: "",
-    at: now - 3 * 60 * 60_000,
-  });
-  const parts = [];
-  const ahead = [];
-  if (part) {
-    git("checkout", "--quiet", "-b", "inf/axis", "main");
-    writeFileSync(join(repoDir, "axis.txt"), `${CHANGES.axis}\n`);
-    git("add", "axis.txt");
-    git("commit", "--quiet", "-m", CHANGES.axis);
-    git("checkout", "--quiet", "main");
-    keys.base = seedTask(tasks, {
-      id: "t-base",
-      title: "feat(chart): draw the time axis",
-      repoId: REPO,
-      repoDir,
-      branch: "inf/base",
-      status: "idle",
-      startPolicy: "on-request",
-    }).key;
-    keys.axis = seedTask(tasks, {
-      id: "t-axis",
-      title: CHANGES.axis,
-      repoId: REPO,
-      repoDir,
-      branch: "inf/axis",
-      status: "idle",
-      startPolicy: "on-request",
-    }).key;
-    // Approved at this version, as the base's own approval stands while it is rebuilt.
-    seedDelivery(tasks, "t-axis", {
-      mergeAuthorization: {
-        version: 1,
-        id: "approval-axis",
-        generation: 1,
-        issuer: "captain",
-        at: now - 2 * 60 * 60_000,
-        card: { id: "card-axis", offerId: "offer-axis", actionId: "merge" },
-        target: {
-          repoId: REPO,
-          host: "github.com",
-          owner: "o",
-          name: "meterlab",
-          branch: "inf/axis",
-          delivery: "direct-pr",
-          method: "squash",
-        },
-        approvedHead: branchHead("inf/axis"),
-        lineage: [],
-        proceedWithOpen: false,
-        status: "standing",
-      },
-    });
-    parts.push({
-      taskId: "t-axis",
-      branch: "inf/axis",
-      head: branchHead("inf/axis"),
-      title: CHANGES.axis,
-      body: "",
-      at: now - 2 * 60 * 60_000,
-      after: "t-base",
-      base: "inf/base",
-    });
-  }
-  if (stacked === "dates") {
-    git("checkout", "--quiet", "-b", "inf/dates", "main");
-    writeFileSync(join(repoDir, "dates.txt"), `${DATES_TITLE}\n`);
-    git("add", "dates.txt");
-    git("commit", "--quiet", "-m", DATES_TITLE);
-    git("checkout", "--quiet", "main");
-    keys.dates = seedTask(tasks, {
-      id: "t-dates",
-      title: DATES_TITLE,
-      repoId: REPO,
-      repoDir,
-      branch: "inf/dates",
-      status: "idle",
-      startPolicy: "on-request",
-    }).key;
-  }
-  if (stacked) {
-    // A pull request of its own whose base is that branch, built on its commit, and approved an
-    // hour before the parser change, so it stands ahead of it in line.
-    git("checkout", "--quiet", "-b", "inf/units", `inf/${stacked}`);
-    writeFileSync(join(repoDir, "units.txt"), `${STACKED_TITLE}\n`);
-    git("add", "units.txt");
-    git("commit", "--quiet", "-m", STACKED_TITLE);
-    git("checkout", "--quiet", "main");
-    const head = branchHead("inf/units");
-    const at = now - 4 * 60 * 60_000;
-    keys.units = seedTask(tasks, {
-      id: "t-units",
-      title: STACKED_TITLE,
-      repoId: REPO,
-      repoDir,
-      branch: "inf/units",
-      status: "idle",
-      startPolicy: "on-request",
-    }).key;
-    seedDelivery(tasks, "t-units", {
-      mergeAuthorization: {
-        version: 1,
-        id: "approval-units",
-        generation: 1,
-        issuer: "captain",
-        at,
-        card: { id: "card-units", offerId: "offer-units", actionId: "merge" },
-        target: {
-          repoId: REPO,
-          host: "github.com",
-          owner: "o",
-          name: "meterlab",
-          branch: "inf/units",
-          delivery: "direct-pr",
-          method: "squash",
-        },
-        approvedHead: head,
-        lineage: [],
-        proceedWithOpen: false,
-        status: "standing",
-      },
-    });
-    // The line keeps approval order, so the earlier approval stands first.
-    ahead.push({
-      taskId: "t-units",
-      branch: "inf/units",
-      head,
-      title: STACKED_TITLE,
-      body: "",
-      at,
-      base: `inf/${stacked}`,
-    });
-  }
-  new RepoRegistry(db, userDataDir).recordBatch(
-    REPO,
-    paused
-      ? {
-          line: [...ahead, ...ids.map(change), ...parts],
-          formed: now - 41 * 60_000,
-          paused: { at: now - 105 * 60_000 },
-          receipts: [],
-          leftOut: [],
-        }
-      : {
-          line: [change("legend")],
-          open: {
-            branch: BRANCH,
-            base: "0000000000000000000000000000000000000000",
-            head: HEAD,
-            since: now - 41 * 60_000,
-            number: 31,
-            url: "https://github.com/o/meterlab/pull/31",
-            members: [
-              { ...change("parser"), commit: "a".repeat(40) },
-              { ...change("export"), commit: HEAD },
-            ],
-          },
-          formed: now - 41 * 60_000,
-          receipts: [],
-          leftOut: [],
-        },
-  );
-  db.close();
-  const launched = await launchApp({
-    userDataDir,
-    withMockProvider: true,
-    gpuBenchmarking: paused,
-    env: { ...github.env, ...SHORT_TICK },
-  });
-  return { launched, github, keys };
-}
-
-// The captain's ask for manual control of their batches - "stop current batch, start the waiting
-// batch, hold the waiting batch (past the scheduled gap)" - on the Batches panel, and their answer
-// on Stop: "Close it: changes go back in line, paused". The approved plan's done-when list: Pause
-// holds the waiting batch, Resume lets it go, Stop closes the pull request, its changes wait
-// paused, and the last day shows it stopped by the captain, and Start now forms the next batch at
-// once. Its part 2: a running workflow on a disposable GitHub reads cancelled after Stop. Every
-// feature works from the keyboard (docs/keyboard.md), so the panel is driven by keys.
-test("the Batches panel pauses, resumes, stops and starts batches by keys", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github } = await launchChecking();
-  const { page } = launched;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    const at = (stop: string) => body.locator(`[data-batches-stop="${stop}:${REPO}"]`);
-
-    await test.step("Pause holds new batches in the captain's own words, and Resume lets them form", async () => {
-      // A batch is open, so Start now waits for it to end; End reaches the waiting row's Pause.
-      const first = at("open").locator("button").first();
-      await focusOn(first);
-      await pressKey(first, "End");
-      await expect(at("pause")).toBeFocused();
-      await expect(at("start-now")).toHaveCount(0);
-      await pressKey(at("pause"), "Enter");
-      await expect(body.locator("[data-batches-paused]")).toContainText(
-        words
-          .batchesPanelPausedLine({ time: "" })
-          .replace(/\s*\.$/, "")
-          .trim(),
-      );
-      // The keyboard stays on the control that took Pause's place.
-      await expect(at("resume")).toBeFocused();
-      await pressKey(at("resume"), "Enter");
-      await expect(body.locator("[data-batches-paused]")).toHaveCount(0);
-      await expect(at("pause")).toBeFocused();
-    });
-
-    await test.step("Stop asks first, and Keep it leaves the batch running", async () => {
-      await pressKey(at("pause"), "Home");
-      await pressKey(at("open").locator("button").first(), "ArrowDown");
-      await expect(at("stop")).toBeFocused();
-      await pressKey(at("stop"), "Enter");
-      const confirm = body.locator("[data-batches-confirm]");
-      await expect(confirm).toContainText(words.batchesPanelStopAsk({ number: "31" }));
-      await expect(confirm).toContainText(words.batchesPanelStopSays({ count: 2 }));
-      await expect(at("confirm")).toBeFocused();
-      await pressKey(at("confirm"), "ArrowDown");
-      await expect(at("keep")).toBeFocused();
-      await pressKey(at("keep"), "Enter");
-      await expect(confirm).toHaveCount(0);
-      await expect(at("stop")).toBeFocused();
-      expect(github.deletedBranches()).not.toContain(BRANCH);
-      expect(github.cancelledCheckRuns()).toEqual([]);
-    });
-
-    await test.step("Stop batch closes the pull request and puts its changes back in line, paused", async () => {
-      await pressKey(at("stop"), "Enter");
-      await pressKey(at("confirm"), "Enter");
-      // The app deletes the batch's branch only once GitHub reads its pull request closed.
-      await expect.poll(() => github.deletedBranches(), { timeout: 30_000 }).toContain(BRANCH);
-      // Its workflow run still running at the stopped version is cancelled.
-      await expect.poll(() => github.cancelledCheckRuns(), { timeout: 30_000 }).toEqual([7]);
-      await expect(body.locator("[data-batches-open]")).toHaveCount(0);
-      await expect(body.locator("[data-batches-line]")).toContainText(
-        words.batchesPanelWaiting({ count: 3 }),
-      );
-      await expect(body.locator("[data-batches-paused]")).toBeVisible();
-      // The keyboard lands on the line its changes went back to.
-      await expect(at("line").locator("button").first()).toBeFocused();
-      await expect(at("resume")).toBeVisible();
-      const lastDay = body.getByRole("button", { name: words.batchesPanelLastDay(), exact: false });
-      await focusOn(lastDay);
-      await pressKey(lastDay, "Enter");
-      await expect(body.locator('[data-batches-finished="31"]')).toContainText(
-        words.batchesPanelStopped(),
-      );
-      expect(github.pulls()).toEqual([]);
-    });
-
-    await test.step("Start now forms the next batch at once with the changes that went back", async () => {
-      // The next batch's own checks start running at its new version.
-      github.setChecks(RUNNING.map((check) => ({ ...check })));
-      const line = at("line").locator("button").first();
-      await focusOn(line);
-      await pressKey(line, "ArrowDown");
-      await expect(at("start-now")).toBeFocused();
-      await pressKey(at("start-now"), "Enter");
-      // The app combines and pushes the three changes and opens the batch's pull request, with
-      // the three-hour gap since #31 formed under an hour gone.
-      await expect.poll(() => github.pulls().length, { timeout: 30_000 }).toBe(1);
-      await expect(body.locator("[data-batches-open]")).toBeVisible();
-      await expect(body.locator("[data-batches-paused]")).toHaveCount(0);
-      await expect(at("open").locator("button").first()).toBeFocused();
-    });
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-// A Stop whose close GitHub takes but cannot read back still pauses new batches, as the captain's
-// answer on Stop has it ("Close it: changes go back in line, paused"), and says so in the app's
-// words. It keeps the keyboard in the panel (docs/keyboard.md): the pressed button was disabled
-// while it ran, and a refused Stop's confirm is gone, so focus goes back to Stop.
-test("a Stop the app cannot finish says why, pauses new batches and keeps the keyboard on Stop", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github } = await launchChecking();
-  const { page } = launched;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    const at = (stop: string) => body.locator(`[data-batches-stop="${stop}:${REPO}"]`);
-    // GitHub cannot read #31 back, so the app cannot tell whether it closed.
-    github.setPullReadFailure(31, { status: 502, message: "Server Error" });
-    const first = at("open").locator("button").first();
-    await focusOn(first);
-    await pressKey(first, "ArrowDown");
-    await expect(at("stop")).toBeFocused();
-    await pressKey(at("stop"), "Enter");
-    await pressKey(at("confirm"), "Enter");
-    await expect(body.locator("[data-batches-refused]")).toHaveText(
-      m.batchesControlStopUnread({ label: "#31" }),
-      { timeout: 30_000 },
-    );
-    await expect(body.locator("[data-batches-confirm]")).toHaveCount(0);
-    await expect(at("stop")).toBeFocused();
-    await expect(body.locator("[data-batches-paused]")).toBeVisible();
-    await expect(at("resume")).toBeVisible();
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-// The captain's ask "why there's "1 not checked yet" for a long time? why is that one not
-// checked?" (INF-11415's answer): a part whose base was sent back from its batch is held out of
-// practice until its base is back in line, and the panel counted it as not checked yet. It now
-// says which change the part waits for, in the counts line and in the details card.
-test("a waiting part whose base is out of line reads as waiting for that change", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github, keys } = await launchChecking({ paused: true, part: true });
-  const { page } = launched;
-  const evidence =
-    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    const base = keys.base ?? "";
-    await expect(body.locator("[data-batches-line]")).toContainText(
-      words.batchesPanelWaiting({ count: 4 }),
-      { timeout: 30_000 },
-    );
-    await expect(body.locator("[data-batches-line-practice]")).toHaveText(
-      [
-        words.batchesPanelPracticeFits({ count: 3 }),
-        words.batchesPanelPracticeWaitsFor({ count: 1, key: base }),
-      ].join(" · "),
-      { timeout: 30_000 },
-    );
-    if (evidence) {
-      await regionShot(panel, join(evidence, "batches-panel-waits-for-after.png"));
-      await heroShot(launched.app, page, { region: panel, name: "batches-waits-for-change" });
-    }
-    await panelHeaderButton(page, PANEL, "open").click();
-    const details = shownPanelCardBody(page, PANEL, "details");
-    await expect(
-      details
-        .locator('[data-batches-details-line] tr[data-batches-details-state="waits-for"]')
-        .filter({ hasText: words.batchesPanelChangeWaitsFor({ key: base }) }),
-    ).toHaveCount(1, { timeout: 30_000 });
-    if (evidence)
-      await regionShot(
-        details.locator("[data-batches-details-line]"),
-        join(evidence, "batches-details-waits-for-after.png"),
-      );
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-// The captain's ask "what is this guy that's not checked?" (INF-15989's answer): a pull request
-// stacked on another approved change's branch, approved before that change, stood ahead of it
-// in line, so practice left it out untried and the panel counted it as not checked yet. It now
-// goes right behind the change it is stacked on, practice reads it as fitting there, and its
-// details say so by that change's key.
-test("a stacked change approved before the change it is stacked on fits right behind it", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github, keys } = await launchChecking({ paused: true, stacked: "parser" });
-  const { page } = launched;
-  const evidence =
-    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    await expect(body.locator("[data-batches-line]")).toContainText(
-      words.batchesPanelWaiting({ count: 4 }),
-      { timeout: 30_000 },
-    );
-    await expect(body.locator("[data-batches-line-practice]")).toHaveText(
-      words.batchesPanelPracticeFits({ count: 4 }),
-      { timeout: 30_000 },
-    );
-    if (evidence) {
-      await regionShot(panel, join(evidence, "batches-panel-stacked-after.png"));
-      await heroShot(launched.app, page, {
-        region: panel,
-        name: "stacked-change-checked-behind-its-base",
-      });
-    }
-    await panelHeaderButton(page, PANEL, "open").click();
-    const details = shownPanelCardBody(page, PANEL, "details");
-    await expect(
-      details
-        .locator('[data-batches-details-line] tr[data-batches-details-state="fits"]')
-        .filter({ hasText: keys.units ?? "" }),
-    ).toContainText(words.batchesPanelJoinsBehind({ key: keys.parser }), { timeout: 30_000 });
-    if (evidence)
-      await regionShot(
-        details.locator("[data-batches-details-line]"),
-        join(evidence, "batches-details-stacked-after.png"),
-      );
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-// The same ask's follow-up (INF-15998): a pull request stacked on the branch of a task that is not
-// approved yet has no change in line or in a batch to go behind, so practice left it out untried
-// and the panel counted it as not checked yet. It now reads as waiting for that task by its key,
-// in the counts line and in the details card.
-test("a stacked change whose base task is out of line reads as waiting for that task", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github, keys } = await launchChecking({ paused: true, stacked: "dates" });
-  const { page } = launched;
-  const evidence =
-    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    const dates = keys.dates ?? "";
-    await expect(body.locator("[data-batches-line]")).toContainText(
-      words.batchesPanelWaiting({ count: 4 }),
-      { timeout: 30_000 },
-    );
-    await expect(body.locator("[data-batches-line-practice]")).toHaveText(
-      [
-        words.batchesPanelPracticeFits({ count: 3 }),
-        words.batchesPanelPracticeWaitsFor({ count: 1, key: dates }),
-      ].join(" · "),
-      { timeout: 30_000 },
-    );
-    if (evidence) {
-      await regionShot(panel, join(evidence, "batches-panel-stacked-out-after.png"));
-      await heroShot(launched.app, page, {
-        region: panel,
-        name: "stacked-change-waits-for-its-base-task",
-      });
-    }
-    await panelHeaderButton(page, PANEL, "open").click();
-    const details = shownPanelCardBody(page, PANEL, "details");
-    const units = details
-      .locator('[data-batches-details-line] tr[data-batches-details-state="waits-for"]')
-      .filter({ hasText: keys.units ?? "" });
-    await expect(units).toContainText(words.batchesPanelChangeWaitsFor({ key: dates }), {
-      timeout: 30_000,
-    });
-    await expect(units).toContainText(words.batchesPanelJoinsChecked());
-    if (evidence)
-      await regionShot(
-        details.locator("[data-batches-details-line]"),
-        join(evidence, "batches-details-stacked-out-after.png"),
-      );
-  } finally {
-    await launched.close();
-    await github.close();
-  }
-});
-
-// The captain pressed Start now in a paused Batches panel with their own mouse and was told "Only
-// your own click or key press in this panel changes a setting" (INF-8674): after the app had put
-// focus back into a card's frame itself, closing command search, the window's page went on naming
-// that card while Chromium had moved focus into the panel. Start now and Resume share one path, so
-// both are pressed from that state; a script's click there still changes nothing.
-test("a mouse press on Resume or Start now counts after command search closes back into a card", async () => {
-  test.setTimeout(3 * 60_000);
-  const { launched, github } = await launchChecking({ paused: true });
-  const { page, app } = launched;
-  try {
-    const panel = batchesPanel(page);
-    await expect(panel).toBeAttached({ timeout: 30_000 });
-    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
-      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
-    const body = panelBody(page, PANEL);
-    const at = (stop: string) => body.locator(`[data-batches-stop="${stop}:${REPO}"]`);
-    const paused = body.locator("[data-batches-paused]");
-    const refused = body.locator("[data-batches-refused]");
-    await expect(paused).toBeVisible({ timeout: 30_000 });
-    // The captain's ask to see how the waiting changes fit (INF-11002's answer): the waiting row
-    // counts them, and once the app's first passes try all three in the next batch, all fit.
-    await expect(body.locator("[data-batches-line-practice]")).toHaveText(
-      words.batchesPanelPracticeFits({ count: 3 }),
-      { timeout: 30_000 },
-    );
-    await panelHeaderButton(page, PANEL, "open").click();
-    const details = shownPanelCardBody(page, PANEL, "details");
-    // The waiting line's practice result arrives on its own, after the app's first passes, and
-    // redraws the details card's waiting rows. Arriving between the pointer going down and
-    // coming up, a redraw moved the press's target, so the press ended beside it and clicked
-    // nothing. Every press waits for it.
-    await expect(
-      details
-        .locator('[data-batches-details-line] tr[data-batches-details-state="fits"]')
-        .filter({ hasText: words.batchesPanelChangeFits() }),
-    ).toHaveCount(3, { timeout: 30_000 });
-    // A heading in the details card: a press there focuses the card and runs nothing.
-    const card = details.locator("[data-batches-details] h3").first();
-    await expect(card).toBeVisible();
-    const pageNamesCard = () =>
-      page.evaluate(
-        () =>
-          document.activeElement instanceof HTMLIFrameElement &&
-          document.activeElement.closest("[data-panel-card-page]") !== null,
-      );
-    // The captain's own press in the card, then command search opened and closed back into it.
-    // The press is aimed once the host has given the card's frame the height its page draws and
-    // the stage has centred the card at it, as the captain clicks a card that has come to rest:
-    // after Resume the card's page drops its paused heading, the host shortens the card a few
-    // frames later and the stage moves it down, so a press aimed in between lands on the card's
-    // title row in the window's own page and focus never goes into the card's frame (INF-9563).
-    // Command search opens only once the press has put focus in the card: the card's page handles
-    // the press in its own process, and command search opened before it has gives focus back to
-    // what held it before the press.
-    const closeSearchIntoCard = async () => {
-      await expect
-        .poll(
-          () =>
-            details
-              .locator("body")
-              .evaluate((drawn) => innerHeight === Math.ceil(drawn.getBoundingClientRect().height)),
-          { message: "the host has sized the details card to its page before the press" },
-        )
-        .toBe(true);
-      await stageAtRest(page);
-      await pressPointer(page, card);
-      await expect
-        .poll(pageNamesCard, { message: "the press has put focus in the card" })
-        .toBe(true);
-      await pressWindowKey(app, "k", ["meta"]);
-      await expect(commandSearch(page).dialog).toBeVisible();
-      await pressWindowKey(app, "Escape");
-      await expect(commandSearch(page).dialog).toHaveCount(0);
-      await expect.poll(pageNamesCard).toBe(true);
-    };
-    // A press in the panel is aimed once the host has given the panel's frame the height its page
-    // draws: the page draws a change a moment before its frame takes the new height, and the rail
-    // moves the panel with it.
-    const pressInPanel = async (target: Locator) => {
-      await expect
-        .poll(
-          () =>
-            body
-              .locator("body")
-              .evaluate((drawn) => innerHeight === Math.ceil(drawn.getBoundingClientRect().height)),
-          { message: "the host has sized the panel to its page before the press" },
-        )
-        .toBe(true);
-      await pressPointer(page, target);
-    };
-
-    await test.step("a script's click in the panel while the card holds focus changes nothing", async () => {
-      await closeSearchIntoCard();
-      await at("resume").evaluate((button) => (button as HTMLButtonElement).click());
-      await expect(refused).toHaveText(m.panelChangeNotAsked());
-      await expect(paused).toBeVisible();
-    });
-
-    await test.step("the captain's own press on Resume lets new batches form", async () => {
-      await closeSearchIntoCard();
-      await pressInPanel(at("resume"));
-      await expect(paused).toHaveCount(0);
-      await expect(refused).toHaveCount(0);
-      // The details card's page hears the batches apart from the panel's, and may drop its paused
-      // heading after the panel has.
-      await expect(details.locator("[data-batches-details-paused]")).toHaveCount(0);
-    });
-
-    await test.step("the captain's own press on Start now forms the next batch at once", async () => {
-      await closeSearchIntoCard();
-      await pressInPanel(at("start-now"));
-      await expect.poll(() => github.pulls().length, { timeout: 30_000 }).toBe(1);
-      await expect(refused).toHaveCount(0);
     });
   } finally {
     await launched.close();

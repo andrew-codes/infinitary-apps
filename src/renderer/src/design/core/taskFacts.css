@@ -5,16 +5,45 @@
    that strip in its own slot just above the action bar. The surface sets
    the width and decides whether a long line ends in an ellipsis or wraps. */
 .fm-task-facts {
+  display: grid;
+  /* One label column for the whole panel: as wide as the longest word of its
+     labels in the language on screen, and never narrower than the English
+     PROGRESS (the captain's pick, FI3-734). */
+  grid-template-columns: minmax(66px, min-content) minmax(0, 1fr);
+  column-gap: 10px;
   font-size: var(--text-sm);
   line-height: 1.35;
   color: var(--fg-2);
 }
+.fm-task-facts > * {
+  grid-column: 1 / -1;
+}
 .fm-task-facts .row {
   display: grid;
-  /* Wide enough for PROGRESS, the longest label (the captain's pick, FI3-734). */
-  grid-template-columns: 66px minmax(0, 1fr);
+  grid-template-columns: subgrid;
+  /* For a row with columns of its own; a subgrid row has the panel's gap already. */
   column-gap: 10px;
   align-items: baseline;
+}
+/* A label breaks between its words and never inside one, so a long one shows
+   whole on several lines. Without keep-all a Chinese or Japanese label may
+   break after any character, and its longest word would be one character. */
+.fm-task-facts .row > .label,
+.fm-task-facts[data-held-label]::before {
+  white-space: normal;
+  word-break: keep-all;
+}
+.fm-task-facts .row > .label {
+  /* Keeps an accent clear of the line above it. */
+  line-height: 1.2;
+}
+/* The plan arrives with the record's read, after the panel is on screen, so
+   its label's width is held from the start and no value moves sideways. */
+.fm-task-facts[data-held-label]::before {
+  content: attr(data-held-label);
+  grid-column: 1;
+  height: 0;
+  visibility: hidden;
 }
 .fm-task-facts .row + .row {
   margin-top: 6px;
@@ -105,22 +134,22 @@
 .fm-task-facts .cell .dot {
   flex: none;
 }
-/* The hover preview's footer (INF-2528): one row that never wraps. The
-   model's name gives way first, down to its label's width, then a long
-   branch name, each ending in an ellipsis; the badge and the checks'
-   state keep their width, and no label runs into the next. A review's
-   verdict takes its own row under it. */
+/* The hover preview's footer (INF-2528): one row that never wraps. A pull
+   request's number, the checks' dot and the checks' time are never cut
+   (INF-17251). Where the row is too narrow the model's name gives way first,
+   down to its label's width. Beside a pull request Difficulty is next, its
+   label and then its badge's word, down to the level's bars; beside a branch
+   the branch's name is next and Difficulty stays whole. The checks' state
+   word gives way last. Each ends in an ellipsis, and no label runs into the
+   next. A review's verdict takes its own row under it. */
 .fm-task-facts .cells.summary {
   flex-wrap: nowrap;
 }
 .fm-task-facts .cells + .cells {
   margin-top: var(--space-2);
 }
-.fm-task-facts .cells.summary .cell {
-  flex: none;
-}
 /* The model takes the room the other cells leave, no less than its label
-   and no more than its name; the change takes its whole width before it. */
+   and no more than its name; the others take their whole width before it. */
 .fm-task-facts .cells.summary .cell.model {
   flex: 1 1 0;
   min-width: min-content;
@@ -131,8 +160,19 @@
   display: grid;
   grid-template-columns: minmax(0, max-content);
 }
+/* Flex shares a shortfall out by these weights. An ellipsis draws at the first
+   fraction of a pixel lost, so a million to one: until a part is at its
+   narrowest, the next one's share rounds to nothing (Chromium lays out in
+   1/64 px). */
+.fm-task-facts .cells.summary .cell.level {
+  flex: 0 1000000 auto;
+  min-width: 18px; /* SlotBars' four bars */
+}
 .fm-task-facts .cells.summary .cell.change {
   flex: 0 1 auto;
+}
+.fm-task-facts .cells.summary:has(> .cell.change.branch) .cell.level {
+  flex-shrink: 0;
 }
 .fm-task-facts .cells.summary .value > * {
   flex: none;
@@ -140,6 +180,37 @@
 .fm-task-facts .cells.summary .value > :is([data-task-fact="model"], [data-task-fact="change"]) {
   flex: 0 1 auto;
   min-width: 0;
+}
+/* A pull request's number, unlike a branch's name, keeps its width. */
+.fm-task-facts .cells.summary .cell.change .value > * {
+  flex: none;
+}
+.fm-task-facts .cells.summary .cell.change.branch .value > :first-child {
+  flex: 0 1000000 auto;
+  min-width: 2ch;
+}
+.fm-task-facts .cells.summary .cell.level .value > *,
+.fm-task-facts .cells.summary .cell.change .value > .state,
+.fm-task-facts .cells.summary .state > .reading {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* The status row's own `.state` wraps; this one never does. */
+.fm-task-facts .cells.summary .state {
+  white-space: nowrap;
+}
+.fm-task-facts .cells.summary .reading {
+  display: flex;
+}
+.fm-task-facts .cells.summary .reading .time {
+  flex: none;
+  white-space: pre; /* keeps the space that parts it from the state */
+}
+.fm-task-facts .cells.summary :is(.label, .fm-slot-word, .reading .word) {
+  min-width: 0;
+  /* Clips across only: a label's line is its type's height, and marks over a capital reach past it. */
+  overflow-x: clip;
+  text-overflow: ellipsis;
 }
 .fm-task-facts .cell .state {
   display: inline-flex;
@@ -150,6 +221,16 @@
   content: "·";
   margin-inline-end: var(--space-1);
   font-family: var(--font-ui);
+}
+/* A crewmate's words read in their own direction (INF-17855): in Arabic an
+   English line keeps its first word and ends in its full stop or ellipsis, as
+   on the phones. Each line still begins at the side the app's language reads
+   from (Chromium has no unprefixed match-parent). */
+.fm-task-facts:dir(ltr) [dir="auto"] {
+  text-align: left; /* physical: the panel's own side, which start would read from the words' direction */
+}
+.fm-task-facts:dir(rtl) [dir="auto"] {
+  text-align: right; /* physical: the panel's own side, which start would read from the words' direction */
 }
 .fm-task-facts :is(.title, .note, .reason) {
   min-width: 0;
@@ -251,7 +332,8 @@
 .fm-task-facts .pull-request-line span.number {
   color: var(--fg-1);
 }
-.fm-task-facts .label {
+.fm-task-facts .label,
+.fm-task-facts[data-held-label]::before {
   font-size: var(--text-xs);
   line-height: 1;
   letter-spacing: var(--tracking-label);
@@ -298,10 +380,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fm-task-facts .plan .current::before {
+/* The dot after the count, not before the item: the item's words may read the
+   other way from the app's language, and a dot of their own would go with them. */
+.fm-task-facts .plan .count:has(+ .current)::after {
   content: "·";
-  margin-inline-end: var(--space-2);
-  color: var(--fg-3);
+  margin-inline-start: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
 }
 .fm-task-facts .plan-dots {
   display: flex;
@@ -321,12 +406,15 @@
 .fm-task-facts .plan-dots[data-stagger] .dot {
   grid-template-rows: 15px 12px 15px;
 }
-/* The line, one segment per dot from the dot before it; filled in behind a finished dot. */
+/* The line, one segment per dot from the dot before it, darker after a finished
+   dot. Each segment stops at the edges of the 12px marks on either side, as the
+   phones draw it: a mark covers only the segment painted before it, so one
+   reaching a dot's center showed through the next mark (INF-17889). */
 .fm-task-facts .plan-dots .dot::before {
   content: "";
   position: absolute;
-  inset-inline-start: -50%;
-  inset-inline-end: 50%;
+  inset-inline-start: calc(-50% + 6px);
+  inset-inline-end: calc(50% + 6px);
   top: 5.5px;
   border-top: 1px solid var(--line-2);
 }
@@ -350,29 +438,61 @@
   background: var(--bg-2);
   border-radius: 50%;
 }
-.fm-task-facts .plan-dots .short {
+.fm-task-facts .plan-dots .dot > :is(.short, .end) {
   grid-row: 3;
-  width: max-content;
-  max-width: calc(100% - 4px);
+}
+.fm-task-facts .plan-dots :is(.short, .end::after) {
   font-size: var(--text-xs);
   line-height: 15px;
-  color: var(--fg-3);
   white-space: nowrap;
   overflow: hidden;
+}
+.fm-task-facts .plan-dots .short {
+  width: max-content;
+  max-width: calc(100% - 4px);
+  color: var(--fg-3);
   text-overflow: ellipsis;
   text-align: center;
 }
 .fm-task-facts .plan-dots[data-stagger] .short {
   max-width: calc(200% - 6px);
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:nth-child(odd) .short {
+.fm-task-facts .plan-dots[data-stagger] .dot:nth-child(odd) > :is(.short, .end) {
   grid-row: 1;
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:first-child .short {
+/* A staggered line's first and last labels begin and end with the line, half a
+   slot off their dots, so each ends its room 6px before the words beside it in
+   its row (INF-17316). The five slots from the line's end have that label's dot
+   in their middle, so its words, drawn unseen there, leave the end label the
+   room in fact left beside them. */
+.fm-task-facts .plan-dots .end {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  column-gap: 6px;
+  width: 500%;
+}
+.fm-task-facts .plan-dots .end::after {
+  content: attr(data-beside);
+  grid-area: 1 / 2;
+  max-width: calc(40cqi - 6px);
+  visibility: hidden;
+}
+.fm-task-facts .plan-dots .end[data-beside-current]::after {
+  font-weight: var(--weight-medium);
+}
+.fm-task-facts .plan-dots[data-stagger] .end .short {
+  grid-area: 1 / 1;
+  max-width: min(100%, 40cqi - 6px);
+}
+.fm-task-facts .plan-dots .dot:first-child :is(.end, .end .short) {
   justify-self: start;
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:last-child .short {
+.fm-task-facts .plan-dots .dot:last-child :is(.end, .end .short) {
   justify-self: end;
+}
+.fm-task-facts .plan-dots[data-stagger] .dot:last-child .end .short {
+  grid-column: 3;
 }
 .fm-task-facts .plan-dots .dot[data-plan-item="done"] .short {
   color: var(--fg-2);
@@ -592,14 +712,14 @@
   flex: none;
   width: 52px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
   background: var(--bg-3);
 }
 .fm-task-facts .why-bar-fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
 }
 .fm-task-facts .why-bar-fill[data-band="room"] {
   background: var(--ok);

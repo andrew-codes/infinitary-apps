@@ -28,6 +28,7 @@ import {
 } from "@shared/standby";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { destination, move, oldHome, sh } from "../../../tests/helpers/homeMoveHarness";
 import { recordDigest } from "../../../tests/helpers/recordDigest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { DeviceOutOfReachError } from "../connection/connection";
@@ -37,6 +38,7 @@ import { listRecord } from "../homeMove/record";
 import { openDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
+import { clearManagedOriginPush, setManagedOriginPush } from "../workspace/git";
 import { readStandbyState, STANDBY_COPY, STANDBY_DIR, StandbyKeeper } from "./keeper";
 import { StandbyPeers } from "./peers";
 import { STANDBY_TIMES_FILE, StandbyStream, type StandbyStreamHost } from "./stream";
@@ -59,12 +61,22 @@ import { TAKE_OVER_WORDS } from "./words";
  * JSON as they do over the connection.
  */
 
+// A takeover's clone runs real git at this run's own priority (tests/helpers/unclampedQos.ts).
+vi.mock("../utilityQos", async (importOriginal) =>
+  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
+);
+
 /**
  * While `silent` names a folder, every watch watches that empty folder
- * instead, so it names nothing, as a watch on a Mac may for a second or
- * more after a write.
+ * instead, with nobody listening: it names nothing, as a watch on a Mac may
+ * for a second or more after a write. An empty folder alone is not silent:
+ * macOS names one made moments before to a new watch on it.
  */
-const watching = vi.hoisted(() => ({ silent: null as string | null }));
+const watching = vi.hoisted(() => ({
+  silent: null as string | null,
+  /** Each folder the main thread watched recursively. */
+  recursiveHere: [] as string[],
+}));
 
 /**
  * While `seen` is set, it hears each path the main thread measures. The
@@ -75,8 +87,18 @@ const measuring = vi.hoisted(() => ({ seen: null as ((path: string) => void) | n
 
 vi.mock("node:fs", async (load) => {
   const actual = await load<typeof import("node:fs")>();
-  const watch = ((path: PathLike, ...rest: unknown[]) =>
-    Reflect.apply(actual.watch, actual, [watching.silent ?? path, ...rest])) as typeof actual.watch;
+  const watch = ((path: PathLike, ...rest: unknown[]) => {
+    const options = rest[0];
+    if (
+      typeof options === "object" &&
+      options !== null &&
+      "recursive" in options &&
+      options.recursive
+    )
+      watching.recursiveHere.push(String(path));
+    if (watching.silent) return actual.watch(watching.silent, { persistent: false });
+    return Reflect.apply(actual.watch, actual, [path, ...rest]);
+  }) as typeof actual.watch;
   const lstatSync = ((path: PathLike, ...rest: unknown[]) => {
     measuring.seen?.(String(path));
     return Reflect.apply(actual.lstatSync, actual, [path, ...rest]);
@@ -100,6 +122,7 @@ const opened: { close: () => void }[] = [];
 afterEach(() => {
   for (const each of opened.splice(0).reverse()) each.close();
   watching.silent = null;
+  watching.recursiveHere = [];
   measuring.seen = null;
 });
 
@@ -168,7 +191,13 @@ function stream(
   computers: Computer[],
   takeOver?: Pick<
     StandbyStreamHost,
-    "speaksTakeOver" | "homeFacts" | "nameOf" | "addressesChanged" | "walkSliceMs" | "step"
+    | "speaksTakeOver"
+    | "homeFacts"
+    | "nameOf"
+    | "addressesChanged"
+    | "walkSliceMs"
+    | "step"
+    | "watchApart"
   >,
 ) {
   const listeners = new Set<(deviceId: string) => void>();
@@ -209,7 +238,8 @@ function stream(
             channel !== STANDBY_LACKS_ORDER
           ) {
             there.holdFirst = false;
-            while (there.inFlight < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+            // Never `inFlight`: the copy writes a pack in one turn, so another order can come and go between two looks.
+            while (there.mostInFlight < 2) await new Promise((resolve) => setTimeout(resolve, 5));
           }
           there.landed.push(channel);
           answer = await there.keeper.answer(channel as StandbyOrderChannel, order);
@@ -238,6 +268,8 @@ function stream(
       views = next;
     },
     log: (line) => process.env.STANDBY_DEBUG && console.log(line),
+    // The record's thread of watches loads its own `node:fs`, which `unwatched` never reaches, so it runs only where a test asks for it.
+    watchApart: false,
     ...takeOver,
   });
   opened.push({ close: () => s.dispose() });
@@ -261,17 +293,13 @@ function stream(
   };
 }
 
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
+/** With no window of its own, it lasts the test's budget on the load clock. */
+const until = (check: () => boolean, what: string): Promise<void> =>
+  vi.waitFor(() => expect(check(), `timed out waiting for ${what}`).toBe(true), { interval: 10 });
 
 const copyOf = (there: Computer) => join(there.workDir, STANDBY_DIR, STANDBY_COPY);
 
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("keeping a copy on other computers", () => {
   it("two copies take a full copy, then each change in order, and every file compares equal after a quiet moment", async () => {
@@ -784,6 +812,28 @@ describe("listing the record without holding the home", () => {
 // INF-13481's approved plan: "Keep the 60 s rhythm, starting the next look
 // only after the last one ends". A look over a large record took longer
 // than the minute between looks, so looks ran back to back.
+describe("the record's watch on a thread of its own", () => {
+  // Outside issue #1697: on a Linux home, Node's recursive watch on the main
+  // thread held it for minutes when a large task folder was removed, and
+  // every device's link dropped.
+  it("names a task's new evidence to a copy with no look over, while the main thread watches no folder recursively", async () => {
+    const at = home();
+    const one = computer("one");
+    const { s, state } = stream(at, [one], { watchApart: true });
+    s.start();
+    s.name("one", true);
+    await until(() => state("one")?.state === "in-sync", "in sync");
+
+    mkdirSync(join(at.userData, "crewmates", "t1", "evidence"), { recursive: true });
+    writeFileSync(join(at.userData, "crewmates", "t1", "evidence", "run.log"), "ok\n");
+    await until(
+      () => existsSync(join(copyOf(one), "crewmates", "t1", "evidence", "run.log")),
+      "the evidence on the copy",
+    );
+    expect(watching.recursiveHere).toEqual([]);
+  });
+});
+
 describe("the minute between looks over the record", () => {
   it("starts the next look a minute after the last one ended, never while one runs", async () => {
     const MINUTE = 60_000;
@@ -1243,6 +1293,66 @@ describe("taking over from a copy", () => {
     expect(manifest.name).toBe("MacBook Pro");
     // The copy itself stays as it was.
     expect(existsSync(join(copyOf(one), "devices", "take-over.json"))).toBe(false);
+  });
+
+  // INF-16274: the copy kept only each remote's fetch address, so a project set to push to the
+  // person's fork pushed to the original project from the computer that took over.
+  it("a project the takeover clones again pushes where it pushed on the old home, the contribution push the app set included", async () => {
+    const old = oldHome();
+    // Where the project lives, which the takeover clones it again from.
+    const lives = join(scratchDir("infinitary-standby-lives-"), "website.git");
+    sh(old.project, "clone", "-q", "--bare", old.project, lives);
+    sh(old.project, "remote", "set-url", "origin", lives);
+    // As choosing to send changes upstream from the person's fork leaves the folder (`chooseOnce`).
+    await setManagedOriginPush(old.project, "https://example.com/sam/website.git");
+    sh(old.project, "remote", "add", "upstream", "https://example.com/acme/website.git");
+    sh(old.project, "remote", "set-url", "--push", "upstream", "git@example.com:sam/website.git");
+    const to = destination();
+    const { outgoing } = move(old, to);
+    const at = home();
+    const one = computer("one");
+    const { s, state } = stream(at, [one], {
+      speaksTakeOver: () => true,
+      homeFacts: () => outgoing.takeOverFacts(),
+    });
+    s.start();
+    s.name("one", true);
+    await until(() => state("one")?.state === "in-sync", "in sync");
+    await until(() => existsSync(join(one.workDir, STANDBY_DIR, "home.json")), "told the home");
+
+    // The home is gone; the captain takes over on the copy, as its work wires it.
+    const here = new TakeOverHere({
+      workDir: one.workDir,
+      own: async () => ({ deviceId: "one", name: "Mac mini" }),
+      homeNumber: () => 1,
+      inReach: () => false,
+      firstMateHere: () => to.incoming.firstMateRunning(),
+      filesOf: (move) => to.incoming.filesOf(move),
+      arrive: (order) => to.incoming.takeOver(order),
+      started: () => {},
+      log: () => {},
+    });
+    opened.push({ close: () => here.dispose() });
+    writeTakeOverAsk(one.workDir, { version: 1, id: randomUUID(), at: Date.now() });
+    here.start();
+    await until(
+      () => ["started", "refused"].includes(readTakeOverAnswer(one.workDir)?.state ?? ""),
+      "the takeover's answer",
+    );
+    expect(readTakeOverAnswer(one.workDir)).toMatchObject({ state: "started" });
+
+    const landed = join(to.homeData, "fleet", "website");
+    // Cloned again from where it lives, not begun empty.
+    expect(sh(landed, "log", "--format=%s", "origin/main")).toBe("first");
+    expect(sh(landed, "remote", "get-url", "--push", "origin")).toBe(
+      "https://example.com/sam/website.git",
+    );
+    expect(sh(landed, "remote", "get-url", "--push", "upstream")).toBe(
+      "git@example.com:sam/website.git",
+    );
+    // Settings can still release it there, as on the old home: origin pushes where it fetches.
+    await clearManagedOriginPush(landed);
+    expect(sh(landed, "remote", "get-url", "--push", "origin")).toBe(lives);
   });
 
   // Intent: INF-4207 piece 9, the phone takes over: what the copy tells a phone, and the phone's

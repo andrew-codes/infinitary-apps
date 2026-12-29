@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "crawling-update-from-github",
+      "kind": "improvement",
+      "area": "updates",
+      "title": "A slow update can finish from GitHub",
+      "body": "On some networks an app update crawled or broke off because Infinitary's download server is hard to reach there. Infinitary now gets the same file from GitHub: at once if the server cannot be reached or stops, or once GitHub tests at least three times faster than a crawl. It still installs only a file matching Infinitary's published checksum. This covers a Mac copy from the downloads page, Windows, and the .deb, .rpm and AppImage copies on Linux unless they update with no password. There is nothing to set. GitHub then sees the internet address the request comes from.",
+      "noPicture": "Nothing on screen changes: the same progress and words show, whichever place the file comes from.",
+      "docsSite": ["what-leaves-your-computer"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

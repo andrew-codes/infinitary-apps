@@ -493,6 +493,28 @@ describe("close invariants (interaction P0, WI-7)", () => {
       expect(record.closedAt, record.id).toBeGreaterThan(0);
     }
   });
+
+  // Intent: INF-17050, a task's allowance on a secret ends when the task closes,
+  // even if the task is open again before anyone reads that. Opening clears closed_at.
+  it("still tells that a task closed once it is open again, from the time it closed", () => {
+    const { tasks, tick } = setup();
+    tasks.create({ id: "stream", title: "Stream", prompt: "p", repoId: null });
+    tasks.create({ id: "part", title: "Part", prompt: "p", repoId: null, parentId: "stream" });
+    tick(9);
+    expect(tasks.closedSince("stream", 1_000)).toBe(false);
+    tasks.close("stream", {
+      status: "done",
+      reason: "finished",
+      actor: "host",
+      data: { container: true },
+    });
+    tick(10);
+    expect(tasks.reopenHeldContainers()).toEqual(["stream"]);
+    expect(tasks.get("stream")?.closedAt ?? null).toBeNull();
+    expect(tasks.closedSince("stream", 1_009)).toBe(true);
+    expect(tasks.closedSince("stream", 1_010)).toBe(false);
+    expect(tasks.closedSince("part", 1_000)).toBe(false);
+  });
 });
 
 describe("TaskService (task-system P0)", () => {
@@ -727,7 +749,11 @@ describe("TaskService (task-system P0)", () => {
     seedDelivery(tasks, "older", { ci: "merged" });
     expect(saved()).toEqual({
       shape: { ...shape, deliverable: "change" },
-      delivery: { ...facts, ci: "merged" },
+      delivery: {
+        ...facts,
+        // The writer's receipt keeps the reported merge time (ciAt), not the retired landedAt.
+        standaloneReceipt: { outcome: "merged", approved: false, origin: "unknown", at: 5_200 },
+      },
     });
   });
 
@@ -845,7 +871,7 @@ describe("TaskService (task-system P0)", () => {
   it("folds an over-cap timeline into one compacted head, absorbing an earlier fold (P5)", () => {
     const { tasks, tick } = setup();
     tasks.create({ id: "t", title: "T", prompt: "p", repoId: "r1", status: "active" });
-    const createdAt = tasks.get("t")?.createdAt as number;
+    const firstStepAt = (tasks.get("t")?.createdAt as number) + 1;
     for (let index = 1; index <= TIMELINE_CAP - 1; index += 1) {
       tick();
       tasks.noteProgress("t", `step ${index}`);
@@ -856,7 +882,9 @@ describe("TaskService (task-system P0)", () => {
     tasks.noteProgress("t", "one over");
     const folded = tasks.timeline("t");
     expect(folded).toHaveLength(TIMELINE_KEEP);
-    const head = folded[0];
+    // The line it was filed with stays: the task's clock reads its start policy (outside request #1840).
+    expect(folded[0]).toMatchObject({ kind: "created", data: { startPolicy: "when-ready" } });
+    const head = folded[1];
     const foldedCount = TIMELINE_CAP + 1 - TIMELINE_KEEP + 1;
     expect(head).toMatchObject({
       kind: "compacted",
@@ -865,14 +893,14 @@ describe("TaskService (task-system P0)", () => {
       text: `${foldedCount} earlier events folded`,
       data: {
         folded: foldedCount,
-        firstAt: createdAt,
-        kinds: { created: 1, progress: foldedCount - 1 },
+        firstAt: firstStepAt,
+        kinds: { progress: foldedCount },
       },
     });
     // The head sorts before everything it stands for, and the tail is intact.
-    expect(folded.slice(1).every((event) => event.kind === "progress")).toBe(true);
+    expect(folded.slice(2).every((event) => event.kind === "progress")).toBe(true);
     expect(folded.at(-1)?.text).toBe("one over");
-    expect(folded.slice(1).every((event) => event.at > (head?.at as number))).toBe(true);
+    expect(folded.slice(2).every((event) => event.at > (head?.at as number))).toBe(true);
 
     // The next fold absorbs the head's counts rather than nesting folds.
     for (let index = 0; index < TIMELINE_CAP - TIMELINE_KEEP + 1; index += 1) {
@@ -883,11 +911,13 @@ describe("TaskService (task-system P0)", () => {
     expect(again).toHaveLength(TIMELINE_KEEP);
     expect(again.filter((event) => event.kind === "compacted")).toHaveLength(1);
     const secondFold = TIMELINE_CAP + 1 - TIMELINE_KEEP + 1;
-    expect(again[0]?.data).toEqual({
+    expect(again[1]?.data).toEqual({
       folded: foldedCount + secondFold - 1,
-      firstAt: createdAt,
-      lastAt: again[0]?.at,
-      kinds: { created: 1, progress: foldedCount - 1 + secondFold - 1 },
+      firstAt: firstStepAt,
+      lastAt: again[1]?.at,
+      kinds: { progress: foldedCount + secondFold - 1 },
+      // Its line as a fact, worded in the reader's language.
+      said: { m: "recordCompacted", a: { count: foldedCount + secondFold - 1 } },
     });
     expect(tasks.get("t")?.status).toBe("active");
   });
@@ -982,7 +1012,7 @@ describe("TaskService (task-system P0)", () => {
     ).toEqual(provenance);
     expect(timeline.find((event) => event.kind === "compacted")).toMatchObject({
       kind: "compacted",
-      data: { kinds: { created: 1, progress: 101 } },
+      data: { kinds: { progress: 102 } },
     });
   });
 });

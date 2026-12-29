@@ -102,11 +102,6 @@ describe("a proposed folder", () => {
   });
 });
 
-/**
- * INF-14675's approved plan, part 1: the setup card for a folder whose own
- * `.infinitary/runbooks/` brings runbooks says how many, and that they arrive
- * off; a folder bringing none, or one git cannot read, gets no such line.
- */
 describe("the setup card for a folder that brings runbooks", () => {
   const LINE = "Its files bring 2 runbooks, which arrive off; Settings, Runbooks turns each on.";
 

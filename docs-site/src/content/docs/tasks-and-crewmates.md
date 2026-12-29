@@ -31,6 +31,16 @@ A task you asked to keep waiting behind another task comes back to your first ma
 Click a row to open the task.
 If a card on it waits for you, that card comes forward first.
 
+### Find earlier work
+
+Press **Search tasks** in the Tasks header and type a key or a few words.
+The groups narrow to the tasks whose key or title holds what you typed.
+Under **earlier**, you also find finished and dropped work by words anywhere in its record: its goal, a report, a card, your answers, your messages and the replies on its cards.
+A line under a title says where the words were, such as "In a report", with the words around them.
+It finds words, not meanings, so "login" does not find "sign-in".
+Put words in quotes to find them side by side.
+**Search tasks** on your phone finds the same work.
+
 ### The mark beside each task
 
 Each row in Tasks starts with a small mark.
@@ -84,7 +94,9 @@ The board shows Waiting on you at the top, then three columns: Backlog, Queued a
 <img class="picture-light" src="/pictures/task-board-light.webp" alt="The task board: a row of the project's tags, one task waiting on you at the top, then the Backlog, Queued and Working columns." width="876" height="493" />
 
 Its views also list the whole backlog, Done · 7d, and work dropped this week.
-Type a key or title in **Find a task** to narrow every lane, including older done work.
+**Your asks** lists each of your messages that started work on the board, newest first, with the tasks it started.
+A merged task says whether your app has it yet, and finished tasks fold into one line you can open.
+Type words in **Find a task** to narrow every lane by key or title; **Earlier matches** lists older done work that holds the words anywhere in its record.
 When your project has tags, the board shows a row of them, and pressing one narrows the board to its tasks; see [Tags](#tags).
 
 To move a task, drag its tile to another column, or use its ⋯ menu:
@@ -109,7 +121,7 @@ Open a task to see its card.
 Under its title is a row of tabs:
 
 - **Info**: what you asked, where it stands, its tags, and how it is delivered.
-- **Timeline**: where the task's time went, from when it was created to when it closed, or to now. Each lane - Working, Checks, Review, Waiting on you, Waiting in line, Merging and Nothing recorded - shows its stretches on one clock and its total. Lanes can overlap, so their totals can add up to more than the whole. Move between lanes with the up and down arrows to hear each one's total and see its stretches. Once a task closes, the app keeps its whole time and each lane's total, so you can ask the first mate where a week of tasks spent their time, or chart it in a panel of your own.
+- **Timeline**: where the task's time went, from when it was created to when it closed, or to now. Each lane - Working, Checks, Review, Waiting on you, Waiting on other work, Waiting for Start, Waiting in line, Merging and Nothing recorded - shows its stretches on one clock and its total. The waits before a start say why the task had not begun: it needed other work first, nobody had asked for its start yet, or it stood in line for its turn. Lanes can overlap, so their totals can add up to more than the whole. Move between lanes with the up and down arrows to hear each one's total and see its stretches. Once a task closes, the app keeps its whole time and each lane's total, so you can ask the first mate where a week of tasks spent their time, or chart it in a panel of your own.
 - **Cards**: the cards the task has shown you, with how many.
 - **Files**: every file, picture, recording and sound clip on the task's cards, each once, with how many. Save or open the files, save them all at once, and open the pictures and recordings in the picture viewer. A file that is a PDF, a recording, a picture or a sound has **View**, which opens it in the app's own viewer.
 - **Activity**: every line the task has written, in order.
@@ -202,6 +214,13 @@ Each step between the review and the crewmate reads on the task's **Activity** a
 A line from a review round also says how big the change was at that version, such as "The change at 7551832 counts +4,621 −0 lines.", with files the project marks as generated counted apart, so you can see a change grow from one round to the next.
 When a change grows well past its approved plan across review rounds, the reviewer, or the crewmate when no review is open, stops adding to the same design and asks you on one card: take a smaller step that still works, keep every guarantee with a simpler design, or go on as built. Your answer stands until the change outgrows what you accepted.
 
+### When a live check needs your yes
+
+When checks in the proof use your accounts, plans or devices, the crewmate asks for your yes on one card, with a row for each check: what it does, what it uses and what one run costs.
+Every row arrives ticked, so one click approves them all; untick any you refuse.
+Your yes covers later runs of the checks you left ticked, and any other check asks you on a new card.
+The card also names a planned check that still needs your yes and is not on it.
+
 ### When a live check cannot run
 
 When a check in the proof cannot run, such as one that needs a second computer, the crewmate asks you on one card which checks may go on without live proof; the rest stay held.
@@ -272,6 +291,7 @@ Each project either asks before merging or merges on its own.
 The **Ask before merging** switch in Settings → Projects sets it.
 When it is on, finished work waits for your merge card.
 When it is off, work that passes the checks may merge without asking you, and you get a card with its story afterwards.
+Turn off **Show a note when work merges on its own** under it, and that card stays away.
 To change it for one task, tell your first mate.
 
 ## A step that waits on work

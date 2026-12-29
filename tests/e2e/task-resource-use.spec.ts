@@ -1,11 +1,8 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import {
-  TASK_USE_EMPTY,
-  TASK_USE_UNAVAILABLE,
-  taskResourceWords,
-} from "../../src/shared/resources";
+import * as m from "../../src/shared/i18n/messages.generated";
+import { taskResourceWords } from "../../src/shared/resources";
 import { launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { promptInput } from "./prompt";
@@ -87,14 +84,14 @@ test("a task record shows its real background process share and clears it after 
       .toBe(true);
     writeFileSync(join(work, RESOURCE_USE_RELEASE), "done");
     work = undefined;
-    await expect(row).toHaveText(TASK_USE_EMPTY);
+    await expect(row).toHaveText(m.uiTaskResourceUseEmpty());
     // A failed native memory read travels through the real sampler/receiver, never a fake UI value.
     await app.app.evaluate(() => {
       process.getSystemMemoryInfo = () => {
         throw new Error("Isolated unavailable resource read");
       };
     });
-    await expect(row).toHaveText(TASK_USE_UNAVAILABLE);
+    await expect(row).toHaveText(m.uiTaskResourceUseUnavailable());
   } finally {
     if (work) writeFileSync(join(work, RESOURCE_USE_RELEASE), "done");
     await app.close();

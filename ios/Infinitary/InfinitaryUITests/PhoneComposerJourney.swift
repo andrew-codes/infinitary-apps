@@ -130,10 +130,12 @@ import XCTest
     XCTAssertEqual(app.buttons.matching(identifier: "photo-chip").count, 1)
 }
 
-/// The native scroll view extends behind translucent navigation chrome; that covered area is not readable.
+/// The native scroll view extends behind translucent navigation chrome; that covered area is not readable. While reading
+/// has stepped the top bar aside there is no navigation bar, and nothing covers the card's top.
 @MainActor func phoneCardReadingBounds(_ card: XCUIElement, app: XCUIApplication) -> CGRect {
     let frame = phoneAccessibilityBounds(card.frame.intersection(app.frame))
-    let top = max(frame.minY, phoneAccessibilityBounds(app.navigationBars.firstMatch.frame).maxY)
+    let bar = app.navigationBars.firstMatch
+    let top = bar.exists ? max(frame.minY, phoneAccessibilityBounds(bar.frame).maxY) : frame.minY
     return CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, frame.maxY - top))
 }
 
@@ -271,9 +273,32 @@ struct PhonePhotoObservation {
     XCTAssertTrue(preview.waitForAbsence(timeout: 10), "The photo picker's preview stayed open: \(app.debugDescription)")
 }
 
+/// Home's bottom row once it holds still: one read of the screen, taken when the message box's row, the box, its Photos
+/// button and the pager read the same twice in a row, each present or not. A control the row has rightly put away never
+/// arrives, and waiting for it ends only at the load clock's cap: in phone run 51872548133 each 2 second wait for the
+/// pager took 40 seconds, five times, and talk-drafts was stopped at its limit.
+@MainActor func settledPhoneBottomRow(_ app: XCUIApplication) -> PhoneScreen? {
+    var steady = PhoneSteadyReading<[CGRect]>()
+    var look: PhoneScreen?
+    let still = NSPredicate { _, _ in
+        look = PhoneScreen(app)
+        guard let look, let row = look.first("phone-composer") else { return steady.read(nil) }
+        return steady.read([row.frame] + ["message-box", "add-photos", "card-pager"].map { look.first($0)?.frame ?? .null })
+    }
+    XCTAssertEqual(waitForPhonePredicate(still, object: nil, timeout: 10), .completed, "The bottom row never held still\n\(app.debugDescription)")
+    return look
+}
+
 /// The single native picker reader for the composed-draft and send journey.
 @MainActor func addPhoneJourneyPhoto(app: XCUIApplication) {
     let photos = app.buttons["add-photos"]
+    // On an iPhone with a card up the box at rest stands beside the pager's pill without its Photos button, which comes
+    // back once the box holds the focus (docs/ios.md, "Reading a card nearly full screen").
+    if UIDevice.current.userInterfaceIdiom == .phone, settledPhoneBottomRow(app)?.first("add-photos") == nil {
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message-box' AND (elementType == %d OR elementType == %d)",
+            XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
+        focusForPhoneTyping(box, in: app)
+    }
     XCTAssertTrue(waitForPhonePress(photos)); tapOnPhone(photos)
     choosePhoneLibraryPhoto(app: app)
     // INF-662 piece 2: with other simulators beside this one, Photos has taken just over 10 seconds
@@ -399,8 +424,12 @@ extension PhoneJourney {
     // INF-230 review: the card's pager belongs between its scrollable body and the composer,
     // including the iPad's top-tab and landscape layouts, not underneath the overlay.
     let card = app.scrollViews["card-scroll"]
-    if card.exists {
-        let pager = app.descendants(matching: .any).matching(identifier: "card-pager").firstMatch
+    let pager = app.descendants(matching: .any).matching(identifier: "card-pager").firstMatch
+    // On an iPhone with a card up the focused box takes the whole bottom row and the pager's pill steps aside
+    // (docs/ios.md, "Reading a card nearly full screen"), so there is no pager to place.
+    let boxHoldsTheRow = UIDevice.current.userInterfaceIdiom == .phone && app.keyboards.firstMatch.exists
+        && settledPhoneBottomRow(app)?.first("card-pager") == nil
+    if card.exists && !boxHoldsTheRow {
         XCTAssertTrue(pager.waitForPresence(timeout: 10))
         waitForSteadyTarget(pager)
         XCTAssertTrue(pager.isHittable, "The card pager is not covered by the composer")
@@ -409,8 +438,15 @@ extension PhoneJourney {
             if !control.exists { continue }
             let frame = phoneAccessibilityBounds(control.frame)
             XCTAssertTrue(phoneAccessibilityBounds(app.frame).contains(frame), "The entire \(id) stays on screen")
-            XCTAssertLessThanOrEqual(frame.maxY, phoneAccessibilityBounds(footer.frame).minY,
-                "\(id) \(control.frame) belongs above the composer \(footer.frame)")
+            let box = phoneAccessibilityBounds(footer.frame)
+            if frame.minY < box.maxY && frame.maxY > box.minY {
+                // The pill beside the box at rest: the same row, before the box. The composer's own frame is the whole
+                // row, which its lines over and under the box take.
+                let field = app.textFields["message-box"].frame
+                XCTAssertLessThanOrEqual(frame.maxX, phoneAccessibilityBounds(field).minX, "\(id) \(control.frame) stands before the message box \(field)")
+            } else {
+                XCTAssertLessThanOrEqual(frame.maxY, box.minY, "\(id) \(control.frame) belongs above the composer \(footer.frame)")
+            }
             XCTAssertLessThanOrEqual(phoneAccessibilityBounds(card.frame).maxY, frame.minY,
                 "The card scroll area stays above \(id), rather than extending behind it")
             if control.isEnabled {
@@ -479,7 +515,7 @@ extension PhoneJourney {
     root.descendants(matching: .any).matching(identifier: "tasks-column").firstMatch
 }
 
-/// INF-209: read the sidebar's own Activity or Tasks segment, never the identically named tab.
+/// INF-209: read the sidebar's own Activity or Tasks segment, never the identically named tab or the Tasks list's switch.
 @MainActor func phoneSidebarRail(_ name: String, in sidebar: XCUIElement) -> XCUIElement {
-    sidebar.buttons[name]
+    sidebar.segmentedControls["sidebar-picker"].buttons[name]
 }

@@ -17,7 +17,7 @@ describe("a local story once the task's delivery moves where the project lives",
     const at = await arrange();
     expect(await at.service.prepare(TASK, at.staged, ownLocal(at))).toBe(1);
     await expect(at.service.publish(TASK, 1, at.forge, BRANCH, at.draft.title)).rejects.toThrow(
-      "Prepare the story again with prepare_change",
+      "Prepare the story again with infinitary-change-axi prepare",
     );
     expect(await at.service.prepare(TASK, await restage(at), at.forge)).toBe(2);
     const ledger = at.tasks.delivery.changePresentation(TASK);

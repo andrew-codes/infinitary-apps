@@ -1,4 +1,5 @@
 import { fixedHoldWords } from "@shared/holds";
+import { englishOf, type Said, said } from "@shared/i18n/said";
 import type { TaskEventActor } from "../storage/taskEventStore";
 import type { TaskLink, TaskLinkType } from "../storage/taskLinkStore";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -12,14 +13,6 @@ export class TaskGraphRefusal extends Error {
   override readonly name = "TaskGraphRefusal";
 }
 
-/** How an `unlinked` line names the edge that went, read from its `to`. */
-const LINK_WORDS: Record<TaskLinkType, string> = {
-  blocks: "blocked by",
-  "discovered-from": "discovered-from",
-  "replaced-by": "replacing",
-  related: "related",
-};
-
 /**
  * The `linked` line a new link writes on the task it points to
  * (`TaskGraph.insertLink`), naming the task it runs from by title and key.
@@ -27,28 +20,53 @@ const LINK_WORDS: Record<TaskLinkType, string> = {
  * data reader wrote it (`servedLinkEvent`), so the line has this one writer.
  */
 export function linkedLine(type: TaskLinkType, title: string, key: string): string {
-  const named = `"${title}" (${key})`;
+  return englishOf(linkedSaid(type, title, key));
+}
+
+/** `linkedLine` as the fact the line saves, which the record words in the reader's language. */
+export function linkedSaid(type: TaskLinkType, title: string, key: string): Said {
   switch (type) {
     case "blocks":
-      return `waits for ${named}`;
+      return said("recordLinkedWaitsFor", { title, key });
     case "related":
-      return `related to ${named}`;
+      return said("recordLinkedRelated", { title, key });
     case "replaced-by":
-      return `replaces ${named}`;
+      return said("recordLinkedReplaces", { title, key });
     case "discovered-from":
-      return `follow-up filed: ${named}`;
+      return said("recordLinkedFollowUp", { title, key });
   }
 }
 
 /** The `unlinked` line a removed link writes on the task it pointed to, as `linkedLine`. */
 export function unlinkedLine(type: TaskLinkType, title: string): string {
-  return `no longer ${LINK_WORDS[type]} "${title}"`;
+  return englishOf(unlinkedSaid(type, title));
+}
+
+/** `unlinkedLine` as the fact the line saves, naming the edge that went, read from its `to`. */
+export function unlinkedSaid(type: TaskLinkType, title: string): Said {
+  switch (type) {
+    case "blocks":
+      return said("recordUnlinkedBlockedBy", { title });
+    case "discovered-from":
+      return said("recordUnlinkedDiscoveredFrom", { title });
+    case "replaced-by":
+      return said("recordUnlinkedReplacing", { title });
+    case "related":
+      return said("recordUnlinkedRelated", { title });
+  }
 }
 
 /** Whether a saved link line's `type` is one a link has. */
 export function isLinkType(type: unknown): type is TaskLinkType {
-  return typeof type === "string" && Object.hasOwn(LINK_WORDS, type);
+  return typeof type === "string" && Object.hasOwn(LINK_TYPES, type);
 }
+
+const LINK_TYPES: Record<TaskLinkType, true> = {
+  blocks: true,
+  "discovered-from": true,
+  "replaced-by": true,
+  related: true,
+};
 
 /**
  * The writes to the typed links between tasks (docs/task-graph.md): a new
@@ -138,14 +156,14 @@ export class TaskLinkWrites {
       if (edgeRemoved && type === "blocks") this.dropNeedsMerge(toId, fromId);
       if (removed) {
         this.writer.touch(fromId);
-        const from = this.writer.store.get(fromId);
+        const line = unlinkedSaid(type, this.writer.store.get(fromId)?.title ?? fromId);
         this.writer.addEvent({
           taskId: toId,
           at,
           actor,
           kind: "unlinked",
-          text: unlinkedLine(type, from?.title ?? fromId),
-          data: { fromId, type },
+          text: englishOf(line),
+          data: { fromId, type, said: line },
           ref: fromId,
           feed: false,
         });
@@ -246,13 +264,14 @@ export class TaskLinkWrites {
     this.moveNeedsMerge(link, next);
     this.writer.links.delete(link.fromId, link.toId, "blocks");
     this.writer.touch(link.fromId);
+    const line = unlinkedSaid("blocks", this.writer.store.get(link.fromId)?.title ?? link.fromId);
     this.writer.addEvent({
       taskId: link.toId,
       at,
       actor,
       kind: "unlinked",
-      text: unlinkedLine("blocks", this.writer.store.get(link.fromId)?.title ?? link.fromId),
-      data: { fromId: link.fromId, type: "blocks", movedTo },
+      text: englishOf(line),
+      data: { fromId: link.fromId, type: "blocks", movedTo, said: line },
       ref: link.fromId,
       feed: false,
     });
@@ -337,13 +356,14 @@ export class TaskLinkWrites {
     if (created) {
       // Both ends' views change (blockedBy on one, blocks on the other).
       this.writer.touch(fromId);
+      const line = linkedSaid(type, from.title, keyOrId(from));
       this.writer.addEvent({
         taskId: toId,
         at,
         actor,
         kind: "linked",
-        text: linkedLine(type, from.title, keyOrId(from)),
-        data: { fromId, type, ...saved },
+        text: englishOf(line),
+        data: { fromId, type, ...saved, said: line },
         ref: fromId,
         feed: false,
       });

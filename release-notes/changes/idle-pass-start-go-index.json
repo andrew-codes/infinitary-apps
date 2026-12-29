@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "idle-pass-start-go-index",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer pauses each minute with a long task history",
+      "body": "Once a minute the app checks which work is idle and which waiting tasks nobody has started. With many open tasks and a long history, that check read every note of each waiting task to find when its start was given, and the window could pause for up to a second while the computer was busy. Each task's start is now found in a small index of its own, so the check no longer pauses.",
+      "noPicture": "Nothing on screen changes: the app pauses less often.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

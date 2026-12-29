@@ -34,6 +34,7 @@ describe("the level the person asks for", () => {
   const onDemand: Record<string, string> = {
     en: "On demand",
     ar: "عند الطلب",
+    cs: "Na vyžádání",
     de: "Auf Abruf",
     es: "Bajo demanda",
     fr: "À la demande",

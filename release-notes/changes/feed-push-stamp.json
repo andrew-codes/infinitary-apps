@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "feed-push-stamp",
+      "reason": "The computer now marks each event that changes Activity, and the phone apps read Activity again on that mark instead of their own list of event types; Activity updates as it did, and the change only stops new kinds of Activity lines from needing phone app changes and phone checks."
+    }
+  ]
+}

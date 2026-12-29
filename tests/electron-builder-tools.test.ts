@@ -1,19 +1,17 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  globSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hostEnv } from "../src/core/hostEnv";
+import {
+  ActionsCacheStandIn,
+  cachePaths,
+  type RunnerKind,
+  runnerFolders,
+} from "./helpers/actionsCacheStandIn";
 import { claimedPort } from "./helpers/claimedPort";
 import { loadYamlFile, workflowString, workflowValue } from "./helpers/releaseWorkflows";
 import { scratchDir } from "./helpers/scratchDirs";
@@ -24,9 +22,10 @@ import { scratchDir } from "./helpers/scratchDirs";
  * from GitHub's release server; one 504 there failed a Linux package build
  * after its first tool arrived. .github/actions/electron-builder-tools keeps
  * those archives in the Actions cache, restored before a package step and
- * kept after it. These run its own step and electron-builder's own tool
- * downloader against a stand-in for that server, and copy only the files the
- * action's cache paths name from one runner to the next, as the cache does.
+ * kept after it. These run its own steps and electron-builder's own tool
+ * downloader against a stand-in for that server, and carry what the action's
+ * cache paths name from one runner to the next as the Actions cache does:
+ * only to a runner that names the same paths.
  */
 
 const repoRoot = join(__dirname, "..");
@@ -43,9 +42,9 @@ type Step = {
   env?: Record<string, string>;
 };
 const { runs } = loadYamlFile(".github/actions/electron-builder-tools/action.yml") as {
-  runs: { steps: [tools: Step, restore: Step, record: Step, save: Step] };
+  runs: { steps: [tools: Step, restore: Step, record: Step, save: Step, cleanup: Step] };
 };
-const [tools, restore, record, save] = runs.steps;
+const [tools, restore, record, save, cleanup] = runs.steps;
 /** The electron-builder version package.json pins, which pins every tool's archive and checksum. */
 const builderVersion = (
   JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
@@ -111,14 +110,15 @@ describe(".github/actions/electron-builder-tools", () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  /** One runner: its own temporary folder, as a fresh machine starts with. */
-  function runner(name: string) {
-    const temp = join(folder, name);
-    mkdirSync(temp, { recursive: true });
-    return temp;
+  /** One runner of `kind`: its own temporary folder and workspace, as a fresh machine starts with. */
+  function runner(name: string, kind: RunnerKind = "GitHub's Linux machine") {
+    const { temp, workspace } = runnerFolders(join(folder, name), kind);
+    return { temp, workspace, os: kind.endsWith("Mac") ? "macOS" : "Linux" };
   }
+  type Runner = ReturnType<typeof runner>;
 
-  function runToolsStep(temp: string, phase: { save: boolean; restored?: string }) {
+  function runToolsStep(at: Runner, phase: { save: boolean; restored?: string }) {
+    const { temp } = at;
     const env = join(temp, "env");
     const output = join(temp, "output");
     writeFileSync(env, "");
@@ -128,7 +128,8 @@ describe(".github/actions/electron-builder-tools", () => {
       env: {
         ...hostEnv(),
         RUNNER_TEMP: temp,
-        RUNNER_OS: "Linux",
+        GITHUB_WORKSPACE: at.workspace,
+        RUNNER_OS: at.os,
         RUNNER_ARCH: "X64",
         GITHUB_ENV: env,
         GITHUB_OUTPUT: output,
@@ -147,7 +148,7 @@ describe(".github/actions/electron-builder-tools", () => {
       ) as Record<string, string>;
     const outputs = lines(output);
     const contexts = {
-      runner: { os: "Linux", arch: "X64" },
+      runner: { os: at.os, arch: "X64" },
       inputs: { save: phase.save ? "true" : "false" },
       steps: { tools: { outputs } },
     };
@@ -159,20 +160,34 @@ describe(".github/actions/electron-builder-tools", () => {
     return value as string;
   }
 
-  /** The record step, given the key actions/cache/restore matched: what the second use reads back. */
-  function runRecordStep(temp: string, matchedKey: string): string {
+  /**
+   * The record step, given the key actions/cache/restore matched: it copies
+   * what the restore wrote to the folder electron-builder reads, and returns
+   * what the second use reads back.
+   */
+  function runRecordStep(
+    at: Runner,
+    tools: { outputs: Record<string, string> },
+    matchedKey: string,
+  ): string {
     const contexts = {
       inputs: { save: "false" },
-      steps: { restore: { outputs: { "cache-matched-key": matchedKey } } },
+      steps: { tools, restore: { outputs: { "cache-matched-key": matchedKey } } },
     };
     expect(workflowValue(record.if ?? "", contexts)).toBe(true);
-    const env = join(temp, "record-env");
+    const env = join(at.temp, "record-env");
     writeFileSync(env, "");
     const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", record.run ?? ""], {
       env: {
         ...hostEnv(),
         GITHUB_ENV: env,
-        MATCHED: workflowString(record.env?.MATCHED ?? "", contexts),
+        GITHUB_WORKSPACE: at.workspace,
+        ...Object.fromEntries(
+          Object.entries(record.env ?? {}).map(([name, value]) => [
+            name,
+            workflowString(value, contexts),
+          ]),
+        ),
       },
       encoding: "utf8",
     });
@@ -182,22 +197,45 @@ describe(".github/actions/electron-builder-tools", () => {
     return line.slice("ELECTRON_BUILDER_TOOLS_RESTORED=".length);
   }
 
-  /** The cache paths a step names, resolved and expanded as actions/cache expands them. */
-  function cachedFiles(step: Step, contexts: Record<string, unknown>): string[] {
-    const patterns = workflowString(step.with?.path ?? "", contexts)
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-    return globSync(patterns).sort();
+  /** The save step and the step after it, as the second use runs them: the files the entry keeps. */
+  function runSave(
+    cache: ActionsCacheStandIn,
+    at: Runner,
+    contexts: Record<string, unknown>,
+  ): string[] {
+    expect(workflowValue(save.if ?? "", contexts)).toBe(true);
+    const files = cache.save(
+      workflowString(save.with?.key ?? "", contexts),
+      cachePaths(workflowString(save.with?.path ?? "", contexts)),
+      at.workspace,
+    );
+    expect(workflowValue(cleanup.if ?? "", contexts)).toBe(true);
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", cleanup.run ?? ""], {
+      env: {
+        ...hostEnv(),
+        GITHUB_WORKSPACE: at.workspace,
+        KEPT: workflowString(cleanup.env?.KEPT ?? "", contexts),
+      },
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    // Nothing of it is left in the workspace.
+    expect(existsSync(join(at.workspace, ".actions-cache"))).toBe(false);
+    return files;
   }
 
-  /** What actions/cache carries to the next runner: only the files its paths name. */
-  function carry(files: string[], from: string, to: string) {
-    for (const file of files) {
-      const target = join(to, relative(from, file));
-      mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(file, target);
-    }
+  /** The first use's restore and record steps on `at`: the key the restore matched. */
+  function runRestore(cache: ActionsCacheStandIn, at: Runner) {
+    const first = runToolsStep(at, { save: false });
+    const { matched } = cache.restore(
+      workflowString(restore.with?.key ?? "", first.contexts),
+      cachePaths(workflowString(restore.with?.path ?? "", first.contexts)),
+      at.workspace,
+      [workflowString(restore.with?.["restore-keys"] ?? "", first.contexts)],
+    );
+    const restored = runRecordStep(at, { outputs: first.outputs }, matched);
+    expect(existsSync(join(at.workspace, ".actions-cache"))).toBe(false);
+    return { cache: required(first.env.ELECTRON_BUILDER_CACHE), matched: restored };
   }
 
   /**
@@ -250,18 +288,20 @@ describe(".github/actions/electron-builder-tools", () => {
     const appimage = makeTool(folder, "stand-in-appimage@1.0.0", "appimage-tools");
     const fpm = makeTool(folder, "stand-in-fpm@1.0.0", "fpm-tools");
     server = await standIn([appimage, fpm]);
+    const actionsCache = new ActionsCacheStandIn();
 
     // The first runner: nothing restored, so both tools come from the server.
     const first = runner("first");
     const restored = runToolsStep(first, { save: false });
-    const cache = required(restored.env.ELECTRON_BUILDER_CACHE);
-    expect(cache).toBe(join(first, "electron-builder-cache"));
     const prefix = `electron-builder-tools-Linux-X64-${builderVersion}-`;
     expect(restored.outputs.prefix).toBe(prefix);
     expect(workflowValue(restore.if ?? "", restored.contexts)).toBe(true);
     expect(workflowString(restore.with?.key ?? "", restored.contexts)).toBe(prefix);
     expect(workflowString(restore.with?.["restore-keys"] ?? "", restored.contexts)).toBe(prefix);
-    const cold = await fetchTools(cache, first, [appimage, fpm]);
+    const { cache, matched: none } = runRestore(actionsCache, first);
+    expect(cache).toBe(join(first.temp, "electron-builder-cache"));
+    expect(none).toBe("");
+    const cold = await fetchTools(cache, first.temp, [appimage, fpm]);
     expect(cold.status, cold.stderr).toBe(0);
     expect(server.asked).toEqual([
       `/${appimage.release}/${appimage.file}`,
@@ -269,36 +309,56 @@ describe(".github/actions/electron-builder-tools", () => {
     ]);
 
     // Its second use keeps exactly the two archives, never the unpacked tools.
-    const kept = runToolsStep(first, { save: true });
+    const kept = runToolsStep(first, { save: true, restored: none });
     expect(kept.outputs.key).toMatch(new RegExp(`^${prefix}[0-9a-f]{16}$`));
-    expect(workflowValue(save.if ?? "", kept.contexts)).toBe(true);
     expect(workflowString(save.with?.key ?? "", kept.contexts)).toBe(kept.outputs.key);
     expect(save.with?.path).toBe(restore.with?.path);
-    const files = cachedFiles(save, kept.contexts);
-    expect(files.map((file) => relative(cache, file))).toEqual([
-      join(appimage.release, appimage.file),
-      join(fpm.release, fpm.file),
+    expect(runSave(actionsCache, first, kept.contexts)).toEqual([
+      `.actions-cache/electron-builder-tools/${appimage.release}/${appimage.file}`,
+      `.actions-cache/electron-builder-tools/${fpm.release}/${fpm.file}`,
     ]);
 
     // The next fresh runner restores them and asks the server for nothing.
     const second = runner("second");
-    const next = runToolsStep(second, { save: false });
-    carry(files, cache, required(next.env.ELECTRON_BUILDER_CACHE));
-    const matched = runRecordStep(second, required(kept.outputs.key));
+    const next = runRestore(actionsCache, second);
+    expect(next.matched).toBe(kept.outputs.key);
     server.asked.length = 0;
-    const warm = await fetchTools(required(next.env.ELECTRON_BUILDER_CACHE), second, [
-      appimage,
-      fpm,
-    ]);
+    const warm = await fetchTools(next.cache, second.temp, [appimage, fpm]);
     expect(warm.status, warm.stderr).toBe(0);
     expect(server.asked).toEqual([]);
     for (const tool of [appimage, fpm]) {
       expect(warm.stdout).toContain(`placed ${tool.file}`);
     }
     // It downloaded nothing new, so it saves nothing.
-    const unchanged = runToolsStep(second, { save: true, restored: matched });
+    const unchanged = runToolsStep(second, { save: true, restored: next.matched });
     expect(unchanged.outputs.key).toBeUndefined();
     expect(workflowValue(save.if ?? "", unchanged.contexts)).toBe(false);
+  });
+
+  // The Mac disk image's tools: main's Mac checks run on the placement
+  // service's virtual Macs, and a batch's on GitHub's Macs, whose temporary
+  // folders differ; the Actions cache ties an entry to its paths as written
+  // (docs/testing.md, "One cache path on every runner").
+  it("restores on GitHub's Mac the tools a virtual Mac kept", async () => {
+    const dmgbuild = makeTool(folder, "stand-in-dmgbuild@1.0.0", "dmgbuild-tools");
+    server = await standIn([dmgbuild]);
+    const actionsCache = new ActionsCacheStandIn();
+
+    const main = runner("main", "a virtual Mac");
+    const { cache } = runRestore(actionsCache, main);
+    const cold = await fetchTools(cache, main.temp, [dmgbuild]);
+    expect(cold.status, cold.stderr).toBe(0);
+    runSave(actionsCache, main, runToolsStep(main, { save: true }).contexts);
+
+    const lane = runner("lane", "GitHub's Mac");
+    const next = runRestore(actionsCache, lane);
+    expect(next.matched).toMatch(
+      new RegExp(`^electron-builder-tools-macOS-X64-${builderVersion}-`),
+    );
+    server.asked.length = 0;
+    const warm = await fetchTools(next.cache, lane.temp, [dmgbuild]);
+    expect(warm.status, warm.stderr).toBe(0);
+    expect(server.asked).toEqual([]);
   });
 
   it("keeps the tools a build fetched before it failed, so the next attempt fetches only the rest", async () => {
@@ -306,34 +366,31 @@ describe(".github/actions/electron-builder-tools", () => {
     const fpm = makeTool(folder, "stand-in-fpm@1.0.0", "fpm-tools");
     server = await standIn([appimage, fpm]);
     server.down.add(fpm.file);
+    const actionsCache = new ActionsCacheStandIn();
 
     const first = runner("first");
-    const cache = required(runToolsStep(first, { save: false }).env.ELECTRON_BUILDER_CACHE);
-    const failed = await fetchTools(cache, first, [appimage, fpm]);
+    const { cache } = runRestore(actionsCache, first);
+    const failed = await fetchTools(cache, first.temp, [appimage, fpm]);
     expect(failed.status).not.toBe(0);
     expect(failed.stderr).toContain("404");
     const partial = runToolsStep(first, { save: true });
-    const files = cachedFiles(save, partial.contexts);
-    expect(files.map((file) => relative(cache, file))).toEqual([
-      join(appimage.release, appimage.file),
+    expect(runSave(actionsCache, first, partial.contexts)).toEqual([
+      `.actions-cache/electron-builder-tools/${appimage.release}/${appimage.file}`,
     ]);
 
     server.down.clear();
     server.asked.length = 0;
     const second = runner("second");
-    const next = runToolsStep(second, { save: false });
-    carry(files, cache, required(next.env.ELECTRON_BUILDER_CACHE));
-    const rest = await fetchTools(required(next.env.ELECTRON_BUILDER_CACHE), second, [
-      appimage,
-      fpm,
-    ]);
+    const next = runRestore(actionsCache, second);
+    expect(next.matched).toBe(partial.outputs.key);
+    const rest = await fetchTools(next.cache, second.temp, [appimage, fpm]);
     expect(rest.status, rest.stderr).toBe(0);
     expect(server.asked).toEqual([`/${fpm.release}/${fpm.file}`]);
     // Now holding both, it saves the fuller set under a key of its own.
-    const fuller = runToolsStep(second, { save: true, restored: required(partial.outputs.key) });
+    const fuller = runToolsStep(second, { save: true, restored: next.matched });
     expect(fuller.outputs.key).toBeDefined();
     expect(fuller.outputs.key).not.toBe(partial.outputs.key);
-    expect(cachedFiles(save, fuller.contexts)).toHaveLength(2);
+    expect(runSave(actionsCache, second, fuller.contexts)).toHaveLength(2);
   });
 
   it("fetches again a restored archive that does not match electron-builder's checksum", async () => {
@@ -345,7 +402,7 @@ describe(".github/actions/electron-builder-tools", () => {
     mkdirSync(dirname(planted), { recursive: true });
     writeFileSync(planted, "not the archive");
 
-    const fetched = await fetchTools(cache, first, [appimage]);
+    const fetched = await fetchTools(cache, first.temp, [appimage]);
 
     expect(fetched.status, fetched.stderr).toBe(0);
     expect(server.asked).toEqual([`/${appimage.release}/${appimage.file}`]);
@@ -358,6 +415,6 @@ describe(".github/actions/electron-builder-tools", () => {
     const none = runToolsStep(first, { save: true });
     expect(none.outputs.key).toBeUndefined();
     expect(workflowValue(save.if ?? "", none.contexts)).toBe(false);
-    expect(existsSync(join(first, "electron-builder-cache"))).toBe(false);
+    expect(existsSync(join(first.temp, "electron-builder-cache"))).toBe(false);
   });
 });

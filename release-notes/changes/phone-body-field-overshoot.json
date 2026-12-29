@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-body-field-overshoot",
+      "reason": "The iPhone test of a card's text box now brings the box back inside the visible card after a drag that went too far, and checks it is there before tapping; this changes only how the project checks itself."
+    }
+  ]
+}

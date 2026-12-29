@@ -100,7 +100,7 @@ it("refuses a done close of an unconfirmed step without writing a close", () => 
       tasks.close(step.id, { status: "done", reason: "finished", actor: "firstmate" });
 
     expect(close).toThrow(TaskGraphRefusal);
-    expect(close).toThrow(/update_task drop.*replaced_by/);
+    expect(close).toThrow(/infinitary-task-axi update drop.*replaced_by/);
     expect(tasks.get(step.id)).toEqual(step);
     expect(tasks.timeline(step.id)).toEqual(events);
   } finally {

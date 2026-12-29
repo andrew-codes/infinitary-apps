@@ -1,0 +1,569 @@
+name: intake-shadow
+
+# GitHub's side of outside intake (docs/outside-intake.md, "On GitHub";
+# docs/public-ci.md, "Intake"). A list with no model finds the owed items;
+# per batch, a reader, a drafter, a checker and a judge run Claude Code signed
+# in by a dedicated Claude plan's token; a gate with no model decides what the
+# send task would send. While scripts/intake/sending.mjs says GitHub hands
+# over, one job labels what the local round takes over and, where that file
+# also says so, posts the bug replies the gate passed; otherwise nothing is
+# written and every result is a run artifact.
+#
+# Fences, held by tests/intake-shadow-workflow.test.ts: it starts only on
+# new issues, new comments, a timer and a manual start, never on a pull
+# request event, and never checks out a pull request's code; every job runs
+# on GitHub's hosted Ubuntu with no cache; only the post job can write to
+# issues and only the hand-off job can start a workflow, both on main alone
+# and neither with an agent or the plan's token; that token is a secret of
+# the intake-agents environment, which admits only main, and only the four
+# agent steps read it; the agents run with no shell, no web tool and no
+# write tool (scripts/intake/shadow/agent.mjs).
+
+on:
+  issues:
+    types: [opened, reopened]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      items:
+        description: Item numbers to read in place of the list, such as 12,34
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One run at a time: the list's window and the day's ledger both assume it.
+# A newer start waits; GitHub keeps only the newest waiting one. The next
+# run's list covers what a replaced timer or event start would have; a
+# replaced manual start's items are not read unless started again.
+concurrency:
+  group: intake-shadow
+  cancel-in-progress: false
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.353
+
+jobs:
+  list:
+    # A bot's comment never moves an item's clock ("What a round lists").
+    if: ${{ github.event_name != 'issue_comment' || github.event.comment.user.type != 'Bot' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · List owed items
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    outputs:
+      batches: ${{ steps.list.outputs.batches }}
+      # The attempt whose ledger counts these batches. Starting only a run's
+      # failed jobs again reuses these outputs and never runs this job, so
+      # agent.mjs starts no agent in an attempt other than this one.
+      attempt: ${{ github.run_attempt }}
+      posts: ${{ steps.list.outputs.posts }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            scripts/intake-labels.mjs
+            scripts/triage-mark.mjs
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # owed-items.mjs reads saved answers with this one package; the sparse
+      # checkout has no package.json, so nothing else installs.
+      - run: npm install --no-save --no-package-lock --ignore-scripts @toon-format/toon@4.1.1
+      # Any run of the repository may upload an artifact by these names, an
+      # outside pull request's included, so newest-artifact.mjs takes only one
+      # that a run of this workflow on main made. Fetched by id:
+      # download-artifact takes a name's highest id in a run, which is not
+      # always the newest once the run was started again.
+      - name: Fetch the newest ledger and cursor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for kind in ledger cursor; do
+            id="$(node scripts/intake/shadow/newest-artifact.mjs --name "intake-shadow-$kind" --workflow intake-shadow.yml)"
+            if [ -n "$id" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$kind.zip"
+              unzip -q "$RUNNER_TEMP/$kind.zip" -d "$RUNNER_TEMP/$kind-in"
+            fi
+          done
+      - name: List, with no model
+        id: list
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ITEMS: ${{ inputs.items }}
+        run: node scripts/intake/shadow/list.mjs --out "$RUNNER_TEMP/list" --ledger "$RUNNER_TEMP/ledger-in/ledger.json" --cursor "$RUNNER_TEMP/cursor-in/cursor.json" --items "$ITEMS"
+      # Before the ledger counts the batches: a Claude Code that cannot start
+      # fails here once, with no token, and leaves the day's cap unspent.
+      - if: ${{ steps.list.outputs.batches != '[]' }}
+        run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Check that Claude Code starts, with no token
+        if: ${{ steps.list.outputs.batches != '[]' }}
+        run: |
+          node scripts/intake/shadow/start-check.mjs --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --cwd "$RUNNER_TEMP/start-cwd" --home "$RUNNER_TEMP/start-home"
+      # The ledger counts every started batch against the day's cap, so it is
+      # kept at once; the last job makes the cursor, once it is known which
+      # batches finished.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-shadow-ledger
+          path: ${{ runner.temp }}/list/ledger.json
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-shadow-cursor-inputs
+          path: ${{ runner.temp }}/list/cursor-inputs.json
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-list
+          path: ${{ runner.temp }}/list/list.json
+          retention-days: 14
+
+  read:
+    needs: list
+    if: ${{ needs.list.outputs.batches != '' && needs.list.outputs.batches != '[]' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Read batch ${{ matrix.batch.index }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: intake-agents
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 25
+      matrix:
+        batch: ${{ fromJSON(needs.list.outputs.batches) }}
+    env:
+      ITEMS: ${{ matrix.batch.items }}
+      INDEX: ${{ matrix.batch.index }}
+      LIST_ATTEMPT: ${{ needs.list.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            scripts/intake-labels.mjs
+            scripts/triage-mark.mjs
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Read the items, with no model
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/intake/shadow/fetch-items.mjs --items "$ITEMS" --out "$RUNNER_TEMP/items.json"
+      - name: Reader, with no tools
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader-cwd" "$RUNNER_TEMP/out"
+          node scripts/intake/shadow/agent.mjs --role reader --batch "$ITEMS" \
+            --input "$RUNNER_TEMP/items.json" --cwd "$RUNNER_TEMP/reader-cwd" --home "$RUNNER_TEMP/reader-home" \
+            --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --out "$RUNNER_TEMP/reader.json" --usage "$RUNNER_TEMP/out/usage-reader-$INDEX.json"
+      - name: Check the digest against its schema
+        run: node scripts/intake/shadow/digest.mjs --answer "$RUNNER_TEMP/reader.json" --read "$RUNNER_TEMP/items.json" --batch "$ITEMS" --out "$RUNNER_TEMP/out/digest-$INDEX.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-digest-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  draft:
+    needs: [list, read]
+    if: ${{ !cancelled() && needs.list.result == 'success' && needs.list.outputs.batches != '' && needs.list.outputs.batches != '[]' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Draft batch ${{ matrix.batch.index }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: intake-agents
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 25
+      matrix:
+        batch: ${{ fromJSON(needs.list.outputs.batches) }}
+    env:
+      ITEMS: ${{ matrix.batch.items }}
+      INDEX: ${{ matrix.batch.index }}
+      LIST_ATTEMPT: ${{ needs.list.outputs.attempt }}
+    steps:
+      # The whole project on main: the drafter reads its files.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # A pattern, since a name that matches nothing fails the job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-digest-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+      - name: Look for the batch's digest
+        id: digest
+        run: |
+          if [ -f "$RUNNER_TEMP/in/digest-$INDEX.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: the read step left no digest for this batch, so there is nothing to draft."
+          fi
+      - if: ${{ steps.digest.outputs.found == 'true' }}
+        run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Read the published releases, with no model
+        if: ${{ steps.digest.outputs.found == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .intake-shadow "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/in/digest-$INDEX.json" .intake-shadow/digests.json
+          node scripts/intake/shadow/releases.mjs --out .intake-shadow/releases.json
+      - name: Drafter, reading files in the checkout only
+        if: ${{ steps.digest.outputs.found == 'true' }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          echo "Draft the replies for the items in .intake-shadow/digests.json." > "$RUNNER_TEMP/ask.txt"
+          node scripts/intake/shadow/agent.mjs --role drafter --batch "$ITEMS" \
+            --input "$RUNNER_TEMP/ask.txt" --cwd "$GITHUB_WORKSPACE" --home "$RUNNER_TEMP/drafter-home" \
+            --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --out "$RUNNER_TEMP/out/drafts-$INDEX.json" --usage "$RUNNER_TEMP/out/usage-drafter-$INDEX.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-drafts-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  check:
+    needs: [list, draft]
+    if: ${{ !cancelled() && needs.list.result == 'success' && needs.list.outputs.batches != '' && needs.list.outputs.batches != '[]' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Check batch ${{ matrix.batch.index }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: intake-agents
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 25
+      matrix:
+        batch: ${{ fromJSON(needs.list.outputs.batches) }}
+    env:
+      ITEMS: ${{ matrix.batch.items }}
+      INDEX: ${{ matrix.batch.index }}
+      LIST_ATTEMPT: ${{ needs.list.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # A pattern, since a name that matches nothing fails the job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-d*-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+      - name: Look for the batch's drafts
+        id: drafts
+        run: |
+          if [ -f "$RUNNER_TEMP/in/drafts-$INDEX.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: the draft step left no drafts for this batch, so there is nothing to check."
+          fi
+      - if: ${{ steps.drafts.outputs.found == 'true' }}
+        run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Read the published releases, with no model
+        if: ${{ steps.drafts.outputs.found == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .intake-shadow "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/in/digest-$INDEX.json" .intake-shadow/digests.json
+          cp "$RUNNER_TEMP/in/drafts-$INDEX.json" .intake-shadow/drafts.json
+          node scripts/intake/shadow/releases.mjs --out .intake-shadow/releases.json
+      - name: Checker, reading files in the checkout only
+        if: ${{ steps.drafts.outputs.found == 'true' }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          echo "Check the drafts in .intake-shadow/drafts.json." > "$RUNNER_TEMP/ask.txt"
+          node scripts/intake/shadow/agent.mjs --role checker --batch "$ITEMS" \
+            --input "$RUNNER_TEMP/ask.txt" --cwd "$GITHUB_WORKSPACE" --home "$RUNNER_TEMP/checker-home" \
+            --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --out "$RUNNER_TEMP/out/verdicts-$INDEX.json" --usage "$RUNNER_TEMP/out/usage-checker-$INDEX.json"
+      - name: Pick the issues the judge reads, with no model
+        if: ${{ steps.drafts.outputs.found == 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/judge"
+          node scripts/intake/shadow/judge-items.mjs --digest "$RUNNER_TEMP/in/digest-$INDEX.json" --drafts "$RUNNER_TEMP/in/drafts-$INDEX.json" \
+            --verdicts "$RUNNER_TEMP/out/verdicts-$INDEX.json" --releases .intake-shadow/releases.json --strategy STRATEGY.md \
+            --out "$RUNNER_TEMP/judge/to-judge-$INDEX.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-verdicts-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 14
+      - if: ${{ steps.drafts.outputs.found == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-to-judge-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/judge
+          if-no-files-found: ignore
+          retention-days: 14
+
+  judge:
+    # It downloads the picked digests alone: with no draft in the job, none can
+    # lead its agent when it names the answers that fit.
+    needs: [list, check]
+    if: ${{ !cancelled() && needs.list.result == 'success' && needs.list.outputs.batches != '' && needs.list.outputs.batches != '[]' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Judge batch ${{ matrix.batch.index }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: intake-agents
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 25
+      matrix:
+        batch: ${{ fromJSON(needs.list.outputs.batches) }}
+    env:
+      INDEX: ${{ matrix.batch.index }}
+      LIST_ATTEMPT: ${{ needs.list.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # A pattern, since a name that matches nothing fails the job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-to-judge-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+      - name: Look for the batch's picked issues
+        id: picked
+        run: |
+          if [ -f "$RUNNER_TEMP/in/to-judge-$INDEX.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: the check step picked nothing for this batch, so there is nothing to judge."
+          fi
+      - if: ${{ steps.picked.outputs.found == 'true' }}
+        run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Read the published releases, with no model
+        if: ${{ steps.picked.outputs.found == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .intake-shadow "$RUNNER_TEMP/out"
+          node scripts/intake/shadow/releases.mjs --out .intake-shadow/releases.json
+      - name: Judge, reading files in the checkout only
+        if: ${{ steps.picked.outputs.found == 'true' }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          node scripts/intake/shadow/judge.mjs --groups "$RUNNER_TEMP/in/to-judge-$INDEX.json" \
+            --cwd "$GITHUB_WORKSPACE" --home "$RUNNER_TEMP/judge-home" \
+            --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --out "$RUNNER_TEMP/out/answers-$INDEX.json" --usage "$RUNNER_TEMP/out/usage-judge-$INDEX"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-answers-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  gate:
+    needs: [list, read, draft, check, judge]
+    if: ${{ !cancelled() && needs.list.result == 'success' && needs.list.outputs.batches != '' && needs.list.outputs.batches != '[]' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Gate batch ${{ matrix.batch.index }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      max-parallel: 25
+      matrix:
+        batch: ${{ fromJSON(needs.list.outputs.batches) }}
+    env:
+      ITEMS: ${{ matrix.batch.items }}
+      INDEX: ${{ matrix.batch.index }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            scripts/intake-labels.mjs
+            scripts/triage-mark.mjs
+            docs/outside-intake.md
+            STRATEGY.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-*-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+      - name: Gate, with no model; writes nothing to GitHub
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          node scripts/intake/shadow/releases.mjs --out "$RUNNER_TEMP/releases.json"
+          node scripts/intake/shadow/gate.mjs --batch "$ITEMS" --strategy STRATEGY.md --releases "$RUNNER_TEMP/releases.json" \
+            --digest "$RUNNER_TEMP/in/digest-$INDEX.json" --drafts "$RUNNER_TEMP/in/drafts-$INDEX.json" \
+            --answers "$RUNNER_TEMP/in/answers-$INDEX.json" --verdicts "$RUNNER_TEMP/in/verdicts-$INDEX.json" \
+            --out "$RUNNER_TEMP/out/gate-$INDEX.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-gate-${{ matrix.batch.index }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  post:
+    # Only on main: a branch's own copy of these scripts never posts.
+    needs: [list, gate]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.list.result == 'success' && needs.list.outputs.posts == 'true' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Post passed replies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      owed: ${{ steps.post.outputs.owed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            scripts/intake-labels.mjs
+            scripts/triage-mark.mjs
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: intake-list
+          path: ${{ runner.temp }}/list
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-gate-*
+          path: ${{ runner.temp }}/gates
+          merge-multiple: true
+      - name: Post what the gate passed, with no model
+        id: post
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          # A comment that timed out may have landed; only label calls are tried again, by the script.
+          retries: 0
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {postRun} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/intake/shadow/post.mjs`).href);
+            await postRun({github, context, core, temp: process.env.RUNNER_TEMP});
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-posted
+          path: ${{ runner.temp }}/posted.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  hand-off:
+    # A failed post job still handed over what it labeled before it failed.
+    needs: [list, post]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.post.outputs.owed == 'true' }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Start the hand-off
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run intake-handoff.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+
+  keep-cursor:
+    # Runs even when a batch failed or was stopped at its time cap, so the next
+    # run reads only that batch again and none this run finished. Never in a
+    # later attempt that reused this run's list, as Re-run failed jobs does: a
+    # newer run may have kept a cursor since, and this older one would replace
+    # it. A run a bot's comment starts skips the list and leaves no inputs.
+    needs: [list, read, draft, check, judge, gate, post]
+    if: ${{ !cancelled() && needs.list.result == 'success' && needs.list.outputs.attempt == github.run_attempt }}
+    name: ${{ github.event_name == 'issues' && 'New issue' || github.event_name == 'issue_comment' && 'New comment' || github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Keep the list's cursor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake/sending.mjs
+            scripts/intake/shadow
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: intake-shadow-cursor-inputs
+          path: ${{ runner.temp }}/in
+      # A pattern, since a run that starts no batch has no gate result.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-gate-*
+          path: ${{ runner.temp }}/gates
+          merge-multiple: true
+      - name: Keep what the finished batches read
+        env:
+          POST: ${{ needs.post.result }}
+        run: node scripts/intake/shadow/cursor.mjs --inputs "$RUNNER_TEMP/in/cursor-inputs.json" --gates "$RUNNER_TEMP/gates" --post "$POST" --out "$RUNNER_TEMP/cursor.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intake-shadow-cursor
+          path: ${{ runner.temp }}/cursor.json
+          retention-days: 2

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-focused-card-leaves",
+      "kind": "fix",
+      "area": "cards",
+      "title": "On Android the app no longer closes when cards change as you turn away from a card you tapped",
+      "body": "On an Android phone, the app could close if you tapped inside a card on Home, turned to another card, and several cards changed at that moment. The app now stays open. With a hardware keyboard, the keys that turn the row now also work from a card you tapped.",
+      "noPicture": "Home looks the same before and after; the fix only stops the app from closing as cards change, which a still picture does not show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

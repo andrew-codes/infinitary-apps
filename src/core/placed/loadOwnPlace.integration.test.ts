@@ -1,15 +1,16 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AxiChannel, type TaskShell } from "../axi/channel";
 import { hostEnv } from "../hostEnv";
 import { forkChildProcess } from "../sql/forkChildProcess";
-import { type LoadJournalEntry, LoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 
 vi.setConfig({ testTimeout: 35_000 });
 
@@ -74,14 +75,7 @@ async function setup(settings: object | undefined) {
   });
   stops.push(() => channel.close());
   const shell = channel.grant("INF-11058", { load: line.forTask("INF-11058") });
-  const journal = (): LoadJournalEntry[] => {
-    const file = join(dir, "journal.jsonl");
-    if (!existsSync(file)) return [];
-    return readFileSync(file, "utf8")
-      .trim()
-      .split("\n")
-      .map((text) => JSON.parse(text) as LoadJournalEntry);
-  };
+  const journal = () => readLoadJournal(dir);
   return { dir, shell, journal };
 }
 
@@ -140,7 +134,7 @@ describe("a command its project lists as taking its own place", () => {
     expect(program.errors()).toBe(
       `state: started at once with no hold, since its project lists "/bin/sh scripts/check.sh" as taking its own place in this computer's line\n`,
     );
-    expect(f.journal()).toEqual([]);
+    expect(await f.journal()).toEqual([]);
   });
 
   it("leaves an unlisted command, and every command of a project listing none, waiting in the line", async () => {
@@ -149,7 +143,7 @@ describe("a command its project lists as taking its own place", () => {
     expect(await other.ended).toBe(0);
     expect(other.output()).toBe("unlisted\n");
     expect(other.errors()).not.toContain("started at once");
-    expect(listing.journal().map((each) => each.event)).toContain("admit");
+    expect((await listing.journal()).map((each) => each.event)).toContain("admit");
 
     const silent = await setup(undefined);
     const check = run(silent.shell, silent.dir, ["/bin/sh", "scripts/check.sh"]);

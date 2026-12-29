@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Said } from "@shared/i18n/said";
 import type { HostChildSpawner } from "../host";
 import { hostEnv } from "../hostEnv";
 import type { AppPaths } from "../paths";
@@ -39,7 +40,7 @@ export function startHomeFiles(options: {
   };
   tasks: {
     get(id: string): { deviceId?: string | null } | undefined;
-    note(id: string, text: string, options: { news: boolean }): void;
+    note(id: string, line: string | Said, options: { news: boolean }): void;
   };
   /**
    * Starts the process each file is set aside in, so a copy never drops the

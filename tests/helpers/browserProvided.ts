@@ -61,6 +61,7 @@ export type CrewStory = {
 };
 
 export type ReducedMotion = "reduce" | "no-preference";
+export type ReducedTransparency = "reduce" | "no-preference";
 
 /** Where one layout probe box stands, in CSS pixels, and whether its control is gone (`layoutReadings`). */
 export type LayoutProbe = { left: number; top: number; controlRemoved?: boolean };
@@ -104,8 +105,9 @@ export type GuardCopyReading = { case: GuardCopyCase; told: string[]; after: str
  * was never held (the crewmate drives), held (the captain holds the browser),
  * held and released (the captain returned it) or only told to hold by the
  * page itself (forged), what the button does, and whose
- * function it calls: the page's own, one from a window the page opened, or
- * the browser's own copy command kept from before the guard ran.
+ * function it calls: the page's own, one from a window the page opened, one
+ * from a window that window opened, or the browser's own copy command kept
+ * from before the guard ran.
  */
 export type GuardHoldCase = {
   who: "crewmate" | "captain" | "returned" | "forged";
@@ -117,11 +119,145 @@ export type GuardHoldCase = {
         handler: "none" | "own words";
       }
     | { kind: "write"; call: "writeText" | "write" };
-  path: "own" | "opened" | "kept";
+  path: "own" | "opened" | "nested" | "kept";
 };
 
 /** What the button's call answered on one click, and the words on Chromium's clipboard after it. */
 export type GuardHoldReading = { case: GuardHoldCase; answered: string; after: string };
+
+/**
+ * One clipboard read in `pageGuardReads`: whether the host answers its ask
+ * no (the crewmate drives) or yes (the captain allowed it), which call reads,
+ * whose function it calls - the page's own, one from a window the page opened
+ * (on the page's clipboard or that window's own), one from a window that
+ * window opened, or one from a frame on the page - and how the page tampers
+ * with its built-ins or the guard first.
+ */
+export type GuardReadCase = {
+  who: "crewmate" | "captain";
+  call: "readText" | "read";
+  path: "own" | "opened" | "opened's own" | "nested" | "frame";
+  tamper:
+    | "none"
+    | "forged"
+    | "then"
+    | "map"
+    | "object then"
+    | "define"
+    | "iterate"
+    | "descriptor"
+    | "shadow";
+};
+
+/** What the read answered - the clipboard's words or an error's name - and how many asks the host heard. */
+export type GuardReadReading = { case: GuardReadCase; answered: string; asks: number };
+
+/**
+ * One camera or microphone request in `pageGuardMedia`: whether the host
+ * answers its ask no (the crewmate drives) or yes (the captain allowed it),
+ * which tracks the request asks for as the browser reads it, how its
+ * constraints are written, and whose function it calls. A `getter` or
+ * `proxy` request reads its last wanted member (video, or audio for the
+ * microphone alone) as false the first time and as true after, as a page
+ * that answers the guard and the browser differently would.
+ */
+export type GuardMediaCase = {
+  who: "crewmate" | "captain";
+  wants: "camera" | "microphone" | "both";
+  form: "plain" | "track constraints" | "null" | "document.all" | "inherited" | "getter" | "proxy";
+  path: "own" | "frame" | "webkitGetUserMedia" | "navigator.getUserMedia";
+};
+
+/**
+ * What one request got - the kinds of the tracks of the stream, or the name
+ * of the error it met - and the kind of each ask the host heard, in order.
+ */
+export type GuardMediaReading = {
+  case: GuardMediaCase;
+  tracks: string[];
+  error: string;
+  asked: string[];
+};
+
+/**
+ * One camera or microphone the captain let a site use in `pageGuardCaptures`:
+ * which devices, whose function opened them, how the page copied the tracks
+ * it got, which of its built-ins the page replaced first to be handed the
+ * stream, and when the captain gave control back.
+ */
+export type GuardCaptureCase = {
+  wants: "camera" | "microphone" | "both";
+  path: "own" | "frame's own" | "borrowed from a frame" | "webkitGetUserMedia" | "getUserMedia";
+  copy:
+    | "none"
+    | "track clone"
+    | "copy of a copy"
+    | "stream clone"
+    | "element stream"
+    | "element stream made first"
+    | "element stream copied"
+    | "element moved to a frame"
+    | "borrowed from a frame"
+    | "borrowed from a window";
+  tamper: "none" | "stream then" | "object then" | "promise then" | "promise constructor";
+  release: "after" | "while opening";
+};
+
+/** Each track's `readyState`, by how the page came to it, and how many `ended` events its given tracks had. */
+export type GuardCaptureStates = {
+  given: string[];
+  copies: string[];
+  taken: string[];
+  drawn: string[];
+  ended: number;
+};
+
+/** What one case met: the error its request ended with, and its tracks before and after the release. */
+export type GuardCaptureReading = {
+  case: GuardCaptureCase;
+  error: string;
+  before: GuardCaptureStates;
+  after: GuardCaptureStates;
+};
+
+/**
+ * One passkey call in `pageGuardPasskeys`: whether the host answers its ask
+ * no (the crewmate drives) or yes (the captain allowed it), which call the
+ * page makes - a sign-in with a passkey (`get`), a new passkey (`create`),
+ * the device check (`platform`, `isUserVerifyingPlatformAuthenticatorAvailable`)
+ * or whether the quiet sign-in-field request is offered (`offer`,
+ * `isConditionalMediationAvailable`) - how a `get` or `create` writes its
+ * options, and whose function it calls. A `publicKey getter` or `publicKey
+ * proxy` reads its publicKey as absent the first time and as the request
+ * after, and a `mediation getter` or `mediation toString` reads its
+ * mediation as "conditional" the first time and "required" after, as a page
+ * that answers the guard and the browser differently would.
+ */
+export type GuardPasskeyCase = {
+  who: "crewmate" | "captain";
+  call: "get" | "create" | "platform" | "offer";
+  form:
+    | "plain"
+    | "inherited"
+    | "document.all"
+    | "publicKey getter"
+    | "publicKey proxy"
+    | "mediation getter"
+    | "mediation toString";
+  path: "own" | "frame" | "opened" | "nested" | "document.open";
+};
+
+/**
+ * What one call answered - `credential`, true or false, or the name of the
+ * error it met - whether the site's passkey authenticator was used, and the
+ * kind of each ask the host heard, in order.
+ */
+export type GuardPasskeyReading = {
+  case: GuardPasskeyCase;
+  answered: string;
+  used: boolean;
+  asked: string[];
+};
 
 /** A gesture of the mouse on words in a frame: clicks on their first letter, or a drag across them. */
 export type WordGesture =
@@ -138,12 +274,15 @@ declare module "vitest" {
 declare module "vitest/browser" {
   interface BrowserCommands {
     emulateReducedMotion(reducedMotion: ReducedMotion): Promise<void>;
+    emulateReducedTransparency(value: ReducedTransparency | null): Promise<void>;
     evaluateInFrame(
       frame: string | { title: string },
       source: string,
       argument?: unknown,
     ): Promise<unknown>;
     holdTouchInFrame(frame: string, selector: string, holdMs: number): Promise<void>;
+    pressTouchInFrame(frame: string, selector: string): Promise<void>;
+    releaseTouch(): Promise<void>;
     dragAcrossWordsInFrame(
       title: string,
       selector: string,
@@ -153,8 +292,20 @@ declare module "vitest/browser" {
     clickWordsInFrame(title: string, selector: string, words: string): Promise<void>;
     wordGesturesInFrame(title: string, gestures: WordGesture[]): Promise<void>;
     clickInFrame(title: string, selector: string, at: { x: number; y: number }): Promise<void>;
+    mousePathInFrame(
+      frame: string,
+      selector: string,
+      points: { x: number; y: number }[],
+      pressed?: boolean,
+    ): Promise<void>;
+    touchPathInFrame(
+      frame: string,
+      selector: string,
+      points: { x: number; y: number }[],
+    ): Promise<void>;
     pressMouseOn(selector: string): Promise<void>;
     releaseMouse(): Promise<void>;
+    parkMouse(): Promise<void>;
     clearCookies(): Promise<void>;
     collectGarbage(): Promise<void>;
     seededHome(input?: unknown): Promise<FreshHomeAnswers>;
@@ -162,6 +313,10 @@ declare module "vitest/browser" {
     firstmateIdleReadings(released?: boolean): Promise<IdleReading[]>;
     pageGuardCopies(held: string, cases: GuardCopyCase[]): Promise<GuardCopyReading[]>;
     pageGuardHolds(held: string, cases: GuardHoldCase[]): Promise<GuardHoldReading[]>;
+    pageGuardReads(words: string, cases: GuardReadCase[]): Promise<GuardReadReading[]>;
+    pageGuardMedia(cases: GuardMediaCase[]): Promise<GuardMediaReading[]>;
+    pageGuardCaptures(cases: GuardCaptureCase[]): Promise<GuardCaptureReading[]>;
+    pageGuardPasskeys(cases: GuardPasskeyCase[]): Promise<GuardPasskeyReading[]>;
     loadReading(): Promise<LoadReading>;
     holdCommandProcess(milliseconds: number): Promise<void>;
     holdBootLine(milliseconds: number): Promise<void>;

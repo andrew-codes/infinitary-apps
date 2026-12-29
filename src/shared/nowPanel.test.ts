@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Card } from "./cards";
+import { type Card, MERGE_HELD_MARK } from "./cards";
 import { nowGroupOf, nowGroupsOf, taskStatusWord } from "./nowPanel";
+import type { RequiredActionStatus } from "./requiredActions";
+import { taskStatusOf } from "./taskPresentation";
 import type { TaskView } from "./tasks";
 import { presentBoard } from "./taskWaiting";
 
@@ -286,6 +288,178 @@ describe("nowGroupOf", () => {
     expect(nowGroupOf(task({ kind: "decision", status: "done", closedReason: "answered" }))).toBe(
       null,
     );
+  });
+});
+
+// The captain asked that a task show Waiting on you only when they have
+// something to act on now: a step held on its waits (on other work, a tag
+// or an event) and a merge card whose Merge waits on its crewmate's next
+// card are queued or under the state that fits, never Waiting on you.
+describe("waiting on you holds only what the captain can act on now", () => {
+  const merge = {
+    id: "merge",
+    label: "Merge",
+    variant: "primary",
+    default: true,
+    effect: { kind: "merge", after: "close" },
+  } as const;
+  const kept = JSON.stringify([merge]).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  // The merge card of a task whose newer version is not on it yet, as the
+  // host keeps it: its Merge taken into the held line, Discard and the
+  // app's Decline left.
+  const heldMerge: Card = {
+    id: "card-merge-kept-jobs",
+    taskId: "t1",
+    author: "crewmate",
+    meta: "crewmate",
+    priority: 30,
+    title: "fix(home-move): keep kept jobs and task stops on the computer that runs them",
+    body: `<p class="inf-panel" ${MERGE_HELD_MARK}="${kept}"><strong>A newer version was pushed after this card went up. Merge returns when this card shows the newer version.</strong></p><h3>Why</h3><p>Kept jobs stay listed where they run after a move.</p>`,
+    actions: [
+      {
+        id: "discard",
+        label: "Discard",
+        variant: "secondary",
+        effect: { kind: "settle", mode: "discard" },
+      },
+      { id: "app-decline", label: "None of these", variant: "secondary" },
+    ],
+    status: "ready",
+    createdAt: 1000,
+  };
+  const readyMerge: Card = {
+    ...heldMerge,
+    body: "<h3>Why</h3><p>Kept jobs stay listed where they run after a move.</p>",
+    actions: [merge, heldMerge.actions[0]!],
+  };
+  const repliedTo: Card = { ...readyMerge, awaiting: "answer" };
+  const note: Card = {
+    ...heldMerge,
+    author: "firstmate",
+    meta: "firstmate",
+    title: "The launch review is ready",
+    body: "<p>The review stays beside Friday's launch.</p>",
+    actions: [],
+  };
+  const putAside = (card: Card): Card => ({ ...card, minimized: true });
+  const CARDS = { none: undefined, ready: readyMerge, held: heldMerge, replied: repliedTo, note };
+  const STEPS = ["none", "blocked", "ready", "deferred"] as const;
+  const tag = { kind: "tag", tag: "^v[0-9]" } as const;
+  const stepOf = (state: (typeof STEPS)[number]): RequiredActionStatus | undefined =>
+    state === "none"
+      ? undefined
+      : {
+          cardId: "card-step",
+          state,
+          result: "Waiting on you",
+          wayBack: state === "deferred" ? { kind: "none" } : tag,
+        };
+
+  // A bounded check: every case of the inputs the grouping and the row
+  // reading take, with each kind of card of the task, put aside or not.
+  it("lists a task under Waiting on you, and its row says so, exactly when it asks the captain now", () => {
+    let cases = 0;
+    for (const status of ["open", "active", "done", "dropped"] as const)
+      for (const kind of ["work", "operation"] as const)
+        for (const step of STEPS)
+          for (const [cardKind, card] of Object.entries(CARDS))
+            for (const aside of [false, true])
+              for (const answer of [false, true])
+                for (const preparing of [false, true])
+                  for (const onRequest of [false, true])
+                    for (const handed of [false, true])
+                      for (const backlog of [false, true]) {
+                        if (!card && aside) continue;
+                        const shown = card && aside ? putAside(card) : card;
+                        // The wire names the card a decision waits on, as an
+                        // older home still names a held merge card.
+                        const named = card && card.actions.length > 0 ? card.id : null;
+                        const row = task({
+                          status,
+                          kind,
+                          ...(status === "active" ? { activity: "idle" as const } : {}),
+                          ...(stepOf(step) ? { requiredAction: stepOf(step) } : {}),
+                          waitingCardId: named,
+                          ...(answer ? { answerNoteId: "note-answer" } : {}),
+                          ...(preparing ? { startAttempt: { phase: "preparing" } } : {}),
+                          startPolicy: onRequest ? "on-request" : "when-ready",
+                          ...(handed ? { firstmate: "handed" as const } : {}),
+                          ...(backlog ? { backlogSince: 1 } : {}),
+                        } as Partial<TaskView>);
+                        const board = { seq: 1, at: 1, projects: [], tasks: [row], links: [] };
+                        const presented = presentBoard(board, shown ? [shown] : []).tasks[0]!;
+                        const live = status === "open" || status === "active";
+                        const choiceNow = cardKind === "ready";
+                        const asideAsks =
+                          aside &&
+                          cardKind !== "held" &&
+                          !(status === "active" && cardKind === "replied");
+                        const stepAsks = step === "ready" || step === "deferred";
+                        const asks = answer || asideAsks || (live && (choiceNow || stepAsks));
+                        const group = nowGroupOf(presented);
+                        const mark = taskStatusOf(presented).mark;
+                        const label = `${status} ${kind} step ${step} card ${cardKind}${aside ? " aside" : ""}${answer ? " answer" : ""}${preparing ? " preparing" : ""}${onRequest ? " on-request" : ""}${handed ? " handed" : ""}${backlog ? " backlog" : ""}`;
+                        expect(group === "waiting", label).toBe(asks);
+                        expect(mark === "waiting", label).toBe(
+                          live && (answer || choiceNow || stepAsks),
+                        );
+                        if (live && step === "blocked" && !asks) {
+                          expect(group, label).toBe("queued");
+                          expect(mark, label).toBe("queued");
+                        }
+                        cases += 1;
+                      }
+    expect(cases).toBe(4 * 2 * 4 * (1 + 4 * 2) * 2 * 2 * 2 * 2 * 2);
+  });
+
+  it("reads a step held on a tag as queued with what brings its card up", () => {
+    const held = task({
+      kind: "operation",
+      title: "Set System resource scheduler on your two computers",
+      requiredAction: stepOf("blocked"),
+      blockedBy: ["INF-16396"],
+    });
+    expect(nowGroupOf(held)).toBe("queued");
+    expect(taskStatusOf(held)).toMatchObject({
+      mark: "queued",
+      reason: "Its card comes up once a tag matching ^v[0-9] holds its work",
+    });
+    // The same step once its card is up, or put off with nothing set to bring it back.
+    expect(nowGroupOf({ ...held, requiredAction: stepOf("ready") })).toBe("waiting");
+    expect(taskStatusOf({ ...held, requiredAction: stepOf("deferred") })).toMatchObject({
+      mark: "waiting",
+      reason: "Put off · nothing is set to bring its card back",
+    });
+  });
+
+  it("leaves a held merge card's task out of Waiting on you and its project's count, put aside or not", () => {
+    const idle = task({
+      id: "t1",
+      projectId: "infinitary",
+      status: "active",
+      activity: "idle",
+      title: "Keep kept jobs and task stops through a first mate's move",
+      waitingCardId: heldMerge.id,
+      waitingCardMerges: true,
+    });
+    const project = { id: "infinitary", name: "infinitary", counts: { waitingOnYou: 1 } };
+    const board = { seq: 1, at: 1, projects: [project], tasks: [idle], links: [] } as never;
+    for (const card of [heldMerge, putAside(heldMerge)]) {
+      const presented = presentBoard(board, [card]);
+      expect(presented.tasks[0]).toMatchObject({ waitingCardId: null });
+      expect(presented.tasks[0]?.minimizedCardId).toBeUndefined();
+      expect(nowGroupOf(presented.tasks[0]!)).toBe("working");
+      expect(taskStatusOf(presented.tasks[0]!).mark).not.toBe("waiting");
+      expect(presented.projects[0]?.counts.waitingOnYou).toBe(0);
+    }
+    // Once its crewmate shows the newer version, the Merge is back and the task waits on the captain.
+    const current = presentBoard(board, [readyMerge]);
+    expect(nowGroupOf(current.tasks[0]!)).toBe("waiting");
+    expect(taskStatusOf(current.tasks[0]!)).toMatchObject({
+      mark: "waiting",
+      reason: "Waiting for your merge",
+    });
+    expect(current.projects[0]?.counts.waitingOnYou).toBe(1);
   });
 });
 

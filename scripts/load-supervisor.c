@@ -9,6 +9,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* The wrapper's own cadence while it waits. */
+#define RETRY_SECONDS 2
+
 static volatile sig_atomic_t payload;
 static void forward(int sig) {
   int saved = errno;
@@ -25,7 +28,23 @@ int main(int argc, char **argv) {
   for (unsigned i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
     sigaddset(&blocked, signals[i]);
   if (sigprocmask(SIG_BLOCK, &blocked, &old) < 0) return 1;
-  pid_t child = fork();
+  pid_t child;
+  int told = 0;
+  /* The run's turn has come, so a full process table only delays its program,
+   * for as long as the shortage lasts. A failed fork made no child, so asking
+   * again never starts the program twice. */
+  while ((child = fork()) < 0 && (errno == EAGAIN || errno == ENOMEM)) {
+    if (!told)
+      fprintf(stderr,
+              "state: running; this computer cannot start another process right now, so "
+              "the program has not started; this run tries again every %d seconds\n",
+              RETRY_SECONDS);
+    told = 1;
+    /* A signal that comes meanwhile, or came during the fork, ends the run here. */
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    sleep(RETRY_SECONDS);
+    sigprocmask(SIG_BLOCK, &blocked, NULL);
+  }
   if (child < 0) { perror("launch"); return 1; }
   if (child == 0) {
     sigprocmask(SIG_SETMASK, &old, NULL);

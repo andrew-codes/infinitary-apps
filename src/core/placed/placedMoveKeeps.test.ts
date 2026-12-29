@@ -15,6 +15,10 @@ import {
   said,
   world,
 } from "../../../tests/helpers/placedWorld";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { takeStopsLeftHere } from "../homeMove/leavingStops";
+import { MOVED_AWAY_DIR } from "../homeMove/record";
+import { seedTask } from "../tasks/seedTask";
 import { taskStopsCommand } from "../tasks/taskStops";
 
 // Intent: INF-15290, from INF-15289's assessment: "when a started task moves off a computer
@@ -202,5 +206,67 @@ describe("a started task moving off a computer that runs work", () => {
     ).toEqual([
       'Leftovers at close: job "the nightly backup" keeps running; stop "the dev server" ran.',
     ]);
+  });
+});
+
+// Outside request #2057: after the first mate moves to another computer, each task's
+// registered stops and keeps are still run or decided on the computer that holds them.
+// The computer it left keeps them (`takeStopsLeftHere`, at its first start after the move,
+// before its work runs); the new home's close order for the task runs them there.
+describe("the stops and keeps a first mate's move left on the computer it moved from", () => {
+  it("run there once its work is back, and the job the captain asked to keep keeps running, listed there", async () => {
+    const at = await world(undefined, { leftovers: true });
+    const home = at.home();
+    // A started task the move carried to the new home, still open there.
+    seedTask(home.tasks, { id: TASK, title: "website", prompt: "Back it up.", status: "idle" });
+
+    // The old home's record, set aside by the move, with the task's stops registered there.
+    const aside = join(scratchDir("infinitary-moved-from-"), MOVED_AWAY_DIR, "move-1");
+    const registered = join(aside, "crewmates", TASK);
+    const server = join(aside, "dev-server.pid");
+    mkdirSync(aside, { recursive: true });
+    writeFileSync(server, "4242\n");
+    const entry = join(aside, "com.example.nightly-backup.plist");
+    writeFileSync(entry, "<plist><dict/></plist>\n");
+    const check = `test -f '${entry}'`;
+    const remove = `rm '${entry}'`;
+    const stops = taskStopsCommand(registered, Date.now);
+    stops.add({ label: "the dev server", command: `rm '${server}'` });
+    const job = stops.keep({ label: "the nightly backup", check, remove }).kept;
+    if (!job) throw new Error("The keep was refused.");
+    writeFileSync(join(job.folder, "backup.log"), "backed up 112 files\n");
+
+    await at.stopComputer();
+    await expect(takeStopsLeftHere(aside, at.dataDir, () => {})).resolves.toEqual([TASK]);
+    await at.restartComputer();
+
+    await expect
+      .poll(() => home.placed.keptJobs.list(), { timeout: 15_000 })
+      .toEqual([
+        {
+          computer: at.deviceId,
+          account: userInfo().username,
+          label: "the nightly backup",
+          check,
+          remove,
+          folder: job.folder,
+          task: TASK,
+          key: home.tasks.get(TASK)?.key,
+          at: expect.any(Number),
+          untilClose: true,
+        },
+      ]);
+    expect(existsSync(server)).toBe(false);
+    expect(existsSync(entry)).toBe(true);
+    expect(existsSync(join(job.folder, "backup.log"))).toBe(true);
+    expect(
+      home.tasks
+        .timeline(TASK)
+        .filter((event) => event.text.includes("at close:"))
+        .map((event) => event.text),
+    ).toEqual([
+      'Leftovers at close: job "the nightly backup" keeps running; stop "the dev server" ran.',
+    ]);
+    await expect.poll(() => at.holds().tasks).not.toContain(TASK);
   });
 });

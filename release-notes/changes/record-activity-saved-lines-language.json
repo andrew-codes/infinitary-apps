@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "record-activity-saved-lines-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "More of a task's Activity lines read in your language",
+      "body": "On a task's Activity tab, more lines now read in the app's language: what happened to a related task, such as a follow-up or a task this one waits for that started, merged or was dropped, a link to another task added or removed, a hold and its end, your interrupt, a problem the crewmate hit, and why the task closed. Before, they always read in English. Most of the app's own notes, and lines a task saved before this update, other than those about related tasks, still read in English.",
+      "picture": {
+        "dark": "record-activity-saved-lines-language-dark.webp",
+        "light": "record-activity-saved-lines-language-light.webp",
+        "alt": "A task's Activité tab in a French window, its lines about other tasks reading SCR-3, que cette tâche attend, a fusionné la demande de tirage #77, and a removed link, an interrupt, a problem and the drop in French too, while titles and the error keep their own words"
+      },
+      "noDocsSite": "The docs site says a task's Activity lists every line the task wrote, and does not describe those lines' language; only their language changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

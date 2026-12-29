@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "placed-answers-read-from-disk",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates working on another computer no longer fill your first mate's computer's memory",
+      "body": "Your first mate's computer saves every answer it gives a crewmate working on another computer. It used to also keep all of them in memory for every such task it had looked at since it started, which could reach gigabytes and make Infinitary run out of memory and restart, dropping a call in progress. It now keeps only where each answer is saved and reads one back when the crewmate asks for it again.",
+      "noPicture": "Nothing on screen changes; the app keeps less in memory.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

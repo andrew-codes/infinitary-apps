@@ -37,16 +37,28 @@ public enum PhoneProjectFocus {
     /// its own state (`PhoneTask.group`, the Mac's `nowGroupOf`), not the Working tree Tasks draws it in, a task
     /// resting at Working's end (`PhoneTaskList.rest`) counts in none, as the Mac's `countsAsWorking` reads it, and the
     /// rest of Working splits into working now and idle by its row's mark (`light`, the Mac's `workingLightOf`).
-    public static func pills(_ board: PhoneBoard) -> Pills {
+    public static func pills(_ board: PhoneBoard) -> Pills { tally(board).pills }
+
+    /// What one pass over the board reads for Home, the bar and the widget: the pills, and the board's index of each
+    /// task working now (`light` `.now`), in the board's order.
+    struct Tally {
+        let pills: Pills
+        let workingNow: [Int]
+    }
+
+    static func tally(_ board: PhoneBoard) -> Tally {
         var counts: [String: (waiting: Int, working: Int, idle: Int, listed: Int)] = [:]
         var waiting = 0, working = 0, idle = 0
+        var workingNow: [Int] = []
+        var index = -1
         for task in board.tasks {
+            index += 1
             guard let group = task.group else { continue }
             var entry = counts[task.projectId] ?? (0, 0, 0, 0)
             entry.listed += 1
             if group == .waiting { entry.waiting += 1; waiting += 1 }
-            else if let light = light(task) {
-                if light == .now { entry.working += 1; working += 1 } else { entry.idle += 1; idle += 1 }
+            else if let light = light(task, group: group) {
+                if light == .now { entry.working += 1; working += 1; workingNow.append(index) } else { entry.idle += 1; idle += 1 }
             }
             counts[task.projectId] = entry
         }
@@ -59,12 +71,15 @@ public enum PhoneProjectFocus {
                  waiting: counts[project.id]?.waiting ?? 0, working: counts[project.id]?.working ?? 0,
                  idle: counts[project.id]?.idle ?? 0)
         }
-        return Pills(projects: projects, waiting: waiting, working: working, idle: idle)
+        return Tally(pills: Pills(projects: projects, waiting: waiting, working: working, idle: idle), workingNow: workingNow)
     }
 
     /// The Mac's `countsAsWorking`: in the Working group and not resting at its end.
-    public static func countsAsWorking(_ task: PhoneTask) -> Bool {
-        task.group == .working && PhoneTaskList.rest(task) == nil
+    public static func countsAsWorking(_ task: PhoneTask) -> Bool { countsAsWorking(task, group: task.group) }
+
+    /// `countsAsWorking` for a task whose group is read already.
+    static func countsAsWorking(_ task: PhoneTask, group: PhoneTaskGroup?) -> Bool {
+        group == .working && PhoneTaskList.rest(task) == nil
     }
 
     /// The Mac's `workingLightOf` (INF-9261): a task that counts as working is working now while its row mark is the
@@ -72,8 +87,11 @@ public enum PhoneProjectFocus {
     /// not read yet, or work the first mate holds - and idle otherwise, a checks or batch wait included. Nil for a task
     /// that does not count as working. The widget's record lists its working rows by `.now`, so its rows agree with the
     /// working count.
-    public static func light(_ task: PhoneTask) -> Light? {
-        guard countsAsWorking(task) else { return nil }
+    public static func light(_ task: PhoneTask) -> Light? { light(task, group: task.group) }
+
+    /// `light` for a task whose group is read already.
+    static func light(_ task: PhoneTask, group: PhoneTaskGroup?) -> Light? {
+        guard countsAsWorking(task, group: group) else { return nil }
         // Open work counts as working only while the first mate holds it.
         if task.status == "open" { return .now }
         if let posture = task.workPosture { return posture.state == "active" && posture.reason != "checks" ? .now : .idle }
@@ -115,7 +133,7 @@ public enum PhoneProjectFocus {
     /// a card behind a Filter that is not shown.
     public static func holdsBack(_ card: PhoneCard, focus: String?, board: PhoneBoard?) -> Bool {
         guard let focus, let task = card.taskID, let board else { return false }
-        guard let project = board.tasks.first(where: { $0.id == task })?.projectId else { return false }
+        guard let project = board.projects(of: [task])[task] else { return false }
         return project != focus
     }
 
@@ -140,8 +158,13 @@ public enum PhoneProjectFocus {
     /// Home's stack under the focus: `stack` with every card the focus holds back left out, short of those let through,
     /// in the stack's own order, so a card picked back returns to its place.
     public static func shown(_ stack: [PhoneCard], focus: String?, board: PhoneBoard?, letThrough: LetThrough) -> [PhoneCard] {
-        guard focus != nil, board != nil else { return stack }
-        return stack.filter { !holdsBack($0, focus: focus, board: board) || letThrough.lets($0.id, under: focus) }
+        guard let focus, let board else { return stack }
+        // `holdsBack` for every card from one pass over the board, which Home reads at every push.
+        let projects = board.projects(of: Set(stack.compactMap(\.taskID)))
+        return stack.filter { card in
+            guard let project = card.taskID.flatMap({ projects[$0] }) else { return true }
+            return project == focus || letThrough.lets(card.id, under: focus)
+        }
     }
 
     /// The focused project's key, the Mac's `focusedKeyOf`: nil with no focus or before the board is read.

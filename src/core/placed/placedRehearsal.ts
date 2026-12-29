@@ -1,5 +1,5 @@
-import { HERE } from "@shared/deviceNames";
-import { englishOf, said } from "@shared/i18n/said";
+import { saidLine, saidPart } from "@shared/i18n/said";
+import { failureLine } from "@shared/i18n/saidError";
 import type { WorkOrderRequest, WorkOrderResponse } from "@shared/work";
 import { type LandingCheck, unreadTipCheck } from "../workspace/landingRehearsal";
 
@@ -42,7 +42,7 @@ export async function rehearseMoveIn(
     return {
       refused: {
         kind: "repository",
-        text: englishOf(said("crewmateMoveRefusedNoRepository", { computer: HERE.This })),
+        ...saidLine(saidPart("crewmateMoveRefusedNoRepository")),
       },
     };
   let origin: string | undefined;
@@ -52,9 +52,7 @@ export async function rehearseMoveIn(
     origin = found.origin;
     pushOrigin = found.prepared?.pushOrigin;
   } catch (caught) {
-    return {
-      refused: { kind: "build", text: caught instanceof Error ? caught.message : String(caught) },
-    };
+    return { refused: { kind: "build", ...failureLine(caught) } };
   }
   const answer = await reach.check({
     task: taskId,
@@ -68,7 +66,8 @@ export async function rehearseMoveIn(
     needBytes: input.needBytes,
     ...(input.leftGoes ? { leftGoes: true } : {}),
   });
-  if (answer.outcome === "refused") return { refused: { kind: answer.kind, text: answer.text } };
+  if (answer.outcome === "refused")
+    return { refused: { kind: answer.kind, text: answer.text, said: answer.said } };
   if (answer.outcome === "unread")
     return unreadTipCheck(repoDir, answer.branch, answer.tip, input.head);
   return {};

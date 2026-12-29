@@ -8,7 +8,9 @@ import { DraftRelay, LEND_LIMIT_MS } from "./overlayDraft";
  * the accepted plan has one draft move between it and the window - lent as
  * the overlay opens, handed back once as it goes, to the window that lent it.
  * On INF-7228's review the captain chose to keep words no window lent for
- * "for the next overlay opening or window".
+ * "for the next overlay opening or window". Its follow-up asks that both
+ * drafts survive typing in the window as the overlay's words come back, so
+ * words a window gives back are kept beside those already kept.
  */
 
 type Window = { name: string };
@@ -94,6 +96,26 @@ describe("DraftRelay", () => {
     expect(drafts.takeKept()).toBeNull();
 
     await expect(drafts.lend()).resolves.toEqual(lent(3, "kept words"));
+  });
+
+  it("keeps words a window gives back beside words already kept, oldest first, each given once", async () => {
+    const { drafts, announced } = relay(null);
+    await drafts.lend();
+    drafts.handBack(lent(1, "kept from the overlay"));
+    drafts.keep(draft("given back by the window"));
+    expect(announced()).toBe(2);
+
+    // Section: the next opening gets the oldest; while it holds them, a window takes only the other.
+    await expect(drafts.lend()).resolves.toEqual(lent(2, "kept from the overlay"));
+    expect(drafts.takeKept()).toEqual(draft("given back by the window"));
+    expect(drafts.takeKept()).toBeNull();
+    drafts.handBack(lent(2, ""));
+    expect(drafts.takeKept()).toBeNull();
+
+    // Section: a window giving back an empty box keeps nothing.
+    drafts.keep(draft("  "));
+    expect(announced()).toBe(2);
+    expect(drafts.takeKept()).toBeNull();
   });
 
   it("keeps nothing when the overlay hands back an empty box", async () => {

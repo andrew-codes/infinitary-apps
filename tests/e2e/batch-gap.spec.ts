@@ -75,16 +75,21 @@ test("a batched project's batch gap is set by keys in Settings → Projects and 
     const gap = row.getByRole("combobox", { name: BATCH_GAP_WORDS.title });
     await expect(gap).toHaveValue("now");
     await expect(gap.locator("option:checked")).toHaveText(BATCH_GAP_WORDS.label(null));
-    await expect(row).toContainText(BATCH_GAP_WORDS.description);
+    await expect(
+      row.getByRole("img", { name: BATCH_GAP_WORDS.description, exact: true }),
+    ).toBeVisible();
     expect(await saved()).toBeNull();
 
     await focusOn(batched);
+    // Each row's info mark is a Tab stop before its control.
     await pressKey(batched, "Tab");
+    await page.keyboard.press("Tab");
     await expect(gap).toBeFocused();
     await gap.selectOption({ label: BATCH_GAP_WORDS.label(180) });
     await expect.poll(saved).toBe(180);
     await expect(gap.locator("option:checked")).toHaveText(BATCH_GAP_WORDS.label(180));
     await pressKey(gap, "Tab");
+    await page.keyboard.press("Tab");
     await expect(row.getByRole("switch", { name: PROJECT_POLICY_WORDS.checksTitle })).toBeFocused();
 
     const inView = () => gap.evaluate((node) => node.scrollIntoView({ block: "center" }));

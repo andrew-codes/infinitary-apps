@@ -146,6 +146,57 @@
   flex: none;
 }
 
+/* The working row on a card with no thread yet (docs/card-threads.md,
+   "Working before a thread"): the latest line's place and shape, with the
+   list's still ember dot, `working` and the crewmate's doing in this turn. */
+[data-working-cue] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 8px);
+  min-width: 0;
+  min-height: 26px;
+  margin: 0 -4px;
+  padding-block: 3px;
+  padding-inline: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+[data-working-cue]:hover {
+  background: var(--bg-3);
+}
+[data-working-cue]:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+[data-working-cue-dot] {
+  display: inline-flex;
+  flex: none;
+  padding-inline-start: 2px;
+}
+[data-working-cue-state] {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+[data-working-cue-doing] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+}
+[data-working-cue] > svg {
+  flex: none;
+}
+
 .revision-links {
   display: flex;
   flex-wrap: wrap;

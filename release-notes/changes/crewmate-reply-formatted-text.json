@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "crewmate-reply-formatted-text",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's replies show bold words, code and lists instead of their marks",
+      "body": "On a task's Crewmate tab, what a crewmate says and the words it is still writing now show bold words, inline code, code blocks, bulleted and numbered lists and headings as formatting. Before, they showed the asterisks, backticks and number signs as typed. Other marks, such as links, stay as text.",
+      "picture": {
+        "dark": "crewmate-reply-formatted-text-dark.webp",
+        "light": "crewmate-reply-formatted-text-light.webp",
+        "alt": "A task's Crewmate tab where a crewmate's replies show bold labels in a bulleted list, a heading over a numbered list, inline code and a code block"
+      },
+      "noDocsSite": "The docs site's page on tasks and crewmates does not describe how the Crewmate tab draws a crewmate's words.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

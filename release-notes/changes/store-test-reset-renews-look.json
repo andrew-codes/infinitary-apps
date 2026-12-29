@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "store-test-reset-renews-look",
+      "reason": "Tests only: the window store's test reset also drops the saved look its saver held, so one test file's look no longer reaches the next file in the same worker."
+    }
+  ]
+}

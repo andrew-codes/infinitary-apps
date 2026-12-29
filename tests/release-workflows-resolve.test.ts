@@ -178,20 +178,32 @@ describe("signed release workflow", () => {
       // signs the source; the phone check reads the company's app record.
       MAC_DEVELOPER_ID_CERT_P12: ["release:developer_id_cert"],
       MAC_DEVELOPER_ID_CERT_PASSWORD: ["release:developer_id_cert"],
-      APP_STORE_CONNECT_KEY_ID: ["release:asc-key", "release:notarize", "release:dmg"],
-      APP_STORE_CONNECT_ISSUER_ID: ["release:asc-key", "release:notarize", "release:dmg"],
+      APP_STORE_CONNECT_KEY_ID: [
+        "release:asc-key",
+        "release:notary-start",
+        "release:notarize",
+        "release:dmg",
+      ],
+      APP_STORE_CONNECT_ISSUER_ID: [
+        "release:asc-key",
+        "release:notary-start",
+        "release:notarize",
+        "release:dmg",
+      ],
       APP_STORE_CONNECT_API_KEY: ["release:asc-key"],
       COMPANY_MAC_DEVELOPER_ID_CERT_P12: ["release:developer_id_cert"],
       COMPANY_MAC_DEVELOPER_ID_CERT_PASSWORD: ["release:developer_id_cert"],
       COMPANY_APP_STORE_CONNECT_KEY_ID: [
         phone,
         "release:asc-key",
+        "release:notary-start",
         "release:notarize",
         "release:dmg",
       ],
       COMPANY_APP_STORE_CONNECT_ISSUER_ID: [
         phone,
         "release:asc-key",
+        "release:notary-start",
         "release:notarize",
         "release:dmg",
       ],
@@ -238,7 +250,9 @@ describe("signed release workflow", () => {
     // Notarizing, stapling and validating the ticket are the workflow's own
     // scripts/notarize.ts's (tests/installer-notarize.test.ts).
     expect(workflow).toContain("node .release-tooling/scripts/notarize.ts ");
-    expect(workflow).toContain("gh release download");
+    // Every published copy is downloaded again and checked by the workflow's
+    // own scripts/fetch-back-copies.sh (tests/release-workflows-fetch-back.test.ts).
+    expect(workflow).toContain("run: .release-tooling/scripts/fetch-back-copies.sh $PLACES");
     expect(workflow).toContain("shasum -a 256 -c");
   });
 
@@ -563,6 +577,48 @@ describe("resolving a release", () => {
     refusedWith(resolve(clone, {}), /a live alpha releases a candidate/);
     expect(resolve(clone, { DRY_RUN: "true" }).outputs.source_commit).toBe(moved);
   });
+
+  // Alpha run 52354145963: GitHub refuses a run's own token a tag on a commit
+  // whose workflow files differ from main's, and said so only after signing.
+  it.each([
+    ["alpha", "v0.1.26-alpha.7"],
+    ["stable", "v0.1.26"],
+  ])(
+    "stops a live %s whose workflow files are behind main's, until its tag is there",
+    (channel, tag) => {
+      const { clone, commit, alpha13, head } = fixture();
+      const source = channel === "alpha" ? head : alpha13;
+      const request: Record<string, string> =
+        channel === "alpha"
+          ? { CANDIDATE: source }
+          : { CHANNEL: "stable", PROMOTE: "0.1.26-alpha.13", HIGHLIGHTS: "lead-change" };
+      const moveMain = (files: Record<string, string>) =>
+        git(clone, "update-ref", "refs/remotes/origin/main", commit("ci: a change on main", files));
+      moveMain({ ".github/actions/pnpm/action.yml": "1", "src.txt": "5" });
+      expect(resolve(clone, request).outputs.source_commit).toBe(source);
+
+      moveMain({ ".github/workflows/ci.yml": "1" });
+      const refused = resolve(clone, request);
+      refusedWith(
+        refused,
+        /^::error title=Release not resolved::GitHub would refuse this run the tag/,
+      );
+      expect(refused.stderr).toContain("because .github/workflows/ci.yml on main differ");
+      expect(refused.stderr).toContain(`make the tag ${tag} on ${source}, then re-run this run`);
+      expect(resolve(clone, { ...request, DRY_RUN: "true" }).status).toBe(0);
+
+      git(clone, "tag", tag, source);
+      const started = resolve(clone, request);
+      expect(started.status, started.stderr).toBe(0);
+      expect(started.outputs).toMatchObject({ source_commit: source, tag_name: tag });
+
+      git(clone, "tag", "-f", tag, git(clone, "rev-parse", "main"));
+      refusedWith(
+        resolve(clone, request),
+        channel === "alpha" ? /names [0-9a-f]{40}/ : /already released/,
+      );
+    },
+  );
 
   it("numbers an alpha from the newest stable tag and the run, the next minor after a breaking change", () => {
     const { clone, commit, head } = fixture();

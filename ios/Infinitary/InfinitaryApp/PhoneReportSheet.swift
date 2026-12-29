@@ -70,8 +70,10 @@ struct PhoneReportSheet: View {
         .background { PhoneSheetAppeared { focusedReason = reason ?? .offensive }.frame(width: 0, height: 0).accessibilityHidden(true) }
         .phoneSheetSurface()
         // Read again once a computer out of reach or before its update can answer.
-        .task(id: session.contact == "in-reach" && session.homeTakesReports) {
-            if let read = await session.reportPreview(opening.target) { preview = read }
+        .task {
+            await session.follow {
+                if let read = await session.reportPreview(opening.target) { preview = read }
+            }
         }
     }
 
@@ -207,9 +209,10 @@ struct PhoneReportSheet: View {
 }
 
 /// What Report reaches from the keyboard: the shown card when a model wrote it, and the first mate's last reply.
-struct PhoneReportActions {
-    let card: (@MainActor () -> Void)?
-    let reply: (@MainActor () -> Void)?
+struct PhoneReportActions: Equatable {
+    let card: Bool
+    let reply: Bool
+    let home: PhoneHomeMenus
 }
 
 extension FocusedValues {
@@ -223,8 +226,8 @@ struct PhoneReportCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(PhoneMessages.phoneReportCard()) { report?.card?() }.disabled(report?.card == nil)
-            Button(PhoneMessages.phoneReportReply()) { report?.reply?() }.disabled(report?.reply == nil)
+            Button(PhoneMessages.phoneReportCard()) { report?.home.reportCard() }.disabled(report?.card != true)
+            Button(PhoneMessages.phoneReportReply()) { report?.home.reportReply() }.disabled(report?.reply != true)
         }
     }
 }

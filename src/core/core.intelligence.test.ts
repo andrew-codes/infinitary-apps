@@ -228,9 +228,11 @@ describe("the core, driven with no Electron in the process", () => {
     expect(await core.dispatch("inf:accounts:list", [])).not.toContainEqual(
       expect.objectContaining({ id: account.id }),
     );
-    const lines = JSON.parse((await state.run({ area: "intelligence" })).text);
-    expect(lines.map((l: { action: string }) => l.action)).toEqual(
-      ACTION_NAMES.filter((name) => ACTIONS[name].area === "intelligence"),
+    const names = ACTION_NAMES.filter((name) => ACTIONS[name].area === "intelligence");
+    const listed = (await state.run({ area: "intelligence" })).text;
+    expect([...listed.matchAll(/^- ([a-z-]+) \(/gm)].map(([, name]) => name)).toEqual(names);
+    const lines = await Promise.all(
+      names.map(async (action) => JSON.parse((await state.run({ action })).text)),
     );
     expect(
       lines.every(

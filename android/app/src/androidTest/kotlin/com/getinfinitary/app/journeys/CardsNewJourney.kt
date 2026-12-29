@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.junit.Assert.fail
@@ -16,7 +15,8 @@ import org.junit.runner.RunWith
  * computer refusing every sighting (`refuse-seen`), three presses show each of the other three once, and then "N new"
  * goes away rather than going round; once the computer takes sightings again and the phone is back in its reach, the
  * phone sends the refused sightings again and the computer holds all four cards seen; with a first card whose body
- * draws slowly, pressed past before it draws, "N new" shows the other three, comes back to it once and goes away.
+ * waits for a typeface the home holds until a press has left it, "N new" shows the other three, comes back to it once
+ * and goes away.
  */
 @RunWith(AndroidJUnit4::class)
 class CardsNewJourney : CardLayoutJourney() {
@@ -53,8 +53,11 @@ class CardsNewJourney : CardLayoutJourney() {
 
         // The captain's pick on the review: a card passed before its body drew was never read, so once N new has shown
         // every new card it comes back to that one, then goes away.
+        home("hold-card-action", body = """{"channel":"inf:cards:typeface"}""")
         val passed = newCards(round = 3, slowFirst = true)
-        pressNew(passed, listOf("3 new", "2 new", "1 new"))
+        pressNew(passed.take(2), listOf("3 new"))
+        home("release-card-action")
+        pressNew(passed.drop(1), listOf("2 new", "1 new"))
         if (passed[0] in seenTitles()) fail("The slow first card was marked seen though the press left it before it drew\n${dump()}")
         pressNew(listOf(passed[3], passed[0]), listOf(null))
         requireAbsent(By.res("card-new"), "N new stayed after coming back to the card it passed")
@@ -78,15 +81,10 @@ class CardsNewJourney : CardLayoutJourney() {
      */
     private fun pressNew(titles: List<String>, counts: List<String?>) {
         for ((title, count) in titles.drop(1).zip(counts)) {
-            requireVisible(By.res("card-new"), "N new before $title showed").click()
+            requireVisible(By.res("card-new"), "N new before $title showed").tapWhenStill()
             if (!restsOn(title)) fail("N new showed ${shownTitles()}, not $title\n${dump()}")
             waitForSighted(title)
-            val deadline = SystemClock.uptimeMillis() + WAIT_MS
-            var said = countSays()
-            while (said != count?.lowercase() && SystemClock.uptimeMillis() < deadline) {
-                SystemClock.sleep(200)
-                said = countSays()
-            }
+            val said = CardNodes.observe(WAIT_MS, { countSays() }) { it == count?.lowercase() }
             if (said != count?.lowercase()) fail("On $title the count read ${said ?: "nothing"}, not ${count ?: "nothing"}\n${dump()}")
         }
     }
@@ -116,22 +114,12 @@ class CardsNewJourney : CardLayoutJourney() {
 
     /** Waits for the card's sighting to reach the home: the phone sends one once the card drew while shown at rest. */
     private fun waitForSighted(title: String) {
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        var sighted = titles("sighted")
-        while (title !in sighted && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(250)
-            sighted = titles("sighted")
-        }
+        val sighted = CardNodes.observe(WAIT_MS, { titles("sighted") }) { title in it }
         if (title !in sighted) fail("$title never drew while shown at rest: the home has sightings of ${sighted.sorted()} only\n${dump()}")
     }
 
     private fun waitForSeen(titles: Set<String>, why: String) {
-        val deadline = SystemClock.uptimeMillis() + REACH_MS
-        var seen = seenTitles()
-        while (!seen.containsAll(titles) && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(250)
-            seen = seenTitles()
-        }
+        val seen = CardNodes.observe(REACH_MS, { seenTitles() }) { it.containsAll(titles) }
         if (!seen.containsAll(titles)) fail("$why: seen ${seen.sorted()}, wanted ${titles.sorted()}\n${dump()}")
     }
 }

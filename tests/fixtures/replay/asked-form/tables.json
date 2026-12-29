@@ -1,0 +1,17 @@
+{
+  "tasks": [
+    {
+      "id": "a1665201",
+      "title": "Explain how often the soil sensor syncs",
+      "kind": "work",
+      "repo_id": "repo-garden",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1796140800000,
+      "started_at": 1796148123000,
+      "shape_json": "{\"kind\": \"research\", \"deliverable\": \"answer\", \"constraints\": [\"read-only\"]}"
+    }
+  ],
+  "cards": [],
+  "card_messages": []
+}

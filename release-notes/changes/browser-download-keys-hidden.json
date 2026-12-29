@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "browser-download-keys-hidden",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate no longer reads a key in a file you download in a task's browser",
+      "body": "When you take control of a task's browser and download a file with a key in it, such as the table a cloud console gives you for a new access key, the crewmate now gets a copy with the key hidden, and puts the whole file on a card for you to save. The same goes for files the browser downloads after you hand it back. Infinitary reads text files and hides files that hold only keys; it does not look inside a PDF, an archive or a picture.",
+      "noPicture": "No screen changes: only what a crewmate reads from a downloaded file changes.",
+      "docsSite": [
+        "the-crews-browser"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

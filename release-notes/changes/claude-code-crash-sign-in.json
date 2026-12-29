@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "claude-code-crash-sign-in",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Adding Claude says when Claude Code itself is broken",
+      "body": "When Claude Code stops with an error before it can sign in, such as after an install that went wrong, adding or signing in to a Claude account now says so, names the error and tells you to reinstall or update Claude Code on that computer. Before, it showed only the last few characters of the error, such as a bracket and a version number.",
+      "noPicture": "The sign-in's existing error line shows new words; no view changes its layout.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

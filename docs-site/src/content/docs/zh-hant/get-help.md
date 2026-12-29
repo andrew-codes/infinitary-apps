@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "b6bc5f5a6c9284e0"
-  "#ask-a-question-or-report-a-problem":
-    "92b38c460f7a2f93"
-  "#send-feedback-from-the-app":
-    "58ebcfa3f4b193ef"
-  "#follow-the-news":
-    "2ce12bfdc0be7500"
-  "#report-a-security-issue":
-    "6adb789ec362dad8"
 title: 取得協助
 description: 在哪裡詢問 Infinitary 的問題、回報問題，或回報安全性問題。
 ---

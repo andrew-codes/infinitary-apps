@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "revision-line-follows-language",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card's line saying what a revision changed follows the app's language",
+      "body": "When a card is revised, its thread says what changed, such as Changed the title and the choices. That line now reads in the app's current language, so a thread written before you switched languages follows the switch, in the thread, its folded line and the task's Activity. Before, it stayed in the language the app used when the card changed. On the iPhone, iPad and Android apps it reads in the language of the computer where your first mate lives.",
+      "picture": {
+        "dark": "revision-line-follows-language-dark.webp",
+        "light": "revision-line-follows-language-light.webp",
+        "alt": "A card in a German window whose thread reads „Sign-in“ geändert, „Checks“ geändert and Titel und Auswahl geändert"
+      },
+      "noDocsSite": "The docs site's cards page says only that the thread notes a revision, without quoting its words, which stays true.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

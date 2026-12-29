@@ -113,6 +113,7 @@ iPhone 和 iPad 版 Infinitary 可在 [App Store](https://apps.apple.com/app/inf
 - [Discord](https://discord.gg/Wsy2NpnZDu)：提问与分享社区作品。
 - [X](https://x.com/getinfinitary)：新闻和新版本。
 - [发布版本](https://github.com/infinitary-labs/infinitary-apps/releases)：各版本的改动。
+- [面板与操作手册注册表](https://github.com/infinitary-labs/infinitary-apps/tree/registry)：大家分享的面板和操作手册，以及如何收录你的。
 
 ## 从源代码构建
 

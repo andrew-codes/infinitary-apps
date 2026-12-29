@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "record-cache-128-mib",
+      "kind": "improvement",
+      "area": "other",
+      "title": "The app pauses less after your Mac runs short of memory",
+      "body": "When macOS frees memory by dropping the app's task record from its file cache, the app used to read the record back from disk piece by piece and could pause for a moment. The app now keeps up to 128 MB of the record in its own memory while work runs, up from 32 MB, so fewer of those pauses follow. It gives that memory back as before once work goes quiet.",
+      "noPicture": "Nothing on screen changes; the app reads the same record from memory more often.",
+      "noDocsSite": "No docs site page describes how much of the task record the app keeps in memory.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

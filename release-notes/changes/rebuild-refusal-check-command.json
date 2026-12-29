@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "rebuild-refusal-check-command",
+      "reason": "Internal: a crewmate served commands now reads the change check as that command, never the tool's name, when its rebuild declaration is refused because the task's record changed; what a crewmate served tools reads stays the same, and nothing on screen changes."
+    }
+  ]
+}

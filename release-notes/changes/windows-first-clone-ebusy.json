@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "windows-first-clone-ebusy",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A Windows PC that runs work can start a project's first task",
+      "body": "A Windows PC that runs work now finishes its first copy of a project. Before, the copy failed with \"EBUSY: resource busy or locked, rename\", because git's automatic cleanup was still running inside the new copy when it was moved into place. Each failed try also left its copy behind, taking disk space.",
+      "noPicture": "No screen changes: the task starts instead of failing with an error.",
+      "noDocsSite": "The docs site does not describe how a computer that runs work copies a project; this fix makes that copy succeed on Windows.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

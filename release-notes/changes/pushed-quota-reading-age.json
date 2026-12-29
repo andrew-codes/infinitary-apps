@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "pushed-quota-reading-age",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "An old Antigravity allowance reading now says how old it is",
+      "body": "When the last Antigravity reading is old, its row now says when it was read, such as as of 47m ago. Before, Settings said only stale, and a panel of your own could show the time of its latest refresh instead.",
+      "picture": {
+        "dark": "pushed-quota-reading-age-dark.webp",
+        "light": "pushed-quota-reading-age-light.webp",
+        "alt": "An old Antigravity allowance reading in Settings, saying as of 47m ago."
+      },
+      "noDocsSite": "The subscriptions and quota page already says an old reading shows its age, such as as of 3h ago; this fix makes Antigravity rows do that.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

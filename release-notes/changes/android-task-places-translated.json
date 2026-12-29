@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-task-places-translated",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Android says where a task runs in your language",
+      "body": "On an Android phone in a language other than English, a crewmate's summary now says where a task runs in your language, such as on another computer or as another user on the same one, as the iPhone does. That covers its Project line, a program's running parts and the status of a task whose computer is out of reach. Before, those words stayed in English.",
+      "picture": {
+        "dark": "android-task-places-translated-dark.webp",
+        "light": "android-task-places-translated-light.webp",
+        "alt": "A crewmate's summary on an Android phone in German: two running parts read “auf Mac mini” and “als Builder”."
+      },
+      "noDocsSite": "The docs site does not describe the words a crewmate's summary uses for where a task runs.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,26 @@
+name: The phone's generated files
+description: >-
+  Install the packages the phone generators run on and write the checked-out
+  version's phone files, which git does not hold (scripts/phone-files.ts).
+  Runs no package's install script: the generators need none, and a phone
+  build needs neither Electron nor the desktop's native modules.
+inputs:
+  write:
+    description: Write the files; a job whose own step writes them sets false
+    default: "true"
+  cache:
+    description: Restore and save pnpm's store; a job holding a signing key sets false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/pnpm
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 24
+        cache: ${{ inputs.cache == 'true' && runner.environment == 'github-hosted' && 'pnpm' || '' }}
+    - shell: bash
+      run: pnpm install --frozen-lockfile --ignore-scripts
+    - if: inputs.write == 'true'
+      shell: bash
+      run: node scripts/generate-messages.ts --compiled && node scripts/phone-files.ts

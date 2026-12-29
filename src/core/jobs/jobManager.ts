@@ -4,7 +4,7 @@ import { delimiter, join } from "node:path";
 import { cutText, cutTextEnd } from "@shared/textCut";
 import { hostEnv, SHELL_CAP_ENV, SHELL_ID_ENV, SHELL_STARTED_ENV, withTaskShell } from "../hostEnv";
 import type { TypedWake, WakeLane } from "../orchestrator/wakes";
-import { appendOverflow, capWithOverflow, overflowFilePath } from "../overflow";
+import { appendOverflow, capWithOverflow, JOB_OUTPUT_TAG, overflowFilePath } from "../overflow";
 import { windowsBash } from "../pi/windowsBash";
 import { descendsFrom, type ProcessReading, readProcesses } from "../placed/processResources";
 import { processRoots } from "../placed/processRoots";
@@ -52,9 +52,30 @@ export type JobExit = {
    * client while Infinitary ran on (`CrewSupervisor`, `SessionHost`).
    */
   interrupted?: "quit" | "crash" | "client";
+  /** With `quit`: a stop signal nobody asked for ended Infinitary, which this command may have sent (`UnaskedStopNotice`). */
+  unasked?: true;
   /** Its owner stopped it by its id (`JobManager.stopOwned`): it exited, on that stop's signal. */
   stopped?: "owner";
+  /** The file its output is in, on the computer that ran it, when its client named one. */
+  output?: JobOutput;
+  /**
+   * How a Claude client's background task that ran to its end came out, in
+   * its client's words: the client gives no exit code, so `exitCode` is 0
+   * or 1 for a home that does not read this. `tail` is what it answered.
+   * `stopped`: something other than Infinitary's pause or its client's end
+   * stopped it, such as its crewmate, so no update is to blame.
+   */
+  outcome?: "completed" | "failed" | "stopped";
+  /** With `interrupted`: its client went without saying how it ended, so it may have finished. */
+  unseen?: true;
+  /** With `interrupted`: Infinitary's pause for an update stopped it, before anything quit. */
+  paused?: true;
+  /** When it started, on the clock of the computer that ran it, which tells one run of a resumed subagent from the next. */
+  startedAt?: number;
 };
+
+/** A background job's output file; `transcript` when it is a subagent's whole transcript. */
+export type JobOutput = { path: string; transcript?: true };
 
 /**
  * A job's id as `run` makes it: eight lowercase hexadecimal characters,
@@ -130,13 +151,18 @@ type RunningJob = {
   windows: boolean;
   /** On Windows, the shell's birth `WindowsJobs.lead` answered: the shell leads a job of its own. */
   led?: string;
+  /** On Linux, its shell runs under a keeper, the one child of the process started (`asTaskProgram`). */
+  kept?: true;
   output: { text: string; truncated: boolean; overflowFile?: string };
   /**
-   * Who killed it. Its task's end (`owner`) or the app's quit: the exit is
+   * Who ended it. Its task's end (`owner`) or the app's quit: the exit is
    * not news. Its owner's stop by id (`asked`): the exit is told, as stopped.
    */
   stoppedBy?: "owner" | "quit" | "asked";
 };
+
+/** What a command still running has printed so far (`JobManager.runningOutputs`). */
+export type RunningOutput = { text: string; file?: string };
 
 export type JobManagerOptions = {
   onChange?: () => void;
@@ -227,7 +253,7 @@ export class JobManager {
    * Shells still inside their limit, by the id each tells its commands
    * (`SHELL_ID_ENV`), and whether a task command in it reached the app.
    */
-  private readonly limited = new Map<string, { answering: boolean }>();
+  private readonly limited = new Map<string, { answering: boolean; job: RunningJob }>();
   private readonly now: () => number;
   /** The rows that outlive the process; absent with neither (tests). */
   private readonly rows: JobRowStore | undefined;
@@ -303,7 +329,9 @@ export class JobManager {
       }),
       input.shell,
     );
-    const bash = gitBash ? "/usr/bin/bash" : (this.options.posixBash ?? posixBash)(env.PATH);
+    const bash =
+      input.shell?.enter ??
+      (gitBash ? "/usr/bin/bash" : (this.options.posixBash ?? posixBash)(env.PATH));
     if (!bash) return Promise.resolve({ kind: "done", exitCode: 127, output: NO_BASH });
     const sh = gitBash ?? "/bin/sh";
     const shell = ["-c", 'exec "$@" 2>&1', "sh", bash, "-c", input.command];
@@ -357,9 +385,13 @@ export class JobManager {
       child,
       windows,
       ...(led === undefined ? {} : { led }),
+      ...(command.kept ? { kept: true } : {}),
       output: { text: "", truncated: false },
     };
     const append = (chunk: Buffer) => {
+      // Nobody hears an ended owner's command, and a purge has removed the
+      // overflow files: its last output would write one again.
+      if (job.stoppedBy === "owner") return;
       job.output.text += chunk.toString("utf8");
       if (job.output.text.length > OUTPUT_CAP) {
         // The live buffer only ever holds the tail (memory, not information,
@@ -367,7 +399,11 @@ export class JobManager {
         // it spills to a file so the full output is still one open away.
         const kept = cutTextEnd(job.output.text, OUTPUT_CAP);
         const evicted = job.output.text.length - kept.length;
-        job.output.overflowFile ??= overflowFilePath("job-output", job.id);
+        job.output.overflowFile ??= overflowFilePath(
+          JOB_OUTPUT_TAG,
+          job.id,
+          this.rows?.outputDir?.(job.ownerId),
+        );
         appendOverflow(job.output.overflowFile, job.output.text.slice(0, evicted));
         job.output.text = kept;
         job.output.truncated = true;
@@ -387,7 +423,8 @@ export class JobManager {
         becameJob = true;
         this.jobs.set(id, job);
         this.options.onChange?.();
-        this.rows?.keep({ id, ownerId: input.ownerId, command: input.command, startedAt });
+        if (job.stoppedBy !== "owner")
+          this.rows?.keep({ id, ownerId: input.ownerId, command: input.command, startedAt });
         resolve({ kind: "job", jobId: id, tail: renderOutput(job.output) });
       };
 
@@ -405,9 +442,19 @@ export class JobManager {
         // Only a job has a row. The quit's kill leaves it for the next boot
         // to name, and so does an exit, for its hearer to let go once its
         // owner heard it; a job that finished on its own before the quit's
-        // kill landed is no news, and leaves none.
+        // kill landed leaves its real exit in the mark's place.
         if (becameJob && job.stoppedBy === "quit" && signal === null)
-          this.rows?.forget(id, input.ownerId);
+          this.rows?.keep({
+            id,
+            ownerId: input.ownerId,
+            command: input.command,
+            startedAt,
+            exit: {
+              exitCode: code,
+              durationMs: this.now() - startedAt,
+              tail: renderOutput(job.output),
+            },
+          });
         if (!becameJob) {
           resolve({ kind: "done", exitCode: code, output: renderOutput(job.output) });
           return;
@@ -418,6 +465,7 @@ export class JobManager {
           jobId: id,
           ownerId: input.ownerId,
           command: input.command,
+          startedAt,
           exitCode: code,
           durationMs,
           tail: renderOutput(job.output),
@@ -430,7 +478,7 @@ export class JobManager {
         becomeJob();
       } else {
         const cap = input.capMs ?? SYNC_CAP_MS;
-        const limited = { answering: false };
+        const limited = { answering: false, job };
         this.limited.set(shellId, limited);
         // A task command that reached the app has its answer on the way
         // back: the shell waits for it, for at most one limit more, so a
@@ -454,6 +502,21 @@ export class JobManager {
   /** How many background commands run here now, whoever owns them: a restart stops each. */
   runningCount(): number {
     return this.jobs.size;
+  }
+
+  /**
+   * What each command running now has printed, an owner's or everyone's: the
+   * end it holds, and the file its earlier part went to. A command still
+   * inside its shell's limit counts, since it writes that file too.
+   */
+  runningOutputs(ownerId?: string): RunningOutput[] {
+    const running = [...this.jobs.values(), ...[...this.limited.values()].map(({ job }) => job)];
+    return running
+      .filter((job) => ownerId === undefined || job.ownerId === ownerId)
+      .map(({ output: { text, overflowFile } }) => ({
+        text,
+        ...(overflowFile ? { file: overflowFile } : {}),
+      }));
   }
 
   /** Each task with background commands running here now, by its id, and how many it runs. */
@@ -546,7 +609,9 @@ export class JobManager {
    * What a stop reaches, from one reading of the table: the groups, other
    * than the job's own, whose leader descends from the job's shell, each
    * with its leader's birth stamp, and every living process in the job's
-   * group or one of those. On Windows no group is below: every process in
+   * group or one of those. The two groups the keeper leads are not among them:
+   * it is no program of the job's, and a kill would leave what it still holds
+   * with the person's service manager. On Windows no group is below: every process in
    * the job the shell leads, a heavy run's job inside it included, and
    * with no such job each one the shell started by its parents. Undefined
    * when the table could not be read.
@@ -573,6 +638,8 @@ export class JobManager {
         (row.pid === root || descendsFrom(row.pid, root, byPid) === true);
       return { below: [], found: rows.filter((row) => inJob(row) || underShell(row)) };
     }
+    const isKeeper = (row: ProcessReading | undefined) =>
+      job.kept === true && row?.parent === root && row.group === row.pid;
     // A shell that ended, even while the table was read, may have its
     // number given to another program, whose descendants are not this job's.
     const below =
@@ -583,6 +650,8 @@ export class JobManager {
               (row) =>
                 row.group === row.pid &&
                 row.group !== root &&
+                !isKeeper(row) &&
+                !isKeeper(byPid.get(row.parent)) &&
                 !row.exited &&
                 descendsFrom(row.pid, root, byPid) === true,
             )
@@ -633,9 +702,19 @@ export class JobManager {
 
   /**
    * The owner ended (cancel, discard): its jobs die and stay quiet, and no
-   * later boot has anything to say about them.
+   * later boot has anything to say about them. A command still inside its
+   * limit is as quiet from now on, and dies too only with `inLimit`: a close
+   * the crewmate's own report asked for comes from such a command, and the
+   * rest of its command line still runs (a close's sweep of the programs
+   * holding its folders ends what lingers). A purge sweeps nothing, so it
+   * ends them here.
    */
-  killForOwner(ownerId: string): void {
+  killForOwner(ownerId: string, also?: { inLimit: true }): void {
+    for (const { job } of this.limited.values()) {
+      if (job.ownerId !== ownerId) continue;
+      job.stoppedBy = "owner";
+      if (also?.inLimit) void this.endInLimit(job);
+    }
     for (const job of this.jobs.values()) {
       if (job.ownerId !== ownerId) continue;
       job.stoppedBy = "owner";
@@ -645,15 +724,48 @@ export class JobManager {
   }
 
   /**
+   * Ends a command inside its limit whose owner ended, as `stopOwned` ends
+   * a job: the groups under it too, so a heavy run in its own place goes,
+   * and whatever ignored the termination signal for `JOB_STOP_GRACE_MS` is
+   * killed, since a test runner that cleans up first may never exit. The
+   * shell's group is killed only while the shell lives, whose number is
+   * then still that group's.
+   */
+  private async endInLimit(job: RunningJob): Promise<void> {
+    const reading = await this.readJob(job);
+    const groups = reading?.below ?? [];
+    killGroup(job, "SIGTERM");
+    for (const group of groups) signalGroup(group.id, "SIGTERM");
+    if (job.windows) return;
+    const until = Date.now() + JOB_STOP_GRACE_MS;
+    const done = reading
+      ? (await this.waitEnded(job, reading.found, JOB_STOP_GRACE_MS)).done
+      : await (async () => {
+          while (!ended(job) && Date.now() < until)
+            await new Promise((resolve) => setTimeout(resolve, JOB_STOP_POLL_MS).unref?.());
+          return ended(job);
+        })();
+    if (done) return;
+    if (!ended(job)) killGroup(job, "SIGKILL");
+    await this.killLeft(groups);
+  }
+
+  /**
    * App quit: everything dies, and each row is marked once its kill is sent,
-   * so the next boot names the jobs the quit stopped. The mark comes after
-   * the kill: a row a crash leaves unmarked only ever says less.
+   * with the output so far, so the next boot names the jobs the quit stopped
+   * and what they had written. The mark comes after the kill: a row a crash
+   * leaves unmarked only ever says less.
    */
   disposeAll(): void {
     for (const job of this.jobs.values()) {
       job.stoppedBy = "quit";
       killGroup(job, "SIGKILL");
-      this.rows?.markStopped(job.id, job.ownerId, this.now());
+      const at = this.now();
+      this.rows?.markStopped(job.id, job.ownerId, at, {
+        exitCode: null,
+        durationMs: at - job.startedAt,
+        tail: renderOutput(job.output),
+      });
     }
   }
 }
@@ -736,10 +848,7 @@ function renderOutput(output: { text: string; truncated: boolean; overflowFile?:
  * a long tail spills to an overflow file.
  */
 export function jobExitWake(exit: JobExit, to: WakeLane): TypedWake {
-  const command =
-    exit.command.length > COMMAND_EXCERPT
-      ? `${cutText(exit.command, COMMAND_EXCERPT)}...`
-      : exit.command;
+  const command = commandExcerpt(exit.command);
   return {
     facts: {
       kind: "job-exit",
@@ -750,15 +859,30 @@ export function jobExitWake(exit: JobExit, to: WakeLane): TypedWake {
       durationMs: exit.durationMs,
       ...(exit.tail ? { tail: capWithOverflow(exit.tail, "job-exit-tail", { keep: "tail" }) } : {}),
       ...(exit.interrupted ? { interrupted: exit.interrupted } : {}),
+      ...(exit.unasked ? { unasked: exit.unasked } : {}),
       ...(exit.stopped ? { stopped: exit.stopped } : {}),
+      ...(exit.output ? { output: exit.output } : {}),
+      ...(exit.outcome ? { outcome: exit.outcome } : {}),
+      ...(exit.unseen ? { unseen: exit.unseen } : {}),
+      ...(exit.paused ? { paused: exit.paused } : {}),
     },
   };
 }
 
+/** A job's command as a wake names it. */
+export function commandExcerpt(command: string): string {
+  return command.length > COMMAND_EXCERPT ? `${cutText(command, COMMAND_EXCERPT)}...` : command;
+}
+
 /**
  * A job's end on its crewmate's lane, which keeps it once by its job's id
- * however often the computer running it tells it (`JobEnds`).
+ * and start however often the computer running it tells it (`JobEnds`).
  */
 export function crewmateJobEndWake(end: JobExit): TypedWake & { once: string } {
-  return { ...jobExitWake(end, "crewmate"), once: `job-end:${end.jobId}` };
+  return { ...jobExitWake(end, "crewmate"), once: `job-end:${jobRun(end)}` };
+}
+
+/** One run of a job: a subagent resumed under its id is another. A computer on an earlier version names no start. */
+export function jobRun(end: Pick<JobExit, "jobId" | "startedAt">): string {
+  return end.startedAt === undefined ? end.jobId : `${end.jobId}:${end.startedAt}`;
 }

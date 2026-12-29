@@ -64,6 +64,27 @@ describe("the origin a served wake offers", () => {
     });
   });
 
+  // Outside #1940: a choice acts at once though another card keeps its task open.
+  it("names the card whose choice reached the first mate while its task stays open", () => {
+    const chosen = {
+      kind: "answer-chosen",
+      handoff: {
+        version: 1,
+        event: "answer_task_chosen",
+        task: { id: "t1", key: "INF-2326", title: "Plan clearer card origins" },
+        card: { id: "card-10aa", title: "Plan for clearer card origins and card words" },
+        choice: { id: "approve", label: "Approve and build", effect: null },
+        still_asks: { id: "card-10bb", title: "Rename the old cards?" },
+      },
+    } as WakeFacts;
+    expect(turnOriginOf(row(chosen), keyOf)?.origin).toEqual({
+      kind: "chose",
+      cardId: "card-10aa",
+      card: "Plan for clearer card origins and card words",
+      choice: "Approve and build",
+    });
+  });
+
   // INF-3202: a report that names where the captain typed the words it
   // passes on offers them, with when he typed them; one that names none
   // offers its task alone, as before.

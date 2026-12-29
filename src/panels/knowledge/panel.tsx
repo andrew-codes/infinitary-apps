@@ -8,7 +8,7 @@ import { Empty, focusWithRing, useOverflowTitle, useRestLabel } from "@infinitar
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import * as m from "./messages.generated";
 import styles from "./panel.css";
-import { directionScopeName, EVERYWHERE, UNREADABLE_SUMMARY } from "./words";
+import { directionScopeName, EVERYWHERE } from "./words";
 
 /** Accepted direction-first rail; the host supplies its one Knowledge heading. */
 export default function KnowledgePanel({ reads, cards, rail, asks }: PanelProps) {
@@ -54,7 +54,7 @@ export default function KnowledgePanel({ reads, cards, rail, asks }: PanelProps)
     // in while there are none.
     rail.summarize(
       unavailable
-        ? [{ text: UNREADABLE_SUMMARY }]
+        ? [{ text: m.knowledgePanelUnreadableSummary() }]
         : total
           ? [{ text: m.knowledgePanelDirectionCount({ count: total }) }]
           : hasGraph

@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "5750201927aca9d7"
-  "#a-change-to-a-project":
-    "89232d6daceb8748"
-  "#a-question-answered":
-    "874d102d02fd1a48"
-  "#a-plan-before-building":
-    "5e49c9f051684600"
-  "#research":
-    "906ba319089d713f"
-  "#a-schedule":
-    "09b345b0f338b280"
-  "#a-panel":
-    "77e772fef5b107b7"
-  "#a-subject-learned-across-days":
-    "7c1f1eb180129934"
-  "#a-small-project-for-fun":
-    "4ce25f7942517b2e"
-  "#a-look-at-a-computer-under-strain":
-    "902958c7348accca"
-  "#a-job-kept-running":
-    "cc1604b082ef3e64"
-  "#the-guidance-behind-these":
-    "13640fdeeae2b303"
 title: 你可以请求什么
 description: 你的大副和船员们能接手的各类请求，每类附一个例子，以及会带回什么。
 ---
@@ -67,6 +42,7 @@ description: 你的大副和船员们能接手的各类请求，每类附一个�
 
 如果你请求一个原型或样稿，卡片里会有一个预览，在构建任何东西之前你都可以试用和调整。
 想比较时，可以请求几个并排的原型，还可以为每个原型指定模型：“给我看注册页面的两个版本，一个由 Claude 做，一个由 Codex 做。”
+任何卡片都可以采用你要求的形式：请大副或船员做一张会动、会响应你的点击或符合你描述的外观的卡片，整张卡片就会照此制作。
 当请求不清楚或涉及多个界面时，大副也会主动先做计划。
 
 ## 调研 {#research}

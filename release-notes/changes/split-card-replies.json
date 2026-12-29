@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-card-replies",
+      "reason": "Only moves the card reply code out of cardActions.ts into its own file. Nothing a person sees or does changes."
+    }
+  ]
+}

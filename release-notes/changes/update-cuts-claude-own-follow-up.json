@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "update-cuts-claude-own-follow-up",
+      "kind": "fix",
+      "area": "updates",
+      "title": "An update no longer waits on a Claude crewmate's own follow-up request",
+      "body": "When a Claude crewmate's background helper had just finished as an update paused its turn, Claude asked its model again by itself to pass the result on, and the update waited for that answer, up to 2 minutes. Infinitary now stops that request too, so the update goes on at once, and the crewmate still hears the result after the restart.",
+      "noPicture": "Nothing on screen changes; the update just stops waiting sooner.",
+      "noDocsSite": "Update and remove already says running work finishes first and stops after 2 minutes, which stays true.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

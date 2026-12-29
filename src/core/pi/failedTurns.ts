@@ -228,7 +228,7 @@ export function holdingRecoverableAttempt(
  * with unknown counts keeps its empty record. The translator does not read
  * it again. No failure, no closing text.
  */
-function preserveMeasuredUsage(deliver: (event: unknown) => void, event: unknown): void {
+export function preserveMeasuredUsage(deliver: (event: unknown) => void, event: unknown): void {
   const message = (event as { message?: unknown }).message;
   const usage = usageFromMessage(message);
   if (!usage) return;

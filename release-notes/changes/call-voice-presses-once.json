@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "call-voice-presses-once",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, your first mate presses a card's button once, and only when you ask",
+      "body": "On a call with a Gemini voice, your first mate sometimes pressed the same button, made the same move or started the same request again right after it ran, pressed Save after you only picked an option, or put a note you asked to add to a task in the card's thread. Now a call it repeats before you speak again does nothing, a pick presses no button you did not ask for, and a note goes to the task.",
+      "noPicture": "The change is in what the call's voice is told and how its calls are answered, not in anything on screen.",
+      "noDocsSite": "The first mate page already says a call presses a button only when you ask for exactly what it does, and says nothing of repeats or task notes; this fix makes the Gemini voices hold to what it says.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -11,7 +11,7 @@ import { chipWords, HERE, SYSTEM_WORDS } from "@shared/deviceNames";
 import type { DeviceChip, DeviceSystem } from "@shared/devices";
 import { softHoldWords } from "@shared/holds";
 import type { PlacementRequirements, WorkSystem } from "@shared/placement";
-import { appTool, seatTool, seatWords } from "../axi/appToolWords";
+import { appTool, inSeatCommands, seatTool } from "../axi/appToolWords";
 import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
 import { formatServedLocalTime } from "../prompts/timeZone";
 import type { LeftOut, LeftOutReason } from "../routing/placementEngine";
@@ -20,6 +20,7 @@ import { FIRSTMATE_TASK_CLOSE_WORDS } from "../tasks/firstmateTasks";
 import type { ProjectShares } from "../tasks/tagProjects";
 import type { TaskGraph } from "../tasks/taskGraph";
 import { RESULT_WORDS, resultText } from "../tasks/taskResult";
+import { type LostQuestion, lostQuestionsText } from "./lostQuestions";
 import { type NamedModel, namedModelWords } from "./namedModel";
 import { rulePointerText, type WakeRule } from "./rulePointer";
 import type { KindWords, TypedWake, WakeFacts, WakeKeyedTask, WakeTask } from "./wakes";
@@ -53,6 +54,8 @@ export type StartFacts =
       result?: unknown;
       /** The part, by key, whose saved work a shipping task branches from. */
       branch?: string;
+      /** The questions its close took down unanswered. */
+      questions?: LostQuestion[];
     }
   | {
       /**
@@ -170,8 +173,6 @@ export type StartFacts =
       panel?: string;
       /** The saved plan this build stands on, while its declared chain is unfiled. */
       savedPlan?: WakeKeyedTask;
-      /** Automatic followed a direction's hours when this was asked (`readsHours`). */
-      automaticReadsHours?: true;
     }
   | {
       /**
@@ -191,8 +192,6 @@ export type StartFacts =
        * restores this row (`HostOps.stillReady`).
        */
       waits?: string[];
-      /** As captain-start's. */
-      automaticReadsHours?: true;
     }
   | {
       /**
@@ -514,18 +513,6 @@ function leftOutReasonWords(reason: LeftOutReason, name: string, system?: Device
   }
 }
 
-/**
- * Served only while Automatic reads the standing directions with the local
- * time and who uses each computer (`readsHours`): a pinned computer would
- * stop it following them, and while it does not read them, only the first
- * mate applies them.
- */
-const automaticFollows = (facts: { automaticReadsHours?: true }): string =>
-  facts.automaticReadsHours
-    ? // i18n-exempt: a wake served to the first mate's model
-      " A direction about which computer runs it, or at which hours, needs no runs_on from you while it is automatic, which follows it."
-    : "";
-
 const failedAgain = (facts: { again?: true }): string =>
   // i18n-exempt: a wake served to the first mate's model
   facts.again ? " again, for the same reason as its last failed start" : "";
@@ -534,11 +521,14 @@ export const START_WORDS: KindWords<StartFacts> = {
   "program-bound": (facts) =>
     facts.to === "crewmate"
       ? `Your program ${facts.key} "${facts.task.title}" filed ${facts.calls} parts and reached its bound of ${facts.bound} task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on their words raise it with ${appTool("start_program")} program and bound, or stop it with ${appTool("start_program")} program and stop.`
-      : `[fm-op] the program on task ${facts.key} "${facts.task.title}" filed ${facts.calls} parts and reached its bound of ${facts.bound} task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on the captain's words raise it with ${seatTool("update_task")} program_bound, or drop the program. ${seatWords(softHoldWords("program-bound", "firstmate"))}`,
-  "program-ended": (facts) =>
-    facts.error
+      : `[fm-op] the program on task ${facts.key} "${facts.task.title}" filed ${facts.calls} parts and reached its bound of ${facts.bound} task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on the captain's words raise it with ${seatTool("update_task")} program_bound, or drop the program. ${inSeatCommands(softHoldWords("program-bound", "firstmate"))}`,
+  "program-ended": (facts) => {
+    const ended = facts.error
       ? `[fm-op] the program on task ${facts.key} "${facts.task.title}" stopped after ${facts.parts} parts: ${facts.error}. Nothing more of it runs; tell the captain what stopped it.`
-      : `[fm-op] the program on task ${facts.key} "${facts.task.title}" finished after ${facts.parts} parts.${facts.result !== undefined ? ` ${RESULT_WORDS} ${resultText(facts.result)}` : ""}${facts.branch ? ` Its branch is ${facts.branch}'s last commit: work that ships it names ${facts.branch} in branch_from.` : " Its script returned no branch, so there is nothing to ship."}`,
+      : `[fm-op] the program on task ${facts.key} "${facts.task.title}" finished after ${facts.parts} parts.${facts.result !== undefined ? ` ${RESULT_WORDS} ${resultText(facts.result)}` : ""}${facts.branch ? ` Its branch is ${facts.branch}'s last commit: work that ships it names ${facts.branch} in branch_from.` : " Its script returned no branch, so there is nothing to ship."}`;
+    const lost = lostQuestionsText(facts.questions ?? []);
+    return lost ? `${ended}\n${lost}` : ended;
+  },
   "queued-started": (facts) =>
     facts.asked && facts.model
       ? `[fm-op] task ${facts.task.id} "${facts.task.title}", which you started, is running now, ${namedModelWords(facts.model)}.`
@@ -587,14 +577,14 @@ export const START_WORDS: KindWords<StartFacts> = {
       ? // i18n-exempt: a wake served to the first mate's model
         `[fm-op] the captain pressed Start on task ${facts.task.id} ${facts.task.key} "${facts.task.title}", the saved build of plan ${facts.savedPlan.key} "${facts.savedPlan.title}", whose card declared parts. It shows Starting and waits for you. Their Start approves that plan as Approve and build would have: call ${seatTool("update_task")} start_plan on ${facts.savedPlan.key}, with changes for any words the captain sent when saving, and no start_now; start_plan files the plan's parts in place of ${facts.task.key}.`
       : facts.move === "start"
-        ? `[fm-op] the captain pressed Start on task ${facts.task.id} ${facts.task.key} "${facts.task.title}". It shows Starting and waits for you. Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then ${seatTool("update_task")} start_now.${automaticFollows(facts)} Never decline their Start; if no direction applies, just start_now.`
-        : `[fm-op] the captain queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}". Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id.${automaticFollows(facts)} Do not start it: the host starts it when its wait ends.`,
+        ? `[fm-op] the captain pressed Start on task ${facts.task.id} ${facts.task.key} "${facts.task.title}". It shows Starting and waits for you. Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then ${seatTool("update_task")} start_now. Never decline their Start; if no direction applies, just start_now.`
+        : `[fm-op] the captain queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}". Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id. Do not start it: the host starts it when its wait ends.`,
   "ready-start": (facts) =>
     // i18n-exempt: a wake served to the first mate's model
-    `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" is ready to start for the first time. It shows Starting and waits for you. Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then ${seatTool("update_task")} start_now.${automaticFollows(facts)} ${facts.automaticReadsHours ? "Otherwise hold" : "Hold"} it only when a direction says when such work starts: ${seatTool("update_task")} start_policy on-request with that reason, or link it to the task it waits on. If no direction applies, just start_now; a turn that does neither starts it as it is.`,
+    `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" is ready to start for the first time. It shows Starting and waits for you. Apply every standing direction that bears on it with ${seatTool("update_task")} (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then ${seatTool("update_task")} start_now. Hold it only when a direction says when such work starts: ${seatTool("update_task")} start_policy on-request with that reason, or link it to the task it waits on. If no direction applies, just start_now; a turn that does neither starts it as it is.`,
   "firstmate-task-handed": (facts) =>
     // i18n-exempt: a wake served to the first mate's model
-    `[fm-op] ${facts.by === "captain" ? `the captain pressed Start on task ${facts.task.id} ${facts.task.key} "${facts.task.title}", which is assigned to you` : `task ${facts.task.id} ${facts.task.key} "${facts.task.title}", assigned to you, is ready: nothing it waits for is still open`}. It is yours now and no crewmate starts on it. Its goal: ${facts.goal} ${seatWords(FIRSTMATE_TASK_CLOSE_WORDS)}`,
+    `[fm-op] ${facts.by === "captain" ? `the captain pressed Start on task ${facts.task.id} ${facts.task.key} "${facts.task.title}", which is assigned to you` : `task ${facts.task.id} ${facts.task.key} "${facts.task.title}", assigned to you, is ready: nothing it waits for is still open`}. It is yours now and no crewmate starts on it. Its goal: ${facts.goal} ${inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS)}`,
   "build-row-filed": (facts) =>
     // i18n-exempt: a wake served to the first mate's model
     `[fm-op] ${facts.standing ? `the captain's standing answer for ${facts.reader.key}'s automation filed its offer row, with no card,` : `the captain filed an offer row from ${facts.reader.key}'s approval card`} as ${facts.task.key}, offer ${facts.offer} with choice ${facts.choice}, ${facts.start ? "to start now" : "kept for later"}: work on issue #${facts.issue}, ${facts.url}, which the app read open where the project lives. That address is the app's own reading, never the reader's words; ${facts.task.key}'s brief does not carry it.${rulePointerText(facts.rule, facts.task.key)}${facts.kept ? ` The captain also ticked From now on, so the app kept that choice as the automation's standing answer for offer ${facts.offer}: later rows of that offer from its runs are filed with no card. To change or clear it, use ${seatTool("app_change")} automation-edit standingStarts when the captain asks.` : ""}`,
@@ -688,14 +678,14 @@ export const START_WORDS: KindWords<StartFacts> = {
   },
   "named-model-wait": (facts) =>
     // i18n-exempt: a wake served to the first mate's model
-    `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" was asked to run on ${facts.model}, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When ${facts.model} is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in ${seatWords("app_state read models.offered")} better than any other, set that key with ${seatTool("update_task")} override_model_id and start_now without asking. Otherwise, as when ${facts.model} is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for ${facts.model}, such as until they sign in to it on a computer, or to run it on another model: on their words, ${seatTool("update_task")} override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
+    `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" was asked to run on ${facts.model}, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When ${facts.model} is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in ${inSeatCommands("app_state read models.offered")} better than any other, set that key with ${seatTool("update_task")} override_model_id and start_now without asking. Otherwise, as when ${facts.model} is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for ${facts.model}, such as until they sign in to it on a computer, or to run it on another model: on their words, ${seatTool("update_task")} override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
   "computer-left-out": (facts) => renderComputerLeftOut(facts),
 };
 
 /**
- * The one wake for queued side-effect work whose every wait closed with
- * nothing merged: told once for that set of waits, so a wait moved or added
- * since is new information.
+ * The wake for queued side-effect work whose every wait closed with nothing
+ * merged, named for that set of waits, so a wait moved or added since is new
+ * information; its repeats carry the same words (`carryWaitsOn`).
  */
 export function nothingMergedWake(
   record: Pick<TaskRecord, "id" | "key" | "title" | "shape">,
@@ -721,9 +711,9 @@ export function nothingMergedWake(
 }
 
 /**
- * The one wake for queued tag-moment work whose waits merged in more than one
- * project: told once for that merged work, so a wait moved, added or removed
- * since is new information.
+ * The wake for queued tag-moment work whose waits merged in more than one
+ * project, named for that merged work, so a wait moved, added or removed
+ * since is new information; its repeats carry the same words (`carryWaitsOn`).
  */
 export function tagProjectsWake(
   record: Pick<TaskRecord, "id" | "key" | "title">,
@@ -748,9 +738,10 @@ export function tagProjectsWake(
 }
 
 /**
- * The one wake for queued work an answered plan's parts still hold: told
- * once for each plan and whether its chain was filed, so a filing that
- * leaves the wait in place is new information.
+ * The wake for queued work an answered plan's parts still hold, named for
+ * each plan and whether its chain was filed, so a filing that leaves the
+ * wait in place is new information; its repeats carry the same words
+ * (`carryWaitsOn`).
  */
 export function planPartsWaitWake(
   record: Pick<TaskRecord, "id" | "key" | "title">,
@@ -815,10 +806,10 @@ export function planUnfiledWake(
  * A side-effect task's wait whose answer carries on in other work moves there
  * before anything reads it as finished; one whose every wait then closed with
  * nothing merged, or whose tag-moment waits merged in more than one project,
- * stays unstarted and is one wake (docs/task-graph.md, "A side-effect task").
+ * stays unstarted and wakes the first mate (docs/task-graph.md, "A side-effect task").
  *
  * A wait on an answered plan whose card declared parts moves to the parts it
- * filed; one no part took stays unstarted and is one wake (docs/task-graph.md,
+ * filed; one no part took stays unstarted and wakes the first mate (docs/task-graph.md,
  * "A wait on a later plan").
  *
  * Each wake waits until the first mate has finished a turn on each wait's
@@ -829,21 +820,32 @@ export function carryWaitsOn(
   host: {
     closeUnhandled(taskId: string): boolean;
     notify(wake: TypedWake, record: TaskRecord): void;
+    /**
+     * The once-name of the wake's next repeat, when one is due: only while
+     * the go is still the first mate's own (`WaitOwners`), so a wait the
+     * captain holds is told once (`firstmateRepeat`).
+     */
+    again?(record: TaskRecord, once: string): string | undefined;
   },
 ): void {
+  const tell = (wake: TypedWake & { once: string }, record: TaskRecord) => {
+    host.notify(wake, record);
+    const again = host.again?.(record, wake.once);
+    if (again) host.notify({ ...wake, once: again }, record);
+  };
   graph.carryAnswers("host");
   for (const { record, waits } of graph.listNothingMerged()) {
     if (waits.some((wait) => host.closeUnhandled(wait.id))) continue;
-    host.notify(nothingMergedWake(record, waits), record);
+    tell(nothingMergedWake(record, waits), record);
   }
   for (const { record, projects } of graph.listMergedApart()) {
     if (graph.blockers(record.id).some((wait) => host.closeUnhandled(wait.id))) continue;
-    host.notify(tagProjectsWake(record, projects), record);
+    tell(tagProjectsWake(record, projects), record);
   }
   graph.carryLatePlanWaits("host");
   for (const { record, plans } of graph.listAwaitingPlanParts()) {
     if (plans.some((plan) => host.closeUnhandled(plan.id))) continue;
-    host.notify(
+    tell(
       planPartsWaitWake(
         record,
         plans.map((plan) => planPartsOf(plan, graph.filedPlanParts(plan))),

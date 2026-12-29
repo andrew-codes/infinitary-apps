@@ -1305,9 +1305,7 @@ describe("FirstmateAgent capture", () => {
     await agent.converse("what is open?");
     const context = decodeContext(session.prompts[0] ?? "");
     expect(context.crew ?? []).toEqual([]);
-    expect(context.backlog?.projects).toEqual([
-      expect.objectContaining({ project: "SCR", unstarted: 15 }),
-    ]);
+    expect(context.backlog).toEqual([expect.objectContaining({ project: "SCR", unstarted: 15 })]);
     const served = JSON.stringify(context);
     expect(served).not.toContain("Work ");
     expect(served).not.toContain("Question ");

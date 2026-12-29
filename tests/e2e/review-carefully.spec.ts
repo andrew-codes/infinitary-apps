@@ -212,7 +212,7 @@ test("a Default pull request's merge card is made Careful by ⌘2, reviewed, and
   const again = shownCard(page, MOCK_CAREFUL_REVIEWED_CARD_TITLE);
   await expect(again).toBeVisible({ timeout: 30_000 });
   const againFacts = factsStrip(cardBody(page, MOCK_CAREFUL_REVIEWED_CARD_TITLE));
-  await expect(againFacts.care).toHaveText(RIGOR_WORDS.reviewed);
+  await expect(againFacts.care).toHaveText("Careful rigor");
   // The review's risk is among its state's words on rest (INF-3709's plan).
   await expect(againFacts.cell("review")).toHaveAttribute("title", /risk low/);
   await expect(again.getByRole("button", reviewChoice)).toHaveCount(0);

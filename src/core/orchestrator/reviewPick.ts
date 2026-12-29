@@ -1,3 +1,4 @@
+import { englishOf, type Said, said, saidPart } from "@shared/i18n/said";
 import type { WorkShape } from "@shared/routingPolicy";
 import type { RouteOptions, RouteResult, Router } from "../routing/router";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -34,9 +35,9 @@ export function reviewPick(
     reviewId: string;
     brief: string;
     shape: WorkShape;
-    route: Pick<RouteOptions, "avoidProvider" | "images">;
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images">;
     started: ReviewStart;
-    /** The words the person sent with a Critique press. */
+    /** The words the person sent with a Critique or Advise press. */
     words?: string;
   },
 ): Promise<ReviewPick | undefined> {
@@ -84,13 +85,24 @@ export function reviewPickLine(
   routed: RouteResult | undefined,
   router: Pick<Router, "modelLabel"> | undefined,
 ): string {
+  return englishOf(reviewPickSaid(pick, routed, router));
+}
+
+/** `reviewPickLine` as a fact, which the record words in the reader's language. */
+export function reviewPickSaid(
+  pick: ReviewPick,
+  routed: RouteResult | undefined,
+  router: Pick<Router, "modelLabel"> | undefined,
+): Said {
   const by = pick.source
-    ? `the decision model's pick, answered by ${pick.source}`
-    : "the decision model's pick";
+    ? saidPart("recordNoteReviewPickByAnswered", { source: pick.source })
+    : saidPart("recordNoteReviewPickBy");
   const took = routed?.choice;
   if (took && `${took.provider}/${took.id}` === pick.key)
-    return `${pick.name} reviews: a standing direction calls for it (${by})`;
-  const why = routed?.preferPassed ?? pick.why ?? "it could not take the review when it started";
-  const instead = took ? (router?.modelLabel(took) ?? took.id) : "the usual pick";
-  return `${pick.name}, the model a standing direction calls for (${by}), did not review: ${why}; ${instead} reviews instead`;
+    return said("recordNoteReviewPickTook", { model: pick.name, by });
+  const why = routed?.preferPassed ?? pick.why ?? saidPart("recordNoteReviewPickCouldNotTake");
+  const instead = took
+    ? (router?.modelLabel(took) ?? took.id)
+    : saidPart("recordNoteReviewPickUsual");
+  return said("recordNoteReviewPickPassed", { model: pick.name, by, why, instead });
 }

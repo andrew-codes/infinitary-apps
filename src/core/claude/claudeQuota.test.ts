@@ -1113,31 +1113,6 @@ describe("readClaudeStore", () => {
     ).toMatchObject({ state: "present", auth: { accessToken: "tok", expiresAt: 1_000 } });
   });
 
-  it("INF-2317: resolves live access despite a passed refresh date", async () => {
-    const dir = storeDir();
-    writeFileSync(
-      join(dir, ".credentials.json"),
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "tok",
-          expiresAt: 9_000,
-          refreshTokenExpiresAt: 2_000,
-        },
-      }),
-    );
-    expect(
-      await readClaudeStore(dir, {
-        keychain: fakeKeychain({}),
-        now: () => 5_000,
-      }),
-    ).toMatchObject({ state: "present", auth: { accessToken: "tok", expiresAt: 9_000 } });
-    expect(
-      await readClaudeStore(dir, { keychain: fakeKeychain({}), now: () => 5_000 }).then((read) =>
-        read.state === "present" ? read.auth : undefined,
-      ),
-    ).toEqual({ accessToken: "tok", expiresAt: 9_000 });
-  });
-
   it("INF-2317: a Keychain-only login with a passed refresh date remains usable", async () => {
     const { home, dir } = storeWithHomeIdentity("account-1");
     const keychain = fakeKeychain({

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "outside-checks-cancelled-after-failure",
+      "reason": "Internal: this project's failed-check note now comments on an outside pull request whose check run ended cancelled after one of its jobs failed, as it does for a failed run, so its author is told which check failed; nothing in the app changes."
+    }
+  ]
+}

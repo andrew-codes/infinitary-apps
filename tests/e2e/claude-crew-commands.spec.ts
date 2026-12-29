@@ -9,8 +9,14 @@ import { claudeSeatRequests, launchClaudeSeat } from "./claudeSeat";
 import { CLAUDE_CREW_PROMPT_MARKER } from "./crewScripts";
 import { askFirstmate } from "./lastTurn";
 import type { LaunchedApp } from "./launch";
-import { type MockProviderServer, SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
-import { requestToolNames, servedInstructions } from "./providerRequest";
+import {
+  ANSWER_PROMPT_MARKER,
+  MOCK_ANSWER_TITLE,
+  type MockProviderServer,
+  SPAWN_PROMPT_MARKER,
+  startMockProvider,
+} from "./mockProvider";
+import { providerToolCalls, requestToolNames, servedInstructions } from "./providerRequest";
 import { reportLine } from "./rails";
 import {
   CLAUDE_COMMAND_SUMMARY,
@@ -20,19 +26,17 @@ import {
   claudeCrewCommands,
   claudeCrewCommandTool,
 } from "./scenarios/claudeCrewCommands";
+import { shownCard } from "./stack";
 
 /**
  * INF-14533's answer `claude-release`: a release build serves Claude crewmates the app's tools
- * as commands, and INF-9709's seat answer `first-mate-stays` keeps the first mate on its tools
- * there. The app runs at the repository's own version, which is no alpha, and reads the shipped
- * switch (docs/axi-commands.md, "The switch"). The crewmate's report crosses the real Claude
- * client's shell and the task command channel to land on its task.
+ * as commands; INF-15553's answer `switch-now` serves them to a Claude first mate there too, and
+ * to a Pi one since INF-16711's rerun passed. The app runs at the repository's own version, which
+ * is no alpha, and serves every seat commands (docs/axi-commands.md, "Served as commands"). The crewmate's
+ * report crosses the real Claude client's shell and the task command channel to land on its task.
  */
 
 const TITLE = `count the keel bolts ${CLAUDE_COMMANDS_MARKER} ${CLAUDE_CREW_PROMPT_MARKER}`;
-
-/** The empty setting replaces the hermetic start's `none`, so the app reads the shipped switch. */
-const SHIPPED_SWITCH = { INFINITARY_APP_TOOL_COMMANDS: "" };
 
 let launched: LaunchedApp | undefined;
 let mockProvider: MockProviderServer | undefined;
@@ -96,7 +100,7 @@ function bridgedTools(body: string): string[] {
 }
 
 test("a Claude crewmate in a release build reports through its shell commands", async () => {
-  launched = await launchClaudeCrew({ env: SHIPPED_SWITCH, scenarios: [claudeCrewCommands] });
+  launched = await launchClaudeCrew({ scenarios: [claudeCrewCommands] });
   const { crewmate, others: firstmate } = await commissionUntilReport(
     launched,
     TITLE,
@@ -110,9 +114,10 @@ test("a Claude crewmate in a release build reports through its shell commands", 
     expect(servedInstructions(body)).toContain("infinitary-task-axi report");
   }
 
-  // The first mate, here on Pi, keeps its tools: no request of its offers the command tool.
+  // The first mate, here on Pi, is served its command tool in place of its tools.
   expect(firstmate.length).toBeGreaterThan(0);
-  for (const body of firstmate) expect(requestToolNames(body)).not.toContain("app_command");
+  for (const body of firstmate)
+    expect(requestToolNames(body).sort()).toEqual([SEAT_COMMAND_TOOL_NAME, "read_more"]);
 });
 
 /**
@@ -122,7 +127,7 @@ test("a Claude crewmate in a release build reports through its shell commands", 
  */
 test("a Claude crewmate with no task channel reports through its command tool", async () => {
   launched = await launchClaudeCrew({
-    env: { ...SHIPPED_SWITCH, INFINITARY_TASK_CHANNEL_REFUSED: "1" },
+    env: { INFINITARY_TASK_CHANNEL_REFUSED: "1" },
     scenarios: [claudeCrewCommandTool],
   });
   const { crewmate } = await commissionUntilReport(
@@ -141,15 +146,30 @@ test("a Claude crewmate with no task channel reports through its command tool", 
   }
 });
 
-test("a Claude first mate in a release build keeps its tools", async () => {
+/**
+ * INF-15553's answer `switch-now`, "Switch Claude now; Pi after its title fix passes a rerun": a
+ * release build serves a Claude first mate the app's tools as commands through its command tool,
+ * and its answer, sent as a command line, still reaches the captain as a card.
+ */
+test("a Claude first mate in a release build answers through its commands", async () => {
   mockProvider = await startMockProvider();
-  launched = await launchClaudeSeat({ mockProvider, env: SHIPPED_SWITCH });
-  await askFirstmate(launched.page, "How is the crew doing?");
-  const requests = () => claudeSeatRequests(mockProvider as MockProviderServer);
-  await expect.poll(() => requests().length, { timeout: 30_000 }).toBeGreaterThan(0);
-  for (const body of requests()) {
-    const names = requestToolNames(body);
-    expect(names).toContain(`${CLAUDE_SEAT_TOOL_PREFIX}emit_card`);
-    expect(names).not.toContain(`${CLAUDE_SEAT_TOOL_PREFIX}${SEAT_COMMAND_TOOL_NAME}`);
+  launched = await launchClaudeSeat({ mockProvider });
+  await askFirstmate(launched.page, `How is the crew doing? ${ANSWER_PROMPT_MARKER}`);
+  await expect(shownCard(launched.page, MOCK_ANSWER_TITLE)).toBeVisible({ timeout: 30_000 });
+  // The request after the card's line carries that line as the conversation's call.
+  const seat = mockProvider;
+  const answered = () =>
+    providerToolCalls(claudeSeatRequests(seat).at(-1) ?? "")
+      .filter((call) => call.name === "emit_card")
+      .map((call) => call.args.title);
+  await expect.poll(answered, { timeout: 30_000 }).toEqual([MOCK_ANSWER_TITLE]);
+  const requests = claudeSeatRequests(seat);
+  for (const body of requests) {
+    const names = requestToolNames(body).filter((name) => name.startsWith(CLAUDE_SEAT_TOOL_PREFIX));
+    expect(names.sort()).toEqual([
+      `${CLAUDE_SEAT_TOOL_PREFIX}${SEAT_COMMAND_TOOL_NAME}`,
+      `${CLAUDE_SEAT_TOOL_PREFIX}read_more`,
+    ]);
+    expect(servedInstructions(body)).toContain("infinitary-card-axi emit");
   }
 });

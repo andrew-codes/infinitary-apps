@@ -62,14 +62,20 @@ extension PhoneJourney {
         XCTAssertTrue(reportDone.waitForAbsence(timeout: 10), app.debugDescription)
         XCTAssertTrue(photo.exists, "Reporting leaves the card where it was")
 
-        // A message gets the sample's one fixed reply, and stays on this phone; sending closes the keyboard (MessageComposer).
+        // A message gets the sample's one fixed reply, and stays on this phone; sending closes the keyboard except beside a card's pager (MessageComposer).
         let input = app.textFields["message-box"]
         focusForPhoneTyping(input, in: app); input.typeText("When is the plant swap?")
         tapOnPhone(app.buttons["send-message"])
         let reply = app.descendants(matching: .any).matching(identifier: "last-turn-reply").firstMatch
         XCTAssertTrue(reply.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertTrue(reply.label.contains("This is a sample, so your message stayed on this phone."), reply.label)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForAbsence(timeout: 10), "Sending closes the keyboard")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // Beside a card's pager a send keeps the keyboard, so the message stands as the last turn above the box.
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "Sending beside the card's pager keeps the keyboard")
+            try await dismissKeyboardForProbe()
+        } else {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForAbsence(timeout: 10), "Sending closes the keyboard")
+        }
         picture("sample-reply")
 
         // Answering a card takes it off the stack, and its task moves to Done.

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "server-never-paused",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "macOS no longer pauses a first mate that runs with its window closed",
+      "body": "When a Mac runs out of memory and disk space, macOS can pause whole apps until someone resumes them. The first mate that keeps running with its window closed, and a Mac that runs work for it, now tell macOS not to pause them. macOS may pause another app instead, such as a browser.",
+      "noPicture": "No screen changes: the server only withdraws a permission macOS gives every such app.",
+      "noDocsSite": "The docs site has no page on what macOS does to apps when memory runs out, and there is nothing to set or press.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

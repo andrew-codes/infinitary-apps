@@ -7,6 +7,7 @@ import { importsOf } from "../scripts/affected-journeys";
 import {
   chooseRequest,
   GENERATED_CONTRACT,
+  packageTestJob,
   phoneDecision,
   type RequestSelection,
   requestJobs,
@@ -16,6 +17,7 @@ import {
 } from "../scripts/affected-phone";
 import { legacyJobName } from "../scripts/ci-job-names.mjs";
 import { AFFECTED_REQUEST_TITLE } from "../scripts/phone-last-pass";
+import { WHOLE_REQUEST_TITLES } from "../scripts/phone-repeat-request";
 import { PHONE_DEVICES, PHONE_PART_TIMES, PHONE_PARTS } from "../scripts/phone-test-plan";
 import { workflowString, workflowValue } from "./helpers/releaseWorkflows";
 
@@ -564,6 +566,8 @@ describe("the native gate on an affected request", () => {
             name !== "Restore the passes of this run's earlier attempts" &&
             !SHARED_BUILD_STEPS.includes(name) &&
             name !== PASS_TIMES &&
+            // A dealt job alone keeps its record for the next request, as it keeps its pass times.
+            name !== "Keep the passes for the branch's next request" &&
             !SKIPPED_STEPS.includes(name),
         ),
       );
@@ -734,6 +738,64 @@ describe("a rerun of a failed phone job", () => {
   });
 });
 
+// Fix 2 of the phone queue review, the captain's "a request after a failed one keeps the parts that passed, when edits
+// since reach none of them": every dealt job and the request itself keep their pass records where the branch's next
+// request downloads them, and that request hands them and the failed version to the chooser.
+describe("a phone request after a failed one", () => {
+  type WithStep = Step & { with?: Plain };
+  const native = workflow.jobs[NATIVE_JOB].steps as WithStep[];
+  const request = workflow.jobs.request.steps as WithStep[];
+  const record = native.find(
+    (step) => step.name === "Keep the passes for the branch's next request",
+  )!;
+  const kept = request.find((step) => step.name === "Keep the passes this request kept")!;
+  const download = request.find((step) => step.name === "Fetch the passes of the failed request")!;
+  const chooser = request.find((step) => step.id === "request-select")!;
+  const temp = { runner: { temp: "/runner/temp" }, matrix: { key: "job-3" } };
+  const value = (step: WithStep, field: string) => workflowString(String(step.with?.[field]), temp);
+
+  it("keeps each job's record of the passes the gate wrote, whatever the gate's end, under a name the next request reads", () => {
+    const gate = native.find(isGate)!;
+    expect(value(record, "path")).toBe(workflowString(String(gate.env?.PHONE_PASSES), temp));
+    expect(native.indexOf(record)).toBeGreaterThan(native.indexOf(gate));
+    for (const status of [{}, { failed: true }, { cancelled: true }])
+      expect(
+        holds(
+          condition(record),
+          { github: { event_name: "workflow_dispatch" }, matrix: { passes: "[]" } },
+          status,
+        ),
+      ).toBe(true);
+    // A rerun of the job replaces its record with the one holding every attempt's passes.
+    expect(record.with?.overwrite).toBe(true);
+    expect(matchesGlob(value(record, "name"), value(download, "pattern"))).toBe(true);
+    expect(matchesGlob(value(kept, "name"), value(download, "pattern"))).toBe(true);
+    expect(chooser.run).toContain('--kept "$RUNNER_TEMP/phone-kept/passes.json"');
+    expect(value(kept, "path")).toBe("/runner/temp/phone-kept/passes.json");
+  });
+
+  it("downloads the failed request's records before the chooser and hands it the failed version", () => {
+    expect(request.indexOf(download)).toBeLessThan(request.indexOf(chooser));
+    expect(download.with?.["run-id"]).toBe("${{ steps.last-pass.outputs.failed_run }}");
+    expect(chooser.env?.FAILED).toBe("${{ steps.last-pass.outputs.failed }}");
+    expect(chooser.run).toContain('--failed-passes "$RUNNER_TEMP/failed-passes"');
+    expect(value(download, "path")).toBe("/runner/temp/failed-passes");
+    const branch = { github: { event_name: "workflow_dispatch" }, inputs: { evidence_run: "" } };
+    expect(
+      holds(condition(download), {
+        ...branch,
+        steps: { "last-pass": { outputs: { failed_run: "46991048859" } } },
+      }),
+    ).toBe(true);
+    expect(
+      holds(condition(download), {
+        ...branch,
+        steps: { "last-pass": { outputs: { failed_run: "" } } },
+      }),
+    ).toBe(false);
+  });
+});
+
 // INF-1343 (the captain's "Stop a failing pull request check at its first failed part" and
 // "Upload the 530 MB phone results only when a check fails"); since INF-2139 the early stop
 // belongs to a complete branch selection and its edited-part passes, and since INF-2811 to any
@@ -764,6 +826,18 @@ describe("a failing phone check", () => {
     // A check that hands on no stop_early, as the phone release's call and a job dealt nothing do, never stops early.
     expect(workflowString(gate.env!.INFINITARY_PHONE_STOP_EARLY!, { needs: {} })).toBe("0");
     expect(workflowValue(String(native.strategy["fail-fast"]), { needs: {} })).toBe(false);
+  });
+  // INF-19681: a part near its time limit fails the change that ran it, never a release or main's run, which hold others'.
+  it("fails a part near its time limit on a branch's own request alone, and not on a starved one", () => {
+    const gate = stepsThatRun(OFF).find(isGate) as Step;
+    const fails = (github: Plain, inputs: Plain = {}) =>
+      workflowString(gate.env!.INFINITARY_PHONE_NEAR_LIMIT!, { github, inputs });
+    const branch = { ...BRANCH_REQUEST, workflow: "phone" };
+    expect(fails(branch)).toBe("1");
+    expect(fails(branch, { starve: true })).toBe("0");
+    expect(fails({ ...branch, ref: "refs/heads/main" })).toBe("0");
+    // A call's github.workflow is its caller's name.
+    expect(fails({ ...branch, workflow: "Infinitary to TestFlight" })).toBe("0");
   });
   it("keeps the whole results only when the job failed or recorded, and its logs and pictures always", () => {
     for (const virtualMac of [OFF, TOGETHER]) {
@@ -950,10 +1024,11 @@ describe("the phone check on request", () => {
 describe("a request that names one device", () => {
   const PLACEMENT = "Keep the chosen and left parts";
   const native = workflow.jobs[NATIVE_JOB];
-  // A change whose test code edits talk-tasks and only reaches join-read and rest, with the phone app's screens edited.
+  // A change whose test code edits talk-tasks and only reaches join-read, fold and rest, with the phone app's screens edited.
   const reach = [
     { part: "join-read", distance: 1, why: "reached" },
     { part: "talk-tasks", distance: 0, why: "edited", repeat: true },
+    { part: "fold", distance: 1, why: "reached" },
     { part: "rest", distance: 1, why: "reached" },
   ] as const;
   const kept = reach.map((each) => each.part);
@@ -986,8 +1061,8 @@ describe("a request that names one device", () => {
         ]);
     },
   );
-  // INF-4241 piece 9: the iPad's and the Duo's passes are the parts the chooser named for them, which hold a short pass
-  // the iPhone does not run when the change edits the phone app's screens; the iPhone runs the reached parts.
+  // DOP-535: when the change edits the phone app's screens, the iPad's and the Duo's passes are the nearby parts whose
+  // rows name each; the iPhone runs every reached part.
   it("hands each other device its own parts and the iPhone the reached parts", () => {
     const passes = requestPasses(chosen());
     const parts = (device: string) =>
@@ -995,7 +1070,7 @@ describe("a request that names one device", () => {
     expect(parts("iphone")).toEqual([...kept].sort());
     expect(parts("ipad")).toEqual([...chosen().ipadParts].sort());
     expect(parts("duo")).toEqual([...chosen().duoParts].sort());
-    expect(chosen().iphoneOnly).toEqual(["join-read", "rest"]);
+    expect(chosen().iphoneOnly).toEqual(["join-read", "fold", "rest"]);
     // With no screen edited, the iPad runs only the edited part, and the Duo, which has no row for it, nothing.
     const plain = requestPasses(chooseRequest(kept, reach));
     expect(plain.filter((pass) => pass.device === "ipad").map((pass) => pass.part)).toEqual([
@@ -1069,6 +1144,27 @@ describe("affected request routing", () => {
       { device: "iphone", part: "cards-form", round: 1 },
     ]);
   });
+  // INF-16773's fix 2: the chooser's package test job takes a phone Mac and its gate, names its suites to the gate and
+  // builds and shares no app; a dealt job names none.
+  it("starts the gate of a package test job with its suites and no shared build", () => {
+    const job = packageTestJob(["InfinitaryKitTests/PhoneWordsTests"]);
+    expect(
+      holds(gateCondition(), {
+        github: { event_name: "workflow_dispatch" },
+        needs: { request: { outputs: { jobs: JSON.stringify([job]) } } },
+        matrix: job,
+        inputs: { evidence_run: "", affected: true, parts: "" },
+      }),
+    ).toBe(true);
+    expect(workflowString(gate.env!.PHONE_PACKAGE_TESTS!, { matrix: job })).toBe(
+      "InfinitaryKitTests/PhoneWordsTests",
+    );
+    for (const dealt of FULL_JOBS)
+      expect(workflowString(gate.env!.PHONE_PACKAGE_TESTS!, { matrix: dealt })).toBe("");
+    const ran = names(stepsThatRun(OFF, false, { affected: true }, BRANCH_REQUEST, {}, job));
+    for (const step of SHARED_BUILD_STEPS) expect(ran).not.toContain(step);
+    expect(ran).toContain(BOTH);
+  });
   // INF-2970's fix 1 with INF-2582's "iPhone only; iPad waits for the release check": no iPad pass is dealt when
   // every kept part runs on the iPhone alone.
   it("deals no iPad pass when the iPhone runs every kept part alone", () => {
@@ -1122,10 +1218,12 @@ describe("a phone request's last pass", () => {
     expect(title({ affected: true, last_pass: "9f74931a814210031e75483074bfb30113b22f1d" })).toBe(
       AFFECTED_REQUEST_TITLE,
     );
+    // A request of no named parts on one device, or of every part, takes the whole-request title the repeat guard
+    // reads (tests/phone-repeat-request.test.ts).
+    for (const inputs of [{ affected: false }, { affected: true, device: "ipad" }] as Plain[])
+      expect(title(inputs), JSON.stringify(inputs)).toBe(WHOLE_REQUEST_TITLES.phone[1]);
     for (const inputs of [
-      { affected: false },
       { affected: true, parts: "join-read" },
-      { affected: true, device: "ipad" },
       { affected: true, waits: true },
       { affected: true, tools: true },
     ] as Plain[])
@@ -1144,6 +1242,9 @@ describe("a phone request's last pass", () => {
     expect(steps.indexOf(find)).toBeLessThan(steps.indexOf(chooser));
     expect(chooser.env?.LAST_PASS).toBe("${{ steps.last-pass.outputs.commit }}");
     expect(find.env?.LAST_PASS).toBe("${{ inputs.last_pass }}");
+    // The captain's approved "a carried pass names the run it came from": without its run the chooser carries nothing.
+    expect(chooser.env?.LAST_PASS_RUN).toBe("${{ steps.last-pass.outputs.run }}");
+    expect(chooser.env?.FAILED_RUN).toBe("${{ steps.last-pass.outputs.failed_run }}");
   });
 });
 
@@ -1242,6 +1343,77 @@ it("sends a check dealt into one or two jobs to the small phone queue and every 
   expect(placed({})).toBe("mini-mac-phone");
 });
 
+// The captain's "i want the full priority order to be respected, not just one urgent lane": a request names its task's
+// priority, and each priority but normal has its own twin of the phone and small phone queues.
+describe("a phone request's priority", () => {
+  const queues = {
+    phone: "mini-mac-phone",
+    phone_urgent: "mini-mac-phone-urgent",
+    phone_high: "mini-mac-phone-high",
+    phone_low: "mini-mac-phone-low",
+    phone_small: "mini-mac-phone-small",
+    phone_small_urgent: "mini-mac-phone-small-urgent",
+    phone_small_high: "mini-mac-phone-small-high",
+    phone_small_low: "mini-mac-phone-small-low",
+    release_phone: "mini-mac-release-phone",
+  };
+  const placed = (inputs: Plain, small: boolean, named: Record<string, string> = queues) =>
+    workflowValue(workflow.jobs[NATIVE_JOB]["runs-on"], {
+      inputs,
+      needs: { request: { outputs: { small: String(small) } } },
+      vars: { MAC_QUEUES: JSON.stringify(named) },
+    });
+  it.each([
+    ["urgent", "mini-mac-phone-urgent", "mini-mac-phone-small-urgent"],
+    ["high", "mini-mac-phone-high", "mini-mac-phone-small-high"],
+    ["normal", "mini-mac-phone", "mini-mac-phone-small"],
+    ["low", "mini-mac-phone-low", "mini-mac-phone-small-low"],
+  ])("sends a request at %s to that priority's own queues", (priority, phone, small) => {
+    expect(placed({ priority }, false)).toBe(phone);
+    expect(placed({ priority }, true)).toBe(small);
+  });
+  // Every set of named queues that holds the required phone queue, with every request and the release's call.
+  it("never sends a job to another priority's queue, and falls back to the ordinary one, whichever queues are named", () => {
+    const optional = Object.entries(queues).filter(([kind]) => kind !== "phone");
+    let cases = 0;
+    for (let set = 0; set < 2 ** optional.length; set++) {
+      const named: Record<string, string> = {
+        phone: queues.phone,
+        ...Object.fromEntries(optional.filter((_, at) => set & (2 ** at))),
+      };
+      for (const small of [true, false])
+        for (const inputs of [
+          {},
+          ...["urgent", "high", "normal", "low"].map((priority) => ({ priority })),
+          { release: true },
+        ] as { priority?: string; release?: boolean }[]) {
+          const own = inputs.priority && inputs.priority !== "normal" ? inputs.priority : undefined;
+          const order = [
+            ...(inputs.release ? ["mini-mac-release-phone"] : []),
+            ...(small && own ? [`mini-mac-phone-small-${own}`] : []),
+            ...(small ? ["mini-mac-phone-small"] : []),
+            ...(own ? [`mini-mac-phone-${own}`] : []),
+            "mini-mac-phone",
+          ];
+          const served = Object.values(named);
+          expect(placed(inputs, small, named), JSON.stringify({ inputs, small, named })).toBe(
+            order.find((label) => served.includes(label)),
+          );
+          cases++;
+        }
+    }
+    expect(cases).toBe(3072);
+  });
+  it("offers a request the four priorities, normal unless it names one, and a call none", () => {
+    expect(workflow.on.workflow_dispatch.inputs.priority).toMatchObject({
+      type: "choice",
+      options: ["urgent", "high", "normal", "low"],
+      default: "normal",
+    });
+    expect(workflow.on.workflow_call.inputs).not.toHaveProperty("priority");
+  });
+});
+
 // Release calls inherit their caller's dispatch event, but must never run manual preselection. INF-7079's fix 5 (the
 // captain's "Split TestFlight's every-device phone check into jobs of about 20 minutes that run side by side, as branch
 // phone checks already are"): the call's own steps deal every part on every device into jobs instead
@@ -1260,7 +1432,15 @@ describe("the phone release's call", () => {
         .slice(1)
         .filter((step) => holds(condition(step), release))
         .map(label),
-    ).toEqual(["actions/checkout", "actions/setup-node", RELEASE_SELECT]);
+    ).toEqual([
+      "actions/checkout",
+      "actions/setup-node",
+      // INF-16797: phone files leave git, so a release call writes them here and hands them to its Macs.
+      "./.github/actions/phone-files",
+      RELEASE_SELECT,
+      "Pack the phone's generated files for the phone Macs",
+      "actions/upload-artifact",
+    ]);
     const deal = steps.find((step) => step.id === RELEASE_SELECT)!;
     // A manual request, and a call naming one device, deal nothing here.
     expect(holds(condition(deal), { github: BRANCH_REQUEST, inputs: { evidence_run: "" } })).toBe(

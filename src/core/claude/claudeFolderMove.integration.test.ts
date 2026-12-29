@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -192,3 +192,42 @@ describe("a live Claude session whose account moves into its own folder, on the 
     await m.close(session);
   }, 15_000);
 });
+
+/**
+ * Intent (#1808): a task that works in the project's folder itself goes on in
+ * the same conversation once that folder moved and the project was told where.
+ */
+it("a crewmate that worked in a folder that moved goes on in its conversation from the new place", async () => {
+  const m = movingAccount();
+  const folder = join(m.box.home, "code", "meter lab");
+  const moved = join(m.box.home, "Work 2027", "meter lab");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(join(m.box.home, "Work 2027"));
+  const before = await m.open({ ...crewmate(m), cwd: folder });
+  const id = before.session.sessionId;
+  await before.session.prompt("Remember the word cobalt.");
+  await transcriptLanded(m.terminal, folder, id);
+  const resume = before.session.resume();
+  if (!resume) throw new Error("the conversation has nothing to resume from");
+  await m.close(before.session);
+  renameSync(folder, moved);
+
+  const spec = crewmate(m);
+  if (spec.shape.turns !== "rolling") throw new Error("a crewmate's session rolls");
+  const after = await m.open({
+    ...spec,
+    cwd: moved,
+    shape: { ...spec.shape, record: { ...spec.shape.record, resume } },
+  });
+  await after.session.prompt("Which word?");
+
+  expect(after.failures).toEqual([]);
+  expect(after.session.sessionId).toBe(id);
+  const sent = lastRequestUserTexts();
+  expect(sent.filter((text) => text.includes("Remember the word cobalt."))).toHaveLength(1);
+  expect(sent.filter((text) => text.includes("Which word?"))).toHaveLength(1);
+  // The client tells the model where it works; the last it said is the new place.
+  const told = JSON.stringify(api.requests.at(-1)?.body);
+  expect(told.lastIndexOf(moved)).toBeGreaterThan(told.lastIndexOf(folder));
+  await m.close(after.session);
+}, 15_000);

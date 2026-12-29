@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: Instalar
 description: Descarga Infinitary estable para Mac, Linux o Windows, o consíguelo para iPhone y iPad en el App Store.
 ---
@@ -61,7 +46,6 @@ Cuando un comando pide más memoria por encima de ese límite, Windows se la nie
 ## En iPhone y iPad {#on-iphone-and-ipad}
 
 Consigue Infinitary para iPhone y iPad en el [App Store](https://apps.apple.com/app/infinitary/id6838484382).
-Para probar las versiones nuevas antes, [escribe a help@getinfinitary.com para unirte a TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request).
 Consulta [iPhone y iPad](/es/iphone-and-ipad/) para ver cómo unirte a tu computadora.
 
 ## Lo que necesitas {#what-you-need}
@@ -77,12 +61,17 @@ Consulta [iPhone y iPad](/es/iphone-and-ipad/) para ver cómo unirte a tu comput
 ## Tu primer inicio {#your-first-launch}
 
 1. Abre Infinitary.
-   La ventana te da la bienvenida y muestra un botón para cada proveedor.
-2. Elige tu proveedor e inicia sesión como te lo pida: en tu navegador, con un código o con una clave que pegas.
-3. Cuando una suscripción puede responder, se abre el cuadro de mensaje y tu primer oficial está listo.
+   Tu primer oficial te da la bienvenida y pregunta dónde debe vivir.
+2. Elige **Esta computadora** para que tu primer oficial se quede en la computadora que estás usando.
+   Aparece un botón para cada proveedor.
+3. Elige tu proveedor e inicia sesión como te lo pida: en tu navegador, con un código o con una clave que pegas.
+4. Cuando una suscripción puede responder, se abre el cuadro de mensaje y tu primer oficial está listo.
 
 Configura tu primer oficial en una computadora que permanezca encendida tanto como sea posible.
 Tus otros dispositivos necesitan que tu primer oficial esté despierto.
+Para que viva en otra computadora que permanezca encendida, elige **Otra computadora** en su lugar.
+Si tu primer oficial ya funciona en otra computadora, elige **Una que ya funciona** para controlarlo desde la computadora que estás usando.
+Consulta [Primer inicio](/es/first-launch/) para cada opción.
 
 Para actualizar o quitar Infinitary más adelante, consulta [Actualizar y quitar Infinitary](/es/update-and-remove/).
 Si algo no funciona, consulta [Obtener ayuda](/es/get-help/).

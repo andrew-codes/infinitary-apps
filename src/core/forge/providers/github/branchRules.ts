@@ -4,8 +4,8 @@ import { allowanceResetOf, isSignInForgeFailure, isTransientForgeFailure } from 
  * What the active rule sets on a branch ask of a pull request's checks
  * (`GET /rules/branches/{branch}`, readable with read access): each status
  * check context a `required_status_checks` rule names, and each tool a
- * `code_scanning` rule waits on. A branch protection rule is readable only
- * by an administrator, so its required checks are not here.
+ * `code_scanning` rule waits on. A branch protection rule is no rule set, so
+ * its required checks are not here.
  */
 export type BranchCheckRules = { required: string[]; codeScanning: string[] };
 

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "project-pill-waiting-elsewhere-language",
+      "kind": "fix",
+      "area": "projects",
+      "title": "The focused project pill says how many tasks wait elsewhere in your language",
+      "body": "While a project is focused, the short line beside the top bar's project pill, such as 2 esperando en otros proyectos in Spanish, now reads in the app's language. Before, it read 2 waiting elsewhere in English in every language.",
+      "picture": {
+        "dark": "project-pill-waiting-elsewhere-language-dark.webp",
+        "light": "project-pill-waiting-elsewhere-language-light.webp",
+        "alt": "The top bar in Spanish with the infinitary project focused, its × and the line 2 esperando en otros proyectos beside it."
+      },
+      "noDocsSite": "The English Projects page already quotes the line as the app shows it; this change only brings the translated pages' quotes in line with the app's words.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

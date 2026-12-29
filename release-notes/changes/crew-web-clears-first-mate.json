@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "crew-web-clears-first-mate",
+      "kind": "fix",
+      "title": "The crew web keeps clear of your first mate",
+      "body": "With more than 96 crewmates out at once, the web of lights is a little wider, so no light covers your first mate as the web turns, on your computer, iPhone, iPad and Android.",
+      "area": "crewmates",
+      "picture": {
+        "dark": "crew-web-clears-first-mate-dark.webp",
+        "light": "crew-web-clears-first-mate-light.webp",
+        "alt": "The first mate in the middle of a tilted ring of 97 crewmates drawn as points of light, with clear space between the first mate and the nearest lights"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

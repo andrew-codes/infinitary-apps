@@ -134,7 +134,7 @@ function addresses(options: SharePageOptions): Plugin {
   };
 }
 
-export async function buildSharePage(options: SharePageOptions): Promise<void> {
+export async function buildSharePage(options: SharePageOptions, observers: readonly Plugin[] = []): Promise<void> {
   const root = join(REPO_ROOT, "src/share-page");
   rmSync(options.out, { recursive: true, force: true });
   await build({
@@ -143,8 +143,8 @@ export async function buildSharePage(options: SharePageOptions): Promise<void> {
     // The page opens at /c/<id>, so everything it loads is named from the address's root.
     base: "/",
     logLevel: "warn",
-    // The page speaks the reader's language from one script, so it bundles the catalog whole (docs/i18n.md).
-    plugins: [inlineCatalogPlugin(REPO_ROOT), addresses(options)],
+    // The page speaks the reader's language from its first draw, so each retained message includes every language.
+    plugins: [inlineCatalogPlugin(REPO_ROOT), addresses(options), ...observers],
     resolve: { alias: { "@shared": join(REPO_ROOT, "src/shared") } },
     build: {
       outDir: options.out,

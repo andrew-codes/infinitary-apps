@@ -32,18 +32,29 @@ export {
 export { withRan } from "./keptAsks";
 export {
   ClaudeFiles,
+  ClearedFiles,
   conversationFiles,
   type DueFile,
   type DueKind,
+  dueAmong,
   dueIn,
+  dueInRunning,
   dueRule,
-  keptWrites,
+  removeNamedFiles,
+  removeSavedFiles,
   rewrite as rewriteOutsideData,
-  rewriteDue as rewriteDueOutsideData,
-  textFilesUnder,
+  sessionIdsIn,
+  storeDue,
+  writeDue as writeDueOutsideData,
 } from "./outsideDataFiles";
-export { FIRSTMATE_READER, OutsideReads } from "./outsideReads";
+export { FIRSTMATE_READER, OutsideReads, READ_HOUR_MS } from "./outsideReads";
+export { OverflowWords } from "./overflowWords";
 export { type PanelAskLine, PanelAsks } from "./panelAsks";
+export {
+  DISCORD_BROKER,
+  type DiscordBinding,
+  discordIntegration,
+} from "./providers/discord/discordIntegration";
 export { forgeHostIntegration, forgeIntegrationId } from "./providers/forgeHosts";
 export {
   type GithubIntegrationGateway,
@@ -70,6 +81,16 @@ export {
 } from "./providers/inbox";
 export { type McpIntegrationOptions, mcpIntegration } from "./providers/mcp/mcpIntegration";
 export {
+  type OfferingPanel,
+  type OfferingPanels,
+  type OfferRun,
+  PANEL_FENCE,
+  type PanelOffersOptions,
+  panelConnectionId,
+  panelOffersIntegration,
+} from "./providers/panelOffers";
+export {
+  STAND_IN_COUNT,
   STAND_IN_EVENT,
   type StandInIntegrationOptions,
   standInIntegration,
@@ -79,6 +100,7 @@ export {
   type PlacedOutsideVisit,
   SavedOutsideData,
   type SavedOutsideDataOptions,
+  type SetAsideOutside,
 } from "./savedOutsideData";
 export { type IntegrationKeys, REDACTED } from "./secrets";
 export {
@@ -92,3 +114,5 @@ export {
   type TaskIntegrations,
 } from "./service";
 export { IntegrationSettingsStore } from "./store";
+export { keptOutputs, keptTaskFolders, savedOutputs, taskWordFiles } from "./taskWordFiles";
+export { textFilesUnder } from "./textFiles";

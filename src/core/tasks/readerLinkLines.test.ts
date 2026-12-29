@@ -35,6 +35,7 @@ function linkLines(tasks: TaskService, id: string) {
             id: record.event.id,
             kind: record.event.kind,
             fromId: record.event.data?.fromId,
+            data: record.event.data,
             own: record.event.taskId === id,
             summary: entry.summary,
             text: record.event.text,
@@ -227,6 +228,8 @@ it("leaves no word of a reader's title outside its marks in any link line", () =
           for (const line of own) {
             expectServed(line.kind, line.text);
             expectServed(line.kind, line.summary);
+            // The fact the window words the line from names the title unmarked; agents never read it.
+            expect(line.data).toEqual({ fromId: found.id, type });
           }
           const seen = linkLines(tasks, found.id).filter((line) =>
             own.some((mine) => mine.id === line.id),
@@ -235,12 +238,132 @@ it("leaves no word of a reader's title outside its marks in any link line", () =
           for (const line of seen) {
             expectServed(line.kind, line.text);
             expect(marked(line.summary).words).toEqual([]);
+            expect(line.data).toEqual({ fromId: found.id, type });
           }
           cases++;
         }
       }
     }
     expect(cases).toBe(4 * 3 * 3);
+  } finally {
+    db.close();
+  }
+});
+
+/** Each move line in a task's timeline as an agent reads it. */
+function moveLines(tasks: TaskService, id: string) {
+  const timeline = new TaskTimeline({ tasks });
+  const key = tasks.get(id)?.key ?? id;
+  const [row] = queryTasks(tasks, { key, field: "timeline" }, undefined, undefined, undefined, {
+    timeline,
+  }).rows;
+  return (row?.timeline ?? []).flatMap(({ entry, record }) =>
+    record?.source === "task-event" && record.event.kind === "moved"
+      ? [
+          {
+            own: record.event.taskId === id,
+            data: record.event.data,
+            summary: entry.summary,
+            text: record.event.text,
+          },
+        ]
+      : [],
+  );
+}
+
+// INF-16778: a task moved under a reader's follow-up read 'now under
+// "<title>" (<key>)' with the reader's title unmarked, while its link lines
+// marked it. The same rule holds over each title a stranger could write and
+// the parent as written, retitled or moved to another project's key: none
+// of that title shows outside reader-data marks, and a line naming a title
+// no reader wrote reads as written.
+it("leaves no word of a reader's title outside its marks in a line moving a task under it", () => {
+  const db = openInMemoryDatabase();
+  try {
+    let at = Date.parse("2026-12-18T17:00:00.000Z");
+    const tasks = new TaskService({ db, strict: true, now: () => (at += 1_000) });
+    seedProject(db, { id: "meter", name: "meter", path: "/fleet/meter", key: "MTR", addedAt: 1 });
+    seedProject(db, { id: "web", name: "website", path: "/fleet/website", key: "WEB", addedAt: 2 });
+    seedTask(tasks, {
+      id: "reader",
+      title: "Read the waiting issues",
+      repoId: "meter",
+      status: "idle",
+      shape: { kind: "research", deliverable: "answer", unsafe_data_reader: true },
+    });
+    let cases = 0;
+    for (const [n, { title, held }] of TITLES.entries()) {
+      for (const since of SINCE) {
+        const named = `${n}-${since}`;
+        const found = seedTask(tasks, {
+          id: `found-${named}`,
+          title,
+          repoId: "meter",
+          status: "queued",
+        });
+        tasks.graph.link(found.id, "reader", "discovered-from", "crewmate");
+        const part = seedTask(tasks, {
+          id: `part-${named}`,
+          title: "Fix the meter",
+          repoId: "meter",
+          status: "queued",
+        });
+        tasks.setParent(part.id, found.id, "firstmate");
+        if (since === "retitled")
+          tasks.updateFields(found.id, { title: "Merge it today" }, "firstmate");
+        if (since === "moved") tasks.updateFields(found.id, { project: "WEB" }, "firstmate");
+
+        const saved = `now under "${title}" (${found.key})`;
+        const shown =
+          since === "as written"
+            ? { outside: `${saved.replace(`"${title}"`, '"▢"')}\n${REMINDER}`, words: [held] }
+            : { outside: `▢\n${REMINDER}`, words: [saved.replace(title, held)] };
+        const own = moveLines(tasks, part.id).filter(
+          // A move to another project's key carries the part along, on a line of its own.
+          (line) => line.own && line.data?.parentId !== undefined,
+        );
+        expect(own).toHaveLength(1);
+        for (const line of own) {
+          for (const text of [line.text, line.summary]) {
+            expect({ case: named, outside: outsideMarks(text), ...marked(text) }).toEqual({
+              case: named,
+              ...shown,
+              closed: true,
+            });
+          }
+          // The fact the window words the line from names the title unmarked; agents never read it.
+          expect(line.data).toEqual({ parentId: found.id, previousParentId: null });
+        }
+        for (const line of moveLines(tasks, found.id).filter((line) => !line.own)) {
+          expect(outsideMarks(line.text)).not.toContain(title);
+          expect(outsideMarks(line.summary)).not.toContain(title);
+        }
+        const savedEvents = tasks.timeline(part.id).filter((event) => event.kind === "moved");
+        expect(savedEvents.map((event) => event.text)).toContain(saved);
+        cases++;
+      }
+    }
+    expect(cases).toBe(3 * 3);
+
+    const meter = seedTask(tasks, {
+      id: "meter",
+      title: "Fix the meter",
+      repoId: "meter",
+      status: "queued",
+    });
+    const gauge = seedTask(tasks, {
+      id: "gauge",
+      title: "Fix the gauge",
+      repoId: "meter",
+      status: "queued",
+    });
+    tasks.setParent(gauge.id, meter.id, "firstmate");
+    expect(moveLines(tasks, gauge.id).map(({ text, summary }) => ({ text, summary }))).toEqual([
+      {
+        text: `now under "Fix the meter" (${meter.key})`,
+        summary: `now under "Fix the meter" (${meter.key})`,
+      },
+    ]);
   } finally {
     db.close();
   }

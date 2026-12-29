@@ -1,6 +1,5 @@
-import { savedButtonLabelSaid } from "./cardLeave.ts";
 import { type PastCard, scriptChooser } from "./cards";
-import { SETTLED_BY_REPLY_ACTION_ID } from "./endedCard.ts";
+import { PUT_OFF_BY_REPLY_ACTION_ID, SETTLED_BY_REPLY_ACTION_ID } from "./endedCard.ts";
 import {
   cardTextSaid,
   englishOf,
@@ -39,6 +38,8 @@ export function pastEndingSaid(
       // Its author marked the captain's reply as settling it (#454): the
       // captain's words decided it, never a choice of the author's.
       if (ending.actionId === SETTLED_BY_REPLY_ACTION_ID) return said("pastEndingSettledByReply");
+      // Its author put it off on the captain's thread words: their words chose the moment.
+      if (ending.actionId === PUT_OFF_BY_REPLY_ACTION_ID) return said("pastEndingPutOffByReply");
       if (ending.by === "firstmate") return said("pastEndingFirstmateChose", { label });
       if (ending.by === "crewmate") return said("pastEndingCrewmateChose", { label });
       // The app's choice under a Decision cards setting (docs/fleet.md), never the captain's.
@@ -50,6 +51,7 @@ export function pastEndingSaid(
     case "author-withdrawal":
       return said("pastEndingAuthorWithdrawal");
     case "host-withdrawal":
+      if (ending.quietMerge) return said("pastEndingQuietMerge");
       return said("pastEndingHostWithdrawal");
     case "task-retired":
       return said("pastEndingTaskRetired");
@@ -63,7 +65,7 @@ export function pastEndingSaid(
 /** The chosen button's label as the ending saved it, the app's own button as the fact it was worded from. */
 function chosenLabel(ending: NamedEnding): string | SaidPart {
   if (ending.label === undefined) return saidPart("pastEndingAnOption");
-  return savedButtonLabelSaid(ending.actionId, ending.label) ?? ending.label;
+  return ending.labelSaid ?? ending.label;
 }
 
 /**
@@ -73,7 +75,10 @@ function chosenLabel(ending: NamedEnding): string | SaidPart {
  */
 export function pastEndingWords(ending: NamedEnding): string {
   const fact = pastEndingSaid(ending);
-  return wordSaid(fact) ?? englishOf(fact);
+  return (
+    wordSaid(fact) ??
+    englishOf(pastEndingSaid(ending, ending.label ?? saidPart("pastEndingAnOption")))
+  );
 }
 
 /** A closed card's ending with a choice its body's own script made credited as its resolution did. */
@@ -100,6 +105,7 @@ export function pastCardEndingWords(past: Pick<PastCard, "ending" | "author">): 
  */
 export function pastCardEndingSaid(past: Pick<PastCard, "ending" | "author" | "body">): Said {
   const ending = namedEnding(past);
+  if (ending.labelSaid) return pastEndingSaid(ending);
   const fact = ending.label === undefined ? undefined : cardTextSaid(ending.label, past.body);
   const part = fact && saidPartSchema.safeParse(fact);
   return pastEndingSaid(ending, part?.success ? part.data : chosenLabel(ending));

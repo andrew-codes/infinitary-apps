@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "a-no-keeps-no-yes",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Answering No no longer counts as your yes",
+      "body": "When a crewmate's card asked for your consent as a question, sending your answers was kept as your yes even if you picked No, and later work on the task could rely on it. The app now keeps a yes only when you pick an answer that says yes, and the card names that answer before you send. Picking No, skipping the question or writing words of your own keeps nothing.",
+      "picture": {
+        "dark": "a-no-keeps-no-yes-dark.webp",
+        "light": "a-no-keeps-no-yes-light.webp",
+        "alt": "A card asking Run one live check with your own meter account, with No picked; below it, Send my answers is kept as your yes to one live check, only if you choose Yes, sign in once with my account"
+      },
+      "noDocsSite": "No page describes how a yes on a crewmate's card is kept.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

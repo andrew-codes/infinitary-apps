@@ -8,7 +8,7 @@ import {
   readValue,
   zeroFill,
 } from "./bringReaders";
-import { type BoundSource, readSource } from "./bringSource";
+import { type BoundBring, readSource } from "./bringSource";
 
 /** How a bring's output holds its secrets, and which of them to read. */
 export type BringHow = {
@@ -33,17 +33,21 @@ export type BringRead =
  * and reads its output by the bring's shape, on whichever computer the
  * source is on: the home for a bring here, the computer that runs work for
  * a bring there (docs/secrets.md, "Bringing secrets from another tool").
- * The output buffer is filled with zeros before this returns.
+ * A page's key is read by the task's own browser, so it always comes
+ * captured. The output buffer is filled with zeros before this returns.
  */
 export async function readBrought(
-  source: BoundSource,
+  source: BoundBring,
   base: NodeJS.ProcessEnv,
   limitMs: number,
   how: BringHow,
   captured?: SourceOutput,
 ): Promise<BringRead> {
   const output =
-    captured ?? (await readSource(source, base, limitMs).catch(() => ({ failed: {} }) as const));
+    captured ??
+    (source.kind === "page"
+      ? "changed"
+      : await readSource(source, base, limitMs).catch(() => ({ failed: {} }) as const));
   if (output === "changed" || output === "too-large") return { ended: output };
   if ("failed" in output) return { failed: output.failed };
   try {

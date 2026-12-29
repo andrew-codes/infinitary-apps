@@ -36,6 +36,8 @@ export type AgyCommandPlay = {
   stderr?: string;
   /** Waits for one line on stdin (a pasted code) before it exits. */
   readCode?: boolean;
+  /** What it prints on stdout once it has read the code, as agy prints why a sign-in failed. */
+  afterCode?: string;
   /** Never exits on its own; only a stop ends it. */
   hang?: boolean;
   /**
@@ -225,7 +227,9 @@ function playCommand(): void {
       lines.close();
       const exitCode = scenario.exit ?? 0;
       writeFolderTokenIfNeeded(exitCode, scenario);
-      process.exit(exitCode);
+      if (scenario.afterCode)
+        process.stdout.write(scenario.afterCode, () => process.exit(exitCode));
+      else process.exit(exitCode);
     });
   } else if (scenario.hang) {
     setInterval(() => {}, 60_000);

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "final-copy-check-queue",
+      "reason": "Release workflow only: a release's final copy check asks for its own queue on the project's Macs; no app behavior change."
+    }
+  ]
+}

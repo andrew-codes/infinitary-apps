@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "input-voice-input-adherence-props",
+      "reason": "The design adherence lint now accepts every prop Input and VoiceInput declare, Input's input element attributes included, instead of warning on them, with tests tying both rules to the components' declared props; nothing in the app changes."
+    }
+  ]
+}

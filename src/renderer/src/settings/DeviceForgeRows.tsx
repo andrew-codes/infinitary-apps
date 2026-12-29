@@ -39,6 +39,11 @@ import { useDeviceSignIns } from "./useDeviceSignIns";
  * flow runs on that computer: its code to read is drawn in the aside under
  * the row, and that computer finishes the sign-in itself.
  *
+ * A computer that keeps several accounts on a host (`forgeAccounts`) has a
+ * chip for the host at its group's foot once it is signed in there, which
+ * adds another account. One sign-in is drawn once (`signInRow`): under the
+ * row it signs in, or at the foot when it adds an account.
+ *
  * A computer that signs in to GitLab and GitHub Enterprise from here
  * (`servers`) has a chip for each kind at its group's foot, "+ GitLab":
  * GitLab's browser code runs there like GitHub's, and a key typed here goes
@@ -72,20 +77,24 @@ export function deviceForgeRows(devices: DeviceSignIns[]): DeviceForgeRow[] {
   return devices.flatMap((device) => {
     const forges = device.signIns?.forges;
     if (!forges) return [];
-    return forges.hosts.map((host) => ({
-      deviceId: device.deviceId,
-      host: host.host,
-      hostName: host.name,
-      place: signInPlace(device),
-      inReach: device.reach === "in-reach",
-      connecting: device.reach === "connecting",
-      ...(device.updating ? { updating: true as const } : {}),
-      ...(device.restarting ? { restarting: true as const } : {}),
-      signIn: forges.signIns.find((entry) => entry.host === host.host) ?? null,
-      githubCli:
-        forges.githubCli === true && (host.server?.kind ?? kindByName(host.host)) === "github",
-      ...(host.server ? { server: host.server } : {}),
-    }));
+    // One row per account a computer holds on a host, or one row saying it holds none.
+    return forges.hosts.flatMap((host) => {
+      const onHost = forges.signIns.filter((entry) => entry.host === host.host);
+      return (onHost.length > 0 ? onHost : [null]).map((signIn) => ({
+        deviceId: device.deviceId,
+        host: host.host,
+        hostName: host.name,
+        place: signInPlace(device),
+        inReach: device.reach === "in-reach",
+        connecting: device.reach === "connecting",
+        ...(device.updating ? { updating: true as const } : {}),
+        ...(device.restarting ? { restarting: true as const } : {}),
+        signIn,
+        githubCli:
+          forges.githubCli === true && (host.server?.kind ?? kindByName(host.host)) === "github",
+        ...(host.server ? { server: host.server } : {}),
+      }));
+    });
   });
 }
 
@@ -127,8 +136,40 @@ export function deviceForgeServers(device: DeviceSignIns): ForgeServerView[] {
   );
 }
 
-/** A server sign-in open for one computer: which, and the form on screen. */
-type DeviceKeyForm = KeyForm & { deviceId: string };
+/** The sign-in a row draws, by its key; null for a row that holds none. */
+const keyOf = (row: DeviceForgeRow) => row.signIn && (row.signIn.key ?? row.signIn.host);
+
+/**
+ * The one row of a computer an open sign-in on `host` draws under: the
+ * account it names by its key, else the host's row still to sign in, or to
+ * sign in again. None means it adds an account, so it draws at the group's
+ * foot; a server's only row keeps its form, which signs that account in again.
+ */
+export function signInRow(
+  own: readonly DeviceForgeRow[],
+  host: string,
+  key?: string,
+): DeviceForgeRow | undefined {
+  const onHost = own.filter((row) => row.host === host);
+  if (key) return onHost.find((row) => keyOf(row) === key);
+  return (
+    onHost.find((row) => !row.signIn) ??
+    onHost.find((row) => keyOf(row) === host && row.signIn?.state === "needs_reauth") ??
+    (onHost.length === 1 && onHost[0]?.server ? onHost[0] : undefined)
+  );
+}
+
+/** The hosts whose further account a computer adds from its foot: those it signs in to with a code and is signed in to. */
+export function deviceForgeAddable(device: DeviceSignIns): ComputerForges["hosts"] {
+  const forges = device.signIns?.forges;
+  if (!forges || !device.forgeAccounts || !device.flows || device.reach !== "in-reach") return [];
+  return forges.hosts.filter(
+    (host) => !host.server && forges.signIns.some((signIn) => signIn.host === host.host),
+  );
+}
+
+/** A server sign-in open for one computer: which, the form on screen, and the account's row it opened from. */
+type DeviceKeyForm = KeyForm & { deviceId: string; key?: string };
 
 /** Each computer that runs work as its own group, after the first mate's computer's. */
 export function DeviceForgeRows() {
@@ -139,17 +180,32 @@ export function DeviceForgeRows() {
 
   const signIn = useCallback(
     (row: DeviceForgeRow) => {
-      if (!devices.find((device) => device.deviceId === row.deviceId)?.flows) return;
+      const device = devices.find((entry) => entry.deviceId === row.deviceId);
+      if (!device?.flows) return;
+      const key = keyOf(row);
       // A host signed in to by its address signs in again the same way.
       if (row.server) {
-        setForm({ deviceId: row.deviceId, host: row.host, server: row.server });
+        setForm({
+          deviceId: row.deviceId,
+          host: row.host,
+          server: row.server,
+          ...(key ? { key } : {}),
+        });
         return;
       }
       setForm(null);
-      void window.infinitary.forges.signIn(row.host, row.deviceId).catch(() => {});
+      // A home from before several accounts knows only the host, not an account's key.
+      const target = (device.forgeAccounts && key) || row.host;
+      void window.infinitary.forges.signIn(target, row.deviceId).catch(() => {});
     },
     [devices],
   );
+
+  /** The host's code sign-in there naming no account: whichever one is approved on its page is added. */
+  const addAccount = useCallback((deviceId: string, host: string) => {
+    setForm(null);
+    void window.infinitary.forges.signIn(host, deviceId).catch(() => {});
+  }, []);
 
   // The host's card for a computer that needs its own sign-in lands here,
   // in Settings -> Integrations, with that sign-in to start, so the code -
@@ -165,13 +221,31 @@ export function DeviceForgeRows() {
       return;
     }
     if (!device?.flows) return;
-    const row = rows.find(
+    const onHost = rows.filter(
       (entry) => entry.deviceId === pending.deviceId && entry.host === pending.host,
     );
+    const named = pending.account
+      ? onHost.find((entry) => entry.signIn?.user === pending.account)
+      : undefined;
+    // The waiting work's account is not the one signed in there: it signs in beside it.
+    if (
+      pending.account &&
+      !named &&
+      onHost.some((entry) => entry.signIn) &&
+      deviceForgeAddable(device).some((host) => host.host === pending.host)
+    ) {
+      useShellStore.getState().clearPendingDeviceForgeSignIn();
+      landOnForge({ ...pending, adding: true });
+      addAccount(pending.deviceId, pending.host);
+      return;
+    }
+    // As on the first mate's computer, only a sign-in through GitHub CLI starts no code.
+    const codes = (entry: DeviceForgeRow) => entry.server || entry.signIn?.way !== "cli";
+    const row = named ?? onHost.find(codes) ?? onHost[0];
     if (row) {
       useShellStore.getState().clearPendingDeviceForgeSignIn();
-      landOnForge(pending);
-      if ((!row.signIn || row.server) && row.inReach) signIn(row);
+      landOnForge({ ...pending, key: row.signIn?.key });
+      if (row.inReach && codes(row)) signIn(row);
       return;
     }
     const servers = deviceForgeServers(device);
@@ -182,12 +256,12 @@ export function DeviceForgeRows() {
     // address: gitlab.com by its name, another host by the kind this
     // computer's own projects there are stamped with.
     const host = pending.host;
-    const named = kindByName(host);
-    const open = (kind: string | undefined) => {
-      const server = servers.find((entry) => entry.kind === kind) ?? servers[0];
+    const kind = kindByName(host);
+    const open = (wanted: string | undefined) => {
+      const server = servers.find((entry) => entry.kind === wanted) ?? servers[0];
       if (server) setForm({ deviceId: device.deviceId, host, server });
     };
-    if (named) open(named);
+    if (kind) open(kind);
     else
       void window.infinitary.forges
         .list()
@@ -195,7 +269,7 @@ export function DeviceForgeRows() {
           open([...view.hosts, ...view.signIns].find((entry) => entry.host === host)?.server?.kind),
         )
         .catch(() => open(undefined));
-  }, [pending, rows, devices, signIn]);
+  }, [pending, rows, devices, signIn, addAccount]);
 
   const stop = (flow: DeviceSignInFlow) => {
     void window.infinitary.auth.cancel(flow.signInId).catch(() => {});
@@ -274,53 +348,104 @@ export function DeviceForgeRows() {
             </ComputerGroup>
           );
         }
-        const listed = new Set(own.map((row) => row.host));
-        // A browser code for a host it has no row for yet draws under its chips.
-        const loose = flows?.filter(
-          (entry) => entry.target === "forge" && !listed.has(entry.providerId),
-        );
+        // Each open sign-in with its one row; one without a row draws at the foot.
+        const drawn = (flows ?? [])
+          .filter((flow) => flow.target === "forge")
+          .map((flow) => ({ flow, row: signInRow(own, flow.providerId, flow.signInKey) }));
+        const loose = drawn.filter((entry) => !entry.row);
         const formHere = form?.deviceId === device.deviceId ? form : null;
-        const formUnderRow = formHere && listed.has(formHere.host) ? formHere : null;
-        const foot = servers.length > 0 && flows && (
+        const formRow = formHere && signInRow(own, formHere.host, formHere.key);
+        const addable = flows ? deviceForgeAddable(device) : [];
+        const chips = [
+          ...addable.map((host) => ({
+            kind: kindByName(host.host),
+            chip: (
+              <HostChip
+                key={host.host}
+                host={host}
+                chip={`${host.host}@${device.deviceId}`}
+                label={m.settingsForgeSignInTo({
+                  host: m.settingsForgeServerOn({ name: host.name, where: worded.where }),
+                })}
+                busy={drawn.some((entry) => entry.flow.providerId === host.host)}
+                onConnect={() => addAccount(device.deviceId, host.host)}
+              />
+            ),
+          })),
+          ...servers.map((server) => ({
+            kind: server.kind,
+            chip: (
+              <HostChip
+                key={server.kind}
+                host={{ host: keyFormStartHost(server.kind), name: server.name }}
+                chip={`${server.kind}@${device.deviceId}`}
+                label={m.settingsForgeSignInTo({
+                  host: m.settingsForgeServerOn({ name: server.name, where: worded.where }),
+                })}
+                busy={false}
+                onConnect={() =>
+                  // GitLab opens on gitlab.com, whose address the person
+                  // changes for their own server; GitHub Enterprise opens empty.
+                  setForm({
+                    deviceId: device.deviceId,
+                    host: keyFormStartHost(server.kind),
+                    server,
+                  })
+                }
+              />
+            ),
+          })),
+        ].sort((one, other) => forgeChipRank(one.kind) - forgeChipRank(other.kind));
+        /** One open code sign-in, under its row, or at the foot for an account to add. */
+        const stepFor = (flow: DeviceSignInFlow, row?: DeviceForgeRow) => {
+          const step = computerFlow(flow, now);
+          if (!step) return null;
+          const host = flow.providerId;
+          const offered = device.signIns?.forges?.hosts.find((entry) => entry.host === host);
+          const name = row?.hostName ?? offered?.name ?? host;
+          const adds = addable.some((entry) => entry.host === host);
+          const again = row
+            ? () => signIn(row)
+            : adds
+              ? () => addAccount(device.deviceId, host)
+              : undefined;
+          return (
+            <SignInStep
+              key={step.key}
+              flow={step}
+              providerName={name}
+              place={worded}
+              page={name}
+              onAnswer={() => {}}
+              onCancel={() => stop(flow)}
+              {...(again ? { onNewCode: again } : {})}
+              onClose={() => stop(flow)}
+            >
+              {row?.githubCli && row.inReach && !row.server && (
+                // The code's alternative, as this computer's own GitHub sign-in
+                // offers it: that computer asks its own GitHub CLI, and its row
+                // turns signed in once it kept the sign-in.
+                <div data-device-forge-cli={row.deviceId}>
+                  <GitHubCliLine
+                    address={row.host}
+                    where={row.place.where}
+                    ask={() => window.infinitary.forges.signInWithCli(row.host, row.deviceId)}
+                    onDone={() => stop(flow)}
+                  />
+                </div>
+              )}
+            </SignInStep>
+          );
+        };
+        const foot = flows && (chips.length > 0 || loose.length > 0) && (
           <div data-device-forge-servers={device.deviceId} style={{ display: "contents" }}>
-            <div className="fm-connect-chips" data-connect-chips="computer">
-              {servers.map((server) => (
-                <HostChip
-                  key={server.kind}
-                  host={{ host: keyFormStartHost(server.kind), name: server.name }}
-                  chip={`${server.kind}@${device.deviceId}`}
-                  label={m.settingsForgeSignInTo({
-                    host: m.settingsForgeServerOn({ name: server.name, where: worded.where }),
-                  })}
-                  busy={false}
-                  onConnect={() =>
-                    // GitLab opens on gitlab.com, whose address the person
-                    // changes for their own server; GitHub Enterprise opens empty.
-                    setForm({
-                      deviceId: device.deviceId,
-                      host: keyFormStartHost(server.kind),
-                      server,
-                    })
-                  }
-                />
-              ))}
-            </div>
-            {loose?.map((flow) => {
-              const step = computerFlow(flow, now);
-              return step ? (
-                <SignInStep
-                  key={step.key}
-                  flow={step}
-                  providerName={flow.providerId}
-                  place={worded}
-                  page={flow.providerId}
-                  onAnswer={() => {}}
-                  onCancel={() => stop(flow)}
-                  onClose={() => stop(flow)}
-                />
-              ) : null;
-            })}
-            {formHere && !formUnderRow && formFor(device, formHere)}
+            {chips.length > 0 && (
+              <div className="fm-connect-chips" data-connect-chips="computer">
+                {chips.map((entry) => entry.chip)}
+              </div>
+            )}
+            {loose.map(({ flow }) => stepFor(flow))}
+            {formHere && !formRow && formFor(device, formHere)}
           </div>
         );
         return (
@@ -332,22 +457,23 @@ export function DeviceForgeRows() {
             foot={foot || undefined}
           >
             {own.map((row) => {
-              const key = `${row.deviceId}:${row.host}`;
-              const flow = flows?.find(
-                (entry) => entry.target === "forge" && entry.providerId === row.host,
-              );
+              const key = `${row.deviceId}:${row.signIn?.key ?? row.host}`;
+              const flow = drawn.find((entry) => entry.row === row)?.flow;
               const starting = Boolean(flow && !flow.notice && !flow.ended);
-              const step = flow ? computerFlow(flow, now) : null;
+              // One sign-in at a time on a host, whichever row or the foot draws it.
+              const open =
+                drawn.some((entry) => entry.flow.providerId === row.host) ||
+                formHere?.host === row.host;
               return (
                 <div key={key} data-forge-block="">
                   <DeviceForgeRowLine
                     row={row}
                     starting={starting}
-                    open={Boolean(flow) || formUnderRow?.host === row.host}
+                    open={open}
                     signInOff={!flows ? REMOTE_SIGN_IN_UPDATE_NOTE : undefined}
                     onSignIn={() => signIn(row)}
                     onSignOut={() =>
-                      void window.infinitary.forges.signOut(row.host, row.deviceId).catch(() => {})
+                      window.infinitary.forges.signOut(keyOf(row) || row.host, row.deviceId)
                     }
                   />
                   {row.signIn && (
@@ -359,36 +485,8 @@ export function DeviceForgeRows() {
                     />
                   )}
                   {!flows && <SignInNeedsUpdate />}
-                  {step && flow && (
-                    <SignInStep
-                      key={step.key}
-                      flow={step}
-                      providerName={row.hostName}
-                      place={wordedPlace(row.place)}
-                      page={row.hostName}
-                      onAnswer={() => {}}
-                      onCancel={() => stop(flow)}
-                      onNewCode={() => signIn(row)}
-                      onClose={() => stop(flow)}
-                    >
-                      {row.githubCli && row.inReach && !row.server && (
-                        // The code's alternative, as this computer's own GitHub sign-in
-                        // offers it: that computer asks its own GitHub CLI, and its row
-                        // turns signed in once it kept the sign-in.
-                        <div data-device-forge-cli={row.deviceId}>
-                          <GitHubCliLine
-                            address={row.host}
-                            where={row.place.where}
-                            ask={() =>
-                              window.infinitary.forges.signInWithCli(row.host, row.deviceId)
-                            }
-                            onDone={() => stop(flow)}
-                          />
-                        </div>
-                      )}
-                    </SignInStep>
-                  )}
-                  {formUnderRow?.host === row.host && formFor(device, formUnderRow)}
+                  {flow && stepFor(flow, row)}
+                  {formHere && formRow === row && formFor(device, formHere)}
                 </div>
               );
             })}
@@ -413,7 +511,7 @@ function DeviceForgeRowLine({
   /** Its aside is open: one sign-in at a time. */
   open: boolean;
   onSignIn: () => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<unknown>;
   signInOff?: string;
 }) {
   const view = computerForgeRowView(row);
@@ -421,7 +519,7 @@ function DeviceForgeRowLine({
   // Signed in through GitHub CLI there, it signs in again there: the row checks again (Check now).
   const cli = row.signIn?.way === "cli";
   const [checking, setChecking] = useState(false);
-  // Why that computer's GitHub CLI still did not sign in, under the row.
+  // Why that computer's GitHub CLI still did not sign in, or its sign-out was refused, under the row.
   const [problem, setProblem] = useState("");
   const lineFit = useOverflowTitle(notSignedIn ? view.line : undefined);
   // Signed in, or asked to sign in again, the dot's word is drawn beside it.
@@ -435,6 +533,7 @@ function DeviceForgeRowLine({
         className="fm-forges-row"
         data-device-forge-row={row.deviceId}
         data-forge-host={row.host}
+        data-forge-key={row.signIn?.key}
         data-forge-state={row.signIn?.state ?? "none"}
       >
         <span className="fm-forges-dot">
@@ -505,7 +604,12 @@ function DeviceForgeRowLine({
                   id: "sign-out",
                   label: m.settingsForgeSignOut(),
                   tone: "danger",
-                  onSelect: onSignOut,
+                  onSelect: () => {
+                    setProblem("");
+                    void onSignOut().catch((caught: unknown) =>
+                      setProblem(caught instanceof Error ? caught.message : String(caught)),
+                    );
+                  },
                 },
               ]}
             />

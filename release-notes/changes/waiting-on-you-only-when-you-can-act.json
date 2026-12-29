@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "waiting-on-you-only-when-you-can-act",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Waiting on you lists only work you can act on now",
+      "body": "A step only you can do now lists under Queued while its card waits on other work or a new version, and its row says what brings the card up. A merge card waiting for its crewmate to show a newer version no longer puts its task under Waiting on you. Tasks, its counts and your iPhone, iPad and Android phone all read the same.",
+      "picture": {
+        "dark": "waiting-on-you-only-when-you-can-act-dark.webp",
+        "light": "waiting-on-you-only-when-you-can-act-light.webp",
+        "alt": "Tasks with a put-off step under Waiting on you, a task whose merge card is held under Working, and under Queued a step whose card waits for a tag"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

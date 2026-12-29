@@ -1,4 +1,5 @@
-import { KEY_FORMATS } from "../keyFormats";
+import { type OnScreenKind, onScreenDetails, SSH_ADDRESS } from "@shared/privateDetails";
+import { plainQuotes } from "@shared/searchText";
 
 /**
  * The feedback guard (docs/feedback.md, "The guard"): before a draft is
@@ -55,34 +56,22 @@ const PUBLIC_WORDS = new Set([
   "localhost",
 ]);
 
-// i18n-exempt: the guard's refusal is read by a crewmate, in English
-const PATTERNS: ReadonlyArray<{ kind: PatternKind; pattern: RegExp }> = [
-  { kind: "email address", pattern: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
-  {
-    kind: "home-folder path",
-    pattern: /(?:\/Users\/|\/home\/|[A-Za-z]:[\\/]Users[\\/])[^\s/\\'"`)<>]+/g,
-  },
-  { kind: "home-folder path", pattern: /~\/[^\s'"`)<>]+/g },
-  {
-    kind: "network address",
-    pattern: /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g,
-  },
-  { kind: "network address", pattern: /\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b/g },
-  {
-    kind: "network address",
-    pattern: /\b(?:[0-9A-Fa-f]{1,4}:){1,6}:(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,5})?\b/g,
-  },
-  ...Object.values(KEY_FORMATS).map((pattern) => ({ kind: "key" as const, pattern })),
+/**
+ * The home-folder paths the guard refuses; emails, network addresses and keys come from the one list of private
+ * details (`@shared/privateDetails`), which the screen hides too, and so does a user name at a computer's local name,
+ * which the screen leaves drawn.
+ */
+const HOME_PATTERNS: readonly RegExp[] = [
+  /(?:\/Users\/|\/home\/|[A-Za-z]:[\\/]Users[\\/])[^\s/\\'"`)<>]+/g,
+  /~\/[^\s'"`)<>]+/g,
 ];
 
-/**
- * Text as the guard compares it: curly apostrophes and quotes as straight
- * ones, so "Kun’s Mac mini" held is found as "Kun's Mac mini" written, and
- * the other way round. Each is one character, so places do not move.
- */
-function plain(text: string): string {
-  return text.replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"');
-}
+// i18n-exempt: the guard's refusal is read by a crewmate, in English
+const LISTED_KIND: Record<OnScreenKind, PatternKind> = {
+  email: "email address",
+  address: "network address",
+  key: "key",
+};
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -98,7 +87,7 @@ export function usableIdentifiers(held: readonly HeldIdentifier[]): HeldIdentifi
   const seen = new Set<string>();
   const out: HeldIdentifier[] = [];
   for (const entry of held) {
-    const value = plain(entry.value.trim());
+    const value = plainQuotes(entry.value.trim());
     const key = value.toLowerCase();
     if (!value || PUBLIC_WORDS.has(key) || seen.has(key)) continue;
     seen.add(key);
@@ -123,7 +112,7 @@ export function guardMatches(text: string, held: readonly HeldIdentifier[]): Gua
   };
   // A longer value is looked for first and blanked once found, so the
   // account inside a folder or a sign-in is not named a second time.
-  const compared = plain(text);
+  const compared = plainQuotes(text);
   let rest = compared;
   for (const entry of usableIdentifiers(held)) {
     const pattern = heldPattern(entry.value);
@@ -132,10 +121,11 @@ export function guardMatches(text: string, held: readonly HeldIdentifier[]): Gua
     add({ kind: entry.kind, text: hit[0] });
     rest = rest.replace(new RegExp(pattern.source, "giu"), (found) => " ".repeat(found.length));
   }
-  for (const { kind, pattern } of PATTERNS) {
-    for (const hit of compared.matchAll(new RegExp(pattern.source, pattern.flags)))
-      add({ kind, text: hit[0] });
-  }
+  for (const detail of onScreenDetails(compared))
+    add({ kind: LISTED_KIND[detail.kind], text: detail.text });
+  for (const hit of compared.matchAll(SSH_ADDRESS)) add({ kind: LISTED_KIND.email, text: hit[0] });
+  for (const pattern of HOME_PATTERNS)
+    for (const hit of compared.matchAll(pattern)) add({ kind: "home-folder path", text: hit[0] });
   return found;
 }
 

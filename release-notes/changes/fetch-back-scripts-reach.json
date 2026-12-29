@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "fetch-back-scripts-reach",
+      "reason": "Changes only which of the project's own tests a branch check runs: an edit to the release fetch-back, fetch or patience scripts now selects the release handoff and fetch-back tests that run them, and nothing in the app changes."
+    }
+  ]
+}

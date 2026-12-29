@@ -1,0 +1,8 @@
+# The crew commands' .cmd launchers (docs/axi-commands.md): their list of
+# allowed commands, arguments kept whole from Windows PowerShell 5.1's
+# and PowerShell 7's command lines, and the crew shell's --exec without
+# shell interpolation, each script run in Git Bash as the launchers run
+# it. It writes only throwaway folders under the runner account's
+# temporary folder.
+name: Run the crew commands' launchers in Git Bash on Windows
+test: src/core/axi/windowsLauncher.integration.test.ts

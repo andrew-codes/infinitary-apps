@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "devices-names-this-computer-in-your-language",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Settings → Devices names this computer in your language",
+      "body": "The map, the list and the lines about versions, links and the firewall now say this computer in the language Infinitary speaks. Before, they said it in English in every language.",
+      "picture": {
+        "dark": "devices-names-this-computer-in-your-language-dark.webp",
+        "light": "devices-names-this-computer-in-your-language-light.webp",
+        "alt": "The Devices map in French, with the computer at its center named Cet ordinateur"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

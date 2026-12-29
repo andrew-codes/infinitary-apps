@@ -14,8 +14,8 @@
   --rail-width:300px;
   /* layout - the voice input: one line is the pill, and the radius stays half of it at every height */
   --prompt-height:calc(var(--space-7) + var(--space-1));
-  --prompt-radius:calc(var(--prompt-height) / 2);
+  --prompt-radius:calc(var(--prompt-height) / 2 * min(1, var(--corners, 1)));
   /* layout - a card's reply field: one line of --text-sm is the pill (2px is its hairline), and the radius stays half of it at every height */
   --reply-height:calc(var(--text-sm) * var(--leading-body) + 2 * var(--space-2) + 2px);
-  --reply-radius:calc(var(--reply-height) / 2);
+  --reply-radius:calc(var(--reply-height) / 2 * min(1, var(--corners, 1)));
 }

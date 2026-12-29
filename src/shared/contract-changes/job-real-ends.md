@@ -1,0 +1,4 @@
+A computer that runs work says how a background job really ended there and where its output is.
+`inf:work:job-exit` takes five new optional fields: `output`, the file on that computer the job's output is in, with `transcript` when it is a subagent's transcript; `outcome`, `completed` or `failed`, for a Claude client's background task that ran to its end, whose answer is then the `tail`, or `stopped`, for one that neither that computer nor the client's own end stopped, such as its crewmate did; `unseen`, for a job whose end nobody saw; `paused`, for one that computer's pause for an update stopped; and `startedAt`, when that run of the job started on that computer's clock, since a resumed subagent runs again under its id.
+The request's `callId` names the run the same way.
+A computer sends them only to a home that lists this change; an older home hears the same end without them, a task that ran to its end as an exit 0 or 1.

@@ -23,6 +23,7 @@ function session(takesIdleLetGo: boolean, letGo = true) {
     inReach: () => true,
     takesIdleLetGo: () => takesIdleLetGo,
     takesFirstSteer: () => false,
+    takesBackgroundCommands: () => false,
     copy: async () => {},
     interrupted: () => "",
     unheard: () => "",

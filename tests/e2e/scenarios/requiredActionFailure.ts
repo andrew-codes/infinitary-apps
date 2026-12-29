@@ -8,7 +8,9 @@ export const ACTION_REPAIR_REPLY =
  * INF-1137 friction 2: the first mate answers on the app-owned card, not in
  * main chat. Its line says it will arrange repair, a handoff, so it names no
  * message and the captain's report stays open (the captain's "a handoff
- * stays open").
+ * stays open"). It sends the reply alone, leaving body out: a step's card
+ * refuses a body sent beside a reply and writes nothing
+ * (`docs/required-actions.md`).
  */
 export const requiredActionFailure: Scenario =
   () =>
@@ -24,9 +26,6 @@ export const requiredActionFailure: Scenario =
           args: {
             id,
             task_id: id.replace("card-fm-required-action-", ""),
-            title: "Rebuild help",
-            body: "<p>The original instructions stay unchanged.</p>",
-            actions: [],
             reply: ACTION_REPAIR_REPLY,
           },
         },

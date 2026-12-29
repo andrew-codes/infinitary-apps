@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "dictation-tries-the-other-graphics-card",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Dictation moves to your other graphics when a small graphics card runs out of memory",
+      "body": "On a Linux computer with a small NVIDIA or AMD graphics card beside Intel or AMD graphics, dictation now moves to the other graphics when the first card runs out of memory, and your words appear as usual. Before, every recording failed. Where no graphics on the computer can hold the speech model, the line under the message box now says dictation needs about 2.5 GB of graphics card memory, instead of only that it could not transcribe.",
+      "noPicture": "The one view that changes is a line of words under the message box, which the body quotes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

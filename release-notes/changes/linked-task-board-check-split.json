@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linked-task-board-check-split",
+      "reason": "Tests only: the bounded check of a board built while a linked task changes runs its 164 cases as four tests, one per write, so each fits the unit test time limit on a loaded Linux check; nothing in the app changes."
+    }
+  ]
+}

@@ -26,6 +26,7 @@ import { crewmateSessionsDir } from "../paths";
 import { compactionNow } from "../session/compaction";
 import { seedTask } from "../tasks/seedTask";
 import type { TaskService } from "../tasks/taskService";
+import { PURGE_SETTLE_MS } from "./crewRuntime";
 
 fakeCrewTimersEachTest();
 
@@ -130,6 +131,29 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
     expect(h.supervisor.sessions.accountHasActiveTurns("acct-home")).toBe(true);
   });
 
+  // INF-17743: the purge sweeps no programs holding a task's folders, so it
+  // ends a running turn's command inside its limit before the abort, which
+  // never reaches that command.
+  it("ends each purged task's commands, those inside their limit included, before it aborts the turn", async () => {
+    const crewmate = fakeCrewmate();
+    const kills: unknown[] = [];
+    const h = setup(crewmate, {
+      killJobs: (taskId, also) => kills.push([taskId, also, crewmate.aborts.length]),
+    });
+    const { taskId } = await h.supervisor.intake.commission({
+      title: "Count presses",
+      intent: intentOf("make the meter count every press"),
+    });
+    await tick();
+
+    const purging = h.supervisor.purgeAllTasks();
+    await vi.advanceTimersByTimeAsync(PURGE_SETTLE_MS);
+    await purging;
+    // Its turn not yet aborted when the kill came.
+    expect(kills).toEqual([[taskId, { inLimit: true }, 0]]);
+    expect(crewmate.aborts).toHaveLength(1);
+  });
+
   it("answers a stop and a cancel that find no running turn, and restores a cancel whose abort failed", async () => {
     const crewmate = fakeCrewmate();
     const h = setup(crewmate);
@@ -192,9 +216,9 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
     h.supervisor.watch.deliverJobResult("t-left", "[job] the background wait ended");
     expect(await h.supervisor.steer.steerCrewmate("t-left", "carry on")).toBe("mid-turn");
     await vi.waitFor(() => expect(crewmate.promptCalls.length).toBeGreaterThan(0));
-    const again = await h.supervisor.sessions.resumeTask("t-left");
+    const again = await h.supervisor.sessions.resumeTask("t-left", "lane-resume");
     expect(again.session).toBe(crewmate);
-    expect(await h.supervisor.sessions.resumeTask("t-left")).toBe(again);
+    expect(await h.supervisor.sessions.resumeTask("t-left", "lane-resume")).toBe(again);
 
     expect(h.sessionSpecs).toHaveLength(1);
     expect(h.specs[0]).toMatchObject({ resumeToken: "/sessions/t-left.jsonl" });
@@ -225,7 +249,7 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
     crewmate.abort = vi.fn(() => aborting.promise);
     const cancelling = h.supervisor.sessions.interruptCrewmate(taskId, "cancel");
 
-    await expect(h.supervisor.sessions.resumeTask(taskId)).rejects.toThrow(
+    await expect(h.supervisor.sessions.resumeTask(taskId, "lane-resume")).rejects.toThrow(
       "already has a crewmate that is stopping",
     );
     await tick();
@@ -374,7 +398,7 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
       crewmate.finishPrompt();
       await tick();
       expect(await h.supervisor.sessions.releaseConversation(taskId)).toBe(true);
-      await h.supervisor.sessions.resumeTask(taskId);
+      await h.supervisor.sessions.resumeTask(taskId, "lane-resume");
       await tick();
     };
     await reopen();
@@ -403,7 +427,10 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
     });
     await tick();
     const rule = () => compactionNow(h.sessionSpecs[0]?.compaction);
-    expect(rule()).toEqual({ maxContextTokens: 300_000, belowPriceStep: true });
+    // Automatic's 300,000, sooner by the tool text a crewmate on commands is spared.
+    expect(rule()).toEqual({ maxContextTokens: expect.any(Number), belowPriceStep: true });
+    expect(rule()?.maxContextTokens).toBeLessThan(300_000);
+    expect(rule()?.maxContextTokens).toBeGreaterThan(250_000);
     point = 500_000;
     expect(rule()).toEqual({ maxContextTokens: 500_000 });
     point = "model";

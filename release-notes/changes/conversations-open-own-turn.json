@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "conversations-open-own-turn",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Fewer long pauses when Infinitary starts or a work computer comes back",
+      "body": "When Infinitary started with many finished jobs to tell your crew about, or a computer that runs work came back with many tasks, it opened every crewmate's conversation again in one go, and the window could pause for one to three seconds. It now opens them one at a time and lets you keep typing and scrolling in between. A review of work on that computer is also less likely to stop because it starts before the work it reviews is ready.",
+      "noPicture": "Nothing on screen looks different: the app pauses less often.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -440,9 +440,7 @@ test("Check for updates finds a release published within the same four hours, by
     const version = page.locator('[data-setting="version"]');
     const button = version.getByRole("button", { name: UPDATE_WORDS.check, exact: true });
     const line = version.locator("[data-update-line]");
-    await expect(line).toHaveText(
-      `${UPDATE_NOTICES.latest("stable")} ${UPDATE_STEP_WORDS.checked("now")}`,
-    );
+    await expect(line).toHaveText(`${UPDATE_NOTICES.latest("stable")} ${m.updateCheckedNow()}`);
     await untilFocused(button);
     expect(await button.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
     // Tab reaches it: away and back again, once the stops before it hold still. The local
@@ -490,7 +488,7 @@ test("Check for updates finds a release published within the same four hours, by
     await expect(button).toBeVisible();
     await pressKey(button, "Enter");
     await expect(line).toHaveText(
-      `${UPDATE_NOTICES.available("0.1.32")} ${UPDATE_STEP_WORDS.checked("now")} ${UPDATE_STEP_WORDS.restarts}`,
+      `${UPDATE_NOTICES.available("0.1.32")} ${m.updateCheckedNow()} ${UPDATE_STEP_WORDS.restarts}`,
     );
     await expect(button).toBeFocused();
     await expect(page.getByRole("button", { name: "Update available: 0.1.32" })).toBeVisible();

@@ -65,3 +65,33 @@ it("does not forward Pi turn cancellation to a bound tool", async () => {
   await execute("cancel-1", {}, controller.signal);
   expect(received).toBeUndefined();
 });
+
+// Intent: the served prompt trim (the fixed-context budgets): a label a call template shows says
+// nothing a session holding the schema does not read in the field's description.
+it("serves a session no schema title label, and keeps a parameter named title", async () => {
+  const { piToolsOf } = await import("./toolSpec");
+  const [tool] = piToolsOf([
+    boundTool({
+      name: "file",
+      label: "File",
+      description: "File a task.",
+      parameters: Type.Object({
+        title: Type.String({ description: "Sentence-case title" }),
+        origin: Type.Optional(
+          Type.String({ title: "Automation id", description: "The automation answered" }),
+        ),
+      }),
+      run: () => ({ text: "Filed." }),
+    }),
+  ]);
+  expect(JSON.parse(JSON.stringify(tool?.parameters))).toEqual({
+    type: "object",
+    required: ["title"],
+    properties: {
+      title: { type: "string", description: "Sentence-case title" },
+      origin: { type: "string", description: "The automation answered" },
+    },
+  });
+  const prepare = tool?.prepareArguments as (args: unknown) => unknown;
+  expect(prepare({ title: "Fix the pin" })).toEqual({ title: "Fix the pin" });
+});

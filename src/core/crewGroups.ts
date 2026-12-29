@@ -17,6 +17,11 @@ import { hostPlatform } from "./platform";
  *     └ infinitary-crew-<task>.slice  one per task, its programs' memory counted together
  *       └ infinitary-task-<task>-<n>.scope   one per program the app started
  *
+ * Where systemd-oomd watches the person's session for memory pressure (Ubuntu's
+ * default), it watches the crew slice too, at a lower limit (`watchCrewPressure`):
+ * otherwise it picks among the app's group and the crew's by what the kernel
+ * scanned last, and that is often the app (#759).
+ *
  * The crew slice runs at a lower processor weight, Linux's counterpart of the
  * Mac's below-the-UI clamp (`atUtilityQos`), and holds every task program under
  * one memory ceiling: the computer's memory less a reserve for the app and the
@@ -59,6 +64,22 @@ export const SWAP_SHARE = 1 / 8;
 export const APP_RESERVE_MAX_SHARE = 0.5;
 /** A reserve that grew by less than this leaves the slice as it is. */
 export const RESERVE_STEP_BYTES = 64 * MIB;
+/**
+ * The crew slice's memory pressure limit, as a share of the lowest one
+ * systemd-oomd holds the person's session to: 25% under Ubuntu's 50%.
+ *
+ * Too high, and the session's own limit makes the pick. systemd-oomd acts on a group after 20 seconds
+ * above its limit, but skips one whose memory was last scanned over 30 seconds
+ * ago, and the kernel stops scanning a runaway once its swap share is full. So
+ * the crew has to pass its limit within 10 seconds of that. A crew stalled for
+ * just the session's limit passes half of it in 7 seconds and four fifths in
+ * 16, the kernel's average being over 10.
+ *
+ * Too low, and a second task's program is stopped after the runaway is gone:
+ * systemd-oomd acts again after 15 seconds, when that average has only come
+ * down to about 21% (docs/helper/memory-guard.md).
+ */
+export const OOMD_LIMIT_SHARE = 0.5;
 
 export type CrewCeiling = {
   /** Installed memory, or the lower limit of a container or slice above the person's systemd. */
@@ -305,6 +326,7 @@ async function detect(host: CrewHost): Promise<CrewGroups> {
     );
   }
   if (!probe.ok) return { kind: "off", why: "scope-refused" };
+  await watchCrewPressure(host, env, managerGroup);
   return {
     kind: "on",
     crewFolder: join(CGROUP_ROOT, managerGroup, CREW_PARENT_SLICE, CREW_SLICE),
@@ -314,6 +336,63 @@ async function detect(host: CrewHost): Promise<CrewGroups> {
     oomPolicy,
     ...ceiling,
   };
+}
+
+/** What systemd-oomd holds a group to that is watched with no limit of its own, in percent. */
+const OOMD_DEFAULT_LIMIT = 60;
+
+/**
+ * The lowest memory pressure limit, in percent, systemd-oomd is asked to hold
+ * any of the units `systemctl show` answered for to; undefined where none is
+ * watched. systemd prints a limit as a share of 2^32, and 0 where none is set.
+ */
+export function oomdPressureLimit(shown: string): number | undefined {
+  const limits = shown.split(/\n\s*\n/).flatMap((unit) => {
+    if (!/^ManagedOOMMemoryPressure=kill$/m.test(unit)) return [];
+    const set = Number(unit.match(/^ManagedOOMMemoryPressureLimit=(\d+)$/m)?.[1] ?? 0);
+    return [set > 0 ? (set / 2 ** 32) * 100 : OOMD_DEFAULT_LIMIT];
+  });
+  return limits.length > 0 ? Math.min(...limits) : undefined;
+}
+
+/**
+ * Has systemd-oomd watch the crew slice itself wherever it watches the session
+ * around it. Where it watches nothing there the slice stays unwatched, so the
+ * app never brings a stop to a computer that had none. A call of its own,
+ * whose refusal leaves the ceiling and the groups on; before systemd 250 a
+ * person's systemd takes the setting and never tells systemd-oomd.
+ *
+ * The units are asked rather than `oomctl`: a systemd-oomd that started before
+ * its bus policy loaded, as on a fresh install, never answers it, and each call
+ * then waits 25 seconds.
+ */
+async function watchCrewPressure(
+  host: CrewHost,
+  env: NodeJS.ProcessEnv,
+  managerGroup: string,
+): Promise<void> {
+  const units = ["-.slice", ...managerGroup.split("/").filter(Boolean)];
+  const shown = await host.run(
+    "systemctl",
+    ["show", "--property=ManagedOOMMemoryPressure,ManagedOOMMemoryPressureLimit", "--", ...units],
+    env,
+  );
+  const limit = shown.ok ? oomdPressureLimit(shown.out) : undefined;
+  if (limit === undefined) return;
+  // Never 0, which systemd reads as no limit of its own.
+  const crewLimit = Math.max(1, Math.floor(limit * OOMD_LIMIT_SHARE));
+  await host.run(
+    "systemctl",
+    [
+      "--user",
+      "set-property",
+      "--runtime",
+      CREW_SLICE,
+      "ManagedOOMMemoryPressure=kill",
+      `ManagedOOMMemoryPressureLimit=${crewLimit}%`,
+    ],
+    env,
+  );
 }
 
 let appMost = 0;
@@ -385,9 +464,8 @@ export function forgetCrewProgram(unit: string): void {
 /**
  * The words that start `file args` in the task's group, or undefined where the
  * groups are off. `systemd-run` makes the scope, moves itself into it and execs
- * the program, so the pid, signals, output and exit status stay the program's
- * own. `runtimeDir` is where `systemd-run` reaches the person's systemd, for a
- * caller whose environment lacks `XDG_RUNTIME_DIR`.
+ * the program in its place. `runtimeDir` is where `systemd-run` reaches the
+ * person's systemd, for a caller whose environment lacks `XDG_RUNTIME_DIR`.
  */
 export function inTaskGroup(
   owner: string,

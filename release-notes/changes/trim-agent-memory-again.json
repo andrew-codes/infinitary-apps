@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-agent-memory-again",
+      "reason": "Docs-only repo rule: AGENTS.md states the edited-test rule more briefly and drops a table row that repeated it; how the project itself is developed, nothing a person notices."
+    }
+  ]
+}

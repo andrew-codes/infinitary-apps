@@ -7,10 +7,12 @@ import {
 import type { HooksChange } from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
 import type { ImageGenerationRow } from "@shared/imageGeneration";
+import type { ShareRequest } from "@shared/listingShare";
 import { PolicyLocked } from "@shared/managedPolicy";
 import { projectPanelItemOf } from "@shared/projectPanels";
 import { projectRunbookOf } from "@shared/runbooks";
 import type { SummaryPoint, SummaryPointView } from "@shared/summaryPoint";
+import type { VideoGenerationChoice } from "@shared/videoGeneration";
 import {
   type SearchService,
   WEB_SEARCH_PLAN_PROVIDERS,
@@ -31,8 +33,9 @@ import { modelLookup } from "./pi/modelRuntime";
  * the app's cost limit (docs/usage.md, "The cost limit"), the reporting
  * connection (docs/usage-report.md), the Crew actions pick
  * (docs/managed-policy.md, "Approval modes"), where long conversations summarize
- * (INF-6693), the Web search list's switches (docs/web-search.md) and the Image
- * generation list's switches (docs/image-generation.md). The dispatcher
+ * (INF-6693), the Web search list's switches (docs/web-search.md), the Image
+ * generation list's (docs/image-generation.md) and the Video generation
+ * list's switch and model (docs/video-generation.md). The dispatcher
  * spreads them into its table, so it stays under the size check's ceiling.
  */
 export function plainSettingsChannels(
@@ -40,6 +43,9 @@ export function plainSettingsChannels(
     CoreServices,
     | "runbooks"
     | "removeRunbook"
+    | "startShare"
+    | "madeItems"
+    | "added"
     | "projectFiles"
     | "projectPanels"
     | "costLimit"
@@ -52,6 +58,7 @@ export function plainSettingsChannels(
     | "deviceSignIns"
     | "webSearchKeys"
     | "images"
+    | "videos"
     | "policy"
     | "hooks"
   > &
@@ -84,10 +91,23 @@ export function plainSettingsChannels(
       await services.projectFiles.applyPanel(named.repoId, id, commit);
       return services.projectPanels.views(services.runbooks.projectsAllowed());
     },
+    "inf:settings:share": (item: ShareRequest) => services.startShare(item),
+    "inf:settings:listings:mine": () => services.madeItems(),
     // The same removal as the first mate's, by the installer's queue (docs/runbooks.md, "Adding and removing").
     "inf:settings:runbooks:remove": async (id: string) => {
       await services.removeRunbook(id);
       return services.runbooks.list();
+    },
+    // What was added from elsewhere (docs/personal-panels.md, "Updates and withdrawals").
+    "inf:settings:added-panels:get": () => services.added.panels(),
+    "inf:settings:added-panels:remove": async (id: string) => {
+      await services.added.removePanel(id);
+      return services.added.panels();
+    },
+    "inf:settings:added:update": (id: string) => services.added.update(id),
+    "inf:settings:added:turn-on": async (id: string) => {
+      await services.added.turnOn(id);
+      return { ok: true as const };
     },
     "inf:settings:personal-resources:get": () =>
       !personalOff() && services.settings.getPersonalResourcesEnabled(),
@@ -137,6 +157,11 @@ export function plainSettingsChannels(
     "inf:settings:image-generation:set": (row: ImageGenerationRow, allowed: boolean) => {
       services.settings.setImageGenerationRow(row, allowed);
       return services.images.view();
+    },
+    "inf:settings:video-generation:get": () => services.videos.view(),
+    "inf:settings:video-generation:set": (change: VideoGenerationChoice) => {
+      services.settings.setVideoGeneration(change);
+      return services.videos.view();
     },
     "inf:settings:web-search:add": async (
       service: SearchService,

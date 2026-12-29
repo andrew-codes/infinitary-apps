@@ -9,6 +9,7 @@ import type { DeviceView } from "@shared/devices";
 import { forgeSignInCardId } from "@shared/forges";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import { AUTOMATIC_COMPUTER, PLACEMENT_FACTS_ORDER } from "@shared/placement";
+import type { ProjectBlock } from "@shared/projectBlocks";
 import {
   RESOURCE_ORDER,
   RESOURCE_READ_TIMEOUT_MS,
@@ -112,12 +113,15 @@ afterEach(async () => {
 /**
  * A GitHub server that asks every reader to sign in, as GitHub asks of a
  * private repository, answering its first reader only after `firstAnswerMs`.
+ * With `hides`, it answers 404, as GitHub answers a sign-in for a private
+ * project of an organization that has not approved the app.
  */
-async function signInHost(firstAnswerMs = 0): Promise<number> {
+async function signInHost(firstAnswerMs = 0, hides = false): Promise<number> {
   let asked = 0;
   server = createServer(tls, (_req, res) => {
     const refuse = () => {
-      res.writeHead(401, { "WWW-Authenticate": 'Basic realm="GitHub"' });
+      if (hides) res.writeHead(404);
+      else res.writeHead(401, { "WWW-Authenticate": 'Basic realm="GitHub"' });
       res.end();
     };
     if (asked++ === 0 && firstAnswerMs > 0) setTimeout(refuse, firstAnswerMs);
@@ -215,17 +219,19 @@ const signedInThere: ComputerSignIns = {
  * The placement read's own limits count on `clock`, this worker's load clock
  * unless a case gives its own, as a request to a stand-in server does
  * (docs/test-cohorts.md, "Budgets"); `firstAnswerMs` is how long the host
- * takes to answer the read.
+ * takes to answer the read. With `block`, the host hides the project and
+ * names that organization when its API is asked.
  */
 async function commission(
   paired: boolean,
   {
     clock = unitLoadClock(),
     firstAnswerMs = 0,
-  }: { clock?: LoadClock; firstAnswerMs?: number } = {},
+    block,
+  }: { clock?: LoadClock; firstAnswerMs?: number; block?: ProjectBlock } = {},
 ) {
   nativeDeadlines = requestDeadlinesOnLoadClock(clock);
-  const port = await signInHost(firstAnswerMs);
+  const port = await signInHost(firstAnswerMs, !!block);
   const origin = `https://${HOST}:${port}/acme/ledger.git`;
   const home = scratchDir("infinitary-signin-wait-home-");
   // git reads none of this computer's own settings, and trusts the stand-in host's certificate.
@@ -243,6 +249,9 @@ async function commission(
       routedGitHosts: () => [],
       noteGit: () => {},
       rejected: () => {},
+      // One sign-in on each host, kept under the host's own name.
+      keyServing: ({ host: on }) => on,
+      keyOn: (on) => on,
     },
     resetHosts: () => [`${HOST}:${port}`],
     packaged: true,
@@ -275,7 +284,7 @@ async function commission(
     physicalComputerId: "b".repeat(64),
     tools: { git: "available" },
     projectAccess: "unavailable",
-    projectSignIn: HOST,
+    ...(block ? { projectBlock: block } : { projectSignIn: HOST }),
     signIns: signedInThere,
   };
   const work = {
@@ -321,6 +330,7 @@ async function commission(
     home: () => thisDeviceSystem(),
     forgeSignIns: () => [],
     knownForgeHosts: () => [{ host: HOST, kind: "github" }],
+    projectReading: async () => (block ? { reads: "blocked", block } : { reads: "hidden" }),
   });
   try {
     const { repo } = await ctx.repos.setup({
@@ -400,6 +410,66 @@ describe("an Automatic task for a project whose host asks for a sign-in this com
       await vi.waitFor(() =>
         expect(cards().map((card) => card.id)).toContain(forgeSignInCardId(HOST)),
       );
+    } finally {
+      dispose();
+    }
+  });
+
+  // Outside issue #1731: the host hid the project, Automatic read that as unknown, and the task
+  // waited without end on "project access could not be checked".
+  it("waits on the organization that hides the project, with a card that names it", async () => {
+    const { tasks, cards, taskId, dispose } = await commission(false, {
+      block: {
+        kind: "not-approved",
+        host: HOST,
+        organization: "acme",
+        page: `https://${HOST}/settings/connections/applications/Ov23li7sdJT3pjNDf3E7`,
+      },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(tasks.get(taskId)?.gate).toMatchObject({
+          kind: "captain",
+          ref: `forge-org:${HOST}/acme`,
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(cards().map((card) => card.title)).toContain(
+          `acme has not approved Infinitary on ${HOST}`,
+        ),
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it("waits on the organization that stops the paired computer's own sign-in, never asking for a sign-in", async () => {
+    const { tasks, cards, taskId, dispose } = await commission(true, {
+      block: {
+        kind: "not-approved",
+        host: HOST,
+        organization: "acme",
+        page: `https://${HOST}/settings/connections/applications/Ov23li7sdJT3pjNDf3E7`,
+      },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(tasks.get(taskId)?.gate?.ref).toBe(`forge-org:${HOST}/acme@${macMini.id}`),
+      );
+      const card = await vi.waitFor(() => {
+        const found = cards().find(({ title }) => title.startsWith("acme has not approved"));
+        if (!found) throw new Error("no card yet");
+        return found;
+      });
+      expect(card.meta).toBe(macMini.name);
+      expect(card.actions.map(({ effect }) => effect)).toEqual([
+        {
+          kind: "open",
+          target: "projects",
+          forgeSignInOn: { deviceId: macMini.id, host: HOST },
+        },
+      ]);
+      expect(cards().map(({ id }) => id)).not.toContain(forgeSignInCardId(HOST, macMini.id));
     } finally {
       dispose();
     }

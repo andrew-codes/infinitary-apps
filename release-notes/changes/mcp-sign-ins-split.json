@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "mcp-sign-ins-split",
+      "reason": "Internal: an MCP server's sign-ins and the words for a server that cannot be reached move out of the MCP integration's file into files of their own; every behavior, word and test is kept and nothing a person sees changes."
+    }
+  ]
+}

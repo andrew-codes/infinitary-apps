@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "package-order-mismatch-before-answer-end",
+      "reason": "A Linux computer installing its package over the connection now gives the checksum refusal when root's step took the whole deb and ended before the home's answer did. Only a package small enough to check before its answer ends, like the test's fixture, meets that order, so people see no difference. The checksum refusal test now forces both orders."
+    }
+  ]
+}

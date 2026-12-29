@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "swipe-kept-when-checks-line-refreshes",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A card you swipe no longer comes back because its checks line refreshed",
+      "body": "With Swipe to decide on, a merge card you swiped could come back a few seconds later, unsent, when the line saying how long ago its checks finished updated during the 4 seconds you have to undo. Your choice now goes. A card whose words or buttons changed still comes back for you to look at again, and the question before Discard or Review carefully no longer closes when only that line updates.",
+      "noPicture": "The card and the swipe look the same as before; what changed is that the card no longer comes back.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

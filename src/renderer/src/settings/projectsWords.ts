@@ -1,5 +1,6 @@
 import type { BatchHold, BatchHoldState } from "@shared/batches";
 import { shortCommit } from "@shared/buildIdentity";
+import { type RedChecks, redChecks } from "@shared/checkNames";
 import { formatDate, formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { AUTOMATIC_COMPUTER } from "@shared/placement";
@@ -10,6 +11,7 @@ import {
   type ReviewGateRecord,
   readsPullRequestChecks,
 } from "@shared/repos";
+import { runsInLabel } from "@shared/runsInWords";
 import { type DeviceSignIns, devicePlace, wordedPlace } from "@shared/signIns";
 import { AUTONOMY_WORDS, PROJECT_DELIVERY_WORDS, RIGOR_WORDS } from "@shared/vocabulary";
 
@@ -78,23 +80,20 @@ export const PROJECT_POLICY_WORDS = {
     return m.settingsProjectsReviewGate();
   },
   /**
-   * What the Merges need a review row says under its name: on, that the
-   * crew's pull requests open as drafts the merge click sends for review,
-   * and where the app found the rule when it found it; off, that they open
-   * ready for review.
+   * What Merges need a review does: on, that the crew's pull requests open
+   * as drafts the merge click sends for review; off, that they open ready
+   * for review.
    */
-  reviewGate: (record: ReviewGateRecord | undefined) => {
-    if (record?.state !== "on") return m.settingsProjectsReviewGateOff();
+  reviewGate: (record: ReviewGateRecord | undefined) =>
+    record?.state === "on" ? m.settingsProjectsReviewGateOn() : m.settingsProjectsReviewGateOff(),
+  /** Since when, and where the app found the rule, when it found it itself. */
+  reviewGateFound: (record: ReviewGateRecord | undefined) => {
+    if (record?.state !== "on") return undefined;
     const date = formatDate(record.at, { month: "short", day: "numeric" });
-    const found =
-      record.from === "rules"
-        ? m.settingsProjectsReviewGateRules({ date })
-        : record.from === "pull" && record.task
-          ? m.settingsProjectsReviewGatePull({ date, task: record.task })
-          : undefined;
-    return found
-      ? `${m.settingsProjectsReviewGateOn()} ${found}`
-      : m.settingsProjectsReviewGateOn();
+    if (record.from === "rules") return m.settingsProjectsReviewGateRules({ date });
+    return record.from === "pull" && record.task
+      ? m.settingsProjectsReviewGatePull({ date, task: record.task })
+      : undefined;
   },
   /** The Disclose AI assistance row's name and its switch's (docs/forge.md, "Disclosing AI assistance"). */
   get disclosureTitle() {
@@ -126,6 +125,13 @@ export const BATCH_OWN_WORDS = {
  */
 export type BatchFixRunPhase = "running" | "running-failed" | "failed" | "passed";
 
+/** A hold's checks where one sentence cannot say them: more than one, or one that never failed. */
+export function heldChecksList(hold: BatchHold): RedChecks | null {
+  if (hold.reason !== "checks" || hold.checks.length === 0) return null;
+  const red = redChecks(hold.checks, hold.notRun, hold.firstFailed);
+  return hold.checks.length > 1 || red.cancelled.length > 0 ? red : null;
+}
+
 /**
  * A held batch of this person's own approved changes in Settings
  * (docs/forge.md, "A held batch"): why it holds, its pull request, and the
@@ -140,6 +146,8 @@ export const BATCH_HOLD_WORDS = {
     checks.length
       ? m.settingsProjectsBatchHeldChecks({ since, checks: formatList(checks), count: changes })
       : m.settingsProjectsBatchHeldChecksUnnamed({ since, count: changes }),
+  waits: (since: string, changes: number) =>
+    m.settingsProjectsBatchHeldSince({ since, count: changes }),
   notCarried: (since: string, changes: number) =>
     m.settingsProjectsBatchHeldNotCarried({ since, count: changes }),
   noWay: (since: string) => m.settingsProjectsBatchHeldNoWay({ since }),
@@ -147,13 +155,17 @@ export const BATCH_HOLD_WORDS = {
   rules: (since: string) => m.settingsProjectsBatchHeldRules({ since }),
   /**
    * Why it holds, and since when. An unconfirmed hold carries `detail` too, so it is read
-   * first: the host never refused that merge.
+   * first: the host never refused that merge. One failed check is named here; more of them, or
+   * cancelled ones, are said by the lead line and the checks fold beside it.
    */
   summary: (hold: BatchHold, since: string, changes: number): string => {
-    if (hold.reason === "checks")
-      return hold.checks.length === 0 && hold.detail
-        ? BATCH_HOLD_WORDS.notCarried(since, changes)
+    if (hold.reason === "checks") {
+      if (hold.checks.length === 0 && hold.detail)
+        return BATCH_HOLD_WORDS.notCarried(since, changes);
+      return heldChecksList(hold)
+        ? BATCH_HOLD_WORDS.waits(since, changes)
         : BATCH_HOLD_WORDS.checks(since, hold.checks, changes);
+    }
     if (hold.reason === "rules") return BATCH_HOLD_WORDS.rules(since);
     if (hold.unconfirmed) return m.settingsProjectsBatchHeldUnconfirmed({ since });
     return hold.detail
@@ -366,6 +378,7 @@ export function projectRowWords(
     | "autonomy"
     | "rigor"
     | "runsOn"
+    | "runsIn"
     | "noChecks"
     | "origin"
     | "host"
@@ -386,6 +399,7 @@ export function projectRowWords(
   if (repo.noChecks && readsPullRequestChecks(repo)) words.push(PROJECT_ROW_WORDS.noChecks);
   if (runsWhere && repo.runsOn && repo.runsOn !== AUTOMATIC_COMPUTER)
     words.push(PROJECT_ROW_WORDS.runs(runsWhere));
+  if (repo.runsIn) words.push(m.settingsProjectsRowRunsIn({ runtime: runsInLabel(repo.runsIn) }));
   return words;
 }
 

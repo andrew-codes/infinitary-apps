@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-check-image-fill-pacman-sandbox",
+      "reason": "The daily fill of the Linux package checks' images runs its container with no-new-privileges, so pacman's download sandbox can start in the Arch Linux ARM image; only how the project checks its Linux packages changes."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "booking-journey-any-day",
+      "reason": "Changes only the project's own tests: the invented card in the booking journeys now has an expiry no date can hold, so the check that no typed card detail reaches a file no longer fails on December 29. Nothing in the app changes."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
+import { PROTOCOL_VERSION } from "@shared/ipc";
 import type { KeptFilesKeep, KeptFilesLength } from "@shared/keptFiles";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { giveToAnother, takeBack } from "../../../tests/helpers/anothersFolders";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { PlacedTasks } from "../helper/placedTasks";
 import { OutsideReads } from "../integrations/outsideReads";
 import { type AppPaths, appPathsFor } from "../paths";
+import { removeUnlocking } from "../removePastRefusals";
+import { removeAll } from "../removeWhole";
 import { openInMemoryDatabase } from "../storage/db";
+import { SettingsStore } from "../storage/settingsStore";
 import { WorkspaceService } from "../workspace/workspaceService";
 import { APP_KEPT_PARTS, CLOSED_TASK_FILES_KEPT_MS, ClosedTaskFiles } from "./closedTaskFiles";
 import { HANDOVER_IN_DIR_NAME } from "./handoverFiles";
+import { startHomeTaskFiles } from "./homeTaskFiles";
+import { KEPT_FILES_THERE } from "./keptFilesElsewhere";
+import { KeptFilesStore } from "./keptFilesStore";
 import { KeptWorkingFiles } from "./keptWorkingFiles";
 import { seedTask } from "./seedTask";
 import { TaskService } from "./taskService";
@@ -36,7 +52,10 @@ function setup(start: KeptFilesLength = "30-days") {
   const tasks = new TaskService({ db: openInMemoryDatabase(), now: () => now, strict: true });
   const workspace = new WorkspaceService(paths, {
     pool: false,
-    deleteTree: (dir) => rm(dir, { recursive: true, force: true }),
+    deleteTree: async (dir) => {
+      const [refused] = await removeUnlocking(dir);
+      if (refused) throw refused;
+    },
   });
   const reads = new OutsideReads(paths.integrationsDir);
   const kept = new KeptWorkingFiles({
@@ -96,6 +115,50 @@ function plantFolder(paths: AppPaths, id: string): void {
   writeFileSync(join(folder, "build.log"), "z".repeat(1000));
   writeFileSync(join(folder, "completions.sqlite"), "c".repeat(500));
   writeFileSync(join(folder, "browser.json"), "{}");
+}
+
+/** Settings' Keep a closed task's working files, over this computer and one work computer. */
+function settingsRow(
+  { paths, tasks, workspace, reads, now }: ReturnType<typeof setup>,
+  ask: (args: unknown) => Promise<unknown>,
+) {
+  const settings = new SettingsStore(openInMemoryDatabase());
+  settings.setKeptFilesLength("forever");
+  const control = startHomeTaskFiles(
+    {
+      pairing: {
+        list: () => [{ id: "mini", kind: "work", name: "Mini" }],
+        readable: () => true,
+      },
+      work: {
+        onWorkDevice: () => () => {},
+        inReach: () => true,
+        version: () => ({
+          contract: PROTOCOL_VERSION,
+          takesWork: true,
+          changes: [KEPT_FILES_THERE],
+        }),
+        ask: (_deviceId, _channel, args) => ask(args),
+      },
+    },
+    () => "Studio",
+    { sessions: { conversationBusy: () => false } },
+    { hasRunningJobs: () => false },
+    {
+      paths,
+      tasks,
+      placed: {
+        removeClosedTaskFiles: () => Promise.reject(new Error("no task ran there")),
+        removeClosedTaskTemp: () => Promise.reject(new Error("no task ran there")),
+      },
+      workspace,
+      leftoverPrograms: { settled: async () => {} },
+      ticker: { now, register: () => () => {} },
+      settings,
+      outsideReads: reads,
+    },
+  );
+  return { settings, control };
 }
 
 const entries = (paths: AppPaths, id: string) => readdirSync(join(paths.crewmatesDir, id)).sort();
@@ -269,6 +332,179 @@ describe("a closed task's working files kept longer", () => {
     expect(reopened.view()).toMatchObject({ tasks: 0, bytes: 0 });
     expect(readdirSync(paths.worktreeTrashDir)).toEqual([]);
   });
+
+  // INF-18864: the first task's kept folder that refused removal stopped the Remove a purge makes
+  // too, there and at every later pass. Every set of three tasks' folders.
+  it("go on Remove past every set of folders that refuse, which stay listed for the next Remove", async () => {
+    for (let set = 0; set < 8; set += 1) {
+      const { paths, tasks, kept, workspace, leftovers, pass, closed } = setup("forever");
+      const all = ["one", "two", "three"].map((id) => closed(id));
+      pass(CLOSED_TASK_FILES_KEPT_MS);
+      await leftovers.sweep();
+      const refusing = all.filter((_, place) => set & (1 << place));
+      const folders = refusing.map((task) => keptDir(paths, task.key));
+      const picture = (task: { key: string }) =>
+        join(keptDir(paths, task.key), "evidence", "after.png");
+      expect(all.filter((task) => existsSync(picture(task)))).toEqual(all);
+      for (const folder of folders) giveToAnother(folder);
+      const refusal = await kept.removeAll().then(
+        () => undefined,
+        (caught: Error) => caught.message,
+      );
+      takeBack(paths.keptFilesDir);
+
+      expect(all.filter((task) => existsSync(keptDir(paths, task.key)))).toEqual(refusing);
+      expect(kept.view().tasks).toBe(refusing.length);
+      expect(all.filter((task) => existsSync(picture(task)))).toEqual([]);
+      expect(folders.filter((folder) => refusal?.includes(folder))).toHaveLength(
+        refusing.length > 0 ? 1 : 0,
+      );
+      const noted = () =>
+        all.filter((task) => notesWith(tasks, task.id, "keptRemoved").length === 1);
+      expect(noted()).toEqual(all.filter((task) => !refusing.includes(task)));
+
+      await kept.removeAll();
+      await workspace.deletionsSettled();
+      expect(kept.view().tasks).toBe(0);
+      expect(noted()).toEqual(all);
+    }
+  });
+
+  // docs/task-retention.md, "On a computer that runs work": Remove and a purge reach each computer
+  // in reach at once, which a folder stuck on the first mate's own computer kept from them (INF-18864).
+  it("go on the other computers at a Remove that one of this computer's folders refuses", async () => {
+    const home = setup("forever");
+    const { paths, now } = home;
+    const folder = join(paths.crewmatesDir, "hull");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "build.log"), "48 rivets\n");
+    await new KeptFilesStore(
+      paths.keptFilesDir,
+      paths.worktreeTrashDir,
+      removeUnlocking,
+    ).keepLeftovers("hull", folder, ["build.log"], {
+      key: "HUL-1",
+      title: "Rivet the hull",
+      closedAt: 1,
+      until: null,
+      at: 1,
+    });
+    const asked: unknown[] = [];
+    const { control } = settingsRow(home, async (args) => {
+      asked.push(...(args as unknown[]));
+      return { tasks: [], removed: [] };
+    });
+    const stuck = join(paths.keptFilesDir, "HUL-1");
+    giveToAnother(stuck);
+    try {
+      await expect(control.removeAll()).rejects.toThrow(stuck);
+    } finally {
+      takeBack(paths.keptFilesDir);
+    }
+    expect(asked.at(-1)).toEqual({ closedBy: null, keptBy: now() });
+  });
+
+  // INF-18986: what a build left read-only in kept files, as Go leaves its module cache, stayed in
+  // the trash for good while Remove said nothing. Rule: once a Remove answers, only what another
+  // account owns is left on the disk, and the Remove says so. Every way two tasks' files can be.
+  const LEFT = {
+    writable: undefined,
+    "read-only inside": (kept) => chmodSync(join(kept, "evidence"), 0o555),
+    "read-only itself": (kept) => chmodSync(kept, 0o555),
+    "another's inside": (kept) => giveToAnother(join(kept, "evidence")),
+  } satisfies Record<string, ((kept: string) => void) | undefined>;
+  const WAYS = Object.keys(LEFT) as (keyof typeof LEFT)[];
+  it.each(WAYS.flatMap((one) => WAYS.map((two) => ({ one, two }))))(
+    "go whole on Remove, one's $one and two's $two, but for what is another's, which it says",
+    async (ways) => {
+      const { paths, kept, leftovers, pass, closed } = setup("forever");
+      onTestFinished(() => void removeAll(paths.userData));
+      onTestFinished(() => takeBack(paths.userData));
+      const all = (["one", "two"] as const).map((id) => closed(id));
+      pass(CLOSED_TASK_FILES_KEPT_MS);
+      await leftovers.sweep();
+      for (const task of all) LEFT[ways[task.id as "one" | "two"]]?.(keptDir(paths, task.key));
+
+      const refusal = await kept.removeAll().then(
+        () => undefined,
+        (caught: Error) => caught.message,
+      );
+
+      const stuck = all.filter((task) => ways[task.id as "one" | "two"] === "another's inside");
+      const files = (readdirSync(paths.worktreeTrashDir, { recursive: true }) as string[]).filter(
+        (name) => name.endsWith(".png"),
+      );
+      expect(files).toHaveLength(stuck.length);
+      expect(stuck.every((task) => files.some((file) => file.includes(task.key)))).toBe(true);
+      expect(files.some((file) => refusal?.includes(file))).toBe(stuck.length > 0);
+      expect(refusal === undefined).toBe(stuck.length === 0);
+      expect(readdirSync(paths.keptFilesDir)).toEqual(["index.json"]);
+      expect(kept.view().tasks).toBe(0);
+    },
+  );
+
+  // INF-18986: "one that still cannot be deleted is said where the person asked for the delete",
+  // on another computer's kept files too, whose refusal only that computer's log held. A shorter
+  // time is saved whatever its deletes did, so it answers its view; a Remove did not finish, so it fails.
+  it.each(
+    ["Studio", "Mini"].flatMap((computer) =>
+      ["Remove", "a shorter time"].map((asked) => ({ computer, asked })),
+    ),
+  )(
+    "name $computer when $asked could not delete a file there, once the rest is gone",
+    async ({ computer, asked }) => {
+      const home = setup("forever");
+      const there = scratchDir("infinitary-kept-there-");
+      const mini = new PlacedTasks(there);
+      const [store, dir] =
+        computer === "Mini"
+          ? [mini.kept, there]
+          : [
+              new KeptFilesStore(
+                home.paths.keptFilesDir,
+                home.paths.worktreeTrashDir,
+                removeUnlocking,
+              ),
+              home.paths.userData,
+            ];
+      onTestFinished(() => void removeAll(dir));
+      onTestFinished(() => takeBack(dir));
+      for (const key of ["HUL-1", "HUL-2"]) {
+        const folder = join(scratchDir("infinitary-kept-from-"), key);
+        mkdirSync(join(folder, "evidence"), { recursive: true });
+        writeFileSync(join(folder, "evidence", "after.png"), "x".repeat(3000));
+        await store.keepLeftovers(`task-${key}`, folder, ["evidence"], {
+          key,
+          title: "Rivet the hull",
+          closedAt: 1,
+          until: null,
+          at: 1,
+        });
+      }
+      giveToAnother(join(dir, "kept-files", "HUL-1", "evidence"));
+      chmodSync(join(dir, "kept-files", "HUL-2", "evidence"), 0o555);
+      const { control, settings } = settingsRow(home, (args) => mini.kept.answer(args));
+      home.pass(8 * DAY);
+
+      const said =
+        asked === "Remove"
+          ? await control.removeAll().then(
+              () => undefined,
+              (caught: Error) => caught.message,
+            )
+          : (await control.setLength("week")).refused;
+
+      expect(said).toMatch(
+        new RegExp(`^${computer} could not delete some of the files: .*HUL-1.*after\\.png`),
+      );
+      expect(settings.getKeptFilesLength()).toBe(asked === "Remove" ? "forever" : "week");
+      expect(store.list()).toEqual([]);
+      const left = readdirSync(join(dir, "worktree-trash"), { recursive: true }) as string[];
+      expect(left.filter((name) => name.endsWith(".png"))).toHaveLength(1);
+      expect(control.view()).toMatchObject({ tasks: 0 });
+      expect(control.view()).not.toHaveProperty("refused");
+    },
+  );
 
   // The captain's purge answer on INF-8658: Remove deletes kept files, including those an earlier
   // release kept on this computer, whose entries carry no keptAt.

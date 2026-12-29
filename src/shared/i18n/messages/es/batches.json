@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "{project} no envía sus cambios en lotes, así que no se hizo nada.",
+  "batchesControlStartCut": "El servicio donde vive el proyecto tardó demasiado en responder, así que no se inició ningún lote. Los cambios conservan su lugar en la fila.",
   "batchesControlStartEmpty": "{project} no tiene ningún cambio en espera que pueda entrar ahora en un lote, así que no se inició ningún lote.",
+  "batchesControlStartNone": "Ninguno de los cambios en espera pudo entrar en un lote, así que no se inició ningún lote. La tarea de cada cambio dice por qué.",
   "batchesControlStartOpen": "{project} ya tiene {label} abierto, así que no se inició ningún lote nuevo. El siguiente empieza cuando termine.",
   "batchesControlStartOpenPaused": "{project} ya tiene {label} abierto, así que no se inició ningún lote nuevo. Los lotes nuevos están en pausa, así que el siguiente espera a que lo empieces o los reanudes.",
   "batchesControlStopEnded": "Ese lote ya no está abierto en esa versión, así que no se detuvo nada. El panel Lotes lo muestra como está ahora.",
@@ -11,48 +13,55 @@
   "batchesControlStopUnconfirmed": "La fusión de {label} ya se envió, así que ya no se puede detener.",
   "batchesControlStopUnread": "La app pidió cerrar {label}, pero no pudo volver a leerlo donde vive el proyecto, así que no sabe si se cerró. Los lotes nuevos están en pausa, y la app lo vuelve a leer en su próxima pasada.",
   "batchesPanelAfter": "tras el #{number}",
+  "batchesPanelBatchName": "Lote #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Lote #{number} · {count} cambio",
     "many": "Lote #{number} · {count} cambios",
     "other": "Lote #{number} · {count} cambios"
   },
+  "batchesPanelChangeClashesKey": "Choca con {key}",
   "batchesPanelChangeClashesTrial": "Choca en la ejecución anticipada de #{number}",
+  "batchesPanelChangeClashesWith": "Choca con {branch}",
   "batchesPanelChangeFits": "Encaja",
   "batchesPanelChangeFix": "Corrección del lote retenido",
+  "batchesPanelChangeMoved": "Cambió desde la aprobación",
   "batchesPanelChangeRebuilding": "Reconstruyendo",
   "batchesPanelChangeRebuildingAhead": "Reconstruyendo, conflicto con {key}",
+  "batchesPanelChangeRefused": "No puede entrar: {reason}",
+  "batchesPanelChangeTrying": "Probándose ahora",
   "batchesPanelChangeUnchecked": "Sin comprobar aún",
   "batchesPanelChangeWaitsBatchCombine": "Espera a que #{number} se combine de nuevo",
   "batchesPanelChangeWaitsBatchRepair": "Espera la reparación de #{number}",
   "batchesPanelChangeWaitsFor": "Espera a {key}",
   "batchesPanelChangeWaitsRepair": "Espera una reparación anterior",
   "batchesPanelChangeWaitsRepairAhead": "Espera la reparación de {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} cambio",
+    "many": "{count} cambios",
+    "other": "{count} cambios"
+  },
   "batchesPanelChecking": "comprobando {duration}",
   "batchesPanelCheckingFix": "las comprobaciones se ejecutan con la corrección {key} antes de su aprobación",
   "batchesPanelCheckingFixFor": "comprobando corrección {duration}",
-  "batchesPanelChecksFull": "Comprobaciones: {passed} superadas, {failed} fallidas, {running} en curso, leídas a las {time}",
+  "batchesPanelChecks": "Comprobaciones",
   "batchesPanelChecksUnread": "comprobaciones aún sin leer",
   "batchesPanelClosed": "cerrado",
   "batchesPanelClosedNumber": "#{number} cerrado",
-  "batchesPanelColumnBatch": "Lote",
   "batchesPanelColumnChange": "Cambio",
   "batchesPanelColumnChanges": "Cambios",
   "batchesPanelColumnEnded": "Terminó",
   "batchesPanelColumnFormed": "Formado",
   "batchesPanelColumnHeld": "Veces retenido",
   "batchesPanelColumnJoins": "Entra",
-  "batchesPanelColumnNext": "Siguiente paso",
   "batchesPanelColumnState": "Estado",
   "batchesPanelColumnTook": "Duración",
-  "batchesPanelColumnWhy": "Por qué",
   "batchesPanelCombining": "combinando",
-  "batchesPanelCountFailed": "{count} fallidas",
-  "batchesPanelCountPassed": "{count} superadas",
-  "batchesPanelCountRunning": "{count} en curso",
+  "batchesPanelCountQueued": "{count} esperando en la cola de su CI",
+  "batchesPanelCountQueuedFor": "esperando en la cola de su CI desde hace {duration}",
   "batchesPanelEmpty": "No hay lotes en este proyecto",
   "batchesPanelEndedTook": "{time} · duró {took}",
-  "batchesPanelFailedNames": "Comprobaciones fallidas: {names}",
   "batchesPanelFix": "corrección {keys}",
   "batchesPanelFixRunFailed": "comprobaciones con la corrección {key} fallidas antes de su aprobación",
   "batchesPanelFixRunPassed": "comprobaciones con la corrección {key} superadas antes de su aprobación",
@@ -66,6 +75,7 @@
   "batchesPanelHours": "{hours} h {minutes} min",
   "batchesPanelInQueue": "en la cola de fusión",
   "batchesPanelJoinsAfterBatch": "Después del #{number}",
+  "batchesPanelJoinsApproved": "Al aprobarse de nuevo",
   "batchesPanelJoinsBehind": "Justo detrás de {key}",
   "batchesPanelJoinsChecked": "Al comprobarse",
   "batchesPanelJoinsHeld": "En el lote retenido",
@@ -94,6 +104,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "te necesita {duration}",
+  "batchesPanelNewBatch": "Lote nuevo",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Lote nuevo · {count} cambio",
@@ -127,16 +138,28 @@
   "batchesPanelOpenSettings": "Abrir en Configuración",
   "batchesPanelOpenTask": "Abrir {key}",
   "batchesPanelOpening": "abriendo",
-  "batchesPanelPassedOnRerun": "Superada al repetir: {names}",
   "batchesPanelPause": "Pausar",
   "batchesPanelPausedFor": "en pausa {duration}",
   "batchesPanelPausedHeading": "Lotes nuevos en pausa",
   "batchesPanelPausedLine": "Pausaste los lotes nuevos a las {time}.",
+  "batchesPanelPracticeCheckedAgo": "comprobado hace {duration}",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "one": "{count} choca",
     "many": "{count} chocan",
     "other": "{count} chocan"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} choca con {key}",
+    "many": "{count} chocan con {key}",
+    "other": "{count} chocan con {key}"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "one": "{count} choca con {branch}",
+    "many": "{count} chocan con {branch}",
+    "other": "{count} chocan con {branch}"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
@@ -145,6 +168,12 @@
     "other": "{count} encajan"
   },
   "batchesPanelPracticeHeldNote": "Comprobado en una instantánea del lote detenido #{number}. Los cambios en espera quedan fuera de su reparación.",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "one": "{count} cambió desde la aprobación",
+    "many": "{count} cambiaron desde la aprobación",
+    "other": "{count} cambiaron desde la aprobación"
+  },
   "batchesPanelPracticeOnHeld": "en instantánea detenida",
   "batchesPanelPracticeOnTrial": "en ejecución anticipada",
   "batchesPanelPracticeRebuilding": {
@@ -153,7 +182,19 @@
     "many": "{count} reconstruyendo",
     "other": "{count} reconstruyendo"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} no puede entrar",
+    "many": "{count} no pueden entrar",
+    "other": "{count} no pueden entrar"
+  },
   "batchesPanelPracticeTrialNote": "Comprobado en la ejecución anticipada del lote detenido #{number}. Un cambio que choca ahí debe reconstruirse solo cuando esa ejecución pase a ser la versión del lote.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} probándose ahora",
+    "many": "{count} probándose ahora",
+    "other": "{count} probándose ahora"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} sin comprobar aún",
@@ -188,7 +229,11 @@
   "batchesPanelRerunPassed": "repetición superada",
   "batchesPanelResume": "Reanudar",
   "batchesPanelReviewFix": "Revisar la corrección",
+  "batchesPanelStartFailed": "«Empezar ahora» no funcionó a las {time}. {reason}",
   "batchesPanelStartNow": "Empezar ahora",
+  "batchesPanelStarting": "iniciando",
+  "batchesPanelStartingHeading": "Se está iniciando un lote nuevo",
+  "batchesPanelStartingLine": "El siguiente lote se está iniciando, pedido a las {time}.",
   "batchesPanelStateChecking": "Comprobando desde las {time}",
   "batchesPanelStateCombining": "Combinando los cambios de nuevo sobre la rama principal más reciente",
   "batchesPanelStateMergeFailing": {
@@ -253,5 +298,8 @@
   "batchesPanelWhoSentBack": "{key} sacó los cambios que fallaron y está corrigiendo el resto.",
   "batchesPanelWhoStalled": "Nada está moviendo este lote: {key} se detuvo y no hay comprobaciones en curso.",
   "batchesPanelWhoUnconfirmed": "Donde se aloja tu proyecto, no se confirmó la fusión. No se volvió a enviar nada: Volver a intentar envía una fusión nueva.",
-  "batchesReadWords": "tus lotes de cambios aprobados"
+  "batchesPanelWhyShort": "Mostrar menos",
+  "batchesPanelWhyWhole": "Mostrar el motivo completo",
+  "batchesReadWords": "tus lotes de cambios aprobados",
+  "batchesRetryApprovalEnded": "{label} no se combinó de nuevo, así que no se envió nada: la aprobación de {keys} terminó mientras el lote estaba retenido en {head}. Vuelve a aprobar {keys} en esa versión o devuelve el cambio cuya aprobación terminó; una versión aprobada después espera en la fila para el siguiente lote."
 }

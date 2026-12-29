@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2758-test-repairs",
+      "reason": "Test-only: the German revision link test marks its preview with a canvas, as the English one does, and the heavy-run restart test keeps a killed run's temporary files in its own folder; no app behavior changes."
+    }
+  ]
+}

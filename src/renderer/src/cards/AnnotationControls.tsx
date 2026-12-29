@@ -1,3 +1,4 @@
+import { windowFrameText } from "@shared/browserFrames";
 import { marksSource, smallCopy } from "@shared/cardNoteMarks";
 import { type CardNote, markNumbers, noteLabel, placeKey } from "@shared/cardNotes";
 import { notePart } from "@shared/cardNoteTargets";
@@ -198,7 +199,7 @@ function MarkedCopy({ cardId, note, mark }: { cardId: string; note: CardNote; ma
       data-marked-copy={mark}
       style={{ aspectRatio: `${size.width} / ${size.height}`, width: copy.width }}
     >
-      <img src={source.src} alt="" draggable={false} />
+      <img src={windowFrameText(source.src)} alt="" draggable={false} />
       <img
         src={marksSource(size, [{ number: mark, place: note.place }], look, copy.unit)}
         alt=""

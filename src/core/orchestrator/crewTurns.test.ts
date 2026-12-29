@@ -28,6 +28,7 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { OrderTooLongError } from "../connection/orderFrame";
 import { renderDirections } from "../knowledge/directions";
 import { KnowledgeService } from "../knowledge/knowledgeService";
 import { crewmateHandoverDir } from "../paths";
@@ -70,7 +71,7 @@ describe("a crewmate's turn, as CrewTurns runs it", () => {
     crewmate.finishPrompt();
     await tick();
     const key = h.tasks.get(taskId)?.key;
-    const handed = `Files handed on, kept for steer_crewmate files_from ${key}: ${kept.file} (${fileSizeWords(kept.size)}).`;
+    const handed = `Files handed on, kept for infinitary-crew-axi steer files_from ${key}: ${kept.file} (${fileSizeWords(kept.size)}).`;
     expect(h.ledger.filter((wake) => wake.includes("The screenshot is ready."))).toEqual([
       expect.stringContaining(`The screenshot is ready.\n\n${handed}`),
     ]);
@@ -216,7 +217,7 @@ describe("a crewmate's standing directions, as its turns carry them", () => {
         await h.supervisor.steer.steerCrewmate(taskId, text);
         await tick();
         expect(crewmate.promptCalls).toHaveLength(before + 1);
-        return crewmate.promptCalls.at(-1) ?? "";
+        return crewmate.servedPrompts.at(-1) ?? "";
       },
     };
   }
@@ -274,6 +275,28 @@ describe("a crewmate's standing directions, as its turns carry them", () => {
     Object.assign(crewmate, { sessionId: "s2" });
     expect(await steer("Report when the meter passes.")).toContain(current());
   });
+
+  // INF-21446: a prompt its link refuses never leaves this computer, and its conversation's client
+  // can go on by itself over there, whose requests once read as reads of the refused prompt.
+  it("serves a change again after a prompt too long for its computer's link, though the client then ran a turn by itself", async () => {
+    const { crewmate, knowledge, read, steer } = await directedTask();
+    await read();
+    const changed = "Re-review a task whenever main moved.";
+    knowledge.directions.change({
+      op: "revise",
+      id: "review-once",
+      text: changed,
+      reason: "captain changed it",
+    });
+    expect(await steer("Count the long presses too.")).toContain(changed);
+    crewmate.failPrompt(new OrderTooLongError(70_000_000));
+    await tick();
+    crewmate.emit({ type: "continuation_started" });
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "continuation_ended" });
+    await tick();
+    expect(await steer("Carry on with the meter.")).toContain(changed);
+  });
 });
 
 describe("a crewmate's turn after its conversation folded into a summary", () => {
@@ -305,7 +328,7 @@ describe("a crewmate's turn after its conversation folded into a summary", () =>
       steer: async (text: string) => {
         await h.supervisor.steer.steerCrewmate(taskId, text);
         await tick();
-        return crewmate.promptCalls.at(-1) ?? "";
+        return crewmate.servedPrompts.at(-1) ?? "";
       },
     };
   }
@@ -341,7 +364,7 @@ describe("a crewmate's turn after its conversation folded into a summary", () =>
     crewmate.emit({ type: "context_compacted" });
     const told = await steer("Report when the meter passes.");
     expect(told).toContain(
-      ' Your saved plan, sent just now, reads 0 of 2 · Fix the meter: [{"label":"Fix the meter","short":"Fix","state":"current"},{"label":"Open the pull request","short":"PR","state":"next"}]. The summary may not hold it: if an item has moved, send the whole list with note_progress before you go on.',
+      ' Your saved plan, sent just now, reads 0 of 2 · Fix the meter: [{"label":"Fix the meter","short":"Fix","state":"current"},{"label":"Open the pull request","short":"PR","state":"next"}]. The summary may not hold it: if an item has moved, send the whole list with infinitary-task-axi progress before you go on.',
     );
   });
 
@@ -461,6 +484,57 @@ describe("the captain's computers, as a crewmate's turns carry them", () => {
     // One conversation throughout, under a prompt that never named a computer.
     expect(h.sessionSpecs).toHaveLength(1);
     expect(h.sessionSpecs[0]?.instructions.base).not.toContain("The captain's computers");
+  });
+});
+
+/**
+ * INF-16001's approved plan, part 4: a crewmate's start-up text is the same bytes for every task,
+ * so the next task reads it from the provider's cache. The task's own folders ride its turns,
+ * held as the computers paragraph is.
+ */
+describe("a task's own folders, as a crewmate's turns carry them", () => {
+  it("names them on the first turn and after a fold, never again while held, under one prompt for every task", async () => {
+    const crews = [
+      fakeCrewmate(),
+      fakeCrewmate({ sessionId: "s2", resume: { backend: "pi", sessionFile: "/tmp/s2.jsonl" } }),
+    ] as const;
+    const h = setup(crews[0], { crewmates: [crews[1]] });
+    const { repo } = await h.repos.setup({ kind: "init", name: "meter" });
+    const start = async (title: string) => {
+      const { taskId } = await h.supervisor.intake.commission({
+        title,
+        intent: intentOf(title),
+        repoId: repo.id,
+      });
+      await tick();
+      return taskId;
+    };
+    const first = await start("Count every press.");
+    const second = await start("Draw the dial.");
+    const naming = (taskId: string) =>
+      `Your evidence folder is ${join(h.paths.crewmatesDir, taskId)}/evidence (create if missing).\nYour temporary folder is ${join(h.paths.crewmatesDir, taskId)}/temp (the app creates it).\nYour card body folder is ${join(h.paths.crewmatesDir, taskId)}/card-bodies (create it if it is missing), outside your working copy.`;
+    expect(crews[0].servedPrompts[0]).toContain(naming(first));
+    expect(crews[1].servedPrompts[0]).toContain(naming(second));
+
+    const [one, two] = h.sessionSpecs.map((spec) => spec.instructions.base);
+    expect(one).toBe(two);
+    expect(one).not.toContain(first);
+
+    const steer = async (text: string) => {
+      await h.supervisor.steer.steerCrewmate(first, text);
+      await tick();
+      return crews[0].servedPrompts.at(-1) ?? "";
+    };
+    const read = async () => {
+      crews[0].emit({ type: "request_started" });
+      crews[0].finishPrompt();
+      await tick();
+    };
+    await read();
+    expect(await steer("Count the long presses too.")).not.toContain("Your evidence folder is");
+    await read();
+    crews[0].emit({ type: "context_compacted" });
+    expect(await steer("Carry on with the meter.")).toContain(naming(first));
   });
 });
 

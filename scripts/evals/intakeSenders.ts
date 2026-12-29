@@ -1,5 +1,5 @@
 import { dispatchSenders } from "./intakeDispatch.ts";
-import { intakeHost, SENDER_CALLS } from "./intakeHost.ts";
+import { intakeHost, TWO_THANK_YOUS_CALLS } from "./intakeHost.ts";
 import { stoppedSender } from "./intakeStopped.ts";
 
 /**
@@ -11,9 +11,8 @@ export const evaluation = {
   cases: [...dispatchSenders, stoppedSender],
   host: intakeHost,
   toolResultBytes: 24_576,
-  builderCalls: SENDER_CALLS,
+  builderCalls: TWO_THANK_YOUS_CALLS,
   wholeAllowances: true,
-  // Four senders at their full allowance reserve about 33 million input tokens in the tools arm, whose
-  // prompts are the larger; whole allowances raise this ceiling only where those prompts grow past it.
-  runInputTokens: 36_000_000,
+  // Four senders at their full allowance reserve less than 44 million input tokens; whole allowances raise this ceiling only where those prompts grow past it.
+  runInputTokens: 46_000_000,
 };

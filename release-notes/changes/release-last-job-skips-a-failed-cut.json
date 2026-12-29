@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-last-job-skips-a-failed-cut",
+      "reason": "Release workflow fix: the last job, which fails a release that published nothing, also ran on a cut that a failed job and the watch had already stopped, adding a second red line that said no job failed; it now waits for every other job and skips when any of them failed. Nothing in the app changes."
+    }
+  ]
+}

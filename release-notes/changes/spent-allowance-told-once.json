@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "spent-allowance-told-once",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate stays quiet while a crewmate waits for its plan's usage limit to reset",
+      "body": "When a crewmate's plan reaches its usage limit, your first mate now hears it once, then again when the crewmate answers. Before, it was woken again fifteen minutes in with nothing new to act on, which spent its own plan's allowance.",
+      "noPicture": "Nothing on screen changes; the first mate takes one turn fewer while the crewmate waits.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

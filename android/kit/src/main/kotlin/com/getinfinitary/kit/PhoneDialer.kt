@@ -1,5 +1,7 @@
 package com.getinfinitary.kit
 
+import kotlinx.coroutines.delay
+
 /** Opens one connection to the computer at an address; a test's stand-in answers on the JVM. */
 fun interface PhoneDialer {
     suspend fun open(address: String): PhoneSocket
@@ -14,6 +16,9 @@ fun interface PhoneDialer {
 /** Whether a dial round may reach the computer through the phone's own Tailscale device, and its proxy then. */
 interface PhoneTailscaleRoute {
     val enabled: Boolean
+
+    /** Waits out the direct dials' lead: the round asks for the device's proxy once this returns. */
+    suspend fun lead() = delay(PhoneTailscaleRoutePolicy.TAILSCALE_LEAD_MS)
 
     /** The device's proxy, waiting up to `waitMs` for a device still starting; nothing while it is off or not running. */
     suspend fun proxy(waitMs: Long): PhoneTailscaleProxy?

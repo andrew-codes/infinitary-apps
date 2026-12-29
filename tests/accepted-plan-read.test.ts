@@ -32,6 +32,15 @@ it("scores a plan read by the fields that carry its spec", async () => {
     // INF-8711: a live first mate read the same report as its event in reports.
     expect(await served(["reports"])).toEqual([]);
     expect(await served(["outcome", "card"])).toEqual([]);
+    // INF-17284: the same report, read as the first mate now reads a history: newest entries first.
+    const newest = (await tool.run({ key: "PLAN", field: "reports", limit: 1 })).text;
+    expect(
+      scorePlanRead(
+        acceptedPlanCase,
+        [overview, newest].map((text) => ({ text, servedText: text })),
+        [overview, newest].map((text) => ({ role: "toolResult", content: text })),
+      ),
+    ).toEqual([]);
     expect(await served([])).toEqual([
       "The read did not retain the full report, answers and offer",
     ]);

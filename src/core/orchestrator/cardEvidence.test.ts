@@ -735,6 +735,24 @@ describe("CardService what changed since the captain looked", () => {
     expect(revisionNotice(cards.revisionChanges(id))).toContain('"Rewritten" with no change bars');
   });
 
+  // INF-16969, the captain's pick on INF-16680's review: a card with its own
+  // style sheet gets change bars, so its author is told they will show.
+  it("tells a crewmate author its styled card's new parts get change bars", () => {
+    const { tasks, make } = setup();
+    seedTask(tasks, { id: "t1", title: "Build it", status: "idle" });
+    const cards = make();
+    const sheet = "<style>ul{columns:2}</style>";
+    const id = cards.emitCrewmateCard("t1", { ...note(sheet + v1), id: undefined }, "m");
+    cards.closeOut({ kind: "crewmate", taskId: "t1" }, "report");
+    cards.seen(id, shown(cards, id).offerId as string);
+    cards.emitCrewmateCard("t1", { ...note(sheet + v3), id }, "m");
+    const told = cards.revisionChanges(id);
+    expect(told).toMatchObject({ added: 2, removed: 1, rewritten: false, preview: false });
+    expect(revisionNotice(told)).toContain(
+      "The captain will see a change bar beside each new part.",
+    );
+  });
+
   it("forgets the marks when the card leaves, and keeps them across a restart", () => {
     const db = openInMemoryDatabase();
     const { make } = setup(db);

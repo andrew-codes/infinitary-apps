@@ -48,6 +48,13 @@ export const FRAME_QUESTION_SCRIPT = `  // Moving between the body's questions (
     });
     return picked || reach.find(function (control) { return control.hasAttribute("data-inf-recommended"); }) || reach[0];
   }
+  // The question a step starts from once focus rests on none, which the draft
+  // keeps for the card's next version.
+  function useQuestion(name) {
+    if (form.current === name) return;
+    form.current = name;
+    if (form.on && !form.locked) readForm();
+  }
   function stepQuestion(step, unpicked, wrap, restart, keyboard, seq) {
     var list = askable();
     var answer = { type: "questioned" };
@@ -73,7 +80,7 @@ export const FRAME_QUESTION_SCRIPT = `  // Moving between the body's questions (
       if (to < 0) to = wrap ? list.length - 1 : 0;
     }
     var group = list[to];
-    form.current = group.name;
+    useQuestion(group.name);
     var control = landing(group);
     // A plan's careful ticks are one group that holds every part's row, so a
     // step there shows the row it lands in (docs/task-graph.md).
@@ -144,11 +151,13 @@ export const FRAME_QUESTION_SCRIPT = `  // Moving between the body's questions (
   document.addEventListener("focusin", sayAsking, true);
   document.addEventListener("focusout", function () { queueMicrotask(sayAsking); }, true);
   window.addEventListener("blur", sayAsking, true);
-  // The question last focused or touched is the one a step starts from.
+  // The question last focused or touched is the one a step starts from. The
+  // draft that fills a redrawn body touches its controls too, and is no touch
+  // of the captain's.
   ["focusin", "change"].forEach(function (type) {
     document.addEventListener(type, function (event) {
       var name = questionAt(event.target);
-      if (name) form.current = name;
+      if (name && !form.filling) useQuestion(name);
     }, true);
   });
   // After the body's own handlers, on a question's control: Enter takes the

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "port-stop-reach",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate stopping its own dev server no longer stops Infinitary",
+      "body": "When a crewmate had its dev server's page open in Google Chrome or Microsoft Edge and then stopped everything using that server's port, Infinitary stopped too and stayed down until you started it again. Now only the server stops, and the page loads again once the server is back. Crewmates are also told to stop only their own server, never every program with the same name or port.",
+      "noPicture": "No screen changes: what changes is which programs a crewmate's stop reaches.",
+      "noDocsSite": "The docs site does not describe how crewmates start or stop servers, so no page needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

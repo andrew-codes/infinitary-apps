@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "989446edf4bba757"
-  "#what-you-need":
-    "d78ccea7d31cbdb1"
-  "#1-install-infinitary":
-    "a8986359157edc55"
-  "#2-start-it":
-    "06c78753821318b5"
-  "#3-let-your-other-computer-in":
-    "c72bf6daf023e320"
-  "#4-make-a-link":
-    "fc29f647be5f206e"
-  "#5-join-from-your-other-computer":
-    "f6f020334a5a6d56"
-  "#6-connect-a-subscription":
-    "303332e2e33e7a8c"
-  "#if-your-other-computer-already-has-a-first-mate":
-    "41015fc5fef7876c"
-  "#update-it":
-    "be02f4a860e023fb"
-  "#stop-it":
-    "410b23e22dddaa67"
-  "#when-something-goes-wrong":
-    "c13851b777e93360"
 title: 画面のないコンピューター
 description: 誰も前に座らない Linux サーバーなどのコンピューターでコマンドから Infinitary を起動して一等航海士をそこに置き、Mac、Linux コンピューター、Windows PC から操作します。
 ---
@@ -41,6 +16,11 @@ description: 誰も前に座らない Linux サーバーなどのコンピュー
 5. もう一方のコンピューターの Infinitary にリンクを貼り付けます。
 6. もう一方のコンピューターからサブスクリプションを接続します。
 
+このセットアップは、Infinitary に任せることもできます。
+もう一方のコンピューターでの初回起動時に **別のコンピューター** を選び、画面のないコンピューターに SSH で接続するときのアドレス（例：`you@vps`）を入力します。
+[別のコンピューターで準備する](/ja/first-launch/#set-it-up-on-another-computer)を参照してください。
+このページでは、同じセットアップをコマンドを使って手作業で行います。
+
 ## 必要なもの {#what-you-need}
 
 - **x64 または ARM64 プロセッサーと systemd を備えた Linux コンピューター**（Ubuntu や Fedora など）。
@@ -54,7 +34,7 @@ description: 誰も前に座らない Linux サーバーなどのコンピュー
   そこですでに一等航海士を設定している場合は、[もう一方のコンピューターにすでに一等航海士がいる場合](#if-your-other-computer-already-has-a-first-mate)を参照してください。
 - **AI のサブスクリプション。**
   最後に、もう一方のコンピューターからサインインします。
-  Claude を使う場合は、先に画面のないコンピューターに Claude Code をインストールしてください。
+  別のコンピューターの「設定」→「インテリジェンス」から Claude Code をインストールできます。
 
 ## 1. Infinitary をインストールする {#1-install-infinitary}
 
@@ -91,7 +71,9 @@ Infinitary が書き出す内容をどこで読めるかは、コマンドが表
 sudo loginctl enable-linger <your account>
 ```
 
-その行が表示されたら実行してください。
+接続後もログイン前の起動に許可が必要な場合は、**設定 → デバイス** にもこのコマンドが表示されます。
+**SSH で実行** を選ぶと、自分の SSH 鍵を使ってウインドウから実行できます。
+
 Infinitary が動いているかどうかは、`infinitary status` で確認できます。
 
 Infinitary が Xvfb が必要だと表示した場合は、システムのソフトウェアで Xvfb をインストールしてから、もう一度コマンドを実行します。
@@ -126,14 +108,16 @@ infinitary link
 ## 5. もう一方のコンピューターから参加する {#5-join-from-your-other-computer}
 
 1. もう一方のコンピューターで、Infinitary を初めて開きます。
-2. **リンクを貼り付ける** を選び、リンクを貼り付けて **続ける** を押します。
-3. Infinitary が、そこから一等航海士を操作するかどうかを 1 回だけ尋ねます。
+   一等航海士が、どこに住めばよいかを尋ねます。
+2. **すでに動いているもの** を選びます。
+3. **リンクを貼り付ける** を選び、リンクを貼り付けて **続ける** を押します。
+4. Infinitary が、そこから一等航海士を操作するかどうかを 1 回だけ尋ねます。
    **ここから操作する** を押します。
 
 これで、もう一方のコンピューターに一等航海士が表示されます。
 カード、タスク、会話は、画面のないコンピューターに残ります。
 
-リンクの代わりに **アドレスで参加** を選び、そのコンピューターに SSH でログインするときのアドレス（例：`you@vps`）を入力することもできます。
+リンクの代わりに、同じく **すでに動いているもの** の下にある **アドレスで参加** を選び、そのコンピューターに SSH でログインするときのアドレス（例：`you@vps`）を入力することもできます。
 すると Infinitary が、そこで動いている Infinitary に自分でリンクを求めます。
 Windows PC はパスワードを尋ねないため、Windows PC から参加する場合は、そのコンピューターがあなたの SSH キーを受け入れるようになっている必要があります。
 
@@ -146,8 +130,11 @@ Windows PC はパスワードを尋ねないため、Windows PC から参加す�
 
 ## もう一方のコンピューターにすでに一等航海士がいる場合 {#if-your-other-computer-already-has-a-first-mate}
 
-コンピューターでいったんサブスクリプションが応答すると、そのコンピューターには初回起動の画面が表示されなくなるため、リンクを貼り付けられません。
-代わりに、その一等航海士をそのまま使い、画面のないコンピューターへ移します。
+コンピューターでいったんサブスクリプションが応答すると、そのコンピューターには初回起動の画面が表示されなくなります。
+その一等航海士をそのまま使いながら、画面のないコンピューターの一等航海士も操作するには、設定 → **デバイス** を開き、**別の一等航海士を追加** の下で **リンクを貼り付ける** か **アドレスで参加** を選びます。
+[複数の一等航海士を保つ](/ja/your-other-computers/#keep-several-first-mates)を参照してください。
+
+一等航海士を 1 人だけにするには、代わりに、今いる一等航海士を画面のないコンピューターへ移します。
 
 1. [コンピューターを追加する](/ja/your-other-computers/#add-a-computer)のとおりに、画面のないコンピューターをその一等航海士に追加します。
 2. そのコンピューターの行で、[一等航海士を実行している](/ja/your-other-computers/#move-your-first-mate)をオンにします。
@@ -160,7 +147,9 @@ Windows PC はパスワードを尋ねないため、Windows PC から参加す�
 手順 1 と同じ方法で新しいパッケージをインストールします。
 そこで動いている Infinitary が新しいバージョンに気づき、停止してから、新しいバージョンで自動的に起動し直します。
 
-別のコンピューターから Ubuntu または Fedora のパッケージをパスワードなしでアップデートするには、そのコンピューターで次を一度実行します：
+Ubuntu または Fedora のパッケージのパスワードなしでのアップデートを許可するには、一等航海士のコンピュータのアップデート行でコマンドの横の **SSH で実行** を選びます。
+アカウント、アドレス、コマンドを確認し、管理者パスワードを入力して **コマンドを実行** を選びます。
+そのコンピュータで次のコマンドを一度実行する方法もあります：
 
 ```sh
 sudo /opt/infinitary/resources/updater/infinitary-allow-updates on
@@ -180,6 +169,12 @@ infinitary start-at-boot --off
 
 ## うまくいかないとき {#when-something-goes-wrong}
 
+Linux で一等航海士が起動したときにシークレットがまだロックされていると、すべてのウィンドウにカードが表示されます。
+ロックを解除するまで、乗組員は保存済みのシークレット、「連携」でのサインイン、Google と MCP のキーを使えません。
+GNOME Keyring なら、別のコンピューターからでもカードにキーリングのパスワードを入力できます。
+KWallet または KeePassXC の場合は、Linux コンピューター本体で保管場所のロックを解除してください。
+シークレットが開くと、すべてのウィンドウからカードが消えます。
+
 - **`infinitary link` で「Infinitary is not running here, as this user.」と表示される。**
   手順 2 のとおりに同じアカウントで起動してから、もう一度リンクを作ります。
 - **「Infinitary here controls your first mate on another computer.」と表示される。**
@@ -188,5 +183,8 @@ infinitary start-at-boot --off
   手順 3 のとおりに、両方のコンピューターが同じプライベートネットワークにあること、ポート 47623 が許可されていることを確認します。
 - **Infinitary が停止したが、理由がわからない。**
   `infinitary status` で前回停止した理由がわかります。それ以外のことは、`infinitary start-at-boot` が示したログでわかります。
+- **誰も前にいない Mac で、タスクが macOS の回答を待っている。**
+  macOS はその Mac の画面で尋ね、タスクにはその質問が表示されます。
+  [macOS がファイルやフォルダについて尋ねてくる](/ja/troubleshooting/#macos-asks-about-files-or-folders)を参照してください。
 
 [ほかのコンピューター](/ja/your-other-computers/)、[トラブルシューティング](/ja/troubleshooting/)も参照してください。

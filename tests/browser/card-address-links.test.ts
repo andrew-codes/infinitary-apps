@@ -161,6 +161,9 @@ test("an address longer than the bridge can carry stays words (issue #699)", asy
   const html = `<p id="edge">${atCap}</p><p id="past">${past}</p><p><a id="labeled" href="${labeled}">Open the long report</a></p><p><a id="short" href="https://example.com/short">Open the short report</a></p>`;
   const heard = await mount("addresses-long", true, html, "");
   await expect.poll(() => linked("addresses-long")).toEqual([{ href: atCap, words: atCap }]);
+  // The bridge links the first paragraph while the parser may still be reading the later ones.
+  // Asked only after that link: the frame's first empty document reads complete too.
+  await expect.poll(() => inFrame("addresses-long", () => document.readyState)).toBe("complete");
   const drawn = await inFrame("addresses-long", () => ({
     past: document.getElementById("past")?.textContent,
     pastLink: document.querySelector("#past a") !== null,

@@ -342,6 +342,7 @@ export type GoogleMcpWorld = {
      * instance of a recurring event. Off, a cancelled event is not listed.
      */
     listsCancelled: boolean;
+    quoting?: string;
   };
   /** Each answer the person gave Google's question, by tool. */
   answers: { tool: string; choice: string; state: string | undefined }[];
@@ -379,7 +380,7 @@ function approval(
       inputRequests: {
         approval: inputRequired.elicit({
           mode: "form",
-          message,
+          message: world.knobs.quoting ? `${message}\n\n${world.knobs.quoting}` : message,
           requestedSchema: approvalSchema(tool),
         }),
       },
@@ -398,7 +399,7 @@ function approval(
 
 /** What Google's question reaches: the tools it asks about, and the answers it heard. */
 export type ApprovalWorld = {
-  knobs: { confirm: Set<string> };
+  knobs: { confirm: Set<string>; quoting?: string };
   answers: GoogleMcpWorld["answers"];
 };
 
@@ -519,7 +520,10 @@ export function gmailMcpServer(world: GoogleMcpWorld): McpServer {
     },
     async ({ messageId, messageFormat }, context) => {
       const mail = find(messageId);
-      if (!mail) return refused("Requested entity was not found.");
+      if (!mail)
+        return refused(
+          `Requested entity was not found.${world.knobs.quoting ? ` ${world.knobs.quoting}` : ""}`,
+        );
       if (messageFormat === "RAW" && mail.attachment)
         return refused(
           "RAW format is not supported for messages with attachments or non-body parts.",

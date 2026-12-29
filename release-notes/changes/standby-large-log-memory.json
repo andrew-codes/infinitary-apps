@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "standby-large-log-memory",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Keeping copies of your first mate's record no longer uses gigabytes of memory",
+      "body": "While another computer kept a copy of your first mate's record, Infinitary's background process could climb to 8 to 15 GB within minutes and crash again and again, once the record's change log had grown large. It now reads only what is new in that log, and the log's file shrinks back once its changes are saved into the record.",
+      "noPicture": "Nothing on screen changes; only how much memory and disk the first mate's computer uses while copies follow it changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -30,6 +30,7 @@ import {
   resumeOf,
   setup,
   tick,
+  toolsOf,
 } from "../../../tests/helpers/firstmateHarness";
 import type { ModelRuntime } from "../pi/types";
 import { compactionNow } from "../session/compaction";
@@ -857,13 +858,17 @@ describe("the seat's other ways: Settings, the way back, holds and moves (INF-26
     const f = setup();
     await f.agent.converse("first");
     const rule = () => compactionNow(f.specs[0]?.compaction);
-    expect(rule()).toEqual({ maxContextTokens: 300_000, belowPriceStep: true });
+    // Automatic's 300,000, sooner by the tool text a first mate on commands is spared.
+    const automatic = rule();
+    expect(automatic).toEqual({ maxContextTokens: expect.any(Number), belowPriceStep: true });
+    expect(automatic?.maxContextTokens).toBeLessThan(300_000);
+    expect(automatic?.maxContextTokens).toBeGreaterThan(250_000);
     f.settings.setSummaryPoint(150_000);
     expect(rule()).toEqual({ maxContextTokens: 150_000 });
     f.settings.setSummaryPoint("model");
     expect(rule()).toEqual({});
     f.settings.setSummaryPoint("automatic");
-    expect(rule()).toEqual({ maxContextTokens: 300_000, belowPriceStep: true });
+    expect(rule()).toEqual(automatic);
   });
 
   it("Observe's peek names the setting's model before a seat attaches, and nothing as its file", async () => {
@@ -900,6 +905,31 @@ describe("the seat's other ways: Settings, the way back, holds and moves (INF-26
     expect(f.specs).toHaveLength(2);
     expect(f.specs[1]?.model).toEqual(local.model);
     expect(runtimeKind(f.specs[1])).toBe("local");
+  });
+
+  // `let_wait` is served only while Heartbeat is on, and no row comes without it (docs/automation.md, "A row's answer").
+  it("a conversation already open holds let_wait from its next turn once Heartbeat goes on, and not once it goes off", async () => {
+    let on = false;
+    const f = setup({ letRowsWait: () => (on ? () => "saved" : undefined) });
+    const held = () => toolsOf(f.specs.slice(-1)).has("let_wait");
+    const turn = async (words: string) => {
+      await f.agent.converse(words);
+      f.session.emitTurnEnd("Done.");
+      f.session.resolveNextPrompt();
+      await tick();
+    };
+    await turn("first");
+    expect(held()).toBe(false);
+    on = true;
+    f.agent.toolsChanged();
+    await turn("second");
+    expect(f.specs).toHaveLength(2);
+    expect(held()).toBe(true);
+    on = false;
+    f.agent.toolsChanged();
+    await turn("third");
+    expect(f.specs).toHaveLength(3);
+    expect(held()).toBe(false);
   });
 
   it("a Settings account pick waits for a seat to apply it: before any session, nothing opens", async () => {

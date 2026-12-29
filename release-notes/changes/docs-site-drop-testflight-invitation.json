@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-drop-testflight-invitation",
+      "reason": "Removes the documentation site's invitation to email for TestFlight access from two pages in every language; nothing in the app changes."
+    }
+  ]
+}

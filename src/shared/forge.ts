@@ -253,6 +253,28 @@ export function sameRequestLink(
   return key !== undefined && key === requestIdentity(b);
 }
 
+/**
+ * Whether a remote's address names no host: a folder path, absolute,
+ * relative or `file://`, which reaches only the computer it was set on.
+ */
+export function isFolderRemote(address: string): boolean {
+  return locate(address.trim()) === undefined;
+}
+
+/** An https address with any name or password taken out; any other address as it is. */
+export function withoutSignIn(origin: string): string {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return origin;
+    if (!url.username && !url.password) return origin;
+    url.username = "";
+    url.password = "";
+    return url.toString();
+  } catch {
+    return origin;
+  }
+}
+
 function locate(raw: string): { host: string; path: string; ssh: boolean } | undefined {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
     let url: URL;
@@ -307,4 +329,22 @@ export function hostOfAddress(address: string): string | null {
   if (!raw || /^[/.~\\]/.test(raw)) return null;
   const located = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^[^@/\s]+@[^:/\s]+:/.test(raw);
   return forgeOf(located ? raw : `https://${raw}`).host;
+}
+
+/**
+ * Whether a project's origin is this repository on this host, as the
+ * endpoint names it (`owner/name`, with or without `.git`).
+ */
+export function isRepository(
+  origin: string | undefined,
+  host: string,
+  repository: string,
+): boolean {
+  const parsed = forgeOf(origin);
+  if (parsed.host !== host.toLowerCase() || !("owner" in parsed)) return false;
+  const named = repository
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "")
+    .toLowerCase();
+  return `${parsed.owner}/${parsed.name}`.toLowerCase() === named;
 }

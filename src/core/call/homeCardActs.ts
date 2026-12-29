@@ -2,6 +2,8 @@ import { cardClickHolds } from "../orchestrator/automaticChoice";
 import type { CardDrafts } from "../orchestrator/cardDrafts";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
 import type { TaskService } from "../tasks/taskService";
+import { homeCallCards } from "./callCards";
+import type { CallsOptions } from "./calls";
 import type { VoiceCardHost } from "./voiceCardActs";
 
 /** Why a press or reply did not go, in the words the core refused it with. */
@@ -60,5 +62,21 @@ export function homeVoiceCardHost(input: {
         return refusalOf(error);
       }
     },
+  };
+}
+
+/** What a call reads and does with the home's cards: the cards its voice can bring up and the card in front. */
+export function homeCallCardDoors(
+  input: Parameters<typeof homeVoiceCardHost>[0],
+): Required<Pick<CallsOptions, "cards" | "cardActs">> {
+  const { supervisor, tasks } = input;
+  return {
+    cards: homeCallCards({
+      places: () => supervisor.cards.places(),
+      // The card service's open cards hold every card its places name, with no database read.
+      card: (cardId) => supervisor.cards.get(cardId),
+      task: (taskId) => tasks.get(taskId),
+    }),
+    cardActs: homeVoiceCardHost(input),
   };
 }

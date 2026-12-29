@@ -2,14 +2,18 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
 import { fromBase64url, sealJson, shareKeys } from "../../src/shared/share/sealing";
-import { voteDigests } from "../../src/shared/share/sharedCard";
+import { readShareLink, voteDigests } from "../../src/shared/share/sharedCard";
 import { ShareStandIn, STAND_IN_TURNSTILE_TOKEN } from "../share-page/standIn";
 
 /** How long a viewer waits for the share service's answer to one message. */
 const ANSWER_MS = 15_000;
 
 /** The share service's stand-in on a loopback port, its live socket included. */
-export async function shareService(): Promise<{ address: string; close: () => Promise<void> }> {
+export async function shareService(): Promise<{
+  standIn: ShareStandIn;
+  address: string;
+  close: () => Promise<void>;
+}> {
   const standIn = new ShareStandIn();
   const server: Server = createServer((request, response) => {
     if (!standIn.handle(request, response)) response.writeHead(404).end();
@@ -19,6 +23,7 @@ export async function shareService(): Promise<{ address: string; close: () => Pr
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return {
+    standIn,
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     close: () => new Promise((done) => server.close(() => done())),
   };
@@ -30,9 +35,10 @@ export async function shareService(): Promise<{ address: string; close: () => Pr
  */
 export async function shareViewer(address: string, url: string, name: string) {
   const link = new URL(url);
-  const id = link.pathname.split("/").at(-1) ?? "";
-  const key = fromBase64url(link.hash.slice(1));
-  if (!key) throw new Error(`no key in ${url}`);
+  const read = readShareLink(link.pathname, link.hash);
+  const key = "key" in read ? fromBase64url(read.key) : undefined;
+  if (!("id" in read) || !key) throw new Error(`no link in ${url}`);
+  const { id } = read;
   const keys = await shareKeys(key);
   const ws = new WebSocket(`${address.replace("http:", "ws:")}/v1/links/${id}/live`);
   const heard: Record<string, unknown>[] = [];

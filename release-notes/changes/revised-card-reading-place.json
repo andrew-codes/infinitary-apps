@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "revised-card-reading-place",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card that changes while you read it keeps your place",
+      "body": "When a crewmate revised a long card you had scrolled down, a busy computer could move the card back up and lose the line you were on. The card now stays where you were reading while its new version loads, also when the new version adds or drops an interactive figure. If the new version is shorter than your place, the card stops at its end.",
+      "noPicture": "Nothing new shows on screen: the card stays where it was instead of moving.",
+      "noDocsSite": "The docs site says a card is revised in place, and does not describe where it stands while the new version loads.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

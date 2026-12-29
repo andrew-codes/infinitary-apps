@@ -30,6 +30,8 @@ export const correctionOfferSchema = z.object({
   savedRevision: z.number().int().optional(),
   /** The open task whose finish retires the direction, when the offer keeps it only until then. */
   until: z.object({ taskId: z.string(), key: z.string() }).optional(),
+  /** The open task writing the same rule into a project's documents: it draws a line, and saves nothing on the direction. */
+  file: z.object({ taskId: z.string(), key: z.string() }).optional(),
 });
 export type CorrectionOffer = z.infer<typeof correctionOfferSchema>;
 export const correctionInputSchema = z.object({

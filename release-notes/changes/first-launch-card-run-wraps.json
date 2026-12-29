@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "first-launch-card-run-wraps",
+      "reason": "On the first launch, a run with no space that is wider than a Where I live card now breaks at the card's edge. Only the made-up long language the tests use holds such a run; measured at Size 100%, 125% and 150% in the smallest window, no language the app offers has one, so nobody using the app sees a change."
+    }
+  ]
+}

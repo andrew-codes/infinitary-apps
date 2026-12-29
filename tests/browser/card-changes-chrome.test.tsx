@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { useShellStore } from "../../src/renderer/src/app/store";
 import { fakeBridge } from "./bridge";
 import { seededHome, subscribed } from "./freshHome";
 import { inShown, SHOWN_ENTRY } from "./stack";
@@ -12,6 +13,11 @@ import { openSize, openWindow } from "./window";
  * choosing anything; Escape returns to the link. One window with the first
  * mate's card, revised three times, the last renaming it and giving it its
  * choices.
+ *
+ * INF-10468: the links the app names itself drew as the English words the
+ * core saved, whatever the window's language. Once the window speaks German,
+ * a saved thread's Title and Buttons links read German, and a link named by
+ * a heading keeps the card author's words.
  */
 
 const EARLIER_TITLE = "Earlier project checks";
@@ -35,7 +41,12 @@ const newestLinks = () => {
 
 const focused = (element: Element) => document.activeElement === element;
 
-test("title and button revision links focus their real regions without choosing", async () => {
+const linkWords = () =>
+  [...document.querySelectorAll<HTMLElement>(`${SHOWN_ENTRY} [data-revision-link]`)].map((link) =>
+    link.textContent?.trim(),
+  );
+
+test("title and button revision links focus their real regions without choosing and follow the window's language", async () => {
   const bridge = fakeBridge(
     subscribed(
       await seededHome({
@@ -71,6 +82,12 @@ test("title and button revision links focus their real regions without choosing"
   await expect.poll(() => focused(buttons)).toBe(true);
 
   expect(inShown("[data-card-title]").textContent).toContain(TITLE);
+
+  expect(linkWords()).toEqual(["Sign-in", "Checks", "Title", "Buttons"]);
+  useShellStore.setState({ language: "de" });
+  await expect.poll(() => document.documentElement.lang).toBe("de");
+  await expect.poll(linkWords).toEqual(["Sign-in", "Checks", "Titel", "Schaltflächen"]);
+
   expect(bridge.requests("inf:cards:act")).toEqual([]);
   expect([...new Set(bridge.unanswered)]).toEqual([]);
 });

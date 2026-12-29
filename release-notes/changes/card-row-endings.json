@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "card-row-endings",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card choice named close always counts as your pick",
+      "body": "When a card offered a choice named like one of the app's own ways a card ends, such as close or duplicate, picking it could reach the first mate as only reading the card, and Wrapped could leave it out of your decisions. A card its author withdrew with a reason worded like one of its choices could count as your pick, both for the first mate and on the card's shared link. Now the app keeps how each card ended, so only your own pick counts as your choice, whatever the choice is called.",
+      "noPicture": "Each screen looks the same; only how a closed card's ending is read afterwards changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

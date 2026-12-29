@@ -3,10 +3,11 @@ import type { AccountView } from "./accounts";
 import type { ActionLine } from "./actions";
 import type { DecisionsView } from "./decisions";
 import { offersRestart, restartRoute } from "./deviceActs";
-import { HERE } from "./deviceNames";
+import { HERE, PLACE_SAID } from "./deviceNames";
 import type { DeviceRestartResult, DeviceRestartRoute } from "./deviceRestart";
 import { type DeviceView, deviceRunsWork, deviceWords, wordedDeviceLabel } from "./devices";
 import * as m from "./i18n/messages.generated";
+import { said } from "./i18n/said";
 import type { IntegrationsView } from "./integrations";
 import type { KeptJobsView, KeptJobView } from "./keptJobs";
 import type { ModelCheck } from "./modelCheck";
@@ -16,6 +17,8 @@ import type { SecretsView } from "./secrets";
 import { runsForAnotherFirstmate } from "./sshConnection";
 import type { StandbyViews } from "./standby";
 import { type UpdateStatus, updateChannelSchema } from "./update";
+import { withOptional } from "./withOptional";
+import { type WorkHours, workHoursText } from "./workHours";
 
 /**
  * Settings' one-off acts and undos the first mate runs too
@@ -35,6 +38,7 @@ function deviceBrief(device: DeviceView): Record<string, unknown> {
     ...(device.removal ? { removal: device.removal } : {}),
     ...(device.workSetup ? { workSetup: device.workSetup.state } : {}),
     ...(device.ssh ? { ssh: device.ssh.state } : {}),
+    ...(device.workHours ? { workHours: workHoursText(device.workHours) } : {}),
   };
 }
 function devicesBrief(current: unknown): Record<string, unknown> {
@@ -47,6 +51,32 @@ function chosenName(name: unknown): string | null {
 function deviceOf(current: unknown, id: unknown): DeviceView | undefined {
   return (current as DeviceView[] | null)?.find((device) => device.id === id);
 }
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+/** A 24-hour time of day as the first mate gives it, such as 02:00 or 22:30. */
+const clockSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const minuteOf = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+
+/**
+ * A computer's hours as the first mate gives them (`device-hours`), as the
+ * saved setting keeps them: weekday numbers, minutes after midnight, and
+ * the captain's own zone when none is given.
+ */
+function hoursRequest(hours: unknown): WorkHours | null {
+  if (!hours) return null;
+  const given = hours as {
+    zone?: string;
+    windows: { days: (typeof WEEKDAYS)[number][]; from: string; to: string }[];
+  };
+  return {
+    zone: given.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    windows: given.windows.map((window) => ({
+      days: [...new Set(window.days)].map((day) => WEEKDAYS.indexOf(day)).sort((a, b) => a - b),
+      from: minuteOf(window.from),
+      to: minuteOf(window.to),
+    })),
+  };
+}
+
 /** Why Restart is not offered for a computer now, for the first mate (`device-restart`). */
 function restartNotOf(device: DeviceView, route: DeviceRestartRoute | null): string {
   if (!deviceRunsWork(device.kind)) return "no-work";
@@ -114,10 +144,10 @@ export const settingsActs = {
     tier: "asked",
     change: "inf:models:check",
     current: "inf:accounts:list",
-    value: z.strictObject({ accountId: idSchema }),
+    value: z.strictObject({ accountId: idSchema, deviceId: idSchema.optional() }),
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "Check one account for new models now, as its row's Check for new models does, when asked: reads that account's model list with no model turn and answers how it ended (checked, busy, signed-out, timed-out, missing, failed, or none when the account offers no check). A checked answer may also carry the Codex client version Codex's list was asked as (Codex leaves out models a newer client needs), when the model catalog Infinitary runs from was published (catalogAt), cannotRun: models a Codex account offers that this catalog cannot run yet, and failsWithChatGpt: models a Codex account offers that never run with a ChatGPT account, so no newer catalog brings them. When a model is missing, name the one of these that holds it back. If none does and the answer carries catalogAt without cannotRun, the check did not compare the list with the catalog, so say it cannot tell whether the account's list or the catalog (published catalogAt) leaves the model out; otherwise say the account's list does not offer it.",
-    toRequest: (v) => [v.accountId],
+    line: "Check one account for new models now, as its row's Check for new models does, when asked: reads that account's model list with no model turn and answers how it ended (checked, busy, signed-out, timed-out, missing, failed, or none when the account offers no check). For an account on a computer that runs work, also pass its deviceId; device-sign-in's state lists its accounts by id, and that computer reads the list there. A checked answer may also carry newModels: each model of the account's provider the Models board marks new, with the levels it takes (none means not in use until given a level), empty when none is new; client and clientVersion: the program whose version the list was asked as (codex: Codex leaves out models a newer client needs; claude-code: Claude Code lists only the models its installed version knows); when the model catalog Infinitary runs from was published (catalogAt), cannotRun: models a Codex account offers that this catalog cannot run yet, and failsWithChatGpt: models a Codex account offers that never run with a ChatGPT account, so no newer catalog brings them. When a model is missing, name the one of these that holds it back. If none does and the answer carries catalogAt without cannotRun, the check did not compare the list with the catalog, so say it cannot tell whether the account's list or the catalog (published catalogAt) leaves the model out; otherwise say the account's list does not offer it.",
+    toRequest: (v) => withOptional([v.accountId], v.deviceId),
     readValue: (current) => ({
       accounts: (current as AccountView[]).map((a) => ({
         id: a.id,
@@ -136,7 +166,18 @@ export const settingsActs = {
       const { outcome, list } = result as ModelCheck;
       return {
         outcome,
-        ...(list?.clientVersion ? { clientVersion: list.clientVersion } : {}),
+        ...(list?.newModels
+          ? {
+              newModels: list.newModels.map((model) => ({
+                id: model.id,
+                ...(model.name ? { name: model.name } : {}),
+                levels: model.slots,
+              })),
+            }
+          : {}),
+        ...(list?.clientVersion
+          ? { ...(list.client ? { client: list.client } : {}), clientVersion: list.clientVersion }
+          : {}),
         ...(list?.catalogAt !== undefined
           ? { catalogAt: new Date(list.catalogAt).toISOString() }
           : {}),
@@ -330,6 +371,75 @@ export const settingsActs = {
       return name ? `renamed ${which} to ${name}` : `${which} goes by its own name again`;
     },
   },
+  // The hours a computer takes work the app places on its own
+  // (docs/devices.md, "Work hours"), from the captain's words in any form.
+  "device-hours": {
+    area: "general",
+    tier: "asked",
+    change: "inf:devices:set-hours",
+    current: "inf:devices:hours",
+    value: z.strictObject({
+      deviceId: z.string().min(1).max(64),
+      hours: z
+        .strictObject({
+          zone: z.string().min(1).max(64).optional(),
+          windows: z
+            .array(
+              z.strictObject({
+                days: z.array(z.enum(WEEKDAYS)).min(1).max(7),
+                from: clockSchema,
+                to: clockSchema,
+              }),
+            )
+            .min(1)
+            .max(14),
+        })
+        .nullable(),
+    }),
+    // i18n-exempt: served to the first mate, a model, never shown
+    line: `Set the hours a computer takes work Automatic places, or ${HERE.this}'s with deviceId "this", whenever the captain says when a computer should take work, in any words: windows of weekdays with from and to 24-hour times, a to before its from running past midnight, in the captain's zone unless they name another; hours null is any time. The app itself keeps Automatic work off a computer outside its hours, whichever decision model answers; work the captain names a computer for, and Start now, ignore them. For hours, save no standing direction, since nothing reads work hours in one: set those a kept direction gives here and offer it reworded without them; never pin a task with runs_on or keep one in a line.`,
+    toRequest: (v) => [v.deviceId, hoursRequest(v.hours)],
+    readValue: (current) => {
+      const { own, devices } = current as { own?: WorkHours; devices: DeviceView[] };
+      return {
+        // i18n-exempt: served to the first mate, a model, never shown
+        this: own ? workHoursText(own) : "any time",
+        ...devicesBrief(devices),
+      };
+    },
+    // The list read after the change holds no request, so the line is read
+    // from the request and names the computer as it showed before.
+    trailOf: (args, _result, before) => {
+      const [deviceId, hours] = args;
+      const was = deviceOf((before as { devices?: DeviceView[] } | null)?.devices, deviceId);
+      return { deviceId, hours, ...(was ? { was: deviceWords.label(was) } : {}) };
+    },
+    done: (v) => {
+      const which =
+        v.deviceId === "this"
+          ? HERE.this
+          : typeof v.was === "string"
+            ? v.was
+            : // i18n-exempt: an operation's saved title, written in English like every catalog line's done
+              `computer ${String(v.deviceId)}`;
+      const hours = v.hours as WorkHours | null;
+      // i18n-exempt: the same saved title
+      return hours
+        ? `set ${which} to take work the app places on its own only ${workHoursText(hours)}`
+        : `${which} takes work the app places on its own at any time again`;
+    },
+    doneSaid: (v, lead) => {
+      const computer =
+        v.deviceId === "this"
+          ? PLACE_SAID.this
+          : typeof v.was === "string"
+            ? v.was
+            : String(v.deviceId);
+      return v.hours
+        ? said("feedWorkHoursSet", { who: lead.who, computer })
+        : said("feedWorkHoursCleared", { who: lead.who, computer });
+    },
+  },
   "device-keep": {
     area: "general",
     tier: "asked",
@@ -365,11 +475,13 @@ export const settingsActs = {
     current: "inf:standby:list",
     value: z.strictObject({ deviceId: idSchema }),
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "Stop keeping a copy of the record on a computer, as turning off its Can run your first mate does, when asked. A computer whose Can control and Can take work are both off keeps its copy: removing it is device-remove. Starting one stays with the captain in Settings.",
+    line: "Stop keeping a copy of the record on a computer, as turning off its Can run your first mate does, when asked. A computer whose Can control and Can take work are both off keeps its copy: removing it is device-remove. Starting one is standby-keep's card.",
     toRequest: (v) => [v.deviceId, false],
     refuses: (args) =>
       // i18n-exempt: served to the first mate, a model, never shown
-      args[1] === false ? null : "Starting to keep a copy stays with the captain in Settings.",
+      args[1] === false
+        ? null
+        : "Starting to keep a copy stays with the captain: standby-keep puts up the card they press.",
     readValue: (current) => ({
       copies: (current as StandbyViews).standbys.map(({ deviceId, state }) => ({
         deviceId,

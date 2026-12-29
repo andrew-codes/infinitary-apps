@@ -2,12 +2,14 @@ package com.getinfinitary.app
 
 import android.app.Application
 import com.getinfinitary.kit.PhoneFormats
+import com.getinfinitary.kit.PhoneGlanceSaves
 import com.getinfinitary.kit.PhoneWords
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
 /**
  * The process: the kit reads its words from the app's resources and its dates' patterns from Android's, and one
@@ -41,10 +43,11 @@ class PhoneApp : Application() {
         alerts = CardAlerts(this)
         val scope = MainScope()
         // Each write of the widget's record redraws the widget and offers its waiting cards as app shortcuts.
-        glance = PhoneGlanceWriter(PhoneGlanceStore(noBackupFilesDir)) {
+        val line = Executors.newSingleThreadExecutor { work -> Thread(work, "widget-record") }
+        glance = PhoneGlanceWriter(PhoneGlanceSaves(PhoneGlanceStore(noBackupFilesDir), run = { work -> line.execute(work) }, redraw = {
             scope.launch { InfinitaryWidget.redraw(this@PhoneApp) }
             scope.launch { CardShortcuts.follow(this@PhoneApp) }
-        }
+        }))
         alerts.glanced = glance::pushed
         val colors = combine(appearance.look, appearance.ownThemes) { look, _ -> PhoneGlanceWriter.colors(appearance, look) }
             .stateIn(scope, SharingStarted.Eagerly, PhoneGlanceWriter.colors(appearance, appearance.look.value))

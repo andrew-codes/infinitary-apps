@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "batches-card-cjk-words",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A narrow Batches card keeps Chinese and Japanese words whole",
+      "body": "On a narrow Batches details card, such as one beside a thread or on a phone, the column headings and each change's state and join time now wrap only between words in Chinese and Japanese. Before, they could read one character per line.",
+      "picture": {
+        "dark": "batches-card-cjk-words-dark.webp",
+        "light": "batches-card-cjk-words-light.webp",
+        "alt": "A narrow Batches details card in Japanese: each change's state, such as 未確認, and when it joins read whole beside its key and title."
+      },
+      "noDocsSite": "No docs site page shows how the Batches card's columns wrap; this keeps their words whole in Chinese and Japanese.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

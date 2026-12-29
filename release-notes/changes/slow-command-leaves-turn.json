@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "slow-command-leaves-turn",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "One slow command no longer holds your first mate",
+      "body": "When something your first mate asks the app to do takes longer than two minutes, your first mate goes on with your other messages and reads the answer when it arrives. Before, it waited up to twenty minutes, your messages waited with it, and the app then said the model had run out of time. If a turn is still stopped while it waits on the app, one line in the chat now names the command that did not answer, no problem card asks you to press Retry, and that no longer counts toward your first mate pausing until you press Retry.",
+      "noPicture": "One failure line changes its words and one card no longer shows; the rest is that your first mate keeps answering.",
+      "noDocsSite": "No page of the docs site describes how long a first mate waits on the app or the words of a stopped turn.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

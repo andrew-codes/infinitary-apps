@@ -8,6 +8,7 @@ import { addCardWriterColumns } from "./cardMigrations";
 import { CardStore } from "./cardStore";
 import { CAPTAIN_TEXT_VERSION, openDatabase } from "./db";
 import { InboxStore } from "./inboxStore";
+import { addCardAppNote } from "./migration-steps/card-app-note";
 import { TaskEventStore } from "./taskEventStore";
 
 /**
@@ -31,6 +32,7 @@ describe("original captain input migration", () => {
     legacy.exec("ALTER TABLE cards ADD COLUMN files_json TEXT");
     legacy.exec("ALTER TABLE cards ADD COLUMN live_reads_json TEXT");
     addCardWriterColumns(legacy);
+    addCardAppNote(legacy);
     const at = Date.now();
     new CardStore(legacy).upsert({
       id: "source-card",

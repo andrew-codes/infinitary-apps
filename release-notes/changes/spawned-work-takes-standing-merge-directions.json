@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "spawned-work-takes-standing-merge-directions",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Work your first mate starts right away follows your directions on merging",
+      "body": "When a decision model checks your standing directions at merges, your first mate now settles how a project change merges in the same step that starts it. If one of your directions lets that kind of work merge on its own, such as a fix for a held batch, the change merges once its checks pass instead of asking you. Your first mate can also set the care and delivery your directions call for as it starts the work.",
+      "noPicture": "No view changes: the task starts as before, with its merging set from your directions.",
+      "noDocsSite": "The Projects page already says your first mate can set a task to merge on its own as it starts when a direction names its kind; this fix makes that hold for work it starts right away.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

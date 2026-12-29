@@ -3,9 +3,13 @@
 // the body, above the goal"). These moved from the record's frame to the
 // window with the Info tab; each case is the frame test it was ported from.
 import { describe, expect, it } from "vitest";
+import { inLanguage } from "./i18n/current";
+import * as m from "./i18n/messages.generated";
+import type { Said } from "./i18n/said";
 import {
   partsDoTheWork,
   partsStatusOf,
+  partWordOf,
   recordAttentionOf,
   recordClosedLineOf,
 } from "./recordAttention";
@@ -459,6 +463,71 @@ describe("the record's attention sentence", () => {
     );
   });
 
+  // INF-18136: the sentence read Task failed and Waiting for Start in English in every window.
+  it("words its titles, guidance and wait times in the window's language", () => {
+    const read = () => [
+      say(task({ status: "dropped", closedReason: "failed" })),
+      say(task({ blockedBy: ["DEMO-38"] })),
+      say(task({ status: "open", flags: { ...task().flags, blocked: true } })),
+      say(task({ activity: "idle", flags: { ...task().flags, needsYou: true } })),
+      say(task({ status: "open", children: { total: 3, closed: 1 } })),
+      say(
+        task({
+          status: "open",
+          startPolicy: "on-request",
+          waits: [{ id: "backlog", kind: "backlog", label: m.taskWaitBacklog() }],
+        }),
+      ),
+      say(
+        task({
+          status: "open",
+          waits: [
+            {
+              id: "start",
+              kind: "start",
+              label: m.taskWaitScheduledStart(),
+              next: { kind: "start", at: now - 60_000 },
+            },
+          ],
+        }),
+      ),
+    ];
+    const titles = (language: string) =>
+      inLanguage(language, read).map((said) => [said?.title, said?.guidance]);
+    const de = titles("de");
+    expect(de.slice(0, 6)).toEqual([
+      ["Aufgabe fehlgeschlagen", "Frag deinen ersten Offizier, wie es weitergehen soll."],
+      ["Wartet auf DEMO-38", "Diese Aufgabe wird von anderer Arbeit blockiert."],
+      [
+        "Eine Aufgabe, auf die sie wartet, wurde aufgegeben",
+        "Frag deinen ersten Offizier vor dem Start nach ihren Abhängigkeiten.",
+      ],
+      ["Die Arbeit ist pausiert", "Es wurde noch kein Grund gemeldet."],
+      ["Ihre 3 Teile erledigen die Arbeit", "1 geschlossen, 2 noch offen."],
+      ["Wartet auf Starten", ""],
+    ]);
+    expect(de[6]?.[0]).toMatch(/^Geplanter Start · Startzeit war fällig /);
+    expect(de[6]?.[1]).toBe(
+      "Die festgehaltene Startzeit verspricht nicht, dass die Arbeit wieder aufgenommen wurde.",
+    );
+    const ja = titles("ja");
+    expect(ja[0]?.[0]).toBe("タスクが失敗しました");
+    expect(ja[5]).toEqual(["開始待ち", ""]);
+    expect(ja[6]?.[0]).toMatch(/^開始予定 · 開始は .+ の予定でした$/);
+    expect(titles("ar")[5]).toEqual(["بانتظار «بدء»", ""]);
+    expect(titles("en").slice(0, 6)).toEqual([
+      ["Task failed", "Ask your first mate how to continue."],
+      ["Waiting on DEMO-38", "This task is blocked by other work."],
+      [
+        "A task it waits on was dropped",
+        "Ask your first mate about its dependencies before starting.",
+      ],
+      ["Work is paused", "No reason has been reported yet."],
+      ["Its 3 parts do the work", "1 closed, 2 still open."],
+      ["Waiting for Start", ""],
+    ]);
+  });
+
   // INF-5578 finding 4: the tile named where a line of waits stops while the
   // record named only the task waited on; the record says the same as the tile.
 
@@ -493,77 +562,160 @@ describe("the record's attention sentence", () => {
 });
 
 describe("a closed task's line", () => {
+  const at = now - 46 * 60_000;
+  const closed = (patch: Partial<TaskDetail>) => task({ status: "done", closedAt: at, ...patch });
+  const merged = closed({
+    closedReason: "merged",
+    closing: { at, note: null },
+    delivery: {
+      mode: "direct-pr",
+      prUrl: "https://github.com/demo/repo/pull/57",
+      prNumber: 57,
+      changeLabel: "#57",
+      ci: "green",
+      ciAt: now - 50 * 60_000,
+    },
+  });
+  const pullRequest = (words: string) => ({
+    change: { words, url: "https://github.com/demo/repo/pull/57" },
+  });
+
   it("is absent while the task is open", () => {
     expect(recordClosedLineOf(task())).toBeNull();
   });
 
   it("closes a merge on one line, naming the change and its checks once", () => {
-    expect(
-      recordClosedLineOf(
-        task({
-          status: "done",
-          closedReason: "merged",
-          closedAt: now - 46 * 60_000,
-          closing: { at: now - 46 * 60_000, note: null },
-          delivery: {
-            mode: "direct-pr",
-            prUrl: "https://github.com/demo/repo/pull/57",
-            prNumber: 57,
-            changeLabel: "#57",
-            ci: "green",
-            ciAt: now - 50 * 60_000,
-          },
-        }),
-      ),
-    ).toEqual({
-      lead: "Merged ",
-      at: now - 46 * 60_000,
-      change: {
-        noun: "pull request",
-        label: "#57",
-        url: "https://github.com/demo/repo/pull/57",
-      },
-      tail: ". The checks passed.",
-    });
+    expect(recordClosedLineOf(merged)).toEqual([
+      { text: "Merged " },
+      { at },
+      { text: " as " },
+      pullRequest("pull request #57"),
+      { text: ". The checks passed." },
+    ]);
   });
 
   // INF-3169's plan, piece 3: a close as done on the captain's word says so
   // once, in its lead; the saved note keeps the host's own words for readers
   // that do not read onWord (the phone's closed line).
   it("says a close on the captain's word in its lead, once", () => {
-    const closed = (note: string) =>
-      recordClosedLineOf(
-        task({
-          status: "done",
-          closedReason: "finished",
-          closedAt: now,
-          closing: { at: now, note, onWord: true },
-        }),
-      );
-    expect(closed("finished on the captain's word")).toEqual({
-      lead: "Finished on your word ",
-      at: now,
-      change: null,
-      tail: ".",
+    const onWord = (note: string) =>
+      recordClosedLineOf(closed({ closedReason: "finished", closing: { at, note, onWord: true } }));
+    expect(onWord("finished on the captain's word")).toEqual([
+      { text: "Finished on your word " },
+      { at },
+      { text: "." },
+    ]);
+    expect(onWord("The meter reads on time.")?.at(-1)).toEqual({
+      text: ": The meter reads on time.",
     });
-    expect(closed("The meter reads on time.")?.tail).toBe(": The meter reads on time.");
   });
 
   it("reads a dropped task by its recorded note, not as a missing report", () => {
     expect(
       recordClosedLineOf(
-        task({
+        closed({
           status: "dropped",
           closedReason: "cancelled",
-          closedAt: now - 3_600_000,
-          closing: { at: now - 3_600_000, note: "Duplicate of FI3-125." },
+          closing: { at, note: "Duplicate of FI3-125." },
         }),
       ),
-    ).toEqual({
-      lead: "Dropped ",
-      at: now - 3_600_000,
-      change: null,
-      tail: ": Duplicate of FI3-125.",
+    ).toEqual([{ text: "Dropped " }, { at }, { text: ": Duplicate of FI3-125." }]);
+  });
+
+  // INF-17311's goal: "In every language, a closed task record's line saying
+  // how it closed ... read in the window's language." A person's and the
+  // crew's own words, and a note saved without its fact, stay as written.
+  describe("in the window's language", () => {
+    const line = (language: string, detail: TaskDetail) =>
+      inLanguage(language, () => recordClosedLineOf(detail));
+
+    it("words a merge, its change and its checks where that language puts them", () => {
+      expect(line("de", merged)).toEqual([
+        { text: "Zusammengeführt " },
+        { at },
+        { text: " als " },
+        pullRequest("Pull Request #57"),
+        { text: ". Die Überprüfungen waren erfolgreich." },
+      ]);
+      expect(line("ja", merged)).toEqual([
+        { at },
+        { text: " " },
+        pullRequest("プルリクエスト #57"),
+        { text: " としてマージしました。チェックに合格しました。" },
+      ]);
+    });
+
+    it("words a close on the captain's word, and whose words its note holds", () => {
+      const onWord = closed({
+        closedReason: "finished",
+        closing: {
+          at,
+          onWord: true,
+          note: "finished on the captain's word",
+          noteSaid: { m: "recordClosedCrewFinishedOnWord" },
+        },
+      });
+      expect(line("de", onWord)).toEqual([
+        { text: "Abgeschlossen auf dein Wort hin (" },
+        { at },
+        { text: ")." },
+      ]);
+      expect(line("ja", onWord)).toEqual([
+        { text: "あなたの言葉を受けて完了 " },
+        { at },
+        { text: "。" },
+      ]);
+    });
+
+    it("words the app's own note from its fact, and leaves any other as written", () => {
+      const answered = (note: string, noteSaid?: Said) =>
+        line(
+          "de",
+          closed({
+            closedReason: "answered",
+            closing: { at, note, ...(noteSaid && { noteSaid }) },
+          }),
+        );
+      const reported = "its crewmate reported the answer";
+      expect(answered(reported, { m: "recordClosedNoteAnswerReported" })).toEqual([
+        { text: "Beantwortet " },
+        { at },
+        { text: ": ihr Crewmitglied hat die Antwort berichtet" },
+      ]);
+      for (const asWritten of [answered(reported), answered(reported, { m: "noSuchMessage" })])
+        expect(asWritten?.at(-1)).toEqual({ text: `: ${reported}` });
+    });
+
+    it("words work another task carries on", () => {
+      const carried = closed({
+        closedReason: "superseded",
+        closing: {
+          at,
+          note: "Done through DEMO-51",
+          noteSaid: { m: "recordClosedCarriedDone", a: { key: "DEMO-51" } },
+        },
+      });
+      expect(line("en", carried)).toEqual([
+        { text: "Done through DEMO-51, closed " },
+        { at },
+        { text: "." },
+      ]);
+      expect(line("de", carried)).toEqual([
+        { text: "Erledigt durch DEMO-51, " },
+        { at },
+        { text: " geschlossen." },
+      ]);
+    });
+
+    it("words how a parent's part closed", () => {
+      const word = (closedReason: string) =>
+        inLanguage("de", () => partWordOf(closed({ closedReason } as Partial<TaskDetail>)));
+      expect(["merged", "answered", "cancelled", "superseded"].map(word)).toEqual([
+        "Zusammengeführt",
+        "Beantwortet",
+        "Aufgegeben",
+        "Ersetzt",
+      ]);
     });
   });
 });

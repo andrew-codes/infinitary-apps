@@ -40,7 +40,7 @@ export const themeLines = {
     current: "inf:settings:appearance:get",
     value: themeChoiceSchema,
     // i18n-exempt: served to the first mate, a model, never shown
-    line: `The window's color theme when asked, preserving size, window wash and crew model names: dark, light, a built-in theme by its id (${BUILT_IN_THEME_IDS.map((id) => `${id} for ${BUILT_IN_THEMES[id].name}`).join(", ")}), or one of the person's own by its id (own-theme). A theme changes colors only. Each computer's window keeps its own; the phone keeps its own Theme setting.`,
+    line: `The window's color theme when asked, preserving size, window wash and crew model names: dark, light, a built-in theme by its id (${BUILT_IN_THEME_IDS.map((id) => `${id} for ${BUILT_IN_THEMES[id].name}`).join(", ")}), or one of the person's own by its id (own-theme). Each computer's window keeps its own; the phone keeps its own Theme setting.`,
     // A color theme saves its base as the theme, so whatever knows only Dark and Light follows it.
     toRequest: (v, c) => {
       const { colorTheme: _was, ...look } = c as Appearance;
@@ -62,9 +62,9 @@ export const themeLines = {
     },
   },
   // A person's own color themes (docs/themes.md, "Your own themes"), one list
-  // every computer's window shows. The theme is six colors the app checks
-  // here, never code; the window works out every token from them, so a color
-  // written here is only a seed.
+  // every computer's window shows. The theme is six colors and a look of five
+  // values the app checks here, never code; the window works out every token
+  // from them, so a color written here is only a seed.
   "own-theme": {
     fields: ["themes"],
     area: "appearance",
@@ -84,7 +84,7 @@ export const themeLines = {
       .map(([job, words]) => `${job} (${words})`)
       .join(
         ", ",
-      )}. Start from a built-in theme with like and give only the colors the words change, or give background and accent at least; a color left out comes from like, else from Dark or Light. The app keeps every color readable by moving its lightness only; the value's moved names each color it moved in a theme, so tell the person. It refuses a theme whose accent, hot and danger are too close to tell apart, naming them: choose hues further apart and save again. The current value names the saved themes; to change one, read it whole with app_state read theme.own-theme and save it changed.`,
+      )}. Start from dark, light or a built-in theme with like and give only the colors the words change, or give background and accent at least; a color left out comes from like, else from Dark or Light. A theme may also set the app's look, only what the words ask: look.corners (0 square to 24 px at a card), look.lines (borders, 0 to 100; 40 usual), look.glow (0 to 100, the usual), look.quietText (card paragraphs and secondary words: #rrggbb, or text for as bright as text) and look.scrollBar (width 2 to 12 px and color, drawn where the system shows scroll bars). For words about the look alone, such as square corners or whiter card text, change the own theme the window wears, else save one like the theme it wears, and wear it, all without asking. Status dots stay round, and spacing, pictures and style sheets are not part of a theme. The app keeps every color, field outline, the focus ring and the bar readable by moving lightness only; the value's moved names what it moved in a theme, so tell the person. It refuses a theme whose accent, hot and danger are too close to tell apart, naming them: choose hues further apart and save again. The current value names the saved themes; to change one, read it whole with app_state read theme.own-theme and save it changed, its look included: saving replaces both.`,
     toRequest: (v, current) => {
       const list = current as OwnList;
       const saved = list.themes;

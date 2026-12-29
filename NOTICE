@@ -17,12 +17,12 @@ in Infinitary under LICENSE.
 
 This product bundles Git, the version control system (https://git-scm.com),
 as built for macOS by dugite-native (https://github.com/desktop/dugite-native):
-git 2.53.0 from the dugite-native v2.53.0-4 release, for arm64 and x86_64,
+git 2.56.1 from the dugite-native v2.56.1-1 release, for arm64 and x86_64,
 under Contents/Resources/git. Git is licensed under the GNU General Public
 License, version 2 (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
-Its complete corresponding source is at https://github.com/git/git/tree/v2.53.0,
+Its complete corresponding source is at https://github.com/git/git/tree/v2.56.1,
 and the scripts that built these binaries are at
-https://github.com/desktop/dugite-native/tree/v2.53.0-4. Git is a separate
+https://github.com/desktop/dugite-native/tree/v2.56.1-1. Git is a separate
 program the app runs; it is not linked into Infinitary. The binaries are
 shipped as that release built them, less the Git Credential Manager and
 git-lfs programs it also carries.
@@ -32,6 +32,17 @@ This product bundles the Silero VAD speech detector model
 commit 6478567951ae5c9979ad7b234185b5515f4be7a1), Copyright (c) 2020-present
 Silero Team, licensed under the MIT License. Its license text ships beside the
 model under Contents/Resources/silero-vad/LICENSE.
+
+The Windows package bundles four files of the Microsoft Visual C++ v14 runtime
+(x64): msvcp140.dll, msvcp140_1.dll, vcruntime140.dll and vcruntime140_1.dll,
+Copyright (c) Microsoft Corporation, beside the speech library under
+resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6/win32/x64.
+They are Microsoft's Distributable Code, shipped unmodified from the redist
+folder of the Visual Studio release that built the package, under that
+release's license terms and Distributable Code list. LICENSE does not apply to
+them: you may not modify them, reverse engineer them, or distribute them apart
+from Infinitary, and any redistribution must keep them under terms that
+protect them at least as much as Microsoft's.
 
 This product includes dugite (https://github.com/desktop/dugite),
 Copyright (c) 2016 GitHub and contributors, licensed under the MIT License.

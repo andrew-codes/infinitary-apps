@@ -180,15 +180,17 @@ describe("every workflow", () => {
   it("refuses a caller that grants a called job less than it asks for", () => {
     const phone = load("phone.yml");
     // ios-release.yml's call as run 41761851122 read it. The request job asks actions: read too, for the chooser's
-    // read of the batch workflow's runs (INF-7643), and the job replacing an older request, which a call skips,
-    // asks to cancel runs.
+    // read of the batch workflow's runs (INF-7643), and the two jobs replacing an older request, which a call
+    // skips, ask to cancel runs.
     expect(permissionGaps({ contents: "read" }, phone)).toEqual([
       "replace-older-request asks actions: write, granted none",
       "request asks actions: read, granted none",
+      "replace-older-version asks actions: write, granted none",
       "scene-evidence asks actions: read, granted none",
     ]);
     expect(permissionGaps({ contents: "read", actions: "read" }, phone)).toEqual([
       "replace-older-request asks actions: write, granted read",
+      "replace-older-version asks actions: write, granted read",
     ]);
     expect(permissionGaps({ contents: "read", actions: "write" }, phone)).toEqual([]);
     // Write is more than read; read-all grants no write.
@@ -353,6 +355,7 @@ describe("every workflow", () => {
       "linux-packages.yml:build",
       "linux-packages.yml:build-arm64",
       "mac-installer.yml:build",
+      "mac-installer.yml:build-again",
       "release.yml:release",
       "windows.yml:build",
     ]);
@@ -412,6 +415,28 @@ describe("every workflow", () => {
     }
     // The workflow whose journey groups failed in that run.
     expect(recorders).toContain("source-journeys.yml:source-desktop");
+  });
+
+  // Full check run 51749572544: the Mac journeys job had no Chromium, so the
+  // browser door's journeys, which open the app in one, failed as they
+  // launched it, as each would in the swept batch's Mac desktop lane.
+  it("installs Chromium wherever a job runs the desktop lane's journeys", () => {
+    const jobs = [
+      ["source-journeys.yml", "source-desktop"],
+      ["journeys.yml", "affected-journeys"],
+      ["verify.yml", "lane"],
+    ] as const;
+    for (const [file, id] of jobs) {
+      const steps = (load(file).jobs[id]?.steps ?? []).filter(
+        (step) => !step.if?.includes("matrix.lane") || step.if.includes("'desktop-'"),
+      );
+      const chromium = steps.findIndex((step) =>
+        step.uses?.endsWith("/.github/actions/browser-chromium"),
+      );
+      const journeys = steps.findIndex((step) => step.run?.includes("scripts/journey-"));
+      expect(chromium, `${file}:${id} installs Chromium`).toBeGreaterThanOrEqual(0);
+      expect(journeys, `${file}:${id} runs journeys after it`).toBeGreaterThan(chromium);
+    }
   });
 
   // Alpha run 42477283672, sent by the same watch, missed that cache in every

@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "Создал изображение",
+  "activityMadeAVideo": "Создал видео",
   "activityMadePicture": "Создал изображение: {path}",
+  "activityMadeVideo": "Создал видео: {path}",
   "activityPanelLinesLabel": "Строки активности",
   "activitySearchedWebWith": "Искал в интернете с помощью {source}: «{query}»"
 }

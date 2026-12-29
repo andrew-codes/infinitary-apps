@@ -1,0 +1,102 @@
+{
+  "tasks": [
+    {
+      "id": "s5700001",
+      "title": "Rebuild the harvest planner",
+      "kind": "work",
+      "repo_id": "repo-orchard",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1794765600000,
+      "started_at": 1794852003000,
+      "shape_json": "{\"kind\": \"implement\", \"intelligence\": \"high\"}"
+    },
+    {
+      "id": "s5700002",
+      "title": "Add frost alerts to the orchard map",
+      "kind": "work",
+      "repo_id": "repo-orchard",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1794765600000,
+      "started_at": 1794852183000,
+      "shape_json": "{\"kind\": \"implement\", \"intelligence\": \"medium\"}"
+    },
+    {
+      "id": "s5700003",
+      "title": "Sort the picker list by row",
+      "kind": "work",
+      "repo_id": "repo-orchard",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1794765600000,
+      "started_at": 1794852363000,
+      "shape_json": "{\"kind\": \"implement\", \"intelligence\": \"low\"}"
+    },
+    {
+      "id": "s5700004",
+      "title": "Design the irrigation schedule store",
+      "kind": "work",
+      "repo_id": "repo-orchard",
+      "status": "active",
+      "start_policy": "on-request",
+      "created_at": 1794765600000,
+      "started_at": 1794852543000,
+      "shape_json": "{\"kind\": \"implement\", \"intelligence\": \"high\"}"
+    }
+  ],
+  "cards": [],
+  "card_messages": [],
+  "allowances": [
+    {
+      "provider": "xai",
+      "label": "Grok",
+      "model": "grok-4.7",
+      "slot": "high",
+      "left_percent": 90,
+      "spent_at": 1794852061000,
+      "resets_at": 1795456861000
+    },
+    {
+      "provider": "openai-codex",
+      "label": "ChatGPT",
+      "model": "gpt-6.1-sol",
+      "slot": "high",
+      "left_percent": 60,
+      "spent_at": 1794852601000,
+      "resets_at": 1795457401000
+    },
+    {
+      "provider": "kimi-coding",
+      "label": "Kimi Code",
+      "model": "kimi-for-coding",
+      "slot": "medium",
+      "left_percent": 90,
+      "spent_at": 1794852241000,
+      "resets_at": 1794853441000
+    },
+    {
+      "provider": "zai",
+      "label": "Z.ai",
+      "model": "glm-5.2",
+      "slot": "medium",
+      "left_percent": 60
+    },
+    {
+      "provider": "github-copilot",
+      "label": "GitHub Copilot",
+      "model": "claude-haiku-5.5",
+      "slot": "low",
+      "left_percent": 90,
+      "spent_at": 1794852421000,
+      "resets_at": 1795457221000
+    },
+    {
+      "provider": "minimax",
+      "label": "MiniMax",
+      "model": "minimax-m3",
+      "slot": "low",
+      "left_percent": 60
+    }
+  ]
+}

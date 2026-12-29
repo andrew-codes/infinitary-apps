@@ -161,6 +161,18 @@ describe("the seat's prefix fingerprint", () => {
     expect(entries.map(times)).toEqual(entries.map(() => 2));
   });
 
+  it("keeps its place when an entry's JSON cannot be read, and reads it at the next close", () => {
+    const chain = recorded(4);
+    let readable = false;
+    const digest = new PrefixDigest((entry) => {
+      if (entry === chain[2] && !readable) throw new Error("unreadable");
+      return JSON.stringify(entry);
+    });
+    expect(() => digest.of(chain)).toThrow("unreadable");
+    readable = true;
+    expect(digest.of(chain)).toEqual(whole(chain));
+  });
+
   it("walks from the prompt's parent to the root, stopping where the copy has no entry", () => {
     const entries = recorded(5);
     const byUuid = new Map(entries.map((entry) => [entry.uuid as string, entry]));

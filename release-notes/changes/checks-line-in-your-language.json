@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "checks-line-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task's checks read in your language",
+      "body": "On your computer, the checks beside a task's pull request now read in the language you chose for the app, in the summary you get by resting on a task and in its record. In German, passed in 14m reads erfolgreich in 14 Min. The counts, how long checks have run, and when they started and were last read do too.",
+      "picture": {
+        "dark": "checks-line-in-your-language-dark.webp",
+        "light": "checks-line-in-your-language-light.webp",
+        "alt": "A task's record in German, its checks beside #58 reading 1 übersprungen · 2 erfolgreich in 14 Min."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

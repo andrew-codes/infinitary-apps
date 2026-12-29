@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { liveSwitch } from "../../../tests/helpers/closedRun";
 import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { hostEnv } from "../hostEnv";
@@ -38,7 +39,7 @@ import { createClaudeSessionFactory } from "./session";
  * `claudeIdleReattach.integration.test.ts`.
  */
 
-const LIVE = process.env.INFINITARY_CLAUDE_REATTACH_LIVE === "1";
+const LIVE = liveSwitch("INFINITARY_CLAUDE_REATTACH_LIVE");
 const OUT = process.env.INFINITARY_CLAUDE_REATTACH_OUT;
 /** Past the app's let-go and its next 15 s look, well inside the client's one-hour cache marks. */
 const WAIT_MS = 2 * 60 * 1000;

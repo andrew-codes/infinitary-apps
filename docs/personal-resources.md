@@ -62,6 +62,7 @@ Plugin files go only to a computer that lists the `personal-plugins` change (`sr
 On the computer, `PersonalCopy` (`src/core/helper/personalCopy.ts`) is the one writer over `personal/` in its work folder (`docs/helper.md`).
 It accepts only the three instruction files, files inside a skill folder, files inside a plugin's folder under `.claude/plugins/<plugin id>/` and a hook's kept copy under `.infinitary-hooks/<sha256>/<name>`, writes the set into a fresh folder, keeps it only when what it wrote has the fingerprint the home named, then points `current` at it with one rename and removes every other version that no open conversation reads.
 A conversation opened with the switch on reads the folder of the version kept as it opened, never `current`, and that folder stays until the conversation ends, so a skill script running from it keeps its files; the version's folder goes once its last conversation ends and a newer one is kept.
+Under the computer's own `disablePersonalResources`, it refuses the set and removes every version it kept (`docs/managed-policy.md`).
 The reader reads that folder in place of the home folder, its plugins from the set's plugin folder alone and never that computer's own Claude settings, so a computer out of reach keeps the version it last received, and one that has received none serves no personal file or skills.
 A conversation already open keeps what it opened with; the next one reads the newest kept version.
 
@@ -95,6 +96,7 @@ Both carry a SHA-256 of the instruction text and a digest of the selected skill 
 The skill digest describes the index read at attachment, not a copy or a snapshot of supporting files a skill may read later.
 Claude stages the files again at each attachment.
 A reopened Claude session whose personal digests or opt-in changed starts a fresh conversation through the existing renewal seam, preserving its previous record, because the client otherwise restores its old opening prompt.
+A read of the project's skill names that did not finish leaves the skill digest unknown, and an unknown one never counts as changed (`personalResourcesChanged`).
 A newly kept version on a computer that runs work counts as such a change, since its skills sit in that version's own folder.
 Its first prompt says why and points the crewmate at its task's record and earlier transcript, as every renewed crewmate's does (`docs/claude-client.md`).
 

@@ -10,6 +10,7 @@ import {
 import type { FmEvent } from "@shared/events";
 import { servedNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
+import { said } from "@shared/i18n/said";
 import { fencedAnswer } from "@shared/outsideData";
 import type { HandoverFile } from "@shared/work";
 import type { CarriedNotes, RuleNotesVersion, ScheduleRecord } from "../storage/scheduleStore";
@@ -346,11 +347,7 @@ export class RuleNotes {
     if (!kept) return;
     const rule = this.servedRule(taskId);
     if (rule === "gone") {
-      this.tasks.note(
-        taskId,
-        "The automation this task served was deleted, so the notes it reported were not kept",
-        { news: false, feed: false },
-      );
+      this.tasks.note(taskId, said("recordNoteCrewRuleNotesDropped"), { news: false, feed: false });
       return;
     }
     if (!rule)
@@ -392,7 +389,10 @@ export class RuleNotes {
     if (saved.version !== standing?.version)
       this.tasks.note(
         taskId,
-        `Saved the notes of the automation "${ruleName(rule)}" (version ${saved.version})`,
+        said("recordNoteCrewRuleNotesSaved", {
+          rule: ruleName(rule),
+          version: String(saved.version),
+        }),
         { news: false, feed: false },
       );
   }
@@ -430,7 +430,7 @@ export class RuleNotes {
     // A carried set reaches another crewmate, so it passes a page's checks.
     checkNotesPage(lines, true);
     this.rules.carryNotes(rule.id, { taskId, text: lines, at: Date.now() });
-    this.tasks.note(taskId, m.automationNotesCarried({ rule: ruleName(rule) }), {
+    this.tasks.note(taskId, said("automationNotesCarried", { rule: ruleName(rule) }), {
       news: false,
       feed: false,
     });

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "split-proof-batch-lists",
+      "reason": "Changes only how the project checks itself: the main-thread check keeps no per-file list, and a merge batch regenerates the seats' call templates list. Nothing in the app changes."
+    }
+  ]
+}

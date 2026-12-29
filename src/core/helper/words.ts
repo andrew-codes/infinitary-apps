@@ -3,6 +3,7 @@ import type { DeviceAbility } from "@shared/deviceAbilities";
 import { anotherUserHere, COMPUTER, HERE } from "@shared/deviceNames";
 import { type LeftReason, PAIRING_LINK_TTL_MS, userDisplayName } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
+import type { InBackgroundNow } from "./serviceLifecycle";
 
 /**
  * What a person reads in Terminal when this Mac, or another user on it,
@@ -37,6 +38,8 @@ function there(place: HomePlace): string {
   return place.overSsh ? OVER_SSH : `the ${COMPUTER.one} at ${place.host}`;
 }
 
+const JOINED = "Joined.";
+
 const NOTHING_CHANGED = `Nothing changed on ${HERE.this}.`;
 /** The same, where the words before already said where. */
 const NOTHING_CHANGED_HERE = "Nothing changed.";
@@ -51,7 +54,7 @@ const RUNS_GIVEN = "It runs only the projects you give it, with sign-ins of its 
  * (`./background.ts`): `running` now, `at-login` from the user's next login,
  * `failed` when it could not be set up, and `none` when nothing set it up.
  */
-export type InBackground = "running" | "at-login" | "failed" | "none" | "unavailable" | "unknown";
+export type InBackground = InBackgroundNow | "none";
 
 export const helperWords = {
   usage: [
@@ -164,7 +167,7 @@ export const helperWords = {
 
   /** The home spent the link and this computer could not save its grant; `reason` is the system's own. */
   notSaved: (place: HomePlace, reason: string) => [
-    m.devicesTerminalJoinNotSaved({ here: HERE.This, home: there(place) }),
+    m.devicesTerminalJoinNotSaved({ here: m.placeThisComputerLead(), home: there(place) }),
     reason,
   ],
 
@@ -193,7 +196,7 @@ export const helperWords = {
     only?: DeviceAbility,
   ) => {
     if (background === "unavailable" || background === "unknown")
-      return ["Joined.", ...startupGuidance(background)];
+      return [JOINED, ...startupGuidance(background)];
     if (place.thisMac)
       return [
         `Joined. ${userDisplayName(user)} runs work for Infinitary on ${HERE.this} now.`,
@@ -201,7 +204,10 @@ export const helperWords = {
       ];
     const named = home ?? there(place);
     if (only === "control")
-      return [m.devicesTerminalJoinedControlOnly({ here: HERE.This, home: named }), OPEN_HERE];
+      return [
+        m.devicesTerminalJoinedControlOnly({ here: m.placeThisComputerLead(), home: named }),
+        OPEN_HERE,
+      ];
     const open = only === "work" ? [m.devicesTerminalWorkOnly()] : controls ? [OPEN_HERE] : [];
     switch (background) {
       case "running":
@@ -220,6 +226,9 @@ export const helperWords = {
           ...notInBackground(`on ${named}`),
           ...open,
         ];
+      case "starting":
+      case "held":
+        return [JOINED, ...notStarted(named, background), ...open];
       case "none":
         return [`Joined. ${HERE.This} runs work for ${named} now.`, ...open];
     }
@@ -256,6 +265,9 @@ export const helperWords = {
           `${found} ${HERE.This} runs its work as before.`,
           ...notInBackground(`on ${home ?? there(place)}`),
         ];
+      case "starting":
+      case "held":
+        return [found, ...notStarted(home ?? there(place), background)];
       case "none":
         return [`${found} ${HERE.This} runs its work as before.`];
     }
@@ -458,7 +470,8 @@ function notFinished(paths: readonly string[]): string[] {
 export function macAsk(home: string, user: string, can?: DeviceAbility): string[] {
   const asks = `Infinitary on ${home} asks to add ${HERE.this}, as the user ${user}.`;
   // What the link's add form allowed (docs/devices.md, "Choosing what it can do").
-  if (can === "control") return [asks, m.devicesTerminalControlOnly({ here: HERE.this })];
+  if (can === "control")
+    return [asks, m.devicesTerminalControlOnly({ here: m.placeThisComputer() })];
   if (can === "work") return [asks, m.devicesTerminalWorkOnly(), RUNS_GIVEN];
   return [asks, RUNS_GIVEN];
 }
@@ -657,9 +670,19 @@ function userInBackground(user: string, background: InBackground): string[] {
       return startupGuidance(background);
     case "failed":
       return notInBackground(`in Infinitary on ${HERE.this}`);
+    case "starting":
+    case "held":
+      return notStarted(onThisComputer(), background);
     case "none":
       return [];
   }
+}
+
+/** A Windows PC whose work no run has started yet, and one Windows holds back. */
+function notStarted(home: string, background: "starting" | "held"): string[] {
+  return background === "starting"
+    ? [m.devicesTerminalWorkStarting({ home })]
+    : [m.devicesTerminalWorkHeld({ home }), m.devicesTerminalWorkHeldNext()];
 }
 
 function notInBackground(where: string): string[] {
@@ -669,9 +692,13 @@ function notInBackground(where: string): string[] {
   ];
 }
 
+function onThisComputer(): string {
+  return `Infinitary on ${HERE.this}`;
+}
+
 /** The Mac where Firstmate lives, named once it has said its name. */
 export function homeLabel(place: HomePlace, name: string | null): string {
-  if (place.thisMac) return `Infinitary on ${HERE.this}`;
+  if (place.thisMac) return onThisComputer();
   if (name) return name;
   return place.overSsh
     ? `The ${COMPUTER.one} that set this one up over SSH`

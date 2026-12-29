@@ -1,10 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { cardSchema } from "@shared/cards";
 import type { DeviceGrant } from "@shared/devices";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WebSocket } from "ws";
-import { follow, home, stopHomeLinks, stops } from "../../../tests/helpers/homeLinkHarness";
+import { WebSocket } from "ws";
+import { digest, follow, home, stopHomeLinks, stops } from "../../../tests/helpers/homeLinkHarness";
 import { slowLink } from "../../../tests/helpers/slowLink";
 import { HomeLink } from "./homeLink";
 
@@ -77,6 +78,28 @@ describe("a link that slows while the home is sending", () => {
   });
 });
 
+// Issue #879: a controlling computer wrote a whole file at once, so its ping waited behind it, nothing came back for
+// longer than a ping, and it cut its own link: "The connection to the other computer went mid-request."
+describe("a file sent over a slow upload", () => {
+  // 1 MiB of base64 at 512 KiB a second takes about two seconds: eight pings, and four of the home's heartbeats.
+  it("arrives whole on one connection, though it takes many pings to send", async () => {
+    const at = await home({ heartbeatMs: 500 });
+    const link = await slowLink(at.at, 512 * 1024, 512 * 1024);
+    stops.push(link.close);
+    const grant = await at.join();
+    const view = follow({ ...grant, at: link.at, also: [] }, { pingMs: 250 });
+    view.link.start();
+    await view.until(() => view.catchUps.length === 1);
+    const data = randomBytes(768 * 1024).toString("base64");
+    const sent = [{ text: "The survey.", attachedFiles: [{ name: "soundings.pdf", data }] }];
+    await expect(view.link.invoke("inf:converse", sent)).resolves.toMatchObject({
+      attachedFiles: [{ name: "soundings.pdf", digest: digest(data) }],
+    });
+    expect(view.drops).toEqual([]);
+    expect(view.sockets).toHaveLength(1);
+  }, 20_000);
+});
+
 describe("what a ping's interval brought", () => {
   const PING_MS = 10_000;
   const INTERVALS = 7;
@@ -104,9 +127,13 @@ describe("what a ping's interval brought", () => {
   /** The WebSocket the link reads, carrying only what a test says arrives. */
   class Wire extends EventEmitter {
     readonly tls = { bytesRead: 0 };
+    readonly readyState = WebSocket.OPEN;
     cut = false;
+    private pinged = "";
     send() {}
-    ping() {}
+    ping(named: string) {
+      this.pinged = named;
+    }
     close() {}
     terminate() {
       this.cut = true;
@@ -115,7 +142,7 @@ describe("what a ping's interval brought", () => {
     brings(brought: Brought) {
       if (brought === "nothing") return;
       this.tls.bytesRead += 1;
-      if (brought === "pong") this.emit("pong");
+      if (brought === "pong") this.emit("pong", Buffer.from(this.pinged));
     }
   }
 

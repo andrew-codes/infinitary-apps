@@ -19,20 +19,29 @@ The read costs nothing.
 The session's input stream never yields a message, so no turn is ever started and no tokens are spent; the session is closed on every path, including the timeout.
 Nobody is signed in, no browser is opened, and nothing but model ids is read or printed.
 
-It runs under the same boundary a crewmate run does (`claudeEnvFor`, see `docs/claude-client.md`): the installed executable or the `INFINITARY_CLAUDE_CLI` override, the account's own login folder named by `CLAUDE_CONFIG_DIR` (left **unset** only for an account still on the Terminal's `~/.claude`), no ambient `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_BASE_URL`, and `settingSources: []`, with only the person's own token command, address and gateway headers as flag settings (`docs/claude-client.md`, "Access a company set up").
+It runs under the same boundary a crewmate run does (`claudeEnvFor`,
+see `docs/claude-client.md`):
+the installed executable or the `INFINITARY_CLAUDE_CLI` override,
+the account's own login folder named by `CLAUDE_CONFIG_DIR` (left **unset** only for an account still on the Terminal's `~/.claude`),
+no ambient `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_BASE_URL`,
+and `settingSources: []`,
+with only the person's own company access,
+proxy and certificate authority (`docs/claude-client.md`,
+"Access a company set up" and "A proxy and certificate authority").
 
 ## How the two catalogs are compared
 
 The client's rows are aliases as much as models, so they are normalized to the runnable id Infinitary would name.
-These rows illustrate the current Fable and Sonnet families and earlier Opus/Fable catalog reads, not one historical snapshot:
+These rows illustrate the current Opus, Fable and Sonnet families (Claude Code 2.1.356) and earlier catalog reads, not one historical snapshot:
 
 | Client row (`value` → `resolvedModel`) | Canonical id |
 | --- | --- |
-| `default` → `claude-opus-5-5[1m]` | `claude-opus-5-5` |
-| `opus[1m]` → `claude-opus-5-5[1m]` | `claude-opus-5-5` (deduplicated) |
-| `claude-fable-5-2` → `claude-fable-5-2` (2.1.321) | `claude-fable-5-2` |
+| `default` → `claude-opus-5-6` (2.1.356) | `claude-opus-5-6` |
+| `opus` → `claude-opus-5-6` (2.1.356) | `claude-opus-5-6` (deduplicated) |
+| `opus[1m]` → `claude-opus-5-5[1m]` (earlier) | `claude-opus-5-5` |
+| `fable` → `claude-fable-5-2` (2.1.356) | `claude-fable-5-2` |
 | `claude-fable-5-1[1m]` → `claude-fable-5-1` | `claude-fable-5-1` |
-| `sonnet` → `claude-sonnet-5-5` | `claude-sonnet-5-5` |
+| `sonnet` → `claude-sonnet-5-6` (2.1.356) | `claude-sonnet-5-6` |
 | `haiku` → `claude-haiku-5-5` (2.1.293 onward) | `claude-haiku-5-5` |
 | `haiku` → `claude-haiku-4-5-20251001` (older client) | `claude-haiku-4-5` |
 | `claude-opus-4-8` → `claude-opus-4-8` | `claude-opus-4-8` |
@@ -77,7 +86,7 @@ It never reports a pass it did not earn:
 ## What this is not
 
 It is a guard over what ships.
-The app also reads this same catalog at runtime (`docs/model-lists.md`): in the background, under the store lease, deferring to a live session, and falling back to `CLAUDE_MODELS` silently whenever the read fails.
+The app also reads this same catalog at runtime (`docs/model-lists.md`): in the background, as one more client beside any live session on the account's store, deferring only while a sign-in, sign-out or renewal rewrites it, and falling back to `CLAUDE_MODELS` silently whenever the read fails.
 The probe keeps that fallback correct.
 
 ## Haiku compatibility

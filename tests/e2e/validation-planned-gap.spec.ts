@@ -11,10 +11,14 @@ import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
 import {
   DEVICE,
+  DEVICE_EVIDENCE,
   PLANNED_GAP_ACCEPT,
+  PLANNED_GAP_FAIL_MARKER,
+  PLANNED_GAP_FAIL_TITLE,
   PLANNED_GAP_MARKER,
   PLANNED_GAP_TITLE,
   plannedGap,
+  plannedGapFail,
   RECEIPT_LEAD,
   SCREEN,
   SCREEN_EVIDENCE,
@@ -26,7 +30,8 @@ import { expectNoCard, showCard, shownCard } from "./stack";
  * reach goes to the captain as a gap with the plan, before any run; a run
  * whose required scenario has neither live proof nor a gap request is held
  * from the proof read and its receipt says what passes; a later run carries
- * an unchanged scenario by reference.
+ * an unchanged scenario by reference. INF-17756: once a run sees that
+ * scenario fail, the click on the waiting gap card accepts nothing.
  *
  * Real: the repository and the task's working copy, the validation record
  * and its one writer, the report tool's receipt, the host-drawn gap panel
@@ -57,7 +62,7 @@ test.beforeAll(async () => {
   db.close();
   launched = await launchApp({
     withMockProvider: true,
-    scenarios: [plannedGap],
+    scenarios: [plannedGap, plannedGapFail],
     userDataDir,
     env: github.env,
   });
@@ -117,4 +122,34 @@ test("a gap no check reaches is asked with the plan, and an unobserved run waits
       [SCREEN, LIVE_VALIDATION_RESULT_WORDS.passedLive, [SCREEN_EVIDENCE]],
       [DEVICE, LIVE_VALIDATION_RESULT_WORDS.exception, []],
     ]);
+});
+
+test("a planned gap's waiting card accepts nothing once a run sees its check fail", async () => {
+  const { page } = launched;
+  await resizeWindow(launched.app, page, { width: 1280, height: 900 });
+  const input = promptInput(page);
+  await input.click();
+  await input.fill(`${SPAWN_PROMPT_MARKER} ${REPO_NAME} ${PLANNED_GAP_FAIL_MARKER}`);
+  await input.press("Enter");
+
+  await expect(shownCard(page, PLANNED_GAP_FAIL_TITLE)).toBeVisible({ timeout: 60_000 });
+  const taskId = (await page.evaluate(() => window.infinitary.tasks.board())).tasks.find(
+    (item: TaskView) => item.title.includes(PLANNED_GAP_FAIL_MARKER),
+  )?.id;
+  expect(taskId).toBeDefined();
+  const rows = async () =>
+    (
+      await page.evaluate((id) => window.infinitary.tasks.detail(id), String(taskId))
+    ).liveValidation?.rows.map((row) => [
+      row.id,
+      row.result,
+      row.evidence.map((item) => item.description),
+    ]);
+  const failed = [[DEVICE, LIVE_VALIDATION_RESULT_WORDS.failed, [DEVICE_EVIDENCE]]];
+  await expect.poll(rows, { timeout: 60_000 }).toEqual(failed);
+
+  await showCard(page, PLANNED_GAP_FAIL_TITLE);
+  await page.getByRole("button", { name: PLANNED_GAP_ACCEPT.label, exact: true }).click();
+  await expect(shownCard(page, "This validation question needs a new answer")).toBeVisible();
+  await expect.poll(rows).toEqual(failed);
 });

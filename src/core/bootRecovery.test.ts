@@ -1,6 +1,6 @@
 import type { FmEvent } from "@shared/events";
 import { describe, expect, it } from "vitest";
-import { interruptedJobNote, recoverAtBoot } from "./bootRecovery";
+import { afterDueTimers, interruptedJobNote, recoverAtBoot } from "./bootRecovery";
 import { PANELS_SAFE_MODE_NOTE } from "./personal/panelLines";
 import { openInMemoryDatabase } from "./storage/db";
 import { FIRSTMATE_RECIPIENT, InboxStore, SUPERVISION_RECIPIENT } from "./storage/inboxStore";
@@ -52,7 +52,7 @@ describe("interruptedJobNote", () => {
 });
 
 /** A boot with the crew's sweeps recorded in the order they ran. */
-function boot(options: { enteredSafeMode: boolean }) {
+function boot(options: { enteredSafeMode: boolean; sweepRead?: Promise<void>; jobPages?: number }) {
   const db = openInMemoryDatabase();
   const inbox = new InboxStore(db, { now: () => 5_000 });
   const happened: string[] = [];
@@ -64,7 +64,16 @@ function boot(options: { enteredSafeMode: boolean }) {
     run: () =>
       recoverAtBoot({
         enteredSafeMode: options.enteredSafeMode,
-        jobs: { recover: () => void happened.push("job ends") },
+        jobs: {
+          recoverInTurns: async (nextTurn) => {
+            happened.push("job ends");
+            if (!options.jobPages) return;
+            for (let page = 1; page < options.jobPages; page++) {
+              await nextTurn();
+              happened.push("job ends");
+            }
+          },
+        },
         supervisor: {
           reconcileCutOffs: () => void happened.push("cut-offs"),
           costLimits: { clearClosed: () => void happened.push("closed tasks' cost cards") },
@@ -72,11 +81,16 @@ function boot(options: { enteredSafeMode: boolean }) {
           watch: {
             announceCarryOn: () => void happened.push("carry-on"),
             sweepInbox: async (now) => void happened.push(`inbox sweep at ${now}`),
-            reconcileIdle: (now) => void happened.push(`idle sweep at ${now}`),
+            reconcileIdleInTurns: async (now) => void happened.push(`idle sweep at ${now()}`),
+            holdJobDeliveries: () => {
+              happened.push("job end deliveries held");
+              return () => void happened.push("job end deliveries start");
+            },
           },
           turns: { tellCrashHolds: () => void happened.push("crash holds") },
         },
         inbox,
+        sweepRead: options.sweepRead ?? Promise.resolve(),
         now: () => 5_000,
         broadcastEvent: (event) => {
           events.push(event);
@@ -95,7 +109,9 @@ describe("recoverAtBoot", () => {
     expect(happened).toEqual([
       `line: ${PANELS_SAFE_MODE_NOTE}`,
       "cut-off copies",
+      "job end deliveries held",
       "job ends",
+      "job end deliveries start",
       "closed tasks' cost cards",
       "cut-offs",
       "carry-on",
@@ -111,7 +127,9 @@ describe("recoverAtBoot", () => {
     expect(events).toEqual([]);
     expect(happened).toEqual([
       "cut-off copies",
+      "job end deliveries held",
       "job ends",
+      "job end deliveries start",
       "closed tasks' cost cards",
       "cut-offs",
       "carry-on",
@@ -144,10 +162,55 @@ describe("recoverAtBoot", () => {
     const { happened, run } = boot({ enteredSafeMode: false });
     setTimeout(() => happened.push("beat"), 10);
     const recovered = run();
-    expect(happened.at(-1)).toBe("inbox sweep at 5000");
+    expect(happened.at(-1)).toBe("job ends");
     const startEnds = performance.now() + 15;
     while (performance.now() < startEnds);
     await recovered;
     expect(happened.slice(-2)).toEqual(["beat", "idle sweep at 5000"]);
+  });
+
+  // INF-17511: told in one stretch, the last run's job ends made alpha
+  // 0.8.21-alpha.263's longest freeze at its start, 612 ms. The freeze
+  // recorder's beat that came due meanwhile runs between their pages.
+  it("tells the job ends a page per turn, with a beat that came due between pages, and delivers them after the last", async () => {
+    const { happened, run } = boot({ enteredSafeMode: false, jobPages: 3 });
+    setTimeout(() => happened.push("beat"), 10);
+    const recovered = run();
+    const startEnds = performance.now() + 15;
+    while (performance.now() < startEnds);
+    await recovered;
+    expect(happened).toEqual([
+      "cut-off copies",
+      "job end deliveries held",
+      "job ends",
+      "beat",
+      "job ends",
+      "job ends",
+      "job end deliveries start",
+      "closed tasks' cost cards",
+      "cut-offs",
+      "carry-on",
+      "crash holds",
+      "inbox sweep at 5000",
+      "idle sweep at 5000",
+    ]);
+  });
+
+  // INF-17647: with none of the record in the system's file cache, the sweep
+  // waited for the disk on the main thread, so the database thread reads its
+  // rows first.
+  it("waits with the idle sweep until the rows it reads are read ahead", async () => {
+    let read = () => {};
+    const sweepRead = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    const { happened, run } = boot({ enteredSafeMode: false, sweepRead });
+    const recovered = run();
+    await afterDueTimers();
+    await afterDueTimers();
+    expect(happened.at(-1)).toBe("inbox sweep at 5000");
+    read();
+    await recovered;
+    expect(happened.at(-1)).toBe("idle sweep at 5000");
   });
 });

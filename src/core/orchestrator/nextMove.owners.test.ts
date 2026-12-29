@@ -21,7 +21,7 @@ import {
 } from "../../../tests/helpers/idleLadderHarness";
 import type { TaskGate } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
-import { STALL_WAKE_MS } from "./idleLadder";
+import { IDLE_IGNORED_MS, STALL_WAKE_MS } from "./idleLadder";
 import { nextMoveCardId } from "./nextMove";
 
 fakeCrewTimersEachTest();
@@ -53,18 +53,30 @@ function everyCase(): Owners[] {
 
 /**
  * The rule, written from the plan before the code: a wait has an owner other
- * than the captain when a live blocks link, a time gate, a running job or the
- * first mate's own assignment holds it; a quota-reset gate is ended only by
- * open work's start sweep, so on started work it has no owner.
+ * than the captain and the first mate when a live blocks link, a time gate or
+ * a running job holds it; a quota-reset gate is ended only by open work's
+ * start sweep, so on started work it has no owner. Part owner-first: work
+ * assigned to the first mate is the first mate's own wait, so it is woken
+ * each repeat time and the captain never asked.
  */
-function ownerHolds(c: Owners): boolean {
+function othersHold(c: Owners): boolean {
   return (
     c.blocker ||
     c.job ||
-    c.firstmate ||
     c.gate === "at-time" ||
     (c.gate === "quota-reset" && c.state === "open-part")
   );
+}
+
+/**
+ * What the case shows a settle time plus three repeat times after it stood:
+ * nothing while others hold it; a wake each repeat time and no card while the
+ * first mate owns it; two unanswered wakes and then one card with no owner.
+ */
+function outcome(c: Owners): string {
+  if (othersHold(c)) return "wakes=0 card=false";
+  if (c.firstmate) return "wakes=4 card=false";
+  return "wakes=2 card=true";
 }
 
 function label(c: Owners): string {
@@ -168,21 +180,21 @@ describe("the next-move check reads each wait's owner for open and backlog work 
 
   // Formal verification, bounded check: every combination above, run on the
   // real check. Rule: no next-move wake or card goes up for a task while a
-  // live blocks link, a gate with its own owner, a running job or the first
-  // mate's own assignment holds it; with none, the first mate hears once and
-  // the captain's card follows its turn.
-  it("raises no wake or card while an owner other than the captain holds the wait, in all 72 cases", async () => {
+  // live blocks link, a gate with its own owner or a running job holds it;
+  // the first mate's own assignment wakes it each repeat time and never
+  // raises a card; with no owner, the captain's card follows two unanswered
+  // wakes.
+  it("asks the captain only after two unanswered wakes about a wait nobody else owns, in all 72 cases", async () => {
     const results: string[] = [];
     const expected: string[] = [];
     for (const c of everyCase()) {
       const h = harness(c.job ? new Set(["part"]) : new Set());
       const id = seed(h, c);
       await settle();
-      await h.at(STALL_WAKE_MS);
-      await h.at(STALL_WAKE_MS + minutes(1));
-      const held = ownerHolds(c);
+      for (let repeat = 0; repeat <= 3; repeat += 1)
+        await h.at(STALL_WAKE_MS + repeat * IDLE_IGNORED_MS);
       results.push(`${label(c)}: wakes=${h.told(id).length} card=${h.card(id) !== undefined}`);
-      expected.push(`${label(c)}: wakes=${held ? 0 : 1} card=${!held}`);
+      expected.push(`${label(c)}: ${outcome(c)}`);
     }
     expect(results).toEqual(expected);
   });

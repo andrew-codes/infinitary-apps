@@ -1,0 +1,289 @@
+{
+
+  "ar": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "de": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "es": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "fr": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "ja": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "ko": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "pt-br": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "ru": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "vi": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "zh-hans": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  },
+
+  "zh-hant": {
+
+    "start": "5d7d8dd2e1634e59",
+
+    "#where-runbooks-live": "7581826fda5a4a25",
+
+    "#turn-a-runbook-on-or-off": "4a743c64bda75e82",
+
+    "#the-built-in-runbooks": "dd9d702531f15b4e",
+
+    "#read-a-runbook": "24bd42779c54ae45",
+
+    "#make-your-own": "6f014cfa10dcc5f3",
+
+    "#make-a-built-in-runbook-yours": "33383ed4e56637b8",
+
+    "#add-a-runbook-someone-shared": "5a77809d69d627ba",
+
+    "#a-runbook-from-a-project": "ce40ee6e52aa7420",
+
+    "#from-another-computer": "c3b48cdcab31fb00",
+
+    "#use-the-keyboard": "5a468dbc69944e02"
+
+  }
+
+}

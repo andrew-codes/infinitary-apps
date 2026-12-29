@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "long-heavy-run-line-asks-in-turn",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A long line of heavy runs no longer makes other crew commands fail",
+      "body": "With the System resource scheduler on and well over a hundred heavy build or test runs waiting, each change in the line made all of them ask Infinitary again in the same moment. If the app was busy just then, another crewmate's command could fail because it could not reach Infinitary. Now waiting runs hear about their place in turn. A run whose turn comes still starts right away.",
+      "noPicture": "No screen changes: only when a waiting run's command hears its new place in line.",
+      "noDocsSite": "No docs site page describes how a waiting heavy run asks for its turn.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

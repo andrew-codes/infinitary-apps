@@ -95,6 +95,61 @@ describe("refusals", () => {
   });
 });
 
+/**
+ * Intent (the approved plan for what a panel offers the crew): the lint
+ * refuses an offer naming an action the module lacks, or one with no schema,
+ * naming the manifest line to fix.
+ */
+describe("a panel's offers", () => {
+  const offers = (server: string | null, ...entries: object[]) =>
+    lintPanelSources([
+      { path: "manifest.json", text: JSON.stringify({ api: 2, offers: entries }, null, 2) },
+      ...(server === null ? [] : [{ path: "server.ts", text: server }]),
+    ]).filter((finding) => finding.rule === "offer");
+  const SCHEMA = { type: "object", properties: {}, additionalProperties: false };
+  const list = {
+    id: "list_meals",
+    description: "Read the week's meals.",
+    effect: "reads",
+    input: SCHEMA,
+  };
+  const clear = { ...list, id: "clear_week", effect: "changes" };
+  const SERVER = `const addMeal = () => null;
+export const actions = { list_meals: () => [], "add_meal": addMeal, async tidy() {} } satisfies object;`;
+
+  it("refuses an action server.ts does not export, at its line, and passes one it does", () => {
+    const findings = offers(SERVER, list, clear);
+    expect(findings).toEqual([
+      {
+        rule: "offer",
+        severity: "refuse",
+        file: "manifest.json",
+        line: 15,
+        message:
+          'offers names "clear_week", which server.ts does not export in actions (it has list_meals, add_meal, tidy)',
+      },
+    ]);
+    expect(panelLintRefused(findings)).toBe(true);
+  });
+
+  it("refuses an offer with no input schema, and one whose schema the app cannot check", () => {
+    const { input: _input, ...bare } = list;
+    const [missing] = offers(SERVER, bare);
+    expect(missing?.severity).toBe("refuse");
+    expect(missing?.message).toContain('the offer "list_meals" has no "input"');
+    const [loose] = offers(SERVER, { ...list, input: { ...SCHEMA, anyOf: [] } });
+    expect(loose?.message).toContain('input uses "anyOf"');
+  });
+
+  it("refuses an offer in a panel with no server.ts", () => {
+    expect(offers(null, list)[0]?.message).toContain("there is no server.ts");
+  });
+
+  it("leaves actions it cannot read off the source to the loaded module", () => {
+    expect(offers("const all = {};\nexport const actions = { ...all };", list)).toEqual([]);
+  });
+});
+
 describe("warnings name the nearest token", () => {
   it("leaves a short hex that is not a color alone", () => {
     // The clean fixture carries `#186` as a pull request number.

@@ -1,0 +1,162 @@
+{
+  "communityAbout": "Über",
+  "communityAdd": "Hinzufügen",
+  "communityAddNamed": "{name} hinzufügen",
+  "communityAdded": "Hinzugefügt",
+  "communityAddedNoPanels": "Du hast noch keine Panels hinzugefügt.",
+  "communityAddedNoRunbooks": "Du hast noch keine Leitfäden hinzugefügt.",
+  "communityAllFiles": "Alle Dateien",
+  "communityAllKinds": "Alle",
+  "communityAwayAdd": "{computer} ist außer Reichweite, daher kann gerade nichts hinzugefügt werden.",
+  "communityAwayRead": "{computer} ist außer Reichweite. Was andere teilen, erscheint, sobald er wieder erreichbar ist.",
+  "communityBackTo": "Zurück zu {tab}",
+  "communityBy": "von {author} · v{version}",
+  "communityByAuthor": "von {author}",
+  "communityCrewCare": "Sorgfalt",
+  "communityCrewChanges": "Reviews einer Änderung an {files}",
+  "communityCrewCondition": "{what}: {values}",
+  "communityCrewEvery": "Jedes Crewmitglied",
+  "communityCrewFiles": "Nur in einem neuen Projekt oder einem mit einer Datei namens {files}",
+  "communityCrewInProject": "Projekt",
+  "communityCrewKind": "Art der Aufgabe",
+  "communityCrewNone": "Kein Crewmitglied",
+  "communityCrewPersonal": "Dein persönlicher Arbeitsbereich",
+  "communityCrewPlace": "Ort",
+  "communityCrewProject": "Ein Projekt",
+  "communityCrewProjects": "Nur in diesen Projekten: {projects}",
+  "communityCrewSkills": "Jedes Crewmitglied kann seine Skills öffnen.",
+  "communityCrewWho": "Crewmitglieder, die ihn bekommen",
+  "communityDoorPanels": "Panels, die andere teilen",
+  "communityDoorPanelsLine": "Finde ein Panel, das jemand erstellt hat, und füge es hinzu.",
+  "communityDoorRunbooks": "Leitfäden, die andere teilen",
+  "communityDoorRunbooksLine": "Finde einen Leitfaden, den jemand geschrieben hat, und füge ihn hinzu.",
+  "communityFileCount": {
+    "plural": "count",
+    "one": "{count} Datei",
+    "other": "{count} Dateien"
+  },
+  "communityFind": "Leitfaden oder Panel suchen",
+  "communityGuideWhen": "Der erste Offizier nutzt ihn, wenn",
+  "communityInside": "Was darin ist",
+  "communityLicense": "Lizenz",
+  "communityMine": "Von mir",
+  "communityMineFailed": "Was du erstellt hast, konnte nicht gelesen werden.",
+  "communityMineGone": "Die Dateien sind nicht mehr in deinem Repository, daher bietet Community es nicht mehr an.",
+  "communityMineHarmful": "Als schädlich aus Community zurückgezogen.",
+  "communityMineNoPanels": "Du hast noch keine Panels erstellt. Bitte deinen ersten Offizier, eines zu erstellen.",
+  "communityMineNoRunbooks": "Du hast noch keine Leitfäden erstellt. Bitte deinen ersten Offizier, einen zu erstellen.",
+  "communityMineNotShared": "Nicht geteilt.",
+  "communityMineShared": "Als Version {version} geteilt.",
+  "communityMineSharing": "Wird geteilt. Eine Karte fragt dich, bevor etwas öffentlich wird.",
+  "communityMineSignedOut": "Melde dich in den Einstellungen bei GitHub an, um zu sehen, ob es geteilt ist.",
+  "communityMineTakenBack": "Du hast es zurückgenommen. Wer es hinzugefügt hat, behält seine Kopie.",
+  "communityMineTakingBack": "Wird zurückgenommen. Eine Karte fragt dich, bevor sich etwas ändert.",
+  "communityMoreBy": "Mehr von {author}",
+  "communityNewestPanels": "Neueste Panels",
+  "communityNewestRunbooks": "Neueste Leitfäden",
+  "communityNoMatch": "Nichts Geteiltes passt zu „{words}“.",
+  "communityNoMatchPanels": "Keine Panels passen zu „{words}“.",
+  "communityNoMatchRunbooks": "Keine Leitfäden passen zu „{words}“.",
+  "communityNoPanels": "Noch wurden keine Panels geteilt.",
+  "communityNoRunbooks": "Noch wurden keine Leitfäden geteilt.",
+  "communityNotRead": "Noch nicht gelesen.",
+  "communityNothing": "Nichts",
+  "communityOtherFiles": "Nicht als Text angezeigt: {files}.",
+  "communityOutOfReach": "Die Liste ist nicht erreichbar. Zuletzt gelesen: {ago}.",
+  "communityOutOfReachNever": "Die Liste ist nicht erreichbar. Prüfe die Internetverbindung und versuche es noch einmal.",
+  "communityPanelCount": {
+    "plural": "count",
+    "one": "{count} Panel",
+    "other": "{count} Panels"
+  },
+  "communityPanels": "Panels",
+  "communityPanelsBest": {
+    "plural": "count",
+    "one": "{count} Panel, beste Treffer zuerst",
+    "other": "{count} Panels, beste Treffer zuerst"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "one": "{count} Panel, neueste zuerst",
+    "other": "{count} Panels, neueste zuerst"
+  },
+  "communityPanelsPlace": "Geteilte Panels",
+  "communityPartCount": {
+    "plural": "count",
+    "one": "{count} Kartenteil",
+    "other": "{count} Kartenteile"
+  },
+  "communityPlaceWords": "suchen, hinzufügen, stöbern, andere",
+  "communityReading": "Die Liste wird gelesen …",
+  "communityReadingFiles": "Die Dateien werden gelesen …",
+  "communityReport": "Melden",
+  "communityReportNamed": "{name} melden",
+  "communityRepository": "Repository",
+  "communityRunbooks": "Leitfäden",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "one": "{count} Leitfaden, beste Treffer zuerst",
+    "other": "{count} Leitfäden, beste Treffer zuerst"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "one": "{count} Leitfaden, neueste zuerst",
+    "other": "{count} Leitfäden, neueste zuerst"
+  },
+  "communityRunbooksPlace": "Geteilte Leitfäden",
+  "communityShareNewVersion": "Neue Version teilen",
+  "communityShareNewVersionNamed": "Neue Version von {name} teilen",
+  "communityShared": "Leitfäden und Panels, die andere teilen",
+  "communityShowAllCount": {
+    "plural": "count",
+    "one": "{count} anzeigen",
+    "other": "Alle {count} anzeigen"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "one": "{count} Panel anzeigen",
+    "other": "Alle {count} Panels anzeigen"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "one": "{count} Leitfaden anzeigen",
+    "other": "Alle {count} Leitfäden anzeigen"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "one": "{count} Version anzeigen",
+    "other": "Alle {count} Versionen anzeigen"
+  },
+  "communityShowMore": "Mehr anzeigen",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "one": "{count} weitere anzeigen",
+    "other": "{count} weitere anzeigen"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "one": "{count} Skill",
+    "other": "{count} Skills"
+  },
+  "communityTabFind": "Suchen",
+  "communityTabMine": "Von mir",
+  "communityTabsUpdateThere": "Aktualisiere Infinitary auf {computer}, um zu sehen, was du hinzugefügt und erstellt hast.",
+  "communityTakeBack": "Zurücknehmen",
+  "communityTakeBackFailed": "Das Zurücknehmen konnte nicht starten. Versuch es noch einmal.",
+  "communityTakeBackNamed": "{name} zurücknehmen",
+  "communityTryAgain": "Erneut versuchen",
+  "communityUnreadable": "Diese Version von Infinitary kann die neueste Liste nicht lesen. Aktualisiere Infinitary, um sie zu sehen.",
+  "communityUpdateThere": "Aktualisiere Infinitary auf {computer}, um zu sehen, was andere teilen.",
+  "communityVersionShared": "{version}, geteilt am {day}",
+  "communityVersions": {
+    "plural": "count",
+    "one": "Version",
+    "other": "Versionen"
+  },
+  "communityWhichKind": "Art",
+  "communityWhyGone": "Das wird nicht mehr geteilt.",
+  "communityWhyMoved": "Die Liste nennt für diese Version jetzt andere Dateien, daher lässt sie sich nicht hinzufügen.",
+  "communityWhyTaken": "Etwas mit diesem Namen ist schon hier. Entferne es zuerst und füge dann dieses hinzu.",
+  "communityWhyUnfetched": "Die Dateien konnten nicht abgerufen werden. Versuche es später noch einmal.",
+  "communityWhyUnusable": "Diese Version von Infinitary kann das nicht hinzufügen."
+}

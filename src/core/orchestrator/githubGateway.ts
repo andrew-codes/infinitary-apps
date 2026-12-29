@@ -4,7 +4,10 @@ import { PassThrough, pipeline, Readable } from "node:stream";
 import { type ForgeKind, forgeOf } from "@shared/forge";
 import { CHANGE_REQUEST_HOSTS, changeHostOf, changeRequestKind } from "@shared/forgeKinds";
 import { softHoldWords } from "@shared/holds";
+import { servedNumber } from "@shared/i18n/format";
 import { INTEGRATION_KIND_NAMES, type IntegrationApprovalChoice } from "@shared/integrations";
+import type { ShareAskFacts } from "@shared/listingShare";
+import { shareCall } from "@shared/listingShare";
 import type { ValidationForgeWrite } from "@shared/liveValidation";
 import { fencedAnswer } from "@shared/outsideData";
 import type {
@@ -16,8 +19,8 @@ import type {
 } from "@shared/writeAsk";
 import { replaceableAsk, replacesRefusal } from "@shared/writeAsk";
 import { appTool } from "../axi/appToolWords";
+import { CLAUDE_FIRSTMATE_TOOL_RESULT_CHARACTERS } from "../claude/claudeToolResults";
 import {
-  API_CALLS_PER_TASK,
   API_RESPONSE_MAX_BYTES,
   type ApiRoute,
   type Forge,
@@ -37,12 +40,14 @@ import {
   smallerPage,
 } from "../forge";
 import { fieldsRefusal } from "../forge/answerFields";
-import { type ApiDialect, apiDialectAt, fromPlace, heldFrom, rawApiKind } from "../forge/api";
+import { apiDialectAt, fromPlace, heldFrom, PlaceholderPathError, rawApiKind } from "../forge/api";
 import { guardApiWrite } from "../forge/apiWriteGuard";
-import { forgeSignInKey } from "../forge/signIns";
 import { IntegrationOutcomeUnknown } from "../integrations";
 import type { StandingDirections } from "../knowledge/directions";
+import { ShareGitHub } from "../listings/shareGitHub";
+import { publishShare, ShareChanged } from "../listings/sharePublish";
 import { ANSWER_WHOLE_MAX_CHARACTERS } from "../session/answerFiles";
+import { fitsWhole } from "../session/answerPages";
 import { progressCounter } from "../session/requestLimit";
 import { storyLedgers } from "../storage/changeProjection";
 import type { TaskService } from "../tasks/taskService";
@@ -56,31 +61,30 @@ import {
   standingYes,
 } from "../yeses/outsideYeses";
 import { render, rendered } from "./gatewayAnswer";
+import {
+  accountAskFields,
+  accountField,
+  GITHUB_HOST,
+  sameAskTarget,
+  sendingSignIn,
+} from "./githubAskAccount";
+import { holdsGithubPair } from "./githubPair";
 import { askThrough, auditSentOnWords, type KeptWriteHand } from "./keptWriteThrough";
 import {
   gateYesWords,
   notStandingWords,
+  ownCallWords,
   passedNothingWords,
+  placeholderPathWords,
   sentOnYesLine,
   sentOnYesWords,
 } from "./keptWriteYes";
 import { routeWorkingBranches } from "./protectedBranches";
 import { projectReadHeld, publicProjectRead } from "./readerPublicReads";
+import { KIND_REST, SentWrites, startsAnyRun, startsRun } from "./sentWrites";
 
 /** Thrown before a release file is sent, so an ask records it as nothing sent. */
 const FILE_CHANGED_BEFORE_SEND = "The file changed before it was sent.";
-
-/** An accepted start or rerun whose run the watch could not take up. */
-function watchNotStarted(): string {
-  return `The write was accepted, but its run watch could not start. Find the run with ${appTool("github_read")}, then call ${appTool("read_workflow")} with runId alone. Do not repeat the write.`;
-}
-function noRunNumber(): string {
-  return `The write was accepted, but it supplied no run number to watch. Find the run with ${appTool("github_read")}, then call ${appTool("read_workflow")} with runId alone. Do not repeat the write.`;
-}
-
-/** The reading after a rerun may race GitHub queuing the job, so it tries a few times. */
-const REREAD_ATTEMPTS = 3;
-const REREAD_DELAY_MS = 2000;
 
 /**
  * The crewmate's two API tools over the app's own sign-in (`github_read`,
@@ -102,7 +106,7 @@ const REREAD_DELAY_MS = 2000;
  * and reruns also arm the independent run watch from their exact run number.
  */
 /** Where a task's calls go, and whose sign-in sends them. */
-type Target = {
+export type Target = {
   api: ForgeApi;
   forge: Forge;
   via: ForgeWriteAsk["via"];
@@ -122,6 +126,16 @@ export function readerFenceLabel(kind: ForgeKind): string {
 const READER_FENCE_LONGEST = "bitbucket-data";
 /** Random bytes in each answer's fence value, as the integrations draw theirs. */
 const READER_FENCE_BYTES = 8;
+/** The way on from an answer too long for the first mate. */
+function seatNarrow(api: ForgeApi, fields?: readonly string[]): string {
+  const pageParam = api.pageParam ?? "per_page";
+  // i18n-exempt: served to the first mate as a tool answer
+  return ` ${
+    fields
+      ? `Name fewer fields, or ask for fewer items with ${pageParam}.`
+      : "Read it again with fields, the dot paths of the facts you need, such as jobs.name."
+  } A single value this long needs a crewmate.`;
+}
 const READER_READ_REFUSAL =
   // i18n-exempt: served to the crewmate as a tool answer or write-answered outcome
   "Refused: an unsafe data reader reads only its own project, through its own sign-in: a /repos/{owner}/{repo}/... path of the task's project. Nothing was read.";
@@ -157,35 +171,22 @@ const READER_NARROW =
   // i18n-exempt: served to the crewmate as a tool answer
   " Nothing was served. Ask for less: a smaller per_page, one item by its number, or a narrower path.";
 
-/** Whose allowance the first mate's own calls count against: it has no task. */
+/** Whose share the first mate's own calls come from: it has no task. */
 const SEAT_CALLS = "seat:firstmate";
 
 /**
  * An Automation rule's look (`readForLook`): the host's own read on its
- * tick, as the run watch's is, so it spends no caller's allowance; the
+ * tick, as the run watch's is, so it takes no caller's share; the
  * event's cadence bounds how often it reads.
  */
 const LOOK_CALLS = "look:automation";
 
 /**
  * A panel's calls (docs/integrations.md, "Panels"): a panel is no task and
- * no seat, so its calls spend no allowance; the action's own rule and the
+ * no seat, so its calls take no share; the action's own rule and the
  * same shape checks and caps bound them.
  */
 const PANEL_CALLS = "panel:";
-
-/** The host's address a forge with none of its own stands for. */
-const GITHUB_HOST = "github.com";
-
-/**
- * The sign-in a write through `target` would go through: the project's, or
- * the named host's for a write through a host's sign-in, by the sign-in
- * store's key, which is how a kept write finds its connection (docs/forge.md,
- * "A write that asks").
- */
-function sendingSignIn(target: Target): string {
-  return forgeSignInKey(target.forge.host ?? GITHUB_HOST);
-}
 
 /** What the captain's click on a kept write did (`GithubGatewayService.sendAsk`). */
 export type WriteAskSent = {
@@ -199,6 +200,8 @@ export type WriteAskSent = {
   outcome: WriteAskOutcome;
   /** The host's answer as github_write renders it, when it answered. */
   answer?: string;
+  /** The answer holds words kept only for some days (`IntegrationAskSent`), so no file may keep it. */
+  dated?: true;
   /** The captain's Allow for the rest of this task the click kept (INF-2993). */
   allowance?: IntegrationAllowance;
   /**
@@ -210,8 +213,8 @@ export type WriteAskSent = {
 };
 
 export class GithubGatewayService {
-  private readonly calls = new Map<string, number>();
   private keptWrites?: KeptWriteHand;
+  private readonly sentWrites: SentWrites;
 
   /** Who a kept write becomes a request to (`KeptWriteHand`): the integrations service. */
   handKeptWritesTo(hand: KeptWriteHand): void {
@@ -225,6 +228,8 @@ export class GithubGatewayService {
       forgeFor: (repo: ForgeRepo | undefined, fallbackDir?: string) => Forge;
       /** The github.com sign-in's forge, for a task whose project has no API, or none at all. */
       accountForge?: (host?: string) => Forge;
+      /** The host's permanent number for the account a sign-in key holds, where it named one. */
+      accountOfSignIn?: (key: string) => string | undefined;
       /** The crewmate's check reading (`check_change` with no declaration). */
       readChecks: (taskId: string) => Promise<string>;
       now: () => number;
@@ -239,7 +244,11 @@ export class GithubGatewayService {
       /** The standing directions, whose heard captain-origin rows a kept write may name as its yes. */
       directions?: Pick<StandingDirections, "standing">;
     },
-  ) {}
+  ) {
+    this.sentWrites = new SentWrites(options, {
+      send: (taskId, api, method, path) => this.send(taskId, api, method, path, { kept: true }),
+    });
+  }
 
   private presentReaderAsk?: (taskId: string, ask: ForgeWriteAsk) => void;
 
@@ -285,7 +294,7 @@ export class GithubGatewayService {
         // Marked before the read: once it is asked for, its answer may reach the reader.
         if (!publicProjectRead(target.forge.kind, route.rest))
           this.options.tasks.delivery.markReaderHolds(taskId, projectReadHeld(route.rest));
-        const answer = await this.readOn(taskId, api, input, READER_ANSWER_MAX);
+        const answer = await this.readOn(taskId, api, input, { most: READER_ANSWER_MAX });
         const fenced = this.readerFenced(answer, target.forge.kind);
         // Breaking a copied mark lengthens the words by one character each.
         if (fenced.length > ANSWER_WHOLE_MAX_CHARACTERS)
@@ -345,17 +354,22 @@ export class GithubGatewayService {
 
   /**
    * One read, and an answer past the JSON cap read again at the largest page
-   * of it that fits (`smallerPage`), each try one call of the task's
-   * allowance. Every try asks for fewer items than the last, so the tries
+   * of it that fits (`smallerPage`), each try one of the task's
+   * calls. Every try asks for fewer items than the last, so the tries
    * end; an answer no smaller page would shrink is refused, saying why.
    */
   read(
     taskId: string,
     input: GithubReadInput,
     through?: "account" | { host: string },
+    clicked = false,
   ): Promise<string> {
     if (this.isReader(taskId)) return this.readerRead(taskId, input, through);
-    return this.answer(taskId, ({ api }) => this.readOn(taskId, api, input), through);
+    return this.answer(
+      taskId,
+      ({ api }) => this.readOn(taskId, api, input, { kept: clicked }),
+      through,
+    );
   }
 
   /** Transient failures reach the crewmate's bounded retry; refusals remain answers. */
@@ -371,22 +385,36 @@ export class GithubGatewayService {
 
   /**
    * The first mate's read through the github.com sign-in (the GitHub
-   * integration, docs/integrations.md): it has no task, so its calls count
-   * against the seat's own allowance, under the same shape checks and caps.
+   * integration, docs/integrations.md): it has no task, so its calls come
+   * from the seat's own share, under the same shape checks and caps.
+   * An answer past what the first mate takes whole is refused, naming fields
+   * as the way: served, it would arrive as a page that ends partway through
+   * its JSON (`pageToolAnswers`).
    */
-  readAsSeat(input: GithubReadInput, host?: string): Promise<string> {
+  readAsSeat(input: GithubReadInput, host?: string, clicked = false): Promise<string> {
     return this.answerWith(
       () => this.accountTarget(host),
-      ({ api }) => this.readOn(SEAT_CALLS, api, input),
+      async ({ api }) => {
+        const answer = await this.readOn(SEAT_CALLS, api, input, { kept: clicked });
+        if (!fitsWhole(answer, CLAUDE_FIRSTMATE_TOOL_RESULT_CHARACTERS))
+          throw new ForgeError(
+            "refused",
+            // Counted in bytes: `fitsWhole` checks characters and bytes, and an answer never has fewer bytes.
+            // i18n-exempt: served to the first mate as a tool answer
+            `The answer is ${servedNumber(Buffer.byteLength(answer))} bytes, over the ${servedNumber(CLAUDE_FIRSTMATE_TOOL_RESULT_CHARACTERS)} you take whole, so none of it is here.${seatNarrow(api, input.fields)}`,
+          );
+        return answer;
+      },
     );
   }
 
   /**
-   * An Automation rule's look at GitHub's events through the same sign-in
-   * (docs/integrations.md, "GitHub's events"): a read, under the same shape
+   * An Automation rule's timed look through a forge sign-in, at GitHub's
+   * events or a watch's read on any forge (docs/integrations.md, "GitHub's
+   * events", "A watch"): a read, under the same shape
    * checks and answer cap, that throws when it cannot read, so the rule
-   * keeps its place and waits; a rate-limit refusal throws the host's wait
-   * (`ForgeAllowanceSpent`), which holds the rule's looks until then.
+   * keeps its place and waits; any forge's rate-limit refusal throws the
+   * host's wait (`ForgeAllowanceSpent`), which holds the rule's looks until then.
    */
   readForLook(input: GithubReadInput, host?: string): Promise<string> {
     return this.answerWith(
@@ -401,15 +429,15 @@ export class GithubGatewayService {
    * integration let it run - its action Always allowed, a place Always
    * allow here kept, or the captain's click on its held call - so nothing
    * here asks again. It has no
-   * task, so its calls count against the seat's own allowance; merges and
+   * task, so its calls come from the seat's own share; merges and
    * default-branch moves keep the merge card, and an outcome lost after the
    * request left is unknown, never sent again.
    */
-  writeAsSeat(input: GithubWriteInput, host?: string): Promise<string> {
-    return this.writeAs(SEAT_CALLS, input, host);
+  writeAsSeat(input: GithubWriteInput, host?: string, clicked = false): Promise<string> {
+    return this.writeAs(SEAT_CALLS, input, host, clicked);
   }
 
-  /** A panel's read through the github.com sign-in: it spends no allowance (`PANEL_CALLS`). */
+  /** A panel's read through the github.com sign-in: it takes no share (`PANEL_CALLS`). */
   readAsPanel(panel: string, input: GithubReadInput, host?: string): Promise<string> {
     return this.answerWith(
       () => this.accountTarget(host),
@@ -422,10 +450,16 @@ export class GithubGatewayService {
     return this.writeAs(`${PANEL_CALLS}${panel}`, input, host);
   }
 
-  private writeAs(calls: string, input: GithubWriteInput, host?: string): Promise<string> {
+  private writeAs(
+    calls: string,
+    input: GithubWriteInput,
+    host?: string,
+    clicked = false,
+  ): Promise<string> {
     return this.answerWith(
       () => this.accountTarget(host),
-      async ({ api, forge }) => {
+      async (target) => {
+        const { api, forge } = target;
         if (input.file !== undefined)
           throw new ForgeError("refused", "A release file goes only through a task's own write.");
         if (input.validationEffect !== undefined)
@@ -449,25 +483,12 @@ export class GithubGatewayService {
         );
         if (!route.write)
           throw new ForgeError("refused", "A change sends POST, PATCH, PUT or DELETE only.");
-        const kind = apiDialectAt(forge.kind, forge.host);
-        if (kind)
-          await guardApiWrite(
-            kind,
-            route,
-            parsed,
-            () => forge.defaultBranch(),
-            routeWorkingBranches(this.options.repos, route.path, this.options.tasks),
-          );
-        const response = await this.send(
-          calls,
-          api,
-          route.method,
-          route.path,
+        await this.guardProtected(target, route, parsed);
+        const response = await this.send(calls, api, route.method, route.path, {
           body,
-          undefined,
-          forge.host ?? GITHUB_HOST,
-          true,
-        );
+          integrationCall: true,
+          kept: clicked || startsAnyRun(forge, route),
+        });
         if (response.status >= 500) throw new IntegrationOutcomeUnknown(render(response, api));
         if (response.status >= 300) throw new ForgeError("refused", render(response, api));
         return render(response, api);
@@ -480,13 +501,14 @@ export class GithubGatewayService {
    * `most` bounds the answer as served, in characters: an unsafe data reader's
    * answer must reach its model whole (`READER_ANSWER_MAX`), so a longer one
    * is paged the same way as one past the JSON cap, and refused when no
-   * smaller page would fit.
+   * smaller page would fit. A `kept` read, a click's, goes whatever is left,
+   * at every page it tries (`HostCallShare.admit`).
    */
   private async readOn(
     caller: string,
     api: ForgeApi,
     input: GithubReadInput,
-    most?: number,
+    { most, kept }: { most?: number; kept?: boolean } = {},
   ): Promise<string> {
     const route = api.route(input.method ?? "GET", input.path);
     if (route.write)
@@ -505,6 +527,8 @@ export class GithubGatewayService {
       most === undefined
         ? `${API_RESPONSE_MAX_BYTES / 1024} KiB read limit`
         : `${most} characters an unsafe data reader's answer carries whole`;
+    const narrow =
+      most !== undefined ? READER_NARROW : caller === SEAT_CALLS ? seatNarrow(api, fields) : "";
     for (;;) {
       const asked = new URLSearchParams(route.path.split("?")[1]).get(pageParam);
       // i18n-exempt: served to the crewmate as a tool answer
@@ -530,12 +554,15 @@ export class GithubGatewayService {
       };
       let outcome: string | OversizedAnswer;
       try {
-        const response = fromPlace(await this.send(caller, api, route.method, path), skip);
-        // A look is the host's own timed read: GitHub refusing it for its
+        const response = fromPlace(
+          await this.send(caller, api, route.method, path, { kept }),
+          skip,
+        );
+        // A look is the host's own timed read: any forge refusing it for its
         // rate limit is a wait the rule keeps, never an answer to read.
         const limited =
           caller === LOOK_CALLS
-            ? githubLimitOf(response, route.method, path, this.options.now())
+            ? githubLimitOf(response, route.method, path, this.options.now(), api.place)
             : undefined;
         if (limited) throw limited;
         outcome = serve(response);
@@ -553,8 +580,7 @@ export class GithubGatewayService {
       const held = outcome;
       // i18n-exempt: served to the crewmate as a tool answer
       const over = most === undefined ? held.message : `The answer exceeds the ${limit}.`;
-      if (route.method !== "GET")
-        throw new ForgeError("refused", `${over}${most === undefined ? "" : READER_NARROW}`);
+      if (route.method !== "GET") throw new ForgeError("refused", `${over}${narrow}`);
       const smaller = smallerPage(path, held, api, bound, skip);
       // A reader's answer, or one that keeps fields or leaves items out, is
       // measured as rendered, so a page can still miss by its estimate; each
@@ -562,7 +588,7 @@ export class GithubGatewayService {
       if ("refused" in smaller || (served !== undefined && smaller.perPage >= served))
         throw new ForgeError(
           "refused",
-          `${over} ${"refused" in smaller ? smaller.refused : "No smaller page fits."}${most === undefined ? "" : READER_NARROW}`,
+          `${over} ${"refused" in smaller ? smaller.refused : "No smaller page fits."}${narrow}`,
         );
       path = api.route("GET", smaller.path).path;
       served = smaller.perPage;
@@ -575,6 +601,7 @@ export class GithubGatewayService {
     input: GithubWriteInput,
     through?: "account" | { host: string },
     integrationAllowed = false,
+    clicked = false,
   ): Promise<string> {
     const reader = this.isReader(taskId);
     return this.answerWith(
@@ -619,18 +646,7 @@ export class GithubGatewayService {
             `${appTool("github_write")} sends POST, PATCH, PUT or DELETE only.`,
           );
         if (reader && !route.own) throw new ForgeError("refused", READER_WRITE_REFUSAL);
-        // Merges and default-branch moves keep the merge card, asked or not (piece 1).
-        const kind = apiDialectAt(forge.kind, forge.host);
-        if ((route.own || target.via === "account") && kind) {
-          await guardApiWrite(
-            kind,
-            route,
-            parsed,
-            () => forge.defaultBranch(),
-            routeWorkingBranches(this.options.repos, route.path, this.options.tasks),
-          );
-        }
-        this.guardPresentationWrite(taskId, forge, route, parsed);
+        await this.guardWrite(taskId, target, route, parsed);
         // The integration let this write run, on a yes or the captain's click, so nothing here asks again.
         const covered =
           integrationAllowed && target.integration && !reader
@@ -644,23 +660,20 @@ export class GithubGatewayService {
             reason: input.reason,
             standing: input.standing,
           });
-        const dispatched = await this.dispatchBaseline(taskId, target, route, parsed);
-        const response = await this.send(
-          taskId,
-          api,
-          route.method,
-          route.path,
+        const dispatched = await this.sentWrites.dispatchBaseline(taskId, target, route, parsed);
+        const response = await this.send(taskId, api, route.method, route.path, {
           body,
-          input.validationEffect,
-          forge.host ?? GITHUB_HOST,
-          integrationAllowed,
-        );
+          validationEffect: input.validationEffect,
+          host: forge.host ?? GITHUB_HOST,
+          integrationCall: integrationAllowed,
+          kept: clicked || startsAnyRun(forge, route),
+        });
         if (integrationAllowed && response.status >= 500)
           throw new IntegrationOutcomeUnknown(render(response, api));
         if (integrationAllowed && response.status >= 300)
           throw new ForgeError("refused", render(response, api));
         const answered = render(response, api);
-        return `${answered}${await this.afterWrite(taskId, target, route, response, dispatched)}`;
+        return `${answered}${await this.sentWrites.afterWrite(taskId, target, route, response, dispatched)}`;
       },
       integrationAllowed,
     );
@@ -688,28 +701,25 @@ export class GithubGatewayService {
     }
     const located = this.locateFile(taskId, input.file ?? "");
     const route = this.releaseRoute(api, input.path, located.filename, forge);
-    const kind = apiDialectAt(forge.kind, forge.host);
-    if ((route.own || target.via === "account") && kind) {
-      await guardApiWrite(
-        kind,
-        route,
-        undefined,
-        () => forge.defaultBranch(),
-        routeWorkingBranches(this.options.repos, route.path, this.options.tasks),
-      );
-    }
+    await this.guardProtected(target, route, undefined);
     // The connection's write action carries no file, so a release file keeps today's ask.
     const covered = await this.cover(taskId, route, target, input, false);
     if (!isOwnProject(covered))
       return this.keepOrPass(taskId, target, route, covered, { file: located.rel });
-    const response = await this.sendFile(taskId, api, route, located);
-    return `${render(response, api)}${await this.afterWrite(taskId, target, route, response)}`;
+    const answered = this.admit(taskId, api, route);
+    let response: ForgeApiResponse;
+    try {
+      response = await this.sendFile(api, route, located);
+    } finally {
+      answered();
+    }
+    return `${render(response, api)}${await this.sentWrites.afterWrite(taskId, target, route, response)}`;
   }
 
   /**
    * Whether a number is an open issue of an unsafe data reader's own project
-   * on GitHub, read through the project's own sign-in as one call of the
-   * task's allowance (docs/agents-reach.md, "A reader's offer rows"). A
+   * on GitHub, read through the project's own sign-in as one of the
+   * task's calls (docs/agents-reach.md, "A reader's offer rows"). A
    * pull request shares the numbering and is never one; only GitHub's
    * issues are offered, since only they read the closing line a change
    * names its issue with.
@@ -736,12 +746,11 @@ export class GithubGatewayService {
       return { refused: BUILD_ROW_GITHUB_ONLY };
     let response: ForgeApiResponse;
     try {
-      this.spend(taskId, target.api);
       const route = target.api.route(
         "GET",
         `/repos/${origin.owner}/${origin.name}/issues/${issue}`,
       );
-      response = await target.api.call("GET", route.path);
+      response = await this.send(taskId, target.api, "GET", route.path);
     } catch (caught) {
       // i18n-exempt: a refusal the reader's model hears in its tool answer
       return { refused: `Could not read issue #${issue}: ${messageOf(caught)}` };
@@ -771,8 +780,8 @@ export class GithubGatewayService {
    * the kept write once - marked taken before anything is sent - and send
    * exactly what was kept, through the sign-in it was asked through. A call
    * that may have reached the host without an answer is unknown, and like
-   * every taken ask it is never sent again. Spends one call of the task's
-   * budget only when it is sent.
+   * every taken ask it is never sent again. The click's call takes nothing
+   * of the task's share (`HostCallShare.admit`).
    */
   sendAsk(taskId: string, askId: string): Promise<WriteAskSent> {
     return this.sendTaken(taskId, this.options.tasks.delivery.takeWriteAsk(taskId, askId));
@@ -788,6 +797,7 @@ export class GithubGatewayService {
     taskId: string,
     taken: { ask: WriteAsk } | { refused: string },
     choice: IntegrationApprovalChoice = "once",
+    clicked = true,
   ): Promise<WriteAskSent> {
     if ("refused" in taken) {
       return { ok: false, call: "", place: "", outcome: { kind: "refused", why: taken.refused } };
@@ -819,12 +829,13 @@ export class GithubGatewayService {
       return {
         ok: outcome.kind === "answered" && outcome.status < 300,
         ask,
-        call: `${ask.method} ${ask.path}`,
+        call: ask.share ? shareCall(ask.share) : `${ask.method} ${ask.path}`,
         place: ask.place,
         outcome,
         ...(answer !== undefined ? { answer } : {}),
       };
     };
+    if (ask.share) return this.sendShare(ask, ask.share, choice, done);
     if (choice === "deny")
       // i18n-exempt: served to the crewmate as a tool answer or write-answered outcome
       return done({ kind: "refused", why: "The captain chose Not now. Nothing was sent." });
@@ -837,16 +848,14 @@ export class GithubGatewayService {
     let target: Target;
     let route: ApiRoute;
     let located: LocatedReleaseFile | undefined;
+    let answered = () => {};
     try {
       // A write asked through the github.com sign-in goes through it, as
       // asked - the GitHub integration's included, whatever the task's
       // project became (docs/integrations.md).
-      target = ask.via === "account" ? this.accountTarget(ask.host) : this.targetOf(taskId);
-      if (
-        target.via !== ask.via ||
-        target.forge.kind !== ask.kind ||
-        (target.forge.host ?? GITHUB_HOST) !== ask.host
-      ) {
+      target =
+        ask.via === "account" ? this.accountTarget(ask.signIn ?? ask.host) : this.targetOf(taskId);
+      if (!sameAskTarget(ask, target, this.accountOf(target))) {
         return done({
           kind: "refused",
           why: `where it goes changed since it was asked (now ${target.api.place}), so it was not sent`,
@@ -867,24 +876,10 @@ export class GithubGatewayService {
       }
       if (!route.write) throw new ForgeError("refused", "only a write is asked for.");
       const { forge } = target;
-      const kind = apiDialectAt(forge.kind, forge.host);
-      if ((route.own || target.via === "account") && kind) {
-        const body = ask.body === undefined ? undefined : JSON.parse(ask.body);
-        await guardApiWrite(
-          kind,
-          route,
-          body,
-          () => forge.defaultBranch(),
-          routeWorkingBranches(this.options.repos, route.path, this.options.tasks),
-        );
-      }
-      this.guardPresentationWrite(
-        taskId,
-        forge,
-        route,
-        ask.body === undefined ? undefined : JSON.parse(ask.body),
-      );
-      this.spend(taskId, target.api);
+      const body = ask.body === undefined ? undefined : JSON.parse(ask.body);
+      await this.guardProtected(target, route, body);
+      this.guardPresentationWrite(taskId, forge, route, body);
+      answered = this.admit(taskId, target.api, route, clicked || startsAnyRun(forge, route));
       await this.beforeValidationWrite(
         taskId,
         ask.validationEffect,
@@ -894,12 +889,13 @@ export class GithubGatewayService {
         ask.body,
       );
     } catch (caught) {
+      answered();
       return done({ kind: "refused", why: messageOf(caught) });
     }
     let response: ForgeApiResponse;
     try {
       response = located
-        ? await this.sendFile(taskId, target.api, route, located, { spent: true })
+        ? await this.sendFile(target.api, route, located)
         : await target.api.call(route.method, route.path, ask.body);
     } catch (caught) {
       // beforeSend is set only when nothing was sent. A later refusal may already have reached the host.
@@ -907,13 +903,119 @@ export class GithubGatewayService {
       return isSignInForgeFailure(caught) || beforeSend
         ? done({ kind: "refused", why: messageOf(caught) })
         : done({ kind: "unknown", why: messageOf(caught) });
+    } finally {
+      answered();
     }
-    const answer = `${render(response, target.api)}${await this.afterWrite(taskId, target, route, response)}`;
+    const answer = `${render(response, target.api)}${await this.sentWrites.afterWrite(taskId, target, route, response)}`;
     // A reader's sent write answers with words strangers wrote, such as an
     // issue's body, and reaches it under the captain's click.
     return done(
       { kind: "answered", status: response.status, requestId: response.requestId },
       this.isReader(taskId) ? this.readerFenced(answer, target.forge.kind) : answer,
+    );
+  }
+
+  /**
+   * The answer a task's integrations call gets in place of an approval card
+   * (docs/integrations.md, "The rules"): the call the crewmate's own
+   * `github_read` or `github_write` makes at once with no card. That tool's
+   * own check decides, so a call it would keep or refuse asks as its rule
+   * says; nothing is sent here. The tool sends through the task's own
+   * sign-in, so a call through another account asks too, unless it only
+   * starts a run. A path that keeps a placeholder in a project's name is
+   * answered with its refusal, since a click on its card could only be
+   * refused too.
+   */
+  async ownCall(
+    taskId: string,
+    input: { method?: string; path: string; body?: string },
+    through: "account" | { host: string },
+  ): Promise<string | undefined> {
+    if (
+      this.isReader(taskId) ||
+      !holdsGithubPair(this.options.tasks.get(taskId), this.options.repos)
+    )
+      return undefined;
+    const { method = "GET", path, body } = input;
+    try {
+      const target = this.targetOf(taskId);
+      const asked = this.targetOf(taskId, through);
+      if ((target.forge.host ?? GITHUB_HOST) !== (asked.forge.host ?? GITHUB_HOST))
+        return undefined;
+      const route = target.api.route(
+        method,
+        path,
+        body === undefined ? 0 : Buffer.byteLength(body),
+      );
+      if (sendingSignIn(target) !== sendingSignIn(asked) && !startsRun(target.forge, route))
+        return undefined;
+      if (route.write) {
+        await this.guardWrite(
+          taskId,
+          target,
+          route,
+          body === undefined ? undefined : JSON.parse(body),
+        );
+        const write = { method: route.method, path, body } as GithubWriteInput;
+        if (!isOwnProject(await this.cover(taskId, route, target, write, false))) return undefined;
+      }
+      return ownCallWords(route, body !== undefined);
+    } catch (error) {
+      if (error instanceof PlaceholderPathError) return placeholderPathWords(error.message);
+      // The crewmate's own tool would refuse it, so there is no call to name and it asks as before.
+      return undefined;
+    }
+  }
+
+  /** Merges and default-branch moves keep the merge card, asked or not (piece 1), and a story its own publication. */
+  private async guardWrite(
+    taskId: string,
+    target: Target,
+    route: ApiRoute,
+    body: unknown,
+  ): Promise<void> {
+    await this.guardProtected(target, route, body);
+    this.guardPresentationWrite(taskId, target.forge, route, body);
+  }
+
+  /**
+   * The merge and protected-branch limits, for every path that sends a write.
+   * A repository named by its id is guarded whichever project it is, since its
+   * id does not say; its default and working branches are read from the
+   * repository itself, only when the write names a branch, and an unreadable
+   * one refuses.
+   */
+  private async guardProtected(
+    { forge, api, via }: Target,
+    route: ApiRoute,
+    body: unknown,
+  ): Promise<void> {
+    const kind = apiDialectAt(forge.kind, forge.host);
+    const { repositoryId } = route;
+    if (!kind || !(route.own || via === "account" || repositoryId !== undefined)) return;
+    const { repos, tasks } = this.options;
+    if (repositoryId === undefined) {
+      const working = routeWorkingBranches(repos, route.path, tasks);
+      return guardApiWrite(kind, route, body, () => forge.defaultBranch(), working);
+    }
+    let read: ReturnType<NonNullable<ForgeApi["repositoryById"]>> | undefined;
+    const named = () => {
+      if (!api.repositoryById)
+        throw new ForgeError("unsupported", "This host names no repository by id.");
+      read ??= api.repositoryById(repositoryId);
+      return read;
+    };
+    await guardApiWrite(
+      kind,
+      route,
+      body,
+      async () => (await named()).defaultBranch,
+      async () => {
+        const { owner, name } = await named();
+        // Encoded, since a GitLab project's groups hold slashes of their own.
+        const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+        return routeWorkingBranches(repos, path, tasks)();
+      },
     );
   }
 
@@ -1099,6 +1201,8 @@ export class GithubGatewayService {
     const sent = await this.sendTaken(
       taskId,
       this.options.tasks.delivery.takeWriteAsk(taskId, ask.id),
+      "once",
+      false,
     );
     auditSentOnWords(this.keptWrites, taskId, sendingSignIn(target), route, call, sent);
     if (sent.ask) {
@@ -1131,6 +1235,7 @@ export class GithubGatewayService {
       host: target.forge.host ?? GITHUB_HOST,
       place: target.api.place,
       via: "account",
+      ...accountField(this.accountOf(target)),
       method: "POST",
       path: route.path,
       body: write.body,
@@ -1139,6 +1244,99 @@ export class GithubGatewayService {
     };
     this.options.tasks.delivery.keepWriteAsk(taskId, ask);
     return ask.id;
+  }
+
+  /**
+   * A panel or runbook the captain shares (docs/listing-share.md): always
+   * kept for their click, through the github.com sign-in it was drafted
+   * under, whatever the task's own project is.
+   */
+  keepShare(taskId: string, share: ShareAskFacts): string {
+    const target = this.accountTarget(GITHUB_HOST);
+    const ask: ForgeWriteAsk = {
+      id: `wa${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      kind: "github",
+      host: target.forge.host ?? GITHUB_HOST,
+      place: target.api.place,
+      via: "account",
+      ...accountField(this.accountOf(target)),
+      method: "POST",
+      path: `/repos/${share.registry}/pulls`,
+      share,
+      at: this.options.now(),
+    };
+    this.options.tasks.delivery.keepWriteAsk(taskId, ask);
+    return ask.id;
+  }
+
+  /** Shares being published now, so one is never run twice at once. */
+  private readonly publishing = new Set<string>();
+
+  /** Every step of a share the captain's click took, by the app's own reads and writes (`publishShare`). */
+  private async sendShare(
+    ask: ForgeWriteAsk,
+    share: ShareAskFacts,
+    choice: IntegrationApprovalChoice,
+    done: (outcome: WriteAskOutcome, answer?: string) => WriteAskSent,
+  ): Promise<WriteAskSent> {
+    // i18n-exempt: served to the crewmate as a write-answered outcome
+    if (choice !== "once") return done({ kind: "refused", why: "the captain did not send it" });
+    this.publishing.add(ask.id);
+    let github: ShareGitHub | undefined;
+    try {
+      const target = this.accountTarget(ask.signIn ?? ask.host);
+      if (!sameAskTarget(ask, target, this.accountOf(target)))
+        // i18n-exempt: served to the crewmate as a write-answered outcome
+        throw new ShareChanged("the GitHub account changed since it was asked");
+      github = new ShareGitHub(target.api);
+      const pull = await publishShare(share, {
+        github,
+        at: ask.at,
+        sleep: this.options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+      });
+      return done({ kind: "answered", status: 201, requestId: null }, JSON.stringify(pull));
+    } catch (caught) {
+      const why = messageOf(caught);
+      if (ask.outcome?.kind !== "unknown")
+        return done({ kind: github?.wrote ? "unknown" : "refused", why });
+      // Going on with a share that stopped: part of it may already be public,
+      // so it stays stopped until it ends, unless what changed needs a new card.
+      return caught instanceof ShareChanged
+        ? done({
+            kind: "refused",
+            // i18n-exempt: served to the crewmate as the share command's answer
+            why: `${why}. What it already published stays on GitHub, and a new draft carries on from it.`,
+          })
+        : done({ kind: "unknown", why });
+    } finally {
+      this.publishing.delete(ask.id);
+    }
+  }
+
+  /** The task's newest share, and whether it runs now, stopped partway, or was never sent. */
+  shareOf(taskId: string): { ask: ForgeWriteAsk; stopped: boolean; running: boolean } | undefined {
+    const ask = this.options.tasks
+      .get(taskId)
+      ?.delivery?.writeAsks?.filter((one): one is ForgeWriteAsk => "share" in one && !!one.share)
+      .sort((a, b) => a.at - b.at)
+      .at(-1);
+    if (!ask) return undefined;
+    const running = this.publishing.has(ask.id);
+    const open = ask.outcome === undefined || ask.outcome.kind === "unknown";
+    return { ask, running, stopped: ask.sentAt !== undefined && open && !running };
+  }
+
+  /**
+   * Finishes a share that stopped after the captain's click: the same files
+   * and listing they said yes to, so it needs no second click, and every step
+   * first reads whether it already happened.
+   */
+  async finishShare(taskId: string): Promise<WriteAskSent | undefined> {
+    const held = this.shareOf(taskId);
+    if (!held?.stopped) return undefined;
+    // Marked before anything is awaited, so a second finish beside this one finds it running.
+    this.publishing.add(held.ask.id);
+    return this.sendTaken(taskId, { ask: held.ask });
   }
 
   /** The exact call a write keeps, named by a fresh ask id, and the yes it was sent on. */
@@ -1154,6 +1352,7 @@ export class GithubGatewayService {
       host: target.forge.host ?? GITHUB_HOST,
       place: target.api.place,
       via: target.via,
+      ...(target.via === "account" ? accountAskFields(target.forge, this.accountOf(target)) : {}),
       ...(route.own && target.via === "project" ? { own: true as const } : {}),
       method: route.method as ForgeWriteAsk["method"],
       path: route.path,
@@ -1213,7 +1412,7 @@ export class GithubGatewayService {
         : "";
     return [
       `Not sent: ${why}. Kept as ask ${ask.id}: ${ask.method} ${ask.path} on ${ask.place}.${byNumber}`,
-      `To ask, ${appTool("emit_card")} with one action whose effect is {"kind":"request_write","ask":"${ask.id}"} and no label - the app adds the exact call and names the button - beside your own Not now, and say in the body why it is needed.`,
+      `To ask, ${appTool("emit_card")} with one action whose effect is {"kind":"request_write","ask":"${ask.id}"} and no label - the app adds the exact call and names the button - beside your own Not now, and say in the body what it does and why, for a captain who has forgotten the task, naming any choice of theirs it changes.`,
       // i18n-exempt: served to the crewmate as a tool answer
       keep.soft
         ? `The captain's click sends it once, and you then hear ${ask.place}'s answer; never send it around the app. ${softHoldWords("kept-write", "crewmate", appTool("github_write"))}`
@@ -1245,6 +1444,11 @@ export class GithubGatewayService {
     const account = this.options.accountForge?.();
     if (account?.api) return { api: account.api, forge: account, via: "account" };
     throw new ForgeError("unsupported", "This project's host has no JSON API the app can reach.");
+  }
+
+  /** The permanent number of the account a target's sign-in holds, where its host named one. */
+  private accountOf(target: Target): string | undefined {
+    return this.options.accountOfSignIn?.(sendingSignIn(target));
   }
 
   private accountTarget(host?: string): Target {
@@ -1279,15 +1483,12 @@ export class GithubGatewayService {
 
   /** Stream the file. The size is read again so a replaced file is not sent. */
   private async sendFile(
-    taskId: string,
     api: ForgeApi,
     route: ApiRoute,
     located: LocatedReleaseFile,
-    options: { spent?: boolean } = {},
   ): Promise<ForgeApiResponse> {
     if (!api.upload) throw new ForgeError("refused", "This host does not take a release file.");
     this.fileUnchanged(located);
-    if (!options.spent) this.spend(taskId, api);
     const source =
       located.size === 0
         ? Readable.from([])
@@ -1324,23 +1525,32 @@ export class GithubGatewayService {
     api: ForgeApi,
     method: Parameters<ForgeApi["call"]>[0],
     path: string,
-    body?: string,
-    validationEffect?: string,
-    host = GITHUB_HOST,
-    integrationCall = false,
+    call: {
+      body?: string;
+      validationEffect?: string;
+      host?: string;
+      integrationCall?: boolean;
+      /** A check's start or a click, which goes whatever is left (`HostCallShare.admit`). */
+      kept?: boolean;
+    } = {},
   ): Promise<ForgeApiResponse> {
-    this.spend(taskId, api);
-    await this.beforeValidationWrite(taskId, validationEffect, host, method, path, body);
+    const { body, validationEffect, host = GITHUB_HOST, integrationCall, kept } = call;
+    const answered = this.admit(taskId, api, { method, path }, kept);
     try {
-      return await api.call(method, path, body);
-    } catch (caught) {
-      if (
-        !integrationCall ||
-        isSignInForgeFailure(caught) ||
-        (caught instanceof ForgeError && caught.beforeSend)
-      )
-        throw caught;
-      throw new IntegrationOutcomeUnknown(messageOf(caught));
+      await this.beforeValidationWrite(taskId, validationEffect, host, method, path, body);
+      try {
+        return await api.call(method, path, body);
+      } catch (caught) {
+        if (
+          !integrationCall ||
+          isSignInForgeFailure(caught) ||
+          (caught instanceof ForgeError && caught.beforeSend)
+        )
+          throw caught;
+        throw new IntegrationOutcomeUnknown(messageOf(caught));
+      }
+    } finally {
+      answered();
     }
   }
 
@@ -1380,245 +1590,15 @@ export class GithubGatewayService {
     }
   }
 
-  private spend(taskId: string, api: ForgeApi): void {
-    if (taskId === LOOK_CALLS || taskId.startsWith(PANEL_CALLS)) return;
-    const used = this.calls.get(taskId) ?? 0;
-    if (used >= API_CALLS_PER_TASK) {
-      throw new ForgeError(
-        "refused",
-        `This task used its ${API_CALLS_PER_TASK} ${api.place} calls.`,
-      );
-    }
-    this.calls.set(taskId, used + 1);
-  }
-
-  /**
-   * The workflow's dispatched runs before a GitHub dispatch that will not
-   * return its run's number (no `"return_run_details": true`), so the run
-   * it starts can still be watched (INF-1428): afterwards, the one run of
-   * that workflow on that ref missing here is its run. One budgeted call,
-   * taken only while the dispatch itself still fits the budget; a failed
-   * read only means no run is found.
-   */
-  private async dispatchBaseline(
-    taskId: string,
-    target: Target,
-    route: ApiRoute,
-    parsed: unknown,
-  ): Promise<DispatchBaseline | undefined> {
-    if (!this.options.watchRun || !route.own || target.via !== "project") return undefined;
-    if (route.method !== "POST" || !isDispatch(target.forge, restOf(route))) return undefined;
-    const body = objectOf(parsed);
-    if (body.return_run_details === true) return undefined;
-    if ((this.calls.get(taskId) ?? 0) + 2 > API_CALLS_PER_TASK) return undefined;
-    const ref = typeof body.ref === "string" ? body.ref.replace(/^refs\/(heads|tags)\//, "") : "";
-    try {
-      const runs = await this.dispatchedRuns(taskId, target.api, route);
-      return runs ? { ids: new Set(runs.map((run) => run.id)), ref } : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /** The newest dispatched runs of a dispatch route's workflow, or undefined when unreadable. */
-  private async dispatchedRuns(
-    taskId: string,
+  /** Ask whether one call may go (`HostCalls`); its answer is called once the call has ended. */
+  private admit(
+    caller: string,
     api: ForgeApi,
-    route: ApiRoute,
-  ): Promise<{ id: number; ref: string }[] | undefined> {
-    const path = `${route.path.split("?")[0]?.replace(/\/dispatches$/, "/runs")}?event=workflow_dispatch&per_page=20`;
-    const response = await this.send(taskId, api, "GET", path);
-    if (response.status >= 300) return undefined;
-    const runs = responseObject(response).workflow_runs;
-    if (!Array.isArray(runs)) return undefined;
-    return runs.flatMap((run) => {
-      const { id, head_branch: ref } = objectOf(run);
-      return typeof id === "number" && Number.isSafeInteger(id)
-        ? [{ id, ref: typeof ref === "string" ? ref : "" }]
-        : [];
-    });
-  }
-
-  /**
-   * The run a dispatch with no run number started (INF-1428): the one
-   * dispatched run of its workflow, on its ref, that was not there before
-   * it was sent. Reread a few times while GitHub queues it; two new runs
-   * are someone else's race, and the app never guesses between them.
-   */
-  private async findDispatchedRun(
-    taskId: string,
-    api: ForgeApi,
-    route: ApiRoute,
-    before: DispatchBaseline,
-  ): Promise<number | undefined> {
-    const sleep = this.options.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
-    for (let attempt = 1; attempt <= REREAD_ATTEMPTS; attempt++) {
-      await sleep(REREAD_DELAY_MS);
-      let runs: { id: number; ref: string }[] | undefined;
-      try {
-        runs = await this.dispatchedRuns(taskId, api, route);
-      } catch {
-        return undefined;
-      }
-      if (!runs) return undefined;
-      const fresh = runs.filter(
-        (run) => !before.ids.has(run.id) && (!before.ref || run.ref === before.ref),
-      );
-      if (fresh.length > 1) return undefined;
-      if (fresh[0]) return fresh[0].id;
-    }
-    return undefined;
-  }
-
-  /**
-   * A comment, reply or review this task's crewmate sent, on whichever
-   * project it went to, is kept on the task, so the comment reading never
-   * wakes it about its own words, which appear under the same sign-in as the
-   * person's own (docs/forge.md, "Comments on a pull request").
-   */
-  private noteSentComment(
-    taskId: string,
-    forge: Forge,
-    rest: string,
-    response: ForgeApiResponse,
-  ): void {
-    const kind = apiDialectAt(forge.kind, forge.host);
-    const write = kind ? KIND_REST[kind].commentWrite : undefined;
-    if (!write?.test((rest.split("?")[0] ?? "").replace(/\/+$/, ""))) return;
-    let id: unknown;
-    try {
-      id = responseObject(response).id;
-    } catch {
-      return;
-    }
-    if (typeof id !== "number") return;
-    const sent = this.options.tasks.get(taskId)?.delivery?.sentComments ?? [];
-    if (!sent.includes(id))
-      this.options.tasks.delivery.recordChangeEvidence(taskId, { sentComments: [...sent, id] });
-  }
-
-  /** Watch only exact run identities from successful own-project writes, never guess by version. */
-  private async afterWrite(
-    taskId: string,
-    target: Target,
-    route: ApiRoute,
-    response: ForgeApiResponse,
-    dispatched?: DispatchBaseline,
-  ): Promise<string> {
-    if (response.status < 300 && route.method === "POST")
-      this.noteSentComment(
-        taskId,
-        target.forge,
-        route.rest.split("/").map(decodeURIComponent).join("/"),
-        response,
-      );
-    if (response.status >= 300 || !route.own || target.via !== "project") return "";
-    const notes: string[] = [];
-    const rest = route.rest.split("/").map(decodeURIComponent).join("/");
-    const dispatch = isDispatch(target.forge, rest);
-    const pipeline = isPipelineStart(target.forge, rest);
-    const started = startsRun(target.forge, route);
-    // A reservation bound to a workflow run is dated only by that run's rerun (INF-688).
-    const bound = route.rerun
-      ? this.options.tasks.get(taskId)?.delivery?.ciRepair?.rerun?.runId
-      : undefined;
-    let runId: unknown;
-    let unread = false;
-    if (started && (this.options.watchRun || bound !== undefined)) {
-      try {
-        const body = responseObject(response);
-        if (dispatch) runId = body.workflow_run_id;
-        else if (pipeline)
-          runId =
-            body[
-              KIND_REST[apiDialectAt(target.forge.kind, target.forge.host) ?? "github"]
-                .startedRun ?? "id"
-            ];
-        else {
-          const run = rest.match(/^(?:actions\/runs|pipelines)\/(\d+)\//);
-          if (run) runId = Number(run[1]);
-          else if (
-            KIND_REST[apiDialectAt(target.forge.kind, target.forge.host) ?? "github"].retryNamesRun
-          )
-            runId = objectOf(body.pipeline).id;
-          else {
-            // GitHub's job rerun is empty: the job itself supplies the parent run number.
-            const jobPath = route.path.split("?")[0]?.replace(/\/[^/]+$/, "");
-            if (jobPath) {
-              const job = await this.send(taskId, target.api, "GET", jobPath);
-              if (job.status < 300) runId = responseObject(job).run_id;
-            }
-          }
-        }
-      } catch {
-        unread = true;
-      }
-    }
-    let found = false;
-    if (dispatch && !isRunNumber(runId) && dispatched && this.options.watchRun) {
-      runId = await this.findDispatchedRun(taskId, target.api, route, dispatched);
-      found = isRunNumber(runId);
-      if (found) unread = false;
-    }
-    const known = isRunNumber(runId);
-    if (this.options.watchRun && started) {
-      let note = unread ? watchNotStarted() : noRunNumber();
-      if (known) {
-        try {
-          note = `${found ? `The dispatch returned no run number; run ${runId} is the one new dispatched run of that workflow on that ref since it was sent. ` : ""}${this.options.watchRun(taskId, runId as number)}`;
-        } catch {
-          note = watchNotStarted();
-        }
-      }
-      notes.push(note);
-    }
-    if (route.rerun) {
-      this.spendRerun(taskId, known ? (runId as number) : undefined);
-      // Non-PR reruns have no check reading to make; preserve the PR seam when a change exists.
-      if (this.options.tasks.get(taskId)?.delivery?.prNumber || !this.options.watchRun)
-        notes.push(await this.armWatch(taskId));
-    }
-    return notes.length ? `\n\n${notes.join("\n\n")}` : "";
-  }
-
-  /**
-   * Date the task's one reservation when this rerun is the one it reserved:
-   * a rerun of the run it names (INF-688), or else a rerun at the change's
-   * current head.
-   */
-  private spendRerun(taskId: string, runId: number | undefined): void {
-    const delivery = this.options.tasks.get(taskId)?.delivery;
-    const ledger = structuredClone(delivery?.ciRepair);
-    // Reservation is diagnosis bookkeeping, not permission to use the host's API.
-    // Do not invent one, spend an old head's or another run's, or rewrite a prior receipt.
-    const reserved = ledger?.rerun;
-    if (
-      !ledger ||
-      !reserved ||
-      reserved.startedAt !== undefined ||
-      (reserved.runId !== undefined
-        ? reserved.runId !== runId
-        : reserved.headSha !== delivery?.headSha)
-    )
-      return;
-    reserved.startedAt = this.options.now();
-    this.options.tasks.delivery.recordChangeEvidence(
-      taskId,
-      { ciRepair: ledger },
-      { kind: "ci", text: "Failed-job rerun started", actor: "crewmate" },
-    );
-  }
-
-  /** Read the checks until the rerun shows as running, which arms the host's watch. */
-  private async armWatch(taskId: string): Promise<string> {
-    const sleep = this.options.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
-    let reading = "";
-    for (let attempt = 1; attempt <= REREAD_ATTEMPTS; attempt++) {
-      reading = await this.options.readChecks(taskId);
-      if (this.options.tasks.get(taskId)?.delivery?.ciWatch) return reading;
-      if (attempt < REREAD_ATTEMPTS) await sleep(REREAD_DELAY_MS);
-    }
-    return `${reading}\nThe rerun was accepted, but the checks did not read as running yet; read them again with ${appTool("check_change")} once.`;
+    { method, path }: Pick<ApiRoute, "method" | "path">,
+    kept = false,
+  ): () => void {
+    if (!api.calls || caller === LOOK_CALLS || caller.startsWith(PANEL_CALLS)) return () => {};
+    return api.calls.admit({ caller, method, path, place: api.place, kept });
   }
 
   /** Run a call against the task's host; a failure is its answer, naming that host. */
@@ -1671,83 +1651,6 @@ function closed(stream: Readable): Promise<void> {
   });
 }
 
-function isDispatch(forge: Forge, rest: string): boolean {
-  return forge.kind === "github" && /^actions\/workflows\/[^/]+\/dispatches$/.test(rest);
-}
-
-function isPipelineStart(forge: Forge, rest: string): boolean {
-  const kind = apiDialectAt(forge.kind, forge.host);
-  return kind !== undefined && KIND_REST[kind].startsPipeline === rest.replace(/\/+$/, "");
-}
-
-/**
- * Each kind's own REST paths the gateway reads: where a change is opened,
- * where a pipeline starts and which field of its answer is the run's number,
- * whether a retry answers with its run, which write sends a comment on a
- * change, and how a project is named by an id rather than its path.
- */
-const KIND_REST: Record<
-  ApiDialect,
-  {
-    opensChange: string;
-    /** The call that rewrites a change's description: its path, method and the fields that carry it. */
-    description: { path: RegExp; method: "PATCH" | "PUT"; fields: string[] };
-    startsPipeline?: string;
-    /** The field of a pipeline start's answer that is the run's number; `id` when absent. */
-    startedRun?: string;
-    retryNamesRun: boolean;
-    /** A write that sends a comment, a reply or a review on a change, kept so its own words never wake it. */
-    commentWrite?: RegExp;
-    numberedProject?: { path: RegExp; hint: string };
-  }
-> = {
-  github: {
-    opensChange: "pulls",
-    // GitHub's issues route is an alias for a pull request's description.
-    description: { path: /^(?:pulls|issues)\/(\d+)$/, method: "PATCH", fields: ["body"] },
-    retryNamesRun: false,
-    commentWrite:
-      /^(?:issues\/\d+\/comments|pulls\/\d+\/comments(?:\/\d+\/replies)?|pulls\/\d+\/reviews)$/,
-  },
-  gitlab: {
-    opensChange: "merge_requests",
-    // GitLab's issues are their own, never a merge request's description.
-    description: { path: /^merge_requests\/(\d+)$/, method: "PUT", fields: ["description"] },
-    startsPipeline: "pipeline",
-    retryNamesRun: true,
-    numberedProject: {
-      path: /^\/projects\/\d+(?:\/|$)/,
-      hint: "name it by its URL-encoded path instead",
-    },
-  },
-  bitbucket: {
-    opensChange: "pullrequests",
-    // Bitbucket keeps a pull request's description in `description` and its `summary`.
-    description: {
-      path: /^pullrequests\/(\d+)$/,
-      method: "PUT",
-      fields: ["description", "summary"],
-    },
-    // Bitbucket offers no rerun: a run is a new pipeline, numbered by its build number.
-    startsPipeline: "pipelines",
-    startedRun: "build_number",
-    retryNamesRun: false,
-    commentWrite: /^pullrequests\/\d+\/comments$/,
-    numberedProject: {
-      path: /^\/repositories\/(?:%7B|\{)/i,
-      // i18n-exempt: served to the crewmate in the kept ask's answer
-      hint: "name it by its workspace and repository slugs instead of an id in braces",
-    },
-  },
-  // Data Center runs no pipelines of its own; its paths name their API first.
-  "bitbucket-data-center": {
-    opensChange: "api/pull-requests",
-    description: { path: /^api\/pull-requests\/(\d+)$/, method: "PUT", fields: ["description"] },
-    retryNamesRun: false,
-    commentWrite: /^api\/pull-requests\/\d+\/comments$/,
-  },
-};
-
 /** The one check let the write go at once, as a shipping task's write to its own project. */
 function isOwnProject(covered: ApiCover): covered is { goes: "own-project" } {
   return "goes" in covered && covered.goes === "own-project";
@@ -1759,39 +1662,6 @@ function integrationName(forge: Forge): string {
   return facts.publicHostIsServerRow || (forge.host && forge.host !== facts.publicHost)
     ? INTEGRATION_KIND_NAMES[facts.serverIntegration]
     : INTEGRATION_KIND_NAMES[facts.kind];
-}
-
-/**
- * A start or rerun of a run on the task's own project: a workflow dispatch
- * or a run or job rerun on GitHub, a pipeline start, a pipeline or job
- * retry or a manual job's play on GitLab. A task that only answers sends
- * these at once (INF-729).
- */
-function startsRun(forge: Forge, route: ApiRoute): boolean {
-  if (!route.own || route.method !== "POST") return false;
-  const rest = route.rest.split("/").map(decodeURIComponent).join("/");
-  return isDispatch(forge, rest) || isPipelineStart(forge, rest) || route.rerun;
-}
-
-function restOf(route: ApiRoute): string {
-  return route.rest.split("/").map(decodeURIComponent).join("/");
-}
-
-function isRunNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-/** A workflow's dispatched runs before a dispatch, and the ref it names (`dispatchBaseline`). */
-type DispatchBaseline = { ids: Set<number>; ref: string };
-
-function objectOf(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function responseObject(response: ForgeApiResponse): Record<string, unknown> {
-  return response.body ? objectOf(JSON.parse(response.body)) : {};
 }
 
 function messageOf(caught: unknown): string {

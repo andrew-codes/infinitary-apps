@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-review-verdict-folder",
+      "reason": "Internal: the GitHub job that reviews shared panel and runbook listings makes the folder its verdict goes in, so a finished review is kept; nothing in the app reads the registry yet."
+    }
+  ]
+}

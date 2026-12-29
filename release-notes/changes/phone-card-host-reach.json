@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-card-host-reach",
+      "reason": "The phone check on a task branch runs the card and panel parts for a rebuilt card host only when card code changed; this changes only how the project is checked, and nothing in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "browser-door-tailnet",
+      "kind": "improvement",
+      "title": "Control from a web browser over Built-in Tailscale",
+      "body": "A browser on another device now reaches your first mate without the Tailscale app on this computer. Turn on Built-in Tailscale in Settings -> Devices, press Control from a web browser and get the certificate: the link then opens at a name of its own that starts with infinitary-, with no port number to type. While that browser is open, its row says which Tailscale device it is on.",
+      "area": "devices",
+      "picture": {
+        "dark": "browser-door-tailnet-dark.webp",
+        "light": "browser-door-tailnet-light.webp",
+        "alt": "Settings, Devices with Control from a web browser open: a link for this computer, and below it a code to scan and a link at the computer's built-in Tailscale name, which starts with infinitary-"
+      },
+      "docsSite": [
+        "your-other-computers"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

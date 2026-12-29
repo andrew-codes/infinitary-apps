@@ -946,6 +946,8 @@ describe("automatic alpha workflow handoff (INF-2259)", () => {
       },
       notes: { result: "success" },
       verify: { result: "skipped" },
+      // It reuses a run, so it runs the live pi.dev catalog probe itself.
+      "live-catalog": { result: "success" },
       linux: { result: "success" },
       windows: { result: "success" },
       phone: { result: "success" },
@@ -993,6 +995,8 @@ describe("automatic alpha workflow handoff (INF-2259)", () => {
       },
       notes: { result: "success" },
       verify: { result: "success" },
+      // It reuses a run, so it runs the live pi.dev catalog probe itself.
+      "live-catalog": { result: "success" },
       linux: { result: "success" },
       windows: { result: "success" },
       phone: { result: "success" },

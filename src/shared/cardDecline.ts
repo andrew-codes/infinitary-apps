@@ -1,4 +1,4 @@
-import { DECLINE_ACTION_ID, DECLINE_LABEL } from "./cardLeave.ts";
+import { buttonLabel, DECLINE, DECLINE_ACTION_ID } from "./cardLeave.ts";
 import { type Card, type CardAction, cardPresentation, mergeEffectOf } from "./cards.ts";
 
 /**
@@ -15,7 +15,12 @@ export function appDeclineOf(card: Pick<Card, "author" | "actions">): CardAction
     (action) => action.declines || action.id === DECLINE_ACTION_ID || mergeEffectOf(action),
   );
   if (ownWayOut) return undefined;
-  return { id: DECLINE_ACTION_ID, label: DECLINE_LABEL, variant: "ghost", declines: true };
+  return {
+    id: DECLINE_ACTION_ID,
+    ...buttonLabel(DECLINE),
+    variant: "ghost",
+    declines: true,
+  };
 }
 
 /** The card as shown, with the app's Decline when it takes one (`appDeclineOf`). */

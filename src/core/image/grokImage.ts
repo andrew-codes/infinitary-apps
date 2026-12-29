@@ -6,7 +6,6 @@ import {
   type ImageRequest,
   type ImageSize,
 } from "../pi/codexImage";
-import { atStandIn } from "../pi/providerAddress";
 import type { ModelRuntime } from "../pi/types";
 import { readBoundedBody, requestHeaders } from "../quota/http";
 import type { SessionImage } from "../session/session";
@@ -145,7 +144,7 @@ export async function runGrokImage(
   let response: Response;
   let body: unknown;
   try {
-    response = await (input.fetch ?? fetch)(`${input.url ?? atStandIn(XAI_API_URL)}/${path}`, {
+    response = await (input.fetch ?? fetch)(`${input.url ?? XAI_API_URL}/${path}`, {
       method: "POST",
       headers,
       body: JSON.stringify(grokImageBody(request)),

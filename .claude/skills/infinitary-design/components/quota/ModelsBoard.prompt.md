@@ -18,6 +18,7 @@ Where a control sits says how far it reaches (captain's pick from the three-way 
   The row wraps naturally on narrow layouts, never clipping the menu.
   Each lane names its default reasoning under its unchanged work hint.
   The menu includes Use level default and only the backend's supported choices from Low through Extra high.
+  A GPT model whose ChatGPT list offers Persistent adds Persistent after Max, saved per level as Max plus a Persistent mark so an older version reads Max; a saved Persistent the list stopped offering stays visible beside its effective Max.
   Beside it, muted mono words name the effective level and whether it is inherited or chosen, including Quick care.
   Fixed models show None or Model's own without a menu; unknown support says reasoning choices are unavailable.
   A saved choice that lost support stays visible beside its effective value, and Use level default can clear it.
@@ -41,8 +42,9 @@ Where a control sits says how far it reaches (captain's pick from the three-way 
 - **A pinned model** puts one banner above the lanes, with the first two pins named in order and a ghost "Unpin" for the first.
   The copy says Infinitary tries them unless you name a model for the task.
 - The Models disclosure explains automatic choice even while closed.
+  A refused Decisions write, or a failed read of Decisions, shows there too while the Decisions group is not drawn.
   When an upgrade kept dormant pins, list them in saved order and offer "Restore saved pins" without enabling them by default.
-- While a change saves, the section's controls are disabled; once it is saved, the control pressed has focus again, with its ring when a key pressed it.
+- While a change saves, the section's controls are disabled and the disclosure's always-shown body says "Saving…" in mono `--text-xs` / `--fg-2`; once it is saved, the control pressed has focus again, with its ring when a key pressed it.
 - No row menu, and no action that reaches past the lane it sits in.
 
 One pill per LISTED model per level, never one per catalog id.
@@ -68,13 +70,14 @@ Crew work's preferred account stays in the account row's menu, "Prefer for crew 
 
 No count of unlisted models, no "show all" switch, and no newcomer badge on an unlisted model: what is not listed is not news.
 Decisions is its own setting under the lanes, not a fifth level (`docs/decision-models.md`).
-Its group has the answerer row on top: a status dot, the model answering in mono with its last answer on a smaller line beneath (the use that asked and each answer in words, wrapping rather than cut), and its menu (auto, a specific model, Jev, Gemini Decision 1, one "Use a decision model from" item per signed-in provider that serves one, and a stored key's replace and remove).
-Under it, after a `--line-1` hairline, the Uses list: the uppercase tracked micro label "Uses", then one row per way Infinitary asks a decision model, drawn from `src/shared/decisionUses.ts` alone.
+Its group has the answerer row on top: a status dot, the model answering in mono with its last answer on a smaller line beneath (the use that asked and each answer in words, wrapping rather than cut), and, when the saved choice cannot answer, one line naming it and why.
+Under it a refused Decisions write draws in `--danger`, then the list of every choice, drawn with `SupportedChoices` (`components/core/SupportedChoices.prompt.md`): Auto, A specific model, Jev and Gemini Decision 1 under their makers, and one section per decision provider, ready or locked with what it needs and its one button ("Add a TypeSafe key", "Connect OpenRouter"); a kept key's Replace and Remove sit in its maker's key menu.
+Under the list, after a `--line-1` hairline, the Uses list: the uppercase tracked micro label "Uses", then one row per way Infinitary asks a decision model, drawn from `src/shared/decisionUses.ts` alone.
 A row is the use's name at `--text-sm` / `--fg-1`, how it helps the person and what it reads under it at `--text-xs` / `--fg-3`, and its `Switch` at the row's right edge, named by the use.
 A use Infinitary needs to work (task classification) shows on and off, its note "Always on: Infinitary needs it to work."
 A use the answering model's approval predates shows off with one `--text-xs` / `--fg-3` line, "Turning it on asks your OK for Jev once."; turning it on opens the `ConsentDialog` with that model's approval, and Not now leaves it off.
 Turning Jev or Gemini Decision 1 on, or picking a provider's decision model not yet approved, opens the same dialog: the key field sits inside it, and Gemini's Shared row warns that on a free-tier key Google may use what is sent.
-A home on an older version draws the answerer row alone.
+A home on an older version that sends no `catalog` lists only its signed-in providers, ready.
 
 The board ends with a ghost "Reset to starting levels" under Decisions.
 A first click arms it as a danger `Button` "Confirm reset", with a ghost "Cancel" beside it and the note "Model pins stay as they are." in `--text-xs` / `--fg-3`.

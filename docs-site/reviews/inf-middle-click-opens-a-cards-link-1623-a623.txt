@@ -1,0 +1,11 @@
+reviewed ar/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed de/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed es/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed fr/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed ja/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed ko/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed pt-br/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed ru/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed vi/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed zh-hans/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9
+reviewed zh-hant/cards-and-decisions.md #links-in-a-card read=ab8ed6d2e6a972bb lines=7ef31df0,8fbd96a9

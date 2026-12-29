@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "annotate-any-selected-words",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Annotate works on any words in a card",
+      "body": "Selecting words in a card and choosing Annotate now opens the note wherever those words are, on your computer, iPhone, iPad and Android phone. Before, Annotate did nothing when the selection started or ended in a boxed row, in the title of a section that opens and closes, or anywhere else outside a paragraph or list item. Words in a field you type in still take no note.",
+      "noPicture": "The note opens in the editor cards already have; only the words it now opens on are new.",
+      "noDocsSite": "The Cards and decisions page already says you can select words in a card and press Annotate, with no limit on where; this fix makes that true.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

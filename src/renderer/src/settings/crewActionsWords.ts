@@ -14,3 +14,15 @@ export function approvalModeWords(mode: ApprovalMode): string {
       return m.settingsCrewActionsAsk();
   }
 }
+
+/** What the picked mode does, in one line under Crew actions. */
+export function approvalModeDoes(mode: ApprovalMode): string {
+  switch (mode) {
+    case "full":
+      return m.settingsCrewActionsFullDoes();
+    case "auto":
+      return m.settingsCrewActionsAutoDoes();
+    case "ask":
+      return m.settingsCrewActionsAskDoes();
+  }
+}

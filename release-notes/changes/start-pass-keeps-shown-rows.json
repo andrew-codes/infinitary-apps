@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "start-pass-keeps-shown-rows",
+      "reason": "Shortens the same pause at the app's start that the start-long-record-no-pause note describes: when the start's first pass over live work comes just after the task board is built, as on a slower computer, the board rebuilds only the rows whose facts moved instead of every live row, so nothing new reaches a person beyond that note."
+    }
+  ]
+}

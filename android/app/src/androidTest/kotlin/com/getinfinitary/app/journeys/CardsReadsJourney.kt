@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.junit.Assert.assertEquals
@@ -110,11 +109,7 @@ class CardsReadsJourney : CardBodyJourney() {
 
     /** Waits up to `timeout` for the shown body to draw this line, as the iPhone reads its body's static texts. */
     private fun line(words: String, timeout: Long) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (!shows(words)) {
-            if (SystemClock.uptimeMillis() >= deadline) fail("The shown card's body never drew \"$words\"\n${dump()}")
-            SystemClock.sleep(200)
-        }
+        if (!CardNodes.waitUntil(timeout) { shows(words) }) fail("The shown card's body never drew \"$words\"\n${dump()}")
     }
 
     private fun noLine(words: String, why: String) {

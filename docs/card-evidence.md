@@ -40,7 +40,7 @@ The seven kinds:
 | `availability` | the stage's view of an offer changes | `available`, or `waiting` on `answer` or `close-out`, the cause, the offer it replaced, and whether this started or reopened the lifecycle |
 | `action` | an action is admitted | the action id and label as the offer declared them, closes / keeps open, the effect, the answers, the question definitions, the display fidelity and the task slice read before the choice; for the app's automatic choice (source and actor `host`), `automatic`: the Decision cards value, whether the task or the project set it, and the repository (`docs/fleet.md`, "Decision cards") |
 | `message_ref` | a thread line is written | the message id, who wrote it, and for a captain line the offer the captain was looking at |
-| `exit` | a lifecycle ends without an action | dismissed, author withdrawal, host withdrawal, task retired or duplicate |
+| `exit` | a lifecycle ends without an action | dismissed, author withdrawal, host withdrawal, task retired or duplicate; `quietMerge` on a host withdrawal says the note closed unshown because its work merged on its own with merge notes off (`docs/card-authoring.md`, "Merge notes turned off") |
 | `effect_receipt` | never, in capture 1 | the schema a D4 receipt will use |
 | `seen` | the window showed an offer on the stage, visible and focused - once per offer on the legacy path, or once per exact released update | optional `updateId` identifies a released update; source `stage`, actor `captain` |
 
@@ -69,6 +69,10 @@ Nothing older is invented.
 
 `seen` supplies the snapshot's legacy lifecycle-wide `seen` fact without changing its meaning.
 An availability observation's identifier supplies `currentUpdateId`; `currentUpdateSeen` is true once a `seen` observation names that exact identifier, or one earlier in the quiet run the update ends: decision revisions that each ask what the update before them asked, with nobody but the app writing in the thread between them (`QuietUpdates.read` in `src/core/storage/quietUpdates.ts`; `docs/card-threads.md`, "A quiet revision").
+An ended card has no availability observation to name.
+The ending of one standing in for its task's closing note carries an identifier of its own,
+and a sighting of it is saved on the card's row as `ended.read` with no observation (`EndedCards.noteRead`);
+every other ended card comes with `currentUpdateSeen` true and no identifier.
 A quiet update records no sighting of its own; the window reports one only for an update that does not read as seen.
 A released revision or final author answer gets a new identifier, including an unchanged-body, unchanged-offer answer; status pushes, repeated close-outs and redraws do not.
 `inf:cards:seen-update(cardId, lifecycleId, updateId)` rejects stale lifecycle/update reports, deduplicates accepted sightings and broadcasts the new snapshot.

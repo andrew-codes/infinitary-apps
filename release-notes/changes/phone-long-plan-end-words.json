@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-long-plan-end-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A long plan's end labels read in the phone's language",
+      "body": "In the iPhone and Android apps, a crewmate's summary now counts the steps folded at the ends of a long plan in the phone's language, such as 7 faites and 7 de plus in French. Before, they stayed in English, as 7 done and 7 more. These words are also shorter in German, French, Portuguese (Brazil), Vietnamese and Simplified Chinese, so the desktop's summary no longer cuts them.",
+      "picture": {
+        "dark": "phone-long-plan-end-words-dark.webp",
+        "light": "phone-long-plan-end-words-light.webp",
+        "alt": "A crewmate's summary on an Android phone in French: its plan line starts with 7 faites and ends with 7 de plus."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

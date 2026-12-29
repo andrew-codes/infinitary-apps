@@ -5,6 +5,7 @@ import {
   LISTED_WAITS,
   readsFile,
   scan,
+  type Wait,
   waitProblems,
   waitsIn,
 } from "../scripts/main-thread-waits";
@@ -114,21 +115,40 @@ describe("main-thread file and utility waits", () => {
     ]);
   });
 
-  it("accepts only exact file counts that do not grow against the base", () => {
-    const entries = (count: number): Record<string, number> => (count ? { [path]: count } : {});
-    for (const before of [0, 1, 2])
-      for (const listed of [0, 1, 2])
-        for (const actual of [0, 1, 2]) {
-          const { files } = scan(
-            path,
+  // INF-16581: a split that moves references into another file adds none, so
+  // the rise is the change's total, counted in its base's code. INF-16913: no
+  // per-file list is kept, since one goes out of step when a batch combines a
+  // change with main's split of the file it counted.
+  it("accepts any file counts whose total does not grow against the base's code", () => {
+    const moves = "src/core/helper/serviceMoves.ts";
+    const references = new Map<string, Wait[]>();
+    const refs = (file: string, count: number) => {
+      const key = `${file}:${count}`;
+      if (!references.has(key))
+        references.set(
+          key,
+          scan(
+            file,
             'import { rmSync } from "node:fs";\n' +
-              "rmSync(file, { force: true });\n".repeat(actual),
-          );
-          const problems = fileProblems(files, entries(listed), entries(before));
-          expect(problems.length === 0, JSON.stringify({ before, listed, actual })).toBe(
-            actual === listed && actual <= before,
-          );
-        }
+              "rmSync(file, { force: true });\n".repeat(count),
+          ).files,
+        );
+      return references.get(key) ?? [];
+    };
+    const counts = [0, 1, 2];
+    for (const before of counts)
+      for (const movesBefore of counts)
+        for (const actual of counts)
+          for (const movesActual of counts) {
+            const problems = fileProblems(
+              [...refs(path, actual), ...refs(moves, movesActual)],
+              [...refs(path, before), ...refs(moves, movesBefore)],
+            );
+            const counted = { before, movesBefore, actual, movesActual };
+            expect(problems.length === 0, JSON.stringify(counted)).toBe(
+              actual + movesActual <= before + movesBefore,
+            );
+          }
   });
 
   it("requires each utility process to be the child whose stop is wrapped", () => {

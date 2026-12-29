@@ -242,7 +242,7 @@ describe("crew tools", () => {
   // Intent: the captain's ask that the Batches panel show who repairs a held batch: the first
   // mate marks the repair it starts, the host records it, and the answer says so or why not.
   it("records a task started with repairs_batch as its project's batch repair, and answers why not", async () => {
-    const markBatchRepair = vi.fn(async (): Promise<string | undefined> => undefined);
+    const markBatchRepair = vi.fn((): string | undefined => undefined);
     const { delegate, byName } = toolset({ markBatchRepair });
     const spawn = (shape: Record<string, unknown>) =>
       byName.get("spawn_crewmate")?.execute("t1", {
@@ -262,7 +262,7 @@ describe("crew tools", () => {
       expect.not.objectContaining({ shape: expect.anything() }),
     );
 
-    markBatchRepair.mockResolvedValueOnce(BATCH_WORDS.noRepairHeld);
+    markBatchRepair.mockReturnValueOnce(BATCH_WORDS.noRepairHeld);
     const refused = await spawn({ repairs_batch: true });
     expect(refused?.content[0]?.text).toContain(
       `Not recorded as a batch repair: ${BATCH_WORDS.noRepairHeld}`,
@@ -270,6 +270,35 @@ describe("crew tools", () => {
     markBatchRepair.mockClear();
     await spawn({});
     expect(markBatchRepair).not.toHaveBeenCalled();
+  });
+
+  // Intent: INF-19750, a repair counts as the held batch's from the moment it is filed: the mark
+  // is asked as the row is written, never in a second step an app that closes could lose.
+  it("asks for a repairs_batch mark as the task's row is written, once", async () => {
+    const order: string[] = [];
+    const { byName } = toolset({
+      markBatchRepair: (taskId) => {
+        order.push(`marked ${taskId}`);
+        return undefined;
+      },
+      commission: async ({ alongside }) => {
+        order.push("writing the row");
+        alongside?.("ab12cd34");
+        order.push("row kept");
+        return { taskId: "ab12cd34", crewmate: "starting" };
+      },
+    });
+    const recorded = await byName.get("spawn_crewmate")?.execute("t1", {
+      title: "Repair the held batch",
+      goal: "Batch #31 merges or its changes at fault are sent back",
+      user_words: "fix the batch",
+      repo_id: "r1",
+      shape: { repairs_batch: true },
+    });
+    expect(order).toEqual(["writing the row", "marked ab12cd34", "row kept"]);
+    expect(recorded?.content[0]?.text).toContain(
+      "It is recorded as the repair of its project's held batch.",
+    );
   });
 
   it("carries the first mate's declaration that the work is on the project's folder (INF-567)", async () => {
@@ -883,7 +912,7 @@ describe("crew tools", () => {
         },
       ]),
     });
-    const result = await byName.get("crew_status")?.execute("t1", {});
+    const result = await byName.get("crew_status")?.execute("t1", { task_id: "ab12" });
     expect(result?.content[0]?.text).toContain('"taskId": "ab12"');
 
     const empty = toolset();
@@ -946,11 +975,12 @@ describe("spawn_crewmate's groups (contract v4.12, primitives P7)", () => {
     return tools.find((tool) => tool.name === "spawn_crewmate")?.parameters as Schema;
   };
 
-  it("serves twenty-two top-level parameters, the two groups one level deep", () => {
+  it("serves twenty-three top-level parameters, the two groups one level deep", () => {
     const properties = spawnSchema().properties ?? {};
-    expect(Object.keys(properties)).toHaveLength(22);
+    expect(Object.keys(properties)).toHaveLength(23);
     expect(properties.short_title?.type).toBe("string");
     expect(properties.direction?.type).toBe("string");
+    expect(properties.leave_merging_to_project?.type).toBe("boolean");
     expect(Object.keys(properties.shape?.properties ?? {})).toEqual([
       "ongoing",
       "intelligence",
@@ -1004,7 +1034,7 @@ describe("spawn_crewmate's groups (contract v4.12, primitives P7)", () => {
     );
     expect(constraints).toContain("Steer the pull request's owning crewmate to its merge card");
     expect(constraints).toContain("or start one without this kind");
-    expect(constraints).toContain("check_change skipRules");
+    expect(constraints).toContain("infinitary-change-axi check skipRules");
   });
 
   const flat = {

@@ -12,13 +12,18 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { ForgeKind } from "@shared/forge";
-import { type CommitIdentity, commitIdentitySchema, isForgeHostName } from "@shared/forges";
+import { type HeldAccount, hostOfSignInKey, isForgeSignInKey } from "@shared/forgeAccounts";
+import { type CommitIdentity, commitIdentitySchema } from "@shared/forges";
+import type { HostCommitNames } from "../workspace/commitName";
 import { isGitHubCliPath } from "./githubCli";
+import { KeptReads } from "./keptReads";
 import type { KeptSignIn } from "./signInValues";
 
 /**
- * The sign-in files where projects live, one per host, and the facts read
- * from one (`signIns.ts` describes the folder and its one reader).
+ * The sign-in files where projects live, one per account, and the facts read
+ * from one (`signIns.ts` describes the folder and its one reader). Every
+ * method takes a sign-in's key (`@shared/forgeAccounts`): the host's name
+ * for its first account, `<host>+<id>` for each further one.
  */
 
 export type ForgeSignInRecord = {
@@ -28,6 +33,12 @@ export type ForgeSignInRecord = {
   id?: string;
   /** The host's permanent number for the account, where the host answered one. */
   user?: string;
+  /**
+   * The account's private commit address (`accountAddress.ts`), read with
+   * the account at sign-in and on each health read, never at a session's
+   * start. GitHub CLI's sign-in keeps none.
+   */
+  address?: CommitIdentity;
   /** The token, where the file holds it; empty where it is kept elsewhere or asked of GitHub CLI. */
   token: string;
   /** The Secrets reference of the lasting value, at the home. */
@@ -56,32 +67,46 @@ export type ForgeSignInRecord = {
 };
 
 /**
+ * What a sign-in's file says beside the values it signs in with. The store
+ * keeps these between asks and never the values, which `read` reads from the
+ * file each time one is needed.
+ */
+export type ForgeSignInFacts = Readonly<
+  Omit<ForgeSignInRecord, "token" | "refreshToken" | "secret" | "sealed">
+>;
+
+/**
  * The key this store keeps one sign-in under: the one name both a connection
  * that calls through the sign-in (`IntegrationConnection.forgeSignIn`) and
  * the gateway, naming the sign-in that would send a write, give it, so the
- * two meet on the sign-in rather than on a kind or an id. This store holds
- * one sign-in per host.
+ * two meet on the sign-in rather than on a kind or an id. A host's first
+ * account is kept under the host's own name, which every earlier version
+ * reads; each further account under `<host>+<id>` (`@shared/forgeAccounts`).
  */
-export function forgeSignInKey(host: string): string {
-  return host;
+export function forgeSignInKey(key: string): string {
+  return key;
 }
 
 export const SIGN_IN_FILE = "sign-in.json";
 export const FORGETTING_FILE = "forgetting.json";
+/** The logins of accounts signed out here, by `<host>#<user>`, for the cards that wait on them. */
+const SIGNED_OUT_FILE = "accounts.json";
 export const HEALTH_LOG = "health.log";
 export const HEALTH_LOG_MAX_BYTES = 64 * 1024;
+/** Each hour's highest count of calls per limit (`HostCalls`), beside the health log and bounded as it is. */
+export const CALLS_LOG = "calls.log";
 /** A short-lived sign-in renews this long before it runs out: ten of the tick's minutes. */
 export const RENEW_LEAD_MS = 10 * 60_000;
 
-export function attributionGeneration(record: ForgeSignInRecord): string {
+export function attributionGeneration(record: ForgeSignInFacts): string {
   return record.attributionGeneration ?? generation(record);
 }
 
-export function generation(record: ForgeSignInRecord): string {
+export function generation(record: ForgeSignInFacts): string {
   return record.generation ?? `legacy:${record.createdAt}`;
 }
 
-export function commitIdentityRevision(record: ForgeSignInRecord): string {
+export function commitIdentityRevision(record: ForgeSignInFacts): string {
   return createHash("sha256")
     .update(JSON.stringify([generation(record), record.login]))
     .digest("hex");
@@ -89,23 +114,87 @@ export function commitIdentityRevision(record: ForgeSignInRecord): string {
 
 /** A host’s private directory owns both its sign-in and optional attribution. */
 export class ForgeSignInStore {
-  constructor(readonly root: string) {}
+  private readonly keptKeys: KeptReads<readonly string[]>;
+  private readonly keptFacts: KeptReads<ForgeSignInFacts | "unreadable" | undefined>;
 
-  dirFor(host: string): string {
-    if (!isForgeHostName(host)) throw new Error(`not a host name: ${host}`);
-    return join(this.root, host);
+  /** `settledMs` is for a test that cannot wait out the default (`keptReads.ts`). */
+  constructor(
+    readonly root: string,
+    settledMs?: number,
+  ) {
+    this.keptKeys = new KeptReads(settledMs);
+    this.keptFacts = new KeptReads(settledMs);
   }
 
-  /** The hosts with a directory, whatever state their file is in. */
-  hosts(): string[] {
-    if (!existsSync(this.root)) return [];
+  dirFor(key: string): string {
+    if (!isForgeSignInKey(key)) throw new Error(`not a sign-in key: ${key}`);
+    return join(this.root, key);
+  }
+
+  /** The sign-in keys with a directory, whatever state their file is in. */
+  keys(): readonly string[] {
+    // A folder's own stat changes with each entry added, removed or renamed in it.
+    return this.keptKeys.of(this.root, () => (existsSync(this.root) ? this.listed().sort() : []));
+  }
+
+  private listed(): string[] {
     return readdirSync(this.root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && isForgeHostName(entry.name))
-      .map((entry) => entry.name)
-      .sort();
+      .filter((entry) => entry.isDirectory() && isForgeSignInKey(entry.name))
+      .map((entry) => entry.name);
   }
 
-  /** The sign-in, nothing when there is none, `unreadable` when the file is there but broken. */
+  /**
+   * Every sign-in on a host as the project rule reads them
+   * (`@shared/forgeAccounts`), read from their files without any token; an
+   * unreadable one names no account.
+   */
+  accounts(host: string): HeldAccount[] {
+    return this.keys()
+      .filter((key) => hostOfSignInKey(key) === host)
+      .map((key) => {
+        const facts = this.readable(key);
+        return {
+          key,
+          host,
+          ...(facts?.user ? { user: facts.user } : {}),
+          createdAt: facts?.createdAt ?? 0,
+        };
+      });
+  }
+
+  /** The hosts with a directory for any of their accounts, whatever state the files are in. */
+  hosts(): string[] {
+    return [...new Set(this.keys().map(hostOfSignInKey))].sort();
+  }
+
+  /**
+   * What a sign-in's file says beside its values: nothing when there is
+   * none, `unreadable` when the file is there but broken.
+   */
+  facts(key: string): ForgeSignInFacts | "unreadable" | undefined {
+    return this.keptFacts.of(
+      join(this.dirFor(key), SIGN_IN_FILE),
+      () => {
+        const record = this.read(key);
+        if (!record || record === "unreadable") return record;
+        const { token: _t, refreshToken: _r, secret: _k, sealed: _s, ...facts } = record;
+        return facts;
+      },
+      // A read can fail for the moment, such as with too many files open, and the file's stat never says when that ends.
+      (facts) => typeof facts === "object",
+    );
+  }
+
+  /** `facts` of a sign-in whose file reads, else nothing. */
+  readable(key: string): ForgeSignInFacts | undefined {
+    const facts = this.facts(key);
+    return facts === "unreadable" ? undefined : facts;
+  }
+
+  /**
+   * The whole sign-in, its values included, read from its file now: nothing
+   * when there is none, `unreadable` when the file is there but broken.
+   */
   read(host: string): ForgeSignInRecord | "unreadable" | undefined {
     const file = join(this.dirFor(host), SIGN_IN_FILE);
     if (!existsSync(file)) return undefined;
@@ -118,6 +207,8 @@ export class ForgeSignInStore {
       const secret = typeof parsed.secret === "string" && parsed.secret ? parsed.secret : undefined;
       const sealed = typeof parsed.sealed === "string" && parsed.sealed ? parsed.sealed : undefined;
       const token = typeof parsed.token === "string" ? parsed.token : "";
+      const address =
+        parsed.address === undefined ? undefined : commitIdentitySchema.safeParse(parsed.address);
       if (cli) {
         if (parsed.token !== undefined) return "unreadable";
       } else if (!token && !secret && !sealed) return "unreadable";
@@ -128,6 +219,7 @@ export class ForgeSignInStore {
           : {}),
         ...(typeof parsed.id === "string" && parsed.id ? { id: parsed.id } : {}),
         ...(typeof parsed.user === "string" && parsed.user ? { user: parsed.user } : {}),
+        ...(address?.success && !cli ? { address: address.data } : {}),
         token: cli ? "" : token,
         ...(cli ? {} : { ...(secret ? { secret } : {}), ...(sealed ? { sealed } : {}) }),
         ...(!cli && parsed.renews === true ? { renews: true as const } : {}),
@@ -157,20 +249,33 @@ export class ForgeSignInStore {
     }
   }
 
-  commitIdentity(host: string, current?: ForgeSignInRecord): CommitIdentity | null {
+  commitIdentity(host: string, current?: ForgeSignInFacts): CommitIdentity | null {
     try {
       const saved = JSON.parse(
         readFileSync(join(this.dirFor(host), "commit-identity.json"), "utf8"),
       );
-      const record = current ?? this.read(host);
-      if (!record || record === "unreadable" || typeof saved.generation !== "string")
-        throw new Error();
+      const record = current ?? this.readable(host);
+      if (!record || typeof saved.generation !== "string") throw new Error();
       if (attributionGeneration(record) !== saved.generation) return null;
       return commitIdentitySchema.parse(saved.identity);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw new Error(`Cannot read the commit identity for ${host}.`);
     }
+  }
+
+  /**
+   * The name a crew commit through this account's sign-in carries when
+   * neither Commits as nor Git's settings give one: the account's kept
+   * private address, none for GitHub CLI's sign-in or an unreadable file.
+   */
+  accountAddress(key: string): CommitIdentity | null {
+    return this.readable(key)?.address ?? null;
+  }
+
+  /** Both names an account gives a crew commit (`sessionCommitName`). */
+  commitNames(key: string): HostCommitNames {
+    return { commitsAs: this.commitIdentity(key), account: this.accountAddress(key) };
   }
 
   setCommitIdentity(host: string, identity: CommitIdentity | null, expected: string): void {
@@ -212,17 +317,14 @@ export class ForgeSignInStore {
   }
 
   /**
-   * The hosts with a sign-in file here, readable or not, without reading any
+   * The sign-in keys with a file here, readable or not, without reading any
    * file: null where the folder cannot be listed, so an unreadable store is
    * never read as none.
    */
   presentHosts(): string[] | null {
     try {
       if (statSync(this.root, { throwIfNoEntry: false }) === undefined) return [];
-      return readdirSync(this.root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && isForgeHostName(entry.name))
-        .map((entry) => entry.name)
-        .filter((host) => this.present(host));
+      return this.listed().filter((key) => this.present(key));
     } catch {
       return null;
     }
@@ -244,44 +346,86 @@ export class ForgeSignInStore {
   }
 
   remove(host: string): void {
+    // A project keeps the account it records after a sign-out, and its
+    // waiting card names it by login, which only the sign-in knew.
+    const record = this.read(host);
+    if (record && record !== "unreadable" && record.user && record.login)
+      this.rememberLogin(hostOfSignInKey(host), record.user, record.login);
     rmSync(this.dirFor(host), { recursive: true, force: true });
+  }
+
+  /**
+   * The login an account on `host` last signed in as, by the host's number
+   * for it: from its sign-in while one holds it, else from the accounts
+   * signed out here (`accounts.json`), never sent anywhere.
+   */
+  loginOfUser(host: string, user: string): string | undefined {
+    for (const key of this.keys().filter((each) => hostOfSignInKey(each) === host)) {
+      const facts = this.readable(key);
+      if (facts?.user === user && facts.login) return facts.login;
+    }
+    return this.signedOut()[`${host}#${user}`];
+  }
+
+  private signedOut(): Record<string, string> {
+    const parsed = this.readRootJson(SIGNED_OUT_FILE);
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
+
+  private rememberLogin(host: string, user: string, login: string): void {
+    this.writeRootJson(SIGNED_OUT_FILE, { ...this.signedOut(), [`${host}#${user}`]: login });
+  }
+
+  /** A JSON file at the store's root, or nothing when it is missing or garbled. */
+  private readRootJson(name: string): unknown {
+    try {
+      return JSON.parse(readFileSync(join(this.root, name), "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Replaces a JSON file at the store's root whole, so a reader never meets half of it. */
+  private writeRootJson(name: string, value: unknown): void {
+    const file = join(this.root, name);
+    mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+    renameSync(temp, file);
   }
 
   /** The kept values a sign-out could not forget yet, tried again on each move. */
   forgetting(): KeptSignIn[] {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(join(this.root, FORGETTING_FILE), "utf8"));
-      return Array.isArray(parsed)
-        ? parsed.filter(
-            (entry): entry is { secret: string } =>
-              !!entry && typeof entry === "object" && typeof entry.secret === "string",
-          )
-        : [];
-    } catch {
-      return [];
-    }
+    const parsed = this.readRootJson(FORGETTING_FILE);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (entry): entry is { secret: string } =>
+            !!entry && typeof entry === "object" && typeof entry.secret === "string",
+        )
+      : [];
   }
 
   setForgetting(entries: readonly KeptSignIn[]): void {
-    const file = join(this.root, FORGETTING_FILE);
     if (entries.length === 0) {
-      rmSync(file, { force: true });
+      rmSync(join(this.root, FORGETTING_FILE), { force: true });
       return;
     }
-    mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, `${JSON.stringify(entries)}\n`, { mode: 0o600 });
-    renameSync(temp, file);
+    this.writeRootJson(FORGETTING_FILE, entries);
   }
 
   /**
-   * One line of the health log, at the store's root beside every host's
-   * directory - never inside one, so signing out keeps the history. Past
-   * its size the log keeps its newest half, whole lines only.
+   * One line of a log at the store's root beside every host's directory -
+   * never inside one, so signing out keeps the history. Past its size the
+   * log keeps its newest half, whole lines only.
    */
-  appendHealth(line: string): void {
+  appendHealth(line: string, log = HEALTH_LOG): void {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const file = join(this.root, HEALTH_LOG);
+    const file = join(this.root, log);
     appendFileSync(file, `${line}\n`, { mode: 0o600 });
     if (statSync(file).size <= HEALTH_LOG_MAX_BYTES) return;
     const text = readFileSync(file);

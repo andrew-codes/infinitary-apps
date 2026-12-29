@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inSeatCommands } from "../axi/appToolWords";
 import { REVIEW_FIX_RULES, renderRigorSection } from "../orchestrator/intentBrief";
 import { renderWake } from "../orchestrator/wakes";
 import { SEQUENCES_SEED } from "../personal/sequencesSkill";
@@ -17,7 +18,6 @@ import { createCrewTools, SHAPE_GROUP_DESCRIPTION } from "./crewTools";
 import {
   buildCrewmateSystemPrompt,
   buildFirstmateSystemPrompt,
-  crewmateBackendNote,
   FIRSTMATE_PROMPT_CORE,
 } from "./piResources";
 
@@ -137,14 +137,25 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     expect(core).not.toMatch(/\bdifficulty\b/);
   });
 
-  it("sends interactive UI prototyping to a plan while leaving static figures to the Firstmate", () => {
-    expect(core).toContain(
-      "Never author an interactive UI prototype or a multi-option UI exploration with emit_card: an ask for a prototype, a mock-up or a try is a plan with a playable preview, relayed as the plan line says.",
-    );
+  // INF-16652's plan, part cards-take-asked-form: the captain's words, "your
+  // cards should be able to pretty much do everything the crewmate's cards can
+  // do"; a prototype of a project's own screens stays a plan, since the first
+  // mate reads no project source.
+  it("lets the Firstmate's cards carry what a crewmate's can, and sends a project's prototype to a plan", () => {
     // Stated as a fact about the Firstmate's cards, not a permission
     // (contract v3.6, captain lock 2): the permission line scored 0 of 13.
+    expect(core).toContain(
+      "Your cards carry anything a crewmate's can, scripts, motion, pictures and reads of app data included.",
+    );
+    expect(core).toContain(
+      "A prototype, mock-up or try of a project's own screens is a plan with a playable preview, relayed as the plan line says.",
+    );
+    expect(core).toContain(
+      "composition - before a card with its own script, style, canvas, picture, demo or app data read;",
+    );
+    expect(core).not.toContain("static SVG");
+    expect(core).not.toContain("Never author an interactive UI prototype");
     // Non-prescriptive (contract v2.5): no figure shape, no recipe, no helper.
-    expect(core).toContain("Your own cards carry static SVG figures, and you draw them.");
     expect(core).not.toContain("fm.viz");
   });
 
@@ -155,6 +166,15 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
       buildCrewmateSystemPrompt("claude"),
     ]) {
       expect(prompt).not.toMatch(/\b(?:he|his|him|himself)\b/i);
+    }
+  });
+
+  it("tells every persona once to say they for a person whose pronouns are not stated (INF-18915, outside report #2349)", () => {
+    const approved =
+      "Say they for any person, the captain included, whose pronouns are not stated, in cards, replies, reports and messages to other agents; use the stated ones otherwise, and never guess them from a name.";
+    for (const backend of ["pi", "claude", "antigravity"] as const) {
+      expect(buildFirstmateSystemPrompt(backend).split(approved)).toHaveLength(2);
+      expect(buildCrewmateSystemPrompt(backend).split(approved)).toHaveLength(2);
     }
   });
 
@@ -204,16 +224,13 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     );
     expect(core).not.toContain("ask, escalate, or delegate");
     // INF-3926 finding 4: two first mate answers given as fact with nothing
-    // read first were both wrong; a factual answer is looked up first, or
-    // says plainly that it was not checked.
+    // read first were both wrong; a factual answer is looked up first.
+    // INF-7759: a started read is told as what was started, never beside
+    // "not checked". INF-16764: offering "not checked" as an equal exit let
+    // the first mate reply "I haven't checked" when a delegated read could
+    // have answered, so that exit is only for a question no read can reach.
     expect(core).toContain(
-      "Before answering a factual question, look it up (the context, a typed lookup or a delegated read), or say plainly that you have not checked.",
-    );
-    // INF-7759: the captain read "I haven't checked this myself, so I
-    // started a read-only crewmate" as redundant; a started read is told as
-    // what was started, since starting it already says it was not checked.
-    expect(core).toContain(
-      "When you start a delegated read, say what you started, not that you have not checked: starting it already says so.",
+      "Before answering a factual question, look it up (the context, a typed lookup, or a delegated read when those leave it open, saying what you started). Say plainly that you have not checked only when no read can reach it.",
     );
   });
 
@@ -286,12 +303,12 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
 describe("FIRSTMATE_PROMPT_CORE (contract v1.1, interaction P1 WI-9 and WI-12)", () => {
   const core = FIRSTMATE_PROMPT_CORE;
 
-  it("answers with a default: a next step is a decision, a pure fact is a note", () => {
+  it("answers with a default: a captain step is a decision, otherwise a note naming the crew's step", () => {
     expect(core).toContain(
       "Emit the answer by CARD_AUTHORING's decision/note rule and emit_card's default-action rule",
     );
     expect(FIRSTMATE_CARD_AUTHORING).toContain(
-      "An answer implying any captain next step, even optional, is a decision; only a pure fact is a note.",
+      "End with what happens next, who acts and when: anything waiting on the captain - a choice, consent, sign-in, work the crew proposes, or whether work stopped short of their ask goes on - makes it a decision whose choices each say what follows; else a note naming the crew's step and owner.",
     );
     expect(FIRSTMATE_EMIT_CARD_DESCRIPTION).toContain(
       "marks exactly one default, the step you would take",
@@ -556,21 +573,23 @@ describe("buildFirstmateSystemPrompt (contract v3.6, v4.2, v4.41)", () => {
     // B): a thread has two ends and both agents stand at one of them.
     // The handoff follows them for the same reason (v4.41): both ends of a
     // plan-to-build handoff act on it.
+    // Each names the app's tools by the commands that run them (INF-15538's plan).
     expect(buildFirstmateSystemPrompt()).toBe(
-      `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`,
+      inSeatCommands(
+        `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`,
+      ),
     );
     expect(buildFirstmateSystemPrompt()).not.toContain("STYLE (");
   });
 
-  it("tells the first mate on Claude how its tools' short names map, with the crewmates' sentence, and no other seat (INF-3718)", () => {
-    // On Claude every app tool exists only as its full name, while the
-    // prompt names each by its short one; Claude crewmates' short-name
-    // calls fell once their note said how the two match.
+  it("tells the first mate on Claude the full names of its two tools, and no other seat (INF-3718)", () => {
+    // On Claude a tool exists only as its full name, while the prompt names it by its short one.
     const claude = buildFirstmateSystemPrompt("claude");
     const sentence = claude.slice(buildFirstmateSystemPrompt("pi").length).trim();
     expect(claude.startsWith(buildFirstmateSystemPrompt("pi"))).toBe(true);
-    expect(sentence).toContain(`${CLAUDE_SEAT_TOOL_PREFIX}<name>`);
-    expect(crewmateBackendNote("claude").endsWith(sentence)).toBe(true);
+    expect(sentence).toBe(
+      "Call app_command as mcp__infinitary__app_command and read_more as mcp__infinitary__read_more; you have no other tool.",
+    );
     expect(buildFirstmateSystemPrompt("pi")).not.toContain(CLAUDE_SEAT_TOOL_PREFIX);
     expect(buildFirstmateSystemPrompt()).toBe(buildFirstmateSystemPrompt("pi"));
   });

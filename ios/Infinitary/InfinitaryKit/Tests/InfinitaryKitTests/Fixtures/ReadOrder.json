@@ -1,0 +1,6 @@
+[
+  { "during": ["folded"], "again": false },
+  { "during": ["folded", "gap"], "again": true },
+  { "during": ["invalidate", "invalidate", "invalidate"], "again": true },
+  { "during": ["invalidate", "folded"], "again": true }
+]

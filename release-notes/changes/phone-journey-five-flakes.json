@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-journey-five-flakes",
+      "reason": "Internal: five iPhone and iPad journeys wait for what the app is really doing before they act, so a slow moment no longer fails them; nothing a person sees changes."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "phone-read-wait-counts-its-pauses",
+      "reason": "This change makes a phone test's wait end near its budget; it does not change Infinitary's behavior for a person."
+    }
+  ]
+}

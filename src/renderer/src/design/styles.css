@@ -4,8 +4,10 @@
 @import "./tokens/spacing.css";
 @import "../../../../.claude/skills/infinitary-design/tokens/rails.css";
 @import "./tokens/effects.css";
+@import "./tokens/scrollbars.css";
 @import "./reveals.css";
 @import "./voice/callControls.css";
+@import "./voice/captureControls.css";
 
 /* The stage lifts with the composer's growth (docs/composer.md): the
    Firstmate and the card ease to their place, and land at once when the
@@ -159,6 +161,11 @@ html[data-window-material="translucent"] body {
   inherits: true;
   initial-value: 0px;
 }
+@property --rail-panels-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 
 html {
   --rail-docked-left: 0px;
@@ -199,17 +206,21 @@ html[data-rails-folded-for-prompt] {
    folded or gathered into More only to clear the input, by the lift or the
    header-only fallback) still counts as expanded: this ask sets the input's width, so its lines and the
    rail's room, and an ask the fold changed would fold and unfold the panel
-   without end. One that left its rail counts for nothing. */
+   without end. One that left its rail counts for nothing.
+   `--rail-panels-left` is the same ask without the slot: a maximized view
+   keeps room only for panels, so the slot alone never holds it between
+   empty bands (`ShellLayout.panelsWidth`). */
 html:has(
   [data-rail="left"]
-    > :is(
-      [data-side-panel]:not([data-side-panel-off-rail]):is(
-        :not([data-side-panel-collapsed], [hidden]),
-        [data-side-panel-held]
-      ),
-      [data-create-panel-slot]:not([hidden])
+    > [data-side-panel]:not([data-side-panel-off-rail]):is(
+      :not([data-side-panel-collapsed], [hidden]),
+      [data-side-panel-held]
     )
 ) {
+  --rail-docked-left: var(--rail-width);
+  --rail-panels-left: var(--rail-width);
+}
+html:has([data-rail="left"] > [data-create-panel-slot]:not([hidden])) {
   --rail-docked-left: var(--rail-width);
 }
 html:has(
@@ -260,7 +271,8 @@ html[data-rails-folded]:not([data-rails-folded-for-settings])
   width: var(--rail-width);
   pointer-events: none;
   min-width: 0;
-  padding: var(--space-8) var(--space-3) max(var(--space-4), env(safe-area-inset-bottom));
+  padding: var(--space-8) calc(var(--space-3) - var(--rail-bar-right))
+    max(var(--space-4), env(safe-area-inset-bottom)) calc(var(--space-3) - var(--rail-bar-left));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -272,6 +284,42 @@ html[data-rails-folded]:not([data-rails-folded-for-settings])
 }
 [data-rail] > * {
   pointer-events: auto;
+}
+/* A panel's bar stands on the window's own edge where bars take room
+   (tokens/scrollbars.css): a panel clips past its own edge, so the rail hands
+   its outer padding to the panel, whose body keeps the strip there, and
+   everything else on the rail keeps its place. The sides are the window's,
+   the same in a right-to-left language. */
+[data-rail],
+[data-panel-draft] {
+  --rail-bar-left: 0px;
+  --rail-bar-right: 0px;
+}
+[data-rail="left"] {
+  --rail-bar-left: var(--bar-room);
+}
+[data-rail="right"],
+[data-panel-draft] {
+  --rail-bar-right: var(--bar-room);
+}
+[data-rail] > :not([data-side-panel]),
+:is([data-rail], [data-panel-draft]) > [data-side-panel] > header {
+  margin-left: var(--rail-bar-left); /* physical: the rail's own window edge */
+  margin-right: var(--rail-bar-right); /* physical: the rail's own window edge */
+}
+/* A bar stands at its scroller's inline end, so the body runs toward its
+   rail's edge and what it holds keeps the language's own direction. */
+:root[data-bars-take-room] [data-rail="left"] [data-side-panel-body] {
+  direction: rtl;
+}
+:root[data-bars-take-room] :is([data-rail="right"], [data-panel-draft]) [data-side-panel-body] {
+  direction: ltr;
+}
+:root[data-bars-take-room] [data-side-panel-body] > * {
+  direction: ltr;
+}
+:root[data-bars-take-room][dir="rtl"] [data-side-panel-body] > * {
+  direction: rtl;
 }
 [data-rail]:not(
   :has(> :is([data-side-panel], [data-create-panel-slot], [data-rail-more]):not([hidden]))
@@ -321,7 +369,13 @@ html[data-card-maximized] [data-prompt-notices] {
 [data-side-panel] {
   flex: 0 1 auto;
   min-height: 0;
-  width: calc(var(--rail-width) - var(--space-3) * 2);
+  width: calc(
+    var(--rail-width) -
+    var(--space-3) *
+    2 +
+    var(--rail-bar-left, 0px) +
+    var(--rail-bar-right, 0px)
+  );
 }
 /* A collapsed panel must keep its whole header when a sibling overflows.
    Only expanded panels give up height and scroll their bodies. */
@@ -370,7 +424,7 @@ html[data-card-maximized] [data-prompt-notices] {
   box-sizing: border-box;
   width: var(--rail-width);
   height: 100vh;
-  padding: var(--space-8) var(--space-3) var(--space-4);
+  padding: var(--space-8) calc(var(--space-3) - var(--rail-bar-right)) var(--space-4) var(--space-3);
   display: flex;
   flex-direction: column;
   visibility: hidden;
@@ -522,6 +576,15 @@ html[data-card-stack-open] [data-rail] {
   [data-response-card] {
   height: auto;
 }
+/* Safari keeps the middle's height from the held layout when only the heights above it are
+   released, so a body that grew since measures at its old height and the card stays cut. Its basis
+   changing with the release has Safari lay it out again. With no height to share, `auto` is the
+   height the inline `0%` gives, and only !important outranks the inline one. */
+[data-card-presentation][data-card-geometry="natural"]
+  > [data-stage-entry="shown"]
+  [data-card-middle] {
+  flex-basis: auto !important;
+}
 [data-frame-drawn][data-frame-reveal] {
   animation: card-first-draw var(--dur-fast) var(--ease-out);
 }
@@ -595,7 +658,6 @@ html[data-panel-dragging] iframe {
   position: fixed;
   z-index: 999;
   height: 2px;
-  border-radius: 1px;
   background: var(--accent);
   pointer-events: none;
 }

@@ -75,6 +75,7 @@ describe("Start now", () => {
     home.advance(HOUR);
 
     expect(await home.batches.control(REPO, { control: "start-now" })).toBeUndefined();
+    await home.pass();
     expect(home.open()).toMatchObject({ number: 32 });
     expect(home.members()).toEqual([LEGEND.taskId]);
     const formed = home.record().formed as number;
@@ -112,6 +113,7 @@ describe("Start now", () => {
     const home = await gapRunning();
     await home.batches.control(REPO, { control: "pause" });
     expect(await home.batches.control(REPO, { control: "start-now" })).toBeUndefined();
+    await home.pass();
     expect(home.record().paused).toBeUndefined();
     expect(home.members()).toEqual([LEGEND.taskId]);
   });
@@ -121,6 +123,7 @@ describe("Pause and Resume", () => {
   it("holds the waiting batch past the gap and across a restart, then Resume forms it at once", async () => {
     const home = await gapRunning();
     expect(await home.batches.control(REPO, { control: "pause" })).toBeUndefined();
+    await home.pass();
     const paused = home.record().paused?.at as number;
     expect(paused).toBeGreaterThan(0);
     expect(home.batches.status(REPO, LEGEND.taskId, LEGEND.head)).toEqual({
@@ -138,6 +141,7 @@ describe("Pause and Resume", () => {
     expect(home.record().paused).toEqual({ at: paused });
     // A second pause keeps the first one's time.
     await home.batches.control(REPO, { control: "pause" });
+    await home.pass();
     expect(home.record().paused).toEqual({ at: paused });
 
     expect(await home.batches.control(REPO, { control: "resume" })).toBeUndefined();
@@ -242,6 +246,7 @@ describe("Stop", () => {
     expect(home.record().open).toBeUndefined();
     expect(home.host.merges).toEqual([]);
     expect(await home.batches.control(REPO, { control: "start-now" })).toBeUndefined();
+    await home.pass();
     expect(home.open()).toMatchObject({ number: 32 });
     expect(home.members()).toEqual([PARSER.taskId, EXPORT.taskId, LEGEND.taskId]);
   });

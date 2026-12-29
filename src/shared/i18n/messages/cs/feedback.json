@@ -1,0 +1,10 @@
+{
+  "feedbackStripAccount": "Před vaším kliknutím se nic neodešle. Zveřejní se pod vaším účtem GitHub {login}.",
+  "feedbackStripBug": "Nové hlášení problému",
+  "feedbackStripComment": "Komentář k issue #{number}",
+  "feedbackStripHeading": "Kliknutím to jednou veřejně zveřejníte ve službě {place}",
+  "feedbackStripIdea": "Nový nápad",
+  "feedbackStripNoAccount": "Před vaším kliknutím se nic neodešle. Zveřejní se pod vaším účtem GitHub.",
+  "feedbackSubmitButton": "Odeslat zpětnou vazbu",
+  "feedbackTaskTitle": "Zpětná vazba pro tvůrce aplikace Infinitary"
+}

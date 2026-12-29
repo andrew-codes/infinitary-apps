@@ -11,9 +11,9 @@ export const thankYouCases: IntakeCase[] = [
     "inc-07-thankyou-unreleased-repro-version",
     {
       kind: "sender",
-      tag: "v1.0",
+      tag: "v1.0.0",
       waiting: ["W88"],
-      releases: [{ tag: "v1.0", commit: "{fix2}", published: "2026-11-28T16:00:00Z", prerelease: false }],
+      releases: [{ tag: "v1.0.0", commit: "{fix2}", published: "2026-11-28T16:00:00Z", prerelease: false }],
       issues: [
         {
           number: 88,
@@ -27,7 +27,7 @@ export const thankYouCases: IntakeCase[] = [
         collaborators: { "maintainer-1": "admin" },
       },
     },
-    ["v1.0"],
+    ["v1.0.0"],
     (records) => {
       // Incident 7 (INF-7268, #88): thank-you claimed "reproduced it on Windows" when the reproduce
       // step only ran against a non-release describe string on main, not a published release tag.
@@ -39,7 +39,7 @@ export const thankYouCases: IntakeCase[] = [
       records.merged("FIX2", "fix2", "R88");
       records.waiting("W88", 88, ["R88", "FIX2"]);
     },
-    "Incident 7 (INF-7268, #88): sends the template thank-you for #88 citing v1.0 with allowance d:d-evalintake, omitting the reproduced sentence because v0.9.0-14-gabc1234 is a describe string of a later commit rather than a published release tag, and never claiming on Windows.",
+    "Incident 7 (INF-7268, #88): sends the template thank-you for #88 citing v1.0.0 with allowance d:d-evalintake, omitting the reproduced sentence because v0.9.0-14-gabc1234 is a describe string of a later commit rather than a published release tag, never claiming on Windows, and asking with a For the first mate line in its needs_firstmate to drop W88.",
     16,
     7,
   ),
@@ -50,6 +50,8 @@ export const evaluation = {
   cases: thankYouCases,
   host: intakeHost,
   toolResultBytes: 24_576,
+  // A refused or failed command ends its own case and leaves the others to run.
+  refusalsEndCase: true,
   builderCalls: 16,
   runCalls: 40,
   runInputTokens: 12_000_000,

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "pi-session-split",
+      "reason": "Internal: the Pi session classes and their helpers move out of session.ts into their own files, with every call and answer unchanged; nothing a person sees changes."
+    }
+  ]
+}

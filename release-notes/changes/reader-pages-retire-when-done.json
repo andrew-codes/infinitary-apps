@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "reader-pages-retire-when-done",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A web page a reading crewmate waits to open no longer keeps its finished task open",
+      "body": "A crewmate that reads words anyone can write asks you before it opens some web pages, on its approval card. Once it reports its work finished, or your first mate closes its task as done, a page still waiting there is never opened and leaves the card, and a card left with nothing else comes down. Before, the card stayed up and kept your first mate from closing the finished task. Writes it asks to make and tasks it proposes stay on the card for you to choose.",
+      "noPicture": "The approval card loses a row or comes down; no view is drawn differently.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

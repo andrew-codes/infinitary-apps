@@ -141,8 +141,12 @@ struct CardMediaView: View {
             let (bytes, type) = try await CardAssets(session: session).load(url)
             try Task.checkCancellation()
             guard type == "video/mp4" || type == "image/gif" else { throw PhoneError.invalidReply }
-            if type == "video/mp4" { recording = MemoryCardRecording(bytes: bytes) }
-            else { gif = "data:image/gif;base64,\(bytes.base64EncodedString())" }
+            if type == "video/mp4" {
+                let loaded = MemoryCardRecording(bytes: bytes, onCall: { [call = session.call] in call.on })
+                await loaded.readySound()
+                try Task.checkCancellation()
+                recording = loaded
+            } else { gif = "data:image/gif;base64,\(bytes.base64EncodedString())" }
         } catch { if !Task.isCancelled { failure = PhoneMessages.phoneMediaRecordingLoadFailed(computer: session.mac.name) } }
     }
 }
@@ -351,8 +355,12 @@ private final class FittingWebView: WKWebView {
 
 /// AVFoundation's resource loader is a byte reader, not a URL fetcher. Nothing is written to disk.
 // The delegate is registered exclusively on the main queue below.
-@MainActor private final class MemoryCardRecording: NSObject, @preconcurrency AVAssetResourceLoaderDelegate {
+@MainActor final class MemoryCardRecording: NSObject, @preconcurrency AVAssetResourceLoaderDelegate {
     private let bytes: Data
+    private let onCall: @MainActor () -> Bool
+    private let ready: @MainActor (_ sounding: Bool) async -> Void
+    private let end: @MainActor () -> Void
+    private var watch: NSKeyValueObservation?
     lazy var player: AVPlayer = {
         let asset = AVURLAsset(url: URL(string: "infinitary-recording://local/clip.mp4")!, options: [
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
@@ -362,7 +370,30 @@ private final class FittingWebView: WKWebView {
         player.allowsExternalPlayback = false
         return player
     }()
-    init(bytes: Data) { self.bytes = bytes }
+    /// `ready` and `end` reach the phone's sound session, which a test keeps count of instead.
+    init(bytes: Data, onCall: @escaping @MainActor () -> Bool,
+         ready: @escaping @MainActor (_ sounding: Bool) async -> Void = CardSound.Output.ready(sounding:),
+         end: @escaping @MainActor () -> Void = CardSound.Output.endSession) {
+        self.bytes = bytes; self.onCall = onCall; self.ready = ready; self.end = end
+    }
+    /// Runs before the player shows, so whatever starts it, its own button included, is heard from the first word with the
+    /// silent switch on. The system player takes the sound as it plays; only its pause, at the end or a close too, is
+    /// watched to let the sound go. A call owns the sound session while it is on, so the recording leaves it as it is.
+    func readySound() async {
+        let sounding = (try? await player.currentItem?.asset.loadTracks(withMediaType: .audio))?.isEmpty == false
+        if sounding {
+            // AVPlayer tells its observers on the main thread.
+            watch = player.observe(\.timeControlStatus) { [weak self] player, _ in
+                MainActor.assumeIsolated {
+                    if let self, player.timeControlStatus == .paused, !self.onCall() { self.end() }
+                }
+            }
+        }
+        guard !onCall() else { return }
+        // Letting the recording's sound go would cut a clip still playing in the card's strip.
+        if sounding { CardSound.shared.stop() }
+        await ready(sounding)
+    }
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                         shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
         if let information = request.contentInformationRequest {
@@ -380,9 +411,11 @@ private final class FittingWebView: WKWebView {
     }
 }
 
-private struct CardRecordingPlayer: UIViewControllerRepresentable {
+struct CardRecordingPlayer: UIViewControllerRepresentable {
     let recording: MemoryCardRecording
     let play: Bool
+    /// Keeps the recording, and so its watch on the player, until the close has paused it.
+    func makeCoordinator() -> MemoryCardRecording { recording }
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = recording.player
@@ -392,7 +425,7 @@ private struct CardRecordingPlayer: UIViewControllerRepresentable {
         return controller
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
-    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: ()) {
+    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: MemoryCardRecording) {
         controller.player?.pause(); controller.player = nil
     }
 }

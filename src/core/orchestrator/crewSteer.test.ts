@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileSizeWords } from "@shared/attachments";
+import { TURN_IMAGES_MAX } from "@shared/cards";
 import { placedEventSchema } from "@shared/work";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -64,12 +65,15 @@ fakeCrewTimersEachTest();
 const MINI = "mini-device";
 
 /** A crewmate in its first turn, on a supervisor whose computer that runs work answers `fields`. */
-async function running(fields: Parameters<typeof workComputer>[2] = {}) {
+async function running(
+  fields: Parameters<typeof workComputer>[2] = {},
+  constraints: { kind: "read-only" }[] = [],
+) {
   const crewmate = fakeCrewmate();
   const h = setup(crewmate, { machines: workComputer(MINI, "Studio Mac mini", fields) });
   const { taskId } = await h.supervisor.intake.commission({
     title: "Count presses",
-    intent: intentOf("make the meter count every press"),
+    intent: { ...intentOf("make the meter count every press"), constraints },
   });
   await tick();
   return { ...h, crewmate, taskId };
@@ -687,7 +691,7 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
     expect(h.crewmate.promptImageCalls.at(-1)?.map((image) => image.data)).toEqual([before.data]);
     h.crewmate.emit({
       type: "input_read",
-      textSha256: sha256(String(h.crewmate.promptCalls.at(-1))),
+      textSha256: sha256(String(h.crewmate.servedPrompts.at(-1))),
       entry: "id:u31",
       order: h.crewmate.promptOrders.at(-1),
     });
@@ -743,7 +747,7 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
     await tick();
     await h.supervisor.steer.steerFromCrewmateTab(h.taskId, "Like this");
     await vi.waitFor(() => expect(handed()).toBe(before + 2));
-    const [earlier, later] = h.crewmate.promptCalls.slice(before);
+    const [earlier, later] = h.crewmate.servedPrompts.slice(before);
     expect(earlier).toBe(later);
     h.crewmate.emit({
       type: "input_read",
@@ -954,7 +958,7 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
     expect(wakes[1]).toContain("Keep it narrow");
     for (const wake of wakes)
       expect(wake).toContain(
-        "your next steer_crewmate message to this task puts back on its lane, ahead of your message, those its computer can take by the time it goes",
+        "your next infinitary-crew-axi steer message to this task puts back on its lane, ahead of your message, those its computer can take by the time it goes",
       );
     expect(h.tasks.get("t-other")?.delivery?.mergeAuthorization).toEqual(other);
 
@@ -1064,6 +1068,7 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
       inReach: () => true,
       takesIdleLetGo: () => false,
       takesFirstSteer: () => false,
+      takesBackgroundCommands: () => false,
       copy: async () => {},
       interrupted: () => "",
       unheard: () => "",
@@ -1386,6 +1391,41 @@ describe("a crewmate's steer, as CrewSteer delivers it", () => {
       expect(told.indexOf("Like this")).toBeLessThan(told.indexOf(`full text: ${h.there}]`));
       expect(told.indexOf(`full text: ${h.there}]`)).toBeLessThan(told.indexOf("Merge it"));
       expect(told).not.toContain("did not arrive");
+    });
+
+    // Outside #1940: this Done closes nothing, so its pictures follow the words to the crewmate.
+    it("refuses Done with more pictures than the computer takes while another card keeps the task open", async () => {
+      const h = await running({ takesHandover: () => false }, [{ kind: "read-only" }]);
+      h.tasks.placement.setDevice(h.taskId, MINI);
+      await h.specs[0]?.onCard?.({
+        id: "theme-row",
+        title: "Where should the Theme row go?",
+        body: "<p>The Theme row can sit under Layout or under Colors.</p>",
+        asking: true,
+        actions: [
+          { id: "layout", label: "Under Layout", default: true },
+          { id: "colors", label: "Under Colors" },
+        ],
+      } as never);
+      vi.setSystemTime(Date.now() + 1_000);
+      await h.specs[0]?.onCard?.({
+        id: "presses",
+        title: "How the meter counts presses",
+        body: "<p>It counts every press.</p>",
+        actions: [],
+        answering: true,
+      } as never);
+      const note = h.supervisor.cards.snapshot().find((card) => card.answering)?.id as string;
+      expect(h.supervisor.cards.shown(note)?.noteDone?.closesTask).toBe(false);
+      const images = Array.from({ length: TURN_IMAGES_MAX + 1 }, () => ({
+        mimeType: "image/png" as const,
+        data: PIXEL,
+      }));
+      expect(() => h.supervisor.pressNote(note, undefined, { answers: [], images })).toThrow(
+        "Update Infinitary on the work computer",
+      );
+      expect(h.supervisor.cards.shown(note)?.id).toBe(note);
+      expect(h.tasks.get(h.taskId)?.status).toBe("active");
     });
 
     it("quotes a reply whose file never crossed as not having reached the crewmate's computer, outside its lane", async () => {

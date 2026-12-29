@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "idle-sweep-test-waits-for-opened-conversations",
+      "reason": "Only a test changes: the idle sweep's test now waits for the nudged conversations, which open again one per turn. The app does the same as before."
+    }
+  ]
+}

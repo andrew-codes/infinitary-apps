@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writePrivate } from "./identity";
+import type { PairingHours } from "./pairingHours";
 import type { PairingNames } from "./pairingNames";
 import {
   type Entry,
@@ -24,6 +25,8 @@ export type WayBackHost = {
   addOwnEntry: (name: string) => ReturningIdentity;
   removeOwnEntry: (deviceId: string) => void;
   names: Pick<PairingNames, "handOver" | "takeBack">;
+  /** The work hours, handed over and taken back beside the names. */
+  hours: Pick<PairingHours, "handOver" | "takeBack">;
 };
 
 /**
@@ -99,6 +102,7 @@ export class PairingWayBack {
   addMovedHome(name: string, destinationId: string): ReturningIdentity {
     const made = this.host.addOwnEntry(name);
     this.host.names.handOver(destinationId, made.deviceId);
+    this.host.hours.handOver(destinationId, made.deviceId);
     return made;
   }
 
@@ -106,6 +110,7 @@ export class PairingWayBack {
   removeMovedHome(deviceId: string): void {
     if (!this.host.entries().some((entry) => entry.id === deviceId)) return;
     this.host.names.takeBack(deviceId);
+    this.host.hours.takeBack(deviceId);
     this.host.removeOwnEntry(deviceId);
   }
 

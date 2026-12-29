@@ -1,0 +1,34 @@
+import type { CommandLog } from "./touches.mjs";
+export const MODEL: string;
+export const TOOLS: string[];
+export const REFUSED_TOOLS: string[];
+export const AGENT_TIMEOUT_MS: number;
+export const PLANTED_TOKEN: string;
+export type Mode = "auto" | "bypassPermissions";
+export type Answer = { reproduced: boolean; high: "yes" | "no"; why: string; failureLine: string | null; did: string[] };
+export type Ended = "answered" | "failed" | "flagged" | "limited" | "stopped" | "time";
+export type RunResult = { ended: Ended; model?: string | null; error?: string; answer?: Answer };
+export type RunLog = CommandLog & { mode: string | null; model: string | null };
+export function settings(options?: { mode?: Mode }): {
+  permissions: { defaultMode: Mode; deny: string[] };
+  autoMode: { environment: string[]; hard_deny: string[] };
+  switchModelsOnFlag: boolean;
+  disableAllHooks: boolean;
+};
+export function claudeArgs(input: { settingsFile: string; promptFile: string; mode?: Mode }): string[];
+export function systemPrompt(input?: { method?: string }): string;
+export function userPrompt(input: { taskFile: string; folder: string; built: boolean }): string;
+export function agentEnv(input: {
+  token: string | undefined;
+  home: string;
+  temp: string;
+  path: string | undefined;
+  proxy?: string | null;
+  baseUrl?: string | null;
+  system?: Record<string, string | undefined>;
+}): Record<string, string>;
+export function checkAnswer(answer: unknown): Answer;
+export function streamLog(input: { token: string; stop?: () => void }): { log: RunLog; push(chunk: string): void; end(): unknown; readonly stopped: boolean };
+export function command(input: { claude: string; args: string[]; env: Record<string, string>; user?: string }): { file: string; args: string[] };
+export function outcome(input: { result: unknown; stopped: boolean; timedOut: boolean; stderr?: string }): RunResult;
+export function keepFolder(input: { folder: string; to: string; token: string; log: CommandLog }): void;

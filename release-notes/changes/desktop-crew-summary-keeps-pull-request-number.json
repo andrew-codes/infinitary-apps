@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "desktop-crew-summary-keeps-pull-request-number",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's summary on the desktop keeps the pull request number whole",
+      "body": "When you point at a crewmate or its row in Tasks, the summary now always shows its pull request's number, such as #612, and how long its checks have run or waited. Before, long words for the checks, such as waiting in its CI's queue, hid the number and ran past the summary's edge in English and most other languages. Now the model's name shortens first, then Difficulty, then the words for the checks.",
+      "picture": {
+        "dark": "desktop-crew-summary-keeps-pull-request-number-dark.webp",
+        "light": "desktop-crew-summary-keeps-pull-request-number-light.webp",
+        "alt": "The summary beside a task in the Tasks list. At its foot, the model's name and Difficulty are shortened, and pull request #612 shows whole, then waiting in its CI's queue shortened with an ellipsis, then for 40m."
+      },
+      "noDocsSite": "The docs site does not describe how the foot of a crewmate's summary is laid out; only that layout changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

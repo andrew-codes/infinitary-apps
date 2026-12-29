@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ubuntu-check-offline-package-install",
+      "reason": "The Ubuntu container package checks put the package in apt's archives folder under apt's own name before installing it offline, so apt no longer refuses the package file; only how the project checks its Linux packages changes."
+    }
+  ]
+}

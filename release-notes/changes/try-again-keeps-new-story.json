@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "try-again-keeps-new-story",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Try again on a paused project keeps a waiting change's newest version",
+      "body": "If a crewmate finished a newer version of a change waiting for the next batch, or reworded it, just while Try again was working on a paused project, the batch kept the older one. It now takes the newest words, and an older version leaves the line until you approve the new one. Changes waiting for the next batch also stay listed while Try again works.",
+      "noPicture": "The waiting line looks as it does at any other time; it only no longer empties while Try again works.",
+      "noDocsSite": "No docs site page describes what a batch does with a change finished while Try again is working.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

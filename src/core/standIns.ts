@@ -28,6 +28,11 @@ export type StandIns = {
   earlyLaunchMs?: number;
   /** The grace between the durable inbox's delivery attempts. */
   inboxGraceMs?: number;
+  /**
+   * How long routine reports wait after a first mate turn (`reportHoldOf`,
+   * docs/inbox.md "Routine reports ride along"), shortened for journeys.
+   */
+  reportHoldMs?: number;
   /** How long a moved first mate's destination stays out of reach before Start here is offered (docs/devices.md). */
   homeMoveOfferMs?: number;
   /** Fixture files the quota sensor reads instead of the live APIs. */
@@ -37,7 +42,6 @@ export type StandIns = {
    * present, maybe empty, on every unpackaged run.
    */
   quotaEndpoints?: {
-    codexUsageUrl?: string;
     claudeUsageUrl?: string;
     grokUsageUrl?: string;
     grokKeyUrl?: string;
@@ -70,16 +74,14 @@ export type StandIns = {
   managedClaudeSettings?: string;
   /** The served starter list's address (docs/model-lists.md). */
   startersUrl?: string;
+  /** The public list of shared panels and runbooks (docs/personal-panels.md, "Adding a listed one"). */
+  listingsUrl?: string;
   /** The pi.dev catalog every Pi runtime asks instead of pi.dev (docs/model-lists.md). */
   piCatalogUrl?: string;
-  /**
-   * The origin that every Pi model provider but Amazon Bedrock, and Grok's
-   * pictures, ask instead of the provider's own, each request with its own
-   * path (`providerAddress.ts`).
-   */
-  providerOrigin?: string;
   /** The connection kept to loopback at a port of its own (`tests/e2e/launch.ts`). */
   loopbackPort?: number;
+  /** The browser door at a port of its own, so journeys at once never share its fixed one (docs/browser-door.md). */
+  browserDoorPort?: number;
   /** The addresses a development picture shows as this Mac's own. */
   addresses?: string[];
   /** Every device that joins stands in for another Mac, so two apps on one Mac read as two Macs. */
@@ -118,20 +120,22 @@ export type StandIns = {
   geminiUrl?: string;
   /** Grok Voice's realtime address, for a stand-in voice (docs/live-voice.md). */
   liveVoiceGrokUrl?: string;
-  /** Google's API host for live voice, as `http://…`, for a stand-in voice. */
+  /** Google's address for the live voice's models, tokens and sessions, for a stand-in voice. */
   liveVoiceGeminiUrl?: string;
   /** OpenAI's live voice address, as `ws://…/v1`, for a stand-in voice. */
   liveVoiceOpenAiUrl?: string;
+  /** xAI's API for the crew's videos, as `http://…/v1` (docs/video-generation.md). */
+  grokVideoUrl?: string;
   /** How long a call stays quiet before its session closes, for a journey's own pace. */
   liveVoiceQuietMs?: number;
-  /** OpenRouter's realtime address, for a stand-in voice. */
-  liveVoiceOpenRouterUrl?: string;
   openRouterDecisionsBaseUrl?: string;
   /** OpenCode Go's decision address (docs/decision-models.md). */
   openCodeGoDecisionsBaseUrl?: string;
   releaseNotesDir?: string;
   /** Where card pushes to a phone are posted instead of Infinitary's relay (docs/phone-push.md). */
   pushRelayUrl?: string;
+  /** The one origin a run posts a paired browser's cards to, in place of every browser's push service (docs/browser-door.md). */
+  browserPushService?: string;
   /** The share service and page a test serves, for cards shared as links (docs/card-links.md). */
   shareServiceUrl?: string;
   /**
@@ -145,6 +149,12 @@ export type StandIns = {
    * task channel").
    */
   taskChannelRefused?: true;
+  /**
+   * A task's working copy stays inside its container wherever its session can
+   * work there, though the runtime could share a folder
+   * (docs/worker-environments.md, "The copy inside").
+   */
+  copyInside?: true;
 };
 
 const PACKAGED: StandIns = { joinsFromAnotherMac: false };
@@ -166,9 +176,11 @@ export function readStandIns(
   const fseventsdFixture = isolatedResources ? text(env, "FSEVENTSD_FIXTURE") : undefined;
   const earlyLaunchMs = count(env, "EARLY_LAUNCH_MS");
   const inboxGraceMs = count(env, "INBOX_GRACE_MS");
+  const reportHoldMs = count(env, "REPORT_HOLD_MS");
   const homeMoveOfferMs = count(env, "HOME_MOVE_OFFER_MS");
   const diskFreeGib = count(env, "DISK_FREE_GIB");
   const loopbackPort = count(env, "CONNECTION_LOOPBACK_PORT");
+  const browserDoorPort = count(env, "BROWSER_DOOR_PORT");
   const ownSshPort = count(env, "STAND_IN_OWN_SSH_PORT");
   const liveVoiceQuietMs = count(env, "LIVE_VOICE_QUIET_MS");
   const addresses = (settingFrom(env, "STAND_IN_ADDRESSES")?.trim() ?? "")
@@ -178,10 +190,10 @@ export function readStandIns(
   return {
     ...(Number.isFinite(earlyLaunchMs) && earlyLaunchMs > 0 ? { earlyLaunchMs } : {}),
     ...(Number.isFinite(inboxGraceMs) && inboxGraceMs > 0 ? { inboxGraceMs } : {}),
+    ...(Number.isFinite(reportHoldMs) && reportHoldMs > 0 ? { reportHoldMs } : {}),
     ...(Number.isFinite(homeMoveOfferMs) && homeMoveOfferMs > 0 ? { homeMoveOfferMs } : {}),
     quotaFixtureDir: text(env, "QUOTA_FIXTURE_DIR"),
     quotaEndpoints: {
-      codexUsageUrl: text(env, "CODEX_USAGE_URL"),
       claudeUsageUrl: text(env, "CLAUDE_USAGE_URL"),
       grokUsageUrl: text(env, "GROK_USAGE_URL"),
       grokKeyUrl: text(env, "GROK_KEY_URL"),
@@ -204,9 +216,10 @@ export function readStandIns(
       ? { fseventsdFixturePrompt: true }
       : {}),
     startersUrl: text(env, "STARTERS_URL"),
+    listingsUrl: text(env, "LISTINGS_URL"),
     piCatalogUrl: text(env, "PI_CATALOG_URL"),
-    providerOrigin: text(env, "PROVIDER_ORIGIN"),
     ...(loopbackPort > 0 && loopbackPort < 65_536 ? { loopbackPort } : {}),
+    ...(browserDoorPort > 0 && browserDoorPort < 65_536 ? { browserDoorPort } : {}),
     ...(addresses.length > 0 ? { addresses } : {}),
     joinsFromAnotherMac: settingFrom(env, "JOINS_FROM_ANOTHER_MAC") === "1",
     ...(settingFrom(env, "COMING_SOON_RUNS") === "1" ? { comingSoonRuns: true } : {}),
@@ -219,6 +232,7 @@ export function readStandIns(
     publishedTap: text(env, "PUBLISHED_TAP"),
     terminalOpener: text(env, "TERMINAL_OPENER"),
     ...(settingFrom(env, "TASK_CHANNEL_REFUSED") === "1" ? { taskChannelRefused: true } : {}),
+    ...(settingFrom(env, "WORKSPACE_INSIDE") === "1" ? { copyInside: true } : {}),
     ssh: text(env, "SSH"),
     dnsSd: text(env, "DNS_SD"),
     privacyLog: text(env, "PRIVACY_LOG"),
@@ -226,15 +240,25 @@ export function readStandIns(
     inboxLinkDir: text(env, "INBOX_LINK_DIR"),
     jevUrl: text(env, "JEV_URL"),
     geminiUrl: text(env, "GEMINI_DECISIONS_URL"),
+    grokVideoUrl: text(env, "GROK_VIDEO_URL"),
     liveVoiceGrokUrl: text(env, "LIVE_VOICE_GROK_URL"),
     liveVoiceGeminiUrl: text(env, "LIVE_VOICE_GEMINI_URL"),
     liveVoiceOpenAiUrl: text(env, "LIVE_VOICE_OPENAI_URL"),
-    liveVoiceOpenRouterUrl: text(env, "LIVE_VOICE_OPENROUTER_URL"),
     ...(liveVoiceQuietMs > 0 ? { liveVoiceQuietMs } : {}),
     openRouterDecisionsBaseUrl: text(env, "OPENROUTER_DECISIONS_BASE_URL"),
     openCodeGoDecisionsBaseUrl: text(env, "OPENCODE_GO_DECISIONS_BASE_URL"),
     releaseNotesDir: text(env, "RELEASE_NOTES_DIR"),
     pushRelayUrl: text(env, "PUSH_RELAY_URL"),
+    browserPushService: text(env, "BROWSER_PUSH_SERVICE"),
     shareServiceUrl: text(env, "SHARE_SERVICE_URL"),
+  };
+}
+
+/** The addresses a clip's requests and its meter reading go to in a run with stand-ins. */
+export function grokVideoStandIns(standIns: StandIns): { grokUrl?: string; meterUrl?: string } {
+  const meterUrl = standIns.quotaEndpoints?.grokUsageUrl;
+  return {
+    ...(standIns.grokVideoUrl ? { grokUrl: standIns.grokVideoUrl } : {}),
+    ...(meterUrl ? { meterUrl } : {}),
   };
 }

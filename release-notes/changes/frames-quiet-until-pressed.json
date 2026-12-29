@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "frames-quiet-until-pressed",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Cards and panels stay quiet until you press something in them",
+      "body": "A card's or a panel's own code could start sound the moment it appeared. Now it plays sound only after you press something inside it, so the only sound that starts on its own is one you turned on, such as the ambient music. A panel you have pressed in once may play sound on its own from then on, after a restart too, so a timer can still sound its alarm. A card waits for your press each time it appears, and a recording or sound you open with View still plays when you press Play.",
+      "noPicture": "Nothing on screen changes; a card, or a panel you have never pressed in, that made sound as it arrived is now quiet until you press inside it.",
+      "noDocsSite": "The docs site does not describe what a card's or a panel's own code may do as it loads; this fix keeps it from starting sound.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

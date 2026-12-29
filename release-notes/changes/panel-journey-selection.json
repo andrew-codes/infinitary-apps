@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "panel-journey-selection",
+      "reason": "The branch check's journey chooser now reads the hooks an edited region of the app's own panels (src/panels/) draws, as it reads the window's own screens, so a change to the task board runs the journeys that read it; only how the project checks its changes moves, and nothing in the app changes."
+    }
+  ]
+}

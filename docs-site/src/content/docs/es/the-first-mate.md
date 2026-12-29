@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "92b4fe206b063c18"
-  "#what-your-first-mate-does":
-    "445bb8c333154838"
-  "#what-it-leaves-to-the-crew":
-    "b5449effe754d86b"
-  "#talking-to-your-first-mate":
-    "112ae9108f936249"
-  "#take-back-a-message":
-    "582900af3a0f234f"
-  "#add-pictures-and-files":
-    "87bff9dba19626ee"
-  "#talk-instead-of-typing":
-    "3adc744187b46873"
-  "#call-your-first-mate":
-    "d48caadd371bf438"
-  "#answer-it-on-a-card":
-    "677d2fa50dbf1d37"
-  "#the-whole-conversation":
-    "4b139bdd46dd4da0"
-  "#choosing-its-model":
-    "1c170c380fa1cb10"
-  "#keep-its-computer-on":
-    "08c683de7b7b2fe4"
 title: El primer oficial
 description: Quién es tu primer oficial, qué hace y qué no hace, cómo hablarle y cómo elegir el modelo con el que responde.
 ---
@@ -106,20 +81,54 @@ Para cambiar la tecla, o desactivar el dictado, usa **Dictado** en [Configuraci�
 
 En una llamada hablas en voz alta con tu primer oficial, y te responde en voz alta.
 Sabe qué tarjeta tienes delante y hace lo que le pides, como lo haría con un mensaje escrito.
+Pregúntale por esa tarjeta y responde con lo que dice la tarjeta; cuando la parte que oye no lo dice, como qué hará un botón de una tarjeta larga, primero consulta la tarjeta y responde en pocos segundos, en lugar de decir que no lo sabe.
 En una llamada, también recorre tus tarjetas en cuanto se lo pides: la tarjeta siguiente, la anterior o la siguiente nueva, una tarjeta por su título, desplazar la tarjeta que tienes delante, maximizarla, su hilo y las pestañas de una tarjeta de tarea, y apartar la tarjeta que tienes delante o recuperar todas las tarjetas.
-También responde por ti la tarjeta que tienes delante: elige opciones, escribe en sus campos y en su cuadro de respuesta, responde en su hilo y pulsa un botón diciendo sus palabras al hacerlo; un botón que espera tu clic, como una fusión, necesita tu sí: tu primer oficial lo ilumina, te lo lee y te pregunta si estás seguro, y solo lo pulsa cuando dices que sí a continuación.
+También responde por ti la tarjeta que tienes delante: elige opciones, escribe en sus campos y en su cuadro de respuesta, responde en su hilo y pulsa un botón diciendo sus palabras al hacerlo.
+Solo pulsa un botón o elige una opción cuando pides exactamente lo que hace.
+Cuando pides algo que ninguno hace, como una parte de lo que haría un botón, pone tus palabras en el hilo de la tarjeta, y tu primer oficial o el tripulante dueño de la tarjeta actúa según ellas, tal como las dijiste.
+Un botón que espera tu clic, como una fusión, necesita tu sí: tu primer oficial lo ilumina, te lo lee y te pregunta si estás seguro, y solo lo pulsa cuando dices que sí a continuación.
 Cualquier otra cosa entre medias, como que otra tarjeta pase al frente o que la tarjeta cambie, apaga la luz y no pulsa nada.
 Algunos botones siguen siendo tu propio clic incluso así: permitir siempre o hacer permanente un sí, una fusión saltándose las reglas de la rama, un paso que ejecutas en Terminal, guardar o traer secretos y los botones que abren Ajustes.
 Con los modelos en vivo de Gemini y Nova Sonic, que no marcan dónde empiezan tus turnos de habla, un botón que espera tu clic sigue siendo tu clic.
 En una llamada desde un teléfono, los botones que abren Ajustes, te pasan el navegador de una tarea o deciden una solicitud de secretos esperan tu clic en el ordenador.
 Una tarjeta que pides por su título pasa al frente esté donde esté, aunque la hayas apartado o se muestre dentro de la tarjeta de una automatización.
+No hace falta que digas el título exacto: nombra la tarjeta con tus propias palabras, por su tarea, la clave de su tarea o dónde está.
+Si tus palabras encajan con más de una tarjeta, te pregunta cuál quieres, y si no encaja ninguna, te lo dice y nombra la más parecida.
+En una llamada desde el ordenador, pide ver las tarjetas en una lista o en una pila, o ver la conversación. Si las vistas están una al lado de la otra, el foco del teclado pasa a la columna que pidas.
+En una llamada desde el ordenador, pide también ver una parte de la tarjeta que tienes delante, como un encabezado, una sección plegada, una pregunta o una figura: esa parte sube al principio de la tarjeta y se abre si estaba plegada.
+Di también palabras de esa parte y tu primer oficial las marca. Solo mueve la tarjeta cuando pides ver algo, y pregunta qué parte quieres cuando encajan dos.
 Funciona con todos los modelos de voz en directo salvo GPT-Live, que solo habla.
 
-Primero elige un modelo de voz en vivo en Configuración → **Inteligencia** → **Modelos** → **Voz en vivo**.
-Ahí aparecen las voces a las que llegan tus inicios de sesión: Grok Voice con una suscripción de Grok, los modelos en vivo de Gemini con una clave de Gemini que agregas ahí, GPT-Live y GPT-Realtime con una [API personalizada](/es/subscriptions-and-quota/#custom-api) que usa tu clave de OpenAI en `https://api.openai.com/v1`, Nova Sonic con una cuenta de Amazon Bedrock, y Grok Voice a través de OpenRouter.
+Primero elige un modelo de voz en vivo en Configuración → **Inteligencia** → **Voz en vivo**.
+Ahí aparecen todos los proveedores con los que Infinitary puede mantener una llamada, hayas iniciado sesión en ellos o no:
+
+- **Grok**: Grok Voice, con una suscripción de Grok. Una clave de API de Grok no lo incluye.
+- **Google**: los modelos en vivo de Gemini, con una clave de Gemini que agregas ahí. Se guarda aparte de la clave de Gemini para Decisiones.
+- **OpenAI**: GPT-Live y GPT-Realtime, con una [API personalizada](/es/subscriptions-and-quota/#custom-api) que usa tu clave de OpenAI en `https://api.openai.com/v1`. Una suscripción de Codex no los incluye.
+- **Amazon Bedrock**: Nova 2.5 Sonic y Nova 2 Sonic, con un inicio de sesión de Amazon Bedrock que usa un perfil de AWS en una región donde Nova Sonic está disponible.
+- **OpenRouter**: Grok Voice a través de OpenRouter, con un inicio de sesión de OpenRouter.
+
+Cada voz que puedes elegir dice qué puede hacer en una llamada y quién la paga.
+Un proveedor que aún no puedes usar dice qué necesita, por qué no cuenta un inicio de sesión que ya tienes, y tiene un botón que inicia el paso: un inicio de sesión en Inteligencia, la clave de Gemini o el formulario de API personalizada ya rellenado para OpenAI.
+Sus voces aparecen en cuanto terminas ese paso.
 Tu primera elección de cada proveedor muestra qué se le envía y quién cobra la llamada.
-Después, cada elección hace una breve llamada de prueba, y el modelo solo se conserva si esa llamada funciona.
-**Desactivar las llamadas**, en el mismo lugar, olvida la elección.
+Después, cada elección hace una breve llamada de prueba, y el modelo solo se conserva si esa llamada funciona; si no se conserva, la línea de debajo dice por qué.
+**Llamadas desactivadas**, arriba de la lista, olvida la elección.
+
+Debajo de la voz que elegiste, **Cómo suena** define cómo suenan las llamadas:
+
+- **Voz**: una de las voces propias de ese modelo. La primera es la que usaban las llamadas hasta ahora.
+- **Ritmo**: Más lento, Estándar o Más rápido.
+- **Espera antes de responder**: Estándar, o Más larga si haces pausas a mitad de una idea.
+
+**Escuchar**, junto a **Voz**, reproduce unos segundos de esa voz al ritmo que elegiste.
+La primera vez con cada voz y ritmo usa unos segundos de una llamada; la muestra se guarda en la computadora donde vive tu primer oficial, así que volver a oírla no cuesta nada.
+
+En Estándar, las llamadas suenan como siempre.
+A una voz que no tiene ajuste para su velocidad se le pide en sus instrucciones que mantenga el ritmo, y una voz sin ajuste para cuánto espera lo indica debajo de su fila.
+Un cambio llega a una llamada en curso en su siguiente pausa, y también puedes pedírselo a tu primer oficial, por ejemplo «a partir de ahora, habla un poco más despacio en las llamadas».
+Cuando lo pides en una llamada, Gemini 4 Live a veces dice que lo hará y no cambia nada; con esa voz, ajusta **Ritmo** en Ajustes o escríbele la petición a tu primer oficial.
+Si un proveedor rechaza un ajuste, la llamada sigue en Estándar y la línea debajo de la voz dice qué ajuste rechazó.
 
 Para llamar, presiona el icono de teléfono al final del cuadro de mensaje vacío, o presiona ⌥⌘C (Ctrl+Alt+C en Linux y Windows).
 Mientras dura la llamada:
@@ -131,6 +140,8 @@ Mientras dura la llamada:
 
 Para colgar, presiona **Colgar** o ⌥⌘C otra vez; Esc nunca termina una llamada.
 Si una llamada se corta o no puede empezar, una línea bajo el cuadro de mensaje dice por qué, con un botón para lo que puedes hacer a continuación.
+Pulsa **Descartar** para quitar la línea.
+Con **Mostrar tarjetas sobre otras apps** activado en Ajustes → Teclado, también puedes llamar desde el cuadro de mensajes bajo las tarjetas, incluso sobre un juego a pantalla completa. Esa llamada termina cuando las tarjetas se van. Una llamada desde la ventana de Infinitary sigue, y una pequeña etiqueta en la parte superior de la pantalla la muestra mientras otra app está delante. Durante una llamada, ⌃⇧M (Ctrl+Mayús+M en Windows) silencia y reactiva el micrófono desde cualquier app.
 Las apps de iPhone, iPad y Android llaman a tu primer oficial de la misma forma, a través de tu computadora ([iPhone y iPad](/es/iphone-and-ipad/#talk-to-your-first-mate)).
 Qué envía una llamada, y a quién, está en [Lo que sale de tu computadora](/es/what-leaves-your-computer/#calls-with-your-first-mate).
 

@@ -69,6 +69,8 @@ export type ImageAccount = {
   metered?: boolean;
   /** A picture request on it met the provider's refusal for its plan, and its plan reading has not changed since. */
   planRefused?: boolean;
+  /** Its Use on leaves out the project of the task that asks (`usedOn`). */
+  leftOut?: boolean;
 };
 
 /**
@@ -94,8 +96,9 @@ export function isFreePlan(plan: string | undefined): boolean {
 
 /**
  * Whether an account is served the tool as a session opens: its row's
- * switch is on, it is on, no request on it met a refusal for its plan since
- * its plan was last read, and a Codex account's plan is not a Free plan. A
+ * switch is on, it is on, its Use on takes the task's project, no request
+ * on it met a refusal for its plan since its plan was last read, and a
+ * Codex account's plan is not a Free plan. A
  * plan not yet read is not called Free; the provider's refusal is what
  * stops it then, and marks it.
  */
@@ -103,6 +106,7 @@ export function imageAccountServes(choice: ImageGenerationChoice, account: Image
   return (
     imageRowAllowed(choice, account.row) &&
     account.enabled &&
+    account.leftOut !== true &&
     account.planRefused !== true &&
     (account.row !== "codex" || !isFreePlan(account.plan))
   );
@@ -114,8 +118,9 @@ export function imageAccountServes(choice: ImageGenerationChoice, account: Image
  * allowance allows it. A Codex account draws while its allowance is left or
  * it keeps going on credits; a Grok account only while its meter was read
  * with shared credits left. This is the rule that no picture request
- * reaches an account whose switch is off, that is off, whose plan is Free
- * or was refused, or whose allowance rules it out
+ * reaches an account whose switch is off, that is off, whose Use on leaves
+ * the project out, whose plan is Free or was refused, or whose allowance
+ * rules it out
  * (`src/core/image/imageService.test.ts` checks it in every case up to its
  * bound).
  */
@@ -151,7 +156,15 @@ export function imageAccountsToTry(
 }
 
 /** Why a row found no account to draw on, in the order a person would fix it. */
-export type ImageRefusal = "off" | "none" | "format" | "free" | "plan" | "unread" | "spent";
+export type ImageRefusal =
+  | "off"
+  | "none"
+  | "format"
+  | "left-out"
+  | "free"
+  | "plan"
+  | "unread"
+  | "spent";
 
 /** Why each row found no account to draw on, read off the accounts as they stand, in the rows' order. */
 export function imageRefusals(
@@ -177,9 +190,11 @@ function rowRefusal(
   needs: ImageNeeds,
 ): ImageRefusal {
   if (!imageRowAllowed(choice, row)) return "off";
-  const on = accounts.filter((account) => account.enabled);
-  if (on.length === 0) return "none";
+  const connected = accounts.filter((account) => account.enabled);
+  if (connected.length === 0) return "none";
   if (!imageRowMakes(row, needs)) return "format";
+  const on = connected.filter((account) => account.leftOut !== true);
+  if (on.length === 0) return "left-out";
   const unplanned = (account: ImageAccount) =>
     account.planRefused === true || (row === "codex" && isFreePlan(account.plan));
   if (on.every(unplanned)) return on.some((account) => account.planRefused) ? "plan" : "free";

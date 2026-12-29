@@ -1,4 +1,5 @@
 import type { PersonalExtensionView } from "@shared/personal/manifest";
+import type { FrameMountRequest } from "@shared/plugins/frameDocument";
 import { type FakeBridge, fakeBridge } from "./bridge";
 import { freshHome, subscribed } from "./freshHome";
 
@@ -7,7 +8,7 @@ import { freshHome, subscribed } from "./freshHome";
  * answers; every other mount is the fresh home's.
  */
 
-const NOTES: PersonalExtensionView = {
+export const NOTES: PersonalExtensionView = {
   id: "notes",
   source: "yours",
   by: null,
@@ -34,14 +35,20 @@ const NOTES: PersonalExtensionView = {
 export const notesFailedText = () =>
   document.querySelector<HTMLElement>("[data-frame-mount-failed]")?.textContent ?? "";
 
-export function notesWindow(answerNotes: () => unknown): FakeBridge {
+export function notesWindow(
+  answerNotes: (request: FrameMountRequest) => unknown,
+  adds: Partial<PersonalExtensionView> = {},
+): FakeBridge {
   const home = subscribed(freshHome());
   const mountAnswer = home["inf:frames:mount"];
   if (typeof mountAnswer !== "function") throw new Error("the fresh home answers every mount");
-  const bridge = fakeBridge({ ...home, "inf:plugins:personal:list": { extensions: [NOTES] } });
+  const bridge = fakeBridge({
+    ...home,
+    "inf:plugins:personal:list": { extensions: [{ ...NOTES, ...adds }] },
+  });
   bridge.answer("inf:frames:mount", (request) => {
     if (request.kind === "panel" && request.panel.source !== "builtin") {
-      return answerNotes() as ReturnType<typeof mountAnswer>;
+      return answerNotes(request) as ReturnType<typeof mountAnswer>;
     }
     return mountAnswer(request);
   });

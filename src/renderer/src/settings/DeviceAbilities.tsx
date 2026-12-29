@@ -131,7 +131,6 @@ export function DeviceAbilities({
   askFirst,
   onAskedFirst,
   onAskRemove,
-  homeLabel,
   keepsCopy = false,
 }: {
   /** Absent for the first mate's own computer. */
@@ -144,8 +143,6 @@ export function DeviceAbilities({
   /** Its question opened: the arrival is spent, so going back to Devices asks nothing. */
   onAskedFirst?: (() => void) | undefined;
   onAskRemove?: (deviceId: string) => void;
-  /** How the first mate's own computer's row names it, for that row. */
-  homeLabel?: string;
   /** Can run is on there: a copy kept, as every window's list of copies says. */
   keepsCopy?: boolean;
 }) {
@@ -156,8 +153,10 @@ export function DeviceAbilities({
     s.thisMac?.role === "view" ? s.thisMac.deviceId : undefined,
   );
   const place = firstMateName ?? m.placeThisComputer();
-  const label = device ? wordedDeviceLabel(device) : (homeLabel ?? place);
+  const label = device ? wordedDeviceLabel(device) : place;
   const runsHere = !device;
+  // This computer takes its own sentence: a language bends it where it leaves a name alone.
+  const ownRow = runsHere && firstMateName === null;
   const candidates = firstMate?.candidates ?? [];
   const [asking, setAsking] = useState<Asking | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -301,19 +300,25 @@ export function DeviceAbilities({
       case "control":
         return {
           title: m.settingsDevicesAbilityControl(),
-          named: m.settingsDevicesAbilityControlNamed({ device: label }),
+          named: ownRow
+            ? m.settingsDevicesAbilityControlNamedHere()
+            : m.settingsDevicesAbilityControlNamed({ device: label }),
           line: m.settingsDevicesAbilityControlLine(),
         };
       case "work":
         return {
           title: m.settingsDevicesAbilityWork(),
-          named: m.settingsDevicesAbilityWorkNamed({ device: label }),
+          named: ownRow
+            ? m.settingsDevicesAbilityWorkNamedHere()
+            : m.settingsDevicesAbilityWorkNamed({ device: label }),
           line: m.settingsDevicesAbilityWorkLine(),
         };
       case "run":
         return {
           title: m.settingsDevicesAbilityRun(),
-          named: m.settingsDevicesAbilityRunNamed({ device: label }),
+          named: ownRow
+            ? m.settingsDevicesAbilityRunNamedHere()
+            : m.settingsDevicesAbilityRunNamed({ device: label }),
           line: runsHere
             ? m.settingsDevicesAbilityRunHereLine()
             : m.settingsDevicesAbilityRunLine(),
@@ -321,7 +326,9 @@ export function DeviceAbilities({
       case "runs":
         return {
           title: m.settingsDevicesAbilityRuns(),
-          named: m.settingsDevicesAbilityRunsNamed({ device: label }),
+          named: ownRow
+            ? m.settingsDevicesAbilityRunsNamedHere()
+            : m.settingsDevicesAbilityRunsNamed({ device: label }),
           line: firstMateName
             ? one.on
               ? m.settingsDevicesAbilityRunsOn({ device: label })

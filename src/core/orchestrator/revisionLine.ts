@@ -1,48 +1,55 @@
 import type { Card } from "@shared/cards";
-import { formatList, formatNumber } from "@shared/i18n/format";
-import * as m from "@shared/i18n/messages.generated";
+import { type Said, type SaidPart, said, saidLine, saidList, saidPart } from "@shared/i18n/said";
 import { askedChange, asksTheSame } from "@shared/quietRevision";
 import { revisionPlaces } from "./cardNavigation";
 
 /** How many sections the line names before it counts the rest. */
 const NAMED_AREAS = 3;
 
+type Version = Pick<Card, "title" | "body" | "actions" | "pictures">;
+
 /**
  * The thread line a revision writes (INF-11335): what the revision changed -
  * the title, the question, the text under no heading, each section by its
  * heading, the choices - and, when it left what a decision asks alone
  * (`asksTheSame`), that the question and its choices are unchanged. It is
- * worded in the app's language when it is written and kept as words.
+ * saved in English beside the fact it was worded from, so the window words
+ * it in its own language when it shows it, and a thread written before a
+ * language change follows it (docs/i18n.md, "Saved facts").
  */
-export function revisionLineWords(
-  previous: Pick<Card, "title" | "body" | "actions" | "pictures">,
-  next: Pick<Card, "title" | "body" | "actions" | "pictures">,
-): string {
+export function revisionLine(previous: Version, next: Version): { text: string; said: Said } {
+  return saidLine(revisionLineSaid(previous, next));
+}
+
+function revisionLineSaid(previous: Version, next: Version): Said {
   const asked = askedChange(previous, next);
   const { places } = revisionPlaces(previous, next);
-  const items: string[] = [];
-  const named: string[] = [];
+  const items: SaidPart[] = [];
+  const named: SaidPart[] = [];
   let text = false;
   for (const place of places) {
-    if (place.kind === "title") items.push(m.cardRevisionLineTitle());
-    else if (place.kind === "whole") items.push(m.cardRevisionLineCard());
+    if (place.kind === "title") items.push(saidPart("cardRevisionLineTitle"));
+    else if (place.kind === "whole") items.push(saidPart("cardRevisionLineCard"));
     else if (place.kind === "buttons") continue;
-    else if (place.kind === "preview") items.push(m.cardRevisionLinePreview());
+    else if (place.kind === "preview") items.push(saidPart("cardRevisionLinePreview"));
     else if (place.kind === "unnamed" || !place.label) text = true;
-    else {
-      const name =
-        place.number === undefined ? place.label : `${place.label} ${formatNumber(place.number)}`;
-      named.push(m.cardRevisionLineNamed({ name }));
-    }
+    else
+      named.push(
+        place.number === undefined
+          ? saidPart("cardRevisionLineNamed", { name: place.label })
+          : saidPart("cardRevisionLineNamedNumbered", { name: place.label, number: place.number }),
+      );
   }
-  if (asked?.question) items.push(m.cardRevisionLineQuestion());
-  if (text) items.push(m.cardRevisionLineText());
+  if (asked?.question) items.push(saidPart("cardRevisionLineQuestion"));
+  if (text) items.push(saidPart("cardRevisionLineText"));
   items.push(...named.slice(0, NAMED_AREAS));
   if (named.length > NAMED_AREAS)
-    items.push(m.cardRevisionLineMoreSections({ count: named.length - NAMED_AREAS }));
-  if (places.some((place) => place.kind === "buttons")) items.push(m.cardRevisionLineChoices());
-  const parts = formatList(items.length > 0 ? items : [m.cardRevisionLineCard()]);
+    items.push(saidPart("cardRevisionLineMoreSections", { count: named.length - NAMED_AREAS }));
+  if (places.some((place) => place.kind === "buttons"))
+    items.push(saidPart("cardRevisionLineChoices"));
+  const [first = saidPart("cardRevisionLineCard"), ...rest] = items;
+  const parts = saidList([first, ...rest]);
   return asksTheSame(previous, next)
-    ? m.cardRevisionLineQuiet({ parts })
-    : m.cardRevisionLineChanged({ parts });
+    ? said("cardRevisionLineQuiet", { parts })
+    : said("cardRevisionLineChanged", { parts });
 }

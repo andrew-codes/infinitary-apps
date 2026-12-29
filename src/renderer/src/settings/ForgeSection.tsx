@@ -1,5 +1,6 @@
 import { hereAs } from "@shared/deviceNames";
 import { hostOfAddress, kindByName } from "@shared/forge";
+import { hostOfSignInKey } from "@shared/forgeAccounts";
 import {
   changeRequestHostAt,
   isServerIntegration,
@@ -29,6 +30,7 @@ import {
 import * as m from "@shared/i18n/messages.generated";
 import { INTEGRATIONS_SIGN_IN_HOST, integrationHostArrival } from "@shared/integrations";
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { ChipLead } from "../accounts/BrandMark";
 import { SignInStep } from "../accounts/SignInStep";
 import { forgeFlow } from "../accounts/signInFlow";
 import { useShellStore } from "../app/store";
@@ -146,8 +148,23 @@ export function useForgeHostSignIn() {
   // the code - or, for a host on the person's own server, its key form - is
   // on screen when the section opens.
   useEffect(() => {
-    if (!pending || !loaded || pending === "github.com" || pending === "google") return;
+    if (!pending || !loaded || hostOfSignInKey(pending) === "github.com" || pending === "google")
+      return;
     useShellStore.getState().clearPendingForgeSignIn();
+    // A card for one of several accounts on a host names its key: that account signs in again.
+    const pendingHost = hostOfSignInKey(pending);
+    if (pendingHost !== pending) {
+      landOnForge({ host: pendingHost });
+      const known = view.signIns.find((entry) => (entry.key ?? entry.host) === pending);
+      if (known?.way === "cli") return;
+      if (view.hosts.some((entry) => entry.host === pendingHost && !entry.server)) signIn(pending);
+      else
+        openKeyForm({
+          host: pendingHost,
+          server: known?.server ?? view.servers?.[0] ?? GITHUB_ENTERPRISE,
+        });
+      return;
+    }
     landOnForge({ host: pending });
     if (isServerIntegration(pending)) {
       const { kind } = serverIntegrationHost(pending);
@@ -303,7 +320,7 @@ export function HostChip({
       disabled={busy}
       onClick={onConnect}
     >
-      {plusIcon}
+      <ChipLead name={host.name} plus={plusIcon} />
       <span>{busy ? m.settingsForgeConnecting() : host.name}</span>
     </button>
   );

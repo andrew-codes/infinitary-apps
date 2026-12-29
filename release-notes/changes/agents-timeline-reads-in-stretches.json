@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "agents-timeline-reads-in-stretches",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer pauses while an agent reads the history of a long task",
+      "body": "When an agent read a long task's timeline, the app gathered and wrote out the whole history in one go, which could hold clicks and typing for a fifth of a second. It now reads that history in short stretches, so the window keeps responding in between, and the agent gets the same answer.",
+      "noPicture": "Nothing on screen changes: the app pauses less while an agent reads a task's history.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

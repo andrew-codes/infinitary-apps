@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-earlier-versions-repair-base",
+      "reason": "The batch record keeps each version an open batch's branch carried, so the check of a crewmate's rebuild reads the approved change from the version it sat on. Nothing on a screen changes; a pure rebuild keeps its approval without an extra assessment run."
+    }
+  ]
+}

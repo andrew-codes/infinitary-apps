@@ -188,6 +188,7 @@ export const VK = {
   q: 0x51,
   w: 0x57,
   f4: 0x73,
+  k: 0x4b,
 } as const;
 
 const hex = (keys: readonly number[]) => keys.map((key) => key.toString(16)).join(",");

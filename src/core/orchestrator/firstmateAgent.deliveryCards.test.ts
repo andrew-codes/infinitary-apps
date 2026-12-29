@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Card } from "@shared/cards";
 import { parseServedInput } from "@shared/servedFrame";
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import {
   finish,
   note,
@@ -58,7 +59,7 @@ describe("FirstmateAgent answer delivery", () => {
     };
     // Without the declaration the refusal names the value that passes.
     await expect(tools.get("emit_card")?.execute("c1", answer)).rejects.toThrow(
-      /emit_card with id card-t58-1.*send it again with answering true instead\./,
+      /send it again with answering true: .*infinitary-card-axi emit with id card-t58-1/,
     );
     const shown = await tools.get("emit_card")?.execute("c2", { ...answer, answering: true });
     expect(shown?.content[0]?.text).toContain("Card shown");
@@ -94,7 +95,7 @@ describe("FirstmateAgent answer delivery", () => {
         related: ["t58"],
         answering: true,
       });
-    await expect(refused).rejects.toThrow(/emit_card with id card-t58-1/);
+    await expect(refused).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     await expect(refused).rejects.not.toThrow(/answering true/);
     expect(f.supervisor.cards.snapshot()).toHaveLength(1);
   });
@@ -118,7 +119,7 @@ describe("FirstmateAgent answer delivery", () => {
         answering: true,
         ask_id: "",
       });
-    await expect(refused).rejects.toThrow(/emit_card with id card-t58-1/);
+    await expect(refused).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     await expect(refused).rejects.not.toThrow(/answering true/);
     expect(f.supervisor.cards.snapshot()).toHaveLength(1);
   });
@@ -202,7 +203,7 @@ describe("FirstmateAgent answer delivery", () => {
       ],
     });
     // Its report puts the card on the stage.
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "The indexer holds the memory.", summary: "Found the indexer." });
     const answer = f.supervisor.cards.openCardsFor(work?.id ?? "")[0]?.id ?? "";
@@ -257,7 +258,7 @@ describe("FirstmateAgent answer delivery", () => {
         .find((card) => card.taskId === work?.id && card.title === "PR 58 merged");
     expect(crewCard()?.awaiting).toBe("close-out");
     expect(noticeOf(f)?.id).toBe(notice);
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "PR 58 merged.", summary: "PR 58 merged." });
     expect(crewCard()?.awaiting).toBeUndefined();
@@ -316,6 +317,30 @@ describe("FirstmateAgent answer delivery", () => {
     expect(closed?.content[0]?.text).toContain(left);
     expect(closed?.content[0]?.text).toContain("shows the captain a notice that it has no answer");
     await finish(f);
+  });
+
+  // The weekly reach audit to Dec 14 counted 35 refused closes of cards
+  // already closed, and every retry was refused again: the answer now says
+  // nothing more is needed, and a close that withdrew nothing answers no
+  // message the turn read.
+  it("answers a close of a card already closed with nothing more needed, and counts it as no answer", async () => {
+    const f = setup({ silent: true });
+    await f.agent.converse("what is two plus two?");
+    const tools = toolsOf(f.specs);
+    const shown = await tools.get("emit_card")?.execute("c1", note("four", "Four"));
+    const id = shown?.content[0]?.text?.match(/\((card-fm-[^)]+)\)/)?.[1] ?? "";
+    await tools.get("close_card")?.execute("x1", { card_id: id });
+    await finish(f);
+
+    await f.agent.converse("and three plus three?");
+    const again = await tools.get("close_card")?.execute("x2", { card_id: id });
+    expect(again?.content[0]?.text).toBe(
+      `Card "${id}" is already closed, so nothing more is needed to close it.`,
+    );
+    await finish(f);
+    const newer = f.tasks.capture.listAsks().at(-1);
+    expect(newer?.text).toBe("and three plus three?");
+    expect(newer?.delivery).not.toBe("covered");
   });
 
   // INF-6317 part 1, the captain's "figure out why it didn't count the
@@ -466,7 +491,7 @@ describe("FirstmateAgent answer delivery", () => {
         { id: "recheck", label: "Check again tomorrow" },
       ],
     });
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "PR 58 merged.", summary: "PR 58 merged." });
     expect(noticeOf(f)).toBeUndefined();
@@ -629,10 +654,11 @@ describe("FirstmateAgent answer delivery", () => {
   });
 
   // INF-4667 finding 3: the first mate answers a reply under a required-action
-  // card with emit_card on that id and reply, as the card's own guidance asks.
-  // The host keeps the card and writes only the thread line, so that answer is
-  // a reply on the card: once the captain confirms the step, the message has
-  // its answer and no answer-missing retry follows.
+  // card with emit_card on that id and reply, as the card's own guidance asks,
+  // leaving body out, since the step's card refuses a body (INF-16311). The
+  // host keeps the card and writes only the thread line, so that answer is a
+  // reply on the card: once the captain confirms the step, the message has its
+  // answer and no answer-missing retry follows.
   it("counts the first mate's thread answer on a required-action card as the reply that answers it", async () => {
     const f = setup({ silent: true });
     seedTask(f.tasks, { id: "action-source", title: "Update setup", status: "completed" });
@@ -670,11 +696,13 @@ describe("FirstmateAgent answer delivery", () => {
       id: cardId,
       task_id: action?.id,
       title: shown?.title,
-      body: "<p>The old setup is still running.</p>",
       answers_message: asked,
       reply: "Run it on the computer that still has the old setup.",
     });
-    expect(answered?.content[0]?.text).toContain(cardId);
+    expect(answered?.content[0]?.text).toContain(
+      `Wrote on the thread of card "${shown?.title}" (${cardId})`,
+    );
+    expect(answered?.content[0]?.text).toContain("The card itself is unchanged");
     await finish(f, "Answered on the card.");
     expect(states(f)).toEqual(["covered"]);
     expect(f.supervisor.cards.snapshot().find((card) => card.id === cardId)?.body).toBe(
@@ -863,7 +891,7 @@ it("recovers the complete accepted plan through the answer-close wake's task rea
     const handoff = JSON.parse(wake.body.replace("[fm-op] ", ""));
     // The receipt alone was insufficient: follow the read it actually supplies.
     expect(handoff.read).toEqual({ tool: "tasks", arguments: { key: tasks.get(taskId)!.key } });
-    const query = specs[0]!.tools.find((tool) => tool.name === handoff.read.tool)!;
+    const query = heldTools(specs[0]).find((tool) => tool.name === handoff.read.tool)!;
     const result = await query.run(handoff.read.arguments);
     const reads = [result.text!];
     for (const omitted of parseTasksQueryText(result.text!).omitted) {

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-scale-check",
+      "reason": "Internal test of how the batch code's work grows with the waiting line; nothing in the app changes."
+    }
+  ]
+}

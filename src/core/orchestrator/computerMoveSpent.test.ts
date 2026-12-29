@@ -132,6 +132,15 @@ function twoComputers(allowances: readonly Allowance[]) {
 /** The refusal's words, typed from the reading: the weekly window's reset it names. */
 const SPENT_WORDS = `The allowance for ${OPUS.id} on ${PRO_NAME} is used up; it resets at ${resetWhen(WEEKLY_RESET, NOW)}.`;
 
+/** What Move to reads for the MacBook Pro then: those words, and the fact a window words in its own language. */
+const SPENT_THERE = {
+  unavailable: SPENT_WORDS,
+  unavailableSaid: {
+    m: "crewmateMoveSpentThere",
+    a: { model: OPUS.id, computer: PRO_NAME, time: resetWhen(WEEKLY_RESET, NOW) },
+  },
+};
+
 describe("a move to a computer whose allowance for the task's model is spent", () => {
   beforeEach(() => vi.setSystemTime(NOW));
 
@@ -139,12 +148,17 @@ describe("a move to a computer whose allowance for the task's model is spent", (
     const { h, task, moveIn } = twoComputers(["spent"]);
     // The line wait reads only the computers it would offer (`readMoveOptions` with `only`).
     const offer = await h.supervisor.moves.readMoveOptions(task.id, new Set([PRO]));
-    expect(offer.ok && offer.destinations).toEqual([
-      { id: PRO, name: PRO_NAME, unavailable: SPENT_WORDS },
-    ]);
+    expect(offer.ok && offer.destinations).toEqual([{ id: PRO, name: PRO_NAME, ...SPENT_THERE }]);
     expect(await h.supervisor.moves.requestComputerMove(task.id, PRO, "firstmate")).toEqual({
       ok: false,
       text: `${task.key || task.id} "${task.title}" cannot move: ${SPENT_WORDS}`,
+      said: {
+        m: "crewmateMoveCannot",
+        a: {
+          task: `${task.key || task.id} "${task.title}"`,
+          reason: SPENT_THERE.unavailableSaid,
+        },
+      },
     });
     expect(h.tasks.get(task.id)?.shape?.computer_move).toBeUndefined();
     expect(moveIn).not.toHaveBeenCalled();
@@ -165,7 +179,7 @@ describe("a move to a computer whose allowance for the task's model is spent", (
 
       const offer = await h.supervisor.moves.readMoveOptions(task.id, new Set([PRO]));
       expect(offer.ok && offer.destinations).toEqual([
-        { id: PRO, name: PRO_NAME, ...(spent ? { unavailable: SPENT_WORDS } : {}) },
+        { id: PRO, name: PRO_NAME, ...(spent ? SPENT_THERE : {}) },
       ]);
     },
   );

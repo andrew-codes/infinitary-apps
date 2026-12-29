@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-replay-two-part-request",
+      "reason": "Replaces one spoken request in the developer call replay set, whose first part was already a complete next-card request, with no change to what the app does."
+    }
+  ]
+}

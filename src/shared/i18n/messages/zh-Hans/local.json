@@ -1,5 +1,6 @@
 {
   "localYesAllow": "允许",
+  "localYesAllowHelp": "需要本机批准时，允许正在等待的电脑访问。",
   "localYesAsksTo": "请求",
   "localYesCliAllowed": "已允许 {devices}。许可持续 8 小时，或直到你结束它；更新每次都会重新询问。",
   "localYesCliAsks": "{device} 在这里请求许可：{asksTo}。运行 allow 来允许，或在 Infinitary 窗口中回答。",

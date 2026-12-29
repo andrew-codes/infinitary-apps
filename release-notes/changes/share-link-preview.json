@@ -1,0 +1,28 @@
+{
+  "entries": [
+    {
+      "id": "share-link-preview",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Shared card links show a preview in posts and chats",
+      "body": "A card's link now shows a picture and a title where you post it: your name, whether the card wants input, how many choices it holds, and until when it is open. The Share panel and the Share sheets on iPhone, iPad and Android show exactly what people will see before you press Create link. No word of the card is in it. Anyone who sees the link sees the picture and title, apps may keep them, and our server can read them, so the switch turns them off and remembers your choice. Press Update link to add a preview to a link you already made. Previews start once our share service takes previews.",
+      "picture": {
+        "dark": "share-link-preview-dark.webp",
+        "light": "share-link-preview-light.webp",
+        "alt": "Preview in posts and chats in a card's Share panel: the switch, the picture naming who wants input with the choices and the closing day, and who sees it"
+      },
+      "docsSite": ["share-a-card", "what-leaves-your-computer"],
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "share-link-rename",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Change the name on a card you already shared",
+      "body": "Typing another name in the Share panel, or in the Share sheet on iPhone, iPad and Android, now turns on Update link, so the link can take the new name. Before, Update link stayed off until you changed something else.",
+      "noPicture": "No view changes: a button that stayed off after a new name is typed now turns on.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

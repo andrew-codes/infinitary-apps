@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-actions-settle-test-split",
+      "reason": "Gives settlement and card thread tests separate files without changing app behavior or removing coverage."
+    }
+  ]
+}

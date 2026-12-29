@@ -304,9 +304,14 @@ describe("a /feedback message reaches the first mate from every message box", ()
   it("leaves a running turn's work on that turn's message when the app takes a /feedback", async () => {
     mock.failFirstmate(true);
     try {
+      const asked = mock.requestBodies().length;
       await core.dispatch("inf:converse", ["anyone on deck"]);
+      // The test before leaves its failure card up, so the card alone does not say this turn failed.
       await waitFor(
-        () => core.services.supervisor.cards.get(FIRSTMATE_FAILURE_CARD_ID) !== undefined,
+        () =>
+          mock.requestBodies().length > asked &&
+          !core.services.firstmate.isBusy() &&
+          core.services.supervisor.cards.get(FIRSTMATE_FAILURE_CARD_ID) !== undefined,
         60_000,
       );
     } finally {

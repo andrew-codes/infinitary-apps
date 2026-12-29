@@ -17,6 +17,16 @@ export function publicationRepo<T extends ForgeRepo>(record: TaskRecord, repo: T
 }
 
 /**
+ * Names the repository a task's runs and versions are read in, so those of
+ * one place are asked about together (`WatchRound`). Tasks of one contribution
+ * project publish to its fork or to the project it came from, so the project
+ * alone does not say which one is read.
+ */
+export function publicationPlace(record: TaskRecord, repo: ForgeRepo & { id: string }): string {
+  return `${repo.id} ${publicationRepo(record, repo).origin ?? ""}`;
+}
+
+/**
  * The managed repository a kept approval pinned its pull request in
  * (INF-5193): the task's own project first, as it publishes, then any other
  * managed one. Its origin must name the pinned repository and its forge the

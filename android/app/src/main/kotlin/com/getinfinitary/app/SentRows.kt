@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,15 +86,16 @@ private fun SentPictureRow(session: PhoneSession, sent: PhoneSentPictures) {
     var open by remember(sent) { mutableStateOf<Int?>(null) }
     // Read once the row is drawn, and again each time contact comes back In reach, for a picture whose read failed; a
     // read a reconnect cuts off waits for the next reach inside `sentPicture`.
-    val reachCount by session.reachCount.collectAsState()
-    LaunchedEffect(sent, reachCount) {
-        for (index in sent.pictures.indices) {
-            if (shown.containsKey(index) || gone.containsKey(index)) continue
-            // Only the computer's word that a copy is gone or changed draws it gone; a read that failed stays unread.
-            val read = session.sentPicture(sent, index + 1) ?: continue
-            // A picture that cannot be drawn small draws gone too: the row never keeps the picture sent.
-            val small = read.image?.let { withContext(Dispatchers.Default) { smallPicture(it, tall) } }
-            if (small != null) shown[index] = small else gone[index] = true
+    LaunchedEffect(session, sent) {
+        session.follow {
+            for (index in sent.pictures.indices) {
+                if (shown.containsKey(index) || gone.containsKey(index)) continue
+                // Only the computer's word that a copy is gone or changed draws it gone; a read that failed stays unread.
+                val read = session.sentPicture(sent, index + 1) ?: continue
+                // A picture that cannot be drawn small draws gone too: the row never keeps the picture sent.
+                val small = read.image?.let { withContext(Dispatchers.Default) { smallPicture(it, tall) } }
+                if (small != null) shown[index] = small else gone[index] = true
+            }
         }
     }
     Row(
@@ -119,7 +119,7 @@ private fun SentPictureRow(session: PhoneSession, sent: PhoneSentPictures) {
                         .clearAndSetSemantics { contentDescription = "$name. ${PhoneMessages.`sentPictureGone`()}" },
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(name, style = PhoneFonts.micro, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = PhoneFonts.micro.ownDirectionFromLeading(), color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(PhoneMessages.`sentPictureGone`(), style = PhoneFonts.micro, color = palette.muted, maxLines = 2)
                 }
             } else {
@@ -212,7 +212,7 @@ private fun SentFileRow(files: List<PhoneSentFile>) {
             ) {
                 Icon(PhoneIcons.fileText, contentDescription = null, tint = palette.muted, modifier = Modifier.size(16.dp))
                 Column {
-                    Text(file.shownName, style = PhoneFonts.caption, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(file.shownName, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(PhoneLogSize.words(file.bytes.toLong()), style = PhoneFonts.micro, color = palette.muted)
                 }
             }

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "vitest-one-file-memory",
+      "reason": "Repository's own test command: a one-file pnpm test run asks this computer's load line for 6.5 GiB instead of 5.5 GiB, close to what such runs measured; nothing in the app changes."
+    }
+  ]
+}

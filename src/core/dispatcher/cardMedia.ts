@@ -4,6 +4,7 @@ import {
   CARD_DATA_TYPE,
   CARD_LOG_TYPES,
   parseCardDataFileName,
+  parseCardLibraryFileName,
   parseCardLogFileName,
   parseCardMediaFileName,
   parseCardPictureFileName,
@@ -17,11 +18,35 @@ type MediaChannel =
   | "inf:cards:picture"
   | "inf:cards:typeface"
   | "inf:cards:media"
+  | "inf:cards:library"
   | "inf:cards:data"
   | "inf:cards:log";
 type MediaHandlers = {
   [C in MediaChannel]: (...args: InvokeRequest<C>) => Promise<InvokeResponse<C>>;
 };
+
+/** At most `length` bytes of a kept file from `offset`, no further than its end, and its whole size. */
+async function filePiece(
+  path: string,
+  offset: number,
+  length: number,
+  missing: string,
+): Promise<{ size: number; data: string }> {
+  let handle: FileHandle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    throw new Error(missing);
+  }
+  try {
+    const { size } = await handle.stat();
+    const piece = Buffer.alloc(Math.max(0, Math.min(length, size - offset)));
+    if (piece.length > 0) await handle.read(piece, 0, piece.length, offset);
+    return { size, data: piece.toString("base64") };
+  } finally {
+    await handle.close();
+  }
+}
 
 /** The home's copies of card media, read through their minted names. */
 export function cardMediaHandlers(services: CoreServices): MediaHandlers {
@@ -110,20 +135,22 @@ export function cardMediaHandlers(services: CoreServices): MediaHandlers {
         crewmateCardPicturesDir(services.paths, recording.taskId),
         recording.fileName,
       );
-      let handle: FileHandle;
-      try {
-        handle = await open(path, "r");
-      } catch {
-        throw new Error("No card recording has that name.");
-      }
-      try {
-        const { size } = await handle.stat();
-        const piece = Buffer.alloc(Math.max(0, Math.min(length, size - offset)));
-        if (piece.length > 0) await handle.read(piece, 0, piece.length, offset);
-        return { contentType: recording.contentType, size, data: piece.toString("base64") };
-      } finally {
-        await handle.close();
-      }
+      return {
+        contentType: recording.contentType,
+        // i18n-exempt: an answer to a window or phone that asked by a wrong name, which draws its own words
+        ...(await filePiece(path, offset, length, "No card recording has that name.")),
+      };
+    },
+
+    // A piece of the home's own copy of a card's code library or binary file
+    // (docs/card-authoring.md, "Code and binary files by reference"), read
+    // as a recording's is; a refusal names no path.
+    "inf:cards:library": async (name, offset, length) => {
+      const library = parseCardLibraryFileName(name);
+      if (!library) throw new Error("That is not the name of a card's library.");
+      const path = join(crewmateCardPicturesDir(services.paths, library.taskId), library.fileName);
+      // i18n-exempt: an answer to a window or phone that asked by a wrong name, which draws its own words
+      return filePiece(path, offset, length, "No card library has that name.");
     },
   };
 }

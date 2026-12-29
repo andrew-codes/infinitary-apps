@@ -22,6 +22,7 @@ import { readSavedData } from "./savedData";
 import {
   ownBatch,
   ownBatchChanged,
+  ownBatchFitted,
   ownBatchPrompt,
   ownBatchTask,
   ownBatchTitle,
@@ -186,6 +187,9 @@ test("approved changes of a Bitbucket Data Center project merge in batches of th
       .poll(async () => (await notes())?.batch?.line.map((change) => change.title), {
         timeout: 20_000,
       })
+      .toEqual(pair);
+    await expect
+      .poll(async () => ownBatchFitted((await notes())?.batch), { timeout: 30_000 })
       .toEqual(pair);
     expect(bitbucket.merges()).toEqual([]);
 

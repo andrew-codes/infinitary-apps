@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 /**
- * The whole computer's memory state, as the watchdog read it on its own
- * thread (docs/freeze-recorder.md, "The system's memory"). INF-7202 found a
- * 38-minute stretch in which macOS cut the core's resident memory to a
- * quarter of its footprint and stalls rose elevenfold at the same workload,
- * and could not tell from the app's records what the system was doing then.
+ * The whole computer's memory state, as the reader's thread took it
+ * (./systemReader.ts; docs/freeze-recorder.md, "The system's memory").
+ * INF-7202 found a 38-minute stretch in which macOS cut the core's resident
+ * memory to a quarter of its footprint and stalls rose elevenfold at the same
+ * workload, and could not tell from the app's records what the system was
+ * doing then.
  *
  * On macOS: `pressure` is the kernel's memory pressure level
  * (`kern.memorystatus_vm_pressure_level`), `availablePercent` the share of

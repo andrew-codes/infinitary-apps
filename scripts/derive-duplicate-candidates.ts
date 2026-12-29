@@ -50,6 +50,13 @@ export type CandidateCard = {
   created_at: number;
   resolved_at: number | null;
   chosen_action: string | null;
+  /**
+   * How the card ended and who ended it, from the row's typed ending
+   * (`cardRowEnding.ts`): `chosen_action` alone cannot tell a declared id
+   * from an ending spelled the same. Null in a profile exported before it.
+   */
+  resolved_how: string | null;
+  resolved_by: string | null;
   /** Firstmate cards carry the `card-fm-` prefix; everything else a crewmate or the host emitted. */
   author: "firstmate" | "other";
 };
@@ -132,6 +139,8 @@ export function pairableCards(tables: RecordedTables): Map<string, PairableCard 
       created_at: createdAt,
       resolved_at: numberColumn(row, "resolved_at"),
       chosen_action: stringColumn(row, "chosen_action"),
+      resolved_how: stringColumn(row, "resolved_how"),
+      resolved_by: stringColumn(row, "resolved_by"),
       author: id.startsWith("card-fm-") ? "firstmate" : "other",
     });
   }
@@ -184,6 +193,8 @@ function publicCard(card: CandidateCard): CandidateCard {
     created_at: card.created_at,
     resolved_at: card.resolved_at,
     chosen_action: card.chosen_action,
+    resolved_how: card.resolved_how,
+    resolved_by: card.resolved_by,
     author: card.author,
   };
 }

@@ -75,6 +75,14 @@ export const forgeSignInViewSchema = z
   .object({
     /** The host name the sign-in is for, lower case ("github.com"). */
     host: z.string().min(1).max(253),
+    /**
+     * The sign-in's own key (`@shared/forgeAccounts`): the host's name for
+     * its first account, `<host>+<id>` for each further one. Absent from a
+     * home that keeps one sign-in per host.
+     */
+    key: z.string().min(1).max(300).optional(),
+    /** The host's permanent number for the account, which a renamed login keeps; absent where it named none. */
+    user: z.string().min(1).max(100).optional(),
     /** The person's word for the host ("GitHub", a GitHub Enterprise host's address). */
     name: z.string().min(1).max(64),
     /** Who the host says the person is; null until it has answered once. */
@@ -82,6 +90,11 @@ export const forgeSignInViewSchema = z
     state: forgeSignInStateSchema,
     commitIdentity: connectionIdentityViewSchema.optional(),
     identityRevision: z.string().length(64).optional(),
+    /**
+     * The account's private commit address, which new commits carry when
+     * neither Commits as nor Git's settings name anyone (`forge-account-address`).
+     */
+    accountAddress: commitIdentitySchema.optional(),
     /** How many of the person's projects live on this host. */
     projects: z.number().int().nonnegative(),
     /** When the sign-in was made. */
@@ -176,6 +189,8 @@ export const forgeProjectSchema = z.object({
   url: z.string().nullable(),
   updatedAt: z.string().nullable(),
   private: z.boolean(),
+  /** Whether the sign-in that read it can push there, where the host says; Add project picks an account by it. */
+  canPush: z.boolean().optional(),
 });
 export type ForgeProject = z.infer<typeof forgeProjectSchema>;
 
@@ -472,7 +487,10 @@ export function notSignedInText(name: string, host: string): string {
  * on each computer, the home's own when `deviceId` is absent.
  */
 export function forgeSignInCardId(host: string, deviceId?: string): string {
-  return ["card-forge", host, deviceId].filter((part) => part !== undefined).join("-");
+  // A wait for one account (`accountWaitTarget`) names it in words a card id keeps.
+  return ["card-forge", host.replace("#", "-account-"), deviceId]
+    .filter((part) => part !== undefined)
+    .join("-");
 }
 
 /**

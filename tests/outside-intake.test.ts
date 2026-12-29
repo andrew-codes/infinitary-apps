@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ACCEPTED,
+  NEEDS_MAINTAINER,
+  NEEDS_REPRODUCE,
   NEEDS_TRIAGE,
   PR_WELCOME,
   RELEASED,
@@ -19,6 +21,7 @@ import {
 } from "../scripts/waiting-on-author.mjs";
 import { FEEDBACK_FORM } from "../src/core/feedback/diagnostics";
 import { loadYamlFile } from "./helpers/releaseWorkflows";
+import { CREWMATE_LINE } from "./helpers/turnWorld";
 
 // Piece 2 of INF-6358's approved plan (docs/public-ci.md, "Intake"): issue
 // forms sort each arrival, a maintainer's reply mark sets labels and closes,
@@ -94,7 +97,7 @@ function gitHub(item: Item) {
   return { github, labels, updates, comments, writes: () => writes };
 }
 
-const core = { info: () => undefined };
+const core = { info: () => undefined, setFailed: () => undefined };
 const commented = (item: Item, by: { login: string; id: number }, body: string) => ({
   repo: project,
   eventName: "issue_comment",
@@ -123,7 +126,8 @@ describe("the triage mark", () => {
       },
     ],
     ["needs-info", issue(), { labels: ["bug", WAITING] }],
-    ["accepted", issue([NEEDS_TRIAGE, WAITING, "bug"]), { labels: ["bug", ACCEPTED] }],
+    // INF-17646: a welcomed bug judged high priority on new facts is the crew's once accepted.
+    ["accepted", issue([NEEDS_TRIAGE, WAITING, PR_WELCOME, "bug"]), { labels: ["bug", ACCEPTED] }],
     [
       "declined",
       issue([NEEDS_TRIAGE, "idea"]),
@@ -234,6 +238,70 @@ describe("the triage mark", () => {
           );
         }
     }
+  });
+
+  // The captain's words on INF-18519: a rejection can be wrong, and an idea whose author clarifies
+  // is judged again, so its new answer has to open the issue the first one closed. Bounded check:
+  // every disposition on every state GitHub gives an issue or a pull request.
+  it("opens an issue closed as not planned again exactly when its new answer closes nothing", async () => {
+    const closes = new Set(["duplicate", "declined", "answered", "released"]);
+    const states: [string, string | null][] = [
+      ["open", null],
+      ["open", "reopened"],
+      ["closed", "not_planned"],
+      ["closed", "completed"],
+      ["closed", "duplicate"],
+      ["closed", null],
+    ];
+    const opened: string[] = [];
+    for (const disposition of Object.keys(DISPOSITIONS))
+      for (const kind of [issue, pull])
+        for (const [state, state_reason] of states) {
+          const item = { ...kind(["idea"]), state, state_reason };
+          if (disposition === (item.pull_request ? "pr-welcome" : "changes-requested")) continue;
+          const api = gitHub(item);
+          await applyMark({
+            github: api.github,
+            context: commented(item, maintainer, mark(disposition)),
+            core,
+          });
+          const what = `${disposition} on ${item.pull_request ? "a pull request" : "an issue"} ${state} as ${state_reason}`;
+          const states = api.updates.map((update) => update.state);
+          expect(states.includes("closed"), what).toBe(state === "open" && closes.has(disposition));
+          if (states.includes("open")) opened.push(what);
+        }
+    expect(opened.toSorted()).toEqual([
+      "accepted on an issue closed as not_planned",
+      "needs-info on an issue closed as not_planned",
+      "pr-welcome on an issue closed as not_planned",
+    ]);
+  });
+
+  // INF-15909's approved plan, part intake-send: every disposition takes both
+  // hand-off labels off. Bounded check: every disposition over every set of the
+  // two labels, on each kind of item the disposition applies to.
+  it("takes both hand-off labels off with every disposition", async () => {
+    for (const disposition of Object.keys(DISPOSITIONS))
+      for (const carried of [
+        [NEEDS_REPRODUCE],
+        [NEEDS_MAINTAINER],
+        [NEEDS_REPRODUCE, NEEDS_MAINTAINER],
+      ])
+        for (const kind of [issue, pull]) {
+          if (kind === issue && disposition === "changes-requested") continue;
+          if (kind === pull && disposition === "pr-welcome") continue;
+          const item = kind([NEEDS_TRIAGE, "bug", ...carried]);
+          const api = gitHub(item);
+          await applyMark({
+            github: api.github,
+            context: commented(item, maintainer, mark(disposition)),
+            core,
+          });
+          const what = `${disposition} on ${item.pull_request ? "a pull request" : "an issue"} with ${carried.join(" and ")}`;
+          expect(api.labels.has("bug"), what).toBe(true);
+          expect(api.labels.has(NEEDS_REPRODUCE), what).toBe(false);
+          expect(api.labels.has(NEEDS_MAINTAINER), what).toBe(false);
+        }
   });
 
   it("closes a pull request with no reason, which GitHub keeps for issues", async () => {
@@ -428,12 +496,70 @@ const labeled = {
   created_at: day(0),
 };
 
+/** What happened on a waiting item: the crew asked its author on day 0, and either the author edited it in answer or its required check fails, if so said; or GitHub refuses to read it. */
+type Happened = { editedOn?: number; requiredFails?: boolean; refused?: boolean };
+/** The item as GraphQL answers it to the rule that says whose turn it is (scripts/intake/turn-facts.mjs). */
+function turnNode(item: Item, { editedOn, requiredFails = false }: Happened) {
+  return {
+    __typename: item.pull_request ? "PullRequest" : "Issue",
+    closed: false,
+    number: item.number,
+    createdAt: day(-1),
+    authorAssociation: "NONE",
+    author: { __typename: "User", login: item.user.login },
+    lastEditedAt: editedOn === undefined ? null : day(editedOn),
+    editor: editedOn === undefined ? null : { __typename: "User", login: item.user.login },
+    labels: { nodes: item.labels },
+    comments: {
+      pageInfo: { hasPreviousPage: false },
+      nodes: [
+        {
+          createdAt: day(0),
+          lastEditedAt: null,
+          body: `${CREWMATE_LINE}\n\n${mark("needs-info")}`,
+          author: { __typename: "User", login: maintainer.login },
+        },
+      ],
+    },
+    timelineItems: { nodes: [] },
+    isCrossRepository: true,
+    baseRefName: "main",
+    headRefOid: "4f1c2d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e",
+    commits: {
+      nodes: [
+        {
+          commit: {
+            committedDate: day(-1),
+            status: {
+              contexts: [{ context: REQUIRED[1], state: requiredFails ? "FAILURE" : "SUCCESS" }],
+            },
+            checkSuites: { nodes: [{ createdAt: day(-1) }] },
+          },
+        },
+      ],
+    },
+  };
+}
+
 /** The timer's view of the project: open items labeled waiting on author and their timelines. */
-function project_(items: { item: Item; timeline: Record<string, unknown>[] }[]) {
+function project_(
+  items: { item: Item; timeline: Record<string, unknown>[]; happened?: Happened }[],
+) {
   const comments = new Map<number, string[]>();
   const closed: Record<string, unknown>[] = [];
   const github = {
+    graphql: async (query: string) => {
+      const number = Number(query.match(/issueOrPullRequest\(number: (\d+)\)/)?.[1]);
+      const { item, happened = {} } = items.find((each) => each.item.number === number)!;
+      if (happened.refused) throw new Error("Something went wrong while executing your query.");
+      return { repository: { issueOrPullRequest: turnNode(item, happened) } };
+    },
     rest: {
+      repos: {
+        getCollaboratorPermissionLevel: async ({ username }: { username: string }) => ({
+          data: { permission: permissions.get(username) ?? "read" },
+        }),
+      },
       issues: {
         listForRepo: async () => ({ data: items.map((each) => each.item) }),
         listEventsForTimeline: async ({ issue_number }: { issue_number: number }) => ({
@@ -452,9 +578,12 @@ function project_(items: { item: Item; timeline: Record<string, unknown>[] }[]) 
     paginate: async <T>(list: (params: T) => Promise<{ data: unknown[] }>, params: T) =>
       (await list(params)).data,
   };
+  const failures: string[] = [];
+  const failing = { ...core, setFailed: (why: string) => void failures.push(why) };
+  const now = (at: number) => () => new Date(start + at * DAY);
   const run = (at: number) =>
-    tick({ github, context: { repo: project }, core, now: () => new Date(start + at * DAY) });
-  return { run, comments, closed };
+    tick({ github, context: { repo: project }, core: failing, now: now(at) });
+  return { run, comments, closed, failures };
 }
 
 describe("the waiting-on-author timer", () => {
@@ -503,16 +632,78 @@ describe("the waiting-on-author timer", () => {
       event: "committed",
       committer: { date: day(REMIND_DAYS + 3) },
     };
-    const timer = project_([{ item: pull([WAITING]), timeline: [labeled, reminder, pushedLater] }]);
+    // The new version still waits on its author, since its required check fails.
+    const timer = project_([
+      {
+        item: pull([WAITING]),
+        timeline: [labeled, reminder, pushedLater],
+        happened: { requiredFails: true },
+      },
+    ]);
     // The push came after the reminder, so it no longer counts, and a new one waits its 14 days.
-    expect(await timer.run(CLOSE_DAYS)).toEqual({ reminded: [], closed: [] });
-    expect(await timer.run(REMIND_DAYS * 2 + 3)).toEqual({ reminded: [50], closed: [] });
+    expect(await timer.run(CLOSE_DAYS)).toEqual({
+      reminded: [],
+      closed: [],
+      passed: [],
+      failed: [],
+    });
+    expect(await timer.run(REMIND_DAYS * 2 + 3)).toEqual({
+      reminded: [50],
+      closed: [],
+      passed: [],
+      failed: [],
+    });
   });
 
   it("never counts a stranger's comment as the author's", async () => {
     const drive = { event: "commented", actor: stranger, body: "bump", created_at: day(13) };
     const timer = project_([{ item: waiting, timeline: [labeled, drive] }]);
     expect((await timer.run(REMIND_DAYS)).reminded).toEqual([52]);
+  });
+
+  // The approved plan's part for whose turn it is: the timer asks the rule just before it writes, so
+  // a label a failed or late run left on an answered item neither reminds nor closes it.
+  it("reminds and closes no item whose author answered, though it still carries the label", async () => {
+    const reminder = {
+      event: "commented",
+      actor: bot,
+      body: reminderComment(waiting),
+      created_at: day(REMIND_DAYS),
+    };
+    for (const [timeline, on] of [
+      [[labeled], REMIND_DAYS],
+      [[labeled, reminder], CLOSE_DAYS],
+    ] as const) {
+      // The timeline holds no trace of an edit, so the count goes on: only the rule's own read shows it.
+      const timer = project_([
+        { item: waiting, timeline: [...timeline], happened: { editedOn: 1 } },
+      ]);
+      expect(await timer.run(on)).toEqual({
+        reminded: [],
+        closed: [],
+        passed: [52],
+        failed: [],
+      });
+      expect(timer.comments.size).toBe(0);
+      expect(timer.closed).toEqual([]);
+    }
+  });
+
+  it("goes on past an item GitHub refuses to read, and fails the run at its end", async () => {
+    const other = { ...waiting, number: 53 };
+    const timer = project_([
+      { item: waiting, timeline: [labeled], happened: { refused: true } },
+      { item: other, timeline: [labeled] },
+    ]);
+    const done = await timer.run(REMIND_DAYS);
+    expect(done).toMatchObject({ reminded: [53], failed: [52] });
+    expect(timer.comments.has(52)).toBe(false);
+    expect(timer.failures).toEqual(["Not read or written: 1 #52. The next run tries them again."]);
+  });
+
+  it("names a failed check in a pull request's reminder alone, since an issue has none", () => {
+    expect(reminderComment(pull())).toContain("unless a failed check on it still needs a change.");
+    expect(reminderComment(waiting)).not.toContain("check");
   });
 
   it("closes a pull request with no reason", async () => {
@@ -579,6 +770,8 @@ describe("the issue forms", () => {
       "bug.yml": ["bug", NEEDS_TRIAGE],
       "from-app.yml": [NEEDS_TRIAGE],
       "idea.yml": ["idea", NEEDS_TRIAGE],
+      // The registry answers its own reports, so this one never waits for triage.
+      "listing-report.yml": ["listing report"],
       "question.yml": ["question", NEEDS_TRIAGE],
     });
   });
@@ -606,12 +799,38 @@ describe("the issue forms", () => {
   });
 });
 
-// Both workflows hold a write token where strangers write, so they run no
+/** What the rule that says whose turn an item is reads (scripts/intake/turn-facts.mjs), beside intake-labels.mjs. */
+const TURN_RULE = [
+  "docs/outside-intake.md",
+  "scripts/check-file-flag.mjs",
+  "scripts/ci-job-names.mjs",
+  "scripts/failed-checks.mjs",
+  "scripts/intake/draft-check.mjs",
+  "scripts/intake/outside.mjs",
+  "scripts/intake/turn-facts.mjs",
+  "scripts/intake/whose-turn.mjs",
+  "scripts/triage-mark.mjs",
+];
+/** Reads of the check results the rule asks for. */
+const CHECK_READS = { checks: "read", statuses: "read" };
+
+// These workflows hold a write token where strangers write, so they run no
 // pull request's code (docs/public-ci.md, "Outside contributors").
 describe.each([
-  ["triage-mark.yml", ["issue_comment"], "scripts/triage-mark.mjs"],
-  ["waiting-on-author.yml", ["schedule", "workflow_dispatch"], "scripts/waiting-on-author.mjs"],
-])("%s", (file, events, script) => {
+  ["triage-mark.yml", ["issue_comment"], ["scripts/triage-mark.mjs"], {}],
+  [
+    "waiting-on-author.yml",
+    ["schedule", "workflow_dispatch"],
+    ["scripts/waiting-on-author.mjs", ...TURN_RULE],
+    CHECK_READS,
+  ],
+  [
+    "whose-turn.yml",
+    ["schedule", "workflow_dispatch"],
+    ["scripts/turn-labels.mjs", ...TURN_RULE],
+    CHECK_READS,
+  ],
+])("%s", (file, events, scripts, reads) => {
   type Step = { uses?: string; with?: Record<string, unknown>; run?: string };
   const workflow = loadYamlFile(`.github/workflows/${file}`) as {
     on: Record<string, unknown>;
@@ -636,7 +855,7 @@ describe.each([
       ]);
       expect(step.with?.["persist-credentials"]).toBe(false);
       expect(String(step.with?.["sparse-checkout"]).trim().split("\n").toSorted()).toEqual(
-        [script, "scripts/intake-labels.mjs"].toSorted(),
+        [...scripts, "scripts/intake-labels.mjs"].toSorted(),
       );
     }
     expect(steps.filter((step) => step.run)).toEqual([]);
@@ -644,7 +863,7 @@ describe.each([
 
   it("holds only issue and pull request writes, and no secret", () => {
     expect(Object.values(workflow.jobs).map((job) => job.permissions)).toEqual([
-      { contents: "read", issues: "write", "pull-requests": "write" },
+      { contents: "read", issues: "write", "pull-requests": "write", ...reads },
     ]);
     expect(text).not.toMatch(/secrets\./);
     for (const step of steps)

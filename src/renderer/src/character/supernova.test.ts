@@ -2,7 +2,7 @@
 // "every vertex and crewmate ends where it started" and the blast's front
 // stays inside the crew's canvas it is painted on).
 import { describe, expect, it } from "vitest";
-import { CREW_FIT } from "./crew/CrewOrbit";
+import { CREW_FIT } from "./crew/sceneFrame";
 import { placeSupernovaVertices, SN_SPARKS, type SnPt, SUPERNOVA, snFront } from "./supernova";
 
 const SIZE = 280;

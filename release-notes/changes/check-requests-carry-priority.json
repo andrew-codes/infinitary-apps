@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "check-requests-carry-priority",
+      "reason": "How the project's own checks queue: a requested phone or Windows 11 check waits in the queue of its task's priority. Nothing in the app changes."
+    }
+  ]
+}

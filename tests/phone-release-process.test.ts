@@ -4,12 +4,16 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } fro
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hostEnv } from "../src/core/hostEnv";
 import { writeNodeStandIn } from "./helpers/nodeStandIn";
 import { pathWithOwnPython } from "./helpers/ownPython";
 import { phoneCertificateFixture } from "./helpers/phoneCertificateFixture";
 import { scratchDir } from "./helpers/scratchDirs";
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.4 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
 
 // INF-80: run the workflow's real release command through stand-in Xcode/Apple
 // boundaries. No signing, real keys, personal keychain or external request.

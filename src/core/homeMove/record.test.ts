@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { createReadStream, mkdirSync, type ReadStream, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { hashFile, listRecord } from "./record";
+import { recordLooksHere, recordPlaces } from "../standby/lookThread";
+import { keptJobsFile } from "../tasks/keptJobs";
+import { taskStopsCommand } from "../tasks/taskStops";
+import { crossesInMove, hashFile, listRecord, toRecordPath } from "./record";
 
 /**
  * INF-4260's plan, piece 11: Windows refuses to rename or remove a folder
@@ -50,6 +53,61 @@ describe("the record a move carries", () => {
       "fleet/personal/reports/panel.tsx",
       `panel-files/reports/${"a".repeat(64)}.file`,
       "panel-files/reports/kept.json",
+    ]);
+  });
+});
+
+/**
+ * Outside request #2057: after a first mate's move, Kept running lists every
+ * recorded kept job under the computer it runs on, each kept folder stays at
+ * its path, and each task's stops and keeps run on the computer that holds
+ * them. So the record a move carries holds the home's record of kept jobs,
+ * but neither a kept job's folder nor a task's stops file, which stay on the
+ * computer the move leaves; and a copy kept for a takeover, whose computer is
+ * not the one the old home's own jobs run on, leaves the record of kept jobs.
+ */
+describe("the kept jobs and stops in the record", () => {
+  function home() {
+    const userData = scratchDir("infinitary-record-kept-");
+    const crewmates = join(userData, "crewmates");
+    const task = join(crewmates, "task-1");
+    mkdirSync(join(task, "sessions"), { recursive: true });
+    writeFileSync(join(task, "sessions", "one.jsonl"), '{"type":"session"}\n');
+    const stops = taskStopsCommand(task, () => 1_700_000_000_000);
+    stops.add({ label: "the dev server", command: "kill 4242" });
+    const kept = stops.keep({
+      label: "the nightly backup",
+      check: "launchctl print gui/501/com.example.backup",
+      remove: "launchctl bootout gui/501/com.example.backup",
+    }).kept;
+    if (!kept) throw new Error("the keep was refused");
+    writeFileSync(join(kept.folder, "backup.log"), "backed up 112 files\n");
+    const jobs = keptJobsFile(crewmates);
+    writeFileSync(jobs, '{"jobs":[]}\n');
+    return {
+      userData,
+      jobs: toRecordPath(relative(userData, jobs)),
+      folder: toRecordPath(relative(userData, kept.folder)),
+    };
+  }
+
+  it("crosses in a move with the record of kept jobs, leaving each task's stops and each kept folder", () => {
+    const { userData, jobs, folder } = home();
+    const all = listRecord(userData, null, { kinds: false }).map(({ path }) => path);
+    expect(all.sort()).toEqual([
+      "crewmates/task-1/sessions/one.jsonl",
+      "crewmates/task-1/stops.json",
+      jobs,
+    ]);
+    expect(all.some((path) => path.startsWith(`${folder}/`))).toBe(false);
+    expect(all.filter(crossesInMove).sort()).toEqual(["crewmates/task-1/sessions/one.jsonl", jobs]);
+  });
+
+  it("is kept in a copy with each task's stops, but without the record of kept jobs", () => {
+    const { userData } = home();
+    expect(recordLooksHere(recordPlaces(userData, null)).look([]).sort()).toEqual([
+      "crewmates/task-1/sessions/one.jsonl",
+      "crewmates/task-1/stops.json",
     ]);
   });
 });

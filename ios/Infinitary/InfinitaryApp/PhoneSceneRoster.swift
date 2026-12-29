@@ -79,6 +79,8 @@ struct PhoneSceneRoster {
         let share: Double
         let radius: Double
         var x: Double = 0
+        /// What every frame reads of its crew (`Cast`), filled once the whole roster is grouped.
+        fileprivate(set) var cast = Cast()
         /// Its group's reach from its center: its orbits, and its stars when it has any, which hang past them.
         var extent: Double { max(radius, skyReach) }
         var width: Double { extent * 2 + 80 }
@@ -86,17 +88,23 @@ struct PhoneSceneRoster {
     /// One tilted ring a program's running parts circle on, as the desktop's moonRings.
     struct MoonRing { let radius: Double; let tilt: Double; let node: Double; let count: Int }
     struct Program: Identifiable {
-        let task: PhoneTask
+        let mate: Crewmate
+        var task: PhoneTask { mate.task }
         let parts: [PhoneTask]
+        let partIDs: [String]
         /// How much of the whole program has finished, 0 to 1: the gem's wires, as the desktop's programShare.
         let share: Double
         let rings: [MoonRing]
-        var id: String { task.id }
+        /// Each ring's outline from the mark, in scene px.
+        let outlines: [[(x: Double, y: Double, z: Double)]]
+        var id: String { mate.id }
         init(_ task: PhoneTask, parts: [PhoneTask], all: [PhoneTask]) {
-            self.task = task; self.parts = parts
+            mate = Crewmate(task); self.parts = parts; partIDs = parts.map(\.id)
             let whole = all.filter { $0.parentId == task.id && $0.kind == "work" && $0.reviewOf == nil && ["active", "open", "done"].contains($0.status) }
             share = task.status == "done" ? 1 : whole.isEmpty ? 0 : Double(whole.filter { $0.status == "done" }.count) / Double(whole.count)
             rings = Self.moonRings(parts.count)
+            let steps = 48
+            outlines = rings.map { ring in (0...steps).map { Self.point(ring, 2 * .pi * Double($0) / Double(steps)) } }
         }
         static func moonRings(_ count: Int) -> [MoonRing] {
             guard count > 0 else { return [] }
@@ -124,7 +132,7 @@ struct PhoneSceneRoster {
                 for i in 0..<ring.count where index < parts.count {
                     let theta = 2 * .pi * Double(i) / Double(ring.count) + (j == 0 ? turn : 0.5 - turn)
                     let at = Self.point(ring, theta)
-                    placed.append((parts[index].id, at.x, at.y, at.z)); index += 1
+                    placed.append((partIDs[index], at.x, at.y, at.z)); index += 1
                 }
             }
             return placed
@@ -188,8 +196,9 @@ struct PhoneSceneRoster {
             let share = id == "home" ? 1 : CharacterCatalog.shared.ring["remoteShare"]!
             // A program keeps room for its rings; no unstarted, finished or remote placeholder dot is added.
             let programReach = roots.flatMap(\.rings).map(\.radius).max() ?? 0
-            // Past 48 crew the galaxy's outer rim is the formation's edge (PhoneLargeFleet).
-            let reach = PhoneLargeFleet.large(members.count) ? PhoneLargeFleet.tuning.outerRadiusPx * Self.ringScale : Self.planeRadius(0, counts: book.counts)
+            // Past 48 crew the galaxy's outer rim is the formation's edge (PhoneLargeFleet), and past 96 the web's (PhoneCrewWeb).
+            let reach = PhoneCrewWeb.massive(members.count) ? PhoneCrewWeb.tuning.web.outerPx * Self.ringScale
+                : PhoneLargeFleet.large(members.count) ? PhoneLargeFleet.tuning.outerRadiusPx * Self.ringScale : Self.planeRadius(0, counts: book.counts)
             let radius = book.isEmpty ? 140 : reach * share + programReach
             let parts = Set(roots.flatMap { $0.parts.map(\.id) }), ids = Set(members.map(\.id))
             let pinned = pinnedOrder.filter { ids.contains($0) && !parts.contains($0) }
@@ -208,6 +217,8 @@ struct PhoneSceneRoster {
         width = right - left; homeX = -left
         for i in computers.indices { computers[i].x -= left }
         height = max(320, (computers.map(\.extent).max() ?? 140) * 2 + 64)
+        let cues = PhoneSceneCompanions.cues(tasks, parts: Set(computers.flatMap(\.programParts)), group: groupOf)
+        for i in computers.indices { computers[i].cast = Cast(computers[i], cues: cues) }
     }
     /// Every task the Tasks list shows under Pinned, in its order: each pinned task, oldest pin first, with its parts under it.
     static func pinnedOrder(_ board: PhoneBoard?) -> [String] {
@@ -264,23 +275,44 @@ struct PhoneSceneRoster {
         /// The large fleet's galaxy (PhoneLargeFleet): how far this place has come into it, its share of the way along
         /// its arm, the galaxy's turn, radians, and screen points per scene px.
         var galaxy = 0.0, along = 0.5, spiral = 0.0, reach = 0.0
+        /// The massive fleet's crew web (PhoneCrewWeb): how far this place has come into it, eased, its drifting place on
+        /// the halo's plane, scene px, and the halo's turn, radians.
+        var web = 0.0, webPlace: PhoneCrewWeb.Place?, webTurn = 0.0
     }
-    /// `flatten` opens the orbit toward face-on, as the tunnel warp does (CharacterWarp).
-    static func projected(_ orbit: Orbit, flatten: Double = 0, radialScale: Double = 1) -> (point: CGPoint, depth: Double) {
+    /// How a plane lies toward the camera, worked out once for everything drawn on it: its tilt and its line of nodes, rad.
+    struct Tilt {
+        let cosIncline, sinIncline, cosNode, sinNode: Double
+        init(incline: Double, node: Double) { cosIncline = cos(incline); sinIncline = sin(incline); cosNode = cos(node); sinNode = sin(node) }
+    }
+    private static let tilts = CharacterCatalog.shared.planes.map { Tilt(incline: $0.inclination * .pi / 180, node: $0.node) }
+    /// `flatten` opens the orbit toward face-on, as the tunnel warp does (CharacterWarp). `halo` is the crew web's plane at
+    /// the orbit's own `webTurn` and this `flatten`, for a caller that projects many.
+    static func projected(_ orbit: Orbit, flatten: Double = 0, radialScale: Double = 1, halo: PhoneCrewWeb.Halo? = nil) -> (point: CGPoint, depth: Double) {
+        func lit(_ at: PhoneCrewWeb.Place) -> (point: CGPoint, depth: Double) {
+            let w = (halo ?? .init(turn: orbit.webTurn, flatten: flatten)).project(.init(x: at.x * radialScale, y: at.y * radialScale, h: at.h * radialScale))
+            return (CGPoint(x: w.x * orbit.reach, y: w.y * orbit.reach), 0.5 + w.z / 512)
+        }
+        // Wholly in the crew web, only its light's place shows.
+        if orbit.web >= 1, let at = orbit.webPlace { return lit(at) }
         let planes = CharacterCatalog.shared.planes
         let lower = max(0, min(planes.count - 1, Int(orbit.plane.rounded(.down)))), upper = min(planes.count - 1, lower + 1)
         let between = max(0, min(1, orbit.plane - Double(lower)))
-        func on(_ p: CharacterCatalog.Plane) -> (x: Double, y: Double, depth: Double) {
-            let incline = p.inclination * .pi / 180 * (1 - flatten)
-            let r = orbit.radius * radialScale, u = r * cos(orbit.angle), v = r * sin(orbit.angle) * cos(incline)
-            return (u * cos(p.node) - v * sin(p.node), u * sin(p.node) + v * cos(p.node), (sin(orbit.angle) * sin(incline) + 1) / 2)
+        let across = cos(orbit.angle), along = sin(orbit.angle)
+        func on(_ plane: Int) -> (x: Double, y: Double, depth: Double) {
+            let t = flatten == 0 ? tilts[plane] : Tilt(incline: planes[plane].inclination * .pi / 180 * (1 - flatten), node: planes[plane].node)
+            let r = orbit.radius * radialScale, u = r * across, v = r * along * t.cosIncline
+            return (u * t.cosNode - v * t.sinNode, u * t.sinNode + v * t.cosNode, (along * t.sinIncline + 1) / 2)
         }
-        let a = on(planes[lower]), b = between == 0 ? a : on(planes[upper])
-        let point = CGPoint(x: a.x + (b.x - a.x) * between, y: a.y + (b.y - a.y) * between), depth = a.depth + (b.depth - a.depth) * between
-        guard orbit.galaxy > 0 else { return (point, depth) }
-        let g = PhoneLargeFleet.scene(plane: orbit.plane, along: orbit.along, turn: orbit.spiral, flatten: flatten), k = orbit.galaxy
-        let reach = orbit.reach * radialScale, galaxyDepth = 0.5 + (g.depth - 0.5) * radialScale
-        return (CGPoint(x: point.x + (g.x * reach - point.x) * k, y: point.y + (g.y * reach - point.y) * k), depth + (galaxyDepth - depth) * k)
+        let a = on(lower), b = between == 0 ? a : on(upper)
+        var point = CGPoint(x: a.x + (b.x - a.x) * between, y: a.y + (b.y - a.y) * between), depth = a.depth + (b.depth - a.depth) * between
+        if orbit.galaxy > 0 {
+            let g = PhoneLargeFleet.scene(plane: orbit.plane, along: orbit.along, turn: orbit.spiral, flatten: flatten), k = orbit.galaxy
+            let reach = orbit.reach * radialScale, galaxyDepth = 0.5 + (g.depth - 0.5) * radialScale
+            point = CGPoint(x: point.x + (g.x * reach - point.x) * k, y: point.y + (g.y * reach - point.y) * k); depth += (galaxyDepth - depth) * k
+        }
+        // Past 96 crew the galaxy's place blends on toward the crewmate's light in the crew web (PhoneCrewWeb).
+        guard orbit.web > 0, let at = orbit.webPlace else { return (point, depth) }
+        return PhoneCrewWeb.blend((point, depth), toward: lit(at), k: orbit.web)
     }
     static func working(_ task: PhoneTask) -> Bool {
         if let posture = task.workPosture { return posture.state == "active" }
@@ -310,7 +342,8 @@ struct PhoneSceneRoster {
 final class PhoneSceneMotion: @unchecked Sendable {
     private let lock = NSLock()
     struct Glyph {
-        var task: PhoneTask
+        let mate: PhoneSceneRoster.Crewmate
+        var task: PhoneTask { mate.task }
         var point: CGPoint
         var center: CGPoint
         /// Its place on the orbits; a program part drawn on its ring has none.
@@ -331,6 +364,9 @@ final class PhoneSceneMotion: @unchecked Sendable {
         var flash = 0.0
         /// A fixed star's eased blend, 0 when it is not pinned, and its glint's twinkle, 0 on a settled frame (INF-3634).
         var star = 0.0, twinkle = 0.0
+        /// How far its formation has come into the crew web (PhoneCrewWeb), where it draws a point of light, and the light a
+        /// link wiring up has left on it.
+        var web = 0.0, webFlash = 0.0
         /// Its glyph before the depth cue, as the desktop draws it: home's crowded planes, a smaller one in another
         /// computer's cluster, and smaller again once that cluster is crowded (orbit.ts, computers.ts).
         var px = CharacterCatalog.shared.ring["glyphPx"]!
@@ -343,12 +379,15 @@ final class PhoneSceneMotion: @unchecked Sendable {
     }
     struct Packet { let id: UUID; let taskID: String; let report: Bool; let started: Double }
     struct Mark: Identifiable {
-        let task: PhoneTask; let computerID: String; let center: CGPoint; let point: CGPoint; let parts: [String]
+        let mate: PhoneSceneRoster.Crewmate; let computerID: String; let center: CGPoint; let point: CGPoint; let parts: [String]
+        var task: PhoneTask { mate.task }
         /// Its rings as drawn round the mark, each point marked near when it lies in front of the mark.
         let rings: [[(point: CGPoint, near: Bool)]]
         /// How much of the gem is wired, and its turn.
         let gem: Double; let spin: Double
-        var id: String { computerID + ":" + task.id }
+        /// How far its formation has come into the crew web, where spokes join the mark to its running parts.
+        var web = 0.0
+        var id: String { computerID + ":" + mate.id }
     }
     struct Frame {
         var glyphs: [Glyph]; let marks: [Mark]; let packets: [(CGPoint, Double)]; let links: [(CGPoint, CGPoint, Bool)]
@@ -356,8 +395,12 @@ final class PhoneSceneMotion: @unchecked Sendable {
         var starJoins: [(from: String, to: String)] = []
         /// The large fleet's star dust along each galaxy's arms, drawn under everything else.
         var dust: [PhoneLargeFleet.Dust] = []
+        /// The crew web's links and pulses across every formation in it, their ends by place in `glyphs`, and how far the
+        /// furthest has come; nil outside it.
+        var web: Web?
+        struct Web { let blend: Double; let links: [PhoneCrewWeb.Link]; let pulses: [PhoneCrewWeb.Pulse] }
     }
-    private struct Member {
+    private final class Member {
         var glyph: Glyph
         var arrived: Double
         let spawnDuration: Double
@@ -366,28 +409,35 @@ final class PhoneSceneMotion: @unchecked Sendable {
         var companion = CGPoint.zero
         var companionDepth = 0.0
         var companionBase: (blocker: String, origin: CGPoint, slot: CGPoint)?
+        /// The crewmate it circles this frame, and where that one is drawn before any circle moves it.
+        var circle: (around: Member, cue: PhoneSceneCompanions.Cue, share: Double, time: Double, scale: Double)?
+        var base = (point: CGPoint.zero, depth: 0.0)
         var dropped = false
         var flickerAt = -Double.infinity, boost = 0.0, failedAt = -Double.infinity
         /// A fixed star's blend and its place in the sky from its computer's center, easing there (INF-3634).
         var star = 0.0
         var starPlace: CGPoint?
+        /// The place in the sky a pinned crewmate's group hangs it at this frame.
+        var hung: CGPoint?
         /// Where it was drawn last, star and circle included: a departure leaves from there.
         var drawn: CGPoint?
+        /// The last frame its group drew it in, and its place among that frame's glyphs.
+        var frame = 0, place = 0
+        init(glyph: Glyph, arrived: Double, spawnDuration: Double) { self.glyph = glyph; self.arrived = arrived; self.spawnDuration = spawnDuration }
     }
     private var members: [String: Member] = [:]
+    /// The same members by task key, which a wait names; nil once who is drawn changes, until a wait is drawn again.
+    private var keyed: [String: Member]?
+    private var frames = 0
     private var generation: Int?
     private var rosterReady = false
     private var time = 0.0
     private var last: Double?
-    private var computerTime: [String: Double] = [:]
     private var packets: [Packet] = []
     /// Each program ring's place on its computer's first orbit, gliding as the crew's do.
     private var markOrbits: [String: (orbit: PhoneSceneRoster.Orbit, center: CGPoint)] = [:]
     private var home: CGPoint?
-    private var drawingBooks: [String: PhoneSceneRoster.SeatBook] = [:]
-    /// Each formation's switch into the large fleet's galaxy and its crew's places along the arms.
-    private var fleets: [String: PhoneLargeFleet.Switch] = [:]
-    private var arms: [String: PhoneLargeFleet.Arms] = [:]
+    private var formations: [String: Formation] = [:]
     private var ride = CharacterWarp.Ride()
     /// The warp the crew ride this frame and how many ride it, for the backdrop under them.
     private var playing: CharacterWarp.Frame?
@@ -415,7 +465,7 @@ final class PhoneSceneMotion: @unchecked Sendable {
 
     func receive(_ signal: PhoneSceneSignal) { lock.withLock { receiveLocked(signal) } }
     private func receiveLocked(_ signal: PhoneSceneSignal) {
-        guard var member = members[signal.taskID], !member.glyph.unknown, member.left == nil else { return }
+        guard let member = members[signal.taskID], !member.glyph.unknown, member.left == nil else { return }
         switch signal.kind {
         case .report, .steer: packets.append(Packet(id: UUID(), taskID: signal.taskID, report: signal.kind == .report, started: time))
         case .failed: member.failedAt = time
@@ -423,16 +473,15 @@ final class PhoneSceneMotion: @unchecked Sendable {
             member.boost = max(CharacterFlicker.intensity(signal.tokens), member.boost * CharacterFlicker.envelope(time - member.flickerAt))
             member.flickerAt = time
         }
-        members[signal.taskID] = member
     }
     func discardEffects() { lock.withLock { discardLocked() } }
     private func discardLocked() {
         packets = []
-        for id in Array(members.keys) {
-            if members[id]?.left != nil { members.removeValue(forKey: id); continue }
-            members[id]?.arrived = -.infinity
-            members[id]?.glyph.alpha = 1; members[id]?.glyph.unfold = 1
-            members[id]?.boost = 0; members[id]?.failedAt = -.infinity
+        for (id, member) in members {
+            if member.left != nil { members[id] = nil; keyed = nil; continue }
+            member.arrived = -.infinity
+            member.glyph.alpha = 1; member.glyph.unfold = 1
+            member.boost = 0; member.failedAt = -.infinity
         }
     }
 
@@ -454,258 +503,199 @@ final class PhoneSceneMotion: @unchecked Sendable {
         falling = meteors
         if generation != roster.generation { rosterReady = false }
         let initial = generation != roster.generation || !rosterReady
-        if initial { members = [:]; packets = []; computerTime = [:]; drawingBooks = [:]; fleets = [:]; arms = [:]; generation = roster.generation; home = nil }
+        if initial {
+            members = [:]; keyed = nil; packets = []; generation = roster.generation; home = nil
+            for formation in formations.values { formation.restart() }
+        }
         let firstmate = CGPoint(x: roster.homeX, y: roster.height / 2)
         if let home {
             let shift = CGSize(width: firstmate.x - home.x, height: firstmate.y - home.y)
             if shift != .zero {
-                for id in Array(members.keys) {
-                    members[id]?.glyph.point.x += shift.width; members[id]?.glyph.point.y += shift.height
-                    members[id]?.glyph.center.x += shift.width; members[id]?.glyph.center.y += shift.height
-                    if let from = members[id]?.leaveFrom { members[id]?.leaveFrom = CGPoint(x: from.x + shift.width, y: from.y + shift.height) }
+                for member in members.values {
+                    member.glyph.point.x += shift.width; member.glyph.point.y += shift.height
+                    member.glyph.center.x += shift.width; member.glyph.center.y += shift.height
+                    if let from = member.leaveFrom { member.leaveFrom = CGPoint(x: from.x + shift.width, y: from.y + shift.height) }
                 }
             }
         }
         home = firstmate
         if roster.sequence >= 0 && roster.inReach { rosterReady = true }
-        var target: [String: Glyph] = [:], marks: [Mark] = []
-        let parts = Set(roster.computers.flatMap { $0.programParts })
-        let cues = PhoneSceneCompanions.cues(roster.tasks, parts: parts, group: roster.groupID)
-        var circles: [String: (cue: PhoneSceneCompanions.Cue, share: Double, time: Double, scale: Double)] = [:]
-        // Each computer hangs its own constellation over its own orbits (INF-3634): places from its center, and the joins.
-        var starPlaces: [String: CGPoint] = [:], starJoins: [(from: String, to: String)] = []
+        frames += 1
+        var drawing = 0, marks: [Mark] = [], starJoins: [(from: String, to: String)] = []
         // Re-spacing and a resized orbit glide each crewmate around its orbit, never straight across it.
         let eased = initial || settled ? 1 : min(1, dt * 6)
         var markPlaces: [String: (orbit: PhoneSceneRoster.Orbit, center: CGPoint)] = [:]
         var dust: [PhoneLargeFleet.Dust] = []
-        let groups = Set(roster.computers.map(\.id))
-        for id in fleets.keys where !groups.contains(id) {
-            fleets[id] = nil; arms[id] = nil; computerTime[id] = nil; drawingBooks[id] = nil
-        }
+        // The web's links and pulses name their formation's members until the glyphs are in drawing order.
+        var webBlend = 0.0, webs: [(formation: Formation, links: [PhoneCrewWeb.Link], pulses: [PhoneCrewWeb.Pulse])] = []
+        for id in formations.keys where !roster.computers.contains(where: { $0.id == id }) { formations[id] = nil }
         for computer in roster.computers {
             let turning = computer.reachable && !settled
             // A warp lends the home crew its lead, which stays where the warp leaves it; other computers keep their pace.
             let travel = computer.id == "home" ? warp.map { CharacterWarp.crewTravel($0.variant, $0.sp) } ?? 1 : 1
-            if turning { computerTime[computer.id, default: 0] += dt * travel }
-            let localTime = computerTime[computer.id, default: 0], center = CGPoint(x: computer.x, y: roster.height / 2)
-            let counts = computer.book.counts
-            // Past 48 crew this formation takes the large fleet's galaxy on its own count (PhoneLargeFleet).
-            var fleet = fleets[computer.id] ?? PhoneLargeFleet.Switch(), arm = arms[computer.id] ?? PhoneLargeFleet.Arms()
-            let spiral = PhoneLargeFleet.phase(localTime), reach = PhoneSceneRoster.ringScale * computer.share
-            func orbit(plane: Int, slot: Double, key: String) -> PhoneSceneRoster.Orbit {
-                let rate = CharacterCatalog.shared.planes[plane].speedDegPerSec * .pi / 180
-                return .init(plane: Double(plane), angle: slot - localTime * rate,
-                             radius: PhoneSceneRoster.planeRadius(plane, counts: counts) * computer.share, turn: turning ? -dt * travel * rate : 0,
-                             galaxy: fleet.blend, along: arm.along(key), spiral: spiral, reach: reach)
+            let formation = formations[computer.id] ?? Formation(), cast = computer.cast, crew = cast.crew
+            formations[computer.id] = formation
+            let firstFrame = !formation.shown
+            formation.shown = true
+            if turning { formation.time += dt * travel }
+            let localTime = formation.time, center = CGPoint(x: computer.x, y: roster.height / 2)
+            if formation.lineup?.cast !== cast || formation.members.count != crew.count { formation.members = crew.map { members[$0.id] } }
+            let circling = cast.circles.map {
+                initial || settled || (formation.members[$0.mate]?.glyph.unfold == 1 && formation.members[$0.blocker]?.glyph.unfold == 1)
             }
-            func place(_ orbit: PhoneSceneRoster.Orbit, around center: CGPoint) -> (CGPoint, Double) {
-                let projected = PhoneSceneRoster.projected(orbit)
+            if formation.lineup?.cast !== cast || formation.lineup?.circling != circling {
+                formation.lineUp(computer, circling: circling, afresh: initial)
+            }
+            guard let lineup = formation.lineup else { continue }
+            let landed = initial || settled || !computer.reachable ? crew.count
+                : formation.members.reduce(0) { count, member in count + (member.map { now - $0.arrived >= $0.spawnDuration } == true ? 1 : 0) }
+            // Past 48 crew this formation takes the large fleet's galaxy on its own count (PhoneLargeFleet).
+            formation.fleet.step(count: crew.count, landing: !PhoneLargeFleet.large(landed), now: now,
+                                 settled: settled || initial || (firstFrame && !computer.reachable), reachable: computer.reachable)
+            let fleet = formation.fleet
+            if fleet.usesArms && (computer.reachable || firstFrame) { formation.seatArms(lineup, eased: eased) }
+            // Past 96 it takes the crew web over the galaxy, on its own count too (PhoneCrewWeb).
+            var newest = 0
+            for i in crew.indices where formation.members[newest]?.arrived ?? now < formation.members[i]?.arrived ?? now { newest = i }
+            let flatten = computer.id == "home" && warp?.variant == .tunnel ? warp?.k ?? 0 : 0
+            formation.web.advance(lineup.web, same: formation.webLaid, count: crew.count, landed: landed, newest: crew.isEmpty ? nil : crew[newest].id,
+                                  now: now, dt: computer.reachable ? dt : 0, time: localTime, flatten: flatten,
+                                  settled: settled || initial || (firstFrame && !computer.reachable), reachable: computer.reachable)
+            formation.webLaid = true
+            let web = formation.web.blend, webTurn = formation.web.turn
+            if web > 0 {
+                webBlend = max(webBlend, web)
+                let links = formation.web.links()
+                var pulses: [PhoneCrewWeb.Pulse] = []
+                // A finished model request runs along an orbiting crewmate's links; a computer out of reach sends none.
+                if computer.reachable {
+                    for (i, member) in formation.members.enumerated() {
+                        guard let member, member.boost > 0, member.left == nil, now - member.arrived >= member.spawnDuration else { continue }
+                        pulses += formation.web.pulses(i, since: now - member.flickerAt, strength: member.boost)
+                    }
+                }
+                webs.append((formation, links, pulses))
+            }
+            let spiral = PhoneLargeFleet.phase(localTime), reach = PhoneSceneRoster.ringScale * computer.share
+            // The galaxy's dust gives way to the web.
+            dust += PhoneLargeFleet.dust(center: center, scale: reach, blend: fleet.blend * (1 - web), turn: spiral, now: fleet.time, settled: fleet.still,
+                                         light: computer.reachable ? 1 : 0.45)
+            starJoins += cast.joins
+            let rates = CharacterCatalog.shared.planes.map { $0.speedDegPerSec * .pi / 180 }
+            func orbit(plane: Int, slot: Double, rank: Int?, light: Int) -> PhoneSceneRoster.Orbit {
+                let into = web > 0 ? easeInOut(formation.web.share(light)) : 0
+                return .init(plane: Double(plane), angle: slot - localTime * rates[plane], radius: cast.radii[plane],
+                             turn: turning ? -dt * travel * rates[plane] : 0,
+                             galaxy: fleet.blend, along: formation.arm.along(rank), spiral: spiral, reach: reach,
+                             web: into, webPlace: into > 0 ? formation.web.place(light) : nil, webTurn: webTurn)
+            }
+            // Every orbit here, and each crewmate gliding to one, lies on the web's one plane.
+            let halo = web > 0 ? PhoneCrewWeb.Halo(turn: webTurn) : nil
+            func place(_ orbit: PhoneSceneRoster.Orbit, around center: CGPoint) -> (point: CGPoint, depth: Double) {
+                let projected = PhoneSceneRoster.projected(orbit, halo: halo)
                 return (CGPoint(x: center.x + projected.point.x, y: center.y + projected.point.y), projected.depth)
             }
-            var book = drawingBooks[computer.id] ?? computer.book
-            book.synchronize(computer.book)
-            let ids = Set(computer.tasks.map(\.id)), stars = Set(computer.pinned)
-            // A fixed star neither circles nor is circled: a wait on one, or by one, keeps its slot and its arrow.
-            let eligible = cues.filter { id, cue in
-                cue.circles && ids.contains(id) && ids.contains(cue.blocker) && !stars.contains(id) && !stars.contains(cue.blocker)
-                    && (initial || settled || (members[id]?.glyph.unfold == 1 && members[cue.blocker]?.glyph.unfold == 1))
-            }
-            // A fixed star gives up its seat, so the crew left on its orbit close the gap; it keeps its orbit membership.
-            var excluded = computer.programParts.union(eligible.keys).union(stars)
-            // No bound holds a circle in: only a blocker without a seat leaves its group on the main orbit for
-            // this frame. Each pass removes a group, so resolution always terminates.
-            let startingSeats = book
-            while true {
-                book = startingSeats
-                book.show(excluding: excluded)
-                var rejected = Set<String>()
-                for (blocker, group) in Dictionary(grouping: eligible.filter { excluded.contains($0.key) }, by: { $0.value.blocker }) {
-                    if book.crew[blocker] == nil { rejected.formUnion(group.map(\.key)) }
-                }
-                if rejected.isEmpty { break }
-                excluded.subtract(rejected)
-            }
-            drawingBooks[computer.id] = book
-            let firstFrame = fleets[computer.id] == nil
-            let landed = initial || settled || !computer.reachable ? computer.tasks.count : computer.tasks.reduce(0) { count, task in
-                count + ((members[task.id].map { now - $0.arrived >= $0.spawnDuration } ?? false) ? 1 : 0)
-            }
-            fleet.step(count: computer.tasks.count, landing: !PhoneLargeFleet.large(landed), now: now,
-                       settled: settled || initial || (firstFrame && !computer.reachable), reachable: computer.reachable)
-            if fleet.usesArms {
-                if computer.reachable || firstFrame {
-                    arm.seat(CharacterCatalog.shared.planes.indices.map { plane in
-                        book.crew.filter { $0.value.plane == plane && !excluded.contains($0.key) }.map { (key: $0.key, slot: $0.value.slot) }
-                            + (plane == 0 ? book.marks.map { (key: "mark:" + $0.key, slot: $0.value) } : [])
-                    }, eased: eased)
-                }
-                arms[computer.id] = arm
-            } else { arms[computer.id] = nil }
-            fleets[computer.id] = fleet
-            dust += PhoneLargeFleet.dust(center: center, scale: reach, blend: fleet.blend, turn: spiral, now: fleet.time, settled: fleet.still,
-                                         light: computer.reachable ? 1 : 0.45)
-            let sky = computer.sky
-            let scale = PhoneSceneRoster.ringScale * computer.share
-            for (index, id) in computer.pinned.enumerated() {
-                starPlaces[id] = CGPoint(x: sky.points[index].x * scale, y: sky.points[index].y * scale)
-            }
-            if CharacterCatalog.shared.fixedStars.joined {
-                starJoins += sky.joins.map { (from: computer.pinned[$0.0], to: computer.pinned[$0.1]) }
+            let glyphPx = Glyph.px(computer: computer, programPart: false), partPx = Glyph.px(computer: computer, programPart: true)
+            func galaxyShares(_ px: Double) -> [Double] {
+                rates.indices.map { PhoneLargeFleet.glyphShare(seats: formation.arm.seats($0), share: computer.share, glyphPx: px, blend: fleet.blend) }
             }
             // In the galaxy a circle round a crewmate, and a program's rings, shrink with the arm's glyphs (the captain's choice).
-            let glyphPx = Glyph.px(computer: computer, programPart: false)
-            func circleScale(_ plane: Int) -> Double {
-                PhoneLargeFleet.glyphShare(seats: arm.seats(plane), share: computer.share, glyphPx: glyphPx, blend: fleet.blend)
-            }
-            for (id, cue) in eligible where excluded.contains(id) {
-                circles[id] = (cue, computer.share, localTime, circleScale(book.crew[cue.blocker]?.plane ?? 0))
-            }
-            var positions: [String: (CGPoint, Double, PhoneSceneRoster.Orbit?)] = [:]
-            for (id, seat) in book.crew {
-                let at = orbit(plane: seat.plane, slot: seat.slot, key: id), (point, depth) = place(at, around: center)
-                positions[id] = (point, depth, at)
-            }
-            for program in computer.programs {
-                guard let slot = book.marks[program.id] else { continue }
-                let markID = computer.id + ":" + program.task.id
-                var root = (orbit: orbit(plane: 0, slot: slot, key: "mark:" + program.id), center: center)
+            // In the web they close to its own circle and ring, as the desktop's circleShare and programShare.
+            let galaxy = galaxyShares(glyphPx), galaxyPart = galaxyShares(partPx), motion = PhoneCrewWeb.tuning.motion
+            let moon = galaxy[0] + (motion.programRingPx / CharacterCatalog.shared.program["ringPx"]! - galaxy[0]) * web
+            var parts: [String: (point: CGPoint, depth: Double)] = [:]
+            for (index, program) in computer.programs.enumerated() {
+                guard let slot = lineup.marks[index] else { continue }
+                let markID = computer.id + ":" + program.id
+                var root = (orbit: orbit(plane: 0, slot: slot, rank: formation.arm.rank("mark:" + program.id), light: crew.count + index), center: center)
                 if var had = markOrbits[markID], eased < 1 {
                     Self.glide(&had.orbit, toward: root.orbit, eased)
                     had.center = CGPoint(x: had.center.x + (center.x - had.center.x) * eased, y: had.center.y + (center.y - had.center.y) * eased)
                     root = had
                 }
                 markPlaces[markID] = root
-                let (rootPoint, _) = place(root.orbit, around: root.center)
+                let rootPoint = place(root.orbit, around: root.center).point
                 // Each running part circles its program's mark on a tilted ring, nearer when it swings in front.
-                let moon = circleScale(0)
                 for place in program.places(at: localTime) {
-                    positions[place.id] = (CGPoint(x: rootPoint.x + place.x * moon, y: rootPoint.y + place.y * moon), 0.65 + place.z * moon / 512, nil)
+                    parts[place.id] = (CGPoint(x: rootPoint.x + place.x * moon, y: rootPoint.y + place.y * moon), 0.65 + place.z * moon / 512)
                 }
-                let steps = 48
-                let rings = program.rings.map { ring in
-                    (0...steps).map { i -> (point: CGPoint, near: Bool) in
-                        let at = PhoneSceneRoster.Program.point(ring, 2 * .pi * Double(i) / Double(steps))
-                        return (CGPoint(x: rootPoint.x + at.x * moon, y: rootPoint.y + at.y * moon), at.z > 0)
-                    }
+                let rings = program.outlines.map { ring in
+                    ring.map { at -> (point: CGPoint, near: Bool) in (CGPoint(x: rootPoint.x + at.x * moon, y: rootPoint.y + at.y * moon), at.z > 0) }
                 }
-                marks.append(Mark(task: program.task, computerID: computer.id, center: root.center, point: rootPoint,
-                                  parts: program.parts.map(\.id), rings: rings, gem: program.share,
-                                  spin: localTime * CharacterCatalog.shared.program["gemSpinRadS"]!))
+                marks.append(Mark(mate: program.mate, computerID: computer.id, center: root.center, point: rootPoint,
+                                  parts: program.partIDs, rings: rings, gem: program.share,
+                                  spin: localTime * CharacterCatalog.shared.program["gemSpinRadS"]!, web: web))
             }
-            for task in computer.tasks {
-                guard let (point, depth, place) = positions[task.id] else { continue }
-                let glyphPx = Glyph.px(computer: computer, programPart: computer.programParts.contains(task.id))
-                let unknown = PhoneSceneRoster.unknown(task, computer: computer)
-                // A background wait keeps it working at an idle pace, banked, as on the desktop.
-                let wait = unknown ? nil : PhoneSceneRoster.wait(task), hot = !unknown && wait == nil && PhoneSceneRoster.working(task)
-                target[task.id] = Glyph(task: task, point: point, center: center, orbit: place, group: computer.id, depth: depth,
-                    spin: localTime * (hot ? 1.6 : 0.35), work: hot ? 1 : 0,
-                    unknown: unknown, programPart: computer.programParts.contains(task.id),
-                    wait: wait == nil ? 0 : 1, job: wait == "job" ? 1 : 0,
-                    batch: wait == "batch" || wait == "batch-running", batchRunning: wait == "batch-running",
-                    captain: task.group == .waiting ? 1 : 0, captainSince: now,
-                    // In the galaxy a crewmate shrinks only once its arm fills, as on the desktop; the glide's shimmer lights it.
-                    flash: fleet.shimmer,
-                    px: glyphPx * PhoneLargeFleet.glyphShare(seats: arm.seats(book.crew[task.id]?.plane ?? 0), share: computer.share,
-                                                             glyphPx: glyphPx, blend: fleet.blend))
+            // Only an unreachable computer freezes its crew, as on the desktop.
+            let unknown = !computer.reachable
+            drawing += crew.count
+            for (i, mate) in crew.enumerated() {
+                let part = cast.parts[i], seat = lineup.seats[i], waits = !unknown && mate.waits, hot = !unknown && mate.hot
+                let shrink = (part ? galaxyPart : galaxy)[seat.plane]
+                let ringed = part ? parts[mate.id] : nil
+                let goal = ringed == nil ? orbit(plane: seat.plane, slot: seat.slot, rank: formation.ranks[i], light: i) : nil
+                var next = Glyph(mate: mate, point: center, center: center, orbit: goal,
+                                 group: computer.id, spin: localTime * (hot ? 1.6 : 0.35), work: hot ? 1 : 0, unknown: unknown, programPart: part,
+                                 // A background wait keeps it working at an idle pace, banked, as on the desktop.
+                                 wait: waits ? 1 : 0, job: waits && mate.job ? 1 : 0, batch: waits && mate.batch, batchRunning: waits && mate.batchRunning,
+                                 captain: mate.waitsOnCaptain ? 1 : 0, captainSince: now,
+                                 // In the galaxy a crewmate shrinks only once its arm fills, as on the desktop; the glide's shimmer lights it.
+                                 flash: fleet.shimmer, web: web, webFlash: formation.web.flash(i),
+                                 // The web draws its lights at the orbits' glyph: the solid opens at it under the finger.
+                                 px: (part ? partPx : glyphPx) * (shrink + (1 - shrink) * web))
+                // Where its seat draws, which one already gliding there on its orbit does not need.
+                func seated() -> (point: CGPoint, depth: Double) { ringed ?? goal.map { place($0, around: center) } ?? (center, 0.5) }
+                let member: Member
+                if let held = formation.members[i] { member = held } else {
+                    (next.point, next.depth) = seated()
+                    member = Member(glyph: next, arrived: initial || settled || unknown ? -.infinity : now,
+                                    spawnDuration: Self.duration(CharacterCatalog.shared.orbit["spawnMs"]!, glyph: next, home: firstmate))
+                    members[mate.id] = member; formation.members[i] = member; keyed = nil
+                }
+                member.frame = frames; member.hung = nil
+                Self.move(member, to: &next, seated: seated, eased: eased, dt: dt, now: now, initial: initial, settled: settled, home: firstmate, halo: halo)
             }
+            for star in cast.stars { formation.members[star.mate]?.hung = star.at }
+            for (mate, blocker, cue) in lineup.circles {
+                guard let around = formation.members[blocker] else { continue }
+                let shrunk = galaxy[lineup.seats[blocker].plane]
+                let scale = shrunk + (motion.reviewCirclePx / CharacterCatalog.shared.dependency["radiusPx"]! - shrunk) * web
+                formation.members[mate]?.circle = (around, cue, computer.share, localTime, scale)
+            }
+            formation.foldArms()
         }
         markOrbits = markPlaces
         let orbit = CharacterCatalog.shared.orbit
-        for (id, glyph) in target {
-            if members[id] == nil { members[id] = Member(glyph: glyph, arrived: initial || settled || glyph.unknown ? -.infinity : now, spawnDuration: Self.duration(orbit["spawnMs"]!, glyph: glyph, home: firstmate)) }
-            guard var member = members[id] else { continue }
-            member.left = nil; member.leaveFrom = nil
-            if !glyph.unknown {
-                member.glyph.point.x -= member.companion.x; member.glyph.point.y -= member.companion.y
-                member.glyph.depth -= member.companionDepth
+        if members.count > drawing {
+            for (id, member) in members where member.frame != frames {
+                member.hung = nil
+                if settled || initial { members[id] = nil; keyed = nil; continue }
+                if member.left == nil { member.left = now; member.leaveFrom = member.drawn ?? member.glyph.point; member.dropped = roster.allTasks.first { $0.id == id }?.status == "dropped" }
+                let duration = member.dropped ? orbit["awayMs"]! / 1000 : Self.duration(orbit["homeMs"]!, glyph: member.glyph, home: firstmate, from: member.leaveFrom)
+                let progress = clamp01((now - member.left!) / duration)
+                if progress >= 1 { members[id] = nil; keyed = nil; continue }
+                member.glyph.alpha = 1 - progress; member.glyph.unfold = 1 - progress
+                let from = member.leaveFrom ?? member.glyph.point
+                let destination = member.dropped ? CGPoint(x: from.x, y: from.y - 30) : firstmate
+                member.glyph.point = Self.travel(from: from, to: destination, at: easeInOut(progress))
             }
-            var next = glyph
-            if glyph.unknown && !initial {
-                // Shift by the center's own move, so an unmoved computer leaves the frozen point exact.
-                next.point = CGPoint(x: member.glyph.point.x + (glyph.center.x - member.glyph.center.x),
-                                     y: member.glyph.point.y + (glyph.center.y - member.glyph.center.y))
-                next.spin = member.glyph.spin
-            } else if !initial && !settled { next.spin = member.glyph.spin + dt * (glyph.work > 0 ? 1.6 : 0.35) }
-            next.work = member.glyph.work + (glyph.work - member.glyph.work) * eased
-            next.wait = member.glyph.wait + (glyph.wait - member.glyph.wait) * eased
-            // The wires' color only moves while it waits, so a wait ending keeps its hue as the ring fades.
-            next.job = glyph.wait > 0 ? member.glyph.job + (glyph.job - member.glyph.job) * eased : member.glyph.job
-            // The beacon eases in with the heat; its breath starts from the faintest light when the wait begins.
-            next.captain = member.glyph.captain + (glyph.captain - member.glyph.captain) * eased
-            next.captainSince = glyph.captain > 0 && member.glyph.captain < 0.001 ? now : member.glyph.captainSince
-            let arrive = settled || glyph.unknown ? 1 : clamp01((now - member.arrived) / member.spawnDuration)
-            next.unfold = glyph.unknown ? member.glyph.unfold : arrive >= 1 ? 1 : clamp01((arrive - 0.55) / 0.45)
-            if arrive < 1 {
-                let arc = Self.travel(from: firstmate, to: glyph.point, at: easeInOut(arrive))
-                next.point = arc; next.alpha = min(1, arrive * 4)
-            } else if !initial && !settled && !glyph.unknown {
-                if var place = member.glyph.orbit, let goal = glyph.orbit {
-                    Self.glide(&place, toward: goal, eased)
-                    let center = CGPoint(x: member.glyph.center.x + (glyph.center.x - member.glyph.center.x) * eased,
-                                         y: member.glyph.center.y + (glyph.center.y - member.glyph.center.y) * eased)
-                    let projected = PhoneSceneRoster.projected(place)
-                    next.orbit = place; next.center = center; next.depth = projected.depth
-                    next.point = CGPoint(x: center.x + projected.point.x, y: center.y + projected.point.y)
-                } else {
-                    next.point = CGPoint(x: member.glyph.point.x + (glyph.point.x - member.glyph.point.x) * eased,
-                                         y: member.glyph.point.y + (glyph.point.y - member.glyph.point.y) * eased)
-                }
-            } else if glyph.unknown && !initial {
-                next.orbit = member.glyph.orbit
-            }
-            next.flicker = settled || glyph.unknown ? 0 : member.boost * CharacterFlicker.envelope(now - member.flickerAt)
-            next.nudge = settled || glyph.unknown ? 0 : max(0, 1 - (now - member.failedAt) / 0.6)
-            member.glyph = next; members[id] = member
-        }
-        for id in Array(members.keys) where target[id] == nil {
-            guard var member = members[id] else { continue }
-            if settled || initial { members.removeValue(forKey: id); continue }
-            if member.left == nil { member.left = now; member.leaveFrom = member.drawn ?? member.glyph.point; member.dropped = roster.allTasks.first { $0.id == id }?.status == "dropped" }
-            let duration = member.dropped ? orbit["awayMs"]! / 1000 : Self.duration(orbit["homeMs"]!, glyph: member.glyph, home: firstmate, from: member.leaveFrom)
-            let progress = clamp01((now - member.left!) / duration)
-            if progress >= 1 { members.removeValue(forKey: id); continue }
-            member.glyph.alpha = 1 - progress; member.glyph.unfold = 1 - progress
-            let from = member.leaveFrom ?? member.glyph.point
-            let destination = member.dropped ? CGPoint(x: from.x, y: from.y - 30) : firstmate
-            member.glyph.point = Self.travel(from: from, to: destination, at: easeInOut(progress))
-            members[id] = member
         }
         // Keep base-orbit easing and companion easing independent. Unknown computers keep
         // their already-painted frame, and a returning crewmate glides back, never jumps.
-        let bases = members.mapValues(\.glyph)
-        for id in Array(members.keys) {
-            guard var member = members[id], !member.glyph.unknown, member.left == nil else { continue }
-            var offset = CGPoint.zero, depth = 0.0
-            let slot = member.glyph.point
-            var base: (blocker: String, origin: CGPoint, slot: CGPoint)?
-            if let circle = circles[id], let builder = bases[circle.cue.blocker], let at = builder.orbit {
-                let radius = PhoneSceneCompanions.radius(share: circle.share) * circle.scale
-                let delta = PhoneSceneCompanions.offset(circle.cue, orbit: at, time: circle.time, settled: settled, radius: radius)
-                base = (circle.cue.blocker, builder.point, slot)
-                if let previous = member.companionBase, previous.blocker == circle.cue.blocker, eased < 1 {
-                    member.companion.x += builder.point.x - previous.origin.x - (slot.x - previous.slot.x)
-                    member.companion.y += builder.point.y - previous.origin.y - (slot.y - previous.slot.y)
-                }
-                offset = CGPoint(x: builder.point.x + delta.point.x - member.glyph.point.x,
-                                 y: builder.point.y + delta.point.y - member.glyph.point.y)
-                depth = builder.depth + delta.z / (512 * PhoneSceneRoster.ringScale * circle.share) - member.glyph.depth
-            }
-            member.companionBase = base
-            member.companion.x += (offset.x - member.companion.x) * eased
-            member.companion.y += (offset.y - member.companion.y) * eased
-            member.companionDepth += (depth - member.companionDepth) * eased
-            member.glyph.point.x += member.companion.x; member.glyph.point.y += member.companion.y
-            member.glyph.depth += member.companionDepth
-            members[id] = member
-        }
+        for member in members.values { member.base = (member.glyph.point, member.glyph.depth) }
+        for member in members.values { Self.circle(member, eased: eased, settled: settled) }
         if settled { discardLocked() }
         // A new scene hangs its stars at once, as it seats its crew; a settled frame holds them steady.
-        let shown = applyStars(starPlaces, now: now, snap: settled || initial, settled: settled, dt: dt)
-        for id in Array(members.keys) { members[id]?.drawn = shown[id]?.point }
-        var glyphs = members.values.map { shown[$0.glyph.task.id] ?? $0.glyph }
+        let stars = CharacterCatalog.shared.fixedStars, snap = settled || initial
+        let starBlend = snap ? 1 : min(dt * stars.blendRate, 1), starGlide = snap ? 1 : min(dt * stars.placeRate, 1)
+        let drawn = Array(members.values)
+        var glyphs = drawn.map { member in
+            let star = Self.star(member, now: now, blend: starBlend, glide: starGlide, settled: settled)
+            member.drawn = star?.point
+            return star ?? member.glyph
+        }
         riding = 0
-        if let warp { riding = Self.ride(&glyphs, warp: warp, roster: roster, home: firstmate, offsets: members.mapValues(\.companion)) }
+        if let warp { riding = Self.ride(&glyphs, warp: warp, roster: roster, home: firstmate, offsets: drawn.map(\.companion)) }
         if let supernova {
             for i in glyphs.indices where Self.rides(glyphs[i]) {
                 CharacterSupernova.kick(&glyphs[i], around: firstmate, f: supernova, scale: PhoneSceneRoster.ringScale)
@@ -717,45 +707,215 @@ final class PhoneSceneMotion: @unchecked Sendable {
                 CharacterMeteors.light(&glyphs[i], around: firstmate, f: meteors, lights: lights, scale: PhoneSceneRoster.ringScale)
             }
         }
-        glyphs.sort { $0.depth < $1.depth }
-        let byID = Dictionary(uniqueKeysWithValues: glyphs.map { ($0.task.id, $0) })
-        let byKey = Dictionary(uniqueKeysWithValues: glyphs.map { ($0.task.key, $0) })
+        // Far to near. The order is found before the glyphs are laid out in it, so each is copied once.
+        let order = glyphs.indices.map { (depth: glyphs[$0].depth, at: $0) }.sorted { $0.depth < $1.depth }
+        glyphs = order.map { glyphs[$0.at] }
+        for (place, each) in order.enumerated() { drawn[each.at].place = place }
         var links: [(CGPoint, CGPoint, Bool)] = []
         for glyph in glyphs {
-            if let review = glyph.task.reviewOf, let builder = byID[review] { links.append((glyph.point, builder.point, true)) }
-            for key in glyph.task.blockedBy {
-                if let blocker = byKey[key], blocker.task.reviewOf != glyph.task.id, glyph.task.reviewOf != blocker.task.id {
-                    links.append((glyph.point, blocker.point, false))
+            if let review = glyph.mate.reviewOf, let builder = members[review] { links.append((glyph.point, glyphs[builder.place].point, true)) }
+            for key in glyph.mate.blockedBy {
+                if keyed == nil { keyed = Dictionary(drawn.map { ($0.glyph.mate.key, $0) }, uniquingKeysWith: { first, _ in first }) }
+                if let blocker = keyed?[key], blocker.glyph.mate.reviewOf != glyph.mate.id, glyph.mate.reviewOf != blocker.glyph.mate.id {
+                    links.append((glyph.point, glyphs[blocker.place].point, false))
                 }
             }
         }
         packets.removeAll { packet in
-            guard let glyph = byID[packet.taskID] else { return true }
-            return now - packet.started >= Self.duration(orbit["packetMs"]!, glyph: glyph, home: firstmate)
+            guard let member = members[packet.taskID] else { return true }
+            return now - packet.started >= Self.duration(orbit["packetMs"]!, glyph: glyphs[member.place], home: firstmate)
         }
         let flying = packets.compactMap { packet -> (CGPoint, Double)? in
-            guard let glyph = byID[packet.taskID], !glyph.unknown else { return nil }
+            guard let glyph = members[packet.taskID].map({ glyphs[$0.place] }), !glyph.unknown else { return nil }
             let progress = clamp01((now - packet.started) / Self.duration(orbit["packetMs"]!, glyph: glyph, home: firstmate))
             // A part's report goes to its program's ring, which carries the program's word home.
             let home = marks.first { $0.computerID == glyph.group && $0.parts.contains(packet.taskID) }?.point ?? firstmate
             return (Self.travel(from: packet.report ? glyph.point : home, to: packet.report ? home : glyph.point, at: easeInOut(progress)), sin(progress * .pi))
         }
-        let lit = Set(glyphs.filter { $0.star > 0.01 }.map(\.task.id))
+        func lit(_ id: String) -> Bool { members[id].map { glyphs[$0.place].star > 0.01 } ?? false }
+        var webLinks: [PhoneCrewWeb.Link] = [], webPulses: [PhoneCrewWeb.Pulse] = []
+        webLinks.reserveCapacity(webs.reduce(0) { $0 + $1.links.count })
+        for web in webs {
+            // Only crew take links, never a program's mark, so each end is a member drawn above.
+            let places = web.formation.members.map { $0?.place ?? 0 }
+            for var link in web.links { link.from = places[link.from]; link.to = places[link.to]; webLinks.append(link) }
+            for var pulse in web.pulses { pulse.from = places[pulse.from]; pulse.to = places[pulse.to]; webPulses.append(pulse) }
+        }
         latest = Frame(glyphs: glyphs, marks: marks, packets: flying, links: links,
-                       starJoins: starJoins.filter { lit.contains($0.from) && lit.contains($0.to) }, dust: dust)
+                       starJoins: starJoins.filter { lit($0.from) && lit($0.to) }, dust: dust,
+                       web: webBlend > 0 ? Frame.Web(blend: webBlend, links: webLinks, pulses: webPulses) : nil)
         let drawnAt = ProcessInfo.processInfo.systemUptime
-        drawn.append((drawnAt, latest))
-        if let stale = drawn.firstIndex(where: { drawnAt - $0.at <= 0.5 }), stale > 0 { drawn.removeFirst(stale) }
+        self.drawn.append((drawnAt, latest))
+        if let stale = self.drawn.firstIndex(where: { drawnAt - $0.at <= 0.5 }), stale > 0 { self.drawn.removeFirst(stale) }
         return latest
+    }
+
+    /// One computer's crew between frames: its clock, its seats, its looks, and what its board read settles for every frame.
+    private final class Formation {
+        /// Who sits where. Only a board read, and a crewmate landing or a settled frame letting one circle another, changes
+        /// it, so the frames between reuse it.
+        struct Lineup {
+            let cast: PhoneSceneRoster.Cast
+            /// Which of the cast's circles are drawn as far as its crewmates have landed.
+            let circling: [Bool]
+            /// Each crewmate's seat, each program mark's slot, and who circles whom, by place.
+            let seats: [PhoneSceneRoster.SeatBook.Seat], marks: [Double?], circles: [(mate: Int, blocker: Int, cue: PhoneSceneCompanions.Cue)]
+            /// Each orbit's occupants for the galaxy's arms, and the web's members: the crew, then the program marks.
+            let arms: [[(key: String, slot: Double)]], web: [PhoneCrewWeb.Member]
+        }
+        var time = 0.0, shown = false
+        private var book: PhoneSceneRoster.SeatBook?
+        private(set) var lineup: Lineup?
+        /// The motion's member for each crewmate of the lineup's cast; nil for one not drawn yet.
+        var members: [Member?] = []
+        /// The switch into the large fleet's galaxy, and the crew's places along its arms.
+        var fleet = PhoneLargeFleet.Switch()
+        private(set) var arm = PhoneLargeFleet.Arms()
+        /// Each crewmate's rank in the arms, worked out again whenever they are.
+        private(set) var ranks: [Int?] = []
+        private var seated = false
+        /// The crew web over the galaxy, and whether it has read this lineup's members.
+        var web = PhoneCrewWeb.Formation(), webLaid = false
+
+        /// A scene starting afresh. Until a home first answers every frame does, so what the cast alone settled is kept.
+        func restart() {
+            time = 0; shown = false; members = []
+            fleet = PhoneLargeFleet.Switch(); web.restart()
+        }
+
+        /// Seats the crew for a changed board read or a changed circle; `afresh` forgets every seat drawn before.
+        func lineUp(_ computer: PhoneSceneRoster.Computer, circling: [Bool], afresh: Bool) {
+            if afresh { book = nil; arm = PhoneLargeFleet.Arms(); web = PhoneCrewWeb.Formation() }
+            let cast = computer.cast, crew = cast.crew
+            var book = book ?? computer.book
+            book.synchronize(computer.book)
+            let circles = zip(cast.circles, circling).filter(\.1).map(\.0)
+            // A fixed star gives up its seat, so the crew left on its orbit close the gap; it keeps its orbit membership.
+            var excluded = computer.programParts.union(circles.map { crew[$0.mate].id }).union(computer.pinned)
+            // No bound holds a circle in: only a blocker without a seat leaves its group on the main orbit for
+            // this frame. Each pass removes a group, so resolution always terminates.
+            let startingSeats = book
+            while true {
+                book = startingSeats
+                book.show(excluding: excluded)
+                let rejected = circles.map { (id: crew[$0.mate].id, blocker: crew[$0.blocker].id) }
+                    .filter { excluded.contains($0.id) && book.crew[$0.blocker] == nil }
+                if rejected.isEmpty { break }
+                excluded.subtract(rejected.map(\.id))
+            }
+            self.book = book
+            let drawn = circles.filter { excluded.contains(crew[$0.mate].id) }, moons = Set(drawn.map(\.mate)), stars = Set(cast.stars.map(\.mate))
+            // The web's members, as the desktop's advanceWeb: its crew, of whom one circling another, a program's part or
+            // a fixed star takes no links, and its program marks.
+            let lights = crew.indices.map { i in
+                PhoneCrewWeb.Member(key: crew[i].id, project: crew[i].task.projectId, linked: !moons.contains(i) && !stars.contains(i) && !cast.parts[i],
+                                    working: crew[i].hot)
+            }
+            let next = Lineup(
+                cast: cast, circling: circling,
+                // Every crewmate holds a seat in its computer's book, a program's parts and fixed stars included.
+                seats: crew.map { book.crew[$0.id] ?? .init(plane: 0, slot: 0, order: 0) }, marks: computer.programs.map { book.marks[$0.id] },
+                circles: drawn.map { ($0.mate, $0.blocker, $0.cue) },
+                arms: CharacterCatalog.shared.planes.indices.map { plane in
+                    book.crew.filter { $0.value.plane == plane && !excluded.contains($0.key) }.map { (key: $0.key, slot: $0.value.slot) }
+                        + (plane == 0 ? book.marks.map { (key: "mark:" + $0.key, slot: $0.value) } : [])
+                },
+                web: lights + computer.programs.map { PhoneCrewWeb.Member(key: "mark:" + $0.id, project: $0.task.projectId, linked: false, working: false) })
+            lineup = next; seated = false; webLaid = false
+            rankArms(next)
+        }
+
+        /// Ranks the lineup along the arms once and eases it there every frame after.
+        func seatArms(_ lineup: Lineup, eased: Double) {
+            if seated { arm.ease(eased); return }
+            arm.seat(lineup.arms, eased: eased)
+            seated = true
+            rankArms(lineup)
+        }
+        private func rankArms(_ lineup: Lineup) { ranks = lineup.cast.crew.map { arm.rank($0.id) } }
+        /// Lets the arms go once the frame that closed them is drawn.
+        func foldArms() {
+            guard !fleet.usesArms, !arm.isEmpty else { return }
+            arm = PhoneLargeFleet.Arms(); seated = false
+            ranks = ranks.map { _ in nil }
+        }
+    }
+
+    /// Moves `member` one frame toward `next`, its glyph as its seat would draw it, which becomes the glyph drawn.
+    private static func move(_ member: Member, to next: inout Glyph, seated: () -> (point: CGPoint, depth: Double), eased: Double, dt: Double,
+                             now: Double, initial: Bool, settled: Bool, home: CGPoint, halo: PhoneCrewWeb.Halo?) {
+        var was = member.glyph
+        let unknown = next.unknown, hot = next.work > 0
+        member.left = nil; member.leaveFrom = nil
+        if !unknown { was.point.x -= member.companion.x; was.point.y -= member.companion.y }
+        let arrive = settled || unknown ? 1 : clamp01((now - member.arrived) / member.spawnDuration)
+        next.unfold = unknown ? was.unfold : arrive >= 1 ? 1 : clamp01((arrive - 0.55) / 0.45)
+        if arrive >= 1, !initial, !settled, !unknown, var place = was.orbit, let goal = next.orbit {
+            glide(&place, toward: goal, eased)
+            next.center = CGPoint(x: was.center.x + (next.center.x - was.center.x) * eased, y: was.center.y + (next.center.y - was.center.y) * eased)
+            let projected = PhoneSceneRoster.projected(place, halo: halo)
+            next.orbit = place; next.depth = projected.depth
+            next.point = CGPoint(x: next.center.x + projected.point.x, y: next.center.y + projected.point.y)
+        } else {
+            (next.point, next.depth) = seated()
+            if arrive < 1 {
+                next.point = travel(from: home, to: next.point, at: easeInOut(arrive)); next.alpha = min(1, arrive * 4)
+            } else if unknown && !initial {
+                // Shift by the center's own move, so an unmoved computer leaves the frozen point exact.
+                next.point = CGPoint(x: was.point.x + (next.center.x - was.center.x), y: was.point.y + (next.center.y - was.center.y))
+                next.orbit = was.orbit
+            } else if !initial && !settled {
+                next.point = CGPoint(x: was.point.x + (next.point.x - was.point.x) * eased, y: was.point.y + (next.point.y - was.point.y) * eased)
+            }
+        }
+        if unknown && !initial { next.spin = was.spin }
+        else if !initial && !settled { next.spin = was.spin + dt * (hot ? 1.6 : 0.35) }
+        next.work = was.work + (next.work - was.work) * eased
+        // The wires' color only moves while it waits, so a wait ending keeps its hue as the ring fades.
+        next.job = next.wait > 0 ? was.job + (next.job - was.job) * eased : was.job
+        next.wait = was.wait + (next.wait - was.wait) * eased
+        // The beacon eases in with the heat; its breath starts from the faintest light when the wait begins.
+        next.captainSince = next.captain > 0 && was.captain < 0.001 ? now : was.captainSince
+        next.captain = was.captain + (next.captain - was.captain) * eased
+        next.flicker = settled || unknown ? 0 : member.boost * CharacterFlicker.envelope(now - member.flickerAt)
+        next.nudge = settled || unknown ? 0 : max(0, 1 - (now - member.failedAt) / 0.6)
+        member.glyph = next
+    }
+
+    /// Eases `member` onto the circle it draws this frame, or back to its own seat.
+    private static func circle(_ member: Member, eased: Double, settled: Bool) {
+        let circle = member.circle
+        member.circle = nil
+        guard !member.glyph.unknown, member.left == nil else { return }
+        var offset = CGPoint.zero, depth = 0.0, base: (blocker: String, origin: CGPoint, slot: CGPoint)?
+        let slot = member.base.point
+        if let circle, let at = circle.around.glyph.orbit {
+            let builder = circle.around.base, radius = PhoneSceneCompanions.radius(share: circle.share) * circle.scale
+            let delta = PhoneSceneCompanions.offset(circle.cue, orbit: at, time: circle.time, settled: settled, radius: radius)
+            base = (circle.cue.blocker, builder.point, slot)
+            if let previous = member.companionBase, previous.blocker == circle.cue.blocker, eased < 1 {
+                member.companion.x += builder.point.x - previous.origin.x - (slot.x - previous.slot.x)
+                member.companion.y += builder.point.y - previous.origin.y - (slot.y - previous.slot.y)
+            }
+            offset = CGPoint(x: builder.point.x + delta.point.x - slot.x, y: builder.point.y + delta.point.y - slot.y)
+            depth = builder.depth + delta.z / (512 * PhoneSceneRoster.ringScale * circle.share) - member.base.depth
+        }
+        member.companionBase = base
+        member.companion.x += (offset.x - member.companion.x) * eased
+        member.companion.y += (offset.y - member.companion.y) * eased
+        member.companionDepth += (depth - member.companionDepth) * eased
+        member.glyph.point.x += member.companion.x; member.glyph.point.y += member.companion.y
+        member.glyph.depth += member.companionDepth
     }
     /// The warp's riders, on the drawn frame only: every home crewmate on its orbit, opened face-on and drawn in as
     /// the tunnel and sphere do, then moved by CharacterWarp.ride. Returns how many ride.
-    private static func ride(_ glyphs: inout [Glyph], warp: CharacterWarp.Frame, roster: PhoneSceneRoster, home: CGPoint, offsets: [String: CGPoint]) -> Int {
+    /// `offsets` is how far each glyph's circle holds it from its orbit.
+    private static func ride(_ glyphs: inout [Glyph], warp: CharacterWarp.Frame, roster: PhoneSceneRoster, home: CGPoint, offsets: [CGPoint]) -> Int {
         let flat = warp.variant == .tunnel ? warp.k : 0
         let shrink = 1 - (warp.variant == .tunnel ? 0.12 : warp.variant == .sphere ? 0.05 : 0) * warp.k
-        let riders = glyphs.indices.filter { rides(glyphs[$0]) }.sorted { (roster.order[glyphs[$0].task.id] ?? .max, glyphs[$0].task.id) < (roster.order[glyphs[$1].task.id] ?? .max, glyphs[$1].task.id) }
+        let riders = glyphs.indices.filter { rides(glyphs[$0]) }.sorted { (roster.order[glyphs[$0].mate.id] ?? .max, glyphs[$0].mate.id) < (roster.order[glyphs[$1].mate.id] ?? .max, glyphs[$1].mate.id) }
         for (index, i) in riders.enumerated() {
-            if let orbit = glyphs[i].orbit, offsets[glyphs[i].task.id] ?? .zero == .zero {
+            if let orbit = glyphs[i].orbit, offsets[i] == .zero {
                 let projected = PhoneSceneRoster.projected(orbit, flatten: flat, radialScale: shrink)
                 glyphs[i].point = CGPoint(x: glyphs[i].center.x + projected.point.x, y: glyphs[i].center.y + projected.point.y)
                 glyphs[i].depth = projected.depth
@@ -768,42 +928,33 @@ final class PhoneSceneMotion: @unchecked Sendable {
     private static func rides(_ g: Glyph) -> Bool {
         !g.unknown && !g.programPart && g.star < 0.5 && g.unfold >= 1 && g.alpha >= 1 && g.orbit != nil && g.group == "home"
     }
-    /// Ease each pinned crewmate to its place in the sky and back (INF-3634), as the desktop's applyStars: it rises once
-    /// it has arrived, a little nearer than the orbit's middle; one leaving keeps its glint fading where it hangs. Returns
-    /// every drawn glyph the stars move, keyed by task id; the members keep their orbit places, so a star returning to a
-    /// seat glides back from the orbit it never left.
-    private func applyStars(_ places: [String: CGPoint], now: Double, snap: Bool, settled: Bool, dt: Double) -> [String: Glyph] {
-        let tuning = CharacterCatalog.shared.fixedStars
-        let blend = snap ? 1 : min(dt * tuning.blendRate, 1), glide = snap ? 1 : min(dt * tuning.placeRate, 1)
-        var drawn: [String: Glyph] = [:]
-        for id in Array(members.keys) {
-            guard var member = members[id] else { continue }
-            let place = places[id]
-            if member.left == nil && !member.glyph.unknown {
-                let target = place != nil && member.glyph.unfold >= 1 ? 1.0 : 0.0
-                member.star += (target - member.star) * blend
-                if target == 0 && member.star < 0.001 { member.star = 0 }
-                if let place {
-                    if member.star < 0.02 || member.starPlace == nil { member.starPlace = place }
-                    else if let at = member.starPlace {
-                        member.starPlace = CGPoint(x: at.x + (place.x - at.x) * glide, y: at.y + (place.y - at.y) * glide)
-                    }
-                }
-                members[id] = member
+    /// Ease a pinned crewmate to its place in the sky and back (INF-3634), as the desktop's applyStars: it rises once it
+    /// has arrived, a little nearer than the orbit's middle; one leaving keeps its glint fading where it hangs. Returns
+    /// its glyph as the star draws it, or nil for one with none; the member keeps its orbit place, so a star returning to
+    /// a seat glides back from the orbit it never left.
+    private static func star(_ member: Member, now: Double, blend: Double, glide: Double, settled: Bool) -> Glyph? {
+        guard member.star != 0 || member.hung != nil else { return nil }
+        if member.left == nil && !member.glyph.unknown {
+            let target = member.hung != nil && member.glyph.unfold >= 1 ? 1.0 : 0.0
+            member.star += (target - member.star) * blend
+            if target == 0 && member.star < 0.001 { member.star = 0 }
+            if let place = member.hung {
+                if let at = member.starPlace, member.star >= 0.02 {
+                    member.starPlace = CGPoint(x: at.x + (place.x - at.x) * glide, y: at.y + (place.y - at.y) * glide)
+                } else { member.starPlace = place }
             }
-            guard member.star > 0, let at = member.starPlace else { continue }
-            let k = member.star * member.star * (3 - 2 * member.star)
-            var glyph = member.glyph
-            if member.left == nil {
-                let point = CGPoint(x: glyph.center.x + at.x, y: glyph.center.y + at.y)
-                glyph.point = CGPoint(x: glyph.point.x + (point.x - glyph.point.x) * k, y: glyph.point.y + (point.y - glyph.point.y) * k)
-                glyph.depth += (tuning.depth - glyph.depth) * k
-            }
-            glyph.star = k
-            glyph.twinkle = PhoneFixedStars.twinkle(seed: PhoneFixedStars.seed(id), now: now, settled: settled)
-            drawn[id] = glyph
         }
-        return drawn
+        guard member.star > 0, let at = member.starPlace else { return nil }
+        let k = member.star * member.star * (3 - 2 * member.star)
+        var glyph = member.glyph
+        if member.left == nil {
+            let point = CGPoint(x: glyph.center.x + at.x, y: glyph.center.y + at.y)
+            glyph.point = CGPoint(x: glyph.point.x + (point.x - glyph.point.x) * k, y: glyph.point.y + (point.y - glyph.point.y) * k)
+            glyph.depth += (CharacterCatalog.shared.fixedStars.depth - glyph.depth) * k
+        }
+        glyph.star = k
+        glyph.twinkle = PhoneFixedStars.twinkle(seed: PhoneFixedStars.seed(glyph.mate.id), now: now, settled: settled)
+        return glyph
     }
     /// Ride the plane's turn, then close on the target by the nearest way round, its radius and plane with it.
     private static func glide(_ place: inout PhoneSceneRoster.Orbit, toward goal: PhoneSceneRoster.Orbit, _ eased: Double) {
@@ -815,6 +966,7 @@ final class PhoneSceneMotion: @unchecked Sendable {
         place.plane += (goal.plane - place.plane) * eased
         place.turn = goal.turn
         place.galaxy = goal.galaxy; place.along = goal.along; place.spiral = goal.spiral; place.reach = goal.reach
+        place.web = goal.web; place.webPlace = goal.webPlace; place.webTurn = goal.webTurn
     }
     private static func duration(_ base: Double, glyph: Glyph, home: CGPoint, from: CGPoint? = nil) -> Double {
         guard glyph.group != "home" else { return base / 1000 }

@@ -1,0 +1,11 @@
+reviewed ar/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed de/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed es/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed fr/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed ja/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed ko/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed pt-br/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed ru/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed vi/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed zh-hans/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b
+reviewed zh-hant/the-crews-browser.md #take-control read=777a11b0373f0f83 lines=71b22791,f5a57f0b

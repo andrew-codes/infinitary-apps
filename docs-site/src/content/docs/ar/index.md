@@ -1,13 +1,4 @@
 ---
-source:
-  start:
-    "dd5e4d499e16b2ff"
-  "#how-a-task-goes":
-    "d7909d8012fdfc1e"
-  "#your-own":
-    "f3732e6db15a8581"
-  "#next":
-    "f5989e32022b6bee"
 title: ما هو Infinitary
 description: Infinitary هو استوديو الذكاء الاصطناعي الخاص بك، تطبيق لسطح المكتب يتولى فيه نائب القبطان وطاقم من أفراد الذكاء الاصطناعي العمل على حاسوبك.
 ---

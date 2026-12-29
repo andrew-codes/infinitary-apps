@@ -3,7 +3,8 @@
  * approved plan for a waiting Claude crewmate's cache: a look goes while the
  * task waits for a wake the app times - its watched checks or run, or a
  * check-back or hold due at 58 minutes or later, whose wake the gate sweep
- * may bring past the cache's hour - when Claude served the conversation's
+ * may bring past the cache's hour, or a reviewer's builder, whose answer the
+ * app brings (issue #2533's approved plan) - when Claude served the conversation's
  * last request, its newest cache write was the one-hour
  * lifetime, and that request began 50 to under 58 minutes ago. Never while
  * something else moves or holds the task, never after a five-minute write.
@@ -158,6 +159,10 @@ describe("quietLookDue over every combination of its facts", () => {
       { wait: undefined, untilPastWindow: undefined },
       { wait: CHECKS, untilPastWindow: undefined },
       { wait: { kind: "run", name: "Release", runId: 4211 }, untilPastWindow: undefined },
+      {
+        wait: { kind: "builder", builder: "INF-7", owes: "findings" },
+        untilPastWindow: undefined,
+      },
       ...[false, true].flatMap((past) => [
         {
           wait: {
@@ -213,7 +218,7 @@ describe("quietLookDue over every combination of its facts", () => {
                         wrong.push(`${JSON.stringify(c)}: ${got}, expected ${want}`);
                     }
     expect(wrong).toEqual([]);
-    expect(cases).toBe(7 * 2 * 3 * 3 * 2 * 8 * 6 * 2 * 2);
+    expect(cases).toBe(8 * 2 * 3 * 3 * 2 * 8 * 6 * 2 * 2);
   });
 });
 

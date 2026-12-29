@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "e463f02983938130"
-  "#share-a-card":
-    "4e31fa48fac0f0a7"
-  "#after-you-share":
-    "3ddb13ffc16c7402"
-  "#what-people-with-the-link-can-do":
-    "cf608332f2306fd0"
-  "#what-came-in-from-the-link":
-    "684ca5c38af7a9cb"
-  "#free-links":
-    "f0e2ca74a5aec849"
-  "#sealed-so-we-cannot-read-it":
-    "2d608dd67a1b25da"
 title: Eine Karte als Link teilen
 description: Schick eine Karte an wen du willst, als Webseite, die man lesen, auf der man abstimmen und Notizen hinterlassen kann, sieh in Infinitary, was die anderen gesagt haben, und beende den Link, wenn du fertig bist.
 ---
@@ -22,8 +7,6 @@ Du kannst eine Karte als Link teilen.
 Wer den Link hat, sieht die Karte auf einer Webseite, so gezeichnet, wie Infinitary sie zeichnet, auf einem Computer oder einem Telefon.
 Man kann über ihre Optionen und Schaltflächen abstimmen und Notizen zu ihren Wörtern und Bildern hinterlassen, live mit allen anderen, die den Link haben, und du siehst auf der Karte in Infinitary, was sie gesagt haben.
 Es gibt keine Konten und keine Berechtigungen: Der Link ist der Zugang.
-
-Teilen funktioniert ab 0.8.20 in Alpha- und stabilen Versionen.
 
 ## Eine Karte teilen {#share-a-card}
 
@@ -36,7 +19,7 @@ Nichts verlässt deinen Computer, bevor du auf **Link erstellen** drückst.
 Das Fenster zeigt die Seite, die andere sehen werden, und was du ändern kannst, bevor sie hinausgeht:
 
 - **Auszublendende Wörter**: Markiere Wörter auf der Seite und drück **Markierte Wörter ausblenden**, oder gib sie ein. Sie werden überall ausgeblendet, wo sie vorkommen.
-- **Gefundene private Angaben**: Dateipfade, die Namen deiner Computer, E-Mail-Adressen und Netzwerkadressen sind ausgeblendet, bis du sie zeigst. Schlüssel und Tokens werden nie gezeigt.
+- **Gefundene private Angaben**: Dateipfade, die Namen deiner Computer, E-Mail-Adressen und Netzwerkadressen sind ausgeblendet, bis du sie zeigst. Das gilt auch für einen Wert nach einem Namen wie `API_KEY=`, `token:` oder `--password`. Er steht als **Mögliches Passwort oder Schlüssel** in der Liste, weil er gewöhnlicher Text sein kann. Schlüssel und Tokens in einem Format, das Infinitary kennt, werden nie gezeigt.
 - **Bilder**: Text in einem Bild wird nicht gefunden, lass also ein Bild weg, das etwas Privates zeigt. Bilder verlieren ihre versteckten Metadaten, etwa wo sie aufgenommen wurden.
 - **Dein Name auf der Seite**: optional. Niemand prüft ihn.
 - **Link gilt**: wie viele Tage der Link offen bleibt.
@@ -46,6 +29,17 @@ Angehängte Dateien bleiben auf deinem Computer, und die Seite nennt nur ihre Na
 Eine Karte, die eigene Skripte ausführt, zeigt im Web nur eine Warnseite, und das Fenster sagt das, bevor du den Link erstellst.
 
 Karten, die sich anmelden, bezahlen, ein Geheimnis öffnen oder um deine Zustimmung bitten, lassen sich nicht teilen, ebenso wenig Karten, die Infinitary selbst stellt.
+
+## Vorschau in Beiträgen und Chats {#preview-in-posts-and-chats}
+
+Wenn du einen Link postest, zeigen Apps ein Bild und einen Titel dazu.
+Das Teilen-Fenster zeigt genau das, was sie zeigen werden: deinen Namen, ob die Karte eine Rückmeldung möchte oder zum Lesen ist, wie viele Auswahlmöglichkeiten sie hat und bis wann sie offen ist, nie ein Wort der Karte.
+Wer den Link sieht, sieht beides, Apps können beides behalten, nachdem der Link endet, und unser Teilen-Dienst kann beides lesen, während er eine Anfrage nach dem Link beantwortet.
+
+Schalte **Vorschau in Beiträgen und Chats** aus, um dasselbe Bild wie jeder andere Link zu zeigen; der nächste Link beginnt mit deiner letzten Wahl.
+Eine Karte, die Skripte ausführt, zeigt immer dieses Bild.
+Um einem schon erstellten Link eine Vorschau zu geben, drücke **Link aktualisieren** und kopiere den Link dann neu, denn seine Adresse hat sich geändert.
+Das Fenster bietet das nur an, solange unser Teilen-Dienst Vorschauen annimmt.
 
 ## Nachdem du geteilt hast {#after-you-share}
 
@@ -86,6 +80,8 @@ In deiner ersten Woche des Teilens liegt die Grenze bei 3 Links mit bis zu 7 Tag
 
 Die Karte wird auf deinem Computer mit einem Schlüssel versiegelt, der Teil des Links ist, nach dem `#`.
 Browser senden diesen Teil nie, also behält der Teilen-Dienst nur, was er nicht öffnen kann.
+Öffnet ein Browser einen Link zum ersten Mal, sagt seine Seite das, und der Teilen-Dienst zählt einen Betrachter, ohne Adresse und ohne etwas, das den Link oder den Browser benennt.
+Das Bild und der Titel in **Vorschau in Beiträgen und Chats** sind der einzige Teil, den er lesen kann, und nur, während er eine Anfrage nach dem Link beantwortet.
 Siehe [Was deinen Computer verlässt](/de/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Eine Organisation kann das Teilen mit `disableCardSharing` ausschalten; siehe [Infinitary in deiner Organisation verwalten](/de/manage-in-your-organization/).

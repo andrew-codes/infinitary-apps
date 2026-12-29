@@ -78,11 +78,14 @@ class PushJourney : AlertJourney() {
         tap(By.res("settings-button"))
         showThisPhoneSide()
         // This phone's Notifications row says its short state; its page holds the whole line.
-        settingsReveal(By.res("settings-notifications").hasDescendant(By.text(PhoneMessages.`phoneSettingsStateOn`())), "Notifications reads On").click()
+        settingsReveal(By.res("settings-notifications").hasDescendant(By.text(PhoneMessages.`phoneSettingsStateOn`())), "Notifications reads On").tapWhenStill()
         val state = settingsReveal(By.res("push-state"), "Settings' Notifications line")
         assertTrue(state.text, state.text.startsWith("On."))
         picture("push-settings-on")
         tap(By.res("settings-back"))
+        // While a page is open the system Back returns to the list, so a press before the list shows is spent there and
+        // Settings stays open.
+        settingsReveal(By.res("settings-notifications"), "Back from Notifications shows the This phone side")
         back()
 
         // In front with this computer in reach, Home shows a new card itself, and its push posts no alert.
@@ -115,7 +118,7 @@ class PushJourney : AlertJourney() {
         assertEquals("The first card's alert stays", listOf(first), posted())
 
         // The tap shows that very card, with no paging.
-        requireVisible(By.textContains(title), "the alert naming the first card").click()
+        requireVisible(By.textContains(title), "the alert naming the first card").tapWhenStill()
         reach()
         if (!restsOn(title)) fail("The alert's tap opens its card: ${shownTitles()}\n${dump()}")
         picture("push-opened")
@@ -148,8 +151,7 @@ class PushJourney : AlertJourney() {
      * does, a card push at high priority.
      */
     private fun deliver(kind: String, timeout: Long = REACH_MS) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
+        if (CardNodes.waitUntil(timeout, 250) {
             val messages = home("push-state", method = "GET").getJSONArray("fcm")
             for (index in handed until messages.length()) {
                 val message = messages.getJSONObject(index)
@@ -160,10 +162,10 @@ class PushJourney : AlertJourney() {
                 assertEquals("$payload", TOKEN, payload.getString("token"))
                 val high = payload.getJSONObject("android").getString("priority") == "HIGH"
                 runBlocking { withContext(Dispatchers.Main) { alerts.arrived(data, high) } }
-                return
+                return@waitUntil true
             }
-            SystemClock.sleep(250)
-        }
+            false
+        }) return
         fail("The stand-in relay never sent a $kind message")
     }
 

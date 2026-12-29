@@ -1,4 +1,5 @@
-import { COMPUTER, HERE } from "@shared/deviceNames";
+import { COMPUTER, PLACE_SAID } from "@shared/deviceNames";
+import { said, saidPart } from "@shared/i18n/said";
 import { PERSONAL_READ_FIELD, type PersonalRead, personalReadOf } from "@shared/personalSet";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { CrewCore } from "./crewCore";
@@ -21,16 +22,18 @@ export async function notePersonalRead(
     ? await core.options.personalVersion?.(withPlugins)
     : core.options.machines?.personalOf?.(taskId);
   if (!version) return;
-  const computer = local
-    ? undefined
-    : (core.options.machines?.nameOf(machine) ?? `another ${COMPUTER.one}`);
+  const there = local ? undefined : { name: core.options.machines?.nameOf(machine) };
+  const computer = there && (there.name ?? `another ${COMPUTER.one}`);
   const last = personalReadOf(core.options.tasks.timeline(taskId));
   const where = last && ("home" in last ? undefined : last.computer);
   if (last?.version === version.version && where === computer) return;
   const read: PersonalRead = computer ? { ...version, computer } : { ...version, home: true };
   core.options.tasks.note(
     taskId,
-    `Read the personal instructions and skills, version ${version.version.slice(0, 12)}, on ${computer ?? HERE.this}.`,
+    said("recordNoteCrewPersonalRead", {
+      version: version.version.slice(0, 12),
+      computer: there ? (there.name ?? saidPart("recordNoteCrewAnotherComputer")) : PLACE_SAID.this,
+    }),
     { news: false, data: { [PERSONAL_READ_FIELD]: read } },
   );
 }

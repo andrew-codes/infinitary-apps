@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "put-off-keeps-picks",
+      "kind": "improvement",
+      "title": "A card you put off comes back with your picks",
+      "body": "When a card you put off comes back, by a Not until choice or by asking in its thread to see it later, it now keeps the answers you had picked, and, when you asked in its thread, the words and notes you had left in its reply field. This holds on every window and on your phone. Before, the card came back empty, and you had to pick again.",
+      "area": "cards",
+      "noPicture": "The returned card looks like any card with its picks filled in; what is new is that they survive the time it was away, which a still picture cannot show.",
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

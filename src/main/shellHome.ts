@@ -1,6 +1,8 @@
 import type { FirstMates } from "@core/devices/firstMates";
 import { JoinedHome } from "@core/devices/joinedHome";
+import { endEveryContainer } from "@core/environments/computerEnvironments";
 import { workFromWindow } from "@core/helper/fromWindow";
+import { takeStopsLeftHere } from "@core/homeMove/leavingStops";
 import type { HomeHandOver } from "@core/homeMove/outgoing";
 import { HOME_MOVING, setAsideRecord, WAY_BACK_KEY } from "@core/homeMove/record";
 import { HERE } from "@shared/deviceNames";
@@ -197,18 +199,36 @@ export class ShellHome {
     await this.stopHome().catch((error: unknown) =>
       console.warn(`[shell] the first mate did not stop cleanly: ${String(error)}`),
     );
+    const work = this.options.work;
+    let aside: string | null = null;
     try {
-      if (userData) setAsideRecord(userData, handOver.move, [HOME_MOVING, WAY_BACK_KEY]);
+      if (userData) aside = setAsideRecord(userData, handOver.move, [HOME_MOVING, WAY_BACK_KEY]);
     } catch (error) {
       console.warn(`[shell] could not set the moved record aside: ${String(error)}`);
     }
+    // A move leaves each task's stops here for this computer's work to run
+    // (docs/leftover-programs.md, "A first mate's move"); the copy a
+    // takeover started from carried them, so a step-down leaves them aside.
+    if (aside && work && !handOver.steppedDown)
+      await takeStopsLeftHere(aside, work.dataDir, (line) => console.warn(`[shell] ${line}`)).catch(
+        (error: unknown) =>
+          console.warn(
+            `[shell] the stops registered here stay with the moved record: ${String(error)}`,
+          ),
+      );
+    // Its tasks run on under the first mate that took over, in containers of their own, so nothing
+    // closes these. In a move each task left first, and its container with it.
+    if (userData && handOver.steppedDown)
+      await endEveryContainer({
+        dataDir: userData,
+        log: (line) => console.warn(`[shell] ${line}`),
+      });
     const joinedAt = this.host.now();
     this.host.firstMates.joinAsTop(handOver.grant, joinedAt, handOver.name);
     this.options.joined.keepHomeNumber(handOver.homeNumber);
     if (handOver.steppedDown) this.options.joined.keepSteppedDown(handOver.steppedDown);
     // It stays a computer that runs work: its work keeps the same grant and
     // starts in the background, as a Mac that joined does.
-    const work = this.options.work;
     if (work) {
       const outcome = await workFromWindow({
         dataDir: work.dataDir,

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unread-prompt-facts-told-again",
+      "reason": "When a running crewmate's next prompt comes back unread, the directions, review assignment and other facts it carried are sent again with its messages. Nothing on screen differs, the timing is narrow, and no case of a missed fact was found in real use."
+    }
+  ]
+}

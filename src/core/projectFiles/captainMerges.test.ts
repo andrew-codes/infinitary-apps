@@ -254,7 +254,7 @@ it.each([
     sha: AUTONOMY_SHA,
   });
   expect(captainMergeCommits(changes, "project")).toEqual(
-    already ? [] : [{ sha: AUTONOMY_SHA, ...(from ? { from } : {}) }],
+    already ? [] : [{ sha: AUTONOMY_SHA, ...(from ? { from, source: SETTLE_HEAD } : {}) }],
   );
 });
 

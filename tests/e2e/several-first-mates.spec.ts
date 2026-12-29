@@ -11,6 +11,7 @@ import { say } from "./claudeSeat";
 import { openDevices } from "./deviceFixtures";
 import { launchApp } from "./launch";
 import { ANSWER_PROMPT_MARKER, MOCK_ANSWER_TITLE, startMockProvider } from "./mockProvider";
+import { joinByLink } from "./replacedPage";
 import {
   afterStandIn,
   type ServiceManagerStandIn,
@@ -146,9 +147,7 @@ test("keeps its own first mate beside another computer's, switches by the top li
       const invite = await pro.page.evaluate(() =>
         window.infinitary.devices.invite({ kind: "mac" }),
       );
-      await page.evaluate((link) => {
-        void window.infinitary.devices.join(link);
-      }, invite.link);
+      await joinByLink(page, invite.link);
       await expect(page.locator("[data-first-mate-switcher]")).toBeVisible({ timeout: 60_000 });
       await expect(page.locator("[data-remote-control]")).toHaveAttribute(
         "data-remote-control",
@@ -225,9 +224,7 @@ test("keeps its own first mate beside another computer's, switches by the top li
       const invite = await pro.page.evaluate(() =>
         window.infinitary.devices.invite({ kind: "mac" }),
       );
-      await page.evaluate((link) => {
-        void window.infinitary.devices.join(link);
-      }, invite.link);
+      await joinByLink(page, invite.link);
       await expect(page.locator("[data-first-mate-switcher]")).toBeVisible({ timeout: 60_000 });
       await pick(mini.app, page, "Mac mini");
       await expect(page.locator("[data-first-mate-own]")).toBeVisible({ timeout: 30_000 });
@@ -271,9 +268,7 @@ test("beside the first mate its window started, keeps the other first mate, swit
         const invite = await pro.page.evaluate(() =>
           window.infinitary.devices.invite({ kind: "mac" }),
         );
-        await first.page.evaluate((link) => {
-          void window.infinitary.devices.join(link);
-        }, invite.link);
+        await joinByLink(first.page, invite.link);
         await expect(first.page.locator("[data-first-mate-switcher]")).toBeVisible({
           timeout: 60_000,
         });

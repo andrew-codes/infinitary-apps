@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "claude-first-mate-commands-release",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "A Claude first mate uses less of your allowance on the app's tools",
+      "body": "A first mate on Claude now reaches the app's own tools, such as cards, tasks and crew, as short commands instead of full tool definitions, as alpha builds already do. Each request sends the model about 11,000 fewer tokens. Each of its conversations starts over once after the update.",
+      "noPicture": "Nothing on screen changes: the first mate shows the same cards, tasks and answers.",
+      "noDocsSite": "No docs site page describes how the first mate calls the app's tools; the first mate's page shows the same cards and conversation.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

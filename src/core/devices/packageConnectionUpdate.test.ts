@@ -9,11 +9,9 @@ import {
   type SystemPackageKind,
   UPDATE_SAVE_LIMIT_MS,
   WORK_PACKAGE_ORDER,
-  WORK_PROGRESS_ORDER,
 } from "@shared/workUpdate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOME_APP, stops, world } from "../../../tests/helpers/computerUpdateWorld";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
   type Account,
@@ -26,9 +24,8 @@ import { CONTRACT_CHANGES } from "../connection/contractChanges";
 import { installPackageHere, packageKindHere } from "../helper/packageInstall";
 import * as platform from "../platform";
 import { PACKAGE_TYPE_FILE } from "../update/linuxInstall";
+import * as dial from "./dial";
 import { RemoteLoginRefusedError } from "./remoteLogin";
-
-keepCrewGroupsOff();
 
 /**
  * A joined Linux computer that runs Infinitary from its Ubuntu package, with
@@ -78,6 +75,8 @@ async function ubuntuComputer(
     nudge?: boolean;
     /** A SHA-256 the order names that the deb does not match. */
     named?: string;
+    /** The home's answer holds back its end after the deb's last byte, until the computer lets it go. */
+    endHeld?: boolean;
     /** What its own resources say it was installed from. */
     packageKind?: SystemPackageKind | null;
     /** Bytes the deb carries beyond its small fixture. */
@@ -117,6 +116,7 @@ async function ubuntuComputer(
       bytes,
       lines: { deb: LINE, rpm: RPM_LINE },
       ...(options.named ? { named: options.named } : {}),
+      ...(options.endHeld ? { endHeld: true } : {}),
     },
   });
   const there = standInSudo(account);
@@ -284,18 +284,24 @@ describe("a joined Ubuntu package computer with no SSH server", () => {
     expect(there.installed()?.equals(bytes)).toBe(true);
   });
 
-  it("refuses an account that cannot install software with the line for someone who can", async () => {
-    const { at, there } = await ubuntuComputer("not-a-sudoer");
-    const answer = at.computers.update(at.deviceId, {
-      password: PASSWORD,
-      packageFallback: true,
-      connection: true,
-    });
-    await expect(answer).rejects.toThrow(m.devicesPackageAdminLine({ line: LINE }));
-    await expect(answer).rejects.toThrow(m.devicesPackageCannotInstall({ device: "Mac mini" }));
-    expect(there.installed()).toBeNull();
-    expect(at.work.version(at.deviceId)?.app).toBe(OLD);
-  });
+  it.each([
+    ["classic sudo, after the password", "not-a-sudoer"],
+    ["sudo-rs, before any prompt", "sudo-rs-refused"],
+  ] as const)(
+    "refuses an account that cannot install software with the line for someone who can, as %s refuses it",
+    async (_sudo, account) => {
+      const { at, there } = await ubuntuComputer(account);
+      const answer = at.computers.update(at.deviceId, {
+        password: PASSWORD,
+        packageFallback: true,
+        connection: true,
+      });
+      await expect(answer).rejects.toThrow(m.devicesPackageAdminLine({ line: LINE }));
+      await expect(answer).rejects.toThrow(m.devicesPackageCannotInstall({ device: "Mac mini" }));
+      expect(there.installed()).toBeNull();
+      expect(at.work.version(at.deviceId)?.app).toBe(OLD);
+    },
+  );
 
   it("leaves an older computer to Remote Login, and with none reaching it names the line that updates it there", async () => {
     const { at, there } = await ubuntuComputer("password", {
@@ -357,23 +363,42 @@ describe("a joined Ubuntu package computer with no SSH server", () => {
     expect(answer).toEqual({ asks: "package-address" });
   });
 
-  it("refuses a package that does not match the SHA-256 the order named, and installs nothing", async () => {
-    const { at, there } = await ubuntuComputer("password", { named: "0".repeat(64) });
-    const answer = at.computers.update(at.deviceId, {
-      password: PASSWORD,
-      packageFallback: true,
-      connection: true,
+  // INF-17044, the flake verify run 51433176453 showed on Linux: root's step
+  // checks the deb as soon as its last byte comes and ends, before or after
+  // the home's answer ends. Each order is forced, and the refusal is the same.
+  const ORDERS = [
+    { first: "root's step", account: "password", endHeld: true, fetch: "rejected" },
+    { first: "the home's answer", account: "held-check", endHeld: false, fetch: "fulfilled" },
+  ] as const;
+  for (const order of ORDERS)
+    it(`refuses a package that does not match the SHA-256 the order named, and installs nothing, when ${order.first} ends first`, async () => {
+      const { at, there } = await ubuntuComputer(order.account, {
+        named: "0".repeat(64),
+        endHeld: order.endHeld,
+      });
+      const fetches = vi.spyOn(dial, "fetchFromHome");
+      const settled = () => fetches.mock.settledResults.map((result) => result.type);
+      const answer = at.computers.update(at.deviceId, {
+        password: PASSWORD,
+        packageFallback: true,
+        connection: true,
+      });
+      if (order.account === "held-check") {
+        await expect.poll(settled, { timeout: 8_000 }).toEqual(["fulfilled"]);
+        there.release();
+      }
+      const [unverified] = remoteLoginWords.refused("build-unverified", {
+        address: "Mac mini",
+        name: "Mac mini",
+        doing: "update",
+      });
+      await expect(answer).rejects.toThrow(unverified);
+      // The transfer was let go when root's step ended first, and ended whole otherwise.
+      expect(settled()).toEqual([order.fetch]);
+      expect(there.asked()).not.toBe("");
+      expect(there.installed()).toBeNull();
+      expect(at.work.version(at.deviceId)?.app).toBe(OLD);
     });
-    const [unverified] = remoteLoginWords.refused("build-unverified", {
-      address: "Mac mini",
-      name: "Mac mini",
-      doing: "update",
-    });
-    await expect(answer).rejects.toThrow(unverified);
-    expect(there.asked()).not.toBe("");
-    expect(there.installed()).toBeNull();
-    expect(at.work.version(at.deviceId)?.app).toBe(OLD);
-  });
 
   it("starts no sudo for an order sent to a run that is not from the Ubuntu package", async () => {
     const { at, there, bytes } = await ubuntuComputer("password", { packageKind: null });

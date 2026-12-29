@@ -71,7 +71,8 @@ export function QuestionBubble({
         boxSizing: "border-box",
         padding: "3px 10px",
         border: 0,
-        borderRadius: "4px 11px 11px 11px",
+        borderRadius:
+          "calc(4px * var(--corners, 1)) calc(11px * var(--corners, 1)) calc(11px * var(--corners, 1))",
         background: "color-mix(in srgb, var(--fg-1) 8%, transparent)",
         textAlign: "start",
         cursor: interactive ? "pointer" : "default",

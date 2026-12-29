@@ -10,10 +10,16 @@ public struct PhoneOwnTheme: Codable, Hashable, Sendable, Identifiable {
     public let base: String
     /// Each CSS color token by its name, such as `--bg-0`, as the window's own sheet has it.
     public let tokens: [String: String]
+    /// The theme's look (docs/themes.md, "A theme's look") as the same kind of tokens, for cards and panels alone: the
+    /// app's own rows and sheets take only `tokens`. A theme with no look, and an older computer, send none.
+    public let look: [String: String]?
 
-    public init(id: String, name: String, base: String, tokens: [String: String]) {
-        self.id = id; self.name = name; self.base = base; self.tokens = tokens
+    public init(id: String, name: String, base: String, tokens: [String: String], look: [String: String]? = nil) {
+        self.id = id; self.name = name; self.base = base; self.tokens = tokens; self.look = look
     }
+
+    /// What a card's or panel's page takes: the colors, then the look over them.
+    public var frameTokens: [String: String] { tokens.merging(look ?? [:]) { _, look in look } }
 
     public var isDark: Bool { base == "dark" }
 }

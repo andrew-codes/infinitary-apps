@@ -1,3 +1,5 @@
+import * as m from "@shared/i18n/messages.generated";
+import { RecognizerError } from "@shared/voiceRecognizer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { offerDictationField } from "../voice/dictationFields";
 import { voiceController } from "../voice/voiceController";
@@ -154,6 +156,39 @@ describe('a recording that ends (docs/composer.md, "Voice")', () => {
       transcribing: false,
       inputText: "keep this",
       voiceNotice: { kind: "error", message: TRANSCRIBE_FAILED },
+    });
+  });
+
+  // #1503: a graphics card too small for the speech model showed only that
+  // the recording could not be transcribed, so nobody could tell why.
+  it("says the graphics card lacks the memory when that is why a recording has no words", async () => {
+    await record();
+
+    state().acceptRecording();
+    transcribed.reject(new RecognizerError("graphics-memory", "graphics-memory"));
+    await settle();
+
+    expect(state()).toMatchObject({
+      transcribing: false,
+      voiceNotice: { kind: "error", message: m.shellTranscribeGraphicsMemory() },
+    });
+    expect(m.shellTranscribeGraphicsMemory()).not.toBe(TRANSCRIBE_FAILED);
+  });
+
+  // #1366, #1545: a card that cannot run the speech model at all showed the same bare line.
+  it("says the graphics card cannot run dictation when that is why a recording has no words", async () => {
+    await record();
+
+    state().acceptRecording();
+    transcribed.reject(new RecognizerError("graphics-f16", "graphics-f16"));
+    await settle();
+
+    expect(state()).toMatchObject({
+      transcribing: false,
+      voiceNotice: {
+        kind: "error",
+        message: "Dictation cannot run on this computer's graphics card. You can still type.",
+      },
     });
   });
 

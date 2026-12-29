@@ -1,10 +1,10 @@
 /* The task board, the Tasks panel's card (./cards/board.tsx;
    docs/task-board.md; the design skill's components/now/TaskBoard): under
-   the app's own title row, one row of its own - the count, the project
-   chips and Find - and its views, then Waiting on you above the view - the
-   Board's three columns, or one lane as a paged list - the foot and its
-   live line. The card fills the stage's height, so the board's own rows
-   and its foot stay while its body scrolls; a page bounds what it draws. */
+   the app's own title row, one row of its own - its views, the project
+   chips and Find - then Waiting on you above the view - the Board's three
+   columns, or one lane as a paged list - and its live line. The card fills
+   the stage's height, so the board's own row stays while its body scrolls;
+   a page bounds what it draws. */
 
 .fm-board {
   width: 100%;
@@ -16,10 +16,13 @@
   color: var(--fg-2);
 }
 
+/* One row while the views, the chips and Find fit; otherwise the chips and
+   Find take a second together, and no view is cut to make room. */
 .fm-board-chrome {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--line-1);
   flex-shrink: 0;
@@ -30,6 +33,16 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg-3);
+}
+
+/* The chips at its start and Find at its end; Find gives up width before the
+   two would take a row of their own. */
+.fm-board-narrowing {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .fm-board-chips {
@@ -67,8 +80,11 @@
 .fm-board-find-field {
   position: relative;
   display: flex;
-  flex: 0 1 220px;
-  min-width: 120px;
+  /* A width, not a flex basis: the row wraps by it, and by a basis it would
+     wrap by the input's own longer width. */
+  width: 104px;
+  flex: 1 1 auto;
+  max-width: 180px;
   margin-inline-start: auto;
 }
 
@@ -79,14 +95,14 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--surface-input);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
   outline: none;
 }
 
 .fm-board-find:focus {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 
@@ -116,15 +132,13 @@
   white-space: nowrap;
 }
 
-/* The views: Board, Backlog, Done · 7d, and Earlier matches while Find has
-   words, each with its whole count; the pressed one is the view shown. */
+/* The views: Board, Backlog, Done · 7d, Earlier matches while Find has
+   words, and Dropped · 7d, each with its whole count; the pressed one is the view shown. */
 .fm-board-views {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-4);
-  border-bottom: 1px solid var(--line-1);
-  flex-shrink: 0;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -195,12 +209,6 @@
   font-size: var(--text-sm);
   color: var(--fg-3);
   padding: var(--space-1) 0;
-}
-
-.fm-board-rule {
-  border: none;
-  border-top: 1px solid var(--line-1);
-  margin: 0;
 }
 
 /* The Board's three columns of work not yet done: Backlog, Queued and Working. */
@@ -315,11 +323,6 @@
   min-width: 156px;
 }
 
-.fm-board-column + .fm-board-column {
-  border-inline-start: 1px solid var(--line-1);
-  padding-inline-start: var(--space-3);
-}
-
 /* A tile and what rides with it: its ⋯ menu and a move's confirmation. */
 .fm-board-card {
   position: relative;
@@ -401,21 +404,6 @@
   min-width: 0;
 }
 
-.fm-board-tile-project {
-  margin-inline-start: auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  max-width: 50%;
-}
-
-@container (max-width: 199px) {
-  .fm-board-tile-project {
-    display: none;
-  }
-}
-
 .fm-board-tile-title {
   font-size: var(--text-base);
   line-height: var(--leading-body);
@@ -487,7 +475,7 @@
 
 .fm-board-tile[data-board-row] {
   display: grid;
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(0, 14rem);
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) minmax(0, 14rem);
   align-items: center;
   column-gap: var(--space-3);
   padding: var(--space-1) var(--space-3);
@@ -506,15 +494,23 @@
   border-color: var(--line-2);
 }
 
-.fm-board-tile[data-board-row] .fm-board-tile-project {
-  margin-inline-start: 0;
-}
-
 .fm-board-tile[data-board-row] .fm-board-tile-title,
 .fm-board-tile[data-board-row] .fm-board-tile-status,
 .fm-board-tile[data-board-row]:hover .fm-board-tile-status,
 .fm-board-tile[data-board-row]:focus-visible .fm-board-tile-status {
   -webkit-line-clamp: 1;
+}
+
+/* Where Find's words matched a row of Earlier matches, on a line of its own
+   under the title, cut at the row's end. */
+.fm-board-tile-match {
+  grid-column: 2 / -1;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fm-board-rows .fm-board-more {
@@ -526,6 +522,10 @@
   .fm-board-tile[data-board-row] {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
+  }
+
+  .fm-board-tile-match {
+    grid-column: 1;
   }
 
   .fm-board-rows .fm-board-more {
@@ -601,10 +601,6 @@
     box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.fm-board-column + .fm-board-column::before {
-  inset-inline-start: calc(var(--space-3) / 2);
-}
-
 .fm-board-lane[data-board-accepts="yes"]::before {
   background: var(--accent-dim);
   box-shadow: inset 0 0 0 1px var(--line-2);
@@ -629,7 +625,8 @@
   cursor: grabbing;
 }
 
-/* The Drop task tray, in the foot only while a tile is in the air. */
+/* The Drop task tray, under the body only while a tile is in the air: it
+   takes its height from the body's end, so no tile moves. */
 .fm-board-tray {
   padding: 2px var(--space-3);
   border: 1px dashed var(--line-2);
@@ -661,32 +658,6 @@
   flex-shrink: 0;
   font-size: var(--text-sm);
   color: var(--fg-3);
-}
-
-.fm-board-dropped-toggle {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--fg-2);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.fm-board-dropped-toggle:hover,
-.fm-board-dropped-toggle[aria-pressed="true"] {
-  color: var(--fg-1);
-}
-
-.fm-board-hint {
-  margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  white-space: nowrap;
 }
 
 /* The live line: what each move did, or why it was refused, read once. */
@@ -752,7 +723,7 @@
 }
 
 /* The dated event, not an unbounded wait name, owns a kanban tile's intrinsic minimum.
-   Keep the existing project-label query inside its full-width head; list rows keep their owner. */
+   Its head is a size container so its key and word never widen the column; list rows keep their owner. */
 .fm-board-tile:has([data-board-structured-wait]) {
   container-type: normal;
   min-width: min-content;
@@ -762,7 +733,7 @@
   width: 100%;
 }
 
-/* The board's tag row, under the project chips and Find inside the same
+/* The board's tag row, under the board's own row inside the same
    hairline: the chips' look, each tag's count after it. */
 .fm-board-chrome:has(+ .fm-board-tags) {
   border-bottom: none;
@@ -833,4 +804,116 @@
   cursor: pointer;
   outline: none;
   box-shadow: none;
+}
+
+/* Your asks (docs/task-board.md, "Your asks"): each of your messages that
+   started work, its words on two lines, then its tasks as list rows and the
+   fold its done work sits in. */
+.fm-board-asks-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* Keeps each ask's done count clear of the list's scrollbar. */
+  padding-inline-end: var(--space-3);
+}
+
+.fm-board-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.fm-board-ask:last-child {
+  border-bottom: none;
+}
+
+.fm-board-ask-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.fm-board-ask-when {
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+}
+
+.fm-board-ask-head > .fm-board-n {
+  margin-inline-start: auto;
+}
+
+.fm-board-ask-words {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--fg-1);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.fm-board-ask-lines {
+  margin-top: var(--space-1);
+}
+
+/* A task line's release and where its wait line stops, under its status. */
+.fm-board-tile.fm-board-ask-task {
+  padding-inline-end: var(--space-3);
+}
+
+.fm-board-ask-note {
+  grid-column: 2 / -1;
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container board-rows (max-width: 559px) {
+  .fm-board-ask-note {
+    grid-column: 1;
+  }
+}
+
+.fm-board-ask-fold {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  text-align: start;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.fm-board-ask-fold:hover {
+  background: var(--bg-3);
+}
+
+.fm-board-ask-fold-count {
+  flex-shrink: 0;
+}
+
+.fm-board-ask-fold-keys {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+
+.fm-board-tile[data-board-ask-folded] {
+  opacity: 0.8;
 }

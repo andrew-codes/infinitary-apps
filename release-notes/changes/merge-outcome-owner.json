@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "merge-outcome-owner",
+      "kind": "fix",
+      "title": "Project settings follow the commits your merge landed",
+      "body": "After a GitHub rebase, Infinitary checks which commits match your pull request. A nearby push that changed project settings still waits for you to apply it.",
+      "area": "projects",
+      "noPicture": "The change affects which commits count toward automatic approval, not the settings view.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

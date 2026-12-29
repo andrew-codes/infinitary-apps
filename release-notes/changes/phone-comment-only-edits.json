@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-comment-only-edits",
+      "reason": "The project's phone and Android checks no longer run device parts for a change that edits only comments in the iPhone or Android app's Swift or Kotlin files; this changes only how the project is checked, not the app."
+    }
+  ]
+}

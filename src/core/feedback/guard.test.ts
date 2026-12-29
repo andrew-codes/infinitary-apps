@@ -68,6 +68,10 @@ describe("the feedback guard", () => {
 
   it.each([
     ["email address", "Reach me at maria.torres@example.com about it.", "maria.torres@example.com"],
+    // An email whose name reads as a key was refused as the key alone, its domain unnamed.
+    ["email address", "Reach me at xai-team@example.com about it.", "xai-team@example.com"],
+    // The screen leaves a user name at a local computer drawn; a report still refuses it.
+    ["email address", "It connected to maria@studio-mac.local first.", "maria@studio-mac.local"],
     ["home-folder path", "It wrote into /home/someone/notes today.", "/home/someone"],
     ["home-folder path", "It wrote into C:\\Users\\someone\\notes today.", "C:\\Users\\someone"],
     ["home-folder path", "Look at ~/Library/Logs/app.log for it.", "~/Library/Logs/app.log"],
@@ -77,6 +81,10 @@ describe("the feedback guard", () => {
       "It listened on fe80::1c2b:3aff:fe4d:5e6f only.",
       "fe80::1c2b:3aff:fe4d:5e6f",
     ],
+    // Forms the guard refused before it read the shared finder (review of the hide-on-screen change).
+    ["network address", "The log said addr:fe80::1 twice.", "fe80::1"],
+    ["network address", "It bound host:2001:db8::1 at start.", "2001:db8::1"],
+    ["network address", "The router sits at 192.168.01.20 here.", "192.168.01.20"],
     ["key", "The log printed ghp_A1b2C3d4E5f6G7h8I9j0 in full.", "ghp_A1b2C3d4E5f6G7h8I9j0"],
     ["key", "It echoed sk-ant-api03-abcdefghijklmnop back.", "sk-ant-api03-abcdefghijklmnop"],
   ] as const)("refuses an %s", (kind, text, matched) => {

@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import type { DecisionModelCatalogRow } from "@shared/decisions";
 import { OPENCODE_GO_PROVIDER_ID } from "@shared/providers";
 import type { AppPaths } from "../paths";
 import type { AccountVault } from "../pi/accountVault";
@@ -6,6 +7,7 @@ import { DECISION_PROVIDERS, decisionModelsOf } from "../pi/decisionModels";
 import type { ModelRuntime } from "../pi/types";
 import type { StandIns } from "../standIns";
 import type { SettingsStore } from "../storage/settingsStore";
+import { decisionProviderReading } from "./decisionCatalog";
 import { type DecisionKeysDeps, decisionKeys } from "./decisionKeys";
 import {
   AdaptedDecisionModel,
@@ -70,6 +72,7 @@ export function startHomeDecisions(options: {
     homeDir: paths.firstmateHomeDir,
     ...options.adapted,
     selectAccount,
+    managed: (provider) => vault.list(provider).length > 0,
     flagshipAccountId: () => settings.getFirstmateAccount(),
     runtimeFor: (accountId) => vault.runtimeFor(accountId),
     baseRuntime,
@@ -95,17 +98,45 @@ export function startHomeDecisions(options: {
     jev: standIns.jevUrl,
     gemini: standIns.geminiUrl,
   };
+  const createNative = (row: DecisionModelCatalogRow, key: string) => {
+    const endpoint = nativeEndpoints[row.id];
+    const options = { row, key: () => key, ...(endpoint ? { endpoint } : {}) };
+    return row.id === "gemini" ? new GeminiDecisionModel(options) : new JevDecisionModel(options);
+  };
   const keys = decisionKeys({
     secrets: options.secrets,
     files: new DecisionKeyStore(paths.userData),
     settings,
     endpoint: (row) => nativeEndpoints[row.id] ?? row.endpoint,
+    gives: {
+      create: createNative,
+      on: (id) => decisions.approved(id),
+      turnedOn: (id) => decisions.turnedOn(id),
+      replaced: (id) => decisions.keyReplaced(id),
+    },
   });
   // Dev/e2e stand-ins for each provider's decision address; a packaged app sets none.
   const decisionsBaseUrls: Record<string, string | undefined> = {
     openrouter: standIns.openRouterDecisionsBaseUrl,
     [OPENCODE_GO_PROVIDER_ID]: standIns.openCodeGoDecisionsBaseUrl,
   };
+  const readings = () =>
+    DECISION_PROVIDERS.map((provider) =>
+      decisionProviderReading(
+        provider,
+        vault.list(provider).map((account) => ({
+          enabled: account.enabled,
+          connected: vault.connectedSync(account.id),
+        })),
+        [
+          ...new Map(
+            [baseRuntime, ...vault.piModelRuntimes()]
+              .flatMap((runtime) => decisionModelsOf(runtime, provider))
+              .map((model) => [model.id, model]),
+          ).values(),
+        ],
+      ),
+    );
   const decisions = new DecisionModels({
     mergeUseOff: options.mergeUseOff,
     settings,
@@ -118,22 +149,10 @@ export function startHomeDecisions(options: {
         set: (next) => settings.setDecisionRefusals(next),
       },
       // A provider is offered only while one of its accounts is enabled and
-      // signed in, and only with the models its Pi catalog lists.
-      signedIn: () =>
-        DECISION_PROVIDERS.flatMap((provider) => {
-          const signedIn = vault
-            .list(provider)
-            .some((account) => account.enabled && vault.connectedSync(account.id) === true);
-          if (!signedIn) return [];
-          const models = [
-            ...new Map(
-              [baseRuntime, ...vault.piModelRuntimes()]
-                .flatMap((runtime) => decisionModelsOf(runtime, provider))
-                .map((model) => [model.id, model]),
-            ).values(),
-          ];
-          return models.length ? [{ provider, models }] : [];
-        }),
+      // signed in, and only with the models its Pi catalog lists; the list
+      // names every provider either way, from the same reading.
+      signedIn: () => readings().flatMap((reading) => (reading.offered ? [reading.offered] : [])),
+      catalog: () => readings().map((reading) => reading.entry),
       create: (provider, model) => {
         const baseUrl = decisionsBaseUrls[provider];
         return new ProviderDecisionModel({
@@ -146,11 +165,7 @@ export function startHomeDecisions(options: {
         });
       },
     },
-    createNative: (row, key) => {
-      const endpoint = nativeEndpoints[row.id];
-      const options = { row, key: () => key, ...(endpoint ? { endpoint } : {}) };
-      return row.id === "gemini" ? new GeminiDecisionModel(options) : new JevDecisionModel(options);
-    },
+    createNative,
     recordUsage: options.recordUsage,
     onNote: options.onNote,
   });

@@ -48,4 +48,21 @@ describe("schedule_prompt", () => {
     ).rejects.toThrow('daily_at "2pm" is not HH:MM.');
     expect(store.list()).toEqual([]);
   });
+
+  // INF-11295 part 2: a clock under the floor is refused with the ways to
+  // hear sooner, a watch first among them, and nothing is saved.
+  it("refuses every_minutes under 15, pointing to a watch, an event and the inbox", async () => {
+    const { store, schedule } = setup();
+    const refused = schedule.run({ prompt: "Did the build finish?", every_minutes: 5 });
+    await expect(refused).rejects.toThrow("every_minutes is at least 15");
+    await expect(refused).rejects.toThrow("on_event <integration>/answer_changed");
+    await expect(refused).rejects.toThrow("inbox/event_arrived");
+    expect(store.list()).toEqual([]);
+  });
+
+  it("saves every_minutes at the floor", async () => {
+    const { store, schedule } = setup();
+    await schedule.run({ prompt: "Did the build finish?", every_minutes: 15 });
+    expect(store.list().map((rule) => rule.spec)).toEqual([{ kind: "every", minutes: 15 }]);
+  });
 });

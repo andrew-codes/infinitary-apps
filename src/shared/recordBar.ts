@@ -1,4 +1,8 @@
+import { agoStep } from "./ago";
+import { HERE, PLACE_SAID } from "./deviceNames";
+import { formatList } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
+import { englishOf, type Said, type SaidPart, said, saidPart, wordedLine } from "./i18n/said.ts";
 import { type TaskStatusInput, taskStatusOf } from "./taskPresentation";
 import { type ComputerMoveView, isUnstartedWork, type TaskView } from "./tasks";
 
@@ -49,7 +53,14 @@ export type RecordBar = {
 export type RecordBarInput = TaskStatusInput &
   Pick<
     TaskView,
-    "kind" | "startedAt" | "children" | "blockedBy" | "replacedBy" | "startAttempt" | "startNotice"
+    | "kind"
+    | "startedAt"
+    | "children"
+    | "blockedBy"
+    | "replacedBy"
+    | "startAttempt"
+    | "startNotice"
+    | "awayCardId"
   >;
 
 /** The next slot's words, in the process's language. */
@@ -115,19 +126,23 @@ export function recordBarOf(task: RecordBarInput): RecordBar | null {
       ? task.waitingCardId || (task.requiredAction && task.requiredAction.state !== "blocked")
         ? "show-card"
         : null
-      : mark === "starting"
-        ? "starting"
-        : !work
-          ? null
-          : startable
-            ? task.startNotice
-              ? "try-again"
-              : "start"
-            : // A held turn crashed the app twice: Continue would replay it, and the
-              // first mate chooses the way on (docs/inbox.md, "A turn the app stops under twice").
-              mark === "interrupted" && !task.workPosture?.crashHeld
-              ? "continue"
-              : null;
+      : // A card away for its critique or advice comes forward early from its record
+        // (docs/delivery-rigor.md, "Critiquing a plan").
+        task.awayCardId
+        ? "show-card"
+        : mark === "starting"
+          ? "starting"
+          : !work
+            ? null
+            : startable
+              ? task.startNotice
+                ? "try-again"
+                : "start"
+              : // A held turn crashed the app twice: Continue would replay it, and the
+                // first mate chooses the way on (docs/inbox.md, "A turn the app stops under twice").
+                mark === "interrupted" && !task.workPosture?.crashHeld
+                ? "continue"
+                : null;
   return {
     end: mark === "starting" ? null : end,
     next,
@@ -136,73 +151,115 @@ export function recordBarOf(task: RecordBarInput): RecordBar | null {
 }
 
 /**
- * The record's Move to a computer (docs/helper.md, "Moving a started task"):
- * the button that opens its picker, the picker's own buttons, and the line
- * that says where a move stands while one does.
+ * The record's Move to a computer (docs/helper.md, "Moving a started task"),
+ * in the process's language: the button that opens its picker, the picker's
+ * own words and buttons, and the buttons a waiting move offers.
  */
 export const MOVE_LABELS = {
-  open: "Move to a computer",
-  to: "Move to",
-  move: "Move",
-  cancel: "Cancel",
-  cancelMove: "Cancel move",
+  get open() {
+    return m.recordMoveOpen();
+  },
+  get to() {
+    return m.recordMoveTo();
+  },
+  get move() {
+    return m.recordMoveConfirm();
+  },
+  get cancel() {
+    return m.recordDropCancel();
+  },
+  get cancelMove() {
+    return m.recordMoveCancel();
+  },
   /** Moves a task off a computer out of reach, leaving what only that computer holds behind. */
-  moveWithout: "Move without it",
-} as const;
+  get moveWithout() {
+    return m.recordMoveWithout();
+  },
+};
 
 /** Why a computer out of reach cannot take or give up a task now. */
+export function moveOutOfReachSaid(computer: string): SaidPart {
+  return saidPart("recordMoveOutOfReach", { computer });
+}
+
+/** `moveOutOfReachSaid` in English, for the words the first mate reads. */
 export function moveOutOfReach(computer: string): string {
-  return `${computer} is out of reach.`;
+  return englishOf(moveOutOfReachSaid(computer));
 }
 
 /** How long ago `at` was, in words that need no time zone: "3 hours ago". */
+function agoSaid(at: number, now: number): SaidPart {
+  const step = agoStep(at, now);
+  return "count" in step ? saidPart(step.name, { count: step.count }) : saidPart(step.name);
+}
+
+/** `agoSaid` in English, for the words the first mate reads. */
 export function agoWords(at: number, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  const [count, unit] =
-    minutes < 60
-      ? [minutes, "minute"]
-      : minutes < 48 * 60
-        ? [Math.floor(minutes / 60), "hour"]
-        : [Math.floor(minutes / (24 * 60)), "day"];
-  return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+  return englishOf(agoSaid(at, now));
 }
 
 /**
  * What stays behind on a computer out of reach when a task moves off it now
  * (docs/helper.md, "Moving a task off a computer that is out of reach"):
- * everything after the commit the home holds, said before the move.
+ * everything after the commit the first mate's computer holds, said before
+ * the move.
  */
-export function leftBehindLine(
+export function leftBehindSaid(
   computer: string,
   head: string,
   brought: { at: number; now: number } | undefined,
-  home: string,
-): string {
-  const since = brought ? `, which ${home} brought here ${agoWords(brought.at, brought.now)}` : "";
-  return `It continues from commit ${head.slice(0, 7)}${since}. What only ${computer} holds stays there: commits after that one, edits not committed, files git does not track, and the files in its task folders there.`;
+): Said {
+  const commit = head.slice(0, 7);
+  return brought
+    ? said("recordMoveLeavesBehindSince", {
+        commit,
+        computer,
+        home: PLACE_SAID.this,
+        ago: agoSaid(brought.at, brought.now),
+      })
+    : said("recordMoveLeavesBehind", { commit, computer });
 }
 
+/**
+ * A destination's name on its button in the picker. `home` is the first
+ * mate's computer's name in a window that controls it from another one, and
+ * null in that computer's own window, which says this computer.
+ */
+export function moveDestinationName(name: string, home: string | null): string {
+  return name === HERE.this ? (home ?? m.recordMoveThisComputer()) : name;
+}
+
+/**
+ * Where a move stands, beside its buttons, as the first mate's computer says
+ * it of itself; a window that controls it names it instead (`hereAs`).
+ */
 export function computerMoveLine(move: ComputerMoveView): string {
-  if (move.cancelling) return m.recordMoveCancelling({ computer: move.from });
+  if (move.cancelling)
+    return move.from === HERE.this
+      ? m.recordMoveCancellingHere()
+      : m.recordMoveCancelling({ computer: move.from });
+  const computer = (name: string) =>
+    name === HERE.this ? m.placeThisComputer() : m.recordMoveNamedComputer({ computer: name });
+  const to = computer(move.to);
   const line =
     move.state === "retiring"
-      ? `Moved to ${move.to}. Removing the working copy it left on ${move.from}.`
+      ? m.recordMoveRetiring({ to, from: computer(move.from) })
       : move.state === "moving"
-        ? `Moving to ${move.to} now.`
+        ? m.recordMoveCrossing({ to })
         : move.waitingFor.length
-          ? `Moves to ${move.to} once ${andList(move.waitingFor)}.`
-          : `Moving to ${move.to}.`;
+          ? m.recordMoveWaits({ to, waits: formatList(waitingWords(move)) })
+          : m.recordMoveStarts({ to });
   const messages =
     move.messages === "wait"
-      ? ` ${m.recordMoveMessagesWait()}`
+      ? m.recordMoveMessagesWait()
       : move.messages === "reach" && move.state === "waiting" && move.waitingFor.length
-        ? ` ${m.recordMoveKeepsWorking()}`
-        : "";
-  return move.problem ? `${line}${messages} Last try: ${move.problem}.` : `${line}${messages}`;
+        ? m.recordMoveKeepsWorking()
+        : undefined;
+  const problem = move.problem && wordedLine({ text: move.problem, said: move.problemSaid });
+  return [line, messages, problem && m.recordMoveLastTry({ problem })].filter(Boolean).join(" ");
 }
 
-function andList(items: readonly string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+/** What the move waits for, each by its fact; a home from before the facts sends English alone. */
+function waitingWords(move: ComputerMoveView): string[] {
+  return move.waitingFor.map((text, at) => wordedLine({ text, said: move.waitingForSaid?.[at] }));
 }

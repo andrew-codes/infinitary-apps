@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useRestLabel } from "./restLabel";
 
 export type GroupedPillsOption<T extends string = string> = {
   value: T;
@@ -12,6 +13,14 @@ export type GroupedPillsProps<T extends string = string> = {
   options: readonly GroupedPillsOption<T>[];
   onChange?: (value: T) => void;
   disabled?: boolean;
+  /**
+   * Marked off for the reason `note` gives, as a Button is: dimmed, still
+   * reached by Tab and the arrows, and a press changes nothing. Unlike `disabled`, it keeps the
+   * focus a press or an arrow just moved.
+   */
+  off?: boolean;
+  /** Why the choice is off, shown on rest and read as each pill's description. */
+  note?: string | undefined;
   /**
    * The key of the window command that switches the same choice, drawn
    * after the pills; pass `aria-keyshortcuts` with it (docs/keyboard.md,
@@ -92,6 +101,46 @@ const UNSEEN_LEGEND: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+/** One pill. Its radio covers it, so the note shows for the pointer and the focus alike. */
+function RadioPill({
+  children,
+  checked,
+  disabled,
+  off,
+  note,
+  onChoose,
+  ...input
+}: {
+  name: string;
+  value: string;
+  children: ReactNode;
+  checked: boolean;
+  disabled: boolean | undefined;
+  off: boolean;
+  note: string | undefined;
+  onChoose: () => void;
+}) {
+  const rest = useRestLabel(note, { fact: true });
+  return (
+    <label data-grouped-pill="" style={pillStyle(checked, disabled || off)}>
+      <input
+        {...input}
+        {...rest}
+        type="radio"
+        checked={checked}
+        disabled={disabled}
+        aria-disabled={off || undefined}
+        aria-description={note}
+        onChange={() => {
+          if (!checked && !off) onChoose();
+        }}
+        style={UNSEEN}
+      />
+      {children}
+    </label>
+  );
+}
+
 /**
  * Equal pills in a grouped track: selected and unselected share height,
  * padding, radius, and a 1px border; only fill and color change.
@@ -103,6 +152,8 @@ export function GroupedPills<T extends string>({
   options,
   onChange,
   disabled,
+  off = false,
+  note,
   keys,
   "aria-keyshortcuts": ariaKeys,
 }: GroupedPillsProps<T>) {
@@ -111,27 +162,22 @@ export function GroupedPills<T extends string>({
       role="radiogroup"
       aria-label={name}
       aria-keyshortcuts={ariaKeys}
-      style={trackStyle(disabled)}
+      style={{ ...trackStyle(disabled), ...(off ? { opacity: 0.4 } : {}) }}
     >
-      {options.map((option) => {
-        const checked = option.value === value;
-        return (
-          <label key={option.value} data-grouped-pill="" style={pillStyle(checked, disabled)}>
-            <input
-              type="radio"
-              name={htmlName}
-              value={option.value}
-              checked={checked}
-              disabled={disabled}
-              onChange={() => {
-                if (!checked) onChange?.(option.value);
-              }}
-              style={UNSEEN}
-            />
-            {option.label}
-          </label>
-        );
-      })}
+      {options.map((option) => (
+        <RadioPill
+          key={option.value}
+          name={htmlName}
+          value={option.value}
+          checked={option.value === value}
+          disabled={disabled}
+          off={off}
+          note={note}
+          onChoose={() => onChange?.(option.value)}
+        >
+          {option.label}
+        </RadioPill>
+      ))}
       {keys && (
         // Decoration: the group names its key in aria-keyshortcuts.
         <span data-grouped-pills-key="" aria-hidden="true" style={KEY_STYLE}>

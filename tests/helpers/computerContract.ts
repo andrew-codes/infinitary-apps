@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AllowanceReaderCheck } from "@shared/allowanceReader";
 import { CLAUDE_ACCESS_ALLOWANCE_TEXT, CLAUDE_ACCESS_REASON } from "@shared/claudeAccess";
@@ -12,6 +12,8 @@ import { CUT_OFF_REFUSED } from "../../src/core/accounts/credentialHealth";
 import { heldBySignIn, withheldModelsOf } from "../../src/core/computers/accountChoice";
 import type { Computer } from "../../src/core/computers/computers";
 import { quotaGateWhere } from "../../src/core/computers/quotaGateWhere";
+import { readCopy } from "../../src/core/files/fileRouter";
+import { landFolder } from "../../src/core/files/folderBundle";
 import { createAccountStore } from "../../src/core/models/accountStore";
 import type { AccountVault } from "../../src/core/pi/accountVault";
 import { accountLimits } from "../../src/core/placed/accountLimits";
@@ -23,6 +25,7 @@ import { homeWebSearch } from "../../src/core/search/homeWebSearch";
 import { git } from "../../src/core/workspace/git";
 import { NO_POLICY } from "../../src/shared/managedPolicy";
 import { computerSelectors } from "./accountSelectors";
+import { folderDigest } from "./folderDigest";
 import { scratchDir } from "./scratchDirs";
 
 /**
@@ -58,6 +61,8 @@ export type CopyFixture = {
 export type ComputerWorld = {
   computer: Computer;
   copyFixture: CopyFixture;
+  /** The home folder that computer's files reach reads, which `~` names there. */
+  folderHome: string;
   /** The store the computer's own sign-ins live in. */
   vault: AccountVault;
   /** Controls the next Claude login so answer and cancel can be tested against a live flow. */
@@ -815,6 +820,60 @@ export function computerContract(
         git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]),
       ).rejects.toThrow();
       expect((await w.computer.copies.shape("t-discard")).folder).toBeNull();
+    });
+
+    // INF-15297's approved plan, part folder-elsewhere: a folder on any
+    // computer, read and bundled there and copied at the home, never written.
+    it("bundles a folder there with its branches, tags and changed files for a copy at the home, writing nothing into it, and finds it by name", async () => {
+      const { world: w } = await world();
+      const folder = join(w.folderHome, "projects", "bakery");
+      mkdirSync(folder, { recursive: true });
+      await git(folder, ["init", "-q", "-b", "main"]);
+      writeFileSync(join(folder, ".gitignore"), ".env\n");
+      writeFileSync(join(folder, "index.html"), "<h1>Bakery</h1>\n");
+      await commitAll(folder, "feat: the bakery's first page");
+      await git(folder, ["tag", "v1"]);
+      await git(folder, ["branch", "idea"]);
+      writeFileSync(join(folder, "index.html"), "<h1>Bakery on Main Street</h1>\n");
+      writeFileSync(join(folder, "hours.html"), "<p>Open 7 to 3</p>\n");
+      writeFileSync(join(folder, ".env"), "KEY=kept-there\n");
+      const before = folderDigest(folder);
+
+      expect(await w.computer.folders.find("bakery")).toContain(folder);
+      expect(await w.computer.folders.look(folder)).toMatchObject({
+        name: "bakery",
+        git: true,
+        branch: "main",
+        remotes: [],
+      });
+      const made = await w.computer.folders.bundle(folder);
+      const landing = scratchDir("infinitary-computer-port-folder-landing-");
+      const file = join(landing, "bakery.bundle");
+      if (!made.copy) throw new Error("the folder's bundle has no copy to read");
+      const { copy } = made;
+      await readCopy(
+        (offset) => w.computer.folders.read(copy.id, offset),
+        copy,
+        file,
+        "that computer",
+      );
+      await w.computer.folders.release(made.copy.id);
+      const target = join(landing, "bakery");
+      await landFolder(target, made, file, made.facts.remotes);
+
+      expect(folderDigest(folder)).toEqual(before);
+      expect(await git(target, ["for-each-ref", "--format=%(refname)"])).toBe(
+        "refs/heads/idea\nrefs/heads/main\nrefs/tags/v1",
+      );
+      expect(await git(target, ["status", "--porcelain"], { trim: false })).toBe(
+        " M index.html\n?? hours.html\n",
+      );
+      expect(existsSync(join(target, ".env"))).toBe(false);
+      await expect(w.computer.folders.read(made.copy.id, 0)).rejects.toThrow("was let go");
+      if (w.drop) {
+        w.drop();
+        await expect(w.computer.folders.bundle(folder)).rejects.toThrow();
+      }
     });
 
     it("cancels a forge sign-in on that computer through the port", async () => {

@@ -7,8 +7,13 @@ import {
   wordedDeviceLabel,
 } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
-import type { Said } from "@shared/i18n/said";
-import { type RemoteLoginRefusal, remoteLoginWords } from "@shared/remoteLogin";
+import {
+  englishRemoteLoginLine,
+  type RemoteLoginLine,
+  type RemoteLoginRefusal,
+  remoteLoginLineFacts,
+  remoteLoginSaid,
+} from "@shared/remoteLogin";
 import {
   downloadOrders,
   packageCopyCheck,
@@ -60,8 +65,8 @@ export type ConnectionUpdatesHost = {
   follow: (deviceId: string) => void;
   unfollow: (deviceId: string) => void;
   sayUpdate: (event: DeviceUpdateEvent) => void;
-  sayRefusal: (device: DeviceView, lines: readonly string[], facts?: readonly Said[]) => void;
-  sayDone: (device: DeviceView, text: string, tone?: "info" | "warn") => void;
+  sayRefusal: (device: DeviceView, lines: readonly RemoteLoginLine[]) => void;
+  sayDone: (device: DeviceView, line: RemoteLoginLine, tone?: "info" | "warn") => void;
   viewOf: (deviceId: string) => DeviceView | undefined;
   /** What a computer is brought to (`Computers.homeTarget`). */
   homeTarget: () => string | undefined;
@@ -103,37 +108,36 @@ export class ComputerConnectionUpdates {
     const label = deviceLabel(device);
     const say = (
       stage: DeviceUpdateEvent["stage"],
-      text: string,
+      line: RemoteLoginLine,
       tone: "info" | "warn" = "info",
-      extra: Pick<DeviceUpdateEvent, "copy" | "run" | "said"> = {},
+      extra: Pick<DeviceUpdateEvent, "copy" | "run"> = {},
     ) =>
       this.host.sayUpdate({
         type: "device_update",
         deviceId: device.id,
         name: label,
         stage,
-        text,
+        ...remoteLoginLineFacts(line),
         tone,
         ...extra,
       });
     const refused = (
       refusal: RemoteLoginRefusal,
-      lines: readonly [string, string],
-      facts?: readonly [Said, Said],
+      lines: readonly [RemoteLoginLine, RemoteLoginLine],
     ): never => {
-      this.host.sayRefusal(device, lines, facts);
-      throw new RemoteLoginRefusedError(refusal, lines, lines.join(" "));
+      this.host.sayRefusal(device, lines);
+      throw new RemoteLoginRefusedError(
+        refusal,
+        lines,
+        lines.map(englishRemoteLoginLine).join(" "),
+      );
     };
     const packageMissing = (retry = false): never =>
-      refused(
-        "failed",
-        remoteLoginWords.packageCopyMissing(label, retry),
-        remoteLoginWords.packageCopyMissingSaid(label, retry),
-      );
+      refused("failed", remoteLoginSaid.packageCopyMissing(label, retry));
     const refuse = (refusal: RemoteLoginRefusal): never =>
       refused(
         refusal,
-        remoteLoginWords.refused(refusal, { address: label, name: label, doing: "update" }),
+        remoteLoginSaid.refused(refusal, { address: label, name: label, doing: "update" }),
       );
     const version = work.version(device.id);
     if (!version) return refuse("out-of-reach");
@@ -204,7 +208,7 @@ export class ComputerConnectionUpdates {
         }
         if (!eligible) return fallback ? "package-address" : packageMissing();
       }
-      say("updating", remoteLoginWords.updating(device));
+      say("updating", remoteLoginSaid.updating(device));
       // Its crew's work is saved before anything there stops, and carries on after; from its pause it reads updating.
       this.host.follow(device.id);
       followed = true;
@@ -221,7 +225,7 @@ export class ComputerConnectionUpdates {
       const start = () => {
         if (starting) return;
         starting = true;
-        say("updating", remoteLoginWords.starting(label), "info", { copy: { state: "starting" } });
+        say("updating", remoteLoginSaid.starting(label), "info", { copy: { state: "starting" } });
       };
       // A Mac elsewhere that keeps its own copy downloads this Mac's
       // published version itself first, when it takes that order, as a
@@ -240,12 +244,12 @@ export class ComputerConnectionUpdates {
         if ("back" in got) return this.ranThisVersion(device);
         // Not heard from again in the wait, with its download possibly
         // still running: it may update by itself, so nothing says it did not.
-        if ("lost" in got) return refused("failed", remoteLoginWords.uncertain(label));
+        if ("lost" in got) return refused("failed", remoteLoginSaid.uncertain(label));
         if ("restarts" in got) answer = got;
         else
           say(
             "updating",
-            remoteLoginWords.downloadFallback(label, got.fallback === "mismatch"),
+            remoteLoginSaid.downloadFallback(label, got.fallback === "mismatch"),
             "info",
             {
               copy: { state: "preparing" },
@@ -264,7 +268,7 @@ export class ComputerConnectionUpdates {
         const run = { id: `copy-${randomUUID()}` };
         const copy = copyCount(
           (sent) =>
-            say("updating", remoteLoginWords.sendingRow(label, sent), "info", {
+            say("updating", remoteLoginSaid.sendingRow(label, sent), "info", {
               copy: { state: "sending", sent },
               run,
             }),
@@ -299,15 +303,15 @@ export class ComputerConnectionUpdates {
       if (this.runsThisVersion(device)) return this.ranThisVersion(device);
       if (answer.needsPackage) return packageAfterSave();
       if (!answer.restarts) {
-        say("done", remoteLoginWords.updatedByHand(device));
+        say("done", remoteLoginSaid.updatedByHand(device));
         return this.host.viewOf(device.id) ?? device;
       }
       start();
-      if (await back.came()) say("done", remoteLoginWords.updated(device, "running"));
+      if (await back.came()) say("done", remoteLoginSaid.updated(device, "running"));
       else if (this.runsThisVersion(device)) return this.ranThisVersion(device);
       else if (legacyPackage && !sentBytes) return packageAfterSave();
       else if (work.version(device.id)) say("done", this.updateNotConfirmed(device), "warn");
-      else for (const line of remoteLoginWords.notBack(device)) say("done", line, "warn");
+      else for (const line of remoteLoginSaid.notBack(device)) say("done", line, "warn");
       return this.host.viewOf(device.id) ?? device;
     } finally {
       back.cancel();
@@ -335,7 +339,7 @@ export class ComputerConnectionUpdates {
     const shown = wordedDeviceLabel(device);
     const say = (
       stage: DeviceUpdateEvent["stage"],
-      text: string,
+      line: RemoteLoginLine,
       tone: "info" | "warn" = "info",
       extra: Pick<DeviceUpdateEvent, "copy" | "run"> = {},
     ) =>
@@ -344,19 +348,26 @@ export class ComputerConnectionUpdates {
         deviceId: device.id,
         name: label,
         stage,
-        text,
+        ...remoteLoginLineFacts(line),
         tone,
         ...extra,
       });
-    const refused = (refusal: RemoteLoginRefusal, lines: readonly [string, string]): never => {
+    const refused = (
+      refusal: RemoteLoginRefusal,
+      lines: readonly [RemoteLoginLine, RemoteLoginLine],
+    ): never => {
       this.host.sayRefusal(device, lines);
-      throw new RemoteLoginRefusedError(refusal, lines, lines.join(" "));
+      throw new RemoteLoginRefusedError(
+        refusal,
+        lines,
+        lines.map(englishRemoteLoginLine).join(" "),
+      );
     };
     const version = work.version(device.id);
     if (!version)
       return refused(
         "out-of-reach",
-        remoteLoginWords.refused("out-of-reach", { address: label, name: label, doing: "update" }),
+        remoteLoginSaid.refused("out-of-reach", { address: label, name: label, doing: "update" }),
       );
     if (!buildsSourceThere(device.system))
       return refused("other-system", [
@@ -389,13 +400,13 @@ export class ComputerConnectionUpdates {
     let asking: NodeJS.Timeout | undefined;
     let settled = false;
     try {
-      say("updating", remoteLoginWords.updating(device));
+      say("updating", remoteLoginSaid.updating(device));
       // Its crew's work is saved before anything there stops, and carries on after; from its pause it reads updating.
       this.host.follow(device.id);
       const lost = () =>
         refused(
           "out-of-reach",
-          remoteLoginWords.refused("out-of-reach", {
+          remoteLoginSaid.refused("out-of-reach", {
             address: label,
             name: label,
             doing: "update",
@@ -438,7 +449,7 @@ export class ComputerConnectionUpdates {
         else
           return refused(
             "failed",
-            remoteLoginWords.refused("failed", { address: label, name: label, doing: "update" }),
+            remoteLoginSaid.refused("failed", { address: label, name: label, doing: "update" }),
           );
       } finally {
         settled = true;
@@ -457,13 +468,13 @@ export class ComputerConnectionUpdates {
         );
       }
       if ("restarts" in answer && !answer.restarts) {
-        say("done", remoteLoginWords.updatedByHand(device));
+        say("done", remoteLoginSaid.updatedByHand(device));
         return this.host.viewOf(device.id) ?? device;
       }
-      say("updating", remoteLoginWords.starting(label), "info", { copy: { state: "starting" } });
-      if (await back.came()) say("done", remoteLoginWords.updated(device, "running"));
+      say("updating", remoteLoginSaid.starting(label), "info", { copy: { state: "starting" } });
+      if (await back.came()) say("done", remoteLoginSaid.updated(device, "running"));
       else if (work.version(device.id)) say("done", this.updateNotConfirmed(device), "warn");
-      else for (const line of remoteLoginWords.notBack(device)) say("done", line, "warn");
+      else for (const line of remoteLoginSaid.notBack(device)) say("done", line, "warn");
       return this.host.viewOf(device.id) ?? device;
     } finally {
       settled = true;
@@ -492,7 +503,7 @@ export class ComputerConnectionUpdates {
     published: UpdateDownload,
     say: (
       stage: DeviceUpdateEvent["stage"],
-      text: string,
+      line: RemoteLoginLine,
       tone?: "info" | "warn",
       extra?: Pick<DeviceUpdateEvent, "copy" | "run">,
     ) => void,
@@ -509,7 +520,7 @@ export class ComputerConnectionUpdates {
       if ((received === 0 && total === undefined) || received === said) return;
       said = received;
       const download = { received, ...(total !== undefined && received <= total ? { total } : {}) };
-      say("updating", remoteLoginWords.downloading(label, received, download.total), "info", {
+      say("updating", remoteLoginSaid.downloading(label, received, download.total), "info", {
         copy: { state: "preparing", download },
         run,
       });
@@ -592,11 +603,11 @@ export class ComputerConnectionUpdates {
     });
   }
 
-  updateNotConfirmed(device: DeviceView): string {
+  updateNotConfirmed(device: DeviceView): RemoteLoginLine {
     const running = this.options.work.version(device.id);
     return running
-      ? remoteLoginWords.stillOnVersion(device, running.app)
-      : remoteLoginWords.notBack(device)[0];
+      ? remoteLoginSaid.stillOnVersion(device, running.app)
+      : remoteLoginSaid.notBack(device)[0];
   }
 
   /** Brought to this Mac's version meanwhile, as by an install by hand there: not asked again. */
@@ -606,7 +617,7 @@ export class ComputerConnectionUpdates {
   }
 
   ranThisVersion(device: DeviceView): DeviceView {
-    this.host.sayDone(device, remoteLoginWords.updated(device, "running"));
+    this.host.sayDone(device, remoteLoginSaid.updated(device, "running"));
     return this.host.viewOf(device.id) ?? device;
   }
 

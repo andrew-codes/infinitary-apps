@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-newest-ledger",
+      "reason": "Internal: this repository's own intake shadow workflow takes its newest daily batch count and list window, so it keeps to its daily cap; the app and its users see no change."
+    }
+  ]
+}

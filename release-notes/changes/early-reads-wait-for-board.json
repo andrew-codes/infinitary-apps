@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "early-reads-wait-for-board",
+      "reason": "A phone push and the look for stalled batches that come in the seconds before the start's first task board is built no longer build that whole board in one stretch of the main process; the push goes without the widget's counts and the look tries again a minute later. It needs a push or a held batch in that short window, so nothing a person usually sees changes."
+    }
+  ]
+}

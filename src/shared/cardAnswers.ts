@@ -18,6 +18,24 @@ export const CARD_MAX_ANSWER_VALUES = 256;
 /** A question's name, as a control's `name` or `inf.stage` gives it. */
 export const CARD_ANSWER_NAME_MAX = 200;
 /**
+ * What a draft's entry for an opened text starts with, before the text's own
+ * `data-inf-fold` mark. The bridge writes it into its readings beside the
+ * questions, so a text the captain opened is open again in the card's next
+ * version on every screen. `changed` says it is open and it never holds a
+ * value, so no screen counts it as a pick; the core drops it from a press or
+ * a reply (`questionAnswers`).
+ */
+export const OPENED_TEXT_ANSWER = "inf-opened:";
+/**
+ * A reading's one entry for the question the captain last used in that
+ * window, so a step from the keyboard goes on from it in the card's next
+ * version. The question is named by its one label, never a value, which every
+ * screen would count as a pick, and never as changed, which would send it to
+ * the captain's other windows with the shared draft; it is dropped wherever
+ * an opened text is.
+ */
+export const LAST_QUESTION_ANSWER = "inf-last-question";
+/**
  * One value or one label of an answer. The frame's reading is the shell's
  * draft and is bounded per value; what a footer click may SEND is
  * CARD_ANSWERS_MAX_BYTES on the whole set.
@@ -40,7 +58,8 @@ export const CARD_ANSWERS_TOO_LONG =
 export const CARD_ANSWERS_BOUND_REFUSAL = `The card's answers must be JSON no larger than ${servedNumber(CARD_ANSWERS_MAX_BYTES)} bytes.`;
 /**
  * The most the captain may write in a question's Something else field
- * (FI3-1002): the field's own `maxlength`, and the bound on `written`.
+ * (FI3-1002), and the bound on `written`. The field never cuts past it: it
+ * counts, and holds the default until the words fit (outside issue #1505).
  */
 export const CARD_WRITTEN_MAX = 500;
 
@@ -100,6 +119,16 @@ export const cardAnswerSchema = z.strictObject({
 });
 export type CardAnswer = z.infer<typeof cardAnswerSchema>;
 export const cardAnswersSchema = z.array(cardAnswerSchema).max(CARD_MAX_ANSWERS);
+
+/**
+ * The answers to the body's questions, without what the draft keeps of where
+ * the captain is in it (`OPENED_TEXT_ANSWER`, `LAST_QUESTION_ANSWER`).
+ */
+export function questionAnswers(answers: readonly CardAnswer[]): CardAnswer[] {
+  return answers.filter(
+    (answer) => answer.name !== LAST_QUESTION_ANSWER && !answer.name.startsWith(OPENED_TEXT_ANSWER),
+  );
+}
 
 /**
  * The answers with the card's field's words joined as one more answer, the

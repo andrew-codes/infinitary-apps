@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "prompt-trim-guide-pointers",
+      "reason": "Trims the first mate's and crewmate's served prompts back under their budgets: drops tool and field words that the prompt, a wake or a neighbouring text already says, moves schedule, direction and three other sentences into guides the first mate reads at their moment, and counts a crewmate's prompt as it is served; nothing a person sees changes."
+    }
+  ]
+}

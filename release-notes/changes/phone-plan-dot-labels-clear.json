@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-plan-dot-labels-clear",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A plan's labels on a phone stay clear of the lines around them at large text",
+      "body": "In the iPhone, iPad and Android apps, a crewmate's summary draws its plan as a row of dots with short labels. The labels now keep their room at every text size. Before, large text pushed them onto the line below, and in a long plan into the dots as well.",
+      "picture": {
+        "dark": "phone-plan-dot-labels-clear-dark.webp",
+        "light": "phone-plan-dot-labels-clear-light.webp",
+        "alt": "Part of a crewmate's summary on an Android phone at its largest text size. Four plan dots have the labels Brief, Port, Draw and Photo with an ellipsis under them, and there is clear space between the labels and the line below."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out a crewmate's summary; only the room around its plan labels changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

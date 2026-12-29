@@ -7,8 +7,14 @@ import { walkedHeld } from "../../../tests/helpers/heldWalk";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { type AppPaths, appPathsFor } from "../paths";
 import { openInMemoryDatabase } from "../storage/db";
+import { TaskStore } from "../storage/taskRecords";
 import { WorkspaceService } from "../workspace/workspaceService";
-import { APP_KEPT_PARTS, CLOSED_TASK_FILES_KEPT_MS, ClosedTaskFiles } from "./closedTaskFiles";
+import {
+  APP_KEPT_PARTS,
+  CLOSED_TASK_FILES_KEPT_MS,
+  ClosedTaskFiles,
+  type ClosedTaskFilesOptions,
+} from "./closedTaskFiles";
 import { seedTask } from "./seedTask";
 import { TaskService } from "./taskService";
 
@@ -23,10 +29,11 @@ import { TaskService } from "./taskService";
 const DAY = 24 * 60 * 60 * 1000;
 const KEPT = [...APP_KEPT_PARTS].sort();
 
-function setup() {
+function setup(holds?: ClosedTaskFilesOptions["holds"]) {
   const paths = appPathsFor(scratchDir("infinitary-closed-files-"));
   let now = 100 * DAY;
-  const tasks = new TaskService({ db: openInMemoryDatabase(), now: () => now, strict: true });
+  const db = openInMemoryDatabase();
+  const tasks = new TaskService({ db, now: () => now, strict: true });
   const workspace = new WorkspaceService(paths, {
     pool: false,
     deleteTree: (dir) => rm(dir, { recursive: true, force: true }),
@@ -36,8 +43,10 @@ function setup() {
     tasks,
     deleteInBackground: (dir) => workspace.deleteInBackground(dir),
     now: () => now,
+    holds,
   });
   return {
+    db,
     paths,
     tasks,
     workspace,
@@ -316,6 +325,7 @@ describe("a closed task's leftover files", () => {
       removedFiles: ["build.log", "evidence", "lab"],
       bytes: 5000,
       news: false,
+      said: { m: "recordNoteTaskLeftoversRemovedEvidenceAnd", a: { count: 2, size: "5 KB" } },
     });
     expect(note?.feed).toBe(false);
     await workspace.deletionsSettled();
@@ -525,6 +535,95 @@ describe("a closed task's leftover files", () => {
     await files.settled();
     expect(passes).toBe(1);
     unwatch();
+  });
+
+  // INF-18707: the walk from every live task took 32 to 51 ms of the main
+  // thread at each close on a record of 25,000 tasks.
+  it("reads what holds closed tasks through the record process, and on its own thread only when that read fails", async () => {
+    let failing = false;
+    let store: TaskStore | undefined;
+    const { db, paths, tasks, workspace, files, pass, closed } = setup(async (candidates) => {
+      if (failing) throw new Error("the record reader did not open in time");
+      // A second store on the same record, as the record process opens one.
+      store ??= new TaskStore(db);
+      return store.retentionHolds(candidates);
+    });
+    const built = closed("built-on");
+    closed("left-alone");
+    tasks.create({
+      id: "builder",
+      title: "Build on the plan",
+      prompt: "Use the plan's evidence",
+      repoId: null,
+      startPolicy: "on-request",
+      shape: { kind: "implement", basis: built.key },
+    });
+    const own = vi.spyOn(tasks, "retentionHolds");
+    try {
+      pass(CLOSED_TASK_FILES_KEPT_MS + 1);
+      await files.sweep();
+      await workspace.deletionsSettled();
+      expect(entries(paths, "built-on")).toContain("evidence");
+      expect(entries(paths, "left-alone")).toEqual(KEPT);
+      expect(own).not.toHaveBeenCalled();
+      failing = true;
+      closed("failed-read");
+      pass(CLOSED_TASK_FILES_KEPT_MS + 1);
+      await files.sweep();
+      await workspace.deletionsSettled();
+      expect(entries(paths, "built-on")).toContain("evidence");
+      expect(entries(paths, "failed-read")).toEqual(KEPT);
+      expect(own).toHaveBeenCalledTimes(1);
+    } finally {
+      own.mockRestore();
+      await workspace.deletionsSettled();
+    }
+  });
+
+  it("keeps no witness a write broke while the record process was reading", async () => {
+    let during: (() => void) | undefined;
+    let store: TaskStore | undefined;
+    const { db, paths, tasks, workspace, files, pass, closed } = setup(async (candidates) => {
+      store ??= new TaskStore(db);
+      const read = store.retentionHolds(candidates);
+      const write = during;
+      during = undefined;
+      write?.();
+      return read;
+    });
+    const first = closed("first-base");
+    tasks.create({
+      id: "holder",
+      title: "Build on both",
+      prompt: "Use both tasks' evidence",
+      repoId: null,
+      startPolicy: "on-request",
+      shape: { kind: "implement", basis: first.key },
+    });
+    for (const id of ["opener", "ager"]) seedTask(tasks, { id, title: id, status: "idle" });
+    const unwatch = files.watch();
+    const close = (id: string) =>
+      tasks.close(id, { status: "dropped", reason: "cancelled", actor: "captain" });
+    try {
+      pass(2 * DAY);
+      const second = closed("second-base");
+      tasks.graph.link("holder", second.id, "discovered-from", "host");
+      pass(6 * DAY);
+      // The first pass reads the first base, a week past its close: the holder becomes its witness.
+      close("opener");
+      await files.settled();
+      pass(3 * DAY);
+      // The next reads the second base; the holder closes while that read runs.
+      during = () => close("holder");
+      close("ager");
+      await files.settled();
+      await workspace.deletionsSettled();
+      expect(entries(paths, "first-base")).toEqual(KEPT);
+      expect(entries(paths, "second-base")).toEqual(KEPT);
+    } finally {
+      unwatch();
+      await workspace.deletionsSettled();
+    }
   });
 
   it("removes a link as a link, never what it points at, and leaves a task folder that is a link", async () => {

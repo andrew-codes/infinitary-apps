@@ -1,5 +1,6 @@
 {
   "localYesAllow": "允許",
+  "localYesAllowHelp": "需要本機核准時，允許正在等候的電腦存取。",
   "localYesAsksTo": "請求",
   "localYesCliAllowed": "已允許 {devices}。許可持續 8 小時，或直到你結束它；更新每次都會重新詢問。",
   "localYesCliAsks": "{device} 在這裡請求許可：{asksTo}。執行 allow 來允許，或在 Infinitary 視窗中回答。",

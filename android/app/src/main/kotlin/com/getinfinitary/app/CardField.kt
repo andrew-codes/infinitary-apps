@@ -237,7 +237,7 @@ internal fun CardField(
                 }
             }
         }
-        line?.let { Text(it, style = PhoneFonts.caption, color = if (lineWarns) palette.warning else palette.secondary, modifier = Modifier.padding(top = 4.dp).testTag("reply-line")) }
-        refusal?.let { Text(it, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.padding(top = 4.dp).testTag("changes-off")) }
+        line?.let { Text(it, style = PhoneFonts.caption.ownDirectionFromLeading(), color = if (lineWarns) palette.warning else palette.secondary, modifier = Modifier.padding(top = 4.dp).testTag("reply-line")) }
+        refusal?.let { Text(it, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary, modifier = Modifier.padding(top = 4.dp).testTag("changes-off")) }
     }
 }

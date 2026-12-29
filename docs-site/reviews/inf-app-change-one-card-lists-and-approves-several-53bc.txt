@@ -1,0 +1,11 @@
+reviewed ar/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed de/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed es/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed fr/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed ja/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed ko/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed pt-br/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed ru/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed vi/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed zh-hans/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185
+reviewed zh-hant/tasks-and-crewmates.md #when-a-live-check-needs-your-yes read=02d5a5cc0b16012d lines=3abd4aac,e281bc60,f228ba06,f6e24ae9,90019185

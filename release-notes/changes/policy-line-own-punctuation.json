@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "policy-line-own-punctuation",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Your organization's remote access line uses your language's punctuation",
+      "body": "On a computer whose organization limits connections from other devices, the line that says so now reads as French, Chinese and Japanese write it: French keeps the space before its colon, and Chinese and Japanese use their full-width colon. It shows at first launch, in Settings → Devices and on the command line.",
+      "noPicture": "The change is one colon in a line of words.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -253,7 +253,9 @@ describe("a short-lived sign-in (GitHub's default for an OAuth App since 2026-08
 describe("who a sign-in is (the health read)", () => {
   it("answers ok with the login on a 200, and sends the sign-in as a bearer", async () => {
     const { seen, base } = await stub(() => ({ json: { login: "octo" } }));
-    await expect(readGitHubUser("gho_abc", { apiBaseUrl: base })).resolves.toEqual({
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: base, host: "github.com" }),
+    ).resolves.toEqual({
       state: "ok",
       login: "octo",
       status: 200,
@@ -261,9 +263,38 @@ describe("who a sign-in is (the health read)", () => {
     expect(seen[0]).toMatchObject({ method: "GET", path: "/user", auth: "Bearer gho_abc" });
   });
 
+  // SCR-2867's approved plan, part account-address: with no Commits as and
+  // no Git settings, crew commits carry the private address GitHub issues
+  // the account, named by its display name, else its login. The readings
+  // are GitHub's public answer for octocat; the address is GitHub's
+  // documented ID+USERNAME@users.noreply.<host> form.
+  it("reads the account's private commit address with who it is", async () => {
+    const { base } = await stub(() => ({
+      json: { login: "octocat", id: 583231, name: "The Octocat", type: "User" },
+    }));
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: base, host: "github.com" }),
+    ).resolves.toEqual({
+      state: "ok",
+      login: "octocat",
+      status: 200,
+      user: "583231",
+      address: { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" },
+    });
+    await new Promise<void>((resolve) => server?.close(() => resolve()));
+    const unnamed = await stub(() => ({ json: { login: "octocat", id: 583231, name: null } }));
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: unnamed.base, host: "github.example.com" }),
+    ).resolves.toMatchObject({
+      address: { name: "octocat", email: "583231+octocat@users.noreply.github.example.com" },
+    });
+  });
+
   it("answers rejected only on GitHub's 401", async () => {
     const { base } = await stub(() => ({ status: 401, json: { message: "Bad credentials" } }));
-    await expect(readGitHubUser("gho_abc", { apiBaseUrl: base })).resolves.toEqual({
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: base, host: "github.com" }),
+    ).resolves.toEqual({
       state: "rejected",
       status: 401,
     });
@@ -275,14 +306,18 @@ describe("who a sign-in is (the health read)", () => {
       json: { message: "rate limited" },
       headers: { "x-ratelimit-remaining": "0" },
     }));
-    await expect(readGitHubUser("gho_abc", { apiBaseUrl: limited.base })).resolves.toEqual({
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: limited.base, host: "github.com" }),
+    ).resolves.toEqual({
       state: "unavailable",
       reason: "403, the hourly allowance is spent",
       status: 403,
     });
     await new Promise<void>((resolve) => server?.close(() => resolve()));
     const down = await stub(() => ({ status: 503, json: {} }));
-    await expect(readGitHubUser("gho_abc", { apiBaseUrl: down.base })).resolves.toEqual({
+    await expect(
+      readGitHubUser("gho_abc", { apiBaseUrl: down.base, host: "github.com" }),
+    ).resolves.toEqual({
       state: "unavailable",
       reason: "503",
       status: 503,
@@ -290,7 +325,10 @@ describe("who a sign-in is (the health read)", () => {
     await new Promise<void>((resolve) => server?.close(() => resolve()));
     server = undefined;
     // Nothing listens on this port any more: no answer, so no status.
-    const unreachable = await readGitHubUser("gho_abc", { apiBaseUrl: down.base });
+    const unreachable = await readGitHubUser("gho_abc", {
+      apiBaseUrl: down.base,
+      host: "github.com",
+    });
     expect(unreachable).toMatchObject({ state: "unavailable" });
     expect(unreachable).not.toHaveProperty("status");
   });

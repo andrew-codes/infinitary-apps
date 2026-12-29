@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crewmate-card-read-flag",
+      "reason": "Names the card read in a crewmate's prompt by the command's own flag when the crewmate is served commands, with no result a person notices."
+    }
+  ]
+}

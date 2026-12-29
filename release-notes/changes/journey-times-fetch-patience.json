@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "journey-times-fetch-patience",
+      "reason": "Project checks only: the journey chooser waits and fetches the earlier journey times again after a lost connection, and chooses with no times if that fails too, instead of failing the branch check; nothing in the app changes."
+    }
+  ]
+}

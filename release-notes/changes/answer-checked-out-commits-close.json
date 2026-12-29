@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "answer-checked-out-commits-close",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task that only read a pull request or another branch closes when it is done",
+      "body": "A research or question task whose crewmate checked out a pull request or another branch to read it, and made no commits of its own, now closes when its answer is in. Before, the first mate could not close it, because those commits counted as the task's own unmerged work, so it went back to the backlog or waited for you to discard it. Commits a crewmate makes itself still count, and are saved when the task closes.",
+      "noPicture": "No view changes: a task that stayed open now closes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

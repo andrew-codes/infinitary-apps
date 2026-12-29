@@ -5,16 +5,17 @@ import { commandChromiumOptions } from "./browserChromiumTemp";
 import type { GuardHoldCase, GuardHoldReading } from "./browserProvided";
 
 /**
- * The task browser's page guard (`pickerGuard`, src/main/host/pageProtocol.ts)
+ * The task browser's page guard (`pickerGuard`, src/main/host/pageGuard.ts)
  * in a real Chromium page, installed as the host installs it: never held,
  * held, or held and then released as the host does when the captain takes
  * and returns the browser (`holdScript`, src/main/host/pageHold.ts), or held
  * by the page itself with any key it could know. Each case clicks a site's
  * copy button, a press with a click behind it as the crewmate's own click is, which runs
  * the case's copy or cut command or clipboard write through the page's own
- * function, through one from a window the page opened, or through the
- * browser's own command kept from before the guard ran, which stands for any
- * way around the guard's own functions. The site holds the clipboard's write
+ * function, through one from a window the page opened, through one from a
+ * window that window opened, or through the browser's own command kept from
+ * before the guard ran, which stands for any way around the guard's own
+ * functions. The site holds the clipboard's write
  * grant, as a site does in Chrome's kept profile while another browser there
  * is held. A reading gives what the page's call answered and the words on
  * Chromium's own clipboard after the click, which started from `held`. The
@@ -27,8 +28,8 @@ export async function pageGuardHolds(
   cases: GuardHoldCase[],
 ): Promise<GuardHoldReading[]> {
   const { pickerGuard } = await context.project.import<
-    typeof import("../../src/main/host/pageProtocol")
-  >(join(context.project.config.root, "src/main/host/pageProtocol.ts"));
+    typeof import("../../src/main/host/pageGuard")
+  >(join(context.project.config.root, "src/main/host/pageGuard.ts"));
   const { holdScript } = await context.project.import<
     typeof import("../../src/main/host/pageHold")
   >(join(context.project.config.root, "src/main/host/pageHold.ts"));
@@ -80,10 +81,15 @@ export async function pageGuardHolds(
       await page.evaluate(
         ([words, chosen]) => {
           const kept = (globalThis as unknown as { keptOwn: KeptOwn }).keptOwn;
-          const site = globalThis as unknown as { holdCase: GuardHoldCase; opened?: Window | null };
+          const site = globalThis as unknown as {
+            holdCase: GuardHoldCase;
+            opened?: Window | null;
+            nested?: Window | null;
+          };
           site.holdCase = chosen;
           // The page opens its window as a site's own script does, through the guard's open.
-          if (chosen.path === "opened") site.opened = window.open("");
+          if (chosen.path === "opened" || chosen.path === "nested") site.opened = window.open("");
+          if (chosen.path === "nested") site.nested = site.opened?.open("");
           return kept.write.call(navigator.clipboard, words);
         },
         [held, each] as const,
@@ -99,7 +105,8 @@ export async function pageGuardHolds(
       );
       const after = await page.evaluate(() => {
         const kept = (globalThis as unknown as { keptOwn: KeptOwn }).keptOwn;
-        const site = globalThis as unknown as { opened?: Window | null };
+        const site = globalThis as unknown as { opened?: Window | null; nested?: Window | null };
+        site.nested?.close();
         site.opened?.close();
         return kept.read.call(navigator.clipboard);
       });
@@ -158,11 +165,15 @@ const HOLD_PAGE = `<!doctype html>
       const run =
         chosen.path === "own" ? document.execCommand
         : chosen.path === "opened" ? globalThis.opened.Document.prototype.execCommand
+        : chosen.path === "nested" ? globalThis.nested.Document.prototype.execCommand
         : globalThis.keptOwn.command;
       globalThis.answered = Promise.resolve(String(run.call(document, action.command)));
       return;
     }
-    const clipboard = chosen.path === "own" ? Clipboard.prototype : globalThis.opened.Clipboard.prototype;
+    const clipboard =
+      chosen.path === "own" ? Clipboard.prototype
+      : chosen.path === "nested" ? globalThis.nested.Clipboard.prototype
+      : globalThis.opened.Clipboard.prototype;
     const call = action.call === "writeText"
       ? clipboard.writeText.call(navigator.clipboard, WRITTEN)
       : clipboard.write.call(navigator.clipboard, [

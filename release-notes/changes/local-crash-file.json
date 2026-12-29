@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "local-crash-file",
+      "kind": "improvement",
+      "area": "other",
+      "title": "A crash leaves a file on your computer that helps explain it",
+      "body": "When Infinitary's background process crashes, it keeps a crash file on that computer and never sends it anywhere. The file names the kind of answer the app was making for your other computer or phone, never the answer's words, but it can hold fragments of what was in memory. Only the newest five stay.",
+      "noPicture": "No screen changes: the file is written in the app's own data folder.",
+      "noDocsSite": "No page covers crashes, and the page on what leaves your computer stays true, since the file never does.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "memory-readings-keep-coming",
+      "reason": "The alpha builds' own memory record keeps its readings coming when one read never answers and gains the heap's highest size between readings; nobody sees this record in the app."
+    }
+  ]
+}

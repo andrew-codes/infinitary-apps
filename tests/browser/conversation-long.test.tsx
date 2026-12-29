@@ -96,6 +96,10 @@ test("a long conversation draws the rounds near its box and keeps Find and the r
   await expect.poll(() => roundAt("r400") !== null).toBe(true);
   expect(drawn().length).toBeLessThan(40);
   expect(roundAt("r310")).toBeNull();
+  // The window draws before its faces have loaded, and on a busy computer a face can land
+  // during a step: it rewraps the replies below the browser's scroll anchor and moves the
+  // round measured by whole lines, which says nothing about the rows' anchoring.
+  await document.fonts.ready;
 
   // Scrolling up through rounds never drawn, each drawn round stays where the scroll put it:
   // their heights, unlike the estimate, never move what the reader sees.

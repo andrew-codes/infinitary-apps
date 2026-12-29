@@ -8,7 +8,7 @@ import Testing
 /// underneath, in stack order, and nothing moves the deck while a throw holds it.
 struct PhoneCardDeckOrderTests {
     private static func version(_ id: String) -> PhoneSwipeCardVersion {
-        PhoneSwipeCardVersion(cardID: id, offerID: "offer-\(id)", body: "<p>\(id)</p>")
+        PhoneSwipeCardVersion(cardID: id, offerID: "offer-\(id)", face: "offer-\(id)")
     }
 
     /// Formal verification, bounded check: after a throw the card that comes up is the card the deck drew underneath while

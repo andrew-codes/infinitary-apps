@@ -154,7 +154,7 @@ function readMix(holder: State | undefined, cases: CardCase[]): Reading[] {
     open: (id: string) => open.get(id),
     hold: (card: Card) => holds.get(card.id) ?? {},
     holder: (id: string) => (open.has(RUN_CARD) ? rows.get(id) : undefined),
-    ended: (id: string) => endedIds.has(id),
+    ended: (id: string) => ended.get(id)?.ended,
   };
   return [...open.keys(), ...endedIds].map((id) => ({
     id,

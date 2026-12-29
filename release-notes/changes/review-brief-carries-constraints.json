@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "review-brief-carries-constraints",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A reviewer now reads what the first mate asked of it when the review started",
+      "body": "When the first mate starts a review of a crewmate's work with an extra ask, such as what to show on the review's card, the reviewer now reads that ask with the rest of its instructions. Before, the ask was saved with the review but never reached the reviewer, so it could not follow it.",
+      "noPicture": "No view changes: this changes what a reviewer is told when its review starts.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

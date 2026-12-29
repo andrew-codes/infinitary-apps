@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "batches-keep-fit-counts",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "The Batches panel keeps its counts through a restart",
+      "body": "The Batches panel now keeps how many waiting changes fit the next batch after the app restarts, after a batch merges, and when one change moves during a check, instead of saying they are all not checked yet. Counts from an earlier check end with how long ago it ran. The line also says how many changes clash with the branch your work goes into or changed since you approved them.",
+      "picture": {
+        "dark": "batches-keep-fit-counts-dark.webp",
+        "light": "batches-keep-fit-counts-light.webp",
+        "alt": "The Batches panel after a restart, with 3 changes waiting and under them the line 2 fit, 1 changed since approval, checked 8m ago."
+      },
+      "docsSite": [
+        "projects"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

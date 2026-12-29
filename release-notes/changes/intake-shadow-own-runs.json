@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-own-runs",
+      "reason": "Internal: this repository's own intake shadow workflow reads its daily batch count and list window only from its own runs on main, so no other run can plant them; the app and its users see no change."
+    }
+  ]
+}

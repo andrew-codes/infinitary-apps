@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "rules-when-needed",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates read special rules only when a job needs them",
+      "body": "The rules for writing cards, recording demos, keeping evidence, keychain work and the risk radar no longer ride along with every request a crewmate makes. The crewmate opens the ones its work calls for, in the same words as before. Tasks with the same setup now also begin with exactly the same instructions, so your model provider can reuse what it already read.",
+      "noPicture": "It changes what a crewmate reads, not how anything looks.",
+      "noDocsSite": "No page describes which instructions a crewmate is given or when it reads them.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

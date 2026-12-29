@@ -44,21 +44,32 @@ class EndedCardWordsTest {
         assertEquals("Fermer", ended.noteDoneLabel)
     }
 
+    /** INF-18590: a question its task's close took down, the first mate's sentence after the line, as `taskEndedLineOf` saves it. */
+    @Test fun aLineForATaskThatEndedReadsFromItsFact() {
+        val ended = card(
+            """"ended":{"by":"host","at":1793000003000,"line":"INF-12 was dropped before you answered, so nothing here was done. Your first mate: “You no longer want it.”",""" +
+                """"said":{"m":"cardEndedTaskSentence","a":{"line":{"m":"cardEndedTaskDropped","a":{"task":"INF-12"}},"sentence":"You no longer want it."}}}""",
+        )
+        assertEquals("INF-12 a été écartée avant votre réponse, donc rien n’a été fait ici. Votre second : « You no longer want it. »", ended.endedLine)
+    }
+
     @Test fun aCardEndedBeforeItsLinesFactReadsItsSavedLine() {
         val line = "Its crewmate ended this card. Nothing on it waits on you."
         assertEquals(line, card(""""ended":{"by":"crewmate","at":1793000003000,"line":"$line"}""").endedLine)
     }
 
     @Test fun aPastNotesGotItReadsInThePhonesLanguageAndAChosenLabelAsSaved() {
-        val note = card(""""ending":{"how":"chose","by":"captain","at":1793000005000,"actionId":"note-done","label":"Got it"}""")
+        val note = card(""""ending":{"how":"chose","by":"captain","at":1793000005000,"actionId":"note-done","label":"Got it","labelSaid":{"m":"cardGotIt"}}""")
         assertEquals("Vous avez choisi Compris", note.endingWords)
+        val older = card(""""ending":{"how":"chose","by":"captain","at":1793000005000,"actionId":"note-done","label":"Got it"}""")
+        assertEquals("Vous avez choisi Got it", older.endingWords)
         val decision = card(""""ending":{"how":"chose","by":"captain","at":1793000005000,"actionId":"ship","label":"Got it"}""")
         assertEquals("Vous avez choisi Got it", decision.endingWords)
     }
 
     /** INF-15314: the Done a crewmate's answer ends on when it signs the answer off, as `CardThreads.signOff` saves it. */
     @Test fun aSignedOffAnswersDoneReadsInThePhonesLanguage() {
-        val signedOff = card(""""ending":{"how":"chose","by":"crewmate","at":1793000005000,"actionId":"signed-off","label":"Done"}""")
+        val signedOff = card(""""ending":{"how":"chose","by":"crewmate","at":1793000005000,"actionId":"signed-off","label":"Done","labelSaid":{"m":"cardAnswerDone"}}""")
         assertEquals("Son équipier a choisi Terminé", signedOff.endingWords)
     }
 }

@@ -99,6 +99,9 @@ export const ANTIGRAVITY_LOGIN_WORDS = {
   get unfinished() {
     return m.accountsAntigravityLoginUnfinished();
   },
+  failed(reason: string) {
+    return m.accountsAntigravityLoginFailed({ reason });
+  },
   get timedOut() {
     return m.accountsAntigravityLoginTimedOut();
   },
@@ -554,7 +557,10 @@ export class AntigravityAuthBackend implements AccountBackend {
     if (bridge.signal?.aborted || cancelled) throw new Error("The sign-in was stopped.");
     if (timedOut) throw new Error(ANTIGRAVITY_LOGIN_WORDS.timedOut);
     if (refusedFlag) throw new Error(ANTIGRAVITY_WORDS.old);
-    throw new Error(ANTIGRAVITY_LOGIN_WORDS.unfinished);
+    const reason = loginFailureReason(output);
+    throw new Error(
+      reason ? ANTIGRAVITY_LOGIN_WORDS.failed(reason) : ANTIGRAVITY_LOGIN_WORDS.unfinished,
+    );
   }
 
   /**
@@ -726,6 +732,22 @@ function readTier(dir: string): string | undefined {
 /** Saves the plan tier a check read into an account's folder, for the row (`health`). */
 function writeTier(dir: string, tier: string | null): void {
   writeFileSync(join(dir, ANTIGRAVITY_TIER_FILE), JSON.stringify({ tier }), { mode: 0o600 });
+}
+
+/**
+ * The program's own reason for a failed sign-in: the last line it printed
+ * that is neither Google's link nor a line ending in a colon, which only
+ * introduces the link or the paste prompt (#542). agy prints its reason on
+ * stdout, and the reason itself may name an address ("token exchange failed:
+ * Post \"https://oauth2.googleapis.com/token\": ..."), so only a line that is
+ * an address alone counts as the link.
+ */
+export function loginFailureReason(output: string): string | undefined {
+  const said = output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.endsWith(":") && !/^https:\/\/\S+$/.test(line));
+  return said.at(-1);
 }
 
 /**

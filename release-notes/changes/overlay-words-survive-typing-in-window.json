@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "overlay-words-survive-typing-in-window",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Unsent words from the message box over other apps survive typing in the window",
+      "body": "When cards show over another app, words you leave unsent in the message box under them go back to Infinitary's window. If you start typing in the window just as they arrive, the window now keeps what you typed and holds the returning words aside. They come back the next time you open the message box over other apps while the window's message box is empty. Before, the returning words were lost.",
+      "noPicture": "No view changes: the same message boxes now keep words that were lost before.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

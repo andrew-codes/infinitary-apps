@@ -1,38 +1,18 @@
 ---
-source:
-  start:
-    "d3d868fc33767f98"
-  "#a-subscription-needs-you-to-sign-in-again":
-    "f42f9260cfecf48f"
-  "#your-plans-allowance-ran-out":
-    "80737f491e714212"
-  "#your-first-mate-is-not-answering":
-    "5387c94a2c8542df"
-  "#a-crewmate-is-waiting":
-    "cc82fce1890bbc60"
-  "#the-checks-failed-on-a-pull-request":
-    "573940ba47c96c3d"
-  "#another-computer-is-out-of-reach":
-    "d9438a4e80f53599"
-  "#a-computer-is-listed-twice":
-    "289823aac24ea8ee"
-  "#the-window-stops-answering":
-    "a961dd55a956a04f"
-  "#infinitary-could-not-start":
-    "82b30c6b83923d17"
-  "#reset-from-a-terminal":
-    "196f96bf9df428dd"
-  "#macos-asks-about-other-apps-data":
-    "200e1559573a7d1b"
-  "#claude-code-is-missing":
-    "c6c5482eb9430d5e"
-  "#still-stuck":
-    "0226f3408ff7aff0"
 title: 故障排除
 description: Infinitary 中的常见问题、应用针对每个问题显示的文字，以及该怎么做。
 ---
 
 下面的每个问题都以 Infinitary 显示给你的文字开头。
+
+## Infinitary 没有响应 {#infinitary-is-not-answering}
+
+如果步骤还在变化，请继续等待。在同一步停留 30 秒或总计达到 3 分钟后，可以尝试重启。如果仍然无效，请尝试在此窗口中启动。
+如果窗口提示启动完成后本地连接被拒绝，请检查安全软件是否允许 Infinitary 在这台电脑上进行本地连接。
+在 Mac 上，如果这个窗口说你的大副无法在后台持续运行，请按“在此启动”，让它在此窗口中运行。然后打开“系统设置” › “通用” › “登录项”，如果 Infinitary 处于关闭状态，请将它打开。它可能显示为 Infinitary Labs, Inc.
+
+“复制详情”会复制 run.log 中最多 50 行内容。“报告此问题”会打开草稿，供你检查后使用 GitHub 账户提交。
+分享前请检查复制的日志中是否有隐私信息。GitHub 公开报告草稿不含日志。
 
 ## 某个订阅需要你重新登录 {#a-subscription-needs-you-to-sign-in-again}
 
@@ -50,6 +30,8 @@ description: Infinitary 中的常见问题、应用针对每个问题显示的�
 你的大副会显示一张标题为“你的大副已用完它的额度”的卡片。
 你在该订阅上回复某个船员时，会显示“已保存，尚未发送”，并写明额度何时重置。
 额度重置后，工作会自动继续。
+如果距离重置还很久，你的大副可以提前让已开始的工作继续，换用另一个账户或同级别的另一个模型。
+如果你更愿意等，或希望它先问你，告诉它就行。
 
 要更早继续：
 
@@ -59,7 +41,7 @@ description: Infinitary 中的常见问题、应用针对每个问题显示的�
 - 请你的大副把工作转到另一个模型，或自己[切换任务的模型](/zh-hans/tasks-and-crewmates/#switch-a-tasks-model)。
 
 设置 → “**智能**”会显示每个套餐的额度还剩多少，以及何时重置。
-对于 Claude 和 Codex，“**用点数继续**”可以让账户用你在服务商那里设置的点数继续工作。
+对于 Claude、Codex 和 OpenCode Go，“**用点数继续**”可以让账户用你在服务商那里设置的点数继续工作。
 
 ## 你的大副没有回答 {#your-first-mate-is-not-answering}
 
@@ -69,6 +51,10 @@ description: Infinitary 中的常见问题、应用针对每个问题显示的�
 如果是服务商本身没有回答，会有一张卡片写着它“暂时没有回答你的大副”。
 点击“**再试一次 Claude**”，或写着你的服务商名称的同一个按钮，或点击“**打开设置**”选择另一个订阅。
 当服务商出现短暂问题时，动态会说明，应用也会自行重试。
+
+如果服务商连续三次以同样的理由拒绝大副的模型，大副会停止重试，卡片上会说明这一点。
+点击写着同一账户另一个模型名称的“**改用**”按钮，或点击“**打开设置**”自己选择模型。
+你的消息会保存下来，并在改用后得到回答；只有在你点击后，模型才会更换。
 
 ## 有船员在等待 {#a-crewmate-is-waiting}
 
@@ -81,6 +67,7 @@ description: Infinitary 中的常见问题、应用针对每个问题显示的�
 - “正在向服务商重试”：服务商失败了，应用会自行重试。
 - “卡在服务商处”：服务商三次拒绝了同一个请求，你的大副正在选择怎么办。
 - “被另一个任务阻挡”：那个任务完成后它才会开始。
+- “等待中，因为另一个任务正在工作”：那台 Mac 内存不足，一次只开始一个任务，所以在那里工作的任务暂停或完成后，它会自行开始。
 - “正在等待”加上应用之外的事，比如另一个项目的发布：已批准计划的一部分会在它到来时开始。
 
 ## 拉取请求上的检查未通过 {#the-checks-failed-on-a-pull-request}
@@ -152,12 +139,21 @@ infinitary reset
 你的电脑确认是你本人后，命令会回答：“Infinitary 已重置。下次打开时会显示欢迎界面。”
 如果 Infinitary 正在那台电脑上打开，或者你没有确认，命令会说明没有重置任何内容。
 
-## macOS 询问其他应用的数据 {#macos-asks-about-other-apps-data}
+## macOS 询问文件或文件夹 {#macos-asks-about-files-or-folders}
 
-macOS 可能会询问“‘Infinitary’想访问其他 App 的数据。”
-当船员的搜索触及另一个应用保存的文件时，就会出现这种情况。
-Infinitary 的工作很少需要这些文件，所以通常点击“**不允许**”就可以。
-在你回答之前，任务的记录会写着“正在等待 macOS”，之后搜索会继续。
+macOS 可能会在 Mac 自己的屏幕上询问 Infinitary 能否打开其他应用的数据，或“文稿”之类的文件夹。
+当船员运行的程序触及 macOS 保护的文件时，就会出现这种情况。
+Infinitary 的工作很少需要其他应用的数据，所以对于这个问题，通常点击“**不允许**”就可以。
+
+程序会一直等到那台 Mac 前有人回答。
+如果没有人在使用那台 Mac，Infinitary 会在两分钟或稍久之后结束程序，并把原因告诉船员，让它换一种做法。
+只有工作确实需要那个文件夹时，船员才会用卡片问你。
+它的任务会写着“正在等待”那台 Mac 上的 macOS，并写明程序和它想读取的内容。
+在任务的 **信息** 标签页中，**停止命令** 会结束那个程序，不会允许任何权限。
+在另一台 Mac 上，**打开屏幕共享** 会打开那台 Mac 的屏幕供你回答，前提是它允许屏幕共享。
+设置 → **设备** 会列出每台仍在等待回答的 Mac。
+
+Infinitary 只有在管理员账户上才能看到这些询问。
 
 ## 找不到 Claude Code {#claude-code-is-missing}
 

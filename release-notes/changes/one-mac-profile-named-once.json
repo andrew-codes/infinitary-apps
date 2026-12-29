@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "one-mac-profile-named-once",
+      "kind": "fix",
+      "area": "settings",
+      "title": "A Mac profile for the whole computer is named once in Settings",
+      "body": "On a Mac where your organization installed its Infinitary profile for the whole computer, each setting it locks in Settings now says it comes from the configuration profile. Before, each one also named your account's configuration profile, as if a second profile had been installed for you. A profile installed for your account alone is still named as your account's.",
+      "picture": {
+        "dark": "one-mac-profile-named-once-dark.webp",
+        "light": "one-mac-profile-named-once-light.webp",
+        "alt": "Settings rows set by your organization for Task browsers, Connections from other devices, A yes on this computer and MCP servers on this computer, each saying From the configuration profile alone; a bar hides the network address in the last row, as the window does for every numbered address."
+      },
+      "noDocsSite": "The docs site's page for administrators says where a Mac profile is read and does not show how Settings names it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

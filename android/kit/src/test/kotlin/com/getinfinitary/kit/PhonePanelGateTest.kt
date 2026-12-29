@@ -22,7 +22,7 @@ class PhonePanelGateTest {
     private val nativeOnly = setOf(
         "inf:plugins:files", "inf:plugins:library", "inf:plugins:retry", "inf:plugins:update", "inf:plugins:allow", "inf:plugins:ask-again",
         "inf:plugins:ask-firstmate", "inf:plugins:personal:list", "inf:shell:preferences", "inf:plugins:app-panels",
-        "inf:plugins:app-panel-files", "inf:plugins:kept-file",
+        "inf:plugins:app-panel-files", "inf:plugins:kept-file", "inf:plugins:pressed",
     )
 
     private fun panel(id: String, moves: Boolean) = PhonePanel(

@@ -32,10 +32,10 @@
     "one": "{count} card",
     "other": "{count} cards"
   },
-  "uiCardListLabel": "Cards waiting on you",
+  "uiCardListLabel": "Open cards",
   "uiCardListShow": "List",
   "uiCardListStack": "Stack",
-  "uiCardListTitle": "Waiting on you",
+  "uiCardListTitle": "Open cards",
   "uiCardListWorking": "Crewmate working",
   "uiCardMaximize": "Maximize card",
   "uiCardNextQuestion": "Next question",
@@ -54,6 +54,39 @@
   "uiCardStackShowNew": "Show the next new card",
   "uiCardTaskRecord": "Task record",
   "uiCardViews": "Views",
+  "uiChecksCancelledHeading": "Cancelled before they finished",
+  "uiChecksCountCancelled": "{count} cancelled",
+  "uiChecksCountFailed": "{count} failed",
+  "uiChecksCountNotPassed": "{count} did not pass",
+  "uiChecksCountPassed": "{count} passed",
+  "uiChecksCountRunning": "{count} running",
+  "uiChecksFailed": "{check} failed",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "{count} check failed",
+    "other": "{count} checks failed"
+  },
+  "uiChecksFailedFirst": "{check} failed first",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "{check} failed first, and {count} more after it",
+    "other": "{check} failed first, and {count} more after it"
+  },
+  "uiChecksFailedList": "Failed checks",
+  "uiChecksFailedRunning": "{check} failed. The other checks are still running.",
+  "uiChecksFold": "Checks",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "No check failed. {count} was cancelled before it finished.",
+    "other": "No check failed. {count} were cancelled before they finished."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} check did not pass",
+    "other": "{count} checks did not pass"
+  },
+  "uiChecksNotPassedList": "Checks that did not pass",
+  "uiChecksPassedOnRerun": "Passed on a rerun",
   "uiConsentNotNow": "Not now",
   "uiFileViewerNextPage": "Next page",
   "uiFileViewerNotViewable": "This file is not a PDF, recording, picture or sound the viewer can show. Save it to open it.",
@@ -63,6 +96,12 @@
   "uiFileViewerUnreadable": "This file could not be shown. Save it to open it.",
   "uiFileViewerZoomIn": "Zoom in",
   "uiFileViewerZoomOut": "Zoom out",
+  "uiListShowFewer": "Show fewer",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "Show {count} more",
+    "other": "Show {count} more"
+  },
   "uiLogReaderClose": "Close the log",
   "uiLogReaderDone": "Done",
   "uiLogReaderFrom": "Log from {title}",
@@ -118,6 +157,10 @@
   "uiTaskFactsBrowser": "Browser",
   "uiTaskFactsBudget": "Budget: {spent}",
   "uiTaskFactsChecks": "Checks",
+  "uiTaskFactsChecksAfter": "{checks} after {duration}",
+  "uiTaskFactsChecksFor": "{checks} for {duration}",
+  "uiTaskFactsChecksIn": "{checks} in {duration}",
+  "uiTaskFactsChecksStarted": "Started {started}",
   "uiTaskFactsDifficulty": "Difficulty",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -142,6 +185,14 @@
   "uiTaskFactsPriority": "Priority",
   "uiTaskFactsProgress": "Progress",
   "uiTaskFactsProject": "Project",
+  "uiTaskFactsPullChecksFailed": "checks failed",
+  "uiTaskFactsPullChecksMergedOutside": "checks merged outside the app",
+  "uiTaskFactsPullChecksPassed": "checks passed",
+  "uiTaskFactsPullChecksRunning": "checks running",
+  "uiTaskFactsPullChecksUnread": "checks not read yet",
+  "uiTaskFactsPullCloses": "merging it closes the task",
+  "uiTaskFactsPullMerged": "merged",
+  "uiTaskFactsPullRequests": "Pull requests",
   "uiTaskFactsReadDaysBefore": "read {days}d before",
   "uiTaskFactsReadHoursBefore": "read {hours}h before",
   "uiTaskFactsReadJustBefore": "read just before",
@@ -156,7 +207,16 @@
   "uiTaskPriorityLow": "Low",
   "uiTaskPriorityNormal": "Normal",
   "uiTaskPriorityUrgent": "Urgent",
+  "uiTaskResourceGraphics": "{percent}% of the graphics chip",
+  "uiTaskResourceMemoryGb": "{size} GB memory",
+  "uiTaskResourceMemoryMb": "{size} MB memory",
   "uiTaskResourceRun": "Run",
+  "uiTaskResourceRunAhead": "{ahead} ahead",
+  "uiTaskResourceRunDeclared": {
+    "plural": "processors",
+    "one": "{processors} processor · {memory} GB declared",
+    "other": "{processors} processors · {memory} GB declared"
+  },
   "uiTaskResourceRunDisk": "waiting for disk space · {space} GB free",
   "uiTaskResourceRunFree": {
     "plural": "processors",
@@ -165,12 +225,23 @@
   },
   "uiTaskResourceRunHigh": "high priority",
   "uiTaskResourceRunLow": "low priority",
+  "uiTaskResourceRunPressure": "memory pressure",
   "uiTaskResourceRunProgramEnded": {
     "plural": "processes",
     "one": "Program ended on {computer} · {processes} process left",
     "other": "Program ended on {computer} · {processes} processes left"
   },
+  "uiTaskResourceRunProgramEndedHere": {
+    "plural": "processes",
+    "one": "Program ended on this computer · {processes} process left",
+    "other": "Program ended on this computer · {processes} processes left"
+  },
+  "uiTaskResourceRunReadingsUnavailable": "readings unavailable",
+  "uiTaskResourceRunRebuild": "goes ahead: rebuilds an approved change",
+  "uiTaskResourceRunRunning": "Running on {computer}",
+  "uiTaskResourceRunRunningHere": "Running on this computer",
   "uiTaskResourceRunUnavailable": "Run status unavailable on {computer}",
+  "uiTaskResourceRunUnavailableHere": "Run status unavailable on this computer",
   "uiTaskResourceRunUrgent": "urgent",
   "uiTaskResourceRunWaited": {
     "plural": "minutes",
@@ -178,7 +249,24 @@
     "other": "waited {minutes} minutes"
   },
   "uiTaskResourceRunWaitedUnderMinute": "waited under a minute",
+  "uiTaskResourceRunWaiting": "Waiting in line to run on {computer}",
+  "uiTaskResourceRunWaitingHere": "Waiting in line to run on this computer",
   "uiTaskResourceUse": "Use",
+  "uiTaskResourceUseEmpty": "No processes running for this task",
+  "uiTaskResourceUseGigabytes": "{memory} GB resident",
+  "uiTaskResourceUseMegabytes": "{memory} MB resident",
+  "uiTaskResourceUseProcesses": {
+    "plural": "processes",
+    "one": "{processes} process",
+    "other": "{processes} processes"
+  },
+  "uiTaskResourceUseProcessors": {
+    "plural": "processors",
+    "one": "{used} processor",
+    "other": "{used} processors"
+  },
+  "uiTaskResourceUseProcessorsUnavailable": "Processor use unavailable",
+  "uiTaskResourceUseUnavailable": "Use unavailable",
   "uiVoiceAbandon": "Abandon",
   "uiVoiceAccept": "Accept",
   "uiVoiceHint": "type, or press/hold right ⌥ to talk",

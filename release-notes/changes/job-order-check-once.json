@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "job-order-check-once",
+      "reason": "The project's own branch check no longer repeats its job order check for a job order that already passed on the same branch; the app itself does not change."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crewmate-wake-words-split",
+      "reason": "Internal: the crewmate wake words' cases for job waits and the person's moves get test files of their own; every case is kept and nothing a person sees changes."
+    }
+  ]
+}

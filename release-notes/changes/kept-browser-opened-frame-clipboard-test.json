@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "kept-browser-opened-frame-clipboard-test",
+      "reason": "Test only: a real-Chrome check that a site's clipboard reads in a kept browser the crew drives ask first, on the page, in a window it opened and in a frame inside it. Nothing people use changes."
+    }
+  ]
+}

@@ -6,8 +6,8 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import { taskStatusStartedInBacklog } from "../../src/shared/i18n/messages.generated";
 import { dropConfirmLead, dropPartsLine, dropWaitingLine } from "../../src/shared/recordDrop";
-import { STARTED_BACKLOG_REASON } from "../../src/shared/taskPresentation";
 import type { TaskDetail } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
@@ -316,7 +316,7 @@ test("the task board moves tasks by drag and by menu, asking on the tile and wri
       await expect(boardLive(page)).toHaveAttribute("data-board-live", "said");
       await pressInBoard(boardViewTab(page, "backlog"));
       await expect.poll(() => laneKeys(page, "backlog")).toContain("FM3K-8");
-      await expect(boardTile(page, "FM3K-8")).toContainText(STARTED_BACKLOG_REASON);
+      await expect(boardTile(page, "FM3K-8")).toContainText(taskStatusStartedInBacklog());
       await expect(boardTile(page, "FM3K-8").locator("[data-board-wait-since]")).toBeVisible();
       await pressKey(boardTile(page, "FM3K-8"), "Space");
       await expect(boardMenu(page, "FM3K-8").entry("queue")).toHaveAttribute(

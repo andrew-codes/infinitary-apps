@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-window-reads",
+      "reason": "Internal: a crewmate can read a past window of the task record, with each task's decisions and token use and the person's own messages and card answers there, so a review needs no database copy; nothing a person sees changes until a runbook uses it."
+    }
+  ]
+}

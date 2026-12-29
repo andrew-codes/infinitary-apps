@@ -1,12 +1,6 @@
 import { reviewerOverrideWords } from "@shared/holds";
 import { emptyValidation } from "@shared/liveValidation";
 import { describe, expect, it } from "vitest";
-import {
-  type AppToolWordsMode,
-  keepAppToolMentions,
-  renderKeptAppToolMentions,
-  withAppToolWords,
-} from "../axi/appToolWords";
 import { FLEET_STARTED_ANSWER_WORDS } from "./crewStartedWords";
 import {
   AFTER_MERGE_DELIVERY_RULE,
@@ -110,7 +104,7 @@ describe("renderIntentBrief", () => {
     expect(brief).toContain("- no new dependencies");
     expect(brief).toContain("- keep the public API stable");
     expect(brief).toContain(
-      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then show_merge_card, or open_change where show_merge_card is not served).",
+      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then infinitary-change-axi merge-card, or infinitary-change-axi open where infinitary-change-axi merge-card is not served).",
     );
     expect(brief).toContain("Delivery note: stack on top of PR 41");
     // The user's words come before every constraint elaboration.
@@ -178,7 +172,7 @@ describe("renderIntentBrief", () => {
     // Every report follows a look at the version on the captain's own rail
     // (INF-607): the checks name place_panel before the report.
     expect(brief).toContain(
-      "Before reporting a panel change, lint_panel checks it, place_panel puts it on the captain's rail, and capture_panel photographs it there.",
+      "Before reporting a panel change, infinitary-panel-axi lint checks it, infinitary-panel-axi place puts it on the captain's rail, and infinitary-panel-axi capture photographs it there.",
     );
     expect(brief).toContain('Surfaces now: open-prs "Open PRs" (right rail).');
     expect(renderIntentBrief({ goal: "g", userWords: "w" }, undefined)).not.toContain("Workspace:");
@@ -199,7 +193,9 @@ describe("renderIntentBrief", () => {
       { workspaceDir: "/w", surfaces: [] },
     );
     expect(followup).toContain("Workspace: /w");
-    expect(followup).toContain("Read the origin's report and card with the tasks query (PE-1)");
+    expect(followup).toContain(
+      "Read the origin's report and card with the infinitary-task-axi tasks query (PE-1)",
+    );
     expect(renderIntentBrief({ goal: "continue", userWords: "build it" }, "direct-pr")).toContain(
       AFTER_MERGE_DELIVERY_RULE,
     );
@@ -401,7 +397,7 @@ describe("renderReviewBrief (delivery rigor phase 2, review-before-PR)", () => {
     // ported severity and action vocabulary, the ported risk ladder and the
     // info-never-blocks rule.
     expect(brief).toContain(
-      "Your verdict is the typed review record on report.validation with kind review, head 0123456789abcdef0123456789abcdef01234567 and revision 0, never a line of the report text. code: clear when nothing needs a fix, findings when at least one finding blocks, blocked when you could not review.",
+      "Your verdict is the typed review record on infinitary-task-axi report.validation with kind review, head 0123456789abcdef0123456789abcdef01234567 and revision 0, never a line of the report text. code: clear when nothing needs a fix, findings when at least one finding blocks, blocked when you could not review.",
     );
     expect(brief).toContain(
       "findings: one entry per finding - id, severity (error: should absolutely not get merged; warning: worth addressing but can be done in a follow up; info: nice to have), file and line, one sentence of text, and an action",
@@ -450,7 +446,7 @@ describe("renderReviewBrief (delivery rigor phase 2, review-before-PR)", () => {
     );
     expect(brief).toContain(`The builder's report:\n${facts.builderReport}`);
     expect(brief).toContain(
-      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then show_merge_card, or open_change where show_merge_card is not served).",
+      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then infinitary-change-axi merge-card, or infinitary-change-axi open where infinitary-change-axi merge-card is not served).",
     );
     expect(brief).not.toContain("ignored: the host names the goal");
   });
@@ -784,7 +780,7 @@ describe("renderReviewBrief (delivery rigor phase 2, review-before-PR)", () => {
         reviews: [latest],
       });
       expect(brief).toContain(
-        "The builder's task record, this review's parent, also holds 2 earlier scenario revisions and 2 earlier reviews, left out here; read them with tasks only when a finding turns on them.",
+        "The builder's task record, this review's parent, also holds 2 earlier scenario revisions and 2 earlier reviews, left out here; read them with infinitary-task-axi tasks only when a finding turns on them.",
       );
       // The check's approval keeps the words it was asked under, so a rewording stays judgeable.
       expect(served(brief).permissions[0].scenario.signal).toBe(
@@ -913,7 +909,7 @@ describe("the answer-shape section (contract v3.6, captain lock 2; Task B)", () 
     expect(section.startsWith("Answer shape: ")).toBe(true);
     expect(section).not.toContain("\n");
     expect(section).toContain("it lands as one card");
-    expect(section).toContain("opens with the answer in a sentence and then draws it");
+    expect(section).toContain("gives the answer in a sentence and then draws it");
     expect(section).toContain("a figure for each part of the explanation");
     // No recipe: what to draw is the explanation's business (contract v2.5).
     expect(section).not.toMatch(/bar chart|timeline|flow ?chart|diagram of/i);
@@ -950,9 +946,10 @@ describe("the answer-shape section (contract v3.6, captain lock 2; Task B)", () 
     expect(section).toContain("Your worktree is a laboratory");
     expect(section).toContain("commit nothing, push nothing, and open no pull request");
     expect(section).toContain("The card and your report are the only things that survive");
-    expect(section).toContain("When your findings warrant a concrete next move");
-    expect(section).toContain("one recommended default");
-    expect(section).toContain("pure fact, which stays a note");
+    // INF-16227: an answer that leaves the captain a step asks it; one that leaves none says the crew's next step.
+    expect(section).toContain("When your findings leave the captain a next step");
+    expect(section).toContain("one recommended default, each choice saying what follows");
+    expect(section).toContain("stays a note naming the crew's next step and its owner");
     // INF-4583 (INF-4573 direction A, part 3): a reply is the captain still
     // working on their problem, for every answer the captain asked for.
     expect(section).toContain(ANSWER_REPLY_WORDS);
@@ -1025,7 +1022,9 @@ describe("a quick answer's instructions", () => {
     for (const asks of ["published", "merged", "a merge card shown"]) {
       expect(QUICK_ANSWER_ACT_WORDS).toContain(asks);
     }
-    expect(QUICK_ANSWER_ACT_WORDS).toContain("show no card, and report with needs_firstmate");
+    expect(QUICK_ANSWER_ACT_WORDS).toContain(
+      "show no card, and infinitary-task-axi report with needs_firstmate",
+    );
     // Read before the card rules, so no status card is drawn first.
     expect(section.indexOf(QUICK_ANSWER_ACT_WORDS)).toBeLessThan(
       section.indexOf(QUICK_ANSWER_LINE_WORDS),
@@ -1173,7 +1172,7 @@ describe("the basis section (Task B, captain F3 A)", () => {
 
   it("points at the record when the basis carried no text of its own", () => {
     expect(renderBasisSection({ key: "FM3K-9", title: "Groundwork" })).toContain(
-      "Read it with the tasks query, key FM3K-9.",
+      "Read it with the infinitary-task-axi tasks query, key FM3K-9.",
     );
   });
 
@@ -1272,7 +1271,7 @@ describe("the basis section (Task B, captain F3 A)", () => {
     expect(section).not.toContain("Full specification: stable external pager.");
     expect(section).not.toContain(facts.outcome);
     expect(section).toContain(
-      "Its reports are on its record, 2 so far: your review assignment carries the newest as the builder's report. Read earlier ones with the tasks query, key FM3K-12, field reports, only when a finding turns on them.",
+      "Its reports are on its record, 2 so far: your review assignment carries the newest as the builder's report. Read earlier ones with the infinitary-task-axi tasks query, key FM3K-12, field reports, only when a finding turns on them.",
     );
   });
 
@@ -1313,53 +1312,29 @@ describe("withoutOriginReadLine", () => {
     expect(withoutOriginReadLine(filed, "PE-2")).toBe(filed);
   });
 
-  // INF-10193: a brief keeps its line's tool for its reader, but one filed
-  // before that holds the line in its filer's words, whichever the mint's are.
   const brief = (why = "Nothing else.") =>
-    keepAppToolMentions(() =>
-      renderFollowupBrief(
-        { goal: "g", why, filedBy: "crewmate 1", originTitle: "Clock", originKey: "PE-1" },
-        "direct-pr",
-      ),
+    renderFollowupBrief(
+      { goal: "g", why, filedBy: "crewmate 1", originTitle: "Clock", originKey: "PE-1" },
+      "direct-pr",
     );
-  const modes: AppToolWordsMode[] = ["tools", "commands"];
+  const LINE =
+    "Read the origin's report and card with the infinitary-task-axi tasks query (PE-1) before continuing.\n";
 
-  it("drops the line in either words, minted in either words", () => {
-    for (const filedIn of modes)
-      for (const mintedIn of modes) {
-        const served = renderKeptAppToolMentions(brief(), filedIn);
-        const minted = withAppToolWords(mintedIn, () => withoutOriginReadLine(served, "PE-1"));
-        const at = `filed in ${filedIn}, minted in ${mintedIn}`;
-        expect(minted, at).not.toContain("Read the origin's report");
-        expect(minted, at).toContain("Nothing else.\n\nDelivery: direct-pr");
-      }
-  });
-
-  it("names the read in its reader's words, and as before in tools", () => {
-    expect(renderKeptAppToolMentions(brief(), "tools")).toBe(
-      renderFollowupBrief(
-        {
-          goal: "g",
-          why: "Nothing else.",
-          filedBy: "crewmate 1",
-          originTitle: "Clock",
-          originKey: "PE-1",
-        },
-        "direct-pr",
-      ),
-    );
-    expect(renderKeptAppToolMentions(brief(), "commands")).toContain(
-      "Read the origin's report and card with the infinitary-task-axi tasks query (PE-1) before continuing.\n",
-    );
+  // INF-10193: a brief an earlier version filed names the read as the tool `tasks`.
+  it("drops the line from a brief filed in either wording", () => {
+    const now = brief();
+    expect(now).toContain(LINE);
+    for (const filed of [now, now.replace("infinitary-task-axi tasks query", "tasks query")]) {
+      const minted = withoutOriginReadLine(filed, "PE-1");
+      expect(minted).not.toContain("Read the origin's report");
+      expect(minted).toContain("Nothing else.\n\nDelivery: direct-pr");
+    }
   });
 
   it("drops the host's own line, not the crewmate's quote of it in the other words", () => {
     const quoted =
       "I quoted it: Read the origin's report and card with the tasks query (PE-1) before continuing.\nNothing else.";
-    const once = withoutOriginReadLine(
-      renderKeptAppToolMentions(brief(quoted), "commands"),
-      "PE-1",
-    );
+    const once = withoutOriginReadLine(brief(quoted), "PE-1");
     expect(once).toContain(quoted);
     expect(once).not.toContain("infinitary-task-axi tasks query");
   });

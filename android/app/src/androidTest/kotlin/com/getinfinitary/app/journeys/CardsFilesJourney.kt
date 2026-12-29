@@ -50,7 +50,7 @@ class CardsFilesJourney : TalkJourney() {
         requireThat(wordsIn(reveal(toggle, "the files' Show all")) == "Show all", "The fold's toggle reads Show all")
         requireAbsent(By.text("Save all"), "The phone offers no Save all")
         appearances("card-files-folded", By.res("card-files"), "the card's file rows")
-        reveal(toggle, "the files' Show all").click()
+        reveal(toggle, "the files' Show all").tapWhenStill()
         requireSoon("Show all shows all five rows") { rowLines() == lines }
         requireThat(wordsIn(reveal(toggle, "the files' Show fewer")) == "Show fewer", "Opened, the toggle reads Show fewer")
 
@@ -62,11 +62,11 @@ class CardsFilesJourney : TalkJourney() {
         requireVisible(By.res("card-file-cancel"), "the survey's Cancel")
         requireThat(survey.hasObject(By.res("card-file-progress")), "The survey's row shows its progress")
         requireThat(copies().any { it.name == ".part" }, "A read writes into its part file: ${copies()}")
-        reveal(toggle, "the files' Show fewer").click()
+        reveal(toggle, "the files' Show fewer").tapWhenStill()
         requireSoon("The row still opening stays when the list folds") { rowNames() == names.take(3) + names[3] }
         requireThat(row(lines[3]).hasObject(By.res("card-file-cancel")), "The kept row keeps its Cancel")
         picture("card-file-reading")
-        reveal(By.res("card-file-cancel"), "the survey's Cancel").click()
+        reveal(By.res("card-file-cancel"), "the survey's Cancel").tapWhenStill()
         requireSoon("Cancelled, the row folds away") { rowLines() == lines.take(3) }
         home("release-card-action")
         noCopies("Cancel left the survey's part file")
@@ -76,7 +76,7 @@ class CardsFilesJourney : TalkJourney() {
         open(lines[1])
         home("card-action-held")
         requireSoon("The first piece waits in its part file") { copies().any { it.name == ".part" } }
-        row(lines[1]).findObject(By.res("card-file-cancel")).click()
+        row(lines[1]).findObject(By.res("card-file-cancel")).tapWhenStill()
         requireSoon("Cancel brings back the tide table's Open") { row(lines[1]).hasObject(By.res("card-file-open")) }
         noCopies("Cancel left the tide table's first piece while its second was held")
         home("release-card-action")
@@ -125,7 +125,7 @@ class CardsFilesJourney : TalkJourney() {
      */
     private fun rowLines(): List<String> {
         runCatching { cardScroller()?.scroll(Direction.UP, 4f) }
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         val lines = shownRowLines().toMutableList()
         reveal(By.res("card-files-toggle"), "the files' toggle under the rows")
         for (line in shownRowLines()) if (line !in lines) lines += line
@@ -150,7 +150,7 @@ class CardsFilesJourney : TalkJourney() {
     private fun open(line: String) {
         reveal(By.res("card-file-line").text(line), "the row $line")
         requireSoon("The row $line never offered Open") { row(line).findObject(By.res("card-file-open"))?.let { control(it).isEnabled } == true }
-        row(line).findObject(By.res("card-file-open")).click()
+        row(line).findObject(By.res("card-file-open")).tapWhenStill()
     }
 
     /** Another app's window shows the file, and the app's cache holds the copy under the file's name; answers the copy. */

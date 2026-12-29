@@ -1,0 +1,73 @@
+/* A list of every supported choice (SupportedChoices.tsx): the choices a
+   person can pick now, then the ones that need a sign-in or a key, two to a
+   line where there is room. */
+.fm-choices-box {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 18px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-m);
+}
+
+.fm-choices-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+  min-width: 0;
+}
+
+.fm-choices-list > fieldset,
+.fm-choices-wide {
+  grid-column: 1 / -1;
+}
+
+/* A choice with no second one beside it takes the whole line. */
+.fm-choices-list > div:first-child:has(+ section) {
+  grid-column: 1 / -1;
+}
+
+.fm-choices-locked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
+
+.fm-choices-provider {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--fg-1);
+}
+
+.fm-choices-locked-row {
+  display: contents;
+}
+
+.fm-choices-locked-row > span {
+  grid-column: 1;
+}
+
+.fm-choices-locked-row > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.fm-choices-uses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-6);
+  min-width: 0;
+}
+
+@container (max-width: 640px) {
+  .fm-choices-list,
+  .fm-choices-uses {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

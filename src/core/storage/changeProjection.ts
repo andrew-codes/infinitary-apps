@@ -555,43 +555,42 @@ function consentAt(
 }
 
 /**
- * The merge facts a task's delivery keeps for its current change. They are
- * whole-task fields that `receiptOf` reads as that change merged, or for
- * `handedToQueue` that its merge's close reads, so every write that moves
- * the task to its next change, or its change to a new version, clears them
- * with its checks: a merge that kept its task open never reads as the next
- * change's.
+ * The versions of its change an approval covers, the last first: the head it
+ * approved, and each one a repair it accepted carried it to.
  */
-export const MERGE_RESET = {
-  mergedSha: undefined,
-  landedFrom: undefined,
-  mergedByApp: undefined,
-  handedToQueue: undefined,
-} satisfies Partial<TaskDelivery>;
+export function versionsCovered(
+  authorization: Pick<MergeAuthorization, "approvedHead" | "lineage">,
+): string[] {
+  return [
+    authorization.approvedHead,
+    ...authorization.lineage.map((step) => step.toHead),
+  ].reverse();
+}
 
-/**
- * Whether an approval covers version `head` of its change: the head it
- * approved, or one a repair it accepted carried it to.
- */
+/** Whether an approval covers version `head` of its change. */
 export function approvalCovers(
   authorization: Pick<MergeAuthorization, "approvedHead" | "lineage">,
   head: string,
 ): boolean {
-  return (
-    authorization.approvedHead === head ||
-    authorization.lineage.some((step) => step.toHead === head)
-  );
+  return versionsCovered(authorization).includes(head);
 }
 
-/**
- * Where the change stands (INF-2490): merged once a merge of it is on the
- * record - its approval's receipt, its review's, or a reading of it that
- * found it merged. The slot's own merge facts and the task's close are the
- * current change's: the change current when the task closed is the one
- * whose merge closed it, so only it takes them. Of a closed task's other
- * changes, its own change reads closed, with no reason naming another's
- * merge, and a pull request it named takes nothing from the close.
- */
+function ownPlace(record: TaskRecord) {
+  return {
+    own: true,
+    current:
+      currentChange(record.delivery, record.branch).branch === record.branch &&
+      !(record.delivery?.checkTarget && isForkReview(record.delivery.checkTarget)),
+  };
+}
+
+/** Upgrade a task without a change row using the same isolation of selected reviews as imports. */
+export function legacyOwnReceipt(record: TaskRecord) {
+  const delivery = record.delivery ? ownFacts(record.delivery, record.branch) : null;
+  return receiptOf(record, delivery, record.branch, ownPlace(record));
+}
+
+/** Frozen for pre-receipt imports and migration 106. New writes pass the actual merge event. */
 function receiptOf(
   record: TaskRecord,
   delivery: TaskDelivery | null,
@@ -674,19 +673,24 @@ function receiptOf(
   };
 }
 
-/**
- * The receipt of the change the task's record names now, read from the
- * record itself (INF-2678): the same fact its change row keeps, for a task
- * with a project or without one.
- */
-export function currentReceipt(record: TaskRecord): ChangeReceipt | null {
-  const delivery = record.delivery ? ownFacts(record.delivery, record.branch) : null;
-  return receiptOf(record, delivery, record.branch, {
-    own: true,
-    current:
-      currentChange(record.delivery, record.branch).branch === record.branch &&
-      !(record.delivery?.checkTarget && isForkReview(record.delivery.checkTarget)),
-  });
+/** A projectless task has no change row. Its own receipt lives on its record. */
+export function currentReceipt(
+  record: Pick<TaskRecord, "changeReceipt" | "delivery">,
+): ChangeReceipt | null {
+  return record.changeReceipt ?? record.delivery?.standaloneReceipt ?? null;
+}
+
+function closedReceipt(
+  record: TaskRecord,
+  place: { own: boolean; current: boolean },
+): ChangeReceipt | null {
+  if ((record.status !== "done" && record.status !== "dropped") || (!place.own && !place.current))
+    return null;
+  return {
+    outcome: record.closedReason === "discarded" ? "discarded" : "closed",
+    ...(place.current && record.closedReason ? { reason: record.closedReason } : {}),
+    at: record.closedAt ?? null,
+  };
 }
 
 /**
@@ -698,14 +702,10 @@ export function projectChange(
   record: TaskRecord,
   repo: ChangeRepo,
   recorded: readonly string[] = [],
+  importing = false,
 ): ProjectedChange {
   const delivery = record.delivery ? ownFacts(record.delivery, record.branch) : null;
-  return projected(record, repo, delivery, record.branch, recorded, {
-    own: true,
-    current:
-      currentChange(record.delivery, record.branch).branch === record.branch &&
-      !(record.delivery?.checkTarget && isForkReview(record.delivery.checkTarget)),
-  });
+  return projected(record, repo, delivery, record.branch, recorded, ownPlace(record), importing);
 }
 
 function projected(
@@ -715,6 +715,7 @@ function projected(
   branch: string,
   recorded: readonly string[],
   place: { own: boolean; current: boolean },
+  importing: boolean,
 ): ProjectedChange {
   const override = overrideOf(delivery);
   return {
@@ -725,7 +726,7 @@ function projected(
     raisedBy: { kind: "task", task: record.id },
     taskId: record.id,
     override: override.task,
-    receipt: receiptOf(record, delivery, branch, place),
+    receipt: importing ? receiptOf(record, delivery, branch, place) : closedReceipt(record, place),
     versions: delivery
       ? headsOf(delivery, recorded, override.pushed, branch).map(({ head, at }) => ({
           head,
@@ -842,6 +843,7 @@ export function projectOtherChange(
   repo: ChangeRepo,
   number: number,
   recorded: readonly string[] = [],
+  importing = false,
 ): ProjectedChange {
   if (!record.delivery) throw new Error(`Task ${record.id} names no pull request #${number}.`);
   const branch = otherBranchOf(record.delivery, number);
@@ -921,10 +923,18 @@ export function projectOtherChange(
     )
       delivery.presentation = undefined;
   }
-  const change = projected(record, repo, delivery, review?.branch ?? branch, recorded, {
-    own: false,
-    current: record.delivery.checkTarget?.number === number,
-  });
+  const change = projected(
+    record,
+    repo,
+    delivery,
+    review?.branch ?? branch,
+    recorded,
+    {
+      own: false,
+      current: record.delivery.checkTarget?.number === number,
+    },
+    importing,
+  );
   const handle = change.handle;
   // `repo` is the project it is in: another managed one when the task opened it there.
   return {

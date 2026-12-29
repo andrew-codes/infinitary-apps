@@ -70,6 +70,35 @@ export const unpushedSchema = z.object({
 
 export type Unpushed = z.infer<typeof unpushedSchema>;
 
+/** How many of the commits under a head one reading names, nearest first (`stacked-line-count.md`). */
+export const COMMITS_UNDER_READ = 256;
+
+/** The most changes one batch version's count names (`own-earlier-line-count.md`). */
+export const OWN_EARLIER_CHANGES = 256;
+
+/**
+ * A batch version the line count may be read from that carried earlier
+ * versions of the counted change which did not merge there: how many changes
+ * it carried, one commit each, and the places of those earlier versions among
+ * them, oldest first (`own-earlier-line-count.md`).
+ */
+export const ownEarlierAtSchema = z.object({
+  version: commitSchema,
+  changes: z.number().int().min(1).max(OWN_EARLIER_CHANGES),
+  places: z
+    .array(
+      z
+        .number()
+        .int()
+        .nonnegative()
+        .max(OWN_EARLIER_CHANGES - 1),
+    )
+    .min(1)
+    .max(OWN_EARLIER_CHANGES),
+});
+
+export type OwnEarlierAt = z.infer<typeof ownEarlierAtSchema>;
+
 /** The most commits and paths a since-read names; the counts say how many there were. */
 export const SINCE_READ_COMMITS = 50;
 export const SINCE_READ_PATHS = 300;

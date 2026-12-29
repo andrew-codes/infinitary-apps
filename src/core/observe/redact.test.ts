@@ -1,5 +1,22 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { redactDeep, redactObserveText } from "./redact";
+
+/** The same draws on every run, so a property test is as repeatable as any other. */
+function seeded(seed: number) {
+  let state = seed;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    pick: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T,
+  };
+}
 
 describe("redactObserveText", () => {
   it("redacts GitLab access keys without swallowing adjacent prose", () => {
@@ -22,6 +39,36 @@ describe("redactObserveText", () => {
     const apiKey = ["AIza", "SyFixture0Invented0NotAKey000000000"].join("");
     expect(redactObserveText(`secret ${clientSecret} and key ${apiKey} done`)).toBe(
       "secret [redacted api key] and key [redacted api key] done",
+    );
+  });
+
+  it("redacts a whole private key whose header names no type", () => {
+    // Made here, so no file holds a key; the header is the one cloud consoles and openssl genpkey write.
+    const key = generateKeyPairSync("ed25519")
+      .privateKey.export({ format: "pem", type: "pkcs8" })
+      .toString()
+      .trimEnd();
+    expect(key).toMatch(/^-----BEGIN PRIVATE KEY-----/);
+    expect(redactObserveText(`before ${key} after`)).toBe("before [redacted key] after");
+  });
+
+  /**
+   * A follow-up to the key above, seen with a made-up RSA key: after a label with no quotes around the value, only
+   * the key's BEGIN line was hidden and its body stayed readable. A key alone and a quoted one were hidden whole.
+   */
+  it.each([
+    ["private_key: ", "[redacted credential]"],
+    ["PRIVATE_KEY=", "[redacted credential]"],
+    ["Private key:\n", "[redacted credential]"],
+    ["signing key:\n\n", "[redacted credential]"],
+    ["Here is the key:\n", "Here is the key:\n[redacted key]"],
+  ])("redacts every line of a private key after %j", (label, redacted) => {
+    const key = generateKeyPairSync("rsa", { modulusLength: 1024 })
+      .privateKey.export({ format: "pem", type: "pkcs1" })
+      .toString()
+      .trimEnd();
+    expect(redactObserveText(`port: 631\n${label}${key}\nqueue: front-office`)).toBe(
+      `port: 631\n${redacted}\nqueue: front-office`,
     );
   });
 
@@ -166,6 +213,246 @@ describe("redactObserveText", () => {
         "You are a crewmate: a background worker aboard Infinitary, working for the first mate.",
       ),
     ).toBe("[system prompt redacted]");
+  });
+});
+
+/**
+ * A secret a command takes as a separate word stayed readable after its flag, while the same one after `=` was
+ * hidden. The flag stays readable, so a listing of start commands still says what it starts.
+ */
+describe("a value after a sensitive flag", () => {
+  const VALUE = "made.up-Marker/0001+x";
+  const HIDDEN = "[redacted credential]";
+
+  it.each([
+    [
+      "a flag after one with no value",
+      `srv --token --api-key ${VALUE}`,
+      `srv --token --api-key ${HIDDEN}`,
+    ],
+    [
+      "a YAML flag after one with no value",
+      `- --token\n- --api-key\n- ${VALUE}`,
+      `- --token\n- --api-key\n- ${HIDDEN}`,
+    ],
+    ["a flag and a space", `srv --api-key ${VALUE} --port 80`, `srv --api-key ${HIDDEN} --port 80`],
+    ["the end of the text", `srv --token ${VALUE}`, `srv --token ${HIDDEN}`],
+    ["a prefixed name", `srv --mcp-client-secret ${VALUE}`, `srv --mcp-client-secret ${HIDDEN}`],
+    ["a name in one word", `srv --apiKey ${VALUE}`, `srv --apiKey ${HIDDEN}`],
+    ["one dash", `New-Thing -Password ${VALUE} -Force`, `New-Thing -Password ${HIDDEN} -Force`],
+    ["quotes", `srv --password "two words" -v`, `srv --password "${HIDDEN}" -v`],
+    ["quotes left open", `srv --password "two wor`, `srv --password "${HIDDEN}`],
+    ["a comma inside", `srv --password a,b,c, then`, `srv --password ${HIDDEN}, then`],
+    [
+      "a command inside JSON",
+      String.raw`{"cmd":"srv --password \"two words\" -v"}`,
+      String.raw`{"cmd":"srv --password \"${HIDDEN}\" -v"}`,
+    ],
+    ["a continued line", `srv --token \\\n  ${VALUE}`, `srv --token \\\n  ${HIDDEN}`],
+    [
+      "a JSON list",
+      `{"args":["-y","--api-key","${VALUE}","--port","80"]}`,
+      `{"args":["-y","--api-key","${HIDDEN}","--port","80"]}`,
+    ],
+    [
+      "a list over several lines",
+      `[\n  "--api-key",\n  "${VALUE}"\n]`,
+      `[\n  "--api-key",\n  "${HIDDEN}"\n]`,
+    ],
+    ["a TOML list", `args = ['--token', '${VALUE}']`, `args = ['--token', '${HIDDEN}']`],
+    [
+      "a list inside JSON",
+      String.raw`"[\"--token\", \"${VALUE}\"]"`,
+      String.raw`"[\"--token\", \"${HIDDEN}\"]"`,
+    ],
+    ["quoted words", `'srv' '--token' '${VALUE}'`, `'srv' '--token' '${HIDDEN}'`],
+    [
+      "a YAML list",
+      `args:\n  - --token\n  - ${VALUE}\n  - --port`,
+      `args:\n  - --token\n  - ${HIDDEN}\n  - --port`,
+    ],
+    ["a color code before it", `\u001b[32m--token ${VALUE}`, `\u001b[32m--token ${HIDDEN}`],
+    [
+      "a written line break before it",
+      String.raw`"srv\n--token ${VALUE}"`,
+      String.raw`"srv\n--token ${HIDDEN}"`,
+    ],
+    ["a sentence's end", `It runs with --token ${VALUE}.`, `It runs with --token ${HIDDEN}.`],
+    ["setenv", `setenv API_TOKEN ${VALUE}`, `setenv API_TOKEN ${HIDDEN}`],
+    [
+      "a connection address",
+      `psql postgres://app:${VALUE.replace("/", "")}@db.example:5432/x`,
+      `psql postgres://app:${HIDDEN}@db.example:5432/x`,
+    ],
+  ])("is hidden with %s", (_form, text, hidden) => {
+    expect(redactObserveText(text)).toBe(hidden);
+    expect(redactObserveText(hidden)).toBe(hidden);
+  });
+
+  it("is hidden as the next entry of a list, at any depth", () => {
+    expect(
+      redactDeep({ servers: [{ command: "npx", args: ["-y", "--api-key", VALUE, "--port", 80] }] }),
+    ).toEqual({
+      servers: [{ command: "npx", args: ["-y", "--api-key", HIDDEN, "--port", 80] }],
+    });
+    const plain = { args: ["--token", "--port", "80", "--session", VALUE, "token", VALUE] };
+    expect(redactDeep(plain)).toEqual(plain);
+  });
+
+  it.each([
+    ["another flag", "srv --token --port 80"],
+    ["another short flag", "srv --password -v"],
+    ["another flag in a list", '["--token", "--json", "out"]'],
+    ["another flag on the next YAML line", "- --token\n- --port\n- 80"],
+    ["a name that is often no secret", "claude --session blue-heron --session-id 42 --auth basic"],
+    ["a flag that only holds a name", "srv --token-file tokens.txt --password-stdin reads"],
+    ["a flag's description", "  --token      The token to sign in with"],
+    ["a sentence", "Pass --api-key or --token to sign in; --password is optional."],
+    ["a stand-in for a value", "srv --token <token> --password $PASSWORD --api-key $" + "{KEY}"],
+    ["a command's own substitution", 'curl --token "$(gh auth token)" x'],
+    ["a name with no dash", "The token expired and the password changed."],
+    ["an address with no password", "ssh://git@host.example/a:b@c http://localhost:3000/@me"],
+    [
+      "a word that ends in a sensitive name",
+      "the $" + "{size}-token limit and the `context`-token window",
+    ],
+    ["a search for a password", "sed -E 's#vnc://:[^@]*@#vnc://#'"],
+    ["a short flag", "mkdir -p out && ssh -p 2222 host"],
+  ])("stays as it was before %s", (_form, text) => {
+    expect(redactObserveText(text)).toBe(text);
+  });
+});
+
+/**
+ * Formal verification, property test: a value written as a word of its own after a sensitive flag is hidden whole,
+ * whatever the flag, the form and the text around it, and every other character stays as it was; the same word after
+ * a flag that names no secret stays. The ask was to hide such a value and keep the flag readable.
+ */
+describe("a value after a sensitive flag is hidden whole", () => {
+  const SEED = 26112;
+  const CASES = 5000;
+  const { next, pick } = seeded(SEED);
+  const INNER = [..."ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789+/=~._-!%^*:,@"];
+  const EDGE = [..."ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"];
+  const secret = (extra: string[] = []) =>
+    `${pick(EDGE)}${Array.from({ length: 6 + Math.floor(next() * 40) }, () => pick([...INNER, ...extra])).join("")}7${pick(EDGE)}`;
+  const SECRET_FLAGS = [
+    "--api-key",
+    "--apiKey",
+    "--API_KEY",
+    "--token",
+    "-token",
+    "--access-token",
+    "--github-pat",
+    "--client-secret",
+    "--db.password",
+    "-Password",
+    "--passphrase",
+    "--cookie",
+    "--otp",
+    "--bearer",
+    "--ssh-key",
+    "--connection-string",
+  ];
+  const PLAIN_FLAGS = [
+    "--port",
+    "--session",
+    "--session-id",
+    "--auth",
+    "--token-file",
+    "--keyboard",
+  ];
+  const AROUND = ["", "$ npx srv", "The server started.", "東京 3.5", "port: 631", "- item"];
+  type Form = (flag: string, value: string) => string;
+  const BARE: Form[] = [
+    (flag, value) => `srv ${flag} ${value}`,
+    (flag, value) => `srv ${flag} ${value} --port 80`,
+    (flag, value) => `srv ${flag}\t${value} -v`,
+    (flag, value) => `srv ${flag} \\\n    ${value} \\\n    --port 80`,
+    (flag, value) => `args:\n  - ${flag}\n  - ${value}\n  - --port`,
+    (flag, value) => `{"command":"srv ${flag} ${value}"}`,
+  ];
+  const QUOTED: Form[] = [
+    (flag, value) => `srv ${flag} "${value}" --port 80`,
+    (flag, value) => `srv ${flag} '${value}'`,
+    (flag, value) => `{"args":["-y","${flag}","${value}","--port"]}`,
+    (flag, value) => `[\n  "${flag}",\n  "${value}"\n]`,
+    (flag, value) => `args = ['${flag}', '${value}']`,
+    (flag, value) => `{"text":"[\\"${flag}\\", \\"${value}\\"]"}`,
+    (flag, value) => `'srv' '${flag}' '${value}'`,
+  ];
+
+  it(`holds for ${CASES} texts, seed ${SEED}`, () => {
+    for (let round = 0; round < CASES; round++) {
+      const quoted = next() < 0.5;
+      const sensitive = next() < 0.8;
+      const value = secret(quoted ? [" "] : []);
+      const flag = pick(sensitive ? SECRET_FLAGS : PLAIN_FLAGS);
+      const form = pick(quoted ? QUOTED : BARE);
+      const [before, after] = [pick(AROUND), pick(AROUND)];
+      const written = (word: string) => `${before}\n${form(flag, word)}\n${after}`;
+      const expected = written(sensitive ? "[redacted credential]" : value);
+      expect(redactObserveText(written(value)), JSON.stringify(written(value))).toBe(expected);
+      expect(redactObserveText(expected)).toBe(expected);
+      const args = ["-y", flag, value, "--port", "80"];
+      expect(redactDeep({ args }).args[2]).toBe(sensitive ? "[redacted credential]" : value);
+      const flags = written(pick(["--port", "-v", "--no-color"]));
+      expect(redactObserveText(flags)).toBe(flags);
+    }
+  });
+});
+
+/**
+ * Formal verification, property test: every line of a whole private key is hidden, whatever label, separator, quotes
+ * or header it comes with, and the lines around it stay as they were. The expected text is worked out from the parts
+ * each case was built from. A follow-up to hiding keys whose header names no type asked for it.
+ */
+describe("a labelled private key is hidden whole", () => {
+  const SEED = 17194;
+  const CASES = 3000;
+  const { next, pick } = seeded(SEED);
+  const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const base64 = (length: number) => Array.from({ length }, () => pick([...BASE64])).join("");
+  const SECRET_LABELS = [
+    "private_key",
+    "PRIVATE_KEY",
+    "Private key",
+    "privateKey",
+    "signing key",
+    "SSH_KEY",
+    "TLS_PRIVATE_KEY",
+    "deploy.secret",
+    "token",
+    "password",
+    "service_account_key",
+    "auth",
+  ];
+  const PLAIN_LABELS = ["pem", "The file holds", "key", "identity", "author"];
+  const LINES = ["port: 631", "queue = front-office", "The printer answered.", "", "東京 3.5"];
+
+  it(`holds for ${CASES} texts, seed ${SEED}`, () => {
+    for (let round = 0; round < CASES; round++) {
+      const type = pick(["", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED "]);
+      const body = Array.from({ length: 1 + Math.floor(next() * 5) }, () => base64(64));
+      const lines = [
+        `-----BEGIN ${type}PRIVATE KEY-----`,
+        ...body,
+        base64(1 + Math.floor(next() * 63)) + pick(["", "=", "=="]),
+        `-----END ${type}PRIVATE KEY-----`,
+      ];
+      const key = lines.join(pick(["\n", "\r\n", "\\n"]));
+      const secret = next() < 0.75;
+      const label = pick(secret ? SECRET_LABELS : PLAIN_LABELS);
+      const separator = pick([":", ": ", "=", " = ", ":\n", ": \r\n", "=\n", ":\n\n  "]);
+      const quote = pick(["", "", '"', "'"]);
+      const before = pick(LINES);
+      const after = pick(LINES);
+      const text = `${before}\n${label}${separator}${quote}${key}${quote}\n${after}`;
+      const hidden = secret
+        ? "[redacted credential]"
+        : `${label}${separator}${quote}[redacted key]${quote}`;
+      expect(redactObserveText(text), JSON.stringify(text)).toBe(`${before}\n${hidden}\n${after}`);
+    }
   });
 });
 

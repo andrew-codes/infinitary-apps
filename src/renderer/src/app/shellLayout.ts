@@ -21,6 +21,13 @@ export type ShellLayout = {
   right: number;
   /** Symmetric clearance: twice the larger rail ask. */
   railsWidth: number;
+  /**
+   * `railsWidth` without the create-your-own-panel slot: the room a
+   * maximized view keeps between the panels (`maximizedStage`). The slot
+   * sits only on the left rail (`CREATE_PANEL_SLOT_PLACEMENT`), so the right
+   * ask needs no counterpart.
+   */
+  panelsWidth: number;
 };
 
 function readPx(styles: CSSStyleDeclaration, name: string): number {
@@ -30,7 +37,7 @@ function readPx(styles: CSSStyleDeclaration, name: string): number {
 
 export function readShellLayout(): ShellLayout {
   if (typeof window === "undefined" || typeof document === "undefined") {
-    return { windowWidth: 0, left: 0, right: 0, railsWidth: 0 };
+    return { windowWidth: 0, left: 0, right: 0, railsWidth: 0, panelsWidth: 0 };
   }
   const styles = getComputedStyle(document.documentElement);
   const left = readPx(styles, "--rail-docked-left");
@@ -40,6 +47,7 @@ export function readShellLayout(): ShellLayout {
     left,
     right,
     railsWidth: centeredRailsWidth(left, right),
+    panelsWidth: centeredRailsWidth(readPx(styles, "--rail-panels-left"), right),
   };
 }
 
@@ -60,7 +68,8 @@ export function useShellLayout(): ShellLayout {
       setLayout((held) =>
         held.windowWidth === next.windowWidth &&
         held.left === next.left &&
-        held.right === next.right
+        held.right === next.right &&
+        held.panelsWidth === next.panelsWidth
           ? held
           : next,
       );

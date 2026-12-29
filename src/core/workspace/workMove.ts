@@ -15,7 +15,11 @@ import {
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { z } from "zod";
 import { sha256Of } from "./bundles";
+import { innerCheckouts } from "./cloneCommands";
+import { cloneAround } from "./cloneSettings";
 import { git } from "./git";
+import { OPERATION_UNDER_WAY } from "./operationUnderWay";
+import { withScratchIndex } from "./scratchIndex";
 
 /**
  * A started task's work, packed to move to another computer (docs/helper.md,
@@ -79,6 +83,13 @@ export const moveManifestSchema = z.object({
    * side checks each out at the commit the tree names, from where it lives.
    */
   submodules: z.array(z.string().min(1)).optional(),
+  /**
+   * The branches the task created through the packing computer's git
+   * endpoint, by repository (`GitEndpoint.createdBy`): the receiving side's
+   * endpoint lets the task push to and delete them (`carryCreated`). A pack
+   * from a side without it carries none.
+   */
+  created: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
 });
 export type MoveManifest = z.infer<typeof moveManifestSchema>;
 
@@ -90,7 +101,9 @@ export class UnsupportedWork extends Error {}
  * Refuses a checkout off `branch`, or in the middle of a merge, rebase,
  * cherry-pick, revert or bisect. Files git ignores stay out, except under
  * the paths `keep` names in the working copy, each of which must be there.
- * Answers the manifest and the pack's digest.
+ * `created` is what the manifest names of the branches the task created
+ * through this computer's git endpoint. Answers the manifest and the
+ * pack's digest.
  */
 export async function packWork(
   cwd: string,
@@ -98,6 +111,7 @@ export async function packWork(
   folders: MovedFolders,
   out: string,
   keep: readonly string[] = [],
+  created: Readonly<Record<string, readonly string[]>> = {},
 ): Promise<{ manifest: MoveManifest; pack: { size: number; sha256: string } }> {
   const current = await git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]).catch(() => "");
   if (current !== branch)
@@ -106,14 +120,7 @@ export async function packWork(
         ? `its working copy is on ${current}, not its own branch ${branch}`
         : `its working copy is not on its own branch ${branch}`,
     );
-  for (const marker of [
-    "MERGE_HEAD",
-    "CHERRY_PICK_HEAD",
-    "REVERT_HEAD",
-    "BISECT_LOG",
-    "rebase-merge",
-    "rebase-apply",
-  ]) {
+  for (const marker of OPERATION_UNDER_WAY) {
     const path = await git(cwd, ["rev-parse", "--git-path", marker]);
     if (existsSync(isAbsolute(path) ? path : join(cwd, path)))
       throw new UnsupportedWork("its working copy is in the middle of a merge, rebase or similar");
@@ -186,6 +193,13 @@ export async function packWork(
       unstaged: await digestOf(unstagedFile),
       entries,
       ...(checkedOut.length ? { submodules: checkedOut } : {}),
+      ...(Object.keys(created).length
+        ? {
+            created: Object.fromEntries(
+              Object.entries(created).map(([repo, branches]) => [repo, [...branches]]),
+            ),
+          }
+        : {}),
     };
     await rm(out, { force: true });
     const handle = await open(out, "w", 0o600);
@@ -418,6 +432,7 @@ async function gitlinks(cwd: string): Promise<string[]> {
  * not read, so a submodule nobody could read is never taken as none.
  */
 async function checkedOutSubmodules(cwd: string): Promise<string[]> {
+  if (cloneAround(cwd)) return checkedOutInClone(cwd);
   const listed = await git(cwd, ["submodule", "status", "--recursive"], { trim: false });
   return listed
     .split("\n")
@@ -430,6 +445,17 @@ async function checkedOutSubmodules(cwd: string): Promise<string[]> {
     });
 }
 
+/** `checkedOutSubmodules` for a task's clone, whose submodules only their kept settings may read (`cloneCommands.ts`). */
+async function checkedOutInClone(cwd: string): Promise<string[]> {
+  const found: string[] = [];
+  const whole = (dir: string, args: string[]) => git(dir, args, { trim: false });
+  for (const { path } of await innerCheckouts(whole, cwd)) {
+    const inner = await checkedOutInClone(join(cwd, path));
+    found.push(path, ...inner.map((below) => `${path}/${below}`));
+  }
+  return found;
+}
+
 /**
  * Checks out each submodule the packing side had checked out, at the
  * commit the tree names, and throws unless every one is there: a move
@@ -439,17 +465,19 @@ async function checkOutSubmodules(cwd: string, manifest: MoveManifest): Promise<
   if (!manifest.submodules?.length) return;
   const wanted = manifest.submodules;
   const top = (await gitlinks(cwd)).filter((path) => wanted.includes(path));
-  await git(cwd, ["submodule", "update", "--init", "--recursive", "--", ...top]).catch(
-    (caught: unknown) => {
-      throw new Error(
-        `A submodule of the moved work could not be checked out here: ${caught instanceof Error ? caught.message : String(caught)}`,
-      );
-    },
-  );
+  // Git keeps a submodule's address in the settings of the repository it is in, so a clone's
+  // own are used: the task goes on, and its container opens, only once its work is unpacked.
+  const submodule = (args: string[]) =>
+    git(cwd, ["submodule", ...args], { cloneOwnSettings: true });
+  await submodule(["update", "--init", "--recursive", "--", ...top]).catch((caught: unknown) => {
+    throw new Error(
+      `A submodule of the moved work could not be checked out here: ${caught instanceof Error ? caught.message : String(caught)}`,
+    );
+  });
   const here = await checkedOutSubmodules(cwd);
   const missing = manifest.submodules.find((path) => !here.includes(path));
   if (missing) throw new Error(`The moved work's submodule ${missing} is not checked out here.`);
-  if (await git(cwd, ["submodule", "status", "--recursive"]).then((out) => /^[+U]/m.test(out)))
+  if (await submodule(["status", "--recursive"]).then((out) => /^[+U]/m.test(out)))
     throw new Error("A submodule of the moved work is not at the commit that left.");
 }
 
@@ -473,16 +501,12 @@ const DIFF = [
  */
 async function treesOf(cwd: string): Promise<{ indexTree: string; workTree: string }> {
   const indexTree = await git(cwd, ["write-tree"]);
-  const gitDir = await git(cwd, ["rev-parse", "--absolute-git-dir"]);
-  const scratch = join(gitDir, `infinitary-move-index-${process.pid}-${Date.now()}`);
-  try {
+  return withScratchIndex(cwd, async (scratch) => {
     const env = { GIT_INDEX_FILE: scratch };
     await git(cwd, ["read-tree", indexTree], { env });
     await git(cwd, ["add", "--all", "--", "."], { env });
     return { indexTree, workTree: await git(cwd, ["write-tree"], { env }) };
-  } finally {
-    await rm(scratch, { force: true });
-  }
+  });
 }
 
 async function entryOf(area: MoveEntry["area"], root: string, path: string): Promise<MoveEntry> {

@@ -20,11 +20,14 @@ import org.junit.runner.RunWith
  * as-is, or add a comment along with it. then i can queue multiple things before a final send", and "when i only
  * annotated a range of text, it should be only the range of text that gets highlighted"; INF-3746's "keeping the focused
  * text input in viewport not scrolled away"; INF-4353, Annotate on a card the pager moved to; and "after the "point at"
- * annotation selects an element, we should deactivate annotation".
+ * annotation selects an element, we should deactivate annotation"; and INF-19245's "selecting some text in a card and then
+ * press annotate no longer works - doesn't do anything", on words in a boxed row; and INF-19379, a cancelled note's
+ * words left selected.
  *
- * Data: a first mate card whose body holds two paragraphs and a list, behind a card shown ahead of it. Completion: the
- * pager moves to the notes card, and words long-pressed there open the note editor from the selection's Annotate; Point
- * at, then a tap on the first paragraph, opens the note editor under it inside the card, which stays whole in view above
+ * Data: a first mate card whose body holds two paragraphs, a list, a boxed row and a fold, behind a card shown ahead of
+ * it. Completion: the pager moves to the notes card, and words long-pressed there open the note editor from the
+ * selection's Annotate, and after its Cancel a long press beside those words opens it again; words long-pressed in the
+ * boxed row and in the fold's title each open it naming them; Point at, then a tap on the first paragraph, opens the note editor under it inside the card, which stays whole in view above
  * the keyboard and queues one note with a comment, and Point at is off once it picked; words long-pressed in the second
  * paragraph open it again and it queues as-is; on its side the editor's comment stays in view too; the field counts two
  * notes not sent; one send empties the field's queue, turns the card to its back and gives the computer one captain line
@@ -47,11 +50,26 @@ class CardsNotesJourney : Journey() {
         // anything else on that card is touched.
         requireVisible(By.res("card-title").text(lead), "$lead, the card shown first", REACH_MS)
         showCard(title)
+        waitForShownBodyRevealed()
         annotate(words)
         requireVisible(By.res("note-editor"), "Annotate on a card the pager moved to opens the note editor")
         picture("0-annotate-after-paging")
         tap(By.res("note-cancel"))
         assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+        // INF-19379: Cancel leaves none of the note's words selected, so a long press beside them opens its menu at once.
+        annotate(words, across = 0.2f)
+        requireVisible(By.res("note-editor"), "Annotate beside a cancelled note's words opens the note editor")
+        tap(By.res("note-cancel"))
+        assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+
+        for ((outside, name) in listOf(fixture.getString("row") to "0a-annotate-a-boxed-row", fixture.getString("fold") to "0b-annotate-a-fold-title")) {
+            annotate(outside)
+            val named = requireVisible(By.res("note-excerpt"), "the words the note names in \"$outside\"").text.orEmpty()
+            assertTrue("The editor names \"$named\", not words of \"$outside\"", named.isNotEmpty() && outside.contains(named))
+            picture(name)
+            tap(By.res("note-cancel"))
+            assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+        }
 
         CardNodes.reveal(device) { CardNodes.bounds(instrumentation, "point-at") }
         tap(By.res("point-at"))
@@ -69,7 +87,7 @@ class CardsNotesJourney : Journey() {
         assertTrue("The editor $frame covers its part $paragraph", frame.top >= paragraph.bottom - 1)
         val heading = editorHeading()?.height() ?: 0
         assertTrue("The editor opened with no heading in view\n${dump()}", heading > 0)
-        comment.click()
+        comment.tapWhenStill()
         commentAboveKeyboard("note comment under its part")
         if (!CardNodes.waitUntil(WAIT_MS) { editorHeading()?.height() == heading })
             fail("The keyboard left the editor's heading ${editorHeading()} cut, $heading px tall when it opened\n${dump()}")
@@ -103,7 +121,7 @@ class CardsNotesJourney : Journey() {
                 assertTrue("Turned, the app shows the layout read before the turn", device.displayWidth > device.displayHeight)
                 // The turn makes the window again, so the notes card is back on the pager before anything on it is read.
                 requireVisible(By.res(CARD_PAGE), "the notes card on its side", REACH_MS)
-                bodyDrawnAgain("on its side")
+                waitForShownBodyRevealed()
                 CardNodes.reveal(device) { CardNodes.bounds(instrumentation, "point-at") }
                 tap(By.res("point-at"))
                 press(part)
@@ -127,7 +145,7 @@ class CardsNotesJourney : Journey() {
                 device.findObject(By.res(CARD_PAGE))?.visibleBounds?.let { it.height() > it.width() } == true
             }
             if (!upright) fail("The notes card never stood upright again after the turn back\n${dump()}")
-            bodyDrawnAgain("upright")
+            waitForShownBodyRevealed()
         }
 
         CardNodes.reveal(device) { CardNodes.bounds(instrumentation, "card-send") }
@@ -168,24 +186,18 @@ class CardsNotesJourney : Journey() {
     }
 
     /**
-     * Waits until the card a turn made again draws its body at its whole height. Until its page says that height, the page
-     * holds a 48 dp place and the card's foot stands under the height the body had before the turn, which the new width
-     * changes, so a control scrolled into view then leaves it as the body draws, and a tap finds nothing: it never scrolls.
-     * The body's last line lies past the page's 48 dp place on both layouts.
+     * Long-presses words in the body, so the page selects them, and chooses Annotate from the selection's menu; [across]
+     * is how far across their bounds the press lands.
      */
-    private fun bodyDrawnAgain(layout: String) {
-        if (!CardNodes.waitUntil(REACH_MS) { CardNodes.reveal(device) { textBounds(LAST_LINE) } != null })
-            fail("The notes card never drew its body again $layout\n${CardNodes.tree(instrumentation)}")
-    }
-
-    /** Long-presses words in the body, so the page selects them, and chooses Annotate from the selection's menu. */
-    private fun annotate(words: String) {
+    private fun annotate(words: String, across: Float = 0.5f) {
         val bounds = CardNodes.reveal(device) { textBounds(words) } ?: run { fail("The card never shows \"$words\"\n${CardNodes.tree(instrumentation)}"); error("unreachable") }
-        device.swipe(bounds.centerX(), bounds.centerY(), bounds.centerX(), bounds.centerY(), LONG_PRESS_STEPS)
+        val x = bounds.left + (bounds.width() * across).toInt()
+        waitForPoint(x, bounds.centerY())
+        device.swipe(x, bounds.centerY(), x, bounds.centerY(), LONG_PRESS_STEPS)
         repeat(MORE_MENUS) {
-            waitFor(By.text("Annotate"), 2_000)?.let { it.click(); return }
+            waitFor(By.text("Annotate"), 2_000)?.let { it.tapWhenStill(); return }
             val more = waitFor(By.desc("More options"), 1_000) ?: return@repeat
-            more.click()
+            more.tapWhenStill()
         }
         fail("The selection offers no Annotate\n${dump()}")
     }
@@ -228,15 +240,16 @@ class CardsNotesJourney : Journey() {
         val x = frame.left + (THREAD_MARGIN_DP * density).toInt()
         val edge = (DRAG_EDGE_DP * density).toInt()
         val travel = kotlin.math.abs(by) + (SLOP_DP * density).toInt()
-        val (from, to) = if (by > 0) frame.top + edge to frame.top + edge + travel else frame.bottom - edge to frame.bottom - edge - travel
+        val foot = minOf(frame.bottom, CardNodes.gestureTop(instrumentation) ?: frame.bottom)
+        val (from, to) = if (by > 0) frame.top + edge to frame.top + edge + travel else foot - edge to foot - edge - travel
         device.swipe(arrayOf(Point(x, from), Point(x, to), Point(x, to)), DRAG_STEPS)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /** Presses the body's words once the card shows them, and answers where they stood. */
     private fun press(words: String): Rect {
         val bounds = CardNodes.reveal(device) { textBounds(words) } ?: run { fail("The card never shows \"$words\"\n${CardNodes.tree(instrumentation)}"); error("unreachable") }
-        device.click(bounds.centerX(), bounds.centerY())
+        device.tapWhenStill(bounds.centerX(), bounds.centerY())
         return bounds
     }
 
@@ -263,8 +276,6 @@ class CardsNotesJourney : Journey() {
     private companion object {
         /** The notes card's page alone: the lead card's page, `card-card-fm-phone-notes-lead`, peeks in at the screen's edge. */
         const val CARD_PAGE = "card-card-fm-phone-notes"
-        /** The last line of the body the test home's `note-card` gives the notes card. */
-        const val LAST_LINE = "Nothing else waits."
         /** About five milliseconds a step: a press held for a second and a half. */
         const val LONG_PRESS_STEPS = 300
         const val MORE_MENUS = 4

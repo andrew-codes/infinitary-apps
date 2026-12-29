@@ -39,7 +39,7 @@ type Internals = {
   record(held: unknown, event: PlacedEventRecord["event"]): void;
 };
 
-/** Each event line in the file as written, numbers only, never deduplicated. */
+/** Each event line in the file as written, numbers only, never deduplicated; the state a trim carries is no event. */
 function lines(file: string): number[] {
   let text: string;
   try {
@@ -50,7 +50,10 @@ function lines(file: string): number[] {
   return text
     .split("\n")
     .filter((line) => line !== "")
-    .map((line) => (JSON.parse(line) as { seq: number }).seq);
+    .flatMap((line) => {
+      const { seq } = JSON.parse(line) as { seq?: number };
+      return seq === undefined ? [] : [seq];
+    });
 }
 
 const settle = async () => {

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-recheck-at-once",
+      "reason": "Run a failed Mac or journey check's failed files again as soon as it fails; only how the project is checked changes."
+    }
+  ]
+}

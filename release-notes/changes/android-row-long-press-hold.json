@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-row-long-press-hold",
+      "reason": "Android emulator journeys hold a task row's long press until its moves show, so a busy main thread no longer turns the press into a tap; test code only, no app behavior change."
+    }
+  ]
+}

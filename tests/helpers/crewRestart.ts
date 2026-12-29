@@ -1,5 +1,5 @@
 import type { Card } from "@shared/cards";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { recoverAtBoot } from "../../src/core/bootRecovery";
 import type { CrewmateSpec } from "../../src/core/orchestrator/crewSession";
 import type { CrewSupervisorOptions } from "../../src/core/orchestrator/crewSupervisorOptions";
@@ -7,7 +7,7 @@ import { EMIT_CARD_TOOL } from "../../src/core/pi/cardTool";
 import { bindTool } from "../../src/core/session/tools";
 import { InboxStore } from "../../src/core/storage/inboxStore";
 import { TaskService } from "../../src/core/tasks/taskService";
-import { type FakeCrewmate, intentOf, reboot, type setup, tick } from "./crewHarness";
+import { type FakeCrewmate, fakeCrewmate, intentOf, reboot, setup, tick } from "./crewHarness";
 
 /**
  * A quit in the middle of a message's copies into a task's hand-over folder, and the app's next
@@ -98,8 +98,56 @@ export function nextLaunch(
       jobs: fresh.jobEnds,
       supervisor: fresh,
       inbox,
+      sweepRead: Promise.resolve(),
       now: Date.now,
       broadcastEvent: () => {},
     });
   return { fresh, boot, open };
+}
+
+/** The first launch never delivers a partial message; the second must finish every copy before delivering it. */
+export async function restartDuringCopies(
+  arrived: number,
+  copies: number,
+  words: string,
+  send: (
+    sent: Awaited<ReturnType<typeof waitingOnCards>> & { h: ReturnType<typeof setup> },
+  ) => void,
+  check: (crewmate: FakeCrewmate) => void,
+) {
+  const crewmate = fakeCrewmate();
+  const h = setup(crewmate);
+  const { taskId, decision, note } = await waitingOnCards(h, crewmate);
+  const first = copiesUntil(
+    arrived,
+    h.supervisor.sessions.deliverHandover.bind(h.supervisor.sessions),
+  );
+  vi.spyOn(h.supervisor.sessions, "deliverHandover").mockImplementation(first.copy);
+  const before = heard(crewmate).length;
+
+  send({ h, taskId, decision, note });
+  await vi.waitFor(() => expect(first.started()).toBe(arrived + 1));
+  await tick();
+  expect(
+    heard(crewmate)
+      .slice(before)
+      .some((read) => read.text.includes(words)),
+  ).toBe(false);
+  await h.supervisor.disposeAll();
+
+  const next = fakeCrewmate();
+  const { fresh, boot } = nextLaunch(h, next);
+  const second = copiesUntil(0, fresh.sessions.deliverHandover.bind(fresh.sessions));
+  vi.spyOn(fresh.sessions, "deliverHandover").mockImplementation(second.copy);
+  boot();
+  await vi.waitFor(() => expect(second.started()).toBeGreaterThan(0));
+  await tick();
+  // The lane is held while its copies cross again: the crewmate has read nothing yet.
+  expect(heard(next)).toEqual([]);
+
+  second.release();
+  await vi.waitFor(() => expect(heard(next).some((read) => read.text.includes(words))).toBe(true));
+  expect(second.started()).toBe(copies);
+  check(next);
+  await fresh.disposeAll();
 }

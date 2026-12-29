@@ -37,7 +37,29 @@ Enabled first-mate sections are guides the first mate reads when their moment co
 What goes through the appended-instructions door at each idle boundary, with `instructions_sha` over its exact text, is the guide index: one line per enabled runbook with a first-mate section, naming it by its id and name and saying its moment, the manifest's `firstmateWhen`, or its description when it has none.
 The first mate reads a guide whole with `app_state`'s named read `firstmate.guide` by the runbook's id or name (`Runbooks.firstmateGuide`), as it reads its own guides (`docs/orchestrator-contract.md`, "Guides read when their moment comes"); an off runbook's guide is refused, naming the guides that are on.
 A read of a built-in's id answers the on copy that replaces it while the built-in is off, and the copy's index line says so; with both on, the read answers the built-in and the copy's line names only the copy.
-The index lists them in list order - the shared `BUILTIN_RUNBOOK_ORDER` (Common workflows, Delivery judgment, Testing rules, Rigor levels, Commit and PR naming, Programs, Casual projects, Lessons, Batched pull requests, Pull request comments, Outside work items, Heartbeat, Computer cleanup, Moving secrets in, Moving from kunchenguid/firstmate, Feedback, Advanced architecture, Formal verification), then added and personal ones - and a guide names the runbook that holds a rule it relies on, never a place above or below it.
+The index lists them in list order - the shared `BUILTIN_RUNBOOK_ORDER` (Common workflows,
+Delivery judgment,
+Testing rules,
+Rigor levels,
+Commit and PR naming,
+Clean UI,
+Programs,
+Casual projects,
+Lessons,
+Batched pull requests,
+Pull request comments,
+Outside work items,
+Heartbeat,
+Self-improvement,
+Computer cleanup,
+Moving secrets in,
+Moving from kunchenguid/firstmate,
+Feedback,
+Share,
+Advanced architecture,
+Formal verification),
+then added and personal ones - and a guide names the runbook that holds a rule it relies on,
+never a place above or below it.
 Runbooks are outside the first mate's hard fixed-context budget; the model's physical context window still applies.
 A switch affects the first mate's next idle boundary and newly opened crew conversations, not a prompt already running.
 No procedure is refused for exceeding the core budget.
@@ -45,7 +67,13 @@ No procedure is refused for exceeding the core budget.
 ## Reading a runbook's crew part
 
 The first mate is served only first-mate sections, so it reads a runbook's crew part on request before saying what that runbook has crewmates do.
-`app_state`'s named read `runbooks.crew` (`src/core/pi/appReads.ts`) answers one runbook, by id or name and whether it is on or off, through `Runbooks.crewPart`: each crew section's text with the selector that serves it, its projects list when it has one, and its skills' names.
+`app_state`'s named read `runbooks.crew` (`src/core/pi/appReads.ts`) answers one runbook,
+by id or name and whether it is on or off,
+through `Runbooks.crewPart`:
+each crew section's text with the selector that serves it,
+its projects list and its `files` patterns when it has them,
+and its skills' names.
+A runbook stopped as harmful (docs/personal-panels.md, "Updates and withdrawals") answers one sentence saying it is stopped and none of its text, until its owner turns it back on.
 The `app_state` description says the reads include it; the read changes nothing and joins no context a turn builds.
 `src/core/runbooks/crewPart.test.ts` holds it.
 
@@ -69,33 +97,46 @@ It brings no wake or choice, which a manifest may not declare; the panels it lis
 
 ## Adding and removing
 
-Ask the first mate to add a runbook from a full folder path, a git address (optionally pinned with `#ref`) or an npm package.
+Ask the first mate to add a runbook from a full folder path,
+a git address (optionally pinned with `#ref`),
+an npm package,
+or the public list of shared ones by its listing (`docs/personal-panels.md`,
+"Adding a listed one").
 `PluginInstaller` uses the existing source fetcher, plain-file copy and source pin, staging records and host consent effects.
 A top-level `runbook.json` chooses guidance admission rather than panel compilation; `PluginRecords` owns both kinds in the same table and installed folder root.
 Existing saved records remain panels.
 Nothing is served until the captain chooses Add it on the host's card; Don't add declines and removes the staged files.
 Putting the card aside keeps the staged offer pending without serving or declining it.
 Every runbook update asks again, because new guidance or a different replacement changes what the agents follow even when no panel grant changes.
+The card for a newer version of a listed one shows each changed file before and after (`docs/personal-panels.md`, "Updates and withdrawals").
 The card leads with the runbook's description, then labeled rows: From (its author and the whole source), Reaches, Turns off for a built-in it replaces, and Shows a panel or Shows panels ("Panels" below).
 One quiet line under the rows says it runs nothing, or, with panels, that adding it agrees to them and that they run no code of their own and send nothing off this computer.
 The rows are `runbookConsentBody` in `src/core/plugins/consentWords.ts`, each label and line a catalog message.
 Adding leaves one feed line, including that replacement; the built-in stays available to turn back on.
 An update cannot take a name from a different source or change a panel into a runbook.
-Ask the first mate to remove an added runbook by name; the installer's remove action uses its id and removes its files and record.
-Removal does not turn the replaced built-in back on or remove a separately installed panel, except that removing a runbook the policy blocks (below) turns its replaced built-in on while that built-in serves in its place.
+Its row in Settings > Runbooks names its author, source and version beside Remove, which asks once in the row (`inf:settings:runbooks:remove`); the first mate removes one by name.
+Both are the installer's remove action, which removes its files and record.
+Removal does not turn the replaced built-in back on or remove a separately installed panel,
+except that removing a runbook the policy blocks (below) or a harmful withdrawal stopped turns its replaced built-in on while that built-in serves in its place.
 
 An organization may limit where runbooks are added from with the `allowedInstallSources` policy key (`docs/managed-policy.md`, "Install sources").
 An add from a place no entry allows is refused before anything is fetched, and again at the Add it click.
 An added runbook whose saved source the policy no longer allows serves nowhere, and a built-in it replaced serves in its place.
-Its row in Settings > Runbooks reads Blocked by your organization, with Remove in place of its switch; Remove asks once in the row and removes it as the first mate's remove does (`inf:settings:runbooks:remove`), turning on the built-in it replaced only while that built-in serves in its place (the runbook's own switch on, the built-in neither locked nor replaced by a locked runbook), so removing it changes nothing the crew is served.
+Its row in Settings > Runbooks reads Blocked by your organization,
+with no switch;
+its Remove turns on the built-in it replaced only while that built-in serves in its place (the runbook's own switch on,
+the built-in neither locked nor replaced by a locked runbook),
+so removing it changes nothing the crew is served.
 Built-in runbooks and the person's own runbooks are never blocked by this key.
 
 An installed manifest uses the bundle's schema and additionally names `author` and `version`.
+An added runbook may hold no `rules` folder: one that does reads as unreadable, also when it was added before runbooks brought rules ("Rules a runbook brings").
 The admission reader, `checkRunbookFiles`, accepts Markdown, text, JSON, HTML, CSS and pictures as plain files, not symlinks or executable source.
 Section paths stay inside the folder and name plain text; skills and parts name folders.
 Crew sections and Markdown files under `skills` may use `{{tool:<name>}}` placeholders to refer to any bridged crewmate app tool (`src/core/axi/appToolWords.ts`); the host expands them for the session's active mode when serving or staging, and `checkRunbookFiles` refuses an unknown tool name so a typo surfaces as an unreadable runbook instead of failing at crewmate start.
 The same check runs when the global runbook root reads an installed folder, so an added script or escaping path on disk withdraws that runbook from reach.
 The shared source fetcher's tree and byte bounds apply before admission; npm lifecycle scripts, git hooks and submodules never run.
+The same checks run outside the app for a runbook meant for the public registry (`docs/personal-panels.md`, "Listing for others").
 
 ## Panels
 
@@ -114,7 +155,7 @@ The exact names it reads, each integration's rule and reason, the moves and sett
 A panel whose files on disk ask for more than was agreed, or one with no recorded agreement, mounts nothing and says to add its runbook again; a project runbook's panel with no recorded agreement says instead that Allow on its runbook's row in Settings → Runbooks asks, as that row and the phone's Runbooks page offer it.
 Settings → Runbooks names a runbook's panels under its switch.
 An added runbook is read only under its record's id: files changed to name another runbook are listed as not available, never served under that one's agreement.
-Removing an added runbook clears every slice of saved data its id owns, whatever its files list now; asking the first mate to remove a runbook's panel answers that its runbook's switch takes it away.
+Removing an added runbook clears every slice of saved data its id owns, whatever its files list now, and forgets the captain's press in its panels, so a panel it brings back waits for a press before it starts sound (`docs/live-prototype-security.md`, "Sound"); asking the first mate to remove a runbook's panel answers that its runbook's switch takes it away.
 The same folder can still be added as a panel of its own through the installer's separate panel card, with its own record, grant and lifecycle.
 
 ### Built-in panels
@@ -141,14 +182,21 @@ Customizing a built-in still starts through the copy action below, which leaves 
 
 Ask the first mate to copy a built-in runbook, with a new name and unused id.
 The asked `runbook-copy` catalog action copies its whole folder into `runbooks/<copyId>/` in the personal workspace and returns that editable path in the runbook list.
-The copy's manifest keeps its sections, selectors, skills and parts, gives it its own identity, and names the built-in in `replaces`.
+The copy's manifest keeps its sections, selectors, skills, parts and rules, gives it its own identity, and names the built-in in `replaces`, so its rules keep the built-in's ids and history.
 The copy starts off, so copying alone changes no served guidance.
 Existing ids and folders are never overwritten, and a linked personal runbooks root is refused.
 
 Edit the copy's files in the personal workspace, directly or through a crewmate working there.
 The global reader validates these plain folders through the same guidance-only boundary used for installed runbooks.
 The reads the core asks on its own main thread answer from the last walk: the offers, asked for every project list; the runbook list behind the app panels' gates and the Programs switch, asked on every feed line, every project event and every crew brief; the wakes, asked on every pull request read; and a card section ("Card sections"), asked for each open card each time the fact strip is drawn again and for each section each time a story is drawn.
-The last walk is dropped when the added runbooks differ, after an added runbook's files are replaced (`Runbooks.reread`), and when the watch of the personal folder hears a change; where that watch cannot start, nothing is kept and each of those reads walks afresh.
+The last walk is dropped when the added runbooks differ,
+after an added runbook's files are replaced (`Runbooks.reread`),
+and when the watch of the personal folder hears a change,
+outside its `node_modules` and `.git` (`watchTree`,
+`src/core/treeWatch.ts`,
+on a thread of its own on Linux);
+where that watch cannot start,
+nothing is kept and each of those reads walks afresh.
 Every other read walks them afresh and keeps its walk, so Settings → Runbooks, where a person looks right after editing a runbook by hand, shows the edit at once.
 Unlike an installer snapshot, the personal folder is the served source: edits reach the next idle boundary or new crew conversation without reinstalling.
 The app never rewrites personal copies on startup or update.
@@ -161,6 +209,14 @@ An invalid personal folder supplies no guidance until repaired; the saved switch
 
 Under an administrator's `disablePersonalResources` key, personal runbooks, copies included, serve nothing: each one's row says why and offers no switch, turning one on and copying a built-in are refused, and a built-in that a turned-on copy replaced serves in its place, unless a runbook the policy locks on replaces it too, while the saved switches stay as they were (`docs/managed-policy.md`, "The skill and personal-resource keys").
 A task whose computer's own policy sets the key is served the same way, through `Runbooks.crew`'s `personal` option.
+
+## Rules a runbook brings
+
+A built-in or personal runbook may hold a `rules` folder whose `<key>.json` and `<key>.md` pairs are automation rules in the project rule file's shape, read by `runbookRulesOf` (`src/core/runbooks/runbookFiles.ts`) and answered from the last walk by `Runbooks.rules`.
+While the runbook serves, the host keeps each rule in Automation as the captain's, under an id made of the runbook's lineage and the key, and removes it when the runbook stops serving (`docs/automation.md`, "Rules a runbook brings").
+A guide whose rule needs the person's own repository or choices asks the first mate to plan it with them and tie the rule it makes to the runbook through `schedule_prompt`'s `runbook`.
+An added runbook or a project's runbook may bring no rules: a folder holding `rules` reads as unreadable with that reason, since a rule runs turns on its own and only a runbook the app ships or the person wrote may start them.
+A personal runbook whose `rules` folder already held files before runbooks brought rules now reads as unreadable until each file there is a valid pair, and an added or project runbook that held one is refused the same way; nothing in the folder is changed.
 
 ## Card sections
 
@@ -191,13 +247,65 @@ The host keeps the rest of the row: its title, goal and why as the reader wrote 
 
 ## Typed crew reach
 
-A crew section's manifest selectors match only the kind, project or personal place, delivery, care, backend, project id, whether the task is a side-effect task (`sideEffect`, `shape.side_effect`, `docs/task-graph.md`) and whether it is an unsafe data reader (`reader`, `shape.unsafe_data_reader`, `docs/agents-reach.md`) already known at dispatch.
+A crew section's manifest selectors match only the kind,
+project or personal place,
+delivery,
+care,
+backend,
+project id,
+whether the task is a side-effect task (`sideEffect`,
+`shape.side_effect`,
+`docs/task-graph.md`) and whether it is an unsafe data reader (`reader`,
+`shape.unsafe_data_reader`,
+`docs/agents-reach.md`),
+all known at dispatch,
+and,
+for a review,
+the files its change touches (`changes`,
+"Reach by file names" below),
+read each round.
 Each supplied selector must match; an omitted selector is unrestricted, and an empty selector matches nothing.
 The kinds selected by the testing runbook are data: plan, reproduce, implement, fix and chore on a project.
 Research, retrieval, review and the personal workspace receive none of that section.
 A runbook's optional projects list restricts its crew reach by project id.
 Its skills remain available on demand throughout that reach, independently of the narrower crew-section selectors.
 A manifest with several crew sections serves each one whose selector the facts match, in manifest order, so one runbook says one thing at Quick and another at Careful.
+
+### Reach by file names
+
+A runbook about one kind of file costs nothing where there is none, through two optional fields that hold patterns of file names (`src/shared/fileNamePatterns.ts`).
+Both work the same in a built-in, a copy, a personal, an added and a project's own runbook, and `runbooks.crew` shows them.
+
+A manifest's `files` narrows the runbook's whole crew part, skills included, to tasks whose project tracks a matching file.
+A match under a folder named `docs`,
+`tests`,
+`testdata`,
+`fixtures`,
+`vendor`,
+`third_party`,
+`node_modules` or `.github` does not count,
+and a project of ten files or fewer counts as holding any,
+since a new project may not have made its first such file yet.
+The names are the ones committed where the project's work starts,
+in its own copy at the home with nothing fetched (`WorkspaceService.projectFileNames`),
+kept until that commit moves;
+they are read as a crewmate opens and as a review's brief is built,
+and only while a runbook that is on for the project names `files`.
+A task with no project, and one whose names cannot be read, is served nothing from such a runbook.
+In a project of several repositories, the task's own repository decides.
+A wake the runbook asks for (`wakes`) is told only to a crewmate the runbook reaches.
+`files` does not narrow a first-mate guide, card sections or offers.
+
+A crew section's `when` may name `changes`, and the section then reaches only a review, while the change it reads touches a matching file in any folder.
+It never joins a prompt: it is a part of the review's brief (`changeSections`, `docs/review-handoffs.md`), read again each round, so a later round that first touches such a file carries it.
+Its other selectors see what every review has: kind `review`, its place and project, no delivery, no care, and no backend.
+The runbook's `files` still applies, by the project's committed files and not by the change's, so a change that adds the first screen to a larger project is reviewed without it.
+A round that no longer serves a section an earlier one did says that it no longer applies.
+A review reads the switches at each round, while its skills are the ones its conversation opened with.
+
+A pattern matches at any depth: `*.css` finds `web/site.css`, and `res/**/*.xml` finds `app/res/values/a.xml`.
+`*` and `?` stay inside one name, `**` stands for any number of folders, and case counts.
+A pattern that starts or ends with a slash, or holds a backslash, `.` or `..` as a name, makes the runbook unreadable; an empty list matches nothing.
 
 The first mate declares the kind on spawn or create, and the task records `firstmate:declared` as its source.
 A declaration uses the existing answer/change kind branches from INF-1441; the read-only fact still decides what the task delivers.
@@ -224,14 +332,60 @@ Lessons holds its first-mate section and the lesson skill with its tested card p
 Its guide points to the workspace-owned `personal-panel/parts/lesson/` template; executable panel source is not inside the runbook's guidance skill.
 It declares ongoing work and a requested intelligence rather than a special task kind.
 Testing rules supplies only its selected crew sections: the six words on tests to plan, reproduce, implement, fix and chore tasks on a project, and a review section (`review.md`, selected by `kind: review`) that makes a test the change adds or edits, or any test in a test file it edits, a finding when it cannot fail - its expected value computed by the code under test, its assertion on what a stand-in was set to return, or no assertion at all - and a new or edited test the builder did not show failing once a finding too; a project's own rule on tests wins over it.
+Clean UI holds what keeps a screen clean, and has no first-mate part.
+Its `clean-ui` skill holds 19 practices,
+each with the fault to look for,
+for a crewmate or a reviewer whose work changes what a person sees;
+the user's words and the project's own design rules win over it.
+Its `files` lists the file types screens are made of,
+so a project without them is served nothing ("Reach by file names");
+a terminal program's drawn menus and a lone HTML page not named `index.html` are not recognized.
+Its review section (`review.md`,
+selected by `kind: review` and `changes`) sends a reviewer to the skill when the change touches a file that draws a screen,
+makes each fault the change adds or worsens a finding even where the brief says to skip styling,
+and returns small ones to the builder as fixes.
 Rigor levels holds what each of the three care names asks (`resources/runbooks/care`): the host records Quick, Default and Careful as typed facts and selects by them, and holds nothing else on a name.
-Its Default section, served at Default and Careful, carries the procedure before a pull request, the evidence-first validation, the five report headings and which code comments to write (only a decision record, never a tautology, an excuse or a stale comment); its Quick section says nothing beyond the project's gate and green checks is required; its Careful section points at the `careful-change` skill, which holds the independent review's order - commit, report, no push or card until the review passed - the care notice for work already built and the live validation contract; and its first-mate guide says when to commission the review, how to relay findings and when to steer the push and the card.
+Its Default section,
+served at Default and Careful,
+carries the procedure before a pull request,
+the one check of the final version,
+the five report headings and which code comments to write (only a decision record,
+never a tautology,
+an excuse or a stale comment);
+its Quick section says nothing beyond the project's gate and green checks is required;
+its Careful section points at the `careful-change` skill,
+which holds the independent review's order - commit,
+report,
+no push or card until the review passed - the care notice for work already built and the live validation contract;
+and its first-mate guide says when to commission the review,
+how to relay findings and when to steer the push and the card.
 Its review section (`review.md`, selected by `kind: review`) reaches every independent review, which carries no care of its own: it makes a useless comment the change adds, edits or makes untrue a finding, and an excuse comment's shortcut the finding; a project's own rule on comments wins over it.
 Its radar section (`radar.md`, selected at every care) says how a crewmate reads its standing directions against the risk radar it declares before its first push or review request: a direction raising care to Careful or lowering it is reported with `needs_firstmate`, a direction leaving the merge to the person is `asks_first`, and one asking findings and comments answered holds the merge card until they are; its first-mate guide says how the first mate sets that care (`docs/delivery-rigor.md`, "Directions that read the risk radar").
-With no runbook reader present, the crewmate prompt serves the same bundled care sections, the radar section among them, itself (`careGuideFor`, `src/core/pi/piResources.ts`), so a crewmate on a work computer or in a test is told the same; the review section has no such fallback.
+A crewmate that can open its guides reads that section as its `risk-radar` guide,
+named in one sentence where the section would stand;
+a copy the person edited stays in the prompt as they wrote it (`withRadarGuide`,
+`src/core/prompts/crewGuides.ts`).
+With no runbook reader present,
+the crewmate prompt serves the same bundled care sections itself,
+the radar section among them or named by its guide's sentence (`careGuideFor`,
+`src/core/pi/piResources.ts`),
+so a crewmate on a work computer or in a test is told the same;
+the review section has no such fallback.
 Turning it off leaves the names on the record and serves no procedure for them.
 Batched pull requests holds `batch-repair`, which repairs a held batch of the captain's own approved changes: it accounts for every failed test against every change in the batch, then sends back the changes at fault, fixes forward, merges a version that passed on a rerun, or runs the failed checks again for a flake that still gets an owner (`docs/forge.md`, "Batches of your own").
-Its Careful section (`careful.md`, selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests: when it repairs a held batch, the batch's own check run with its fix is the fix's delivery check, never a live-proof scenario, so it pushes and confirms its story once the code review passes, runs its live proof beside that run, keeps the request title and squash message once the run started, and shows its merge card once its proof is accepted, the approval waiting for the run; for a held batch's fix only, this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`, "A held batch").
+Its Careful section (`careful.md`,
+selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests:
+when it repairs a held batch,
+the batch's own check run with its fix is the fix's delivery check,
+never a live-proof scenario,
+so it pushes and confirms its story once the code review passes,
+runs its live proof beside that run,
+keeps the squash subject and body once the run started,
+and shows its merge card once its proof is accepted,
+the approval waiting for the run;
+for a held batch's fix only,
+this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`,
+"A held batch").
 A repair at Default or Quick is served nothing from it, and nothing the runbook serves makes a repair Careful: that stays each person's own choice of care.
 Its review section (`review.md`, selected by `kind: review` and a project) tells a reviewer that, for a change that repairs a held batch and carries a live validation record, a check only the batch's run with the fix can prove is not omitted coverage, and a scenario that waits on that run is an auto-fix finding.
 Its id is `batches`, and a person who turned it off under its earlier id, `queue`, keeps it off (`SettingsStore.getRunbookStates`).
@@ -253,8 +407,37 @@ Its first-mate guide says when a task reading an item starts as an unsafe data r
 Its crew section is served only to a side-effect task (`when: {sideEffect: [true]}`) and holds how its crewmate replies once and closes the item the tracker's own way, each write waiting for the captain's click unless they allowed it: the host keeps every write a side-effect task makes where a project lives, but a run start or rerun on its own, and an integration call follows that action's rule.
 It declares the reader offers Reproduce first, for a bug, and Plan first, for an idea ("Reader offers"), each with Start now, Keep for later and Don't file, and Plan first with Welcome a pull request, which files nothing; its second crew section, served only to an unsafe data reader (`when: {reader: [true]}`), says when to propose each and what to write after a pick, such as a reply welcoming a pull request the project's own way after Welcome a pull request.
 Heartbeat starts off (`startsOff`) and is one switch for the whole app.
-Its manifest's `wakes` names `heartbeat` (`HEARTBEAT_WAKE`, `src/shared/heartbeat.ts`), and the host asks only whether an enabled runbook names it: while one does, the host keeps the heartbeat rule in Automation, and once none does it removes it (`docs/automation.md`, "The heartbeat").
-Its first-mate guide holds every judgment about a beat: what to do with each changed or due cause, the one heartbeat card, and the Found line that ends each beat, with no tool call after the guide's read when no cause needs inspection.
+It brings its heartbeat rule from `rules/heartbeat.json` and `rules/heartbeat.md` ("Rules a runbook brings"): while it serves, the host keeps the rule in Automation, and once it stops it removes it (`docs/automation.md`, "The heartbeat").
+Its first-mate guide holds every judgment about a beat:
+what to do with each due row,
+the one answer each takes,
+the one heartbeat card,
+and the Found line that ends each beat,
+with no tool call after the guide's read when no row needs inspection.
+Self-improvement starts off (`startsOff`) and is one switch for the whole app; the app holds no fact about reviews, and every judgment sits in its guide and skills.
+It brings two rules ("Rules a runbook brings"): Plan Self-improvement (`rules/plan.json`, once, at once) and a weekly crew review (`rules/crew-review.json`, Mondays at 6:00 AM).
+Its first-mate guide holds the planning card,
+which lists each project whose work ships code with a development review (daily for a busy project,
+otherwise weekly,
+with the CI workflow audit),
+an architecture review (weekly) and backlog upkeep,
+all unticked;
+Add these saves each pick through `schedule_prompt` with `runbook` naming it,
+so the rule is tied to the runbook (`docs/automation.md`,
+"Rules a runbook brings"),
+and a code project added later gets one offer.
+The guide gives each weekly review its own default weekday - crew Monday,
+backlog upkeep Tuesday,
+development Wednesday,
+architecture Thursday - and spreads several projects' same review across the following weekdays.
+Each run starts one read-only answer task at high intelligence with no pinned model,
+which reads its window through `tasks` and `conversation` (`docs/axi-commands.md`) and keeps its memory in the rule's notes (`docs/automation.md`,
+"A rule's notes").
+Its skills `crew-review`,
+`development-review`,
+`architecture-review` and `backlog-upkeep` each state one review's outcome and what it reads,
+including the app's user guide in the Infinitary source;
+`review-card` holds the shape every review's one decision card shares.
 Computer cleanup supplies the first mate’s ask-first procedure and the `computer-cleanup` skill for a look on a computer short on memory or whose heavy-run line a finished task's run blocks, after the captain agrees to use their plan’s allowance.
 It starts off (`startsOff`), so a person setting up a fresh install meets no cleanup offer.
 The update that started it off saved it on for each profile that already existed and had saved no switch for it, so a person who had it keeps it, and one who turned it off keeps it off (`computerCleanupStaysOn`, `src/core/storage/computerCleanupMigration.ts`).
@@ -265,6 +448,8 @@ Disabling it removes both guides through the existing instruction-refresh and ne
 Moving secrets in holds only the `bring-secrets` skill, with no first-mate or crew section, so no session is served its guidance: a crewmate opens it when its task moves secrets from another tool into Secrets, and reads only the recipe file for that tool (`docs/secrets.md`, "How a move starts").
 Moving from kunchenguid/firstmate supplies the first mate's six-sentence guide and the `from-firstmate` skill (with its layout, mapping, live-work and survey schema files) for moving projects, queued work, standing preferences and secrets files from a `kunchenguid/firstmate` folder without changing that folder (`docs/from-firstmate.md`).
 Feedback supplies the first mate's guide for a `/feedback` request, which starts one feedback task at once with no card, and the `feedback-report` skill, the crewmate's drafting procedure (`docs/feedback.md`).
+Share supplies the first mate's guide for a request to share a panel or runbook, which starts one task at once with no card.
+It also holds the `share-item` skill, the crewmate's procedure from the check to the live listing (`docs/listing-share.md`).
 Advanced architecture is an experiment and starts off (`startsOff`).
 It maps a project as flat diagrams of its parts, the links between them and the state machines inside them, and shows what a change moves on that map.
 A project's map lives in its own `.architecture.json` files, one per mapped folder, holding names, groups, links and machines but never files, lines or counts, which come from git each time the map is drawn.
@@ -308,6 +493,10 @@ The panel-building runbook was not selected, so those skills and the design skil
 
 `src/core/runbooks/runbooks.test.ts` drives real bundle manifests, persisted switches, typed reach, naming and staged skill parts, reading each first-mate guide the way the first mate does, through the index.
 `src/core/prompts/firstmateGuides.test.ts` holds that every guide the index names, the `firstmate.guide` read answers whole, under every switch setting it checks, and that an on copy answers for the built-in it replaces.
+`src/shared/fileNamePatterns.test.ts` checks every short pattern against every short path,
+and `src/core/runbooks/reachByFiles.test.ts` that Clean UI changes nothing any task of a project without screens is served,
+whatever its facts;
+`src/core/orchestrator/runbookFilesReach.git.test.ts` holds both through a crewmate's real start and a review's rounds.
 `tests/e2e/runbooks.spec.ts` switches Common workflows by keyboard, relaunches, and asks the first mate to turn it back on through the shared catalog, reading the guide index line the served instructions gain and lose; it also finds every runbook that starts off listed and off.
 `tests/browser/architecture-map.test.ts` draws the shipped map part, filled with this project's own map files and two comparisons from its history, in a card's frame with its code put in place of its reference as the window does, and refuses overlapping boxes and labels at every level and machine, in both themes; it also checks the map's keys, a two-row footer at most 80 pixels tall at a desktop card's width and 100 at a phone's, that a plain scroll over the map is the card's while a pinch or ⌘-scroll zooms it, that Full screen, F and a tap on a touch screen send the whole drawing to the picture viewer where the host offers no full screen, and otherwise ask for the live map at the card's place, comparison and choice, that the full-screen copy opens at that state, fills its window, moves on a plain scroll, a finger or a pinch, says where it goes and leaves Escape to the app, that the card's map goes where the copy was left, that the arrows under the drawing step through each change and wrap with the full list under More, that a click anywhere inside a dashed box chooses it, a packed data block, and the change view's tags and counts, including a removed state machine, outside boxes, a removed outside box's links, switching comparisons and a card that opens at a removed machine or part, that the map gives its card no answer to send, and that a double-click goes in without selecting a box's words, and that a data block naming its file draws the same map from the bridge's answer and lists a problem when the file cannot be read.
 `src/core/runbooks/mapPart.test.ts` holds the filled map part, and the part naming its data file once the host keeps it, to the card body limit and a crewmate card's checks, and `tests/e2e/architecture-map.spec.ts` drives a map card whose data is a kept file in the window by keys: into a state machine, back out, and through a comparison.

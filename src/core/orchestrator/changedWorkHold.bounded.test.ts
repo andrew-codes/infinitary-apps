@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { freshDatabase } from "../../../tests/helpers/database";
 import { standingApproval } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
-import { openInMemoryDatabase } from "../storage/db";
 import type { MergeAuthorization } from "../storage/taskRecordTypes";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
@@ -132,7 +132,7 @@ describe("a changed-work end of a kept merge approval", () => {
         for (const question of QUESTION) {
           for (const end of ENDS) {
             cases++;
-            const db = openInMemoryDatabase();
+            const db = freshDatabase();
             const project = seedProject(db, {
               id: "meter",
               name: "meter",
@@ -183,6 +183,7 @@ describe("a changed-work end of a kept merge approval", () => {
             }
             if (note && said.at(-1) !== note)
               wrong.push(`${label}: expected the note ${note}, got ${said.at(-1) ?? "none"}`);
+            db.close();
           }
         }
       }

@@ -393,13 +393,24 @@ export type PageRequest = {
 };
 
 /**
+ * The pair Allow once lets through (docs/task-browser.md, "A program on the
+ * browser's computer"): the calling document's origin and the loopback
+ * origin it called.
+ */
+export function reachPair(pageOrigin: string, loopbackOrigin: string): string {
+  return `${pageOrigin} ${loopbackOrigin}`;
+}
+
+/**
  * Decide one request a task page made (docs/task-browser.md, "Where a page
- * may go"), as `decideRequest` does, with one more way to another server
+ * may go"), as `decideRequest` does, with two more ways to another server
  * on this Mac: a page's own top-level move to it, such as a sign-in's
  * return to a program, goes through, and `reach` names its origin for the
  * caller to keep in `reached`. Then that page's own requests to the same
  * origin go through too, while a request from any other page to it - a
- * website's hidden request to this Mac - stays refused.
+ * website's hidden request to this Mac - stays refused, unless the captain
+ * let that page's origin reach it with Allow once (`allowedPairs`), which
+ * never covers a frame's document load.
  */
 export function decidePageRequest(
   request: PageRequest,
@@ -408,6 +419,7 @@ export function decidePageRequest(
   listed: ListedSite = () => false,
   insecure: ReadonlySet<string> = new Set(),
   rules: BrowserRules = NO_BROWSER_RULES,
+  allowedPairs: ReadonlySet<string> = new Set(),
 ): RequestDecision | { allowed: true; reach: string } {
   const refused = refusedByPolicy(request, rules);
   if (refused) return refused;
@@ -425,7 +437,26 @@ export function decidePageRequest(
   if (page && reached.has(key) && isLoopbackHost(page.hostname) && originKey(page) === key) {
     return { allowed: true };
   }
+  if (page && !request.frame && allowedPairs.has(reachPair(originKey(page), key))) {
+    return { allowed: true };
+  }
   return decision;
+}
+
+/**
+ * Whether who made a request can decide it: only a server on the browser's
+ * own computer and a website over plain http are reached by some pages and
+ * not others (`decidePageRequest`). An engine that learns a request's maker
+ * later than the request holds these alone until it knows.
+ */
+export function makerDecides(value: string): boolean {
+  const url = parse(value);
+  if (!url) return false;
+  return (
+    url.protocol === "http:" ||
+    url.protocol === "ws:" ||
+    (WEB_SCHEMES.has(url.protocol) && isLoopbackHost(url.hostname))
+  );
 }
 
 /**

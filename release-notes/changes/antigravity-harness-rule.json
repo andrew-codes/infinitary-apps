@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "antigravity-harness-rule",
+      "reason": "Repository instructions only; the Antigravity integration and app behavior are unchanged."
+    }
+  ]
+}

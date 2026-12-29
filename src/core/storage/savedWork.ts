@@ -59,6 +59,28 @@ export function savedWorkPage(db: AppDatabase, after: number, limit: number): Sa
   };
 }
 
+/** A closed task whose working copy went with no save on its record, though part of its history was folded. */
+export type LostSave = { taskId: string; repoId: string | null; closedAt: number };
+
+/**
+ * The tasks an earlier version may have lost a save of: it folded the note
+ * that names one on a long timeline. A task whose history never folded says
+ * all it ever said, so it is not asked about.
+ */
+export function lostSaves(db: AppDatabase): LostSave[] {
+  return db
+    .prepare(
+      // i18n-exempt: SQL, never shown to a person
+      `SELECT t.id AS taskId, t.repo_id AS repoId, t.closed_at AS closedAt FROM tasks t
+       WHERE t.status IN ('done', 'dropped') AND t.workspace_state = 'removed'
+         AND t.closed_at IS NOT NULL
+         AND EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND e.kind = 'compacted')
+         AND NOT EXISTS (SELECT 1 FROM task_events e
+           WHERE e.task_id = t.id AND ${savedWorkNote("e.")})`,
+    )
+    .all() as LostSave[];
+}
+
 type Saved = { repoId: string | null; ref: unknown; sha: unknown };
 
 function named(saved: Saved): saved is SavedWork {

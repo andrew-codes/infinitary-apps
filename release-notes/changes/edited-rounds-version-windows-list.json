@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "edited-rounds-version-windows-list",
+      "reason": "A request for a pushed version's edited test rounds now reads that version's own list of Windows-only tests beside main's, so a version adding a Windows-only test gets all three rounds of its other files; this changes only the project's own checks, not the app."
+    }
+  ]
+}

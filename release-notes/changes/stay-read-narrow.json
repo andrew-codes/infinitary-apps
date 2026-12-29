@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stay-read-narrow",
+      "reason": "Reading which stay a task is in, and on which computer, now loads those two values instead of the task's whole execution record; the answers are the same, so people see nothing new, only slightly less work on the main thread."
+    }
+  ]
+}

@@ -8,7 +8,7 @@
  *   node scripts/move-catalogs.ts resolve   in a rebase or merge stopped on the move, carries the change's
  *                                           catalog edits into the area files, removes the compiled files the
  *                                           project no longer keeps, merges the glossaries' terms, rebuilds the
- *                                           phone's message files and its card and panel hosts, and stages what
+ *                                           phone's message files and its card catalog files, and stages what
  *                                           it rebuilt
  *
  * A change from before the move edits files the move removed, so bringing it
@@ -140,13 +140,14 @@ const compile = (root: string) => generate(root, "scripts/generate-messages.ts")
 
 /**
  * The phone's card generator, which bundles the compiled catalog into the
- * card and panel hosts, so a change that adds a message changes them too.
+ * card catalog file both hosts read, so a change that adds a message changes
+ * it too.
  */
 const PHONE_CARDS = "scripts/generate-phone-cards.ts";
 
 /**
  * Rebuilds every file made from the catalogs: the compiler's, then the card
- * generator's hosts, which read what the compiler wrote. The catalog tests'
+ * generator's catalog files, which read what the compiler wrote. The catalog tests'
  * throwaway projects hold only the compiler.
  */
 function rebuild(root: string): string {
@@ -238,6 +239,12 @@ export function resolveMove(root = "."): { carried: string[]; overlaps: string[]
     .split("\n")
     .filter((path) => path && (!unmerged.has(path) || rewritten(path)));
   if (!problems && toStage.length) git(root, ["add", "-A", "--", ...new Set(toStage)]);
+  // A generated phone file main no longer holds is ignored there and written by every build, so the commit drops it,
+  // whether the change edited it (a conflict above) or added it (no conflict at all).
+  const ignored = git(root, ["ls-files", "-z", "--cached", "--ignored", "--exclude-standard", "--", "ios", "android"])
+    .split("\0")
+    .filter(Boolean);
+  if (ignored.length) git(root, ["rm", "--quiet", "--force", "--cached", "--", ...new Set(ignored)]);
   const left = unmergedPaths(root);
   return { carried, overlaps, left, problems };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { panelQuotaSnapshot, type QuotaSnapshotView } from "./quota";
+import { formatResetDate, panelQuotaSnapshot, type QuotaSnapshotView } from "./quota";
 
 /**
  * A panel granted `quota.snapshot` is handed `PanelQuotaSnapshot` and
@@ -145,5 +145,17 @@ describe("panelQuotaSnapshot", () => {
 
   it("answers null before the first reading", () => {
     expect(panelQuotaSnapshot(null)).toBeNull();
+  });
+});
+
+// The approved plan for OpenCode Go's credits: a card names the local day of
+// a monthly reset, since a weekday alone reads as this week's.
+describe("the reset a run-out card names", () => {
+  const now = new Date(2026, 11, 24, 10, 0).getTime();
+
+  it("is the time today, the weekday within the week and the date after that", () => {
+    expect(formatResetDate(new Date(2026, 11, 24, 16, 0).getTime(), now)).toBe("resets 4pm");
+    expect(formatResetDate(new Date(2026, 11, 26, 16, 0).getTime(), now)).toBe("resets Sat");
+    expect(formatResetDate(new Date(2027, 0, 14, 16, 0).getTime(), now)).toBe("resets Jan 14");
   });
 });

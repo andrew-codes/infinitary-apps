@@ -35,10 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -52,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,6 +81,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -87,6 +90,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.getinfinitary.app.scene.CrewSceneHost
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneCardDeckOrder
+import com.getinfinitary.kit.PhoneCardLinks
+import com.getinfinitary.kit.PhoneChrome
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneNewWalk
 import com.getinfinitary.kit.PhoneReach
@@ -103,6 +108,7 @@ import com.getinfinitary.kit.PhoneSwipeOutcome
 import com.getinfinitary.kit.PhoneSwipeSide
 import com.getinfinitary.kit.PhoneSwipeWait
 import com.getinfinitary.kit.PhoneSession
+import com.getinfinitary.kit.PhoneTheirs
 import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.text
@@ -143,8 +149,28 @@ private class DeckMenu(
     val under: List<String>, val stack: List<String>,
 )
 
-/** What the finger's drag reads now: the side it heads to, what letting go would do, and the words for it. */
-private class DeckDrag(val side: PhoneSwipeSide, val outcome: PhoneSwipeOutcome, val words: String?, val past: Boolean, val progress: Float)
+/**
+ * What the finger's drag reads now: the side it heads to, what letting go would do, and the words for it. Equal drags draw
+ * nothing again, so how far the finger went never sits here: the deck would draw again at every step of it.
+ */
+private data class DeckDrag(val side: PhoneSwipeSide, val outcome: PhoneSwipeOutcome, val words: String?, val past: Boolean)
+
+/**
+ * The deck as it stood when a finger or a throw took its card: the cards underneath and the stack, so a card arriving
+ * meanwhile never changes the one that comes up.
+ */
+private class DeckGrab(val under: List<String>, val stack: List<String>)
+
+/** What a finger on the shown card does to the deck, as the composition that made it sees the cards. */
+private class DeckFinger(
+    val grabbed: () -> Unit, val dragged: (PhoneCard, Float) -> Unit, val released: (PhoneCard, Float, Float?) -> Unit, val glideBack: () -> Unit,
+)
+
+/** How much of the card underneath is built: its edge alone, its page without its body, or the whole page. */
+private enum class DeckBuilt { Edge, Page, Whole }
+
+/** The deck lies still this long before it builds the card underneath, so a quick next throw is not met by that work. */
+internal const val DECK_SETTLES_MS = 450L
 
 /**
  * Swipe to decide's deck (docs/android.md, "Swipe to decide"), which takes the card row's place while the switch is on:
@@ -161,6 +187,8 @@ internal fun CardDeck(
     pagerKeys: PagerKeys?, keeper: CardBodyKeeper?, typing: CardTyping?, pagerAside: Boolean, snug: Boolean, inView: (PhoneCard?) -> Unit,
     onHidePast: () -> Unit, scene: CrewSceneHost,
 ) {
+    val drawn = LocalDrawn.current
+    SideEffect { drawn("deck") }
     val palette = LocalPalette.current
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -175,7 +203,12 @@ internal fun CardDeck(
     var selected by remember { mutableStateOf(stage.firstOrNull()?.id) }
     var x by remember { mutableFloatStateOf(0f) }
     var dim by remember { mutableFloatStateOf(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
     var drag by remember { mutableStateOf<DeckDrag?>(null) }
+    var grab by remember { mutableStateOf<DeckGrab?>(null) }
+    // Counts the moves begun, so one that starts and ends between two compositions still lets the held arrivals go.
+    var moves by remember { mutableIntStateOf(0) }
+    var built by remember { mutableStateOf("" to DeckBuilt.Edge) }
     var menu by remember { mutableStateOf<DeckMenu?>(null) }
     var reason by remember { mutableStateOf<String?>(null) }
     var notSent by remember { mutableStateOf<String?>(null) }
@@ -202,7 +235,7 @@ internal fun CardDeck(
     val shownId = PhoneCardDeckOrder.keeps(selected, previous = previous[0], ids = ids, hidden = hidden)
     SideEffect { previous[0] = ids; if (selected != shownId) selected = shownId }
     val top = stage.firstOrNull { it.id == shownId }
-    val kept = menu?.under.orEmpty().filter { it != shownId && it !in hidden && it in ids }
+    val kept = (grab?.under ?: menu?.under).orEmpty().filter { it != shownId && it !in hidden && it in ids }
     val fresh = shownId?.let { PhoneCardDeckOrder.underneath(it, ids, hidden) }.orEmpty()
     val under = (kept + fresh.filter { it !in kept }).take(2).mapNotNull { id -> stage.firstOrNull { it.id == id } }
     val showable = stage.filter { it.id !in hidden }
@@ -210,7 +243,9 @@ internal fun CardDeck(
     // The frame rate the crew scene's level allows (docs/android.md, "The crew scene"), asked of the window while the deck
     // moves; a still scene still lets the deck move at the lean level's 30.
     val level by scene.kept
-    val moving = drag != null || flights.flying || x != 0f
+    // `x` changes at every step of a move, so only whether it is zero reaches the composition.
+    val away by remember { derivedStateOf { x != 0f } }
+    val moving = drag != null || grab != null || held.let { flights.flying } || away
     if (Build.VERSION.SDK_INT >= 35) {
         val top = view.display?.refreshRate ?: 60f
         val rate = level.rate(top).takeIf { it > 0f } ?: min(top, 30f)
@@ -220,8 +255,38 @@ internal fun CardDeck(
         }
     }
 
+    // What arrives for the cards waits while one moves (`PhonePushHold`), and is shown once the frame that brought the
+    // deck to rest was drawn, never in it.
+    fun begins() { moves++; session.cardsMove(true) }
+    LaunchedEffect(session, moving, moves) {
+        if (moving) return@LaunchedEffect
+        repeat(2) { withFrameNanos {} }
+        session.cardsMove(false)
+    }
+    DisposableEffect(session) { onDispose { session.cardsMove(false) } }
+
+    // The card underneath is built once the deck rests, in two frames: its page, then its body's WebView. A throw that
+    // comes sooner builds it at the touch.
+    val next = under.firstOrNull()
+    val nextBuilt = if (built.first == next?.id) built.second else DeckBuilt.Edge
+    // How often a touch or a turn said what stays whole. The preparing below ends only when the deck draws again, so its
+    // next step can still run after one: it would take the page from the card Undo flies back over, which went empty.
+    val claims = remember { intArrayOf(0) }
+    fun staysWhole(id: String) { claims[0]++; built = id to DeckBuilt.Whole }
+    LaunchedEffect(next?.id, moving) {
+        val id = next?.id ?: return@LaunchedEffect
+        if (moving || nextBuilt == DeckBuilt.Whole) return@LaunchedEffect
+        val claim = claims[0]
+        delay(DECK_SETTLES_MS)
+        if (claims[0] != claim) return@LaunchedEffect
+        built = id to DeckBuilt.Page
+        repeat(2) { withFrameNanos {} }
+        if (claims[0] == claim) built = id to DeckBuilt.Whole
+    }
+
     fun move(to: Float, done: () -> Unit = {}) {
         jobs[0]?.cancel()
+        begins()
         if (!motion) { x = 0f; dim = 0f; done(); return }
         jobs[0] = scope.launch {
             animate(x, to, animationSpec = tween(PhoneSwipeDecideMotion.FLY_MS)) { value, _ -> x = value }
@@ -229,7 +294,19 @@ internal fun CardDeck(
         }
     }
 
-    fun glideBack() { drag = null; move(0f) }
+    fun glideBack() { drag = null; move(0f) { grab = null } }
+
+    /** A finger takes the shown card: a card gliding back stops under it, and the card underneath is whole from here. */
+    fun grabbed() {
+        jobs[0]?.cancel()
+        begins()
+        grab = DeckGrab(under.map { it.id }, stage.map { it.id })
+        next?.let { staysWhole(it.id) }
+        notSent = null; reason = null
+    }
+
+    /** The shown card left while a finger held it: the card in its place stands still. */
+    fun lost() { jobs[0]?.cancel(); x = 0f; dim = 0f; drag = null; grab = null }
 
     fun say(words: String?) {
         reason = words
@@ -254,16 +331,26 @@ internal fun CardDeck(
     fun flush() { jobs[1]?.cancel(); take(hold.flush()) }
     SideEffect { bridge.flush = ::flush }
 
+    /** The card on screen makes way for another: it keeps the page it has, wherever the deck puts it next. */
+    fun makesWay(to: String) { shownId?.takeIf { it != to }?.let(::staysWhole) }
+
     fun undo(): Boolean {
         val effect = hold.undo() as? PhoneSwipeHold.Effect.Undone ?: return false
         jobs[1]?.cancel()
         flights.cancel()
         menu = null
         notSent = null
+        drag = null
+        grab = null
         held++
+        makesWay(effect.entry.version.cardId)
         selected = effect.entry.version.cardId
-        // The card comes back from the side it went.
-        if (motion) { x = heldDirection * (cardWidth + 64 * density.density); move(0f) } else { x = 0f; dim = 0f }
+        // The card comes back from the side it went, over the one on screen, which stays drawn until it lands.
+        if (motion) {
+            grab = DeckGrab(listOfNotNull(shownId), ids)
+            x = heldDirection * (cardWidth + 64 * density.density)
+            move(0f) { grab = null }
+        } else { x = 0f; dim = 0f }
         return true
     }
 
@@ -272,7 +359,7 @@ internal fun CardDeck(
         jobs[1]?.cancel()
         val open = stageNow.any { it.id == dropped.entry.version.cardId }
         notSent = words(open)
-        if (open) selected = dropped.entry.version.cardId
+        if (open) { makesWay(dropped.entry.version.cardId); selected = dropped.entry.version.cardId }
         held++
     }
 
@@ -298,9 +385,11 @@ internal fun CardDeck(
         if (flights.flying) return
         val send = bridge.takeIf { it.cardId == card.id }?.prepare?.invoke(outcome) ?: run { glideBack(); return }
         val token = flights.begin()
+        begins()
         val version = PhoneSwipeCardVersion.of(card)
-        val before = from?.stack ?: stageNow.map { it.id }
-        val drawn = from?.under?.firstOrNull() ?: PhoneCardDeckOrder.underneath(card.id, before, hold.hidden).firstOrNull()
+        if (from != null) grab = DeckGrab(from.under, from.stack)
+        val before = grab?.stack ?: stageNow.map { it.id }
+        val drawn = grab?.under?.firstOrNull() ?: PhoneCardDeckOrder.underneath(card.id, before, hold.hidden).firstOrNull()
         val direction = side.physicalDirection(rtl).toFloat()
         heldDirection = direction
         held++
@@ -309,11 +398,11 @@ internal fun CardDeck(
             if (!flights.isCurrent(token)) Unit
             else if (!canChangeNow || live == null || PhoneSwipeCardVersion.of(live) != version) {
                 flights.cancel(); held++
-                if (live != null) glideBack() else { x = 0f; dim = 0f; drag = null }
+                if (live != null) glideBack() else { x = 0f; dim = 0f; drag = null; grab = null }
             } else if (flights.land(token)) {
                 val (holding, effect) = hold.hold(version, label, send)
                 selected = PhoneCardDeckOrder.comesUp(card.id, drawn, before, stageNow.map { it.id }, hold.hidden)
-                x = 0f; dim = 0f; drag = null
+                x = 0f; dim = 0f; drag = null; grab = null
                 notSent = null
                 heldAt = SystemClock.uptimeMillis()
                 jobs[1]?.cancel()
@@ -343,7 +432,8 @@ internal fun CardDeck(
         if (live == null || PhoneSwipeCardVersion.of(live) != opened.version || bridge.cardId != live.id) return
         val state = bridge.state()
         // A question must open on the card, not send a choice through the deck’s Undo hold.
-        if (row.action["confirmDiscard"].flag || PhoneSwipeDecision.onMac(row.action, live) || PhoneSwipeDecision.isSecretAction(row.action, state.isSecretsApproval)) {
+        if (row.action["confirmDiscard"].flag || PhoneTheirs.carefulQuestion(live.value, row.action) != null ||
+            PhoneSwipeDecision.onMac(row.action, live) || PhoneSwipeDecision.isSecretAction(row.action, state.isSecretsApproval)) {
             bridge.press(row.action); return
         }
         commit(live, PhoneSwipeSide.TowardOther, PhoneSwipeOutcome.PressAction(row.action), row.action["label"].text ?: PhoneMessages.`phoneCardsChooseFallback`(), opened)
@@ -360,13 +450,15 @@ internal fun CardDeck(
         val outcome = PhoneSwipeDecision.resolve(card, side, state)
         val dp = abs(travel) / density.density
         val line = decideLine()
-        val progress = if (line > 0) min(1f, (dp / line).toFloat()) else 0f
+        progress = if (line > 0) min(1f, (dp / line).toFloat()) else 0f
         val shown = if (outcome is PhoneSwipeOutcome.Resist) travel * PhoneSwipeDecideMotion.HELD_MOVES_SHARE.toFloat() else travel
-        drag = DeckDrag(side, outcome, words(card, outcome, state), dp >= line, progress)
+        drag = DeckDrag(side, outcome, words(card, outcome, state), dp >= line)
         if (motion) x = shown else dim = progress * 0.4f
     }
 
     fun released(card: PhoneCard, dx: Float, velocity: Float?) {
+        // Compose lifts the finger itself as the page it holds leaves the deck.
+        if (stageNow.none { it.id == card.id }) { lost(); return }
         val now = drag ?: run { glideBack(); return }
         val start = PhoneSwipeDecideMotion.START_DP.toFloat() * density.density
         val travel = sign(dx) * max(0f, abs(dx) - start) / density.density
@@ -381,8 +473,11 @@ internal fun CardDeck(
             is PhoneSwipeOutcome.OpenMenu -> {
                 flush()
                 glideBack()
-                val stack = stageNow.map { it.id }
-                menu = DeckMenu(PhoneSwipeCardVersion.of(card), outcome.rows, SystemClock.uptimeMillis(), PhoneCardDeckOrder.underneath(card.id, stack, hold.hidden), stack)
+                val stack = grab?.stack ?: stageNow.map { it.id }
+                menu = DeckMenu(
+                    PhoneSwipeCardVersion.of(card), outcome.rows, SystemClock.uptimeMillis(),
+                    grab?.under ?: PhoneCardDeckOrder.underneath(card.id, stack, hold.hidden), stack,
+                )
             }
             else -> commit(card, now.side, outcome, now.words ?: PhoneMessages.`phoneCardsChooseFallback`())
         }
@@ -393,7 +488,8 @@ internal fun CardDeck(
     fun show(id: String?) {
         if (id == null) return
         if (flights.flying) { flights.cancel(); held++ }
-        jobs[0]?.cancel(); x = 0f; dim = 0f; drag = null; menu = null; notSent = null
+        jobs[0]?.cancel(); x = 0f; dim = 0f; drag = null; grab = null; menu = null; notSent = null
+        makesWay(id)
         selected = id
     }
     fun turn(by: Int) {
@@ -406,9 +502,11 @@ internal fun CardDeck(
     // from the first composition.
     val turnHere: (Int) -> Unit = { by -> turn(by) }
     val turnNow by rememberUpdatedState(turnHere)
+    val undoHere: () -> Boolean = { undo() }
+    val undoNow by rememberUpdatedState(undoHere)
     DisposableEffect(pagerKeys) {
         val turns: (Int) -> Unit = { turnNow(it) }
-        val undoes: () -> Boolean = { undo() }
+        val undoes: () -> Boolean = { undoNow() }
         pagerKeys?.turn = turns
         pagerKeys?.undo = undoes
         onDispose {
@@ -438,6 +536,11 @@ internal fun CardDeck(
         onDispose { if (pagerKeys != null && pagerKeys.fresh === mine) pagerKeys.fresh = null }
     }
 
+    // A card's gesture starts at the first touch on it and outlives every composition after, so it too calls the deck as it
+    // is now: one kept from that touch grabbed the cards that stood underneath then.
+    val fingerHere = DeckFinger({ grabbed() }, { card, dx -> dragged(card, dx) }, { card, dx, velocity -> released(card, dx, velocity) }, { glideBack() })
+    val finger by rememberUpdatedState(fingerHere)
+
     val systemGestures = WindowInsets.systemGestures
     val edgeLeft = systemGestures.getLeft(density, LayoutDirection.Ltr)
     val edgeRight = systemGestures.getRight(density, LayoutDirection.Ltr)
@@ -446,7 +549,7 @@ internal fun CardDeck(
     val windowWidth = view.rootView.width
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)
     // The card leans with its travel, up to 8 degrees at the decide line, about the middle of its foot.
-    val lean = if (cardWidth > 0) (PhoneSwipeDecideMotion.LEAN_DEG * (x / (decideLine() * density.density)).coerceIn(-1.0, 1.0)).toFloat() else 0f
+    val lean = { if (cardWidth > 0) (PhoneSwipeDecideMotion.LEAN_DEG * (x / (decideLine() * density.density)).coerceIn(-1.0, 1.0)).toFloat() else 0f }
     val peek = PhoneSwipeDecideMotion.PEEK_DP.dp
 
     Column(modifier.fillMaxWidth().onSizeChanged { stageWidth = it.width }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -454,65 +557,34 @@ internal fun CardDeck(
             Modifier.weight(1f).widthIn(max = 576.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = peek * 2).testTag("card-deck")
                 .onGloballyPositioned { deckLeft = it.localToWindow(Offset.Zero).x },
         ) {
-            // The third card shows only its edge under the second, and the second is the card drawn underneath: a real
-            // page that takes no touch and no focus, so the card that comes up is already drawn.
+            // The third card shows only its edge under the second, and so does the second until its page is built.
             if (under.size > 1) Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     translationY = peek.toPx() * 2; scaleX = PhoneSwipeDecideMotion.PEEK_SCALE * PhoneSwipeDecideMotion.PEEK_SCALE
                     scaleY = scaleX; transformOrigin = TransformOrigin(0.5f, 1f)
                 }.clip(shape).background(palette.raised).border(1.dp, palette.line, shape),
             )
-            under.firstOrNull()?.let { next ->
-                Box(Modifier.fillMaxSize().graphicsLayer {
+            if (next != null && nextBuilt == DeckBuilt.Edge) Box(
+                Modifier.fillMaxSize().graphicsLayer {
                     translationY = peek.toPx(); scaleX = PhoneSwipeDecideMotion.PEEK_SCALE; scaleY = scaleX; transformOrigin = TransformOrigin(0.5f, 1f)
-                }.clearAndSetSemantics {}) {
-                    key(next.id) {
-                        if (next.panelEntryId != null && panels != null) PanelCardPage(panels, next.id, shown = false)
-                        else CardPage(session, next, shown = false, keepsBody = neighbours > 0, bodies, keeper, fieldPhotos, typing, snug, atRest = false, onHidePast = onHidePast)
-                    }
-                    Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
-                    })
-                }
-            }
-            // The bookmark: the choice's words on a tab behind the edge the card moves away from.
+                }.cardSurface(snug),
+            )
             val now = drag
-            if (motion && now?.words != null && top != null && cardWidth > 0) {
-                val direction = sign(x)
-                var tabWidth by remember { mutableIntStateOf(0) }
-                val slide = PhoneSwipeBookmark.slide(
-                    tabWidth / density.density.toDouble(), direction.toDouble(), x / density.density.toDouble(), lean.toDouble(),
-                    16.0, cardWidth / density.density.toDouble(), cardHeight / density.density.toDouble(), stageWidth / density.density.toDouble(),
-                )
-                val slidePx = (slide * density.density).toFloat()
-                // The tab's far end shows `slide` past the card's moved and leaned edge at the tab's middle; the rest stays
-                // tucked under the card. A point `rise` above the foot moves rise·sin(lean) sideways as the card leans.
-                val angle = Math.toRadians(lean.toDouble())
-                val rise = cardHeight - (PhoneSwipeBookmark.TOP_DP + PhoneSwipeBookmark.HEIGHT_DP / 2) * density.density
-                val edge = cardWidth / 2f + ((x - direction * cardWidth / 2f) * kotlin.math.cos(angle) + rise * kotlin.math.sin(angle)).toFloat()
-                val tabLeft = if (direction > 0) edge - slidePx else edge + slidePx - tabWidth
-                Text(
-                    now.words, style = PhoneFonts.callout, fontWeight = FontWeight.Medium, maxLines = 1,
-                    color = if (now.outcome is PhoneSwipeOutcome.Resist) palette.secondary else palette.onAccent,
-                    // Placed on screen's own left and right, as the card's travel is, whatever the layout's direction.
-                    modifier = Modifier.align(AbsoluteAlignment.TopLeft)
-                        .absoluteOffset { IntOffset(tabLeft.roundToInt(), (PhoneSwipeBookmark.TOP_DP * density.density).roundToInt()) }
-                        .graphicsLayer { alpha = min(1f, now.progress / PhoneSwipeBookmark.FADE_IN_SHARE.toFloat()) }
-                        .onSizeChanged { tabWidth = it.width }
-                        .height(PhoneSwipeBookmark.HEIGHT_DP.dp)
-                        .clip(RoundedCornerShape(PhoneTheme.controlRadius))
-                        .background(if (now.outcome is PhoneSwipeOutcome.Resist) palette.panel else if (now.side == PhoneSwipeSide.TowardMain) palette.accent else palette.secondary)
-                        .padding(horizontal = PhoneSwipeBookmark.PADDING_DP.dp / 2).wrapContentHeight(Alignment.CenterVertically)
-                        .testTag("swipe-bookmark"),
-                )
-            }
-            if (top != null) key(top.id) {
+            if (motion && now?.words != null && top != null && cardWidth > 0) Bookmark(
+                now, now.words, x = { x }, lean = lean, progress = { progress }, card = { IntSize(cardWidth, cardHeight) }, stage = { stageWidth },
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).zIndex(0.5f),
+            )
+            // The card underneath and the shown card are one list keyed by card, so the card that comes up keeps the page it
+            // had underneath: only its place, its touch and what it says of being shown change. The page underneath takes no
+            // touch and no focus.
+            for (card in listOfNotNull(next?.takeIf { nextBuilt != DeckBuilt.Edge }, top)) key(card.id) {
+                val shown = card.id == top?.id
                 // The gesture outlives a redraw of the same card, such as a plan after its Critique, so it reads the
                 // card as it is now: a throw holding the version before would land on a stale card and send nothing.
-                val topNow by rememberUpdatedState(top)
+                val cardNow by rememberUpdatedState(card)
                 Box(
-                    Modifier.fillMaxSize().zIndex(1f).onSizeChanged { cardWidth = it.width; cardHeight = it.height }
-                        .pointerInput(top.id, rtl, edgeLeft, edgeRight, windowWidth) {
+                    Modifier.fillMaxSize().zIndex(if (shown) 1f else 0f).onSizeChanged { cardWidth = it.width; cardHeight = it.height }
+                        .then(if (!shown) Modifier.clearAndSetSemantics {} else Modifier.pointerInput(card.id, rtl, edgeLeft, edgeRight, windowWidth) {
                             val slop = viewConfiguration.touchSlop
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -528,9 +600,9 @@ internal fun CardDeck(
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     // A second finger ends the throw where it stands.
-                                    if (event.changes.count { it.pressed } > 1) { if (claimed) glideBack(); break }
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: run { if (claimed) glideBack(); null } ?: break
-                                    if (!change.pressed) { if (claimed) released(topNow, dx, tracker.calculateVelocity().x); break }
+                                    if (event.changes.count { it.pressed } > 1) { if (claimed) finger.glideBack(); break }
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: run { if (claimed) finger.glideBack(); null } ?: break
+                                    if (!change.pressed) { if (claimed) finger.released(cardNow, dx, tracker.calculateVelocity().x); break }
                                     // The body's own sideways scroll and the card's scroller keep what they took.
                                     if (!claimed && change.isConsumed) break
                                     val step = change.positionChange()
@@ -538,36 +610,45 @@ internal fun CardDeck(
                                     tracker.addPosition(change.uptimeMillis, change.position)
                                     if (!claimed) {
                                         // A drag is a throw once it goes half again as far sideways as up or down.
-                                        if (abs(dx) > slop && abs(dx) > 1.5f * abs(dy)) { claimed = true; notSent = null; reason = null }
+                                        if (abs(dx) > slop && abs(dx) > 1.5f * abs(dy)) { claimed = true; finger.grabbed() }
                                         else if (abs(dy) > slop) break
                                         else continue
                                     }
                                     change.consume()
-                                    dragged(topNow, dx)
+                                    finger.dragged(cardNow, dx)
                                 }
                             }
-                        },
+                        }),
                 ) {
                     Box(Modifier.fillMaxSize().graphicsLayer {
-                        translationX = x; rotationZ = lean; transformOrigin = TransformOrigin(0.5f, 1f)
+                        if (shown) { translationX = x; rotationZ = lean() }
+                        else { translationY = peek.toPx(); scaleX = PhoneSwipeDecideMotion.PEEK_SCALE; scaleY = scaleX }
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                     }) {
-                        if (top.panelEntryId != null && panels != null) PanelCardPage(panels, top.id, shown = true)
+                        if (card.panelEntryId != null && panels != null) PanelCardPage(panels, card.id, shown)
                         else CardPage(
-                            session, top, shown = true, keepsBody = true, bodies, keeper, fieldPhotos, typing, snug,
-                            atRest = x == 0f && drag == null && !flights.flying && menu == null, onRead = { walk = walk.reading(top) },
+                            session, card, shown, keepsBody = shown || (neighbours > 0 && nextBuilt == DeckBuilt.Whole), bodies, keeper, fieldPhotos, typing, snug,
+                            atRest = shown && !moving && menu == null, onRead = { walk = walk.reading(cardNow) },
                             onHidePast = onHidePast, deck = bridge,
                         )
-                        if (dim > 0f) Box(Modifier.fillMaxSize().clip(shape).background(palette.background.copy(alpha = dim)))
-                        // With animations removed the card stays put and a chip names the choice it would throw toward.
-                        if (!motion && now?.words != null) Text(
-                            now.words, style = PhoneFonts.callout, fontWeight = FontWeight.Medium, color = palette.onAccent, maxLines = 1,
-                            modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(PhoneTheme.controlRadius))
-                                .background(if (now.outcome is PhoneSwipeOutcome.Resist) palette.secondary else palette.accent)
-                                .padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space2).testTag("swipe-chip"),
-                        )
+                        // With animations removed the card stays put, darkens with the drag and names the choice in a chip.
+                        if (shown && !motion) {
+                            Box(Modifier.fillMaxSize().clip(shape).drawBehind { if (dim > 0f) drawRect(palette.background, alpha = dim) })
+                            if (now?.words != null) Text(
+                                now.words, style = PhoneFonts.callout.ownDirection(), fontWeight = FontWeight.Medium, color = palette.onAccent, maxLines = 1,
+                                modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(PhoneTheme.controlRadius))
+                                    .background(if (now.outcome is PhoneSwipeOutcome.Resist) palette.secondary else palette.accent)
+                                    .padding(horizontal = PhoneTheme.space3, vertical = PhoneTheme.space2).testTag("swipe-chip"),
+                            )
+                        }
                     }
+                    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                    })
                     // The menu opens at the side the throw went, rows a beat after it opens so the finger's lift picks none.
-                    menu?.let { opened ->
+                    if (shown) menu?.let { opened ->
+                        fun awake() = SystemClock.uptimeMillis() - opened.openedAt >= PhoneSwipeDecideMotion.MENU_WAKE_MS
+                        PhoneMotion.Signal(opened) { awake() }
                         Box(Modifier.align(if ((PhoneSwipeSide.TowardOther.physicalDirection(rtl) > 0)) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)) {
                             DropdownMenu(
                                 true, onDismissRequest = { menu = null }, containerColor = palette.panel,
@@ -576,10 +657,10 @@ internal fun CardDeck(
                                 opened.rows.forEach { row ->
                                     DropdownMenuItem(
                                         text = {
-                                            Text(top.label(row.action) ?: PhoneMessages.`phoneCardsChooseFallback`(), style = PhoneFonts.callout,
+                                            Text(card.label(row.action) ?: PhoneMessages.`phoneCardsChooseFallback`(), style = PhoneFonts.callout.ownDirectionFromLeading(),
                                                 color = if (row.isDanger) palette.danger else palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         },
-                                        onClick = { if (SystemClock.uptimeMillis() - opened.openedAt >= PhoneSwipeDecideMotion.MENU_WAKE_MS) pick(row) },
+                                        onClick = { if (awake()) pick(row) },
                                         modifier = Modifier.testTag("swipe-menu-row-${row.id}"),
                                     )
                                 }
@@ -591,63 +672,114 @@ internal fun CardDeck(
             // The reason a throw cannot decide, over the top of the deck, while the finger holds it there and a moment after.
             val pill = now?.takeIf { it.outcome is PhoneSwipeOutcome.Resist && it.past }?.words ?: reason
             if (pill != null) Text(
-                pill, style = PhoneFonts.callout, fontWeight = FontWeight.Medium, color = palette.text, maxLines = 1,
+                pill, style = PhoneFonts.callout.ownDirection(), fontWeight = FontWeight.Medium, color = palette.text, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopCenter).zIndex(2f).padding(top = PhoneTheme.space2)
                     .clip(RoundedCornerShape(50)).background(palette.panel).border(1.dp, palette.lineStrong, RoundedCornerShape(50))
                     .padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2).testTag("swipe-reason"),
             )
         }
         notSent?.let {
-            Text(it, style = PhoneFonts.callout, color = palette.warning,
+            Text(it, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.warning,
                 modifier = Modifier.padding(horizontal = PhoneTheme.space4, vertical = 4.dp).testTag("swipe-not-sent"))
         }
         val holding = held.let { hold.current }
-        if ((showable.size > 1 || holding != null) && !pagerAside) {
-            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxHeight().testTag("card-pager"), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { turn(-1) }) {
-                        Icon(PhoneIcons.chevronLeft, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
-                    }
-                    if (holding != null) UndoCapsule(holding.label, heldAt, motion, level.rate(view.display?.refreshRate ?: 60f)) { undo() }
-                    else {
-                        var pagerMenu by remember { mutableStateOf(false) }
-                        Box {
-                            Text(
-                                PhoneMessages.`phoneCardsPagerPosition`(`position` = (showable.indexOfFirst { it.id == shownId } + 1).toString(), `total` = showable.size.toString()),
-                                style = PhoneFonts.mono, color = palette.secondary,
-                                modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { pagerMenu = true }
-                                    .wrapContentHeight().padding(horizontal = PhoneTheme.space2).testTag("card-pager-count"),
-                            )
-                            DropdownMenu(pagerMenu, onDismissRequest = { pagerMenu = false }, containerColor = palette.panel, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-                                showable.forEach { card ->
-                                    DropdownMenuItem(
-                                        text = { Text(card.title, style = PhoneFonts.callout, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        onClick = { pagerMenu = false; show(card.id) },
-                                        modifier = Modifier.testTag("card-pager-pick-${card.id}"),
-                                    )
-                                }
+        // Undo, its not-sent words, the reason pill and the swipe menu each hold the chrome shown while up (`PhoneChrome.Pin`).
+        val chrome = LocalHomeChrome.current
+        val reasonUp = reason != null || drag?.let { it.outcome is PhoneSwipeOutcome.Resist && it.past } == true
+        LaunchedEffect(chrome, holding != null || notSent != null, reasonUp, menu != null) {
+            chrome?.change {
+                pin(PhoneChrome.Pin.Undo, holding != null || notSent != null)
+                pin(PhoneChrome.Pin.Reason, reasonUp)
+                pin(PhoneChrome.Pin.Menu, menu != null)
+            }
+        }
+        // The captain's "Short Undo with arrows": beside the message box Undo leaves out the choice's name, and "N new" waits.
+        // With both, the pill outgrew the row, so the pager moved under the card and the card shrank as each choice landed,
+        // and grew back four seconds later.
+        val undoInPill = holding != null && chrome?.overRow == true
+        PagerPlace((showable.size > 1 || holding != null) && !pagerAside, PhoneMessages.`phoneCardsPagerPosition`(`position` = PhoneCardLinks.number(showable.indexOfFirst { it.id == shownId } + 1), `total` = PhoneCardLinks.number(showable.size)), undoInPill = undoInPill, pager = {
+            Row(
+                Modifier.fillMaxHeight().widthIn(min = if (undoInPill) chrome!!.restingPager.dp else 0.dp).testTag("card-pager"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                PagerArrow(PhoneIcons.chevronLeft, PhoneNewWalk.newBefore(showable, top, isNew), "card-new-dot-previous") { turn(-1) }
+                if (holding != null) UndoCapsule(holding.label, heldAt, motion, level.rate(view.display?.refreshRate ?: 60f), inPill = undoInPill, modifier = if (undoInPill) Modifier.weight(1f, fill = false) else Modifier) { undo() }
+                else {
+                    var pagerMenu by remember { mutableStateOf(false) }
+                    Box {
+                        Text(
+                            PhoneMessages.`phoneCardsPagerPosition`(`position` = PhoneCardLinks.number(showable.indexOfFirst { it.id == shownId } + 1), `total` = PhoneCardLinks.number(showable.size)),
+                            style = PhoneFonts.mono, color = palette.secondary,
+                            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { pagerMenu = true }
+                                .wrapContentHeight().padding(horizontal = PhoneTheme.space2).testTag("card-pager-count"),
+                        )
+                        DropdownMenu(pagerMenu, onDismissRequest = { pagerMenu = false }, containerColor = palette.panel, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+                            showable.forEach { card ->
+                                DropdownMenuItem(
+                                    text = { Text(card.title, style = PhoneFonts.callout.ownDirectionFromLeading(), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { pagerMenu = false; show(card.id) },
+                                    modifier = Modifier.testTag("card-pager-pick-${card.id}"),
+                                )
                             }
                         }
                     }
-                    IconButton(onClick = { turn(1) }) {
-                        Icon(PhoneIcons.chevronRight, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
-                    }
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (walk.unshown(showable, top, isNew).isNotEmpty()) NewCards(walk.fresh(showable, top, isNew).size, pressNew)
-                }
+                PagerArrow(PhoneIcons.chevronRight, PhoneNewWalk.newAfter(showable, top, isNew), "card-new-dot-next") { turn(1) }
             }
+        }) {
+            if (!undoInPill && walk.unshown(showable, top, isNew).isNotEmpty()) NewCards(walk.fresh(showable, top, isNew).size, pressNew)
         }
     }
 }
 
 /**
- * The Undo capsule in the count's place while a choice is held: the undo mark, "Undo · <choice>" and a ring that drains
- * over the 4 seconds, drawn again no faster than the crew scene's level allows, and whole and still with animations off.
+ * The bookmark: the choice's words on a tab behind the edge the card moves away from. The card's place is read only as the
+ * tab is placed and drawn, so a finger's step never composes it again.
  */
 @Composable
-private fun UndoCapsule(label: String, since: Long, motion: Boolean, rate: Float, onUndo: () -> Unit) {
+private fun Bookmark(
+    now: DeckDrag, words: String, x: () -> Float, lean: () -> Float, progress: () -> Float, card: () -> IntSize, stage: () -> Int, modifier: Modifier,
+) {
+    val palette = LocalPalette.current
+    val density = LocalDensity.current.density
+    var tabWidth by remember { mutableIntStateOf(0) }
+    Text(
+        words, style = PhoneFonts.callout.ownDirection(), fontWeight = FontWeight.Medium, maxLines = 1,
+        color = if (now.outcome is PhoneSwipeOutcome.Resist) palette.secondary else palette.onAccent,
+        // Placed on screen's own left and right, as the card's travel is, whatever the layout's direction.
+        modifier = modifier.absoluteOffset {
+            val at = x()
+            val direction = sign(at)
+            val (width, height) = card()
+            val slide = PhoneSwipeBookmark.slide(
+                tabWidth / density.toDouble(), direction.toDouble(), at / density.toDouble(), lean().toDouble(),
+                16.0, width / density.toDouble(), height / density.toDouble(), stage() / density.toDouble(),
+            )
+            val slidePx = (slide * density).toFloat()
+            // The tab's far end shows `slide` past the card's moved and leaned edge at the tab's middle; the rest stays
+            // tucked under the card. A point `rise` above the foot moves rise·sin(lean) sideways as the card leans.
+            val angle = Math.toRadians(lean().toDouble())
+            val rise = height - (PhoneSwipeBookmark.TOP_DP + PhoneSwipeBookmark.HEIGHT_DP / 2) * density
+            val edge = width / 2f + ((at - direction * width / 2f) * kotlin.math.cos(angle) + rise * kotlin.math.sin(angle)).toFloat()
+            val tabLeft = if (direction > 0) edge - slidePx else edge + slidePx - tabWidth
+            IntOffset(tabLeft.roundToInt(), (PhoneSwipeBookmark.TOP_DP * density).roundToInt())
+        }
+            .graphicsLayer { alpha = min(1f, progress() / PhoneSwipeBookmark.FADE_IN_SHARE.toFloat()) }
+            .onSizeChanged { tabWidth = it.width }
+            .height(PhoneSwipeBookmark.HEIGHT_DP.dp)
+            .clip(RoundedCornerShape(PhoneTheme.controlRadius))
+            .background(if (now.outcome is PhoneSwipeOutcome.Resist) palette.panel else if (now.side == PhoneSwipeSide.TowardMain) palette.accent else palette.secondary)
+            .padding(horizontal = PhoneSwipeBookmark.PADDING_DP.dp / 2).wrapContentHeight(Alignment.CenterVertically)
+            .testTag("swipe-bookmark"),
+    )
+}
+
+/**
+ * The Undo capsule in the count's place while a choice is held: the undo mark, "Undo · <choice>", or "Undo" alone
+ * in the pill beside the message box ([inPill]), and a ring that drains over the 4 seconds, drawn again no faster than the crew scene's level allows, and whole and still with animations off.
+ */
+@Composable
+private fun UndoCapsule(label: String, since: Long, motion: Boolean, rate: Float, inPill: Boolean, modifier: Modifier, onUndo: () -> Unit) {
     val palette = LocalPalette.current
     val words = PhoneMessages.`phoneCardsSwipeUndoChoice`(`choice` = label)
     var left by remember(since) { mutableFloatStateOf(1f) }
@@ -660,17 +792,22 @@ private fun UndoCapsule(label: String, since: Long, motion: Boolean, rate: Float
     }
     Row(
         // The tag sits outside the cleared words, which would clear it too.
-        Modifier.testTag("swipe-undo").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onUndo)
+        modifier.testTag("swipe-undo").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onUndo)
             .clearAndSetSemantics { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.widthIn(max = 220.dp).height(30.dp).clip(RoundedCornerShape(50)).background(palette.raised)
-                .border(1.dp, palette.lineStrong, RoundedCornerShape(50)).padding(start = 10.dp, end = 8.dp),
+            // In the pager's pill, which is the button's surface, it draws none of its own.
+            Modifier.widthIn(max = 220.dp).height(30.dp)
+                .then(
+                    if (inPill) Modifier
+                    else Modifier.clip(RoundedCornerShape(50)).background(palette.raised).border(1.dp, palette.lineStrong, RoundedCornerShape(50))
+                        .padding(start = 10.dp, end = 8.dp)
+                ),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(PhoneIcons.undo, contentDescription = null, tint = palette.text, modifier = Modifier.size(14.dp))
-            Text(words, style = PhoneFonts.caption, fontWeight = FontWeight.Medium, color = palette.text, maxLines = 1,
+            Text(if (inPill) PhoneMessages.`phoneCardsSwipeUndo`() else words, style = PhoneFonts.caption.ownDirectionFromLeading(), fontWeight = FontWeight.Medium, color = palette.text, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             val accent = palette.accent
             val track = palette.line

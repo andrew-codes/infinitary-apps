@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "windows-hand-over-in-place",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Moving your first mate to a Windows PC keeps its tasks' work in place",
+      "body": "When your first mate moves to a Windows PC that already runs its tasks, each task's working copy now stays as it is and joins the project's folder there. Before, Windows refused that step, so the copy was packed and made again or stayed apart from the project, and a move that failed there could not be fully undone.",
+      "noPicture": "Moving your first mate looks as it did; what changed is what the move does with files on the PC.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "shared-files-take-new-files",
+      "reason": "Changes only how the project is worked on: a new migration, live voice fact, language fact or saved-data section is a file of its own, and a merge batch orders the new migrations after main's. The saved database runs the same migrations at the same numbers."
+    }
+  ]
+}

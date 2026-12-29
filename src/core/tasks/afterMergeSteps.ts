@@ -8,9 +8,10 @@ import {
   type FirstmateAfterMergeStep,
 } from "@shared/afterMerge";
 import type { CaptainAllowance } from "@shared/captainAllowances";
-import { keepAppToolMentions } from "../axi/appToolWords";
+import { type Said, said, saidLine } from "@shared/i18n/said";
 import { renderFollowupBrief } from "../orchestrator/intentBrief";
 import type { TaskRecord } from "../storage/taskRecords";
+import type { TaskStartPolicy } from "../storage/taskRecordTypes";
 import { fileFirstmateSteps } from "./firstmateSteps";
 import { captainMergeClick, mergedStoryRevision } from "./mergeClick";
 import { TaskGraphRefusal } from "./taskGraph";
@@ -226,17 +227,31 @@ export class AfterMergeSteps {
   activateAfterMergeSteps(sourceId: string, closedBy?: string): FiledAfterMergeStep[] {
     const source = this.writer.mustGet(sourceId);
     const at = this.writer.now();
-    const note = (taskId: string, text: string, why: string | undefined) =>
+    const note = (
+      taskId: string,
+      fact: Said,
+      why: string | undefined,
+      moved: { startPolicy?: TaskStartPolicy } = {},
+    ) => {
+      const line = saidLine(fact);
       this.writer.addEvent({
         taskId,
         at,
         actor: "host",
         kind: "note",
-        text,
-        data: { ...(why ? { why } : {}), originId: sourceId, afterMerge: true, news: true },
+        text: line.text,
+        data: {
+          ...(why ? { why } : {}),
+          originId: sourceId,
+          afterMerge: true,
+          news: true,
+          said: line.said,
+          ...moved,
+        },
         ref: sourceId,
         feed: false,
       });
+    };
     const waitOn = (taskId: string, step: AfterMergeStep) => {
       for (const ref of step.blockedBy ?? []) {
         const blocker = this.tasks.resolve(ref);
@@ -250,7 +265,11 @@ export class AfterMergeSteps {
           if (!(caught instanceof TaskGraphRefusal)) throw caught;
           note(
             taskId,
-            `could not wait for "${blocker.title}" (${keyOrId(blocker)}) as its merge card listed: ${caught.message}`,
+            said("recordNoteTaskMergeCouldNotWait", {
+              title: blocker.title,
+              key: keyOrId(blocker),
+              error: caught.message,
+            }),
             undefined,
           );
         }
@@ -270,7 +289,12 @@ export class AfterMergeSteps {
           continue;
         note(
           waiter.id,
-          `could not keep waiting for the rest of "${source.title}" (${keyOrId(source)}) in "${carrier.title}" (${keyOrId(carrier)}), as its merge card listed: the wait would close a cycle`,
+          said("recordNoteTaskMergeCouldNotKeepWaiting", {
+            title: source.title,
+            key: keyOrId(source),
+            carrierTitle: carrier.title,
+            carrierKey: keyOrId(carrier),
+          }),
           undefined,
         );
       }
@@ -321,8 +345,18 @@ export class AfterMergeSteps {
           this.writer.patch(named.id, { startPolicy: "when-ready", updatedAt: at });
           note(
             named.id,
-            `set to start on its own when "${source.title}" (${keyOrId(source)}) merged, as its merge card listed${why ? `: ${why}` : ""}`,
+            why
+              ? said("recordNoteTaskMergeSetToStartWhy", {
+                  title: source.title,
+                  key: keyOrId(source),
+                  why,
+                })
+              : said("recordNoteTaskMergeSetToStart", {
+                  title: source.title,
+                  key: keyOrId(source),
+                }),
             why,
+            { startPolicy: "when-ready" },
           );
         }
         return filed;
@@ -344,24 +378,21 @@ export class AfterMergeSteps {
         goal,
         // The posture is written at its start (`withDeliveryLine`), and the
         // origin's report and card reach it through the discovered-from link.
-        // Its crewmate reads it in words known only once its conversation opens.
-        prompt: keepAppToolMentions(() =>
-          renderFollowupBrief(
-            {
-              goal,
-              why: why ?? "",
-              filedBy: "its crewmate's merge card",
-              originTitle: source.title,
-              originKey: keyOrId(source),
-              merged: {
-                siblings: listed
-                  .filter((other) => other.id !== id)
-                  .map((other) => stepName(other.step)),
-                waitsFor,
-              },
+        prompt: renderFollowupBrief(
+          {
+            goal,
+            why: why ?? "",
+            filedBy: "its crewmate's merge card",
+            originTitle: source.title,
+            originKey: keyOrId(source),
+            merged: {
+              siblings: listed
+                .filter((other) => other.id !== id)
+                .map((other) => stepName(other.step)),
+              waitsFor,
             },
-            undefined,
-          ),
+          },
+          undefined,
         ),
         ...("refused" in placed ? { repoId: source.repoId, projectId: source.projectId } : placed),
         // The app filed it, so the captain did not ask for its result
@@ -378,7 +409,11 @@ export class AfterMergeSteps {
       allow(record.id, step);
       note(
         record.id,
-        `filed when "${source.title}" (${keyOrId(source)}) merged, as its merge card listed: ${why}`,
+        said("recordNoteTaskMergeFiled", {
+          title: source.title,
+          key: keyOrId(source),
+          why: why ?? "",
+        }),
         why,
       );
       return { key: keyOrId(record), title: record.title };

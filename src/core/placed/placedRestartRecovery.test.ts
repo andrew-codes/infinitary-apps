@@ -1,16 +1,22 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fenced } from "@shared/outsideData";
 import type { QuotaSnapshotView } from "@shared/quota";
-import { describe, expect, it, vi } from "vitest";
-import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  codexThere,
+  rerouted,
+  SOL,
+  STARTER,
+  starterLeft,
+} from "../../../tests/helpers/placedCodex";
 import type { PlacedHome } from "../../../tests/helpers/placedHome";
 import { row, snapshot } from "../../../tests/helpers/placedWorkRecord";
 import {
+  adoptHere,
   api,
-  CODEX_MEDIUM_STARTER,
-  computerAccount,
+  commit,
   gate,
+  gitProject,
   MODEL,
   model,
   OTHER_MODEL,
@@ -18,17 +24,17 @@ import {
   placedWorldHooks,
   type Step,
   said,
-  THIS_MAC_ON_NEWER_CODEX,
   world,
 } from "../../../tests/helpers/placedWorld";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { CONTRACT_CHANGES } from "../connection/contractChanges";
 import { backlogLeftLine } from "../orchestrator/hostOps";
 import { restartStanding, rowsWithStanding } from "../orchestrator/restartStanding";
+import { Reviews } from "../orchestrator/reviews";
 import { renderWake } from "../orchestrator/wakes";
-import { crewmatePlacedDir, crewmateSessionsDir } from "../paths";
+import { crewmatePlacedDir } from "../paths";
+import { AppendLog } from "../storage/appendLog";
 import { PlacedLedger } from "./placedLedger";
-import { PlacedSession } from "./placedSession";
 
 // Captain's lost-turn regression: after a work computer quits mid-turn,
 // steers, interrupts and a backlog restart must reach its crewmate again.
@@ -42,42 +48,6 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 placedWorldHooks({ now: Date.now, reset: () => {} });
-
-/** That computer signed in to two Codex accounts, one serving the starter and one GPT-6 Sol. */
-const SOL = { provider: "openai-codex", id: "gpt-6-sol" };
-const STARTER = { provider: "openai-codex", id: CODEX_MEDIUM_STARTER };
-async function codexThere(changes?: string[], allowance?: () => QuotaSnapshotView | null) {
-  const runs = await piStubRuntime(api.url, STARTER, [SOL.id]);
-  return world(undefined, {
-    ...(changes ? { changes } : {}),
-    ...(allowance ? { allowance } : {}),
-    routing: THIS_MAC_ON_NEWER_CODEX,
-    signedInTo: [
-      computerAccount("acct_codex_other", "openai-codex"),
-      computerAccount("acct_codex_sol", "openai-codex"),
-    ],
-    served: [
-      { accountId: "acct_codex_other", models: [{ ...STARTER, name: STARTER.id }] },
-      { accountId: "acct_codex_sol", models: [{ ...SOL, name: "GPT-6 Sol" }] },
-    ],
-    runtime: runs,
-  });
-}
-
-function starterLeft(home: PlacedHome): void {
-  const slots = home.slots;
-  if (!slots) throw new Error("no levels");
-  slots.setSlotMembership(`${STARTER.provider}/${STARTER.id}`, "medium", false);
-  slots.setSlotMembership(`${SOL.provider}/${SOL.id}`, "medium", true);
-}
-
-/** The task's notes that it routed again because its model left every level. */
-function rerouted(home: PlacedHome, taskId: string): string[] {
-  return home.tasks
-    .timeline(taskId)
-    .filter((entry) => entry.kind === "note" && entry.data && "rerouted" in entry.data)
-    .map((entry) => entry.text);
-}
 
 describe("recovery after a work computer quits mid-turn", () => {
   it.each(["steer", "interrupt", "backlog restart"] as const)(
@@ -106,7 +76,7 @@ describe("recovery after a work computer quits mid-turn", () => {
         // The work computer asks the model again without waiting for the home
         // to take in that message's end, so the home keeps its place after.
         await expect.poll(() => ledger.place().kept).toBeGreaterThan(endedBefore);
-        expect(ledger.lines().some((line) => line.report?.text === reported)).toBe(true);
+        expect((await ledger.lines()).some((line) => line.report?.text === reported)).toBe(true);
         await at.home().drop();
         await at.stopComputer();
         // Both sides return only after the worker has written its interrupted
@@ -277,7 +247,10 @@ describe("reopening after a work computer restarts, when the task's model left e
     const from = home.tasks.get(taskId)?.sessionFile as string;
     home.supervisor.placedLetGo(taskId);
 
-    await home.supervisor.sessions.resumeTask(taskId, undefined, { from, changed: "context" });
+    await home.supervisor.sessions.resumeTask(taskId, "lane-resume", undefined, {
+      from,
+      changed: "context",
+    });
     const now = home.tasks.get(taskId)?.sessionFile;
     expect(now).toBeTruthy();
     expect(now).not.toBe(from);
@@ -301,7 +274,7 @@ describe("reopening after a work computer restarts, when the task's model left e
     const requests = api.requests.length;
 
     await expect(
-      home.supervisor.sessions.resumeTask(taskId, undefined, {
+      home.supervisor.sessions.resumeTask(taskId, "lane-resume", undefined, {
         from: from as string,
         changed: "context",
       }),
@@ -321,7 +294,7 @@ describe("reopening after a work computer restarts, when the task's model left e
       passOver: vi.fn(),
     });
     await expect(
-      home.supervisor.sessions.resumeTask(taskId, undefined, {
+      home.supervisor.sessions.resumeTask(taskId, "lane-resume", undefined, {
         from: from as string,
         changed: "context",
       }),
@@ -486,6 +459,99 @@ describe("reopening after a work computer restarts, when the task's model left e
     expect(said(sent[0])).not.toContain("Started on it.");
     expect(home.tasks.get(taskId)?.sessionFile).not.toBe(from);
     expect(couldNotOpen()).toHaveLength(1);
+  });
+
+  /** Two quiet tasks there, each one's first ledger read after a home restart held until its gate opens. */
+  async function heldReads() {
+    const at = await world();
+    const [task, other] = ["t-ledger-first", "t-ledger-later"];
+    model([
+      { text: "Started on it." },
+      { text: "Started on the other." },
+      { text: "Read the next part." },
+      { text: "Read the other part." },
+    ]);
+    for (const id of [task, other]) {
+      await at.start(id);
+      await expect.poll(() => at.home().tasks.get(id)?.activity).toBe("idle");
+    }
+    const disks = { [task]: gate(), [other]: gate() };
+    const asked = new Set<string>();
+    const { outlines } = AppendLog.prototype;
+    const reads = vi.spyOn(AppendLog.prototype, "outlines").mockImplementation(async function (
+      this: AppendLog,
+      ...how
+    ) {
+      const id = [task, other].find((each) => this.file.includes(each));
+      if (id) {
+        asked.add(id);
+        await disks[id]?.held;
+      }
+      return outlines.apply(this, how);
+    });
+    onTestFinished(() => {
+      for (const disk of Object.values(disks)) disk.open();
+      reads.mockRestore();
+    });
+    const words = (id: string) => at.home().inbox.allFor(id);
+    const outcome = (id: string) =>
+      expect.poll(() => at.home().tasks.get(id)?.outcome, { timeout: 4_000 });
+    return { at, task, other, disks, asked, words, outcome };
+  }
+  const unclaimed = [{ deliveredAt: null, attempts: 0 }];
+
+  // The case above failed once the ledger's first read left the main thread: words
+  // claimed for an open that waited for it hid from the next sweep
+  // (docs/helper/kept-answers-off-the-main-thread.md, "Read on a thread").
+  it("sends a quiet task's waiting words after a home restart once its own ledger is read, never before and never held by another task's", async () => {
+    const { at, task, other, disks, asked, words, outcome } = await heldReads();
+    await at.restartHome();
+    const home = at.home();
+    await expect.poll(() => asked.size).toBe(2);
+    const requests = api.requests.length;
+    // Counted, not awaited: a send or sweep that took the words for an open held here
+    // answers only once that open ends.
+    let answered = 0;
+    const sending = [
+      home.supervisor.steer.steerCrewmate(task, "Read the next part.", "captain"),
+      home.supervisor.steer.steerCrewmate(other, "Read the other part.", "captain"),
+      home.supervisor.watch.sweepTaskLane(task, Date.now()),
+    ].map((each) => Promise.resolve(each).finally(() => answered++));
+    await expect.poll(() => answered, { timeout: 2_000 }).toBe(sending.length);
+    expect(words(task)).toMatchObject(unclaimed);
+    expect(words(other)).toMatchObject(unclaimed);
+    expect(api.requests).toHaveLength(requests);
+
+    disks[task]?.open();
+    await outcome(task).toBe("Read the next part.");
+    expect(words(other)).toMatchObject(unclaimed);
+    disks[other]?.open();
+    await outcome(other).toBe("Read the other part.");
+    await Promise.all(sending);
+    expect(api.requests).toHaveLength(requests + 2);
+  });
+
+  // The same page's rule in the other order: a call that computer asks again loads the
+  // task and reads its ledger before the roster that finds the task quiet.
+  it("sends a quiet task's waiting words when its ledger was read before that computer's roster, never held by another task's", async () => {
+    const { at, task, other, disks, asked, words, outcome } = await heldReads();
+    const kept = { task, callId: "progress-kept", text: "Kept before the restart." };
+    const answer = await at.home().placed.answer(at.deviceId, "inf:work:progress", kept);
+    disks[task]?.open();
+    await at.restartHome(undefined, async (home) => {
+      await expect(home.placed.answer(at.deviceId, "inf:work:progress", kept)).resolves.toEqual(
+        answer,
+      );
+      await home.supervisor.steer.steerCrewmate(task, "Read the next part.", "captain");
+      await home.supervisor.steer.steerCrewmate(other, "Read the other part.", "captain");
+      expect(words(task)).toMatchObject(unclaimed);
+      expect([...asked]).toEqual([task]);
+    });
+    await outcome(task).toBe("Read the next part.");
+    expect([...asked]).toEqual([task, other]);
+    expect(words(other)).toMatchObject(unclaimed);
+    disks[other]?.open();
+    await outcome(other).toBe("Read the other part.");
   });
 
   // INF-5438 round 7 findings 6 and 12: this Mac reattaches to the live
@@ -1123,492 +1189,130 @@ describe("reopening after a work computer restarts, when the task's model left e
       ...(there?.accountId ? { account: there.accountId } : {}),
     });
   });
-
-  // INF-5438 round 14 findings 1, 2 and 4: an older computer opens a
-  // conversation again by itself after it removes words from outside, so
-  // this Mac lets its own go first and the next words open one that is
-  // checked as new; its record and this Mac's copy both lose the words.
-  it("lets its conversation go before an older computer's cleanup, so both copies lose the words and the next ones open it checked", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await world(undefined, { changes: older });
-    const taskId = "t-older";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "It was answered." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    const there = at.folders(taskId).sessions;
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    const asked = recordAsks(home);
-    const letGo = vi.spyOn(home.supervisor, "placedLetGo");
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    // This Mac let its conversation go before it asked, and asked no hold it cannot read.
-    expect(letGo).toHaveBeenCalledWith(taskId, undefined, true);
-    const cleanup = asked.find((ask) => ask.channel === "inf:session:delete-outside");
-    expect(cleanup?.args).not.toHaveProperty("0.holdReopen");
-    expect(filesHolding(there, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    expect(filesHolding(here, DUE_NOTE)).not.toEqual([]);
-
-    await home.supervisor.steer.steerCrewmate(taskId, "What did it say?", "captain");
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("It was answered.");
-    expect(said(api.requests.at(-1))).toContain(DUE_NOTE);
-    expect(said(api.requests.at(-1))).not.toContain(SECRET);
-  });
-
-  // INF-5438 round 14 findings 2 and 4: an open there still unanswered when a
-  // cleanup comes due could give this Mac a conversation the cleanup lets go,
-  // so the cleanup waits for it; the next pass lets go of the conversation
-  // this Mac then holds and opens it again routed, so after the captain took
-  // the starter off its level the next words reach GPT-6 Sol, without the words.
-  it("waits for an open there before a cleanup, then opens the conversation it let go routed", async () => {
-    const at = await codexThere();
-    const taskId = "t-clean";
-    model([
-      { text: `Read: ${fenced(SECRET, OLD_READ)}` },
-      { text: "Carried on." },
-      { text: "On GPT-6 Sol." },
-    ]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    // The task's next open there waits for its answer.
-    const answer = gate();
-    let opens = 0;
-    const asked = recordAsks(home, async (channel) => {
-      if (channel === "inf:session:open" && opens++ === 0) await answer.held;
-    });
-    home.supervisor.placedLetGo(taskId);
-    const steered = home.supervisor.steer.steerCrewmate(taskId, "Carry on.", "captain");
-    await expect.poll(() => opens).toBe(1);
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("waiting");
-    expect(asked.map((entry) => entry.channel)).not.toContain("inf:session:delete-outside");
-    answer.open();
-    await steered;
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("Carried on.");
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-
-    starterLeft(home);
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    expect(filesHolding(at.folders(taskId).sessions, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    await expect.poll(() => home.decisions.latestRouting(taskId)?.model).toBe(SOL.id);
-    await home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    expect(api.requests.at(-1)?.body.model).toBe(SOL.id);
-    expect(said(api.requests.at(-1))).toContain(DUE_NOTE);
-    expect(said(api.requests.at(-1))).not.toContain(SECRET);
-  });
-
-  // INF-5438 round 15 findings 1 and 3: words sent while a cleanup's answer
-  // is out wait for it, so none reaches the conversation it lets go; it opens
-  // again routed, and the words reach GPT-6 Sol once, without the words removed.
-  it("holds words sent during a cleanup until the conversation it lets go opens again routed", async () => {
-    const at = await codexThere();
-    const taskId = "t-during";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "On GPT-6 Sol." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    starterLeft(home);
-    const answer = gate();
-    const asked = recordAsks(home, async (channel) => {
-      if (channel === "inf:session:delete-outside") await answer.held;
-    });
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-    const requests = api.requests.length;
-
-    const cleaning = home.placed.deleteOutside(record, DUE);
-    await expect
-      .poll(() => asked.map((ask) => ask.channel))
-      .toContain("inf:session:delete-outside");
-    const steered = home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("running");
-    expect(asked.map((ask) => ask.channel)).not.toContain("inf:session:open");
-    expect(api.requests.length).toBe(requests);
-
-    answer.open();
-    expect(await cleaning).toBe("changed");
-    await steered;
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([SOL.id]);
-    expect(said(sent[0])).toContain("And now?");
-    expect(said(sent[0])).toContain(DUE_NOTE);
-    expect(said(sent[0])).not.toContain(SECRET);
-    expect(filesHolding(at.folders(taskId).sessions, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    expect(rerouted(home, taskId)).toHaveLength(1);
-  });
-
-  // INF-5438 round 15 findings 1 and 3: a cleanup whose answer is lost after
-  // that computer acted may have let the conversation go there, so this Mac
-  // opens it again routed before any words go; the next pass finishes this
-  // Mac's copy.
-  it("opens the conversation again routed when a cleanup's answer is lost", async () => {
-    const at = await codexThere();
-    const taskId = "t-lost";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "On GPT-6 Sol." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    starterLeft(home);
-    let lose = true;
-    recordAsks(home, async (channel) => {
-      if (channel !== "inf:session:delete-outside" || !lose) return;
-      lose = false;
-      throw new Error("The connection dropped.");
-    });
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-    const requests = api.requests.length;
-
-    await expect(home.placed.deleteOutside(record, DUE)).rejects.toThrow("The connection dropped.");
-    expect(filesHolding(at.folders(taskId).sessions, SECRET)).toEqual([]);
-    await home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([SOL.id]);
-    expect(said(sent[0])).toContain("And now?");
-    expect(said(sent[0])).toContain(DUE_NOTE);
-    expect(said(sent[0])).not.toContain(SECRET);
-
-    await expect.poll(() => home.placed.deleteOutside(record, DUE)).not.toBe("waiting");
-    expect(filesHolding(here, SECRET)).toEqual([]);
-  });
-
-  // INF-5438 round 15 findings 2 and 3: the conversation an older computer
-  // opens again by itself after a cleanup is never reattached to, so once the
-  // starter left its level the next words route to GPT-6 Sol, which that
-  // computer serves, rather than wait for its update.
-  it("routes the next words to a model that can take them after an older computer's cleanup", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await codexThere(older);
-    const taskId = "t-older-left";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "On GPT-6 Sol." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    starterLeft(home);
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-    const requests = api.requests.length;
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    expect(filesHolding(at.folders(taskId).sessions, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    // This Mac restarts, so its roster names the conversation that computer opened again.
-    await at.restartHome();
-    await at.inReach(taskId);
-    const after = at.home();
-    await after.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    await expect.poll(() => after.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([SOL.id]);
-    expect(said(sent[0])).toContain("And now?");
-    expect(said(sent[0])).not.toContain(SECRET);
-    expect(after.supervisor.moves.waitsForModel(taskId)).toBe(false);
-    expect(after.supervisor.moves.refusedThere(taskId)).toBe(false);
-    expect(rerouted(after, taskId)).toHaveLength(1);
-  });
-
-  // INF-5438 round 16 findings 1 and 3: that computer restarts while a
-  // cleanup's answer is out, so this Mac asks to open the conversation again
-  // then; the cleanup's answer lets that open go, it is the one reopen, routed
-  // to GPT-6 Sol, and the words sent meanwhile reach GPT-6 Sol once.
-  it("lets a reopen asked during a cleanup open the conversation once the cleanup answers", async () => {
-    const at = await codexThere();
-    const taskId = "t-reconnect";
-    model([{ text: "Started on it." }, { text: "On GPT-6 Sol." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    starterLeft(home);
-    const answer = gate();
-    let answeredThere = false;
-    const asked = recordAsks(home, async (channel) => {
-      if (channel !== "inf:session:delete-outside") return;
-      answeredThere = true;
-      await answer.held;
-    });
-    const reopens = vi.spyOn(home.supervisor, "toolsNow");
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-    const requests = api.requests.length;
-
-    // Nothing in the conversation is due, so that computer answers unchanged.
-    const cleaning = home.placed.deleteOutside(record, DUE);
-    await expect.poll(() => answeredThere).toBe(true);
-    await at.restartComputer();
-    await expect.poll(() => reopens.mock.calls.some(([id]) => id === taskId)).toBe(true);
-    const steered = home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    expect(asked.map((ask) => ask.channel)).not.toContain("inf:session:open");
-
-    answer.open();
-    expect(await cleaning).toBe("unchanged");
-    await steered;
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([SOL.id]);
-    expect(said(sent[0])).toContain("And now?");
-    expect(rerouted(home, taskId)).toHaveLength(1);
-    await at.inReach(taskId);
-  });
-
-  // INF-5438 round 16 findings 2 and 3: words already held because an older
-  // computer holds the conversation open, waiting for its update, go once its
-  // cleanup marks what it holds refused: they route to GPT-6 Sol, which that
-  // computer serves, unspent before and delivered once.
-  it("routes words held for an older computer's update once its cleanup runs", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await codexThere(older);
-    const taskId = "t-older-held";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "On GPT-6 Sol." }]);
-    await at.start(taskId);
-    await expect.poll(() => at.home().tasks.get(taskId)?.activity).toBe("idle");
-    // This Mac restarts, so the conversation that computer holds open is all it knows of it.
-    await at.restartHome();
-    await at.inReach(taskId);
-    const home = at.home();
-    starterLeft(home);
-    const requests = api.requests.length;
-    await home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    const order = () => home.inbox.allFor(taskId).find((row) => row.text === "And now?");
-    await expect.poll(() => home.supervisor.moves.modelWaitCause(taskId)).toBe("update");
-    expect(order()).toMatchObject({ deliveredAt: null, attempts: 0 });
-    expect(api.requests.length).toBe(requests);
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("On GPT-6 Sol.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([SOL.id]);
-    expect(said(sent[0])).toContain("And now?");
-    expect(said(sent[0])).not.toContain(SECRET);
-    expect(home.supervisor.moves.waitsForModel(taskId)).toBe(false);
-    expect(rerouted(home, taskId)).toHaveLength(1);
-  });
-
-  // INF-5438 round 17 findings 1 and 2: the conversation there stopped but
-  // this Mac's turn has not ended, so an older computer's cleanup waits
-  // without marking that conversation refused or leaving a release for the
-  // turn's end; words queued meanwhile go once to the conversation still
-  // open, as with no cleanup, and the next pass removes the words from both
-  // copies before the next words route to GPT-6 Sol.
-  it("leaves an older computer's conversation alone when its cleanup comes while this Mac's turn is still ending", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await codexThere(older);
-    const taskId = "t-older-ending";
-    const first = api.requests.length;
-    const ended = gate();
-    model([
-      { text: `Read: ${fenced(SECRET, OLD_READ)}` },
-      { held: ended.held, text: "Done." },
-      { text: "On GPT-6 Sol." },
-    ]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    const there = at.folders(taskId).sessions;
-    void home.supervisor.steer.steerCrewmate(taskId, "Go on.", "captain");
-    await expect.poll(() => api.openRequests()).toBe(1);
-    starterLeft(home);
-    const queued = home.inbox.enqueue(taskId, "And now?");
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-    const letGo = vi.spyOn(home.supervisor, "placedLetGo");
-    const streaming = vi.spyOn(PlacedSession.prototype, "isStreaming").mockReturnValue(false);
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("waiting");
-    streaming.mockRestore();
-    expect(home.placed.refusedHeld(taskId)).toBe(false);
-    const requests = api.requests.length;
-
-    ended.open();
-    const row = () => home.inbox.allFor(taskId).find((entry) => entry.id === queued);
-    await expect.poll(() => row()).toBeUndefined();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const started = api.requests[first]?.body.model;
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => request.body.model)).toEqual([started]);
-    expect(said(sent[0])).toContain("And now?");
-    // The cleanup left no release for its turn's end: it lets go only as it runs.
-    expect(letGo.mock.calls).toEqual([[taskId, undefined, true]]);
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    expect(filesHolding(there, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    await home.supervisor.steer.steerCrewmate(taskId, "Anything else?", "captain");
-    await expect.poll(() => api.requests.length).toBe(requests + 2);
-    const next = api.requests[requests + 1];
-    expect(next?.body.model).toBe(SOL.id);
-    expect(said(next)).toContain("Anything else?");
-    expect(said(next)).not.toContain(SECRET);
-  });
-
-  // INF-5438 round 18 findings 1 and 3: an older computer's cleanup that
-  // comes while the task's next open is still being prepared here, before it
-  // asks that computer, leaves that open alone: it opens once the cleanup has
-  // answered, and its words reach the model once without the removed words.
-  it("leaves an open still being prepared alone during an older computer's cleanup", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await world(undefined, { changes: older });
-    const taskId = "t-older-preparing";
-    model([{ text: `Read: ${fenced(SECRET, OLD_READ)}` }, { text: "Carried on." }]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    const there = at.folders(taskId).sessions;
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    home.supervisor.placedLetGo(taskId);
-    // The next open is held here, before it asks that computer anything.
-    const prepared = gate();
-    const placed = home.placed as unknown as { open: (...args: unknown[]) => Promise<unknown> };
-    const open = placed.open.bind(home.placed);
-    const preparing = vi.spyOn(placed, "open").mockImplementation(async (...args) => {
-      await prepared.held;
-      return open(...args);
-    });
-    const letGo = vi.spyOn(home.supervisor, "placedLetGo");
-    const requests = api.requests.length;
-    const steered = home.supervisor.steer.steerCrewmate(taskId, "Carry on.", "captain");
-    await expect.poll(() => preparing.mock.calls.length).toBe(1);
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    expect(letGo).not.toHaveBeenCalled();
-    expect(filesHolding(there, SECRET)).toEqual([]);
-    prepared.open();
-    await steered;
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("Carried on.");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => said(request).includes("Carry on."))).toEqual([true]);
-    expect(said(sent[0])).not.toContain(SECRET);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-  });
-
-  // INF-5438 round 19 and 20 findings: that computer answered the open of a
-  // conversation the lane sweep resumed for an order it claimed, but this
-  // Mac has not yet accepted it when the cleanup comes. The cleanup waits
-  // and lets nothing go; the claimed order spends its one attempt only on
-  // the accepted conversation, which takes it once, and the next pass
-  // removes the old words from both copies before the next ones go.
-  it("leaves an open this Mac has not yet accepted alone during an older computer's cleanup", async () => {
-    const older = CONTRACT_CHANGES.names.filter((name) => name !== "reattach-only-open");
-    const at = await world(undefined, { changes: older });
-    const taskId = "t-older-accepting";
-    model([
-      { text: `Read: ${fenced(SECRET, OLD_READ)}` },
-      { text: "Carried on." },
-      { text: "Still here." },
-    ]);
-    await at.start(taskId);
-    const home = at.home();
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const here = crewmateSessionsDir(home.paths, taskId);
-    const there = at.folders(taskId).sessions;
-    await expect.poll(() => filesHolding(here, SECRET)).not.toEqual([]);
-    home.supervisor.placedLetGo(taskId);
-    // The open is answered there; its check here waits.
-    const checked = gate();
-    const moves = home.supervisor.moves;
-    const keeps = moves.keepsModel.bind(moves);
-    const checking = vi.spyOn(moves, "keepsModel").mockImplementation(async (...args) => {
-      await checked.held;
-      return keeps(...args);
-    });
-    const letGo = vi.spyOn(home.supervisor, "placedLetGo");
-    const claims = vi.spyOn(home.inbox, "markDelivered");
-    const released = vi.spyOn(home.inbox, "release");
-    const requests = api.requests.length;
-    const queued = home.inbox.enqueue(taskId, "Carry on.");
-    const swept = home.supervisor.watch.sweepTaskLane(taskId, Date.now());
-    await expect.poll(() => checking.mock.calls.length).toBe(1);
-    const claimed = () => home.inbox.inFlight(taskId).find((row) => row.id === queued);
-    expect(claimed()).toMatchObject({ attempts: 1 });
-    const record = home.tasks.get(taskId);
-    if (!record) throw new Error("no task record");
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("waiting");
-    expect(letGo).not.toHaveBeenCalled();
-    expect(api.requests.length).toBe(requests);
-    checked.open();
-    await swept;
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("Carried on.");
-    await expect.poll(() => home.tasks.get(taskId)?.activity).toBe("idle");
-    const sent = api.requests.slice(requests);
-    expect(sent.map((request) => said(request).includes("Carry on."))).toEqual([true]);
-    expect(claims.mock.calls.filter(([ids]) => ids.includes(queued))).toHaveLength(1);
-    expect(released.mock.calls.filter(([ids]) => ids.includes(queued))).toEqual([]);
-    await expect.poll(() => claimed()).toBeUndefined();
-    expect(home.inbox.allFor(taskId).some((row) => row.id === queued)).toBe(false);
-
-    expect(await home.placed.deleteOutside(record, DUE)).toBe("changed");
-    expect(filesHolding(there, SECRET)).toEqual([]);
-    expect(filesHolding(here, SECRET)).toEqual([]);
-    const next = api.requests.length;
-    await home.supervisor.steer.steerCrewmate(taskId, "And now?", "captain");
-    await expect.poll(() => home.tasks.get(taskId)?.outcome).toBe("Still here.");
-    expect(said(api.requests[next])).toContain("And now?");
-    expect(said(api.requests[next])).not.toContain(SECRET);
-  });
 });
 
-/** Words read from Gmail long ago, fenced as an integration answers them, and the pass that removes them. */
-const SECRET = "Lena's invoice number is 2214";
-const OLD_READ = {
-  label: "google-data",
-  value: "0123456789abcdef",
-  at: Date.now() - 40 * 86_400_000,
-};
-const DUE_NOTE = "[removed after 30 days]";
-const DUE = {
-  kinds: [{ label: "google-data", until: Date.now() - 30 * 86_400_000, note: DUE_NOTE }],
-  legacy: [],
-};
+// INF-18697: on Dec 25 a builder on a computer that runs work reported mid-turn, its reviewer
+// recorded findings, and the builder began fixing them. The home then updated and restarted,
+// replayed the report and returned it to the reviewer as the builder's answer to those findings,
+// because the replay took the verdict the builder knew at the replay, not at the report.
+describe("a report replayed after this Mac restarts", () => {
+  // About 12 s on GitHub's hosted Linux runner, and five times that (docs/test-cohorts.md, "Budgets").
+  it("keeps the verdict its builder knew when it reported, so the reviewer never reads it as an answer to later findings", async () => {
+    const project = await gitProject();
+    const at = await world(() => project.forge(Buffer.alloc(0)));
+    let home = at.home();
+    const { repo } = await adoptHere(home.repos, project.home);
+    home.repos.configure(repo.id, { delivery: "direct-pr" });
+    model([{ text: "Started on the footer." }]);
+    await at.start("t-built", "Make the footer blue.", repo.id);
+    await expect.poll(() => home.tasks.get("t-built")?.activity).toBe("idle");
+    const work = at.folders("t-built").work;
+    writeFileSync(join(work, "footer.html"), "<footer>blue</footer>\n");
+    await commit(work, "feat: a blue footer");
+    model([{ text: "Reading the footer change." }]);
+    const review = await home.supervisor.intake.commission({
+      title: "Review",
+      intent: { goal: "Review the footer.", userWords: "make the footer blue" },
+      shape: { review_of: "t-built" },
+    });
+    await review.started;
+    const reviewId = review.taskId;
+    await expect.poll(() => home.tasks.get(reviewId)?.activity).toBe("idle");
 
-/** Each order this Mac asks of that computer from now on. */
-function recordAsks(
-  home: PlacedHome,
-  answered: (channel: string) => Promise<void> = async () => {},
-): { channel: string; args: unknown }[] {
-  const asked: { channel: string; args: unknown }[] = [];
-  const ask = home.devices.ask.bind(home.devices);
-  vi.spyOn(home.devices, "ask").mockImplementation(async (device, channel, args) => {
-    asked.push({ channel, args });
-    const result = await ask(device, channel, args);
-    await answered(channel);
-    return result;
-  });
-  return asked;
-}
+    // The builder reports mid-turn, before any verdict, and its turn goes on.
+    const beforeVerdict = gate();
+    const afterRestart = gate();
+    const early = "The footer is blue; checking the dark theme next.";
+    model([
+      { tools: [{ name: "report", args: { text: early } }] },
+      {
+        held: beforeVerdict.held,
+        tools: [{ name: "note_progress", args: { text: "Dark theme." } }],
+      },
+    ]);
+    await home.supervisor.steer.steerCrewmate("t-built", "Say where the footer stands.");
+    const calls = join(crewmatePlacedDir(home.paths, "t-built"), "calls.jsonl");
+    await expect
+      .poll(() => existsSync(calls) && readFileSync(calls, "utf8").includes(early), {
+        timeout: 6_000,
+        message: "wait 0",
+      })
+      .toBe(true);
+    // Its next request waits at the gate, so the reviewer's steps below are the reviewer's alone.
+    await expect.poll(() => api.openRequests()).toBe(1);
 
-function filesHolding(root: string, text: string): string[] {
-  const found: string[] = [];
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile() && readFileSync(path, "utf8").includes(text)) found.push(path);
-    }
-  };
-  if (existsSync(root)) walk(root);
-  return found;
-}
+    // The reviewer records findings meanwhile, and the builder reads them before this Mac restarts.
+    const assigned = home.tasks.get(reviewId)?.delivery;
+    const finding = {
+      id: "F1",
+      severity: "warning",
+      file: "footer.html",
+      line: 1,
+      text: "The footer has no dark theme colour.",
+      action: "auto-fix",
+    };
+    model([
+      {
+        tools: [
+          {
+            name: "report",
+            args: {
+              text: "F1 needs a fix.",
+              validation: {
+                kind: "review",
+                head: assigned?.headSha,
+                revision: assigned?.validationAssignment?.revision,
+                coverage: "complete",
+                coverageReason: "A footer colour has no running surface here.",
+                effects: [],
+                omitted: [],
+                verdict: "no-surface",
+                reason: "Nothing runs a footer colour here.",
+                code: "findings",
+                findings: [finding],
+              },
+            },
+          },
+        ],
+      },
+      { text: "F1 needs a fix." },
+      { held: afterRestart.held, text: "Fixing F1." },
+    ]);
+    await home.supervisor.steer.steerCrewmate(reviewId, "Record your verdict.");
+    await expect.poll(() => home.tasks.get("t-built")?.delivery?.reviewedAt).toBeTypeOf("number");
+    await expect.poll(() => home.tasks.get(reviewId)?.activity).toBe("idle");
+    const reviewerRequests = () =>
+      api.requests.filter((request) => said(request).includes("Record your verdict.")).length;
+    const readByReviewer = reviewerRequests();
+    beforeVerdict.open();
+    await expect.poll(() => api.openRequests()).toBe(1);
+    expect(said(api.requests.at(-1))).toContain(finding.text);
+
+    const returned: string[] = [];
+    const returnToReview = Reviews.prototype.returnToReview;
+    const spy = vi.spyOn(Reviews.prototype, "returnToReview").mockImplementation(async function (
+      this: Reviews,
+      ...args
+    ) {
+      const answer = await returnToReview.apply(this, args);
+      returned.push(answer);
+      return answer;
+    });
+    onTestFinished(() => spy.mockRestore());
+    await at.restartHome();
+    home = at.home();
+    await expect.poll(() => home.placed.ready(at.deviceId, "t-built")).toBe(true);
+    afterRestart.open();
+    await expect.poll(() => home.tasks.get("t-built")?.activity).toBe("idle");
+
+    // The builder's turn end sorts the replayed report and asks its open review what to do with it.
+    await expect.poll(() => returned.length).toBe(1);
+    expect(returned).toEqual(["early"]);
+    expect(
+      home.inbox
+        .allFor(reviewId)
+        .filter((row) => row.facts?.kind === "review-handoff" && row.facts.stage === "reread"),
+    ).toEqual([]);
+    expect(reviewerRequests()).toBe(readByReviewer);
+  }, 60_000);
+});

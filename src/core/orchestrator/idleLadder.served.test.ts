@@ -126,7 +126,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       await threeHours(h);
       expect(h.crewmate.promptCalls).toHaveLength(prompts);
       expect(h.ops).toEqual([
-        `[fm-op] task ${h.taskId} "Job" has waited in the backlog for 3h, and news from the app reached it there; its crewmate hears it only once it starts again. If the news means it can move, start it with update_task start_now; otherwise leave it parked. If it waits on another task's close, link it with link_tasks blocks from that task to ${h.taskId}, so that close reaches you. You are told this once per stay in the backlog. The news: [job] background job j1 finished: "make" exited 0`,
+        `[fm-op] task ${h.taskId} "Job" has waited in the backlog for 3h, and news from the app reached it there; its crewmate hears it only once it starts again. If the news means it can move, start it with infinitary-task-axi update start_now; otherwise leave it parked. If it waits on another task's close, link it with infinitary-task-axi link blocks from that task to ${h.taskId}, so that close reaches you. You are told this once per stay in the backlog. The news: [job] background job j1 finished: "make" exited 0`,
       ]);
 
       expect(h.supervisor.hostOps.runTaskOp(h.taskId, "start-task")).toBeUndefined();
@@ -599,9 +599,11 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       // The wake's whole words are the first mate words table's.
       expect(cutOffWakes(ops)).toHaveLength(1);
       expect(cutOffWakes(ops)[0]).toContain(
-        `paused: task ${taskId} "Job", task ${otherId} "Other".`,
+        `paused: task ${taskId} "Job" (SCR-1, high work; no model found that can take it now), task ${otherId} "Other" (SCR-2, high work; no model found that can take it now).`,
       );
-      expect(cutOffWakes(ops)[0]).toContain("before it resets at Tue, Dec 8, 1:00 PM PST;");
+      expect(cutOffWakes(ops)[0]).toContain(
+        "before it resets at Tue, Dec 8, 1:00 PM PST, 2h after this notice;",
+      );
       expect(turnWakes(ops)).toEqual([]);
 
       clock.now = resetsAt - 1;
@@ -655,7 +657,9 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       await cutOffTurn(crewmate, taskId, { class: "no_headroom", resetsAt });
       const wakes = ops.filter((line) => line.includes("[fm-op] Claude has used up"));
       expect(wakes).toHaveLength(1);
-      expect(wakes[0]).toContain(`are paused: task ${taskId} "Job". Their guidance is kept`);
+      expect(wakes[0]).toContain(
+        `are paused: task ${taskId} "Job" (SCR-1, high work; no model found that can take it now). Their guidance is kept`,
+      );
       expect(wakes[0]).toContain(
         `This task moves by itself when its turn ends, with its conversation, to another Claude account its project may use, with room, and its timeline names the move: task ${otherId} "Other". Spawn no follow-up for it.`,
       );
@@ -817,7 +821,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       expect(crewmate.promptCalls).toHaveLength(prompts);
       expect(ops.filter((line) => line.includes("needs usage credits"))).toEqual([
         expect.stringContaining(
-          `Claude needs usage credits for ${model}, and they are used up, so the crewmates on that model are paused while its other models serve: task ${taskId} "Job".`,
+          `Claude needs usage credits for ${model}, and they are used up, so the crewmates on that model are paused while its other models serve: task ${taskId} "Job" (SCR-1, high work; no model found that can take it now).`,
         ),
       ]);
       expect(turnWakes(ops)).toEqual([]);
@@ -1083,7 +1087,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       // INF-990 friction 4: the reminders name the card the captain wrote
       // under, so its crewmate answers that card and not another of its own.
       expect(crewmate.promptCalls.at(-1)).toBe(
-        `The captain wrote under your card "Pick a course" (${card.id}) and you have not answered: answer in that card's thread with reply, naming its card_id, or pass your answer as the reply of that card's emit_card revision under the same id, naming their message in answers_message.`,
+        `The captain wrote under your card "Pick a course" (${card.id}) and you have not answered: answer in that card's thread with infinitary-card-axi reply, naming its card_id, or pass your answer as the reply of that card's infinitary-card-axi emit revision under the same id, naming their message in answers_message.`,
       );
       await endTurn(crewmate, taskId);
       await at(minutes(21));
@@ -1206,11 +1210,12 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
 
     it("the job bound", async () => {
       let started = clock.now;
-      const { ops, ledger, taskId, at, idleSince } = await stopped({
+      const { ops, ledger, taskId, at, idleSince, answersJobAsk } = await stopped({
         hasRunningJobs: () => true,
         oldestRunningJob: () => ({ jobId: "poll-1", command: "gh run watch", startedAt: started }),
       });
       started = idleSince;
+      await answersJobAsk();
       await at(JOB_BOUND_MS + minutes(30));
       expect(boundWakes(ops)).toEqual([
         `[fm-op] task ${taskId} "Job" has had a background job running for 2.5 hours: "gh run watch". It no longer counts as the task moving, so the idle ladder now watches the task; the job itself keeps running.`,
@@ -1313,6 +1318,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       job = { ...job, startedAt: idleSince };
       const boundRows = (sorts: { rule: string }[]) =>
         sorts.filter((sort) => sort.rule === "job-bound");
+      await harness.answersJobAsk();
       await at(JOB_BOUND_MS);
       expect(boundWakes(harness.ops)).toHaveLength(1);
       expect(boundRows(harness.sorts)).toHaveLength(1);
@@ -1407,6 +1413,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       await settle();
       await sweepWhenDue(harness, taskId);
       await endTurn(crewmate, taskId);
+      await harness.answersJobAsk();
       clock.now = idleSince + JOB_BOUND_MS;
       supervisor.watch.reconcileIdle(clock.now);
       await settle();

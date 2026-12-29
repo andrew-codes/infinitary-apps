@@ -28,10 +28,7 @@ struct PhoneHomeUpdateControls: View {
         Group {
             if row { rowView } else if shownUnderBox { lineView }
         }
-        .task(id: session.homeUpdates && session.contact == "in-reach") {
-            guard session.homeUpdates, session.contact == "in-reach" else { return }
-            try? await session.readHomeUpdate()
-        }
+        .task { await session.follow { if session.homeUpdates { try? await session.readHomeUpdate() } } }
         .task(id: session.homeUpdatePolls) {
             while session.homeUpdatePolls, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))

@@ -1,6 +1,8 @@
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, open, rename } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { SealSetup, SealState } from "@shared/secretSeal";
+import { hostPlatform } from "../platform";
 
 /**
  * Platform custody holds only what the Secrets owner cannot protect on its own
@@ -12,16 +14,29 @@ import { dirname } from "node:path";
  * `forge-sign-ins` is the standby lock's store's too: the key a computer that
  * runs work seals its own sign-ins where projects live with
  * (`src/core/forge/signInValues.ts`, docs/helper.md, "Its own sign-ins").
+ * `task-uses-head` does for the saved task allowances what `authority-head`
+ * does for the rules (`savedTaskUses.ts`); it is absent until the first one.
  */
-export type CustodySlot = "root" | "authority-head" | "post-quantum" | "forge-sign-ins";
+export type CustodySlot =
+  | "root"
+  | "authority-head"
+  | "task-uses-head"
+  | "post-quantum"
+  | "forge-sign-ins";
 
 export type CustodyRead =
   | { kind: "value"; bytes: Buffer }
   | { kind: "absent" }
   /** The store exists but is locked; reading it would need the person. */
   | { kind: "locked" }
-  /** No protected store is reachable: no Keychain, no Secret Service, no session. */
-  | { kind: "unavailable" };
+  /** A store that cannot be reached or a seal that cannot be opened is not an absent slot. */
+  | {
+      kind: "unavailable";
+      cause?: "seal";
+      sealDigest?: string;
+      /** Standby only: a new lock request or sign-in can supersede this exact failed seal. */
+      renew?: (bytes: Buffer) => Promise<CustodyWrite>;
+    };
 
 export type CustodyWrite = "stored" | "locked" | "unavailable";
 
@@ -59,25 +74,39 @@ export type KeyringPassword = {
    * `password` after.
    */
   open(password: Buffer, create: boolean): Promise<KeyringPasswordAnswer>;
+  /** A fresh unlock of the collection containing the root, not just an open store. */
+  confirmRoot?(password: Buffer): Promise<KeyringPasswordAnswer>;
 };
 
 /** What removing a slot's item answers: gone now, never there, or a refusal the person must act on. */
 export type CustodyRemove = "removed" | "absent" | "locked" | "unavailable";
 
+export type { SealState };
+export type SealRecovery = "restored" | "still-locked" | "unavailable" | "changed" | "unknown";
+export type LinuxSeal = {
+  setup?: (verify: boolean) => Promise<SealSetup | undefined>;
+  copyLocked?: () => Promise<boolean>;
+  state(): SealState | undefined;
+  /** Only the recovery writer receives the confirmed copy and this one replacement capability. */
+  recover(
+    password: Buffer,
+    stage: (copy: Buffer, target: SecretCustody) => Promise<SealRecovery>,
+  ): Promise<SealRecovery>;
+};
+
 /**
  * Host capability, effects only: macOS Keychain (`src/main/host/darwinSecretCustody.ts`)
- * and the Linux Secret Service (`src/main/host/linuxSecretCustody.ts`). An
- * adapter reports what the platform answered and never falls back to a file,
- * an environment variable or a plaintext store.
+ * and Linux Secret Service or sealed custody (`src/main/host/linuxSealedCustody.ts`).
+ * A sealed credential is the selected store, never a fallback when a read fails.
  */
 export interface SecretCustody {
+  seal?: LinuxSeal;
   read(slot: CustodySlot): Promise<CustodyRead>;
   /** A lost write reply rejects; it is not a definite locked/unavailable refusal. */
   write(slot: CustodySlot, bytes: Buffer): Promise<CustodyWrite>;
   /**
-   * Deletes the slot's item. Only Reset Infinitary asks it, after the
-   * person's own confirmation (docs/reset.md): the Secrets owner never
-   * removes custody, since a missing root beside sealed records is `lost`.
+   * Reset clears every slot. A move to Linux sealed custody also retires the
+   * superseded keyring head, never the root.
    */
   remove?(slot: CustodySlot): Promise<CustodyRemove>;
   /**
@@ -91,14 +120,14 @@ export interface SecretCustody {
 export type CustodyRefusal = "locked" | "unavailable" | "uninitialized" | "lost";
 
 /** What each derived key protects. One root, separate keys, so no key does two jobs. */
-type Purpose = "values" | "entries" | "authority" | "journal";
+type Purpose = "values" | "entries" | "authority" | "journal" | "task-uses";
 
 const ROOT_BYTES = 32;
 
 /**
  * The root key, read from custody once per open and never written anywhere
  * else. Subkeys are derived (HKDF-SHA256) so a value seal, an entry check, the
- * authority record and the journal never share a key.
+ * authority record, the journal and the saved task allowances never share a key.
  */
 export class RootKeys {
   private readonly keys: Map<Purpose, Buffer>;
@@ -106,7 +135,7 @@ export class RootKeys {
   readonly fingerprint: string;
 
   private constructor(root: Buffer) {
-    const purposes: Purpose[] = ["values", "entries", "authority", "journal"];
+    const purposes: Purpose[] = ["values", "entries", "authority", "journal", "task-uses"];
     this.keys = new Map(
       purposes.map((purpose) => [
         purpose,
@@ -221,12 +250,19 @@ export async function writePrivateFile(path: string, data: string | Buffer): Pro
   await syncDirectory(dirname(path));
 }
 
-export async function syncDirectory(path: string): Promise<void> {
+export async function syncDirectory(
+  path: string,
+  durability: "best-effort" | "required" = "best-effort",
+): Promise<void> {
+  // Windows FlushFileBuffers needs a writable handle. Node can open a directory
+  // only for reading there, so each file is flushed on its own writable handle.
+  if (hostPlatform() === "win32") return;
   const handle = await open(path, "r");
   try {
     await handle.sync();
-  } catch {
-    // Some filesystems refuse to sync a directory; the rename itself is still atomic.
+  } catch (error) {
+    // A rename stays atomic without a directory flush. Recovery requires it on POSIX.
+    if (durability === "required") throw error;
   } finally {
     await handle.close();
   }

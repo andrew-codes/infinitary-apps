@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "branch-check-older-files",
+      "reason": "The branch check downloads the older files its steps compare with using its own sign-in, which only changes how this repository checks itself; nothing in the app changes."
+    }
+  ]
+}

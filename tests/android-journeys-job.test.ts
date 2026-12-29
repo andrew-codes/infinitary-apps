@@ -18,9 +18,13 @@ const { steps } = (
 ).jobs.journeys;
 const emulator = steps.findIndex(({ id }) => id === "emulator");
 const reports = steps.findIndex(({ name }) => name === "Keep the failed journeys' reports");
+const linkRecords = steps.findIndex(({ name }) => name === "Keep the adb link records");
 
-/** Whether the reports step starts in a job whose step at `failing` fails, each step's `if:` read as GitHub reads it. */
-function keepsReports(failing: number): boolean {
+/**
+ * Whether the step at `keeping` starts in a job whose step at `failing` fails (none for a job that passed), each step's
+ * `if:` read as GitHub reads it.
+ */
+function keeps(failing: number | undefined, keeping = reports): boolean {
   // A rerun of a tier's job that holds the address part, so every setup step starts.
   const classes = "com.getinfinitary.app.journeys.AddressJourney";
   const ran: Record<string, { outcome: string; outputs: Record<string, string> }> = {};
@@ -37,7 +41,7 @@ function keepsReports(failing: number): boolean {
       always: true,
       cancelled: false,
     });
-    if (index === reports) return starts;
+    if (index === keeping) return starts;
     if (index === failing) {
       expect(starts, `${step.name ?? step.uses} starts`).toBe(true);
       failed = true;
@@ -48,7 +52,7 @@ function keepsReports(failing: number): boolean {
         outputs: starts && index !== failing ? { classes } : {},
       };
   }
-  throw new Error("The journeys job keeps no reports.");
+  throw new Error(`The journeys job has no step ${keeping}.`);
 }
 
 it("starts no reports step in a journeys job that failed in setup", () => {
@@ -56,10 +60,21 @@ it("starts no reports step in a journeys job that failed in setup", () => {
   expect(setup.some(({ uses }) => uses?.startsWith("gradle/actions/setup-gradle@"))).toBe(true);
   for (const [index, step] of setup.entries())
     if (!step["continue-on-error"])
-      expect(keepsReports(index), `${step.name ?? step.uses} failed`).toBe(false);
+      expect(keeps(index), `${step.name ?? step.uses} failed`).toBe(false);
 });
 
 it("keeps a failed journey's reports, within five minutes", () => {
-  expect(keepsReports(emulator)).toBe(true);
+  expect(keeps(emulator)).toBe(true);
   expect(steps[reports]?.["timeout-minutes"]).toBeLessThanOrEqual(5);
+});
+
+// INF-16480's answer: a class runs on through an adb drop, and the drop's record is kept whether the job passed or not.
+it("keeps the adb link records of a job that passed or failed, within five minutes, and none after a failed setup", () => {
+  expect(linkRecords).toBeGreaterThan(emulator);
+  expect(keeps(undefined, linkRecords)).toBe(true);
+  expect(keeps(emulator, linkRecords)).toBe(true);
+  for (const [index, step] of steps.slice(0, emulator).entries())
+    if (!step["continue-on-error"])
+      expect(keeps(index, linkRecords), `${step.name} failed`).toBe(false);
+  expect(steps[linkRecords]?.["timeout-minutes"]).toBeLessThanOrEqual(5);
 });

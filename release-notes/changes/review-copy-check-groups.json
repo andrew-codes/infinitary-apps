@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-copy-check-groups",
+      "reason": "Only a test changes: the review copy hold check runs its same cases in smaller groups, each its own test with its own time limit; nothing a person sees changes."
+    }
+  ]
+}

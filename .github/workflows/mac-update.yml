@@ -32,14 +32,22 @@ on:
         required: true
         type: string
       runner:
-        description: A publishing release's light queue; empty takes the light kind's queue
+        description: The queue a publishing release asks for; empty takes the light kind's queue
         required: false
         type: string
         default: ''
+      second_try:
+        description: >-
+          Run a failed update check once more on a new machine before this
+          call fails, which only an alpha asks for (docs/alpha.md, "Failed alpha
+          checks")
+        required: false
+        type: boolean
+        default: false
     outputs:
       zip_sha256:
         description: The sha256 of the zip this check updated to, which the caller's upload holds to the signing job's
-        value: ${{ jobs.update.outputs.zip_sha256 }}
+        value: ${{ jobs.update-again.outputs.zip_sha256 || jobs.update.outputs.zip_sha256 }}
 
 permissions:
   contents: read
@@ -48,9 +56,12 @@ permissions:
 jobs:
   update:
     name: ${{ format('{0} · Apply published-alpha update (Mac; Apple silicon)', inputs.trigger) }}
-    # A publishing release's light queue, else the light kind's
+    # The queue a publishing release hands over, else the light kind's
     # (docs/testing.md, "Each Mac job's kind and size").
-    runs-on: ${{ inputs.runner || fromJSON(vars.MAC_QUEUES || '{}').light || 'mini-mac-virtual' }}
+    runs-on: &update-queue ${{ inputs.runner || fromJSON(vars.MAC_QUEUES || '{}').light || 'mini-mac-virtual' }}
+    # An alpha's failed first try is read below (read-first-tries), so its
+    # failure is tolerated here.
+    continue-on-error: ${{ inputs.second_try == true }}
     timeout-minutes: 45
     # The cut's stop enters this job's own group with cancel-in-progress once
     # one of the cut's jobs failed (release.yml's `stop`, scripts/batch-stop.mjs);
@@ -59,7 +70,7 @@ jobs:
       group: ${{ format('batch-stop-{0}-{1}-mac-update', github.run_id, github.run_attempt) }}
     outputs:
       zip_sha256: ${{ steps.zip.outputs.sha256 }}
-    steps:
+    steps: &update-steps
       # A refused checkout waits until GitHub takes the job's token again,
       # then runs once more (docs/testing.md, "GitHub refusing a job's token").
       - id: checkout
@@ -110,6 +121,8 @@ jobs:
         run: node scripts/installer-environment.ts
       - uses: ./.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
+        env:
+          INFINITARY_PHONE_FILES: skip
       - name: Confirm the native architecture
         run: node -e 'if(process.arch !== "arm64") throw new Error("This runner is not Apple silicon");'
       # By the immutable id of the artifact the signing job uploaded; the
@@ -156,6 +169,74 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: update-evidence-${{ github.run_attempt }}
+          name: update-evidence-${{ github.run_attempt }}${{ env.TRY }}
           path: ${{ runner.temp }}/update-evidence
           if-no-files-found: ignore
+
+  # An alpha's first tries end with their failure tolerated, so they read as
+  # passed to every job after them. This job reads how each really ended and
+  # hands the failed ones to the second try; when it cannot tell, it fails, and
+  # the cut with it (scripts/cut-second-try.mjs). A cancelled first try fails
+  # it too, so it runs whatever result GitHub gives that try.
+  read-first-tries:
+    name: ${{ format('{0} · Read how the published-alpha update ended (Mac)', inputs.trigger) }}
+    needs: update
+    if: ${{ !cancelled() && inputs.second_try == true && needs.update.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The cut's stop's group, as the build's.
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-mac-update-read-first-try', github.run_id, github.run_attempt) }}
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mac-update: ${{ steps.read.outputs.mac-update }}
+    steps:
+      # The workflow's own scripts, as the cut's watch reads its own.
+      - id: checkout
+        name: Check out the workflow's own reader
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
+        with: &reader-checkout
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/batch-stop.mjs
+            scripts/cut-second-try.mjs
+            scripts/github-patience.mjs
+          sparse-checkout-cone-mode: false
+      - name: Wait until GitHub takes the job's token
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: *wait-for-token
+      - name: Check out the workflow's own reader again
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: *reader-checkout
+      - id: read
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {waitOutGitHub} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/github-patience.mjs`).href);
+            waitOutGitHub(github, {log: core.info});
+            const {readFirstTries} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/cut-second-try.mjs`).href);
+            await readFirstTries({github, context, core, attempt: Number(process.env.GITHUB_RUN_ATTEMPT), calls: ['mac-update']});
+
+  # An alpha's failed update check once more, on a new virtual Mac. A failure
+  # here fails the call.
+  update-again:
+    name: "${{ format('{0} · Second try: Apply published-alpha update (Mac; Apple silicon)', inputs.trigger) }}"
+    needs: read-first-tries
+    if: ${{ !cancelled() && needs.read-first-tries.result == 'success' && needs.read-first-tries.outputs.mac-update != '[]' }}
+    runs-on: *update-queue
+    timeout-minutes: 45
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-mac-update-again', github.run_id, github.run_attempt) }}
+    outputs:
+      zip_sha256: ${{ steps.zip.outputs.sha256 }}
+    # What the first try's steps read to tell the two apart.
+    env:
+      TRY: -second-try
+    steps: *update-steps

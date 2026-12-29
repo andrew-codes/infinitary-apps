@@ -1,5 +1,10 @@
 import type { CredentialKind } from "@shared/accounts";
-import { CUT_OFF_CLASSES, type CutOffClass } from "@shared/authFailure";
+import {
+  CREDITS_REFUSED_STATES,
+  type CreditsRefusedState,
+  CUT_OFF_CLASSES,
+  type CutOffClass,
+} from "@shared/authFailure";
 import type { AccountBudget } from "@shared/budget";
 import type { CredentialStamp } from "../accounts/credentialHealth";
 import type { ModelHold } from "./modelHolds";
@@ -36,6 +41,13 @@ export type AccountRecord = {
    * row written before it existed.
    */
   keepGoingOnCredits?: boolean;
+  /**
+   * The provider served a paid request past the spent allowance while the
+   * account keeps going on credits (`noteServedOnCredits`): the only word on
+   * credits from a provider whose reading never names them. Kept across a
+   * restart so the feed says once that credits are being spent. Absent is no.
+   */
+  servedOnCredits?: boolean;
   /**
    * Use saved resets on their own (docs/quota.md "Saved resets on their
    * own"): with work waiting on the account's spent Codex allowance,
@@ -117,6 +129,8 @@ export type AccountCutOff = {
   resetsAt?: number;
   /** The refusal asked for usage credits (`refused` only, `CutOff.credits`). */
   credits?: true;
+  /** What the refusal said of the credits past the allowance (`no_headroom` only, `CutOff.creditsState`). */
+  creditsState?: CreditsRefusedState;
   /**
    * The lowest percent left the sensor read since a spent allowance was
    * observed (`noteCutOff`, then `noteReading`): a later reading that shows
@@ -157,6 +171,7 @@ export function withReadableCutOff(account: AccountRecord): AccountRecord {
     (cutOff.resetsAt === undefined || typeof cutOff.resetsAt === "number") &&
     (cutOff.leftPercent === undefined || typeof cutOff.leftPercent === "number") &&
     (cutOff.credits === undefined || cutOff.credits === true) &&
+    (cutOff.creditsState === undefined || CREDITS_REFUSED_STATES.includes(cutOff.creditsState)) &&
     cutOff.stamp !== null &&
     typeof cutOff.stamp === "object";
   if (!known) return rest;

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "crew-uses-panel-actions",
+      "kind": "feature",
+      "area": "crewmates",
+      "title": "Your first mate and crew can use the panels you asked for",
+      "body": "A panel you asked for can offer actions, such as adding a meal to your week. Your first mate, crew and automations then find it among your integrations and ask you before each action, until you choose Always allow. Ask your first mate to let the crew use one of your panels.",
+      "picture": {
+        "dark": "crew-uses-panel-actions-dark.webp",
+        "light": "crew-uses-panel-actions-light.webp",
+        "alt": "A Meals panel listing Monday to Friday, with Leek soup on Tuesday after an approved Add meal action."
+      },
+      "docsSite": ["panels", "integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

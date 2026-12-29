@@ -1,14 +1,23 @@
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Core } from "@core/index";
 import { planCardBody } from "@core/orchestrator/planPartsStrip";
+import { TheirStories } from "@core/orchestrator/theirStory";
+import { crewmateCardPicturesDir } from "@core/paths";
 import { seedTask } from "@core/tasks/seedTask";
 import { cardReaderUnsafeData } from "@shared/i18n/messages.generated";
 import { type ProjectSetupRowOutcome, SETUP_CARD_WORDS } from "@shared/projectSetup";
 import type { RequiredAction } from "@shared/requiredActions";
+import { REVIEW_CAREFULLY_WORDS } from "@shared/vocabulary";
+import { AUTHOR_MEDIA, AUTHOR_URLS, authorChange, authorDescription } from "./authorStory";
 import { APPROVAL_CHOICES, approvalQuestion } from "./googleMcpStandIn";
-import { raiseLateFontCards } from "./phoneLateFontCards";
+import { joinApprovalCard, raiseApprovalCard } from "./phoneApprovalCard";
+import { raiseCompareCard } from "./phoneCompareCard";
+import { raiseLateFontCards, reviseLateFontDecision } from "./phoneLateFontCards";
 import { revisingCardCommand } from "./phoneRevisingCard";
 import { phoneSwipeCommand } from "./phoneSwipeFixture";
 import { raiseTaskFiles } from "./phoneTaskFiles";
+import { seedDelivery } from "./taskDelivery";
 
 /** Puts every card away, so a part's own card is the only one the phone shows. */
 export async function clearPhoneCards(core: Core): Promise<void> {
@@ -150,6 +159,120 @@ async function raiseCopyCard(core: Core): Promise<{ title: string; text: string 
   core.services.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
   core.services.supervisor.cards.flushBroadcast();
   return { title, text };
+}
+
+/**
+ * INF-16705's approved plan, part 1: a merge card about a pull request a
+ * contributor opened on github.com, whose description carried the author's
+ * own Infinitary Careful record for the version on offer. The home holds a
+ * GitHub sign-in whose number is not the author's, so the computer stamps the
+ * card as someone else's; the author's handle is GitHub's longest, 39
+ * characters, so the phone's top bar shows how it shortens beside its controls.
+ * The long card's body runs past a phone's room and holds a fold, so the
+ * question opens where the choices scroll with the card.
+ * The short card also holds the story the author's own Infinitary wrote, as
+ * the app keeps it when the crew names the pull request (part 2 of the plan).
+ * Answers the card's title, the author's handle and the long card's fold.
+ */
+async function raiseTheirCard(
+  core: Core,
+  long = false,
+): Promise<{ title: string; handle: string; fold: string }> {
+  await clearPhoneCards(core);
+  // GitHub's number for the captain's own sign-in. The token is invented; the phone home points GitHub at a closed
+  // local port (scripts/test-phone.ts, scripts/phone-test-home.ts), so its health tick never sends it.
+  const forges = join(core.paths.userData, "forges");
+  mkdirSync(join(forges, "github.com"), { recursive: true, mode: 0o700 });
+  chmodSync(forges, 0o700);
+  writeFileSync(
+    join(forges, "github.com", "sign-in.json"),
+    `${JSON.stringify({ token: "gho_invented-phone-token", scopes: ["repo"], login: "octo", user: "583231", createdAt: 1 })}\n`,
+    { mode: 0o600 },
+  );
+  const handle = "harbour-survey-launch-north-entrance-ab";
+  const head = "038f9d4a6c1b2e3f4a5b6c7d8e9f0a1b2c3d4e5f";
+  const task = seedTask(core.services.tasks, {
+    id: long ? "phone-their-long-pull" : "phone-their-pull",
+    title: "Review the contributor's north entrance fix",
+    status: "idle",
+  });
+  const told = authorChange();
+  const story = long
+    ? undefined
+    : await new TheirStories({ dir: (id) => crewmateCardPicturesDir(core.paths, id) }).keep(
+        task.id,
+        {
+          description: authorDescription("github", { views: told.views.slice(0, 1) }),
+          host: "github",
+          head,
+          earlier: [],
+          download: async (url) =>
+            AUTHOR_MEDIA[url === AUTHOR_URLS.github.before ? "before" : "after"].bytes,
+        },
+      );
+  seedDelivery(core.services.tasks, task.id, {
+    mode: "direct-pr",
+    prNumber: 1787,
+    headSha: head,
+    ci: "green",
+    checkTarget: {
+      id: "rev-1787",
+      kind: "github",
+      host: "github.com",
+      owner: "harbour-office",
+      name: "charts",
+      number: 1787,
+      headSha: head,
+      base: "main",
+      branch: "fix/north-entrance",
+      method: "squash",
+      title: "fix(charts): keep the north entrance clear",
+      at: 1,
+      author: { id: "9919", handle },
+      authorRecord: { head, liveValidation: { verdict: "go", live: 6, total: 7 } },
+      ...(story ? { authorStory: story.ref } : {}),
+    },
+  });
+  const cards = core.services.supervisor.cards;
+  const title = long
+    ? "Merge the contributor's tide table fix"
+    : "Merge the contributor's north entrance fix";
+  const fold = "How the entrance was checked";
+  const opening = "<p>The contributor's fix keeps the north entrance clear at every tide.</p>";
+  const soundings = [
+    "low water",
+    "the first of the flood",
+    "half flood",
+    "high water",
+    "half ebb",
+    "the last of the ebb",
+  ]
+    .map(
+      (tide) =>
+        `<p>At ${tide} the chart shows the channel, its two buoys and the depth a launch can count on.</p>`,
+    )
+    .join("");
+  const checks = `<p>The author sailed the entrance on the ebb and compared each depth with the chart.</p>`;
+  cards.emitCrewmateCard(
+    task.id,
+    {
+      id: long ? "their-long-merge" : "their-merge",
+      title,
+      body: long
+        ? `${opening}<details><summary>${fold}</summary>${checks}</details>${soundings}`
+        : opening,
+      // The host words Review carefully only for a task whose project names its care; this task has no project, so
+      // the card carries the button as the host words it (INF-562), as the swipe fixture carries its Discard.
+      actions: [
+        { id: "review-carefully", label: REVIEW_CAREFULLY_WORDS, care: "reviewed" },
+        { id: "merge", label: "Merge", default: true, effect: { kind: "merge", after: "close" } },
+      ],
+    },
+    task.title,
+  );
+  cards.closeOut({ kind: "crewmate", taskId: task.id }, "idle");
+  cards.flushBroadcast();
+  return { title, handle, fold };
 }
 
 /**
@@ -335,8 +458,12 @@ async function raiseBatchSetupCard(core: Core) {
 /** The crew-card fixtures the phone home raises by their command's name. */
 export const CREW_CARD_FIXTURES: Record<string, (core: Core) => Promise<unknown>> = {
   "reader-card": raiseReaderCard,
+  "approval-card": raiseApprovalCard,
+  "approval-card-joins": async (core) => joinApprovalCard(core),
   "default-card": (core) => raiseDefaultCard(core),
   "copy-card": raiseCopyCard,
+  "their-card": (core) => raiseTheirCard(core),
+  "their-long-card": (core) => raiseTheirCard(core, true),
   "preview-default-card": (core) => raiseDefaultCard(core, true),
   "plan-careful-card": raisePlanCarefulCard,
   "question-card": (core) => raiseSurveyQuestions(core, false),
@@ -345,6 +472,8 @@ export const CREW_CARD_FIXTURES: Record<string, (core: Core) => Promise<unknown>
   "batch-setup-card": raiseBatchSetupCard,
   "task-files-fixture": (core) => raiseTaskFiles(core, clearPhoneCards),
   "late-font-cards": (core) => raiseLateFontCards(core, clearPhoneCards),
+  "late-font-revision": reviseLateFontDecision,
+  "compare-card": (core) => raiseCompareCard(core, clearPhoneCards),
 };
 
 /** Answers the crew-card fixtures and the batch project-setup completion read for the phone home. */

@@ -1,4 +1,7 @@
 import { z } from "zod";
+import type { BatchesView } from "./batches";
+import { taskMovesBatches } from "./batchMoves";
+import type { Card, CardThread } from "./cards";
 import {
   type CrewLive,
   type CrewTranscript,
@@ -21,14 +24,17 @@ import {
 import { panelSettingNamesSchema } from "./panelSettingNames";
 import { RESOURCE_DEMAND_RENEW_MS } from "./resources";
 import { sameSqlAnswer, sqlQuerySchema } from "./sql";
+import type { TaskAsks } from "./taskAsks";
 import {
   applyTaskBoardDelta,
   boardDeltaMovesRecord,
+  cardsMoveRecord,
   responseMovesRecord,
   TASK_KEYS_PER_READ,
   type TaskBoard,
   type TaskBoardDelta,
   type TaskDetail,
+  threadMovesRecord,
 } from "./tasks";
 import { usageQuerySchema, usageTaskCostsQuerySchema, usageTasksQuerySchema } from "./usage";
 import { usageWrappedQuerySchema, WRAPPED_POLL_MS } from "./usageWrapped";
@@ -63,11 +69,13 @@ export type ReadInvalidation<A> = {
   /**
    * A push that re-runs the read only when `moves` says its payload may
    * move the value the readers hold; `held` is undefined until the first
-   * read lands, and `moves` then decides with nothing held.
+   * read lands, and `moves` then decides with nothing held. `before` is the
+   * payload this read last heard on the channel, undefined at the first, for
+   * a push that carries a whole list where one item moved.
    */
   pushesWhen?: readonly {
     channel: Exclude<CorePushChannel, "inf:event">;
-    moves: (payload: unknown, args: A, held: unknown) => boolean;
+    moves: (payload: unknown, args: A, held: unknown, before?: unknown) => boolean;
   }[];
   /**
    * A push whose payload IS this read's value: the host hands it to every
@@ -243,7 +251,7 @@ export const readCatalog = {
       pollMs: RESOURCE_DEMAND_RENEW_MS,
     },
     description:
-      "Current CPU and memory readings for the computers that run work, with age or why unavailable.",
+      "Current CPU, memory and disk space readings for the computers that run work, with age or why unavailable.",
   }),
   "observe.sessions": entry({
     channel: "inf:observe:sessions",
@@ -314,22 +322,23 @@ export const readCatalog = {
   // going or changing how its changes go moves which projects are listed.
   // A left-out change's next step moves with a task record - a review
   // opening or closing, an approval carried to a new version - and a task's
-  // key and title come with it.
+  // key and title come with it; most task changes are of other tasks, or of
+  // changes that wait on nothing of their task's (`taskMovesBatches`).
   "batches.list": entry({
     channel: "inf:batches:list",
     args: noArgs,
     toRequest: () => [],
     invalidate: {
-      events: (event) =>
+      events: (event, _args, held) =>
         event.type === "repo_batch" ||
         event.type === "batch_checks" ||
         event.type === "repo_setup" ||
         event.type === "repo_configured" ||
         event.type === "repo_unregistered" ||
-        event.type === "task_changed",
+        taskMovesBatches(event, held as BatchesView | undefined),
       // A finished batch leaves Last day a day after it ended, with no event.
       pollMs: 60_000,
-      // Most task changes move nothing the panel shows.
+      // A left-out change's task mostly moves nothing the panel says of it.
       sameValue: (current, next) => JSON.stringify(current) === JSON.stringify(next),
     },
     // i18n-exempt: served only to the first mate, as the read's description (src/core/pi/appReads.ts).
@@ -535,11 +544,27 @@ export const readCatalog = {
     shared: true,
     invalidate: {
       presentation: true,
-      // A card closing or leaving changes the record's Cards row too.
-      pushes: ["inf:tasks", "inf:cards"],
+      pushes: ["inf:tasks"],
       // Most board changes are other tasks'; a record re-reads on those
-      // that touch a row it names (`boardDeltaMovesRecord`).
+      // that touch a row it names (`boardDeltaMovesRecord`). A card closing
+      // or leaving changes the record's Cards row too, and its thread the
+      // replies its timeline lists, for the record's own cards.
       pushesWhen: [
+        {
+          channel: "inf:cards",
+          moves: (cards, args, held, before) =>
+            cardsMoveRecord(
+              cards as readonly Card[],
+              before as readonly Card[] | undefined,
+              args.id,
+              held as TaskDetail | undefined,
+            ),
+        },
+        {
+          channel: "inf:cards:thread",
+          moves: (thread, _args, held) =>
+            threadMovesRecord(thread as CardThread, held as TaskDetail | undefined),
+        },
         {
           channel: "inf:tasks:delta",
           moves: (delta, args, held) =>
@@ -612,7 +637,26 @@ export const readCatalog = {
     args: z.strictObject({ query: z.string().max(200) }),
     toRequest: (args) => [args.query],
     invalidate: { pushes: ["inf:tasks", "inf:tasks:delta"] },
-    description: "Closed work older than the board's window, or dropped, matching typed text.",
+    description:
+      "Closed work older than the board's window, or dropped, that typed words find anywhere in its record, each with where they matched.",
+  }),
+  // Your asks (docs/task-board.md, "Your asks"): re-read when the board
+  // moves, since its rows are the board's, and on `task_asks`, which the
+  // home sends when a release fact or its own catch-up moved the answer. An
+  // answer with the seq already held says nothing new; any other seq
+  // replaces it, since a home that restarted, updated or moved counts again.
+  "tasks.asks": entry({
+    channel: "inf:tasks:asks",
+    args: noArgs,
+    toRequest: () => [],
+    invalidate: {
+      pushes: ["inf:tasks", "inf:tasks:delta"],
+      events: (event) => event.type === "task_asks",
+      sameValue: (current, next) => (current as TaskAsks).seq === (next as TaskAsks).seq,
+    },
+    // i18n-exempt: served only to the first mate, as the read's description (src/core/pi/appReads.ts).
+    description:
+      "Your asks: each followed message of yours whose own work holds a task the board lists, newest first, with its work's ids and where merged work stands in a release.",
   }),
   // The tasks the window's words name by exact key, live or closed at any
   // age (INF-3896): one request for every key the board does not list.

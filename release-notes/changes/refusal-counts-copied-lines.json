@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "refusal-counts-copied-lines",
+      "reason": "Internal repo rule: the weekly reach audit's offline scripts/refusal-counts.ts skips the Claude client's own request records, which repeat calls and answers a session already holds, so each call counts once, and groups refusals of one limit together whichever field they name. docs/agents-reach.md says so. Nothing a person sees changes."
+    }
+  ]
+}

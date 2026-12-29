@@ -28,6 +28,42 @@ enum phoneTestSession {
     }
 }
 
+// Unlike a tap, a test-home read is safe to repeat. Return its last value for the journey's failure message.
+// The pause between reads is slept a load-clock tick at a time, each tick a look at the deadline: the clock counts at
+// most two ticks of any gap between looks, so one look per read counted 50 ms of each pause, and a 20 s wait read once
+// a second ran to its 400 s cap, past the call journey's 5 minute allowance (phone run 52177375311).
+@MainActor func readPhoneUntil<Value>(_ timeout: TimeInterval, interval: TimeInterval = 0.25,
+                                      read: @MainActor () async throws -> Value,
+                                      until: (Value) -> Bool) async throws -> Value {
+    var deadline = PhoneWaitDeadline(timeout)
+    var value = try await read()
+    // `until` is asked once per reading: the call journey's steadiness check keeps the reading before as it answers.
+    var held = until(value)
+    while !held, !deadline.expired() {
+        let wake = ContinuousClock.now.advanced(by: .seconds(interval))
+        while ContinuousClock.now < wake, !deadline.expired() {
+            try await Task.sleep(for: min(.seconds(PhoneWaitDeadline.tick), ContinuousClock.now.duration(to: wake)))
+        }
+        value = try await read()
+        held = until(value)
+    }
+    if !held {
+        print("Phone read failed: condition never held; budget \(timeout)s, cap \(gradesBudgets ? timeout : phoneRequestBudget(timeout))s")
+    }
+    return value
+}
+
+// A negative assertion must observe the entire interval, including a last reading past the real hold's end.
+@MainActor func staysTrue(_ seconds: TimeInterval, _ why: String, holds: @MainActor () async throws -> Bool) async throws {
+    let end = ContinuousClock.now.advanced(by: .seconds(seconds))
+    while true {
+        let last = ContinuousClock.now >= end
+        guard try await holds() else { XCTFail(why); return }
+        if last { return }
+        try await Task.sleep(for: .seconds(PhoneWaitDeadline.tick))
+    }
+}
+
 @MainActor extension XCUIElement {
     func waitForPresence(timeout: TimeInterval) -> Bool {
         waitForPhonePredicate(NSPredicate { _, _ in self.exists }, object: self, timeout: timeout) == .completed
@@ -103,9 +139,15 @@ struct PhoneSteadyTarget {
 /// from the first read, while the screen inside it changed for half a second, and the tap that fell in that half second
 /// never focused the field. So the target holds still once its frame and the screen's pixels inside it read the same
 /// twice in a row, or its frame holds still while the screen's picture alternates (`PhoneSteadyTarget`, INF-4886).
-@MainActor func waitForSteadyTarget(_ element: XCUIElement, timeout: TimeInterval = 10) {
-    _ = waitForTarget(element, timeout: timeout) { _ in true }
+/// Returns the reading it settled on, or its last reading when it failed.
+@discardableResult @MainActor func waitForSteadyTarget(_ element: XCUIElement, timeout: TimeInterval = 10) -> PhoneTargetReading? {
+    waitForTarget(element, timeout: timeout) { _ in true }
 }
+
+/// Points a second for a drag whose travel a check measures. Holding still before the lift does not always stop a glide:
+/// in phone run 51725918896 the app stalled for 0.27 s mid-drag, and a 125 point drag at 300 points a second glided
+/// 148 points on after a 0.6 s hold. A glide runs about half its speed in points, so at this one it stays within 15.
+let phoneNoGlideSpeed: CGFloat = 30
 
 /// INF-1477 / INF-1541 piece 1: XCTest no longer waits out a view's entrance either, and a control that has just appeared
 /// can read no tap point yet: on a busy iPad the sidebar's first group read none right after it appeared. So a check that
@@ -294,6 +336,7 @@ func phoneTargetCrop(frame: CGRect, screen: CGRect, scale: CGFloat, orientation:
 /// below proves the tap reached it.
 @MainActor func focusForPhoneTyping(_ input: XCUIElement, in app: XCUIApplication, overWebContent: Bool = false) {
     XCTAssertTrue(input.waitForPresence(timeout: 10), app.debugDescription)
+    if !overWebContent && !input.isHittable { chromeBackOnPhone(in: app) }
     let window = app.windows.firstMatch
     let reachable = { overWebContent ? window.frame.contains(input.frame) : input.isHittable }
     XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in input.isEnabled && reachable() },
@@ -303,8 +346,12 @@ func phoneTargetCrop(frame: CGRect, screen: CGRect, scale: CGFloat, orientation:
     // known interruption before observing focus; send no tap beyond tapOnPhone's proven second one, and no priming text.
     // INF-1525: the guide rises with the keyboard, after the tap returns, so look for it only once
     // the keyboard or the guide is up; reading it at once missed it and typing found no focus.
+    // INF-17139: the guide takes the keys' place only as the keyboard finishes rising. In phone run 51471799742 the keys
+    // read first and the guide came up to 0.45 s later, so one look then missed it, and the panel card's keyboard check
+    // found no keys to measure from. Without the guide, the keys must hold still before the last look for it.
     let guide = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
-    XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in app.keyboards.firstMatch.exists || guide.exists },
+    var keys = PhoneSteadyTarget()
+    XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in guide.exists || keys.read(readPhoneTarget(app.keyboards.firstMatch)) != nil },
         object: input, timeout: 10), .completed, app.debugDescription)
     if guide.exists {
         tapOnPhone(app.buttons["Continue"])

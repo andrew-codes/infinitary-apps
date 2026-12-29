@@ -23,6 +23,13 @@ export class ModelWaitError extends Error {
  */
 export class NotAcceptedError extends Error {}
 
+/** What an open or its check threw, as the conversation not being accepted. */
+export function notAccepted(caught: unknown): NotAcceptedError {
+  return new NotAcceptedError(caught instanceof Error ? caught.message : String(caught), {
+    cause: caught,
+  });
+}
+
 /**
  * An open that surely opened nothing - it failed here, or its computer
  * answered that nothing opened - on a model it keeps: no words went, so

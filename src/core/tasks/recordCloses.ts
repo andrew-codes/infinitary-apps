@@ -1,3 +1,4 @@
+import { englishOf, type Said, said, saidLine } from "@shared/i18n/said";
 import type { DropEffects } from "@shared/tasks";
 import { seatTool } from "../axi/appToolWords";
 import type { TaskEventActor } from "../storage/taskEventStore";
@@ -18,6 +19,11 @@ export type CloseInput = {
   actor: TaskEventActor;
   /** The feed-ready line; a default is phrased from the reason. */
   text?: string;
+  /**
+   * The line as a fact, in place of `text`: its English is the line, and the
+   * record words it in the reader's language (docs/i18n.md, "Saved facts").
+   */
+  said?: Said;
   error?: string;
   /** Extra facts the close records, e.g. an escalation's `escalated_to`. */
   data?: Record<string, unknown>;
@@ -40,29 +46,53 @@ export type CloseInput = {
 export function carriedOnClose<A extends TaskEventActor>(
   carrier: Pick<TaskRecord, "id" | "key">,
   actor: A,
-): CloseInput & { status: "done"; reason: "superseded"; actor: A; text: string } {
+): CloseInput & { status: "done"; reason: "superseded"; actor: A; text: string; said: Said } {
   const key = keyOrId(carrier);
+  const carried = said("feedCarriedOnBy", { key });
   return {
     status: "done",
     reason: "superseded",
     actor,
-    text: `Carried on by ${key}`,
+    text: englishOf(carried),
+    said: carried,
     data: { replacedBy: carrier.id, carriedBy: key },
   };
 }
 
-function defaultCloseText(input: CloseInput): string {
+/** The line a close with no words of its own saves, phrased from its reason. */
+function defaultCloseSaid(input: CloseInput): Said {
   switch (input.reason) {
     case "landed":
-      return `landed${input.delivery?.landedMode ? ` (${input.delivery.landedMode})` : ""}`;
+      switch (input.delivery?.landedMode) {
+        case "fast-forward":
+          return said("recordClosedLandedFastForward");
+        case "merge":
+          return said("recordClosedLandedMerge");
+        case "pr":
+          return said("recordClosedLandedPr");
+        default:
+          return said("recordClosedLanded");
+      }
     case "merged":
-      return "merged";
+      return said("recordClosedMerged");
     case "released":
-      return "released through an external process";
+      return said("recordClosedReleased");
     case "failed":
-      return `failed: ${input.error ?? "unknown error"}`;
-    default:
-      return input.reason;
+      return input.error
+        ? said("recordClosedFailed", { error: input.error })
+        : said("recordClosedFailedUnknown");
+    case "answered":
+      return said("recordClosedAnswered");
+    case "settled":
+      return said("recordClosedSettled");
+    case "finished":
+      return said("recordClosedFinished");
+    case "cancelled":
+      return said("recordClosedCancelled");
+    case "discarded":
+      return said("recordClosedDiscarded");
+    case "superseded":
+      return said("recordClosedSuperseded");
   }
 }
 
@@ -112,7 +142,7 @@ export class RecordCloses {
           status: "dropped",
           reason: "superseded",
           actor: input.actor,
-          text: `superseded - "${record.title}" (${keyOrId(record)}) was dropped`,
+          said: said("recordClosedParentDropped", { title: record.title, key: keyOrId(record) }),
         });
         dropped.push(this.writer.mustGet(descendant.id));
       }
@@ -131,7 +161,9 @@ export class RecordCloses {
         status: "dropped",
         reason: replacement ? "superseded" : "cancelled",
         actor: input.actor,
-        text: input.text ?? `dropped - ${input.reason}`,
+        ...(input.text !== undefined
+          ? { text: input.text }
+          : { said: said("recordClosedDroppedWhy", { why: input.reason }) }),
         ...(closingSentence || replacement
           ? {
               data: {
@@ -184,6 +216,10 @@ export class RecordCloses {
    */
   close(id: string, input: CloseInput): void {
     const at = this.writer.now();
+    // A line given as words alone reads in English in every language.
+    const given = input.said ? englishOf(input.said) : input.text;
+    const line =
+      given === undefined ? saidLine(defaultCloseSaid(input)) : { text: given, said: input.said };
     const run = this.writer.write(() => {
       const record = this.writer.mustGet(id);
       const action = record.delivery?.captainAction;
@@ -215,13 +251,15 @@ export class RecordCloses {
               ...(unsent ? { writeAsks: asks?.filter((ask) => ask.sentAt !== undefined) } : {}),
               ...(allowed ? { integrationDeclines: undefined } : {}),
             })
-          : record.delivery;
+          : record.delivery
+            ? { ...record.delivery }
+            : null;
       if (input.status === "dropped" && delivery?.captainAction) {
         delivery.captainAction = {
           ...delivery.captainAction,
           state: "cancelled",
           completedAt: at,
-          cancelledReason: input.text ?? input.reason,
+          cancelledReason: given ?? input.reason,
           ...(typeof input.data?.carriedBy === "string" ? { carriedBy: input.data.carriedBy } : {}),
         };
       }
@@ -230,16 +268,25 @@ export class RecordCloses {
       // (INF-3366).
       if (record.placement)
         this.tasks.placement.releasePlacement(id, record.placement.snapshot.orderId, "ended");
+      // Its start attempt ends too: a Start still waiting for the first mate
+      // when the task closed would otherwise read Starting beside the close.
+      this.tasks.starts.clearStartAttempt(id);
       this.writer.patch(id, {
         status: input.status,
         activity: null,
         closedReason: input.reason,
         closedAt: at,
+        merges: this.writer.mergeWrites(record, delivery, input.delivery ?? {}, {
+          reason: input.reason,
+          at,
+        }),
         gate: null,
         delivery,
         pendingSettle: null,
         updatedAt: at,
       });
+      // Every close ends the task's stay in its own write (docs/helper/stay-holder.md).
+      this.tasks.placement.endStay(id);
       if (input.reason === "merged" || input.reason === "landed") {
         this.tasks.delivery.activateRequiredActions(id, undefined, true);
         this.tasks.delivery.activateAfterMergeSteps(id, input.actor);
@@ -250,12 +297,13 @@ export class RecordCloses {
         at,
         actor: input.actor,
         kind: CLOSE_EVENT_KIND[input.reason],
-        text: input.text ?? defaultCloseText(input),
+        text: line.text,
         data: {
           status: input.status,
           reason: input.reason,
           ...(input.error ? { error: input.error } : {}),
           ...(input.data ?? {}),
+          ...(line.said ? { said: line.said } : {}),
         },
         ...(input.feed === false ? { feed: false } : {}),
       });

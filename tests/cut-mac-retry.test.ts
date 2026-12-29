@@ -77,7 +77,16 @@ describe("an alpha cut's retry of a hosted Mac lane GitHub never placed", () => 
               needs: {
                 resolve: {
                   ...pass,
-                  outputs: { verify_required: "true", main_journeys: reused, installer_source: "" },
+                  outputs: {
+                    verify_required: "true",
+                    main_journeys: reused,
+                    // A cut that reuses main's journeys names the run it reuses.
+                    main_run:
+                      reused === "true"
+                        ? "https://github.com/infinitary-labs/infinitary/actions/runs/41600000001"
+                        : "",
+                    installer_source: "",
+                  },
                 },
                 ...Object.fromEntries(
                   [
@@ -94,6 +103,8 @@ describe("an alpha cut's retry of a hosted Mac lane GitHub never placed", () => 
                 ),
                 verify: { result: verify },
                 "mac-retry": { result: retried },
+                // The probe's own job runs only for a cut that reuses main's run.
+                "live-catalog": { result: reused === "true" ? "success" : "skipped" },
               },
             };
             const passed =

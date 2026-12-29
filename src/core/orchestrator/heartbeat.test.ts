@@ -1,19 +1,22 @@
 /**
  * The heartbeat (INF-6664 piece 2; docs/automation.md, "The heartbeat"), as
  * the captain chose its cadence on the plan: a beat only when one of the two
- * reasons holds - a changed or due handoff, or the first mate's cache
+ * reasons holds - a standing row due its look, or the first mate's cache
  * about to end after a quiet spell on a seat whose cache lasts an hour.
  * The gaps come from the plan's measured record of the first mate: quiet
  * gaps of 44.5 minutes kept the cache, the one gap of 61.8 minutes lost it,
  * and a cold read took 23.4% of its input from the cache.
  */
 
+import { join } from "node:path";
 import type { BatchRecord } from "@shared/batches";
 import { HEARTBEAT_RULE_ID } from "@shared/heartbeat";
 import type { DecisionRecord } from "@shared/provenance";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
+import type { RunbookRule } from "@shared/runbookRules";
 import { describe, expect, it } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
+import { runbookRulesOf } from "../runbooks/runbookFiles";
 import { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { ScheduleStore } from "../storage/scheduleStore";
@@ -21,11 +24,19 @@ import { FIRSTMATE_USAGE_TASK_ID, UsageStore } from "../storage/usageStore";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { AskEnding } from "./askEnding";
-import { HEARTBEAT_LINE, heartbeatBeat, heartbeatDue, heartbeatFacts } from "./heartbeat";
+import { heartbeatBeat, heartbeatDue, heartbeatFacts } from "./heartbeat";
 import { IdleLadder, type IdleLadderHost } from "./idleLadder";
-import { BROUGHT_RULE_REFUSAL, Scheduler } from "./scheduler";
+import { broughtRuleRefusal } from "./runbookRuleKeeper";
+import { Scheduler } from "./scheduler";
 
 const MINUTE = 60_000;
+/** The rule the Heartbeat runbook's folder brings, read as the app reads it. */
+const RULE = ((): RunbookRule => {
+  const [rule] = runbookRulesOf(join(process.cwd(), "resources/runbooks/heartbeat"), "UTC");
+  if (!rule) throw new Error("The Heartbeat runbook brings no rule.");
+  return rule;
+})();
+const HEARTBEAT_LINE = RULE.prompt;
 /** Nov 24, 2026, 1:00 PM UTC. */
 const T0 = Date.UTC(2026, 10, 24, 13, 0);
 
@@ -100,7 +111,16 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
   const notes: string[] = [];
   /** The projects the standing list reads batch lines from. */
   const projects: { id: string; name: string; batch?: BatchRecord }[] = [];
+  /** Whether the Heartbeat runbook serves, as its switch says. */
+  let on = false;
   const scheduler = new Scheduler({
+    runbookRules: () =>
+      on
+        ? {
+            serving: new Map([["heartbeat", { name: "Heartbeat", builtin: true }]]),
+            rules: [{ id: HEARTBEAT_RULE_ID, runbook: "heartbeat", rule: RULE }],
+          }
+        : { serving: new Map(), rules: [] },
     store: schedules,
     notify: (wake, origin) => inbox.enqueue(FIRSTMATE_RECIPIENT, wake, undefined, origin),
     inbox,
@@ -108,7 +128,7 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
       if (event.type === "firstmate_note") notes.push(event.text);
     },
     now,
-    heartbeat: (at) =>
+    heartbeat: (at, line) =>
       heartbeatBeat(
         {
           schedules,
@@ -124,10 +144,25 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
             servesTurn: () => false,
           } as unknown as IdleLadderHost),
           repos: { list: () => projects },
+          capacity: { plans: () => [], computers: () => [] },
         },
         at,
+        line,
       ),
   });
+  /** A begun task whose crewmate's turn ended at `at`, with nothing since. */
+  const standing = (id: string, at: number) => {
+    const kept = clock.now;
+    clock.now = at;
+    const task = seedTask(tasks, { id, title: `Task ${id}`, status: "idle", createdAt: at });
+    clock.now = kept;
+    return task;
+  };
+  /** The Heartbeat runbook's switch, which keeps the rules as a switch does. */
+  const keep = (value: boolean) => {
+    on = value;
+    scheduler.keepRunbookRules();
+  };
   /**
    * One first mate request ending now. Its default is the plan's median quiet
    * turn: 157,398 tokens read from the cache and 2,326 written.
@@ -155,19 +190,32 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
     scheduler.noteDecision(turn(started, clock.now, ids), "Found: nothing needed me.");
   };
   /** Tick once a minute until `until`, handling each beat as it comes; answers when each beat went out. */
-  const run = (until: number, cache?: Cache) => {
+  const run = (until: number, cache?: Cache, answer?: () => void) => {
     const fired: number[] = [];
     while (clock.now < until) {
       clock.now += MINUTE;
       scheduler.tick(clock.now);
       if (beats().length > 0) {
         fired.push(clock.now);
+        answer?.();
         handle(cache);
       }
     }
     return fired;
   };
+  /** The first mate lets a task's row wait, saying what else it weighed. */
+  const letWait = (id: string) =>
+    expect(
+      inbox.looks.noteWait(id, {
+        at: now(),
+        weighed: "Start it now.",
+        why: "Its base lands first.",
+      }),
+    ).toBe(true);
   return {
+    keep,
+    letWait,
+    standing,
     db,
     clock,
     tasks,
@@ -184,10 +232,10 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
 }
 
 describe("the heartbeat rule", () => {
-  it("comes with the runbook's wake as one captain-requested rule every 55 minutes, and goes with it", () => {
+  it("comes with the runbook's rule file as one captain-requested rule every 55 minutes, and goes with it", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
-    f.scheduler.keepBrought(true);
+    f.keep(true);
+    f.keep(true);
     expect(f.scheduler.rules()).toEqual([
       {
         id: HEARTBEAT_RULE_ID,
@@ -199,23 +247,23 @@ describe("the heartbeat rule", () => {
         name: "Heartbeat",
         state: "enabled",
         revision: 1,
-        brought: "heartbeat",
+        runbook: { id: "heartbeat", key: "heartbeat" },
       },
     ]);
-    f.scheduler.keepBrought(false);
+    f.keep(false);
     expect(f.scheduler.rules()).toEqual([]);
   });
 
   it("keeps a paused rule paused across starts, and keeps its runs once the runbook goes off", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.request();
     expect(f.run(T0 + 60 * MINUTE)).toEqual([T0 + 55 * MINUTE]);
     f.scheduler.pause(HEARTBEAT_RULE_ID);
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     expect(f.scheduler.rule(HEARTBEAT_RULE_ID).state).toBe("paused");
-    f.scheduler.keepBrought(false);
-    f.scheduler.keepBrought(true);
+    f.keep(false);
+    f.keep(true);
     expect(f.scheduler.rule(HEARTBEAT_RULE_ID).state).toBe("enabled");
     expect(f.scheduler.history(HEARTBEAT_RULE_ID).map((run) => run.firedAt)).toEqual([
       T0 + 55 * MINUTE,
@@ -224,22 +272,22 @@ describe("the heartbeat rule", () => {
 
   it("refuses an edit or a delete, naming where it goes, and leaves the rule as it was", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     const before = f.scheduler.rule(HEARTBEAT_RULE_ID);
+    const refusal = broughtRuleRefusal("Heartbeat");
     expect(() => f.scheduler.update(HEARTBEAT_RULE_ID, { prompt: "Something else." })).toThrow(
-      BROUGHT_RULE_REFUSAL,
+      refusal,
     );
-    expect(() => f.scheduler.update(HEARTBEAT_RULE_ID, {}, { enable: true })).toThrow(
-      BROUGHT_RULE_REFUSAL,
-    );
-    expect(() => f.scheduler.cancel(HEARTBEAT_RULE_ID)).toThrow(BROUGHT_RULE_REFUSAL);
-    expect(BROUGHT_RULE_REFUSAL).toContain("Settings, Runbooks");
+    expect(() => f.scheduler.update(HEARTBEAT_RULE_ID, {}, { enable: true })).toThrow(refusal);
+    expect(() => f.scheduler.cancel(HEARTBEAT_RULE_ID)).toThrow(refusal);
+    expect(refusal).toContain("the Heartbeat runbook");
+    expect(refusal).toContain("Settings, Runbooks");
     expect(f.scheduler.rule(HEARTBEAT_RULE_ID)).toEqual(before);
   });
 
   it("pauses and resumes like any rule, and Pause all pauses it", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     expect(f.scheduler.pause(HEARTBEAT_RULE_ID).state).toBe("paused");
     expect(f.scheduler.resume(HEARTBEAT_RULE_ID).state).toBe("enabled");
     expect(f.scheduler.pauseAll()).toBe(1);
@@ -250,7 +298,7 @@ describe("the heartbeat rule", () => {
 describe("when a beat goes out", () => {
   it("sends one beat in a 61.8-minute quiet gap, 50 minutes after the last request ended", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.clock.now = T0 + 60 * MINUTE;
     f.request();
     expect(f.run(T0 + 60 * MINUTE + 61.8 * MINUTE)).toEqual([T0 + 110 * MINUTE]);
@@ -258,7 +306,7 @@ describe("when a beat goes out", () => {
 
   it("sends none in a 44.5-minute quiet gap", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.clock.now = T0 + 60 * MINUTE;
     f.request();
     expect(f.run(T0 + 60 * MINUTE + 44.5 * MINUTE)).toEqual([]);
@@ -266,7 +314,7 @@ describe("when a beat goes out", () => {
 
   it("rests after twelve quiet beats in a row until the first mate's next turn", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.request();
     const fired = f.run(T0 + 14 * 55 * MINUTE);
     expect(fired).toHaveLength(12);
@@ -278,128 +326,97 @@ describe("when a beat goes out", () => {
 
   it("rests after a beat that read 23% of its input from the cache, until another turn", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.request();
     expect(f.run(T0 + 3 * 55 * MINUTE, COLD)).toEqual([T0 + 55 * MINUTE]);
     f.request();
     expect(f.run(f.clock.now + 51 * MINUTE)).toHaveLength(1);
   });
 
-  it("sends no quiet beat on a seat whose cache life is not known, but sends a new row", () => {
+  it("sends no quiet beat on a seat whose cache life is not known, but sends a due row", () => {
     const f = fixture("openai-codex");
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.request();
     expect(f.run(T0 + 3 * 55 * MINUTE)).toEqual([]);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    seedTask(f.tasks, {
-      id: "p2",
-      title: "Piece 2",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: f.clock.now,
-    });
-    expect(f.tasks.starts.declareCaptainStop("p2", "firstmate")).toEqual({
-      ok: true,
-      changed: true,
-    });
+    f.standing("p2", f.clock.now - 2 * 60 * MINUTE);
     const at = f.clock.now;
     expect(f.run(at + 2 * MINUTE)).toEqual([at + MINUTE]);
   });
 
-  it("carries the standing list, marks its new rows told, and does not send them again", () => {
+  it("carries the standing work, saves each look, and sends an answered row again only once its standing time doubles", () => {
     const f = fixture("openai-codex");
-    f.scheduler.keepBrought(true);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    const parked = seedTask(f.tasks, {
-      id: "p4",
-      title: "Piece 4",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: T0,
-    });
-    f.tasks.starts.declareCaptainStop("p4", "firstmate");
-    f.clock.now = T0 + 54 * MINUTE;
-    f.scheduler.tick(f.clock.now);
-    f.clock.now = T0 + 55 * MINUTE;
-    f.scheduler.tick(f.clock.now);
+    f.keep(true);
+    const task = f.standing("p4", T0);
+    for (const minute of [55, 119]) {
+      f.clock.now = T0 + minute * MINUTE;
+      f.scheduler.tick(f.clock.now);
+      expect(f.beats()).toEqual([]);
+    }
+    const first = T0 + 120 * MINUTE;
+    f.clock.now = first;
+    f.scheduler.tick(first);
     const [row] = f.beats();
     if (row?.facts?.kind !== "scheduled") throw new Error("No beat went out.");
     expect(row.facts.prompt.startsWith(`${HEARTBEAT_LINE}\n\n`)).toBe(true);
-    expect(row.facts.prompt).toContain(parked.key);
+    expect(row.facts.prompt).toContain(task.key);
     expect(row.facts.captainRequested).toBe(true);
-    expect(f.inbox.woken("p4", `standing:${T0}:0`)).toBe(true);
+    expect(f.inbox.looks.inspectionAt("p4")).toBe(first);
     f.inbox.ack([row.id]);
-    f.scheduler.noteDecision(turn(f.clock.now, f.clock.now + MINUTE, [row.id]));
-    // The same row a day later is new again (its 1-day mark); before that, nothing.
-    expect(f.run(T0 + 24 * 60 * MINUTE - MINUTE)).toEqual([]);
-    expect(f.run(T0 + 24 * 60 * MINUTE)).toEqual([T0 + 24 * 60 * MINUTE]);
+    f.letWait("p4");
+    f.scheduler.noteDecision(turn(first, first + MINUTE, [row.id]));
+    expect(f.run(T0 + 20 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual(
+      [4, 8, 16].map((hour) => T0 + hour * 60 * MINUTE),
+    );
   });
 
-  it("sends a beat when a new batch forms without a change in line, and again at the next one (INF-12070 fix 2)", () => {
-    // INF-10838: approved into the line, its crewmate idle, while batches
-    // formed without it and no beat came on a seat whose cache life is not known.
+  // The captain: "how can we treat that task as not progressing, and let first mate figure out this
+  // solution by itself, especially during heartbeat?" 79% of the rows in 188 past beats got no word.
+  it("sends a beat every 55 minutes about a row nobody answered, until it is answered", () => {
     const f = fixture("openai-codex");
-    f.scheduler.keepBrought(true);
-    const first = T0 + 3 * 60 * MINUTE;
-    expect(f.run(first - 60 * MINUTE)).toEqual([]);
-    const task = seedTask(f.tasks, {
-      id: "phone-time",
-      title: "Show where a task's time went on the phone",
-      status: "completed",
-    });
-    f.tasks.turns.recordReport(task.id, {
-      text: "The change is in line for the next batch.",
-      declared: {
-        workWait: {
-          owner: "batch maintainer",
-          end: "the next batch forms",
-          outside: true,
-          observation: "The approved change is waiting in line.",
-          cheapestWay: "Wait for the batch to form.",
+    f.keep(true);
+    f.standing("p4", T0);
+    const first = T0 + 120 * MINUTE;
+    // Each turn takes a minute, and the next beat counts from the last one's firing.
+    const beats = f.run(first + 3 * 55 * MINUTE);
+    expect(beats).toEqual([0, 55, 110, 165].map((minute) => first + minute * MINUTE));
+    f.letWait("p4");
+    expect(f.run(T0 + 9 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual([
+      T0 + 8 * 60 * MINUTE,
+    ]);
+  });
+
+  // INF-10838: approved into the line, its crewmate idle, while batches formed without it and no
+  // beat came on a seat whose cache life is not known (INF-12070).
+  it("sends a beat about a change two batches formed without, by its own clock and not at each batch", () => {
+    const f = fixture("openai-codex");
+    f.keep(true);
+    const task = f.standing("phone-time", T0);
+    const batch: BatchRecord = {
+      line: [
+        {
+          taskId: "phone-time",
+          branch: "inf/phone-time",
+          head: "c85a434".padEnd(40, "0"),
+          title: "feat(phone): show where a task's time went",
+          body: "Shows where a task's time went.",
+          at: T0,
         },
-      },
-    });
-    f.tasks.turns.markIdle("phone-time");
-    const change = {
-      taskId: "phone-time",
-      branch: "inf/phone-time",
-      head: "c85a434".padEnd(40, "0"),
-      title: "feat(phone): show where a task's time went",
-      body: "Shows where a task's time went.",
-      at: f.clock.now,
+      ],
+      receipts: [],
+      leftOut: [],
+      formed: T0 + 60 * MINUTE,
     };
-    const batch: BatchRecord = { line: [change], receipts: [], leftOut: [] };
     f.projects.push({ id: "infinitary", name: "infinitary", batch });
-    // In line, before any batch formed after it: no beat.
-    expect(f.run(first - MINUTE)).toEqual([]);
-    batch.formed = first;
-    // The handled beat recorded only Found, not a move on this passed-over change.
-    expect(f.run(first + 3 * 60 * MINUTE - MINUTE)).toEqual([first, first + 2 * 60 * MINUTE]);
-    const next = first + 3 * 60 * MINUTE;
-    batch.formed = next;
-    expect(f.run(next)).toEqual([next]);
-    expect(f.inbox.woken(task.id, `standing:${next}:0`)).toBe(true);
+    const answer = () => f.letWait("phone-time");
+    expect(f.run(T0 + 3 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 2 * 60 * MINUTE]);
+    batch.formed = T0 + 3 * 60 * MINUTE;
+    expect(f.run(T0 + 5 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 4 * 60 * MINUTE]);
+    expect(f.inbox.looks.inspectionAt(task.id)).toBe(T0 + 4 * 60 * MINUTE);
   });
 
   it("drops a beat due while the app was closed, sends none once the cache's hour ended, and none while one still waits", () => {
     const f = fixture();
-    f.scheduler.keepBrought(true);
+    f.keep(true);
     f.request();
     f.clock.now = T0 + 3 * 60 * MINUTE;
     f.scheduler.tick(f.clock.now, { catchUp: true });
@@ -413,28 +430,12 @@ describe("when a beat goes out", () => {
     f.request();
     const warmed = f.clock.now;
     expect(f.run(warmed + 50 * MINUTE)).toEqual([warmed + 50 * MINUTE]);
-    // Unhandled, a beat waits; a later tick past the next mark sends no second one, even for a new row.
+    // Unhandled, a beat waits; a later tick past the next mark sends no second one, even for a due row.
     f.request();
     f.clock.now += 55 * MINUTE;
     f.scheduler.tick(f.clock.now);
     expect(f.beats()).toHaveLength(1);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    seedTask(f.tasks, {
-      id: "p2",
-      title: "Piece 2",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: f.clock.now,
-    });
-    f.tasks.starts.declareCaptainStop("p2", "firstmate");
+    f.standing("p2", f.clock.now - 2 * 60 * MINUTE);
     f.clock.now += 60 * MINUTE;
     f.scheduler.tick(f.clock.now);
     expect(f.beats()).toHaveLength(1);
@@ -452,7 +453,7 @@ describe("what a check reads", () => {
         for (const beatAgo of [undefined, 54, 55])
           for (const requestAgo of [undefined, 49, 50, 57, 58]) {
             const f = fixture(seat);
-            f.scheduler.keepBrought(true);
+            f.keep(true);
             if (beatAgo !== undefined) {
               const firedAt = now - beatAgo * MINUTE;
               f.schedules.recordFire(
@@ -487,6 +488,7 @@ describe("what a check reads", () => {
               schedules: f.schedules,
               usage: {
                 lastReading: (taskId: string) => f.usage.lastReading(taskId),
+                firstReadingAt: () => undefined,
                 readingsSince: (taskId: string, since: number) => {
                   reads += 1;
                   return f.usage.readingsSince(taskId, since);
@@ -496,6 +498,7 @@ describe("what a check reads", () => {
               inbox: f.inbox,
               waits: new IdleLadder({ tasks: f.tasks } as IdleLadderHost),
               repos: { list: () => [] },
+              capacity: { plans: () => [], computers: () => [] },
             };
             const answer = heartbeatDue(heartbeatFacts(host, newRow), now);
             // docs/automation.md, "The heartbeat": 55 minutes since the last beat, then a new

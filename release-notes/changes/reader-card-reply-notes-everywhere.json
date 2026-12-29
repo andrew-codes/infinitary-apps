@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-card-reply-notes-everywhere",
+      "reason": "Agent reads only: the first mate's turn, a card read, the open-work read, a reader's own timeline and a brief built on its answer now mark an unsafe data reader's card words, its pointed-at excerpts, their places and its option labels, in a reply typed under its card; people's screens and the saved record stay as they were."
+    }
+  ]
+}

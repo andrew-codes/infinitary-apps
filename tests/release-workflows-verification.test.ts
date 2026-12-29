@@ -1,9 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { createVitest } from "vitest/node";
+import { SECOND_TRY } from "../scripts/batch-stop.mjs";
 import {
   DESKTOP_GROUPS,
   JOURNEY_GROUPS,
@@ -23,7 +25,6 @@ import {
   type MainRun,
   verifyPartlyCoveredMain,
 } from "../scripts/main-alpha-proof.mjs";
-import vitestConfig from "../vitest.config";
 import { E2E_PROJECTS } from "./e2e/lanes.ts";
 import { MAC_ONLY_TAG } from "./e2e/tags.ts";
 import { runJobNames } from "./helpers/ciJobNames";
@@ -31,6 +32,7 @@ import {
   ciJobs,
   githubScript,
   hookedClient,
+  jobStarts,
   journeysRun,
   loadCi,
   loadYamlFile,
@@ -44,6 +46,7 @@ import {
   workflowString,
   workflowValue,
 } from "./helpers/releaseWorkflows";
+import { scratchDir } from "./helpers/scratchDirs";
 
 // INF-2267: portable workflow contracts keep the integration cohort and its isolation;
 // native executable and bundle checks remain in the Mac-listed release-contract file.
@@ -56,7 +59,7 @@ vi.setConfig({ testTimeout: 10_000 });
 // The Mac unit lane's command, keeping its log for an outside pull request's
 // confirm (docs/testing.md, "An outside contributor's pull request").
 const MAC_UNIT_RUN =
-  'set -o pipefail\nmac_tests="$(node scripts/mac-unit-tests.ts)"\npnpm test $mac_tests 2>&1 | tee "$RUNNER_TEMP/lane-tests.log"\n';
+  'set -o pipefail\nmac_tests="$(node scripts/mac-unit-tests.ts --live-catalog "$LIVE_CATALOG")"\npnpm test $mac_tests 2>&1 | tee "$RUNNER_TEMP/lane-tests.log"\n';
 
 describe("the signed channel workflow", () => {
   const release = loadYamlFile(".github/workflows/release.yml") as Workflow;
@@ -91,30 +94,53 @@ describe("the signed channel workflow", () => {
     ).toBe("ubuntu-24.04");
   });
 
-  // The captain's end state, under INF-2508's card: "the e2e journey +
-  // browser tests should all run during the sweep batch" (INF-2505). The
-  // swept batch's sweep is this full check, whose browser test group
-  // installs the browser layer's Chromium and then runs every browser file.
-  it("runs every browser file in the swept batch's check", () => {
+  // INF-18909's approved split: the full batch runs the Browser project exactly
+  // once across two measured groups, each with Chromium and its own confirm.
+  it("runs every Browser file once across the batch's two groups", async () => {
     const batch = loadYamlFile(".github/workflows/batch-checks.yml") as Workflow;
     const sweep = jobOf(batch, "sweep");
     expect(sweep.uses).toBe("./.github/workflows/verify.yml");
-    const groups = verifyLinuxTests((sweep.with ?? {}) as Record<string, unknown>);
-    const steps = groups.find(({ name }) => name.includes("Browser tests"))?.steps ?? [];
-    const chromium = steps.findIndex(({ uses }) =>
-      uses?.endsWith("/.github/actions/browser-chromium"),
-    );
-    // The whole browser project, in one group of one part.
-    const everyBrowserFile = steps.findIndex(
-      ({ run }) =>
-        run === 'pnpm test --project browser --shard=1/1 2>&1 | tee "$RUNNER_TEMP/linux-tests.log"',
-    );
-    expect(chromium).toBeGreaterThanOrEqual(0);
-    expect(everyBrowserFile).toBeGreaterThan(chromium);
-    const projects = (vitestConfig.test?.projects ?? []).map((project) =>
-      typeof project === "object" && "test" in project ? project.test?.name : undefined,
-    );
-    expect(projects).toContain("browser");
+    const groups = verifyLinuxTests({
+      ...sweep.with,
+      trigger: workflowString(String(sweep.with?.trigger), { inputs: { trigger: "Merge batch" } }),
+    }).filter(({ name }) => name.startsWith("Merge batch · Browser tests"));
+    expect(groups.map(({ name }) => name)).toEqual([
+      "Merge batch · Browser tests (Linux; group 1/2)",
+      "Merge batch · Browser tests (Linux; group 2/2)",
+    ]);
+    const confirms: unknown = jobOf(verify, "linux-tests-confirm").strategy?.matrix?.group;
+    if (!Array.isArray(confirms))
+      throw new Error("Expected a literal list of Linux confirm groups");
+    const vitest = await createVitest("test", {
+      root,
+      project: ["browser"],
+      watch: false,
+    });
+    try {
+      const all = await vitest.globTestSpecifications();
+      expect(all.length).toBeGreaterThan(0);
+      const files = (specs: typeof all) => specs.map(({ moduleId }) => moduleId).toSorted();
+      const parts = [];
+      for (const { name, steps } of groups) {
+        expect(confirms).toContain(name.slice("Merge batch · ".length));
+        const chromium = steps.findIndex(({ uses }) =>
+          uses?.endsWith("/.github/actions/browser-chromium"),
+        );
+        const test = steps.findIndex(({ run }) =>
+          /^pnpm test --project browser --shard=\d+\/\d+ /.test(run ?? ""),
+        );
+        expect(chromium).toBeGreaterThanOrEqual(0);
+        expect(test).toBeGreaterThan(chromium);
+        const [, index, count] = /--shard=(\d+)\/(\d+)/.exec(steps[test]?.run ?? "") ?? [];
+        vitest.config.shard = { index: Number(index), count: Number(count) };
+        const part = await new vitest.config.sequence.sequencer(vitest).shard([...all]);
+        expect(part.length).toBeGreaterThan(0);
+        parts.push(...part);
+      }
+      expect(files(parts)).toEqual(files(all));
+    } finally {
+      await vitest.close();
+    }
   });
 
   it("runs each profile's lanes as one matrix, so an omitted lane is absent from the run, never skipped", () => {
@@ -175,6 +201,7 @@ describe("the signed channel workflow", () => {
       "verify",
       "read-mac-retry",
       "mac-retry",
+      "live-catalog",
       "linux",
       "share-page",
       "windows",
@@ -188,6 +215,8 @@ describe("the signed channel workflow", () => {
       "stop",
       "upload",
       "publish",
+      "published",
+      "second-look",
     ]);
     const runner = (name: string) =>
       workflowValue(lane["runs-on"] ?? "", { matrix: { lane: name }, inputs: {}, vars: {} });
@@ -472,7 +501,7 @@ describe("the signed channel workflow", () => {
     const linuxTests = verifyLinuxTests({}).flatMap(({ runs }) =>
       runs.filter((run) => run.startsWith("pnpm test ")),
     );
-    expect(linuxTests).toHaveLength(9);
+    expect(linuxTests).toHaveLength(TEST_GROUPS.length);
     for (const run of linuxTests)
       expect(run).toMatch(
         /^pnpm test( --project [\w-]+)+ --shard=\d+\/\d+ 2>&1 \| tee "\$RUNNER_TEMP\/linux-tests\.log"$/,
@@ -520,6 +549,174 @@ describe("the signed channel workflow", () => {
     });
   }, 15_000);
 
+  /**
+   * The captain's pick in the daily velocity review of 2026-12-22, "a live
+   * pi.dev catalog failure no longer holds a batch": batch #2436 waited 49.6
+   * minutes on src/core/pi/piCatalogProbe.test.ts when pi.dev began serving a
+   * newer model than the starters, with no change at fault. A merge batch's
+   * calls run the probe in a step that warns; an alpha that reuses a batch's
+   * checks runs it alone as its gate, and every other call of verify.yml
+   * keeps it in the unit step that fails the lane.
+   */
+  it("runs the live pi.dev catalog probe as a warning in a merge batch and keeps it a gate on every alpha", () => {
+    const probe = "src/core/pi/piCatalogProbe.test.ts";
+    const unit = (lane.steps ?? []).find((candidate) => candidate.id === "unit");
+    const live = (lane.steps ?? []).find((candidate) => candidate.id === "live-catalog");
+    const unitFiles = (inputs: Record<string, unknown>) => {
+      const mode = workflowValue(String(unit?.env?.LIVE_CATALOG), { inputs });
+      return execFileSync(
+        process.execPath,
+        ["scripts/mac-unit-tests.ts", "--live-catalog", String(mode)],
+        { cwd: root, encoding: "utf8" },
+      )
+        .trim()
+        .split("\n");
+    };
+    const probeStepRuns = (inputs: Record<string, unknown>) =>
+      workflowValue(String(live?.if), {
+        matrix: { lane: "mac-unit" },
+        inputs,
+        steps: { install: { outcome: "success" } },
+      });
+    // Every call of verify.yml in the project's workflows, with what it passes.
+    const calls = readdirSync(join(root, ".github/workflows"))
+      .filter((name) => name.endsWith(".yml"))
+      .flatMap((name) =>
+        Object.entries(loadYamlFile(`.github/workflows/${name}`).jobs ?? {})
+          .filter(([, job]) => (job as { uses?: string }).uses === "./.github/workflows/verify.yml")
+          .map(([id, job]) => ({
+            call: `${name} ${id}`,
+            inputs: ((job as { with?: Record<string, unknown> }).with ?? {}) as Record<
+              string,
+              unknown
+            >,
+          })),
+      );
+    // Each call's mode; a call that names none gates.
+    const modes = Object.fromEntries(
+      calls.map(({ call, inputs }) => [call, String(inputs.live_catalog ?? "gate")]),
+    );
+    expect(
+      Object.entries(modes)
+        .filter(([, mode]) => mode !== "gate")
+        .sort(),
+    ).toEqual([
+      ["batch-checks.yml mac-retry", "warn"],
+      ["batch-checks.yml sweep", "warn"],
+      // An outside pull request runs the batch's selection.
+      ["contributors.yml sweep", "warn"],
+      ["release.yml live-catalog", "only"],
+    ]);
+    expect(modes["release.yml verify"]).toBe("gate");
+    expect(modes["main.yml verify"]).toBe("gate");
+    for (const { call, inputs } of calls) {
+      const mode = modes[call];
+      const files = unitFiles(inputs);
+      if (mode === "only") expect(files, call).toEqual([probe]);
+      else expect(files.includes(probe), call).toBe(mode === "gate");
+      expect(probeStepRuns(inputs), call).toBe(mode === "warn");
+    }
+    expect(unitFiles({ live_catalog: "warn" })).toEqual(
+      MAC_UNIT_FILES.filter((file) => file !== probe),
+    );
+    expect(unitFiles({})).toEqual([...MAC_UNIT_FILES]);
+
+    // The alpha keeps the probe as a gate: one that reuses a batch's or main's
+    // checks, whose verify call runs no Mac unit lane, runs the live-catalog
+    // job, and its zip waits for that job to pass; the update check, upload
+    // and publication wait for the zip.
+    const cut = jobOf(release, "live-catalog");
+    expect(cut.with?.lanes).toBe('["mac-unit"]');
+    const resolve = (main_run: string) => ({
+      resolve: {
+        result: "success",
+        outputs: { verify_required: "true", main_run, main_journeys: main_run ? "true" : "false" },
+      },
+    });
+    const batchRun = "https://github.com/infinitary-labs/infinitary/actions/runs/41600000001";
+    const passed = { result: "success" };
+    // An alpha skips the stable-only Play job above the phone check, so
+    // success() is false for every job after it: the job names its own needs'
+    // results, or GitHub would skip it on every alpha.
+    const afterSkippedPlay = { success: false, failure: false, always: true, cancelled: false };
+    const starts = (main_run: string) =>
+      jobStarts(
+        cut.if ?? "",
+        { needs: { ...resolve(main_run), notes: passed, phone: passed } },
+        afterSkippedPlay,
+      );
+    expect(starts(batchRun)).toBe(true);
+    expect(starts("")).toBe(false);
+    const waits = (job: string, liveCatalog: string, main_run = batchRun, update = passed) =>
+      workflowValue(
+        jobOf(release, job).if ?? "",
+        {
+          inputs: { dry_run: false },
+          needs: {
+            ...resolve(main_run),
+            notes: passed,
+            verify: { result: main_run ? "skipped" : "success" },
+            "mac-retry": { result: "skipped" },
+            "live-catalog": { result: liveCatalog },
+            linux: passed,
+            windows: passed,
+            phone: passed,
+            release: passed,
+            update,
+            "signed-installer": passed,
+            "share-page": passed,
+            upload: passed,
+          },
+        },
+        { success: false, failure: liveCatalog === "failure", always: true, cancelled: false },
+      );
+    expect(jobOf(release, "zip").needs).toContain("live-catalog");
+    expect(waits("zip", "success")).toBe(true);
+    expect(waits("zip", "failure")).toBe(false);
+    expect(waits("zip", "skipped")).toBe(false);
+    // An alpha that ran every lane itself gated on the probe in its unit step.
+    expect(waits("zip", "skipped", "")).toBe(true);
+    // The update check waits for the zip, and the upload and publication for
+    // the update check.
+    expect(jobOf(release, "update").needs).toContain("zip");
+    for (const job of ["upload", "publish"]) {
+      expect(jobOf(release, job).needs, job).toContain("update");
+      expect(waits(job, "success"), job).toBe(true);
+      // The update check skips when the zip job did not run.
+      expect(waits(job, "success", batchRun, { result: "skipped" }), job).toBe(false);
+    }
+
+    // The batch's step itself: a failed probe leaves a warning and a summary
+    // line and the step passes; a passed probe leaves neither.
+    const step = (pnpmStatus: number) => {
+      const dir = scratchDir("infinitary-live-catalog-step-");
+      writeFileSync(join(dir, "pnpm"), `#!/bin/sh\necho "pnpm $*"\nexit ${pnpmStatus}\n`, {
+        mode: 0o755,
+      });
+      const summary = join(dir, "summary.md");
+      writeFileSync(summary, "");
+      const result = spawnSync(
+        "bash",
+        ["--noprofile", "--norc", "-eo", "pipefail", "-c", String(live?.run)],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_STEP_SUMMARY: summary },
+        },
+      );
+      return { ...result, summary: readFileSync(summary, "utf8") };
+    };
+    const failed = step(1);
+    expect(failed.status, failed.stderr).toBe(0);
+    expect(failed.stdout).toContain(`pnpm test ${probe}`);
+    expect(failed.stdout).toContain("::warning title=Live pi.dev catalog probe failed::");
+    expect(failed.summary).toContain("### Live pi.dev catalog probe failed");
+    const quiet = step(0);
+    expect(quiet.status, quiet.stderr).toBe(0);
+    expect(quiet.stdout).not.toContain("::warning");
+    expect(quiet.summary).toBe("");
+  });
+
   // INF-2074's sign-early, the captain's checked fix: "Build and sign an
   // alpha while its checks run, and publish only after they pass." The
   // signing job waits for the notes and the phone, never for a verify lane or the Linux packages; the update check, the
@@ -549,10 +746,13 @@ describe("the signed channel workflow", () => {
         const needs = {
           resolve: {
             result: "success",
-            outputs: { verify_required: required },
+            // No main run to reuse, so the cut runs every lane itself and
+            // skips the live pi.dev catalog job.
+            outputs: { verify_required: required, main_run: "" },
           },
           notes: { result: "success" },
           verify: { result },
+          "live-catalog": { result: "skipped" },
           linux: { result: "success" },
           windows: { result: "success" },
           phone: { result: "success" },
@@ -1083,11 +1283,11 @@ describe("an alpha from a push a batch partly covered", () => {
     );
     expect(full).toEqual(JOURNEY_GROUPS);
     // A name no lane has runs nothing and fails instead.
-    expect(() => selectLanes(["browser", "brwoser"])).toThrow("verify.yml has no lane brwoser.");
+    expect(() => selectLanes(["browser-1", "brwoser"])).toThrow("verify.yml has no lane brwoser.");
   });
 
   it("proves main from the batch's first-try lanes and main's own, and leaves the alpha the serial journeys", () => {
-    const { run, jobs } = mainRun(["browser"]);
+    const { run, jobs } = mainRun(["browser-1", "browser-2"]);
     const proof = verifyPartlyCoveredMain(
       run,
       jobs,
@@ -1104,9 +1304,10 @@ describe("an alpha from a push a batch partly covered", () => {
       journeys: false,
       missing: serialLanes,
     });
-    expect(proof.lanes.main).toEqual(["browser"]);
+    expect(proof.lanes.main).toEqual(["browser-1", "browser-2"]);
     expect(proof.lanes.alpha).toEqual(serialLanes);
-    expect(proof.lanes.batch).not.toContain("browser");
+    expect(proof.lanes.batch).not.toContain("browser-1");
+    expect(proof.lanes.batch).not.toContain("browser-2");
     expect(proof.lanes.batch).toContain("parallel");
     // A main run that did not rerun the lane its batch left is refused.
     const none = mainRun([]);
@@ -1121,7 +1322,7 @@ describe("an alpha from a push a batch partly covered", () => {
         recorded.tree,
       ),
     ).toThrow(
-      `Neither batch run ${recorded.run.id} on its first try nor main's run passed browser.`,
+      `Neither batch run ${recorded.run.id} on its first try nor main's run passed browser-1, browser-2.`,
     );
     // A batch run on other files proves nothing.
     expect(() =>
@@ -1139,7 +1340,7 @@ describe("an alpha from a push a batch partly covered", () => {
 
   it("runs only the journey lanes main's proof left, beside signing, and records where every lane passed", async () => {
     // The release's own proof step, reading the two runs from GitHub.
-    const { run, jobs } = mainRun(["browser"]);
+    const { run, jobs } = mainRun(["browser-1", "browser-2"]);
     const script = (jobOf(release, "resolve").steps ?? []).find(
       (candidate) => candidate.id === "main-proof",
     )?.with?.script;
@@ -1182,7 +1383,7 @@ describe("an alpha from a push a batch partly covered", () => {
       journeys: "false",
       journey_lanes: JSON.stringify(serialLanes),
     });
-    expect(summaries[0]).toContain(`main's run ${mainUrl} passed browser`);
+    expect(summaries[0]).toContain(`main's run ${mainUrl} passed browser-1, browser-2`);
 
     // The alpha's desktop checks run the serial journeys alone.
     const shown = runJobNames("release.yml", {
@@ -1230,7 +1431,7 @@ describe("an alpha from a push a batch partly covered", () => {
     const omitted = String(workflowValue(String(record?.env?.OMITTED), { needs: { resolve } }));
     expect(omitted).toMatch(
       new RegExp(
-        `^linux-checks, mac, mac-unit, unit-1, .* passed in batch run ${recorded.run.html_url} on its first try; browser passed in rolling main ${mainUrl}; not repeated here$`,
+        `^linux-checks, mac, mac-unit, unit-1, .* passed in batch run ${recorded.run.html_url} on its first try; browser-1, browser-2 passed in rolling main ${mainUrl}; not repeated here$`,
       ),
     );
   });
@@ -1239,21 +1440,27 @@ describe("an alpha from a push a batch partly covered", () => {
     const script = (jobOf(release, "resolve").steps ?? []).find(
       (candidate) => candidate.id === "verification",
     )?.with?.script;
-    const { run: main, jobs: mainJobs } = mainRun(["browser"]);
+    const { run: main, jobs: mainJobs } = mainRun(["browser-1", "browser-2"]);
     const alphaUrl = `https://github.com/${repository}/actions/runs/123`;
-    const promote = async (groups: number[]) => {
+    const updateCheck = "Apply published-alpha update (Mac; Apple silicon)";
+    const promote = async (
+      groups: number[],
+      updates: Record<string, string> = { [updateCheck]: "success" },
+    ) => {
       const lead = "Automatic alpha · ";
       const alphaJobs = [
         `${lead}Desktop checks / ${lead}Check verification request`,
         ...groups.map((group) => serialJob(lead, group)),
-        `${lead}Published-alpha update check / ${lead}Apply published-alpha update (Mac; Apple silicon)`,
+        ...Object.keys(updates).map(
+          (name) => `${lead}Published-alpha update check / ${lead}${name}`,
+        ),
       ].map((name, index) => ({
         id: index + 1,
         name,
         run_id: 123,
         run_attempt: 1,
         status: "completed",
-        conclusion: "success",
+        conclusion: updates[name.split(" · ").at(-1) ?? ""] ?? "success",
       }));
       const outputs: Record<string, string> = {};
       const failures: string[] = [];
@@ -1325,6 +1532,16 @@ describe("an alpha from a push a batch partly covered", () => {
       outputs: { required: "false", alpha_run: alphaUrl },
       failures: [],
     });
+    // An alpha whose update check failed once and passed on its second try
+    // published, so it promotes as any other.
+    const again = `${SECOND_TRY}${updateCheck}`;
+    expect(await promote(every, { [updateCheck]: "failure", [again]: "success" })).toEqual({
+      outputs: { required: "false", alpha_run: alphaUrl },
+      failures: [],
+    });
+    expect(
+      (await promote(every, { [updateCheck]: "failure", [again]: "failure" })).failures,
+    ).toEqual(["Alpha 1.2.3-alpha.130 cannot be promoted: it has no passing update check."]);
     expect((await promote(every.filter((group) => group !== 2))).failures).toEqual([
       `Alpha 1.2.3-alpha.130 cannot be promoted: neither its release run ${alphaUrl} nor the runs it reused passed linux-serial-2.`,
     ]);

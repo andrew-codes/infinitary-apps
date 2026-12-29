@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merge-readings-test-memory",
+      "reason": "Internal: this repository's own test of the kept merge readings shares one ready-made database and closes each copy, so it takes seconds and far less memory. Nothing a person sees in the app changes."
+    }
+  ]
+}

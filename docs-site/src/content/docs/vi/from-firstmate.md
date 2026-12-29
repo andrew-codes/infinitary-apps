@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: Chuyển từ kunchenguid/firstmate
 description: Đưa các dự án, tác vụ đang xếp hàng, tùy chọn lâu dài và tệp bí mật của bạn từ một thư mục kunchenguid/firstmate vào Infinitary mà không thay đổi thư mục đó.
 ---

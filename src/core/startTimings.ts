@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { START_STEPS, type StartStep } from "@shared/startStep";
 
 /**
  * Records how long each named core start step took and writes one `[start]`
@@ -11,7 +12,9 @@ export class StartTimings {
   constructor(
     private readonly log: (line: string) => void = (line) => console.info(line),
     private readonly now: () => number = () => performance.now(),
+    private readonly progress?: (step: StartStep) => void,
   ) {
+    progress?.("saved-data-check");
     this.startedAt = this.now();
     this.lastAt = this.startedAt;
   }
@@ -22,6 +25,10 @@ export class StartTimings {
     const durationMs = Math.max(0, at - this.lastAt);
     this.lastAt = at;
     this.log(`[start] ${step}: ${Math.round(durationMs)} ms`);
+    const names: readonly string[] = START_STEPS;
+    const index = names.indexOf(step);
+    const next = START_STEPS[index + 1];
+    if (index >= 0 && next) this.progress?.(next);
     return durationMs;
   }
 

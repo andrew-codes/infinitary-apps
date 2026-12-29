@@ -1,7 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { CARD_OVERLAY_ATTRIBUTE, CARD_OVERLAY_DEFAULT_KEY } from "@shared/cardOverlay";
+import {
+  CALL_MUTE_DEFAULT_KEY,
+  CARD_OVERLAY_ATTRIBUTE,
+  CARD_OVERLAY_DEFAULT_KEY,
+} from "@shared/cardOverlay";
 import { CARD_CHAT_LABEL } from "@shared/cards";
 import { SYSTEM_WORDS } from "@shared/deviceNames";
 import { chordLabel } from "@shared/keyboard";
@@ -54,6 +58,7 @@ import { removalEntries, screenshot, uninstallerOf } from "./windowsMachine";
 
 const evidence = process.env.INFINITARY_INSTALLED_EVIDENCE;
 const KEY = chordLabel(CARD_OVERLAY_DEFAULT_KEY, "ctrl");
+const MUTE_KEY = chordLabel(CALL_MUTE_DEFAULT_KEY, "ctrl");
 const WINDOWS = SYSTEM_WORDS.windows;
 const GAME_TITLE = "Stand-in borderless game";
 const REPLY = "Add the summary first";
@@ -214,6 +219,64 @@ test("on Windows the card overlay's key opens the waiting card over a borderless
       }
     });
 
+    await test.step("a mute key another program holds is refused, and calls keep Ctrl+Shift+M", async () => {
+      // INF-15581's approved plan: Ctrl+Shift+M mutes and unmutes a call from any app.
+      const muteRow = page.locator('[data-setting="keyboard-call-mute"]');
+      await expect(muteRow.locator("[data-keyboard-call-mute-key]")).toHaveAttribute(
+        "data-keyboard-call-mute-key",
+        MUTE_KEY,
+      );
+      await expect(muteRow).toContainText(m.settingsKeyboardCallMuteDescription({ key: MUTE_KEY }));
+      const holder = await holdHotKey(
+        HOT_KEY_MOD.ctrl | HOT_KEY_MOD.shift,
+        VK.k,
+        scratchDir("mute-key-holder-"),
+      );
+      try {
+        const settings = mainWindow(appPid);
+        if (!settings) throw new Error("The app shows no window");
+        const change = muteRow.getByRole("button", {
+          name: m.settingsKeyboardCallMuteChangeLabel(),
+          exact: true,
+        });
+        const at = await onScreen(settings, change);
+        clickAt(at.x, at.y);
+        await expect(change).toHaveAttribute("aria-pressed", "true");
+        // Windows gives this press to the program holding the key, so the row hears nothing and the
+        // next press answers: had the row heard and saved it, it would keep Ctrl+Shift+K below.
+        pressKeys(VK.ctrl, VK.shift, VK.k);
+        pressKeys(VK.ctrl, VK.c);
+        await expect(muteRow.getByRole("alert")).toHaveText(
+          m.settingsKeyboardCallMuteSystem({
+            system: WINDOWS,
+            key: chordLabel({ key: "c", ctrl: true }, "ctrl"),
+            kept: MUTE_KEY,
+          }),
+        );
+        // The row's own ask to the main process, since no press can carry a held key to it.
+        const asked = await page.evaluate(async () => {
+          const { on, key } = await window.infinitary.cardOverlay.settings();
+          return window.infinitary.cardOverlay.set({
+            on,
+            key,
+            muteKey: { key: "k", ctrl: true, shift: true },
+          });
+        });
+        expect(asked.refused).toBe("taken");
+        await expect(muteRow.locator("[data-keyboard-call-mute-key]")).toHaveAttribute(
+          "data-keyboard-call-mute-key",
+          MUTE_KEY,
+        );
+        await expect(toggle).toHaveAttribute("aria-checked", "true");
+        const file = picture("keyboard-mute-row-system.png");
+        if (file) await muteRow.screenshot({ path: file });
+        if ((await change.getAttribute("aria-pressed")) === "true") pressKeys(VK.escape);
+        await expect(change).toHaveAttribute("aria-pressed", "false");
+      } finally {
+        await holder.end();
+      }
+    });
+
     await test.step("one of Windows' own keys, pressed on the keyboard, is refused as Windows', and the switch keeps Ctrl+Shift+O", async () => {
       const window = mainWindow(appPid);
       if (!window) throw new Error("The app shows no window");
@@ -362,6 +425,24 @@ test("on Windows the card overlay's key opens the waiting card over a borderless
           .filter((event) => event.kind === "key-down"),
       ).toEqual([]);
       const file = picture("overlay-reply.png");
+      if (file) screenshot(file);
+    });
+
+    await test.step("Call in the panel with no live voice model says to pick one in the window, and opens no window", async () => {
+      // INF-15581's approved plan: nothing the overlay does brings Infinitary's window over the game.
+      const panel = shownPanel as DeskWindow;
+      const overlay = await overlayPage(app);
+      const call = overlay.locator("[data-call-start]");
+      await expect(call).toBeVisible();
+      const at = await onScreen(panel, call);
+      clickAt(at.x, at.y);
+      const notice = overlay.locator('[data-call-notice="no-model"]');
+      await expect(notice).toContainText(m.cardOverlayCallNoModel());
+      const open = notice.getByRole("button", { name: m.shellCallOpenSettings(), exact: true });
+      await expect(open).toHaveAttribute("aria-disabled", "true");
+      await expect(overlay.locator("[data-call-row]")).toHaveCount(0);
+      expect(frontWindow().hwnd).toBe(panel.hwnd);
+      const file = picture("overlay-call-no-model.png");
       if (file) screenshot(file);
     });
 

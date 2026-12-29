@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "locked-keyring-reads-locked",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Secrets on Linux waits for a locked keyring instead of asking for recovery",
+      "body": "When your Linux computer starts with GNOME Keyring still locked, such as after an automatic login, Secrets now shows Storage locked with Unlock or check again. Before, it said Recovery needed and offered only Restore from backup and Start over. Once you unlock the keyring in another program, your secrets come back when you return to the Infinitary window, without reopening it.",
+      "noPicture": "Secrets shows its existing Storage locked view and your saved secrets where it wrongly showed Recovery needed; no view looks different.",
+      "noDocsSite": "The Secrets page already says a locked secret store shows Storage locked with Unlock or check again; this fix makes a keyring locked at startup read that way.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

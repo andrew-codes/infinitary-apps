@@ -11,7 +11,8 @@
  * `wakes.words.firstmate.test.ts` the rest of `FirstmateWakeKind`, and
  * `wakes.words.crewmate.test.ts` every other kind `WakeFacts` declares but
  * `SavedOnlyWakeKind` and the kinds below that have files of their own;
- * `wakes.words.crewmate.forge.test.ts` and `wakes.words.crewmate.checks.test.ts`
+ * `wakes.words.crewmate.forge.test.ts`, `wakes.words.crewmate.checks.test.ts`,
+ * `wakes.words.crewmate.jobs.test.ts` and `wakes.words.crewmate.captain.test.ts`
  * hold the crewmate kinds named below. Each
  * file's table is keyed by its kinds, so a kind with no case does not compile.
  */
@@ -19,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import type { CaptainFacts } from "../../src/core/orchestrator/captainWakes";
 import type { HoldWay } from "../../src/core/orchestrator/holds";
 import type { IdleFacts } from "../../src/core/orchestrator/idleWakes";
+import type { JobFacts } from "../../src/core/orchestrator/jobWakes";
 import type { NoticeFacts } from "../../src/core/orchestrator/noticeWakes";
 import type { OutageFacts } from "../../src/core/orchestrator/outageWakes";
 import type { ReportFacts } from "../../src/core/orchestrator/reportWakes";
@@ -61,8 +63,11 @@ export type FirstmateWakeKind =
   | "outage-failed"
   | "outage-still-down"
   | "outage-recovered"
+  | "connection-back"
   | "provider-stuck"
   | "crash-held"
+  | "unasked-stop"
+  | "claude-disconnected"
   | "provider-cut-off"
   | "provider-back"
   | "job-bound"
@@ -79,6 +84,7 @@ export type FirstmateWakeKind =
   | "task-failed"
   | "settled"
   | "answer-closed"
+  | "answer-chosen"
   | "guidance-set-aside"
   | "quiet"
   | "long-turn"
@@ -111,6 +117,7 @@ export type FirstmateWakeKind =
   | "device-add"
   | "terminal-step"
   | "project-change"
+  | "setting-change"
   | "scheduled"
   | "welcome"
   | "captain-turn"
@@ -119,7 +126,8 @@ export type FirstmateWakeKind =
   | "seat-moved"
   | "taken-back"
   | "directions-to-confirm"
-  | "direction-until-unmet";
+  | "direction-until-unmet"
+  | "command-answered";
 
 /**
  * The first mate's kinds each wake family words, read from the family's own
@@ -173,6 +181,7 @@ export type OwnBatchWakeKind =
   | "batch-held"
   | "batch-stalled"
   | "batch-no-checks"
+  | "batch-start-failed"
   | "batch-unmerged"
   | "batch-sent-back"
   | "batch-rebuild"
@@ -221,10 +230,19 @@ export type CrewmateChecksWakeKind = Extract<
   "repair-assessed" | "main-check-observed" | "checks-settled" | "run-watch" | "job-exit"
 >;
 
+/** The crewmate kinds `jobWakes.ts` words but a job's exit: `wakes.words.crewmate.jobs.test.ts`. */
+export type CrewmateJobWakeKind = Exclude<
+  Extract<CrewmateWakeKind, JobFacts["kind"]>,
+  CrewmateChecksWakeKind
+>;
+
+/** The crewmate kinds `captainWakes.ts` words: `wakes.words.crewmate.captain.test.ts`. */
+export type CrewmateCaptainWakeKind = Extract<CrewmateWakeKind, CaptainFacts["kind"]>;
+
 /** The crewmate kinds `wakes.words.crewmate.test.ts` keeps. */
 export type CrewmateOtherWakeKind = Exclude<
   CrewmateWakeKind,
-  CrewmateForgeWakeKind | CrewmateChecksWakeKind
+  CrewmateForgeWakeKind | CrewmateChecksWakeKind | CrewmateJobWakeKind | CrewmateCaptainWakeKind
 >;
 
 /** One wake as a lane holds it, and the words it is served as. */

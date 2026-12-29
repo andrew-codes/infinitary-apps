@@ -34,10 +34,10 @@
     "many": "{count} tarjetas",
     "other": "{count} tarjetas"
   },
-  "uiCardListLabel": "Tarjetas que te esperan",
+  "uiCardListLabel": "Tarjetas abiertas",
   "uiCardListShow": "Lista",
   "uiCardListStack": "Pila",
-  "uiCardListTitle": "Esperándote",
+  "uiCardListTitle": "Tarjetas abiertas",
   "uiCardListWorking": "Tripulante trabajando",
   "uiCardMaximize": "Maximizar la tarjeta",
   "uiCardNextQuestion": "Pregunta siguiente",
@@ -57,6 +57,43 @@
   "uiCardStackShowNew": "Mostrar la siguiente tarjeta nueva",
   "uiCardTaskRecord": "Registro de la tarea",
   "uiCardViews": "Vistas",
+  "uiChecksCancelledHeading": "Canceladas antes de terminar",
+  "uiChecksCountCancelled": "{count} canceladas",
+  "uiChecksCountFailed": "{count} fallidas",
+  "uiChecksCountNotPassed": "{count} no superadas",
+  "uiChecksCountPassed": "{count} superadas",
+  "uiChecksCountRunning": "{count} en curso",
+  "uiChecksFailed": "{check} falló",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "Falló {count} comprobación",
+    "many": "Fallaron {count} comprobaciones",
+    "other": "Fallaron {count} comprobaciones"
+  },
+  "uiChecksFailedFirst": "{check} falló primero",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "{check} falló primero, y {count} más después",
+    "many": "{check} falló primero, y {count} más después",
+    "other": "{check} falló primero, y {count} más después"
+  },
+  "uiChecksFailedList": "Comprobaciones fallidas",
+  "uiChecksFailedRunning": "{check} falló. Las demás comprobaciones siguen en curso.",
+  "uiChecksFold": "Comprobaciones",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "No falló ninguna comprobación. {count} se canceló antes de terminar.",
+    "many": "No falló ninguna comprobación. {count} se cancelaron antes de terminar.",
+    "other": "No falló ninguna comprobación. {count} se cancelaron antes de terminar."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} comprobación no se superó",
+    "many": "{count} comprobaciones no se superaron",
+    "other": "{count} comprobaciones no se superaron"
+  },
+  "uiChecksNotPassedList": "Comprobaciones no superadas",
+  "uiChecksPassedOnRerun": "Superadas al repetir",
   "uiConsentNotNow": "Ahora no",
   "uiFileViewerNextPage": "Página siguiente",
   "uiFileViewerNotViewable": "Este archivo no es un PDF, una grabación, una imagen ni un sonido que el visor pueda mostrar. Guárdalo para abrirlo.",
@@ -66,6 +103,13 @@
   "uiFileViewerUnreadable": "No se pudo mostrar este archivo. Guárdalo para abrirlo.",
   "uiFileViewerZoomIn": "Acercar",
   "uiFileViewerZoomOut": "Alejar",
+  "uiListShowFewer": "Mostrar menos",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "Mostrar {count} más",
+    "many": "Mostrar {count} más",
+    "other": "Mostrar {count} más"
+  },
   "uiLogReaderClose": "Cerrar el log",
   "uiLogReaderDone": "Hecho",
   "uiLogReaderFrom": "Log de {title}",
@@ -121,6 +165,10 @@
   "uiTaskFactsBrowser": "Navegador",
   "uiTaskFactsBudget": "Presupuesto: {spent}",
   "uiTaskFactsChecks": "Comprobaciones",
+  "uiTaskFactsChecksAfter": "{checks} tras {duration}",
+  "uiTaskFactsChecksFor": "{checks} durante {duration}",
+  "uiTaskFactsChecksIn": "{checks} en {duration}",
+  "uiTaskFactsChecksStarted": "Inicio {started}",
   "uiTaskFactsDifficulty": "Dificultad",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -148,6 +196,14 @@
   "uiTaskFactsPriority": "Prioridad",
   "uiTaskFactsProgress": "Progreso",
   "uiTaskFactsProject": "Proyecto",
+  "uiTaskFactsPullChecksFailed": "comprobaciones fallidas",
+  "uiTaskFactsPullChecksMergedOutside": "comprobaciones: se fusionó fuera de la app",
+  "uiTaskFactsPullChecksPassed": "comprobaciones superadas",
+  "uiTaskFactsPullChecksRunning": "comprobaciones en curso",
+  "uiTaskFactsPullChecksUnread": "comprobaciones aún sin leer",
+  "uiTaskFactsPullCloses": "fusionarla cierra la tarea",
+  "uiTaskFactsPullMerged": "fusionada",
+  "uiTaskFactsPullRequests": "Solicitudes de incorporación de cambios",
   "uiTaskFactsReadDaysBefore": "leído {days} d antes",
   "uiTaskFactsReadHoursBefore": "leído {hours} h antes",
   "uiTaskFactsReadJustBefore": "leído justo antes",
@@ -162,7 +218,17 @@
   "uiTaskPriorityLow": "Baja",
   "uiTaskPriorityNormal": "Normal",
   "uiTaskPriorityUrgent": "Urgente",
+  "uiTaskResourceGraphics": "{percent} % del chip gráfico",
+  "uiTaskResourceMemoryGb": "{size} GB de memoria",
+  "uiTaskResourceMemoryMb": "{size} MB de memoria",
   "uiTaskResourceRun": "Ejecución",
+  "uiTaskResourceRunAhead": "{ahead} por delante",
+  "uiTaskResourceRunDeclared": {
+    "plural": "processors",
+    "one": "{processors} procesador · {memory} GB declarados",
+    "many": "{processors} procesadores · {memory} GB declarados",
+    "other": "{processors} procesadores · {memory} GB declarados"
+  },
   "uiTaskResourceRunDisk": "esperando espacio en disco · {space} GB libres",
   "uiTaskResourceRunFree": {
     "plural": "processors",
@@ -172,13 +238,25 @@
   },
   "uiTaskResourceRunHigh": "prioridad alta",
   "uiTaskResourceRunLow": "prioridad baja",
+  "uiTaskResourceRunPressure": "presión de memoria",
   "uiTaskResourceRunProgramEnded": {
     "plural": "processes",
     "one": "Programa terminado en {computer} · queda {processes} proceso",
     "many": "Programa terminado en {computer} · quedan {processes} procesos",
     "other": "Programa terminado en {computer} · quedan {processes} procesos"
   },
+  "uiTaskResourceRunProgramEndedHere": {
+    "plural": "processes",
+    "one": "Programa terminado en esta computadora · queda {processes} proceso",
+    "many": "Programa terminado en esta computadora · quedan {processes} procesos",
+    "other": "Programa terminado en esta computadora · quedan {processes} procesos"
+  },
+  "uiTaskResourceRunReadingsUnavailable": "sin lecturas",
+  "uiTaskResourceRunRebuild": "pasa delante: rehace un cambio aprobado",
+  "uiTaskResourceRunRunning": "Ejecutándose en {computer}",
+  "uiTaskResourceRunRunningHere": "Ejecutándose en esta computadora",
   "uiTaskResourceRunUnavailable": "Estado de ejecución no disponible en {computer}",
+  "uiTaskResourceRunUnavailableHere": "Estado de ejecución no disponible en esta computadora",
   "uiTaskResourceRunUrgent": "urgente",
   "uiTaskResourceRunWaited": {
     "plural": "minutes",
@@ -187,7 +265,26 @@
     "other": "lleva {minutes} minutos esperando"
   },
   "uiTaskResourceRunWaitedUnderMinute": "lleva menos de un minuto esperando",
+  "uiTaskResourceRunWaiting": "Esperando en la cola para ejecutarse en {computer}",
+  "uiTaskResourceRunWaitingHere": "Esperando en la cola para ejecutarse en esta computadora",
   "uiTaskResourceUse": "Uso",
+  "uiTaskResourceUseEmpty": "No hay procesos en ejecución para esta tarea",
+  "uiTaskResourceUseGigabytes": "{memory} GB en memoria",
+  "uiTaskResourceUseMegabytes": "{memory} MB en memoria",
+  "uiTaskResourceUseProcesses": {
+    "plural": "processes",
+    "one": "{processes} proceso",
+    "many": "{processes} procesos",
+    "other": "{processes} procesos"
+  },
+  "uiTaskResourceUseProcessors": {
+    "plural": "processors",
+    "one": "{used} procesador",
+    "many": "{used} procesadores",
+    "other": "{used} procesadores"
+  },
+  "uiTaskResourceUseProcessorsUnavailable": "Uso del procesador no disponible",
+  "uiTaskResourceUseUnavailable": "Uso no disponible",
   "uiVoiceAbandon": "Abandonar",
   "uiVoiceAccept": "Aceptar",
   "uiVoiceHint": "escribe, o presiona o mantén ⌥ derecha para hablar",

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "panel-buttons-in-your-language",
+      "kind": "fix",
+      "area": "settings",
+      "title": "The side panels' buttons read in your language",
+      "body": "When Infinitary speaks a language other than English, the buttons in its own side panels' headers, such as Search tasks and Open task board, name themselves in that language when you rest on them and to a screen reader, and the task board, Knowledge and Batches cards they open take the same language in their titles. Before, these were always in English.",
+      "noPicture": "Only the words of the buttons and the card titles change; they keep their place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -11,6 +11,7 @@ import { expect, it, vi } from "vitest";
 import { fakeClockEachTest, setup, tick, toolsOf } from "../../../tests/helpers/firstmateHarness";
 import type { KnowledgeService } from "../knowledge/knowledgeService";
 import { DecisionStore } from "../storage/decisionStore";
+import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { seedTask } from "../tasks/seedTask";
 
 fakeClockEachTest();
@@ -128,4 +129,50 @@ it("starts a crewmate merging by itself under the cited item, and tells it to as
       "Your task merges by itself under the captain's standing direction d:d-harbor-fixes item 1, set as it started. When your finished change falls under an exception that direction names, or outside what it covers, such as a weakened test or a change in behavior, declare asks_first on the merge effect citing it.",
     ),
   );
+});
+
+// INF-16583's finding: a held batch's repair the first mate spawned with no
+// merging of its own started at once, so d:d-9yi5fx item 1 could no longer
+// set it and the repair asked before merging. The captain chose that the
+// spawn carry every citation itself, "so that we can save a wake and a turn".
+it("refuses a change spawned with its merging unset in a project that asks first while a heard direction is served, and starts the same call citing the direction for merging and care with no wake", async () => {
+  const { h, repo, run } = await harbor();
+  // The project the held batch's repair ran in asks before merging.
+  h.repos.configure(repo, { autonomy: false });
+  const spawn = {
+    title: "Repair the held batch",
+    goal: "Fix the failing check that holds the batch.",
+    repo_id: repo,
+  };
+  expect(await run("spawn_crewmate", spawn)).toContain(
+    "Send the same call again with autonomy_ask true, direction and direction_item when one of them lets this work's kind merge on its own, or with leave_merging_to_project true when none does.",
+  );
+  expect(h.tasks.list().map((t) => t.title)).not.toContain(spawn.title);
+
+  expect(
+    await run("spawn_crewmate", {
+      ...spawn,
+      shape: { autonomy_ask: true, rigor_ask: "reviewed" },
+      direction: "d:d-harbor-fixes",
+      direction_item: "1",
+    }),
+  ).toContain("it is starting now");
+  const task = h.tasks.list().find((t) => t.title === spawn.title);
+  if (!task) throw new Error("The spawn filed no task");
+  expect(h.tasks.policiesOf(task)?.autonomy).toEqual({
+    value: true,
+    source: "task",
+    direction: { id: "d-harbor-fixes", revision: 1, item: "1" },
+  });
+  expect(h.tasks.policiesOf(task)?.rigor).toMatchObject({ value: "reviewed", source: "task" });
+  await vi.waitFor(() =>
+    expect(h.crewSessions[0]?.prompts[0]?.text).toContain(
+      "Your task merges by itself under the captain's standing direction d:d-harbor-fixes item 1, set as it started.",
+    ),
+  );
+  const wakes = new InboxStore(h.db)
+    .allFor(FIRSTMATE_RECIPIENT)
+    .filter((row) => row.ref === task.id)
+    .map((row) => (row.facts as { kind?: string } | undefined)?.kind);
+  expect(wakes).not.toContain("ready-start");
 });

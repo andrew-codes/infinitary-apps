@@ -73,7 +73,7 @@ class JoinAndReadJourney : Journey() {
         requireVisible(By.res("computer-row"), "By.res(\"computer-row\")")
         seeText("Test Mac mini")
         seeText("Live")
-        requireVisible(By.textStartsWith("127.0.0.1:"), "The route reached is an address on this phone's side of the reverse")
+        requireVisible(By.textStartsWith("127.0.0.1:"), "The route reached is an address on this phone's side of the bridge")
         requireVisible(By.res("computer-leave"), "By.res(\"computer-leave\")")
         picture("computer-details")
         // Under the computers, what this phone may do there, which Devices held.
@@ -87,10 +87,13 @@ class JoinAndReadJourney : Journey() {
         tapSettingsRow("settings-appearance")
         requireVisible(By.res("phone-theme"), "By.res(\"phone-theme\")")
         tap(By.res("settings-back"))
-        settingsReveal(By.res("settings-about"), "Back shows the This phone side").click()
+        settingsReveal(By.res("settings-about"), "Back shows the This phone side").tapWhenStill()
         settingsReveal(By.res("settings-version"), "About holds the version")
         settingsReveal(By.res("privacy-policy"), "About holds the privacy policy")
         tap(By.res("settings-back"))
+        // While a page is open the system Back returns to the list, so a press before the list shows is spent there and
+        // Settings stays open.
+        settingsReveal(By.res("settings-about"), "Back from About shows the This phone side")
         back()
         assertTrue("Settings closes", waitForGone(By.res("settings-sheet")))
         assertTrue("Home is the lit tab", waitFor(By.res(if (isWide()) "message-box" else "tab-home")) != null)
@@ -115,10 +118,9 @@ class JoinAndReadJourney : Journey() {
         try {
             device.executeShellCommand("settings put system font_scale 1.5")
             val words = "This card belongs to the disposable test home."
-            val end = System.currentTimeMillis() + WAIT_MS
             // The activity restarts for the new scale, so each reading finds the words again rather than keeping a node.
             fun height() = runCatching { waitFor(By.text(words), 2000)?.visibleBounds?.height() }.getOrNull() ?: 0
-            while (height() <= standard && System.currentTimeMillis() < end) Thread.sleep(250)
+            CardNodes.waitUntil(WAIT_MS) { height() > standard }
             assertTrue("At 150% the card's words grow past ${standard}px", height() > standard)
             tap(By.res("settings-button"))
             requireVisible(By.res("settings-sheet"), "Settings stays pressable at the largest size")

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-journey-kept-reads",
+      "reason": "The freeze journey times the places the app repeats at rest with the same kept settings and project reads as the app, and holds each place to its own limit; only how the project is checked changes."
+    }
+  ]
+}

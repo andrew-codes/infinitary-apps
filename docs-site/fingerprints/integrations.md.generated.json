@@ -1,0 +1,465 @@
+{
+
+  "ar": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "de": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "es": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "fr": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "ja": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "ko": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "pt-br": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "ru": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "vi": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "zh-hans": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  },
+
+  "zh-hant": {
+
+    "start": "3d136546609fb933",
+
+    "#where-integrations-live": "e7d83baec0de9384",
+
+    "#github-gitlab-github-enterprise-and-bitbucket": "8ecf71026551ad93",
+
+    "#google-gmail-calendar-drive-docs-and-sheets": "f2ad8a59b0024c9c",
+
+    "#mcp-servers": "c3bdd2534e0a8383",
+
+    "#several-accounts-of-one-service": "b3affd772cd8322a",
+
+    "#use-on": "36eb2dec03f1f83f",
+
+    "#on-a-computer-your-organization-manages": "42b4d37d4e547cc9",
+
+    "#a-server-that-asks-you-to-sign-in": "d9e9e48f6b18ccb1",
+
+    "#slack": "ac4e0d07820e5b76",
+
+    "#x": "543e99b9048a1a7f",
+
+    "#discord": "ba5f9b73f2e53a1b",
+
+    "#a-server-that-needs-an-app-of-your-own": "91b5c7e04d4e1cba",
+
+    "#what-each-action-may-do-without-asking-you": "32afdbddb6836062",
+
+    "#a-crewmate-that-reads-words-anyone-can-write": "0e9db82c221cf93e",
+
+    "#what-an-integration-can-tell": "da5d4dcc00910637",
+
+    "#the-infinitary-command": "08df420b2d1d1d15",
+
+    "#private-sites": "f5e7cd7c6d65ea6a",
+
+    "#next": "505f7c24335e55d4"
+
+  }
+
+}

@@ -106,14 +106,28 @@ export function QuotaMeter({
           {resetText && <span style={{ color: "var(--fg-3)" }}> · {resetText}</span>}
         </span>
       </div>
-      <div style={{ position: "relative", height: 3, borderRadius: 2, background: "var(--bg-3)" }}>
-        <div style={{ position: "absolute", inset: 0, borderRadius: 2, overflow: "hidden" }}>
+      <div
+        style={{
+          position: "relative",
+          height: 3,
+          borderRadius: "calc(2px * var(--corners, 1))",
+          background: "var(--bg-3)",
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: "calc(2px * var(--corners, 1))",
+            overflow: "hidden",
+          }}
+        >
           <div
             style={{
               height: "100%",
               width: `${known ? percentRemaining : 0}%`,
               background: color,
-              borderRadius: 2,
+              borderRadius: "calc(2px * var(--corners, 1))",
               transition: "width var(--dur-slow) var(--ease-drift)",
             }}
           />

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "card-views",
+      "kind": "feature",
+      "title": "Crewmates and panels can count your card choices",
+      "body": "Crewmates, the first mate in alpha builds, and panels you add can now read your cards and what you chose on them, your answers on cards, the threads under your cards and your messages to the first mate, so a question such as how often you approved plans last week takes one query. A card's full text stays out. A panel asks first: its card names each of these before you add it. Words from tasks that read outside issues or pull requests stay out of the crew's answers, as they do in every other read.",
+      "area": "tasks",
+      "noPicture": "The only new words on screen are the lines a panel's add card shows for these reads; the docs site's Panels page lists them.",
+      "docsSite": ["panels"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

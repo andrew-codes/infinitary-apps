@@ -1,0 +1,11 @@
+reviewed ar/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed de/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed es/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed fr/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed ja/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed ko/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed pt-br/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed ru/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed vi/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed zh-hans/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7
+reviewed zh-hant/integrations.md #what-each-action-may-do-without-asking-you read=2192a874b81e4f6c lines=07cf0cc7

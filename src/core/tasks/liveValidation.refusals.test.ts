@@ -366,7 +366,7 @@ describe("live validation refusals print the values the app holds (INF-9094)", (
         ctx,
       ),
     ).toThrow(
-      "Live validation refused: The current run (verdict go) recorded no gap for keyboard-close (observation result: pass). An exception covers only an untested required scenario in an inconclusive run, never a failure.",
+      "Live validation refused: The current run (verdict go) recorded no gap for keyboard-close (observation result: pass). An exception covers only a required scenario left untested in an inconclusive run, or in a no-go run whose failure is another scenario's, never a failure.",
     );
 
     const supplementaryPlan = recordValidation(
@@ -420,7 +420,7 @@ describe("live validation refusals print the values the app holds (INF-9094)", (
         ctx,
       ),
     ).toThrow(
-      "Live validation refused: The current run recorded no gap for keyboard-close because no run is recorded yet. Record an inconclusive run with keyboard-close untested first.",
+      "Live validation refused: The current run recorded no gap for keyboard-close because no run is recorded yet. Record a run with keyboard-close untested first.",
     );
 
     expect(() =>
@@ -442,7 +442,7 @@ describe("live validation refusals print the values the app holds (INF-9094)", (
         { ...ctx, head: later },
       ),
     ).toThrow(
-      `Live validation refused: The latest run is for head ${head} at scenario revision 1, not current head ${later} at scenario revision 1, so the current version has no recorded gap for keyboard-close. Record an inconclusive run for ${later} at scenario revision 1 first.`,
+      `Live validation refused: The latest run is for head ${head} at scenario revision 1, not current head ${later} at scenario revision 1, so the current version has no recorded gap for keyboard-close. Record a run for ${later} at scenario revision 1 with keyboard-close untested first.`,
     );
   });
 

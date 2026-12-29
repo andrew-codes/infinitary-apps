@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-stylus-journey-lesson-already-shown",
+      "reason": "Repairs the Android stylus journey, which waited for the emulator keyboard to log a decision on its stylus lesson that the keyboard no longer logs once it has shown that lesson. Tests only; the app does not change."
+    }
+  ]
+}

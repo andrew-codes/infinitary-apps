@@ -92,7 +92,7 @@ fun TaskFilesContent(
         for (group in PhoneTaskFiles.groups(listing, cards)) {
             Column(Modifier.fillMaxWidth().testTag("task-files-card"), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space3)) {
                 Text(
-                    group.card.title, style = PhoneFonts.headline, color = LocalPalette.current.accent,
+                    group.card.title, style = PhoneFonts.headline.ownDirectionFromLeading(), color = LocalPalette.current.accent,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { openCard(group.card.id) }
                         .padding(vertical = PhoneTheme.space2).testTag("task-files-card-link"),
                 )
@@ -155,12 +155,12 @@ private fun SoundRow(session: PhoneSession, soundKey: String, clip: PhoneTaskFil
     Column(Modifier.fillMaxWidth().testTag("task-files-sound"), verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space3)) {
             Text(PhoneMessages.`cardSoundWord`().uppercase(), style = PhoneFonts.micro, color = palette.muted, maxLines = 1)
-            Text(clip.caption, style = PhoneFonts.caption, color = palette.text, maxLines = 2, modifier = Modifier.weight(1f))
+            Text(clip.caption, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.text, maxLines = 2, modifier = Modifier.weight(1f))
             Text(CardSound.clock(clip.durationMs / 1000), style = PhoneFonts.mono, color = palette.muted, maxLines = 1)
             PhoneButton(PhoneMessages.`taskFilesListen`(), tag = "task-files-listen") {
                 CardSound.play(context, soundKey, PhoneJson.obj(
                     "src" to JsonPrimitive(clip.src), "caption" to JsonPrimitive(clip.caption), "durationMs" to JsonPrimitive(clip.durationMs),
-                ), CardBody.assets(context, session))
+                ), CardBody.assets(context, session)) { session.call.on }
             }
         }
         val playing = CardSound.clip

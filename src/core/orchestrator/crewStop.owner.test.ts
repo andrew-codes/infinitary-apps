@@ -105,8 +105,10 @@ describe("a crew stop names its wait's owner (INF-15889, part wait-owner)", () =
       expect(wake).toHaveLength(1);
       const key = h.tasks.get(h.taskId)?.key;
       expect(wake[0]).toContain(lead);
-      expect(wake[0]).toContain(`link it with link_tasks blocks from that task to ${key}`);
-      expect(wake[0]).toContain("settle_task done why carried_on and carried_by");
+      expect(wake[0]).toContain(
+        `link it with infinitary-task-axi link blocks from that task to ${key}`,
+      );
+      expect(wake[0]).toContain("infinitary-task-axi settle done why carried_on and carried_by");
       expect(wake[0]).not.toContain("update_task drop");
       expect(wake[0]).toContain(
         owner === "captain"
@@ -130,7 +132,7 @@ describe("a crew stop names its wait's owner (INF-15889, part wait-owner)", () =
     expect(wake).toHaveLength(1);
     expect(wake[0]).toContain("Its stop said other work ends the wait, and that work closed.");
     expect(wake[0]).toContain(
-      `Work it waited on closed without finishing, so that wait never ends and its start is refused while the dead edge stands: ${h.blocker.key} "Send the accepted reply on #519". When another task carries that work, move the wait onto it with link_tasks replaced-by from the closed task to that task; otherwise remove the dead edge (blocks ${h.blocker.key} -> ${h.tasks.get(h.taskId)?.key}) with link_tasks remove, or close it.`,
+      `Work it waited on closed without finishing, so that wait never ends and its start is refused while the dead edge stands: ${h.blocker.key} "Send the accepted reply on #519". When another task carries that work, move the wait onto it with infinitary-task-axi link replaced-by from the closed task to that task; otherwise remove the dead edge (blocks ${h.blocker.key} -> ${h.tasks.get(h.taskId)?.key}) with infinitary-task-axi link remove, or close it.`,
     );
   });
 });

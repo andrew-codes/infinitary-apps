@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "moved-read-test",
+      "reason": "Internal: a unit test holds that the scripted crewmate in the app's own journeys waits for a kept answer that a busy computer brought late. The app is the same."
+    }
+  ]
+}

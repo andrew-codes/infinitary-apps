@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-lint-reach-other-tests",
+      "reason": "Three more reach links make the branch check pick the other tests that pin card refusals' words; this changes only how the project checks itself."
+    }
+  ]
+}

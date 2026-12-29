@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "outside-change-merges-at-its-update",
+      "kind": "fix",
+      "area": "projects",
+      "title": "An outside pull request you approved merges once your crew brings it up to date",
+      "body": "You can approve a contributor's pull request, and then other work can merge first and leave it out of date. Your crewmate brings it up to date on the contributor's branch, and your approval covers that update. If you had approved it on a card showing the change's story, the merge was still refused every time. It now merges, or joins its batch, without another review or click. A newer version the contributor pushes still needs your approval.",
+      "noPicture": "No screen changes: a merge the person already approved goes ahead instead of being refused.",
+      "noDocsSite": "No docs site page describes an outside pull request brought up to date after its approval.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

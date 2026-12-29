@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,10 +23,11 @@ class PhoneCardDraftsTest {
     /** The computer as the phone reaches it: each change the phone sent, and the pause, which runs when the test says. */
     private class Home(private val test: TestScope, private val kept: Kept) {
         val sent = mutableListOf<JsonElement>()
+        val sentCards = mutableListOf<String>()
         private class Pause(val run: () -> Unit) { var cancelled = false }
         private val pauses = mutableListOf<Pause>()
         val drafts = PhoneCardDrafts(
-            send = { _, change -> sent += change; kept.change(change) },
+            send = { card, change -> sentCards += card; sent += change; kept.change(change) },
             canSend = { true },
             later = { run -> val pause = Pause(run); pauses += pause; PhoneDraftTimer { pause.cancelled = true } },
             scope = test.backgroundScope,
@@ -66,11 +69,19 @@ class PhoneCardDraftsTest {
                 if (at >= 0) answers[at] = answer else answers += answer
             }
             if (words != null) revisions["words"] = revision
-            draft = draft.copy(revision = revision, answers = answers, words = words ?: draft.words)
+            val pick = asked["reviewModel"]?.takeIf { current("reviewModel") }
+            if (pick != null) revisions["reviewModel"] = revision
+            draft = draft.copy(revision = revision, answers = answers, words = words ?: draft.words, reviewModel = pick ?: draft.reviewModel)
             return JsonObject(mapOf("draft" to json(mapOf(
                 "cardId" to draft.cardId, "lifecycle" to draft.lifecycle, "revision" to draft.revision,
                 "answers" to draft.answers, "words" to draft.words, "notes" to draft.notes,
-            ))))
+            ) + if (draft.reviewModel is JsonNull) emptyMap() else mapOf("reviewModel" to draft.reviewModel))))
+        }
+
+        /** Another screen's model pick, JSON's null for Auto, taken as the other `elsewhere` takes its answers. */
+        fun elsewhere(pick: JsonElement): PhoneCardDraft {
+            change(JsonObject(mapOf("since" to JsonPrimitive(draft.revision), "reviewModel" to pick)))
+            return draft
         }
 
         /** Another screen's change, taken over everything the phone sent: the draft its live frame carries. */
@@ -125,10 +136,7 @@ class PhoneCardDraftsTest {
     private fun TestScope.typedIn(words: String): Pair<Home, Kept> {
         val kept = Kept(PhoneCardDraft(CARD, "open-1", 1, listOf(SOUTH, crewNote(words))))
         val home = Home(this, kept)
-        home.drafts.cards(listOf(PhoneCard.read(json(mapOf(
-            "id" to CARD, "lifecycleId" to "open-1", "title" to "Pick one", "author" to "firstmate",
-            "body" to "<p>Pick one</p>", "actions" to emptyList<Any>(),
-        )))))
+        home.drafts.cards(listOf(OPEN))
         home.drafts.welcome(listOf(kept.draft))
         home.settle()
         return home to kept
@@ -270,8 +278,104 @@ class PhoneCardDraftsTest {
         assertEquals(42, cases)
     }
 
+    private class Pick(val here: Boolean, val pick: PhoneReviewPick?)
+
+    /**
+     * Formal verification, bounded check (docs/card-authoring.md, "Unsent picks follow you"; the ask, a pick "displayed
+     * more visibly directly in the button", which every screen's button shows): the last model picked for a card's review
+     * button is the one the phone and the computer both hold, where a pick made here and not yet sent counts as later than
+     * one another screen makes meanwhile, and Auto is a pick like any other; and a computer that reads no pick is sent none
+     * and shows none here. Every run of one to three picks, each made here or elsewhere, a model or Auto, each with or
+     * without a pause past the quiet window before it, on a computer that reads picks and one that does not, runs on the
+     * real `PhoneCardDrafts` and `PhoneDraftSync`.
+     */
+    @Test fun theLastModelPickedIsTheOneBothScreensHoldInEveryOrder() = runTest {
+        val sol = PhoneReviewPick("critique", "openai-codex/gpt-6.2-sol", "high", "GPT-6.2 Sol")
+        val normal = PhoneReviewPick("critique", level = "medium")
+        val steps = listOf(Pick(true, sol), Pick(true, null), Pick(false, normal), Pick(false, null))
+        val ones = steps.map { listOf(it) }
+        val twos = ones.flatMap { run -> steps.map { run + it } }
+        val threes = twos.flatMap { run -> steps.map { run + it } }
+        val failures = mutableListOf<String>()
+        var cases = 0
+        for (takes in listOf(true, false)) for (run in ones + twos + threes) for (mask in 0 until (1 shl run.size)) {
+            cases += 1
+            val kept = Kept(PhoneCardDraft(CARD, "open-1", 1))
+            val home = Home(this, kept)
+            home.drafts.readsReviewModels(takes)
+            home.drafts.cards(listOf(OPEN))
+            home.drafts.welcome(listOf(kept.draft))
+            home.settle()
+            // What the rule says: the pick the phone shows, the one the computer holds, and whether one here waits.
+            var shown: PhoneReviewPick? = null
+            var held: PhoneReviewPick? = null
+            var waits = false
+            for ((at, step) in run.withIndex()) {
+                if (mask and (1 shl at) != 0) {
+                    home.quiet()
+                    if (waits) { held = shown; waits = false }
+                }
+                if (step.here) {
+                    home.drafts.pick(CARD, step.pick)
+                    if (shown != step.pick) { shown = step.pick; waits = shown != held }
+                } else {
+                    home.drafts.heard(kept.elsewhere(step.pick?.stored ?: JsonNull))
+                    held = step.pick
+                    if (!waits) shown = held
+                }
+                home.settle()
+            }
+            home.quiet()
+            if (waits) held = shown
+            val got = PhoneReviewPick.read(home.drafts.reviewModels.value[CARD]) to PhoneReviewPick.read(kept.draft.reviewModel)
+            val want = if (takes) shown to held else null to run.lastOrNull { !it.here }?.pick
+            if (got != want || (!takes && home.sent.isNotEmpty())) {
+                val words = run.withIndex().joinToString { (at, step) ->
+                    "${if (mask and (1 shl at) != 0) "pause " else ""}${if (step.here) "here" else "elsewhere"} ${step.pick?.model ?: step.pick?.level ?: "Auto"}"
+                }
+                failures += "${if (takes) "reads" else "older"}, $words: $got, not $want, sent ${home.sent.size}"
+            }
+        }
+        assertEquals(emptyList<String>(), failures)
+        // 4 runs of one pick, 16 of two and 64 of three, each with a pause or none before every pick, on both computers.
+        assertEquals(2 * (4 * 2 + 16 * 4 + 64 * 8), cases)
+    }
+
+    /**
+     * Going back to Auto reaches the computer as JSON's null, never as a part left out, which would keep the old pick.
+     * The captain's answer, "a pick holds on that card only": going back to Auto on one card, or picking on it, leaves
+     * another card's pick as it was and sends nothing for that card.
+     */
+    @Test fun autoGoesAsANullPick() = runTest {
+        val kept = Kept(PhoneCardDraft(CARD, "open-1", 1, reviewModel = PhoneReviewPick("critique", level = "high").stored))
+        val medium = PhoneReviewPick("critique", level = "medium")
+        val home = Home(this, kept)
+        home.drafts.readsReviewModels(true)
+        home.drafts.cards(listOf(OPEN, open("card-2")))
+        home.drafts.welcome(listOf(kept.draft, PhoneCardDraft("card-2", "open-1", 1, reviewModel = medium.stored)))
+        assertEquals("high", PhoneReviewPick.read(home.drafts.reviewModels.value[CARD])?.level)
+
+        home.drafts.pick(CARD, null)
+        home.quiet()
+
+        assertEquals(listOf("""{"since":1,"lifecycle":"open-1","reviewModel":null}"""), home.sent.map(PhoneJson::write))
+        assertEquals(medium, PhoneReviewPick.read(home.drafts.reviewModels.value["card-2"]))
+
+        home.drafts.pick(CARD, PhoneReviewPick("critique", level = "low"))
+        home.quiet()
+
+        assertEquals(listOf(CARD, CARD), home.sentCards)
+        assertEquals(medium, PhoneReviewPick.read(home.drafts.reviewModels.value["card-2"]))
+    }
+
     private companion object {
         const val CARD = "card-1"
+        val OPEN = open(CARD)
+
+        fun open(id: String) = PhoneCard.read(json(mapOf(
+            "id" to id, "lifecycleId" to "open-1", "title" to "Pick one", "author" to "firstmate",
+            "body" to "<p>Pick one</p>", "actions" to emptyList<Any>(),
+        )))
         val SOUTH = answer("harbour", "south", "South Basin")
         val NORTH = answer("harbour", "north", "North Basin")
 

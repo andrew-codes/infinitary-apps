@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stable-crew-prompt-served-facts",
+      "reason": "Internal: one table names the facts a crewmate's turn serves beside its saved prompt, and a test composes the stamp with the computer list and the zone's offset moved and requires the same hashes. The six hand wirings are the same behavior in one place; no result a person notices."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-crew-lines-own-direction",
+      "kind": "fix",
+      "area": "devices",
+      "title": "English lines in a crewmate's summary read correctly on an Android phone in Arabic",
+      "body": "In the Android app in Arabic, a crewmate's summary now sets lines written in English, such as a task's title and what the crewmate is doing now, with their punctuation at the end, as on the iPhone. Before, a sentence's full stop or question mark stood in front of its words.",
+      "picture": {
+        "dark": "android-crew-lines-own-direction-dark.webp",
+        "light": "android-crew-lines-own-direction-light.webp",
+        "alt": "A crewmate's summary on an Android phone in Arabic, with Arabic labels at the right. Beside them the English task title ends in its question mark, and the line saying what the crewmate is doing now ends in its full stop."
+      },
+      "noDocsSite": "The docs site does not describe how the phones set a crewmate's words; only their reading direction in Arabic changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

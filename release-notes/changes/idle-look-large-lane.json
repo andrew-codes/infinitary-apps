@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "idle-look-large-lane",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Your computers stay connected when a task has thousands of waiting messages",
+      "body": "A waiting crewmate whose task had thousands of undelivered messages could freeze Infinitary for more than ten seconds at a time, again and again, and your other computers lost their connection each time. Infinitary now checks those messages at once.",
+      "noPicture": "Nothing on screen changes; computers simply stay connected.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

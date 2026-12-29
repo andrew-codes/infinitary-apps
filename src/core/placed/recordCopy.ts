@@ -1,22 +1,13 @@
-import {
-  closeSync,
-  type Dirent,
-  ftruncateSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeSync,
-} from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { type Dirent, readdirSync, rmSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { speaksRecordRefresh } from "@shared/contractFeatures";
 import { SESSION_COPY_FROM_MAX, type WorkOrderResponse } from "@shared/work";
-import { isCrewSignIn } from "../antigravity/antigravityHomes";
+import { CREW_HOME_NAME, isCrewSignIn } from "../antigravity/antigravityHomes";
 import { contractChange, listsChange } from "../connection/contractChanges";
+import { moveInside, plainFiles, writeInside } from "../files/noFollow";
 import { dueIn, rewriteOutsideData, textFilesUnder } from "../integrations";
 import { errorText } from "../personal/errorText";
+import { lstat } from "../plainFs";
 import { removeStaging, SHARED_STAGING, STAGED_FOLDER } from "../session/stagingFolders";
 import { claudeCallsBetween } from "../storage/sessionReader";
 import type { WorkDevices } from "./workDevices";
@@ -224,15 +215,16 @@ export class RecordCopy {
       try {
         let more = true;
         while (more) {
-          const answer = await devices.askCopy(deviceId, () => [
+          const answer = await devices.askCopy(deviceId, async () => [
             {
               task,
-              from: naming.from(this.held(recordDir)),
+              from: naming.from(await this.held(recordDir)),
               ...(refresh ? { refresh: true } : {}),
               ...(withoutStaged ? { withoutStaged: true as const } : {}),
             },
           ]);
-          for (const file of answer.files) this.write(recordDir, file);
+          for (const file of answer.files)
+            if (!(await this.write(recordDir, file))) naming.refuse(file);
           naming.took(answer);
           refresh = false;
           more = answer.more && answer.files.length > 0;
@@ -251,11 +243,30 @@ export class RecordCopy {
   }
 
   /**
+   * Brings this Mac's copy up to that computer's where neither copy is a
+   * longer piece of the other, since words were replaced in each apart: every
+   * text file held here is copied whole first, and one that computer does not
+   * hold stays as it is. The Antigravity program's own store keeps one name
+   * in every conversation, so the one here may be another conversation's.
+   */
+  async copyAgain(): Promise<void> {
+    const names = textFilesUnder(this.dir)
+      .map((file) => relative(this.dir, file).split(sep).join("/"))
+      .filter((name) => ![STAGED_FOLDER, CREW_HOME_NAME].includes(name.split("/")[0] ?? ""));
+    if (names.length > 0) {
+      const { short } = await this.copyWhole(names);
+      // i18n-exempt: kept in this Mac's log until the next contact tries again
+      if (short.length > 0) throw new Error("its record did not come home whole");
+    }
+    await this.copy();
+  }
+
+  /**
    * Replaces the words from outside due under `rule` in this copy: each file
    * that computer replaced (`changed`), and any file of this copy that still
-   * holds some, from a pass a drop cut short, is copied whole; one that
-   * computer no longer holds is replaced here. Answers whether any file was
-   * due here, and whether a drop cut the copy short.
+   * holds some, from a pass a drop cut short, or cannot be read, is copied
+   * whole; one that computer no longer holds is replaced here. Answers
+   * whether any file was due here, and whether a drop cut the copy short.
    */
   async replaceDue(
     changed: readonly string[],
@@ -265,12 +276,12 @@ export class RecordCopy {
     const names = new Set(changed);
     const recordDir = this.dir;
     for (const file of textFilesUnder(recordDir))
-      if (await dueIn(file, rule, legacy, undefined))
+      if (await dueIn(file, rule, legacy, undefined).catch(() => true))
         names.add(relative(recordDir, file).split(sep).join("/"));
     if (names.size === 0) return { any: false, short: false };
     const copied = await this.copyWhole([...names]);
     for (const name of copied.absent)
-      rewriteOutsideData(join(recordDir, ...name.split("/")), rule, legacy);
+      await rewriteOutsideData(join(recordDir, ...name.split("/")), rule, legacy);
     return { any: true, short: copied.short.length > 0 };
   }
 
@@ -295,32 +306,36 @@ export class RecordCopy {
       try {
         let more = true;
         while (more) {
-          const answer = await devices.askCopy(deviceId, () => [
+          const answer = await devices.askCopy(deviceId, async () => [
             {
               task,
               ...(withoutStaged ? { withoutStaged: true as const } : {}),
               from: naming.from(
-                this.held(recordDir).filter((file) => !wanted.has(file.name)),
+                (await this.held(recordDir)).filter((file) => !wanted.has(file.name)),
                 [...wanted]
-                  .filter(([name]) => !whole.has(name))
+                  .filter(([name]) => !whole.has(name) && !naming.refused(name))
                   .map(([name, offset]) => ({ name, offset })),
               ),
             },
           ]);
           for (const file of answer.files) {
             if (!wanted.has(file.name)) {
-              this.write(recordDir, file);
+              if (!(await this.write(recordDir, file))) naming.refuse(file);
               continue;
             }
             if (whole.has(file.name)) continue;
             seen.add(file.name);
-            writeAt(staging, file);
+            if (!(await writeAt(staging, file))) {
+              naming.refuse(file);
+              continue;
+            }
             const end = file.offset + Buffer.byteLength(file.data, "base64");
             wanted.set(file.name, end);
             if (end < file.size) continue;
-            const target = join(recordDir, ...file.name.split("/"));
-            mkdirSync(dirname(target), { recursive: true });
-            renameSync(join(staging, ...file.name.split("/")), target);
+            if (!(await moveInside(join(staging, ...file.name.split("/")), recordDir, file.name))) {
+              naming.refuse(file);
+              continue;
+            }
             this.wrote(recordDir, file.name, end);
             whole.add(file.name);
           }
@@ -349,9 +364,9 @@ export class RecordCopy {
    * with where it ends: the record's own files walked, and the staged skills
    * from what the copy already knows it holds of each session's folder.
    */
-  private held(dir: string): HeldFile[] {
+  private async held(dir: string): Promise<HeldFile[]> {
     if (this.droppedStaged === dir)
-      return copiedFiles(dir, STAGED_FOLDER)
+      return (await copiedFiles(dir, STAGED_FOLDER))
         .filter((file) => stagedSet(file.name) === undefined)
         .map((file) => ({ ...file, set: undefined }));
     if (this.staged?.dir !== dir) this.staged = { dir, folders: new Map() };
@@ -374,13 +389,16 @@ export class RecordCopy {
         entry.name,
         new Map(
           entry.isDirectory()
-            ? copiedFiles(path).map((file) => [`${prefix}/${file.name}`, file.offset])
-            : fileEnd(path).map((offset) => [prefix, offset]),
+            ? (await copiedFiles(path)).map((file) => [`${prefix}/${file.name}`, file.offset])
+            : (await fileEnd(path)).map((offset) => [prefix, offset]),
         ),
       );
     }
     return [
-      ...copiedFiles(dir, STAGED_FOLDER).map((file) => ({ ...file, set: stagedSet(file.name) })),
+      ...(await copiedFiles(dir, STAGED_FOLDER)).map((file) => ({
+        ...file,
+        set: stagedSet(file.name),
+      })),
       ...[...known].flatMap(([folder, files]) =>
         [...files].map(([name, offset]) => ({ name, offset, set: `${STAGED_FOLDER}/${folder}` })),
       ),
@@ -397,12 +415,13 @@ export class RecordCopy {
     }
   }
 
-  private write(
+  private async write(
     dir: string,
     file: { name: string; size: number; offset: number; data: string },
-  ): void {
-    if (writeAt(dir, file))
-      this.wrote(dir, file.name, file.offset + Buffer.byteLength(file.data, "base64"));
+  ): Promise<boolean> {
+    if (!(await writeAt(dir, file))) return false;
+    this.wrote(dir, file.name, file.offset + Buffer.byteLength(file.data, "base64"));
+    return true;
   }
 
   private wrote(dir: string, name: string, end: number): void {
@@ -430,17 +449,39 @@ class CopyNames {
   private sets = new Set<string>();
   /** The staged skills that came back in this copy. */
   private readonly back = new Set<string>();
+  /**
+   * The files this Mac refused to write in this copy, at the size that
+   * computer sent: named as held whole, so it sends them no more and a piece
+   * that filled an order's budget never comes back in every order.
+   */
+  private readonly refusals = new Map<string, number>();
 
   from(
     held: readonly HeldFile[],
     also: readonly { name: string; offset: number }[] = [],
   ): { name: string; offset: number }[] {
-    this.past ||= held.length + also.length > SESSION_COPY_FROM_MAX;
+    const heldNames = new Set(held.map((file) => file.name));
+    const refusedOnly = [...this.refusals.keys()].filter((name) => !heldNames.has(name)).length;
+    this.past ||= held.length + refusedOnly + also.length > SESSION_COPY_FROM_MAX;
     this.sets = new Set(held.flatMap((file) => (file.set === undefined ? [] : [file.set])));
     const named = this.past
       ? held.filter((file) => file.set === undefined || this.back.has(file.set))
       : held;
-    return [...named.map(({ name, offset }) => ({ name, offset })), ...also];
+    return [
+      ...named
+        .filter((file) => !this.refusals.has(file.name))
+        .map(({ name, offset }) => ({ name, offset })),
+      ...[...this.refusals].map(([name, offset]) => ({ name, offset })),
+      ...also,
+    ];
+  }
+
+  refuse(file: { name: string; size: number }): void {
+    this.refusals.set(file.name, file.size);
+  }
+
+  refused(name: string): boolean {
+    return this.refusals.has(name);
   }
 
   took(answer: WorkOrderResponse<"inf:session:copy">): void {
@@ -491,68 +532,38 @@ function transcripts(dir: string): { path: string; offset: number }[] {
 }
 
 /**
- * Every file under `dir`, by its path there, with where it ends; a folder
- * at its top named `skip` is left out.
+ * Every plain file under `dir`, by its path there, with where it ends; a
+ * folder at its top named `skip` is left out. A link is none of this Mac's
+ * copy: the computer sends the file anew, `writeAt` refuses it, and the copy
+ * names it from then on at the size sent (`CopyNames.refuse`).
  */
-function copiedFiles(dir: string, skip?: string): { name: string; offset: number }[] {
+async function copiedFiles(
+  dir: string,
+  skip?: string,
+): Promise<{ name: string; offset: number }[]> {
+  const names = await plainFiles(dir, (name) => name === skip);
   const files: { name: string; offset: number }[] = [];
-  const walk = (folder: string, prefix: string) => {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(folder, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) {
-        if (!(prefix === "" && entry.name === skip)) walk(path, name);
-        continue;
-      }
-      for (const offset of fileEnd(path)) files.push({ name, offset });
-    }
-  };
-  walk(dir, "");
+  for (const name of names)
+    for (const offset of await fileEnd(join(dir, ...name.split("/")))) files.push({ name, offset });
   return files;
 }
 
-function fileEnd(path: string): number[] {
-  try {
-    const stat = statSync(path);
-    return stat.isFile() ? [stat.size] : [];
-  } catch {
-    return [];
-  }
+async function fileEnd(path: string): Promise<number[]> {
+  const stats = await lstat(path).catch(() => undefined);
+  return stats?.isFile() ? [stats.size] : [];
 }
 
 /**
  * Writes a piece of a file that computer sent into this Mac's copy, never
- * outside the copy's folder and never at the Antigravity sign-in's path
- * (`isCrewSignIn`): a computer whose copy still sends it would keep the
- * account's token here, or write it through the link a run here made to
- * this Mac's own account.
+ * through a link (`writeInside`) and never at the Antigravity sign-in's
+ * path (`isCrewSignIn`): a computer whose copy still sends it would keep the
+ * account's token here, or write it into the file a run here hard-linked to
+ * this Mac's own account on Windows.
  */
 function writeAt(
   dir: string,
   file: { name: string; size: number; offset: number; data: string },
-): boolean {
-  const path = join(dir, ...file.name.split("/"));
-  const name = relative(dir, path);
-  if (name.startsWith("..") || isCrewSignIn(name.split(sep).join("/"))) return false;
-  mkdirSync(dirname(path), { recursive: true });
-  const bytes = Buffer.from(file.data, "base64");
-  const fd = openSync(path, "a+");
-  closeSync(fd);
-  const handle = openSync(path, "r+");
-  try {
-    let written = 0;
-    while (written < bytes.length)
-      written += writeSync(handle, bytes, written, bytes.length - written, file.offset + written);
-    const end = file.offset + bytes.length;
-    if (end >= file.size) ftruncateSync(handle, end);
-  } finally {
-    closeSync(handle);
-  }
-  return true;
+): Promise<boolean> {
+  if (isCrewSignIn(file.name)) return Promise.resolve(false);
+  return writeInside(dir, file.name, file);
 }

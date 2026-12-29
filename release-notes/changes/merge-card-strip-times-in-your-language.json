@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-strip-times-in-your-language",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card's check times, batch check and review read in your language",
+      "body": "On a merge card, the line under the message box now reads in the language you chose for the app, on your computer and your phones. How long the checks have run or waited in their CI's queue, how long ago they finished, and when they started and were read now read in that language, as do the Batch check and Review states, your words that let a change past a hold, the line under a check that also fails on the main branch, checks not read for the version on offer, and the lines a change adds and deletes. A batch's own explanation and a reviewer's note on the risk still read as they were written.",
+      "picture": {
+        "dark": "merge-card-strip-times-in-your-language-dark.webp",
+        "light": "merge-card-strip-times-in-your-language-light.webp",
+        "alt": "A merge card in German: its checks read Überprüfungen laufend seit 3 Min., beside Review bestanden"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

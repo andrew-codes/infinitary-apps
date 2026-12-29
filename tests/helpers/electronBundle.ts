@@ -19,6 +19,19 @@ export function electronBinary(): string {
 }
 
 /**
+ * The NODE_PATH a bundled entry runs with. The bundle sits outside the
+ * repository, so a package it inlines that requires another at run time, as
+ * koffi requires its native `@koromix/koffi-<platform>` package, finds it
+ * only through pnpm's folder of every installed package. pnpm's own `vitest`
+ * shim sets this; a Vitest started without the shim does not.
+ */
+export function bundleNodePath(): string {
+  return [join(root, "node_modules/.pnpm/node_modules"), process.env.NODE_PATH]
+    .filter(Boolean)
+    .join(delimiter);
+}
+
+/**
  * Builds a test entry into one file, its imports inlined, and returns a
  * runner that starts it inside Electron as plain Node (`ELECTRON_RUN_AS_NODE`),
  * where Electron's own file reads show an `.asar` file as a folder.
@@ -45,17 +58,9 @@ export async function bundleForElectron(
       rollupOptions: { output: { format: "es", entryFileNames: name } },
     },
   });
-  // The bundle sits outside the repository, so a package it inlines that
-  // requires another at run time, as koffi requires its native
-  // `@koromix/koffi-<platform>` package, finds it only through pnpm's
-  // folder of every installed package. pnpm's own `vitest` shim sets this
-  // NODE_PATH; a Vitest started without the shim does not.
-  const nodePath = [join(root, "node_modules/.pnpm/node_modules"), process.env.NODE_PATH]
-    .filter(Boolean)
-    .join(delimiter);
   return (...args) =>
     spawnSync(electronBinary(), [join(outDir, name), ...args], {
       encoding: "utf8",
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: nodePath },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: bundleNodePath() },
     });
 }

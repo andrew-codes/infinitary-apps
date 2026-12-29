@@ -606,6 +606,116 @@ describe("the Secrets command's disposable operation proof", () => {
     ]);
   });
 
+  // Intent: outside report #505, as INF-11744 reproduced it (symptom 3): after
+  // Not now, the same --id answered denied with no words, so a crewmate the
+  // captain asked to run it again could not bring the approval card back. The
+  // denied receipt now says it was refused and that, once the captain asks, a
+  // new --id raises a new card; it still raises none itself and runs nothing.
+  // The Secrets owner and controller are the real ones and the script is a
+  // real /bin/sh run; custody and the confirmation are stand-ins.
+  it("answers a repeat of a refused use with words that a new --id asks again, and raises no card itself", {
+    timeout: 30_000,
+  }, async () => {
+    const project = realpathSync(scratchDir("infinitary-axi-refused-"));
+    const script = join(project, "smoke.sh");
+    writeFileSync(script, 'echo "ran" >> "$1/runs.txt"\n');
+    const output = realpathSync(scratchDir("infinitary-axi-refused-out-"));
+    const cards: Omit<Card, "author" | "priority" | "status" | "createdAt">[] = [];
+    const ended = new Map<string, EndedUseReceipt>();
+    const settings = new SecretsSettings({
+      open: (initialize) =>
+        ProtectedSecrets.open({
+          dir: scratchDir("infinitary-axi-refused-store-"),
+          custody: disposableCustody(),
+          initialize,
+          environment: () => ({ PATH: "/usr/bin:/bin" }),
+          authentication: { available: async () => true, confirm: async () => true },
+        }),
+      raise: (card) => {
+        cards.push(card);
+      },
+      withdraw: () => {},
+      settled: (_task, receipt) => {
+        ended.set(receipt.request, receipt);
+      },
+      changed: () => {},
+      taskTitle: () => "Run the smoke test",
+    });
+    await settings.put({
+      ref: "staging-token",
+      label: "Staging token",
+      value: "invented-staging-token",
+      expectedVersion: 0,
+      expectedRevision: null,
+      environment: "",
+    });
+    const channel = await openChannel();
+    const grant = channel.grant("smoke", { secrets: settings.commandFor({ task: "smoke" }) });
+    const inject = async (id: string) =>
+      decode(
+        (
+          await shell(
+            grant,
+            [
+              "inject",
+              "--env",
+              '{"STAGING_TOKEN":"staging-token"}',
+              "--reason",
+              "Run the smoke test",
+              "--id",
+              id,
+              "--",
+              "/bin/sh",
+              script,
+              output,
+            ],
+            {},
+            SECRETS_COMMAND,
+          )
+        ).stdout,
+      ) as { receipt?: { request: string; state: string }; help?: string };
+    const press = async (label: string) => {
+      const effect = cards.at(-1)?.actions.find((action) => action.label === label)?.effect;
+      if (effect?.kind !== "host" || effect.op !== "secrets-decision" || !effect.arg)
+        throw new Error(`No trusted action labelled ${label}.`);
+      await settings.decide(effect.arg);
+    };
+    const settle = (request = "") =>
+      vi.waitFor(() => expect(ended.has(request)).toBe(true), { timeout: 10_000 });
+
+    const first = await inject("smoke-1");
+    expect(first.receipt?.state).toBe("waiting");
+    expect(cards).toHaveLength(1);
+    await press(SECRETS_WORDS.deny);
+    await settle(first.receipt?.request);
+
+    const repeated = await inject("smoke-1");
+    expect(repeated).toEqual({
+      receipt: { request: first.receipt?.request, state: "denied" },
+      help: "The captain refused this use, so this --id answers with that refusal again: it raised no card and allows nothing. Once the captain asks you to run it, inject it again with a new --id to raise a new approval card.",
+    });
+    expect(cards).toHaveLength(1);
+    expect(readdirSync(output)).toEqual([]);
+
+    // As the words say: a new --id raises a new card, and its Allow runs it.
+    const asked = await inject("smoke-2");
+    expect(asked.receipt?.state).toBe("waiting");
+    expect(asked.receipt?.request).not.toBe(first.receipt?.request);
+    expect(cards).toHaveLength(2);
+    await press(SECRETS_WORDS.task);
+    await settle(asked.receipt?.request);
+    expect(readdirSync(output)).toEqual(["runs.txt"]);
+    // The press draws its card again while its confirmation is open (docs/secrets.md, "Trusted approvals").
+    const drawn = cards.length;
+
+    // The task's allowance now covers the run, so a new --id would raise no
+    // card: the refused --id answers its refusal without those words.
+    expect(await inject("smoke-1")).toEqual({
+      receipt: { request: first.receipt?.request, state: "denied" },
+    });
+    expect(cards).toHaveLength(drawn);
+  });
+
   it("gives a task on another computer the catalog alone: list and show answer, every use is unavailable", async () => {
     // INF-1109's revision spec: "Treat all crewmates consistently ... send metadata only. Do not
     // move values, grant remote execution or construct production custody as a shortcut."

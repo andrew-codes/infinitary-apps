@@ -318,6 +318,10 @@ function parseCredentials(raw: string): ClaudeQuotaAuth | "none" | undefined {
   };
 }
 
+// An unattended allowance read may check the stamps of a held login, but
+// only the client can fetch a new value for that read.
+type ValueRead = "held" | "reuse" | "fresh";
+
 type CredentialsFileRead =
   | { kind: "absent" }
   | { kind: "unreadable"; modifiedAt?: number }
@@ -335,7 +339,7 @@ function isMissingCredentialsFile(error: unknown): boolean {
  */
 async function readCredentialsFile(
   configDir: string,
-  bypassCache: boolean,
+  values: ValueRead,
 ): Promise<CredentialsFileRead> {
   const path = join(configDir, ".credentials.json");
   let modifiedAt: number | undefined;
@@ -347,10 +351,11 @@ async function readCredentialsFile(
     }
     modifiedAt = info.mtimeMs;
     const cached = fileCredentialCache.get(configDir);
-    if (!bypassCache && cached?.modifiedAt === info.mtimeMs) {
+    if (values !== "fresh" && cached?.modifiedAt === info.mtimeMs) {
       return { kind: "auth", ...cached };
     }
     fileCredentialCache.delete(configDir);
+    if (values === "held") return { kind: "unreadable", modifiedAt };
     const auth = parseCredentials(await readFile(path, "utf8"));
     if (auth === "none") return { kind: "absent" };
     if (!auth) return { kind: "unreadable", modifiedAt };
@@ -366,6 +371,7 @@ async function readCredentialsFile(
 }
 
 type KeychainRead =
+  | { kind: "not-held" }
   | { kind: "auth"; auth: ClaudeQuotaAuth; modifiedAt?: string }
   | { kind: "locked"; reason: KeychainValueFailure }
   | { kind: "absent" };
@@ -461,13 +467,12 @@ type KeychainReadOptions = {
   env: NodeJS.ProcessEnv;
   allowPrompt: boolean;
   persistLock: boolean;
-  /** False when the caller must observe the credential itself (renewal). */
-  useCache: boolean;
+  values: ValueRead;
   accountIdentity: AccountIdentityRecord | undefined;
 };
 
 async function readKeychain(options: KeychainReadOptions): Promise<KeychainRead> {
-  const { configDir, keychain, env, allowPrompt, persistLock, useCache, accountIdentity } = options;
+  const { configDir, keychain, env, allowPrompt, persistLock, values, accountIdentity } = options;
   const service = keychainServiceFor(configDir, env);
   const { presence, account } = await findClaudeKeychainItem(keychain, env, service);
   const query = {
@@ -492,10 +497,11 @@ async function readKeychain(options: KeychainReadOptions): Promise<KeychainRead>
           ...(keychainModifiedAt ? { keychainModifiedAt } : {}),
         }
       : undefined;
-  if (useCache) {
+  if (values !== "fresh") {
     const remembered = rememberedCredential(configDir, storeIdentity);
     if (remembered) return { kind: "auth", auth: remembered, modifiedAt: keychainModifiedAt };
   }
+  if (values === "held") return { kind: "not-held" };
   const lockedUnder = keychainLockIdentity.get(configDir);
   if (
     lockedUnder !== undefined &&
@@ -647,14 +653,23 @@ export function readClaudeStore(
   ]);
   const current = pending.get(key);
   if (current) return current;
-  const read = readStore(configDir, options).finally(() => pending.delete(key));
+  const values = options.bypassCache || options.allowPrompt ? "fresh" : "reuse";
+  const read = readStore(configDir, options, values).finally(() => pending.delete(key));
   pending.set(key, read);
   return read;
+}
+
+/** Do not join a health or Retry read: either can fetch a value we don't hold yet. */
+export async function heldClaudeLogin(configDir: string, keychain: HostKeychain) {
+  if (!credentialCache.has(configDir) && !fileCredentialCache.has(configDir)) return undefined;
+  const read = await readStore(configDir, { keychain }, "held");
+  return read.state === "present" ? read : undefined;
 }
 
 async function readStore(
   configDir: string,
   options: ReadClaudeStoreOptions,
+  values: ValueRead,
 ): Promise<ClaudeStoreRead> {
   const keychain = options.keychain ?? absentKeychain;
   const env = options.env ?? process.env;
@@ -662,7 +677,7 @@ async function readStore(
   const allowPrompt = options.allowPrompt === true;
   const accountIdentity = await readAccountIdentityRecord(configDir, env);
   const identity = accountIdentity?.identity ?? {};
-  const file = await readCredentialsFile(configDir, options.bypassCache === true || allowPrompt);
+  const file = await readCredentialsFile(configDir, values);
   const presentFile = (): ClaudeStoreRead =>
     file.kind === "auth"
       ? { state: "present", auth: file.auth, identity, written: `file:${file.modifiedAt}` }
@@ -679,12 +694,13 @@ async function readStore(
       env,
       allowPrompt,
       persistLock: options.persistLock !== false,
-      useCache: options.bypassCache !== true && !allowPrompt,
+      values,
       accountIdentity,
     });
   } catch (error) {
     fromKeychain = { kind: "locked", reason: classifyKeychainValueError(error) };
   }
+  if (fromKeychain.kind === "not-held") return { state: "unreadable" };
   if (fromKeychain.kind === "locked") {
     return fromFile ? presentFile() : { state: "unreadable", reason: fromKeychain.reason };
   }
@@ -725,27 +741,30 @@ type AccountIdentityRecord = {
 };
 
 /**
- * Locate and read the account config the way Claude Code does. The legacy
- * config inside the config folder wins when present. Otherwise the terminal's
- * own login keeps oauthAccount at the home root, and a folder the client ran
- * in with CLAUDE_CONFIG_DIR set keeps it inside that folder.
+ * The client's own configuration file, found the way Claude Code finds it.
+ * The legacy config inside the config folder wins when present. Otherwise
+ * the terminal's own login keeps it at the home root, and a folder the
+ * client ran in with CLAUDE_CONFIG_DIR set keeps it inside that folder.
  */
+export async function claudeConfigFile(
+  configDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
+  const legacyPath = join(configDir, ".config.json");
+  const legacy = await stat(legacyPath).catch(() => undefined);
+  if (legacy?.isFile()) return legacyPath;
+  const home = isDefaultClaudeConfigDir(configDir, env)
+    ? env.CLAUDE_CONFIG_DIR?.trim() || claudeHome(env)
+    : configDir;
+  return join(home, ".claude.json");
+}
+
+/** The account a config folder's client is signed in to, from its configuration file. */
 async function readAccountIdentityRecord(
   configDir: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<AccountIdentityRecord | undefined> {
-  const legacyPath = join(configDir, ".config.json");
-  const home = isDefaultClaudeConfigDir(configDir, env)
-    ? env.CLAUDE_CONFIG_DIR?.trim() || claudeHome(env)
-    : configDir;
-  let identityPath = legacyPath;
-  try {
-    const info = await stat(identityPath);
-    if (!info.isFile()) throw new Error("legacy config is not a file");
-  } catch {
-    identityPath = join(home, ".claude.json");
-  }
-
+  const identityPath = await claudeConfigFile(configDir, env);
   try {
     const info = await stat(identityPath);
     const cached = identityCache.get(configDir);

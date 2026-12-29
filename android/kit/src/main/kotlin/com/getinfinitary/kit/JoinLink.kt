@@ -102,7 +102,7 @@ data class JoinLink(
                     bytes.write(char.toString().toByteArray(Charsets.UTF_8)); index += 1
                 }
             }
-            return bytes.toString(Charsets.UTF_8)
+            return bytes.toString(Charsets.UTF_8.name())
         }
     }
 }

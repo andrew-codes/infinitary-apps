@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "{project} não envia suas alterações em lotes, então nada foi feito.",
+  "batchesControlStartCut": "O serviço onde o projeto fica demorou demais para responder, então nenhum lote começou. As alterações mantêm o lugar na fila.",
   "batchesControlStartEmpty": "{project} não tem nenhuma alteração esperando que possa entrar em um lote agora, então nenhum lote começou.",
+  "batchesControlStartNone": "Nenhuma das alterações esperando pôde entrar em um lote, então nenhum lote começou. A tarefa de cada alteração diz por quê.",
   "batchesControlStartOpen": "{project} já tem {label} aberto, então nenhum lote novo começou. O próximo começa quando ele terminar.",
   "batchesControlStartOpenPaused": "{project} já tem {label} aberto, então nenhum lote novo começou. Os lotes novos estão pausados, então o próximo espera até você começá-lo ou retomá-los.",
   "batchesControlStopEnded": "Esse lote não está mais aberto nessa versão, então nada foi parado. O painel Lotes mostra como ele está agora.",
@@ -11,48 +13,55 @@
   "batchesControlStopUnconfirmed": "A mesclagem de {label} já foi enviada, então não pode mais ser parada.",
   "batchesControlStopUnread": "O app pediu para fechar {label}, mas não conseguiu lê-lo de volta onde o projeto fica, então não sabe se fechou. Novos lotes estão pausados, e o app lê de novo na próxima passagem.",
   "batchesPanelAfter": "após #{number}",
+  "batchesPanelBatchName": "Lote #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Lote #{number} · {count} alteração",
     "many": "Lote #{number} · {count} alterações",
     "other": "Lote #{number} · {count} alterações"
   },
+  "batchesPanelChangeClashesKey": "Em conflito com {key}",
   "batchesPanelChangeClashesTrial": "Em conflito na execução antecipada de #{number}",
+  "batchesPanelChangeClashesWith": "Em conflito com {branch}",
   "batchesPanelChangeFits": "Encaixa",
   "batchesPanelChangeFix": "Correção do lote retido",
+  "batchesPanelChangeMoved": "Alterada desde a aprovação",
   "batchesPanelChangeRebuilding": "Reconstruindo",
   "batchesPanelChangeRebuildingAhead": "Reconstruindo, conflito com {key}",
+  "batchesPanelChangeRefused": "Não pode entrar: {reason}",
+  "batchesPanelChangeTrying": "Em teste agora",
   "batchesPanelChangeUnchecked": "Ainda não verificada",
   "batchesPanelChangeWaitsBatchCombine": "Aguarda #{number} ser combinado de novo",
   "batchesPanelChangeWaitsBatchRepair": "Aguarda o reparo de #{number}",
   "batchesPanelChangeWaitsFor": "Aguarda {key}",
   "batchesPanelChangeWaitsRepair": "Aguarda um reparo anterior",
   "batchesPanelChangeWaitsRepairAhead": "Aguarda o reparo de {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} alteração",
+    "many": "{count} alterações",
+    "other": "{count} alterações"
+  },
   "batchesPanelChecking": "verificando há {duration}",
   "batchesPanelCheckingFix": "as verificações rodam com a correção {key} antes da aprovação",
   "batchesPanelCheckingFixFor": "verificando correção {duration}",
-  "batchesPanelChecksFull": "Verificações: {passed} passaram, {failed} falharam, {running} em execução, lidas às {time}",
+  "batchesPanelChecks": "Verificações",
   "batchesPanelChecksUnread": "verificações ainda não lidas",
   "batchesPanelClosed": "fechado",
   "batchesPanelClosedNumber": "#{number} fechado",
-  "batchesPanelColumnBatch": "Lote",
   "batchesPanelColumnChange": "Alteração",
   "batchesPanelColumnChanges": "Alterações",
   "batchesPanelColumnEnded": "Terminou",
   "batchesPanelColumnFormed": "Formado",
   "batchesPanelColumnHeld": "Vezes retido",
   "batchesPanelColumnJoins": "Entra",
-  "batchesPanelColumnNext": "Próximo passo",
   "batchesPanelColumnState": "Estado",
   "batchesPanelColumnTook": "Duração",
-  "batchesPanelColumnWhy": "Por quê",
   "batchesPanelCombining": "combinando",
-  "batchesPanelCountFailed": "{count} com falha",
-  "batchesPanelCountPassed": "{count} aprovadas",
-  "batchesPanelCountRunning": "{count} rodando",
+  "batchesPanelCountQueued": "{count} aguardando na fila do seu CI",
+  "batchesPanelCountQueuedFor": "aguardando na fila do seu CI há {duration}",
   "batchesPanelEmpty": "Nenhum lote neste projeto",
   "batchesPanelEndedTook": "{time} · levou {took}",
-  "batchesPanelFailedNames": "Verificações que falharam: {names}",
   "batchesPanelFix": "correção {keys}",
   "batchesPanelFixRunFailed": "verificações com a correção {key} falharam antes da aprovação",
   "batchesPanelFixRunPassed": "verificações com a correção {key} passaram antes da aprovação",
@@ -66,6 +75,7 @@
   "batchesPanelHours": "{hours} h {minutes} min",
   "batchesPanelInQueue": "na fila de mesclagem",
   "batchesPanelJoinsAfterBatch": "Depois do #{number}",
+  "batchesPanelJoinsApproved": "Depois de aprovada de novo",
   "batchesPanelJoinsBehind": "Logo depois de {key}",
   "batchesPanelJoinsChecked": "Depois de verificada",
   "batchesPanelJoinsHeld": "No lote retido",
@@ -94,6 +104,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "precisa de você há {duration}",
+  "batchesPanelNewBatch": "Novo lote",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Novo lote · {count} alteração",
@@ -127,16 +138,28 @@
   "batchesPanelOpenSettings": "Abrir em Ajustes",
   "batchesPanelOpenTask": "Abrir {key}",
   "batchesPanelOpening": "abrindo",
-  "batchesPanelPassedOnRerun": "Passou ao rodar de novo: {names}",
   "batchesPanelPause": "Pausar",
   "batchesPanelPausedFor": "pausado há {duration}",
   "batchesPanelPausedHeading": "Novos lotes pausados",
   "batchesPanelPausedLine": "Você pausou novos lotes às {time}.",
+  "batchesPanelPracticeCheckedAgo": "verificado há {duration}",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "one": "{count} em conflito",
     "many": "{count} em conflito",
     "other": "{count} em conflito"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} em conflito com {key}",
+    "many": "{count} em conflito com {key}",
+    "other": "{count} em conflito com {key}"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "one": "{count} em conflito com {branch}",
+    "many": "{count} em conflito com {branch}",
+    "other": "{count} em conflito com {branch}"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
@@ -145,6 +168,12 @@
     "other": "{count} encaixam"
   },
   "batchesPanelPracticeHeldNote": "Verificado em um retrato do lote retido #{number}. As mudanças em espera ficam fora do reparo.",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "one": "{count} alterada desde a aprovação",
+    "many": "{count} alteradas desde a aprovação",
+    "other": "{count} alteradas desde a aprovação"
+  },
   "batchesPanelPracticeOnHeld": "em retrato retido",
   "batchesPanelPracticeOnTrial": "na execução antecipada",
   "batchesPanelPracticeRebuilding": {
@@ -153,7 +182,19 @@
     "many": "{count} reconstruindo",
     "other": "{count} reconstruindo"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} não pode entrar",
+    "many": "{count} não podem entrar",
+    "other": "{count} não podem entrar"
+  },
   "batchesPanelPracticeTrialNote": "Verificado na execução antecipada do lote retido #{number}. Uma mudança em conflito ali só é reconstruída quando essa execução virar a versão do lote.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} em teste agora",
+    "many": "{count} em teste agora",
+    "other": "{count} em teste agora"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} ainda não verificada",
@@ -188,7 +229,11 @@
   "batchesPanelRerunPassed": "passou ao rodar de novo",
   "batchesPanelResume": "Retomar",
   "batchesPanelReviewFix": "Revisar a correção",
+  "batchesPanelStartFailed": "“Começar agora” não funcionou às {time}. {reason}",
   "batchesPanelStartNow": "Começar agora",
+  "batchesPanelStarting": "começando",
+  "batchesPanelStartingHeading": "Um novo lote está começando",
+  "batchesPanelStartingLine": "O próximo lote está começando, pedido às {time}.",
   "batchesPanelStateChecking": "Verificando desde as {time}",
   "batchesPanelStateCombining": "Combinando as alterações de novo sobre o branch principal mais recente",
   "batchesPanelStateMergeFailing": {
@@ -253,5 +298,8 @@
   "batchesPanelWhoSentBack": "{key} tirou as alterações que falharam e está corrigindo o resto.",
   "batchesPanelWhoStalled": "Nada está movendo este lote: {key} parou e nenhuma verificação está rodando.",
   "batchesPanelWhoUnconfirmed": "Onde seu projeto fica, a mesclagem não foi confirmada. Nada foi enviado de novo: Tentar de novo envia uma nova mesclagem.",
-  "batchesReadWords": "seus lotes de alterações aprovadas"
+  "batchesPanelWhyShort": "Mostrar menos",
+  "batchesPanelWhyWhole": "Mostrar o motivo completo",
+  "batchesReadWords": "seus lotes de alterações aprovadas",
+  "batchesRetryApprovalEnded": "{label} não foi combinado de novo, então nada foi enviado: a aprovação de {keys} terminou enquanto o lote estava retido em {head}. Aprove {keys} de novo nessa versão ou devolva a alteração cuja aprovação terminou; uma versão aprovada depois espera na fila pelo próximo lote."
 }

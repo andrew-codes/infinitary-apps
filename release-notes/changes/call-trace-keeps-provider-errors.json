@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-trace-keeps-provider-errors",
+      "reason": "An alpha build's call trace on the first mate's computer now keeps each error event a realtime or GPT-Live voice provider sends, with its kind, code and words, however long the call has run, and a computer's first traced call no longer loses its trace when the traces folder does not exist yet; the trace is a local diagnostic file nobody sees in the app, so nothing a person sees or does changes."
+    }
+  ]
+}

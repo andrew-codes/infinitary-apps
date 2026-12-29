@@ -5,12 +5,14 @@ import { panelAddedLine, panelRemovedLine } from "../../src/core/personal/panelL
 import { panelConsentTitle } from "../../src/core/plugins/consentWords";
 import { YOUR_PANELS_WORDS } from "../../src/renderer/src/settings/generalWords";
 import * as m from "../../src/shared/i18n/messages.generated";
-import { viewWords } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
 import { waitForFirstmateIdle } from "./crew";
 import { cardBody, frameIn, panelBody } from "./frames";
 import { type LaunchedApp, launchApp } from "./launch";
 
+import { rowMenu } from "./panelRowMenu";
+import { seedClockPanels } from "./personalFixtures";
+import { regionShot, windowShot } from "./pictures";
 import { promptInput } from "./prompt";
 import { feedLine } from "./rails";
 import { ADD_PANEL_PROMPT_MARKER, installPanel } from "./scenarios/installPanel";
@@ -97,7 +99,7 @@ test.describe
         const rows = body.locator("dl").first();
         await expect(rows.locator("dd > b").first()).toHaveText(MAKER);
         await expect(rows.locator("dt", { hasText: m.cardConsentReads() })).toBeVisible();
-        await expect(rows).toContainText(viewWords("v_usage_v1"), { ignoreCase: true });
+        await expect(rows).toContainText(m.panelViewUsage(), { ignoreCase: true });
         await expect(body.locator("body")).toContainText(
           m.cardConsentPanelNote({ here: m.placeThisComputer() }),
         );
@@ -204,7 +206,7 @@ test.describe
       await test.step("its Settings → Panels row asks by its maker, and Remove takes it away with its files", async () => {
         const row = page.locator('[data-panels-settings] [data-panels-row="token-meter"]');
         await runFromSearch(launched.app, page, "settings.panels");
-        await row.locator("[data-panels-remove]").click();
+        await rowMenu(row, PANEL_TITLE).pick("remove");
         await expect(row.locator("[data-remove-words]")).toHaveText(
           m.panelRemoveQuestionAdded({ title: PANEL_TITLE, maker: MAKER }),
         );
@@ -219,3 +221,124 @@ test.describe
       });
     });
   });
+
+/**
+ * Outside issue #2052, and the person's answer to it: a panel added from a
+ * folder of their own that names no maker is titled as one the crew built,
+ * with nothing after its title and no "yours" in its place, on Windows and
+ * the Mac alike, while one that names its maker still shows it.
+ */
+test("a panel from your own folder that names no maker is titled like one built for you", async () => {
+  const OWN = "Berlin";
+  const FOLDER_PANEL = "Tokyo";
+  const id = "my-clock";
+  const userDataDir = scratchDir("infinitary-e2e-own-folder-");
+  seedClockPanels(userDataDir, [{ title: OWN, zone: "Europe/Berlin" }]);
+  const folder = join(scratchDir("infinitary-e2e-own-panels-"), id);
+  cpSync(join(process.cwd(), "tests/fixtures/personal-skills/tokyo-clock"), folder, {
+    recursive: true,
+  });
+  const file = join(folder, "manifest.json");
+  const nameless = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  expect(Object.keys(nameless)).not.toContain("name");
+  const names = (named: Record<string, unknown>) =>
+    writeFileSync(file, JSON.stringify({ ...nameless, ...named }));
+
+  let app = await launchApp({
+    scenarios: [installPanel, personalPanels],
+    withMockProvider: true,
+    userDataDir,
+  });
+  try {
+    const { page } = app;
+    const header = (panel: string, at = page) =>
+      at.locator(`[data-side-panel="${panel}"] header`).first();
+    const maker = header(id).locator("[data-side-panel-attribution]");
+    const likeYours = async (at = page) => {
+      await expect(header(id, at)).toBeVisible({ timeout: 30_000 });
+      const drawn = (await header(id, at).ariaSnapshot()).replaceAll(FOLDER_PANEL, OWN);
+      expect(drawn).toBe(await header("clock-0", at).ariaSnapshot());
+      await expect(header(id, at)).toHaveText(FOLDER_PANEL);
+    };
+    const ask = async () => {
+      await waitForFirstmateIdle(page);
+      await say(page, `${ADD_PANEL_PROMPT_MARKER}${folder}`);
+    };
+
+    await test.step("its card names the whole folder and says in a sentence that it shows as your own", async () => {
+      await ask();
+      const title = panelConsentTitle(FOLDER_PANEL, null);
+      expect(title).toBe("Add the Tokyo panel?");
+      await expect(shownCard(page, title)).toBeVisible({ timeout: 30_000 });
+      const from = cardBody(page, title).locator("dl").first().locator("dd").first();
+      await expect(from).toContainText(folder);
+      await expect(from).toContainText(m.cardConsentNoMaker());
+      await windowShot(page, test.info().outputPath("own-folder-consent.png"));
+      await page.getByRole("button", { name: "Add it", exact: true }).click();
+      await expectNoCard(page, title);
+    });
+
+    await test.step("its header matches the one built for you, and so does its feed line", async () => {
+      await expect(feedLine(page, panelAddedLine(FOLDER_PANEL, null))).toBeVisible();
+      await likeYours();
+      await windowShot(page, test.info().outputPath("own-folder-docked.png"));
+    });
+
+    await test.step("its row in Settings names no maker and offers Remove without Share", async () => {
+      await runFromSearch(app.app, page, "settings.panels");
+      const row = (panel: string) =>
+        page.locator(`[data-panels-settings] [data-panels-row="${panel}"]`);
+      const own = rowMenu(row("clock-0"), OWN);
+      await own.button.click();
+      await expect(own.item("share")).toBeVisible();
+      await page.keyboard.press("Escape");
+      const from = settingRow(page, `added-panel-${id}`).locator("[data-added-from]");
+      await expect(from).toHaveText(folder);
+      await regionShot(
+        page.locator("[data-panels-added]"),
+        test.info().outputPath("own-folder-added.png"),
+      );
+      const added = rowMenu(row(id), FOLDER_PANEL);
+      await added.button.click();
+      await expect(added.item("remove")).toBeVisible();
+      await expect(added.item("share")).toHaveCount(0);
+      await added.item("remove").click();
+      await expect(row(id).locator("[data-remove-words]")).toHaveText(
+        m.panelRemoveQuestion({ title: FOLDER_PANEL }),
+      );
+      await regionShot(row(id), test.info().outputPath("own-folder-remove.png"));
+      await row(id).getByRole("button", { name: m.panelRemoveCancel() }).click();
+      await page.keyboard.press("Escape");
+    });
+
+    await test.step("once its folder names a maker, its title shows that maker", async () => {
+      names({ name: MAKER, version: VERSION });
+      await ask();
+      await expect(maker).toHaveText(MAKER, { timeout: 30_000 });
+    });
+
+    await test.step("deleting the name line and adding the folder again takes the maker off on one click", async () => {
+      names({});
+      await ask();
+      const title = panelConsentTitle(FOLDER_PANEL, null, true);
+      await expect(shownCard(page, title)).toBeVisible({ timeout: 30_000 });
+      await expect(cardBody(page, title).locator("body")).toContainText(
+        m.cardConsentUpdateDropsMaker({ title: FOLDER_PANEL, maker: MAKER }),
+      );
+      await windowShot(page, test.info().outputPath("own-folder-drops-maker.png"));
+      await expect(maker).toHaveText(MAKER);
+      await page.getByRole("button", { name: "Update it", exact: true }).click();
+      await expect(maker).toHaveCount(0, { timeout: 30_000 });
+      await likeYours();
+    });
+
+    await test.step("it is titled the same after a restart", async () => {
+      await waitForFirstmateIdle(page);
+      await app.close();
+      app = await launchApp({ withMockProvider: true, userDataDir });
+      await likeYours(app.page);
+    });
+  } finally {
+    await app.close();
+  }
+});

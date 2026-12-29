@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-fresh-checkout",
+      "reason": "Internal: the GitHub job that checks shared panel and runbook listings can load the app's own check on a fresh checkout, and a listing starts again after a contributor agreement check only when it waited for one; nothing in the app reads the registry yet."
+    }
+  ]
+}

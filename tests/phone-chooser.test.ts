@@ -7,7 +7,6 @@ import {
   batchBase,
   before,
   chooseRequest,
-  deviceParts,
   diffHunks,
   GENERATED_CARD_WORDS,
   GENERATED_CONTRACT,
@@ -18,6 +17,9 @@ import {
   type PartReach,
   type PartTable,
   PHONE_BUDGET_MS,
+  packageTestInputs,
+  packageTestJob,
+  packageTestsAlone,
   partFamily,
   partReach,
   partTimes,
@@ -36,7 +38,11 @@ import {
   UI_TESTS,
   wordsReach,
 } from "../scripts/affected-phone";
-import { PHONE_MESSAGES_PATH as GENERATED_WORDS } from "../scripts/generate-messages";
+import {
+  PHONE_MESSAGES_PATH as GENERATED_WORDS,
+  PHONE_WORDS_FIXTURE,
+} from "../scripts/generate-messages";
+import { hostCodeReach } from "../scripts/phone-card-modules";
 import { PHONE_JOB_BUDGET_MS } from "../scripts/phone-deadlines";
 import { phoneFileOwners, unownedPhoneFiles } from "../scripts/phone-part-owners";
 import {
@@ -300,11 +306,11 @@ describe("phone selection repeat accounting", () => {
   });
 });
 
-// INF-4241 piece 9 (the captain's "The middle rule: today's rule, plus the short Duo and iPad passes when the change
-// edits the phone app's screens"): a change to a hand-written Swift file in the phone app's folder runs the iPad's and
-// the Duo's whole short passes beside the iPhone's reached parts. The changes are real ones merged to main: the four in
+// DOP-535 (the captain's "Nearby parts, plus every part once a day on main"): a change to a hand-written Swift file in the
+// phone app's folder runs the parts near it on the iPad and the Duo too, each on the devices its row names, in place of
+// INF-4241's every part those devices' rows name. The changes are real ones merged to main: the four in
 // app-screens.json by their paths, read by git, and the recorded fixtures above with their test edits.
-describe("the short Duo and iPad passes on a branch request", () => {
+describe("the Duo and iPad passes of a branch request", () => {
   const recorded = (
     JSON.parse(readFileSync("tests/fixtures/phone-changes/app-screens.json", "utf8")) as {
       changes: { commit: string; subject: string; paths: string[] }[];
@@ -323,13 +329,8 @@ describe("the short Duo and iPad passes on a branch request", () => {
     const reach = partReach(reasons, testDiff, Object.keys(testFiles), (path) => testFiles[path]);
     const parts = requestedParts(reasons, reach).map(({ part }) => part);
     const screens = appScreenEdits(paths).length > 0;
-    const plan = requestDevicePlan(parts, reach, { screens });
-    return {
-      parts,
-      ...plan,
-      ipad: deviceParts("ipad", parts, plan.iphoneOnly, screens),
-      duo: deviceParts("duo", parts, plan.iphoneOnly, screens),
-    };
+    const { ipadParts: ipad, duoParts: duo, ...plan } = chooseRequest(parts, reach, { screens });
+    return { parts, ...plan, ipad, duo, reach };
   }
   it("counts a hand-written Swift file in the app's folder, never a regenerated file or translated words", () => {
     // A card's web view beside the regenerated card words and card host.
@@ -348,34 +349,29 @@ describe("the short Duo and iPad passes on a branch request", () => {
     // A UI test edit is the parts' own test code, not the app's screens.
     expect(appScreenEdits(pathsOf("cd98a3e86"))).toEqual([]);
   });
-  it("adds each other device's whole short pass when the change edits the app's screens", () => {
-    // The stars change reaches only the rest part on the iPhone: INF-4326 moved the weak link checks out of the
-    // app-hosted tests its regenerated test data sits beside.
+  it("runs a screen change's nearby parts on the devices their rows name, and no other part there", () => {
+    // The stars change reaches only the rest part, whose row names the iPad and not the Duo.
     const stars = request("4d8b7b20e6");
     expect(stars.parts).toEqual(["rest"]);
-    expect(stars.devices).toEqual(["duo", "ipad", "iphone"]);
-    expect(stars.ipad).toEqual(devicePartNames("ipad"));
-    expect(stars.duo).toEqual(devicePartNames("duo"));
-    // The iPad's job runs each part of its short pass once; the iPhone's job runs only what the change reaches.
-    expect(
-      phonePasses(["ipad"], { parts: stars.ipad }).map(({ part, round }) => `${part} ${round}`),
-    ).toEqual(devicePartNames("ipad").map((part) => `${part} 1`));
-    expect(
-      new Set(
-        phonePasses(["iphone"], { parts: stars.parts, iphoneOnly: stars.iphoneOnly }).map(
-          ({ part }) => part,
-        ),
-      ),
-    ).toEqual(new Set(stars.parts));
-    // A change reaching every part with the iPad's own parts left to the iPhone gets the short passes too.
-    for (const commit of ["2dbbedc52", "a6c8f4334a"]) {
-      const screens = request(commit);
-      expect(screens.devices).toEqual(["duo", "ipad", "iphone"]);
-      expect([screens.ipad, screens.duo]).toEqual([
-        devicePartNames("ipad"),
-        devicePartNames("duo"),
-      ]);
-    }
+    expect(stars.devices).toEqual(["ipad", "iphone"]);
+    expect([stars.ipad, stars.duo]).toEqual([["rest"], []]);
+    // Settings' sheet, which 19 parts open, the fold part among them.
+    const sheet = "ios/Infinitary/InfinitaryApp/PhoneSettingsSheet.swift";
+    const reach = partReach([sheet], "", [], () => undefined);
+    const parts = requestedParts([sheet], reach).map(({ part }) => part);
+    const plan = chooseRequest(parts, reach, { screens: true });
+    expect([...plan.ipadParts].sort()).toEqual([
+      "big-home",
+      "cards-swipe",
+      "join-read",
+      "move-reach",
+      "panels",
+      "rest",
+      "sample",
+      "settings-pages",
+      "talk-compose",
+    ]);
+    expect(plan.duoParts).toEqual(["fold"]);
   });
   it("keeps today's rule for a change that edits no screen", () => {
     for (const commit of ["c6212e4851", "7ca44510bb", "e3be41f53", "cd98a3e86"]) {
@@ -819,15 +815,27 @@ describe("the approved phone-check cuts", () => {
     expect(requestedParts([path], reach).map(({ part }) => part)).toEqual(expected);
   });
 
-  it("keeps the owners of shared production files and refuses missing ownership", () => {
+  it("runs the core set for a shared production file and refuses missing ownership", () => {
     const shared = "ios/Infinitary/InfinitaryApp/PhoneStyle.swift";
     const file = readFileSync(shared, "utf8");
     expect(file.length).toBeGreaterThan(0);
     const reach = partReach([shared], "", [], () => undefined);
-    expect(requestedParts([shared], reach).map(({ part }) => part)).toEqual(
-      phoneFileOwners(shared),
-    );
     expect(phoneFileOwners(shared)).toEqual(PHONE_PARTS.map(({ name }) => name));
+    // The captain's approved set on DOP-535.
+    expect(
+      requestedParts([shared], reach)
+        .map(({ part }) => part)
+        .sort(),
+    ).toEqual([
+      "cards-form",
+      "cards-merge",
+      "cards-swipe",
+      "join-read",
+      "panels",
+      "settings-pages",
+      "talk-compose",
+      "task-files",
+    ]);
     // Removing an actual file's owner is precisely the missing-owner failure.
     const moved = shared.replace("PhoneStyle", "PhoneStyleMoved");
     expect(unownedPhoneFiles([shared, moved])).toEqual([moved]);
@@ -1134,8 +1142,29 @@ describe("INF-3379's recorded phone requests", () => {
       repeat: true,
       repeatTests: ["InfinitaryUITests/PhoneJourney/testKeyboardWaysOut"],
     });
-    // Ordinary coverage stays as broad as the shared files make it.
-    expect(parts.map(({ part }) => part)).toEqual(EVERY_PART);
+    // Only shared files reach these, outside the core set, so they wait for the full run.
+    const kept = parts.map(({ part }) => part);
+    expect(EVERY_PART.filter((part) => !kept.includes(part))).toEqual([
+      "task-updates-bottom",
+      "task-updates-middle",
+      "task-updates-finish",
+      "task-updates-start",
+      "task-updates-finish-middle",
+      "task-updates-open-done",
+      "task-updates-short",
+      "task-updates-finish-short",
+      "project-filter",
+      "project-filter-cards",
+      "tasks-rest",
+      "scene-drift",
+      "body-field",
+      "card-questions",
+      "panels-files",
+      "panels-folded",
+      "call",
+      "weak-link",
+      "sent-rows",
+    ]);
   });
 
   it("reads INF-1109's request from its merge point with main, not its older base", () => {
@@ -1345,16 +1374,48 @@ describe("the phone's generated words", () => {
     return { each, reaches };
   }
 
-  it("reaches no part for desktop words the phone never calls", () => {
-    // cadd726dc added the command panel's words, which the catalog, its string files and both hosts bundle.
+  // INF-16773's fix 2 (the captain's "a change to the words fixture runs the Swift word test alone, with no app build or
+  // simulator part"): the words fixture is the package word test's input, never a part's, and with words no part
+  // calls, that test runs alone.
+  it("runs only the Swift word test for desktop words the phone never calls", () => {
+    // cadd726dc added the command panel's words, which the catalog, its string files, both hosts and the words
+    // fixture carry.
     const { each, reaches } = words("cadd726dc");
     expect([...reaches.values()].every((reach) => reach?.length === 0)).toBe(true);
-    const reasons = phoneDecision(each.paths).reasons;
-    expect(reasons.filter((path) => !reaches.has(path))).toEqual([
-      "ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhoneWords.generated.json",
-    ]);
-    const reach = partReach(reasons, "", [], () => undefined, PHONE_PARTS, reaches);
-    expect(requestedParts(reasons, reach).map(({ part }) => part)).toEqual(["join-read"]);
+    const { partInputs, packageTests } = packageTestInputs(phoneDecision(each.paths).reasons);
+    expect(partInputs.filter((path) => !reaches.has(path))).toEqual([]);
+    expect(packageTests).toEqual(["InfinitaryKitTests/PhoneWordsTests"]);
+    expect(packageTestsAlone(packageTests, partInputs, reaches)).toBe(true);
+    expect(packageTestJob(packageTests)).toEqual({
+      key: "job-1",
+      label: "Swift package tests on the Mac",
+      passes: [],
+      packageTests: ["InfinitaryKitTests/PhoneWordsTests"],
+    });
+    expect(phoneFileOwners(PHONE_WORDS_FIXTURE)).toEqual([]);
+  });
+
+  it("keeps the parts a changed message reaches beside the words fixture, and no part for the fixture", () => {
+    // 6719eaa70 also changed the words fixture and the test home (tests/helpers/phoneHome.ts), which every part runs.
+    const { each, reaches } = words("6719eaa70");
+    const { partInputs, packageTests } = packageTestInputs(phoneDecision(each.paths).reasons);
+    expect(packageTests).toEqual(["InfinitaryKitTests/PhoneWordsTests"]);
+    expect(packageTestsAlone(packageTests, partInputs, reaches)).toBe(false);
+    const cards = phoneFileOwners("ios/Infinitary/InfinitaryApp/PhoneCards.swift");
+    const reach = partReach(partInputs, "", [], () => undefined, PHONE_PARTS, reaches);
+    expect(reach.filter((each) => each.why.includes(PHONE_WORDS_FIXTURE))).toEqual([]);
+    expect(requestedParts(partInputs, reach).map(({ part }) => part)).toEqual(
+      expect.arrayContaining(cards),
+    );
+  });
+
+  it("keeps the smoke part when the words fixture comes with a change to the phone check's own scripts", () => {
+    const paths = [PHONE_WORDS_FIXTURE, "scripts/test-phone.ts"];
+    const { partInputs, packageTests } = packageTestInputs(phoneDecision(paths).reasons);
+    expect(partInputs).toEqual(["scripts/test-phone.ts"]);
+    expect(packageTestsAlone(packageTests, partInputs, new Map())).toBe(false);
+    const reach = partReach(partInputs, "", [], () => undefined);
+    expect(requestedParts(partInputs, reach).map(({ part }) => part)).toEqual(["join-read"]);
   });
 
   it("reaches the owners of the Swift file that calls a changed message", () => {
@@ -1378,6 +1439,53 @@ describe("the phone's generated words", () => {
     expect(
       wordsReach(undefined, texts[each.generated![host]!.after], new Map(), host),
     ).toBeUndefined();
+  });
+});
+
+// INF-16773's fix 1 (the captain's pick: "the card bundle reaches the card and panel parts only when card code
+// changed"). Each case is a real change to main, its edited files read by git, beside the modules each host carried
+// as scripts/generate-phone-cards.ts recorded them.
+describe("a card or panel host's own code", () => {
+  const { modules, cases } = JSON.parse(
+    readFileSync("tests/fixtures/phone-changes/inf-16773-host-modules.json", "utf8"),
+  ) as { modules: Record<string, string[]>; cases: Record<string, { paths: string[] }> };
+  const card = "ios/Infinitary/InfinitaryApp/CardAssets/CardHost.generated.js";
+  const panel = "ios/Infinitary/InfinitaryApp/CardAssets/PanelHost.generated.js";
+
+  it("reaches no part when the change edits only carried modules that are not card code", () => {
+    // 4fedcdf7cbd worded Activity's card lines in src/shared/timeline.ts, which both hosts carry through the shared
+    // reads; the chooser used to send it to 25 card and panel parts.
+    const { paths } = cases["4fedcdf7cbd"]!;
+    expect(hostCodeReach(card, paths, modules)).toEqual([]);
+    expect(hostCodeReach(panel, paths, modules)).toEqual([]);
+  });
+
+  it("keeps every owner when the change edits card code a host carries", () => {
+    // abc79d10773 changed src/shared/cards.ts, which a card's face is built from.
+    const { paths } = cases["abc79d10773"]!;
+    expect(hostCodeReach(card, paths, modules)).toBeUndefined();
+    expect(hostCodeReach(panel, paths, modules)).toBeUndefined();
+  });
+
+  it("keeps every owner when the change edits no carried module, or the record names no host", () => {
+    // a4392007bca changed both hosts only through the catalog's words.
+    expect(hostCodeReach(card, cases["a4392007bca"]!.paths, modules)).toBeUndefined();
+    expect(hostCodeReach(card, cases["4fedcdf7cbd"]!.paths, {})).toBeUndefined();
+    expect(hostCodeReach(card, cases["4fedcdf7cbd"]!.paths, undefined)).toBeUndefined();
+  });
+
+  it("places a host's lines outside the catalog by what the change edited, and its words as before", () => {
+    // One hunk of 6b3f5ff11, which added the build identity's schema (src/shared/buildIdentity.ts, devices.ts and
+    // connection.ts, none of them card code) to the card host: the hunk names no message the host's own code calls.
+    const { cases: words, texts, text } = recorded("words", "inf-6223");
+    const each = words["6b3f5ff11"]!;
+    const { diff, after } = each.generated![card]!;
+    const codeReach = hostCodeReach(card, cases["6b3f5ff11"]!.paths, modules);
+    expect(codeReach).toEqual([]);
+    expect(wordsReach(diff, texts[after], text(each.sources), card, codeReach)).toEqual([]);
+    expect(wordsReach(diff, texts[after], text(each.sources), card, phoneFileOwners(card))).toEqual(
+      phoneFileOwners(card),
+    );
   });
 });
 

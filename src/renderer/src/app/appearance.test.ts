@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useShellStore } from "./store";
-import { resetShell } from "./storeTestKit";
+import { resetShell, settle } from "./storeTestKit";
 
 describe("appearance saves", () => {
   const SAVED = {
@@ -127,5 +127,32 @@ describe("appearance saves", () => {
     expect(useShellStore.getState().crewLabels).toBe("off");
     useShellStore.getState().applyAppearance({ ...SAVED, theme: "light" });
     expect(useShellStore.getState()).toMatchObject({ theme: "light", crewLabels: "model" });
+  });
+
+  // The bug: a reset kept the saver's look, so a voice move test's look reached the card
+  // list test in the same worker, whose save then failed with no document to draw it on.
+  it("saves over no earlier look once the store is reset", async () => {
+    const { sent } = arrange(async (appearance) => appearance);
+    useShellStore.getState().applyAppearance({ ...SAVED, theme: "light", size: 150 });
+    resetShell();
+    useShellStore.getState().setCardView("list");
+    await settle();
+    expect(sent).toEqual([expect.objectContaining({ theme: "dark", size: 100, cardView: "list" })]);
+  });
+
+  // The approved plan for opening the first mate in a browser, part 4: a phone's browser has the
+  // iPhone app's one card at a time, and a wider window keeps the person's own view.
+  it("draws the stack alone on the phone layout and leaves the saved list for a wider window", async () => {
+    const { sent } = arrange(async (appearance) => appearance);
+    const { applyAppearance, setStackOnly, setTheme } = useShellStore.getState();
+    applyAppearance({ ...SAVED, cardView: "list" });
+    setStackOnly(true);
+    expect(useShellStore.getState().cardView).toBe("stack");
+    setTheme("light");
+    await settle();
+    expect(sent).toEqual([expect.objectContaining({ theme: "light", cardView: "list" })]);
+    expect(useShellStore.getState().cardView).toBe("stack");
+    setStackOnly(false);
+    expect(useShellStore.getState().cardView).toBe("list");
   });
 });

@@ -57,8 +57,8 @@ describe("intake proposer task-record search evaluation preparation", () => {
 
       const nextOf = (page: string) =>
         page.match(/More: read with next "([^"]*)" for the next page\.$/)?.[1];
-      // Compact list rows (INF-9156) keep a search under the 8 KB, so one search of every waiting
-      // task stops short of them only by filling the default page of 30 rows.
+      // A search's page ends at the last whole row within the 8 KB (INF-9156), so one search of
+      // every waiting task stops short of them and names the next page.
       const first = await run({ text: SEARCH });
       expect(nextOf(first)).toBeDefined();
 

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-carries-change-on-batch-built-base",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A change built on merged work no longer misses its batch",
+      "body": "When an approved change was built on another one that had already merged with a batch, the next batch could leave it out and ask its crewmate for a rebuild that could never work. The batch now takes it with only its own work. A connection that drops during a merge also no longer loses track of which commit holds each change.",
+      "noPicture": "This changes which approved work a batch carries, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

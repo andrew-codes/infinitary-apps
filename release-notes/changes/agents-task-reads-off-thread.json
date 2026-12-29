@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "agents-task-reads-off-thread",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "The window no longer pauses while a crewmate or the first mate reads a task's record",
+      "body": "When an agent opened one task's record, the app read that task's whole conversation and history on the same thread that handles clicks and typing, which could hold the window for a quarter of a second or more on a long record. That reading now happens in a separate process, so the window keeps responding while agents look up earlier work.",
+      "noPicture": "The change removes short pauses in responsiveness, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

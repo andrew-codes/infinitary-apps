@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "service-use-own-key",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Signed-in MCP servers no longer interrupt each other",
+      "body": "When you cancel an MCP server's sign-in while another server is signing in, Infinitary now always asks the service to end the cancelled sign-in's key. Several servers that renew their sign-ins at the same time no longer make each other fail and show “could not reach it”. Before, saving any key in Secrets stopped every request to a service that was still being prepared; now only a change to a request's own key stops it.",
+      "noPicture": "No screen changes: requests that used to stop now go through.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

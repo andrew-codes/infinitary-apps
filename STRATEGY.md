@@ -28,7 +28,7 @@ The first mate and crew are drawn as figures whose light and motion report real 
 
 Work comes back as cards: a decision to make, or a result to see.
 A card exists only when work cannot move without the captain's decision, or the captain cannot move without a fact; progress, retries and waits belong to Activity, never to a card.
-A card leads with its answer and draws what it can; long text folds behind it.
+A card first names what it serves and where that stands, then gives its answer and draws what it can; long text folds behind it.
 A new card never takes the place of the one being read, and no card goes unseen.
 Every card is a thread with its author: the captain replies in place, and a reply decides nothing by itself.
 A conversation view may exist for looking back, but it is never the default way to work: a stream does not scale when much work is happening, and the card stack is designed for exactly that.
@@ -58,7 +58,7 @@ The record is durable and the captain's to read; only their own act deletes it.
 
 The first mate lives on a computer the captain chooses: one they own, or one run for them.
 Either way it stays theirs: their own computers can keep a copy of everything, and the first mate moves to any computer they own whenever they choose.
-On the captain's own computers the app needs no account of ours, and no feature there waits on sending us anything, except a card the captain chooses to share as a link: it leaves only on their press, sealed so we cannot read it, and ending the link deletes it.
+On the captain's own computers the app needs no account of ours, and no feature there waits on sending us anything, except a card the captain chooses to share as a link: it leaves only on their press, sealed so we cannot read it, with a preview they saw first, which we can open only while answering a request for the link, and ending the link deletes both.
 Model use runs on the captain's own account with the provider they chose and goes straight there; the app never sits between, meters or resells it.
 The captain's other computers and phone join the first mate's computer directly, and between the captain's own devices a service of ours carries only what it cannot read.
 What a build reports about itself is anonymous and never the captain's words, is told at first launch and in Settings, and a build made from this source reports nothing.
@@ -67,9 +67,9 @@ Directions, knowledge, runbooks and panels are the captain's to read and change.
 
 ### One first mate's computer, every other surface a view of it
 
-A first mate lives on one computer; every other computer and mobile device is a view of it or a place its crew works, and none becomes a second first mate for the same work.
+A first mate lives on one computer; every other computer and mobile device, and every browser the captain pairs, is a view of it or a place its crew works, and none becomes a second first mate for the same work.
 One person may be part of many unrelated projects or businesses, so the app on any device can switch between several first mates, each with its own record, knowledge and secrets.
-Infinitary on mobile devices adds no feature the desktop app lacks: it may adapt how things work and where they sit, and anything new there needs the captain's deliberate decision first.
+Infinitary on mobile devices and in a browser adds no feature the desktop app lacks: it may adapt how things work and where they sit, and anything new there needs the captain's deliberate decision first.
 What one surface can do, every surface does the same way: every feature works from the keyboard, every word ships in every language the app speaks, the first mate and crew look and move the same everywhere, and an integration serves the first mate, a crewmate, a schedule and a panel alike.
 Closing the window ends nothing: the first mate and crew keep working while their computer is awake.
 
@@ -85,7 +85,7 @@ Work beyond code - a question answered, a web page driven while the captain watc
 ### Scope
 
 Infinitary is not a chat app, not a code editor, not a terminal or session manager, not a dashboard for watching agents, and not a model provider.
-This vision covers what the apps do for the person using them, on the desktop and on mobile devices; pricing and the company are not decided here.
+This vision covers what the apps do for the person using them, on the desktop, in a browser and on mobile devices; pricing and the company are not decided here.
 The project holds itself to its own standard: a change to it arrives with its evidence and merges on the captain's yes or a grant they made.
 
 A change aligns when it gives the captain more finished, proven work for the same attention; lets them move faster; removes a concept, a click or a word they must handle; makes a decision clearer or a result more visible; keeps their words and work theirs to copy, move and delete; or reaches every surface at once.

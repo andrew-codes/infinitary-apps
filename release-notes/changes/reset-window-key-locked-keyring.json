@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reset-window-key-locked-keyring",
+      "reason": "On Linux, Reset now counts Chromium's window key in a GNOME keyring that started locked as left rather than removed; the key stays either way and Reset shows no list of what it left, so nothing a person sees changes."
+    }
+  ]
+}

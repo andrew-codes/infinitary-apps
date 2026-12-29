@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "e463f02983938130"
-  "#share-a-card":
-    "4e31fa48fac0f0a7"
-  "#after-you-share":
-    "3ddb13ffc16c7402"
-  "#what-people-with-the-link-can-do":
-    "cf608332f2306fd0"
-  "#what-came-in-from-the-link":
-    "684ca5c38af7a9cb"
-  "#free-links":
-    "f0e2ca74a5aec849"
-  "#sealed-so-we-cannot-read-it":
-    "2d608dd67a1b25da"
 title: Compartilhar um cartão como link
 description: Envie um cartão a qualquer pessoa como uma página web que ela pode ler, votar e comentar com notas, veja no Infinitary o que disseram e encerre o link quando terminar.
 ---
@@ -22,8 +7,6 @@ Você pode compartilhar um cartão como link.
 Quem tem o link vê o cartão numa página web, desenhado como o Infinitary o desenha, num computador ou num celular.
 As pessoas podem votar nas opções e nos botões dele e deixar notas nas palavras e imagens, ao vivo com todos os outros que têm o link, e você vê o que disseram no cartão, no Infinitary.
 Não há contas nem permissões: o link é o acesso.
-
-O compartilhamento funciona nas versões alfa e estáveis a partir da 0.8.20.
 
 ## Compartilhar um cartão {#share-a-card}
 
@@ -36,7 +19,7 @@ Nada sai do seu computador até você pressionar **Criar link**.
 O painel mostra a página que as pessoas vão ver, e o que você pode mudar antes que ela saia:
 
 - **Palavras a ocultar**: selecione palavras na página e pressione **Ocultar palavras selecionadas**, ou digite-as. Elas ficam ocultas em todo lugar onde aparecem.
-- **Dados privados encontrados**: caminhos de arquivo, os nomes dos seus computadores, endereços de e-mail e endereços de rede ficam ocultos até você mostrá-los. Chaves e tokens nunca são mostrados.
+- **Dados privados encontrados**: caminhos de arquivo, os nomes dos seus computadores, endereços de e-mail e endereços de rede ficam ocultos até você mostrá-los. O mesmo vale para um valor depois de um nome como `API_KEY=`, `token:` ou `--password`, listado como **Possível senha ou chave**, já que pode ser texto comum. Chaves e tokens em um formato que o Infinitary conhece nunca são mostrados.
 - **Imagens**: o texto dentro de uma imagem não é encontrado, então deixe de fora uma imagem que mostre algo privado. As imagens perdem os metadados ocultos, como o lugar onde foram tiradas.
 - **Seu nome na página**: opcional. Ninguém o verifica.
 - **Duração do link**: por quantos dias o link fica aberto.
@@ -46,6 +29,17 @@ Os arquivos anexados ficam no seu computador, e a página só cita os nomes dele
 Um cartão que roda scripts próprios mostra só uma página de aviso na web, e o painel avisa isso antes de você criar o link.
 
 Cartões que fazem login, pagam, abrem um segredo ou pedem o seu consentimento não podem ser compartilhados, nem os cartões que o próprio Infinitary levanta.
+
+## Prévia em posts e chats {#preview-in-posts-and-chats}
+
+Quando você publica um link, os apps mostram com ele uma imagem e um título.
+O painel de compartilhamento mostra exatamente o que eles vão mostrar: o seu nome, se o cartão pede opinião ou é para ler, quantas opções ele tem e até quando está aberto, nunca uma palavra do cartão.
+Quem vê o link vê os dois, os apps podem guardá-los depois que o link terminar, e o nosso serviço de compartilhamento pode lê-los enquanto responde a um pedido do link.
+
+Desative **Prévia em posts e chats** para mostrar a mesma imagem que qualquer outro link; o próximo link começa com a sua última escolha.
+Um cartão que executa scripts sempre mostra essa imagem.
+Para adicionar uma prévia a um link que você já criou, pressione **Atualizar link** e copie o link de novo, porque o endereço dele mudou.
+O painel só oferece isso enquanto o nosso serviço de compartilhamento aceita prévias.
 
 ## Depois de compartilhar {#after-you-share}
 
@@ -86,6 +80,8 @@ Na sua primeira semana compartilhando, o limite é de 3 links de até 7 dias; o 
 
 O cartão é lacrado no seu computador com uma chave que faz parte do link, depois do `#`.
 Os navegadores nunca enviam essa parte, então o serviço de compartilhamento guarda só o que não consegue abrir.
+Na primeira vez que um navegador abre um link, a página avisa, e o serviço de compartilhamento conta um leitor, sem endereço e sem nada que identifique o link ou o navegador.
+A imagem e o título em **Prévia em posts e chats** são a única parte que ele consegue ler, e só enquanto responde a um pedido do link.
 Veja [O que sai do seu computador](/pt-br/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Uma organização pode desligar o compartilhamento com `disableCardSharing`; veja [Gerenciar o Infinitary na sua organização](/pt-br/manage-in-your-organization/).

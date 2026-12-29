@@ -1,4 +1,5 @@
-import type { CardAnswer } from "./cards";
+import type { CardNote } from "./cardNotes";
+import { type CardAnswer, cardMessageText } from "./cards";
 
 /**
  * The captain's answers to a card body's own questions, one line each, in
@@ -44,6 +45,20 @@ export function replyWithSettings(text: string, answers?: readonly CardAnswer[])
   return answers?.length
     ? `${text}\n${REPLY_SETTINGS_HEAD}\n${cardAnswerLines(answers).join("\n")}`
     : text;
+}
+
+/**
+ * A captain's reply under a card as the first mate receives it: their words,
+ * the Pointed at block for their notes, then the card's settings. The ask
+ * saves it once; a read that marks the card's words in it writes it again
+ * from the card's thread line (`servedAskLines`), so both go through here.
+ */
+export function cardReplyText(
+  text: string,
+  notes: CardNote[] | undefined,
+  answers: readonly CardAnswer[] | undefined,
+): string {
+  return replyWithSettings(cardMessageText({ text, notes }), answers);
 }
 
 /**

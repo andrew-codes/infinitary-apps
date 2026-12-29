@@ -14,6 +14,10 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.2 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
+
 // Real git in the old home's projects, read for the Ready list: the slowest test's
 // fastest measured run is 0.45 s, so five times it fits vitest's 5 s default (docs/test-cohorts.md).
 

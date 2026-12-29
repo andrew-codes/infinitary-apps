@@ -20,7 +20,8 @@ import java.util.regex.Pattern
  * confirmation there enrolls it; one Only this time here, confirmed with the screen lock, runs exactly the use waiting on
  * the computer, and Not now needs no key. Before it is set up, the phone keeps every choice the computer's card carries
  * and says where each allow is made. A shared card's one Allow signs every ticked row, Allow for this task covers the
- * task's later runs, and a bring that hands a kept key to its program runs on this phone's signed Allow.
+ * task's later runs, and a bring that hands a kept key to its program and a give of a kept secret to a connection each run
+ * on this phone's signed Allow.
  *
  * Data: the real Secrets controller over disposable custody and an invented calendar token; the computer's own
  * confirmation and the calendar are the test home's stand-ins, and the emulator's screen lock PIN stands in for a
@@ -110,7 +111,7 @@ class SecretsApprovalsJourney : SecretsJourney() {
         val setUp = requireVisible(By.res("approval-switch"), "Approves secret uses")
         assertFalse("The switch starts off", setUp.isChecked)
         picture("secrets-settings")
-        setUp.click()
+        setUp.tapWhenStill()
         val shown = requireVisible(By.res("approval-code"), "the approval code", 20_000).text
         assertTrue(shown, Regex("""^\d{4} \d{4}$""").matches(shown))
         picture("secrets-settings-code")
@@ -170,6 +171,9 @@ class SecretsApprovalsJourney : SecretsJourney() {
         press("approval-allow", "Only this time")
         answerScreenLock()
         cardGone(title, 30_000)
+        // Revealing Only this time can scroll the card's title off the screen too, so the title's absence can come before
+        // the computer has run the allowed use; the computer's own end of the use is what its completion is read from.
+        home("secrets-request-ended")
         picture("secrets-allowed")
         var state = secretsState()
         val allowed = ended(state, first.getString("request"))
@@ -185,6 +189,9 @@ class SecretsApprovalsJourney : SecretsJourney() {
         waitUntilEnabled(By.res("approval-deny"), "Not now")
         press("approval-deny", "Not now")
         cardGone(title)
+        // Revealing Not now can scroll the card's title off the screen, so the title's absence can come before the
+        // refusal reaches the computer; the computer's own end of the use is what the refusal is read from.
+        home("secrets-request-ended")
         state = secretsState()
         assertEquals("denied", ended(state, second.getString("request")).getString("state"))
         assertEquals("A refusal sends nothing", listOf(true), sent(state))
@@ -224,6 +231,10 @@ class SecretsApprovalsJourney : SecretsJourney() {
         press(allowTask, "Allow for this task")
         answerScreenLock()
         cardGone(seriesTitle, 30_000)
+        // Revealing Allow for this task can scroll the card's title off the screen too, so the title's absence can come
+        // before the computer has the task's allow; the computer keeps it before the first run starts, so that run's end
+        // comes after it, and the later runs start only then.
+        home("secrets-request-ended")
         val rest = home("secrets-series-rest")
         assertTrue("$rest", rest.getJSONArray("states").strings().none { it == "waiting" })
         assertEquals((1..7).map { "--series-$it" }, rest.getJSONArray("series").strings())
@@ -241,6 +252,9 @@ class SecretsApprovalsJourney : SecretsJourney() {
         press("card-action-${keyed.getString("go")}", "Bring into Secrets")
         answerScreenLock()
         cardGone(keyTitle, 30_000)
+        // Revealing Bring can scroll the card's title off the screen too, so the title's absence can come before the
+        // computer has run the bring; the bring's end on the computer is what its result is read from.
+        home("secrets-bring-key-ended")
         val keyState = home("secrets-bring-state", method = "GET")
         assertEquals("$keyState", "kept", keyState.list("keys").last().getString("state"))
         assertEquals("The vault ran once, with the key", 1, keyState.getInt("vaultRuns"))
@@ -251,14 +265,37 @@ class SecretsApprovalsJourney : SecretsJourney() {
         assertEquals("$state", remoteBefore + 1, remote.size)
         assertTrue("$remote", remote.all { it.getString("device") == enrolled })
         assertEquals("A Bring approved on this phone asks for no confirmation on the computer", asked, state.getInt("confirmed"))
+
+        // A card that gives a kept secret to a connection carries one Allow, which asks for the screen lock once; the
+        // computer starts the connection's program with the secret on that signed Allow (INF-17632).
+        val give = home("secrets-give")
+        val giveTitle = give.getString("title")
+        showDrawnCard(giveTitle)
+        assertFalse("A give is for every start, so it offers no Only this time", exists(By.res("approval-allow")))
+        val allowGive = "card-action-${give.getString("pass")}"
+        waitUntilEnabled(By.res(allowGive), "Allow")
+        assertEquals("Allow", wordsOf(allowGive))
+        picture("secrets-give-card")
+        press(allowGive, "Allow")
+        answerScreenLock()
+        cardGone(giveTitle, 30_000)
+        home("secrets-request-ended")
+        val given = home("secrets-give-state", method = "GET")
+        assertEquals("$given", "given", given.getString("state"))
+        assertEquals("The program answers only with the key", "ok", given.getString("health"))
+        state = secretsState()
+        val giveEnd = ended(state, give.getString("request"))
+        assertEquals("remote", giveEnd.getString("approval"))
+        assertEquals(enrolled, giveEnd.getString("device"))
+        assertEquals("A give allowed on this phone asks for no confirmation on the computer", asked, state.getInt("confirmed"))
     }
 
     /** A choice the card passes on to the computer, by its answer: its tag names the answer and the use it decides. */
     private fun passed(answer: String): BySelector = By.res(Pattern.compile("card-action-${Pattern.quote(answer)}:.+"))
 
-    private fun press(tag: String, why: String = tag) = withLatest(why, find = { reveal(tag, why) }) { it.click() }
+    private fun press(tag: String, why: String = tag) = withLatest(why, find = { reveal(tag, why) }) { it.tapWhenStill() }
 
-    private fun press(selector: BySelector, why: String) = withLatest(why, find = { reveal(selector, why) }) { it.click() }
+    private fun press(selector: BySelector, why: String) = withLatest(why, find = { reveal(selector, why) }) { it.tapWhenStill() }
 
     private fun wordsOf(tag: String, why: String = tag): String? = withLatest(why, find = { reveal(tag, why) }, use = ::textOf)
 
@@ -290,7 +327,7 @@ class SecretsApprovalsJourney : SecretsJourney() {
     private fun openApprovals() {
         tap(By.res("settings-button"))
         showThisPhoneSide()
-        settingsReveal(By.res("settings-approvals"), "Settings' Secrets approvals row").click()
+        settingsReveal(By.res("settings-approvals"), "Settings' Secrets approvals row").tapWhenStill()
     }
 
     private fun closeSettings() {

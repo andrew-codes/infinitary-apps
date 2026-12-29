@@ -73,7 +73,14 @@ import {
   reviewedTier,
 } from "./scenarios/reviewedTier";
 import { settingsSection } from "./settings";
-import { closeEndedCard, expectCardSeen, factsStrip, showCard, shownCard } from "./stack";
+import {
+  closeEndedCard,
+  crewCardReady,
+  expectCardSeen,
+  factsStrip,
+  showCard,
+  shownCard,
+} from "./stack";
 import { pressKey } from "./windowKeys";
 
 /**
@@ -368,7 +375,7 @@ test("the captain's words pass a soft hold once on the record, a fixed limit ref
     await closeEndedCard(page, MOCK_REVIEW_ASK_CARD_TITLE);
     await regionShot(dockRegion(page, "activity"), out("1-override-feed-line.png"));
 
-    await cardTitled(REACH_STOP_CARD_TITLE);
+    await crewCardReady(page, REACH_STOP_CARD_TITLE);
     await showCard(page, REACH_STOP_CARD_TITLE);
     const facts = factsStrip(cardBody(page, REACH_STOP_CARD_TITLE));
     await expect(facts.override).toHaveText(overrideCellWords(REACH_STOP_HOLDS));

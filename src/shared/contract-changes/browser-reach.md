@@ -1,0 +1,4 @@
+A browser fact gains the optional `reach`, set while the captain holds the browser and its page made a call the browser refused that Allow once can let through: `{ id, site, port }` for a loopback port where a program listens, with `allowed: true` once let through, or `{ id, site, app }` for an app link the page or a frame of its own site moved to, by its scheme, on a host that can open it, unless the scheme is one Allow once never opens.
+Its `id` shares the count of `ask`, and the view answers it through `inf:browser:ask` with `allow` or `not-now`, as it answers an ask.
+A view without the change shows no row, and the page's call stays refused, as before.
+A computer without the change never sends `reach`, and answers an ask number it does not hold with a line saying the page no longer asks for that.

@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "09458f6a717028f5"
-  "#where-automations-live":
-    "4d752cdec814c83c"
-  "#make-an-automation":
-    "84dbb4621596ed55"
-  "#when-it-runs":
-    "b5d239e3eb4521b1"
-  "#turn-it-on":
-    "daad71929ed133a3"
-  "#pause-change-or-delete":
-    "efd7220e4a5e77e2"
-  "#automations-from-a-projects-files":
-    "b5be092a38a745e0"
-  "#when-infinitary-is-closed":
-    "75c517d6a88b9a2d"
-  "#history":
-    "2bf386bd4c89b88d"
-  "#what-its-tasks-bring-you":
-    "d3bb156750640d67"
-  "#notes":
-    "5f18c1eb44373f41"
-  "#kept-running":
-    "573c0cd70aaa461d"
-  "#the-automation-panel":
-    "1b9072414d50d0fb"
 title: Automatisation
 description: Donnez à votre second une consigne qui s’exécute selon un horaire ou quand quelque chose se produit, et mettez en pause, modifiez ou relisez chacune dans les Réglages.
 ---
@@ -60,7 +33,7 @@ Choisissez une automatisation pour la lire ou la modifier.
 5. Sous **Dites à votre second**, écrivez la consigne.
 6. Choisissez **Enregistrer le brouillon** pour la garder pour plus tard, ou **Activer…** pour la vérifier et la mettre en marche.
 
-**Aperçu** affiche les trois prochaines exécutions, et la consigne telle que votre second la recevra.
+**Aperçu** affiche les trois prochaines exécutions, et la consigne telle que votre second la recevra. Pour une automatisation sur **Sa réponse change**, **Lire une fois** sous **Aperçu** fait sa lecture une seule fois et montre les 10 premières lignes de la réponse et leur nombre total ; rien n’est enregistré.
 Rien n’est envoyé.
 
 ## Quand elle s’exécute {#when-it-runs}
@@ -73,6 +46,13 @@ Rien n’est envoyé.
 - **Quand quelque chose se produit** s’exécute chaque fois que quelque chose de nouveau se produit, comme **Une tâche se termine**, **Le travail atteint un tag**, ou un événement venant de quelque chose que vous avez connecté dans les Réglages.
 
 **Le travail atteint un tag** se produit dès qu’un des tags de votre projet contient tout le travail fusionné des tâches que vous nommez, et il indique quel tag. Vous pouvez donner un motif de nom de tag, comme `^v[0-9]`, pour que seuls comptent les tags dont le nom correspond. Infinitary regarde toutes les 5 minutes, et un tag créé pendant que l’app était fermée compte au passage suivant.
+
+**Sa réponse change** surveille une lecture de quelque chose que vous avez connecté, comme un chemin GitHub, un outil d’un serveur MCP ou une lecture Google, et ne s’exécute que lorsque sa réponse diffère du dernier coup d’œil. Chaque exécution liste les lignes ajoutées et combien ont disparu. **Prévenir quand** choisit tout changement ou seulement les nouvelles lignes, et **Après une exécution** attend 15 minutes avant le coup d’œil suivant ou prévient à chaque changement. Infinitary regarde chaque minute sur GitHub et GitLab et toutes les 5 minutes sur Bitbucket et Google, et attend aussi longtemps que le service le demande. Une lecture qui vous demande d’abord n’est faite qu’une fois l’automatisation activée.
+
+Sous **Quand**, Infinitary indique ce que coûte une automatisation.
+Chaque exécution de **Se répète**, **Tous les jours**, **Les jours choisis** ou **Une fois** est un tour de votre second, même si rien n’a changé : toutes les 15 minutes, cela fait environ 96 tours par jour.
+Une automatisation sur **Sa réponse change** vérifie sans entamer votre quota, et seul un changement est un tour, 4 par heure au plus avec **Attendre 15 minutes**.
+Pour apprendre quelque chose plus tôt que toutes les 15 minutes, surveillez sa réponse au lieu de répéter une vérification.
 
 Une automatisation quotidienne ou hebdomadaire garde le **Fuseau horaire** que vous choisissez, pour s’exécuter à la même heure où que se trouve votre ordinateur.
 
@@ -89,6 +69,7 @@ Quand vous choisissez **Activer…**, la page montre ce qui va se passer avant q
 - quand elle s’exécute et dans quel fuseau horaire,
 - le projet et la consigne exactement telle que votre second la reçoit,
 - ses prochaines exécutions,
+- ce qu’elle coûte en tours de votre second,
 - ce qu’elle envoie : la consigne et les détails de sa planification vont à votre abonnement d’IA et restent dans la conversation de votre second, et rien d’autre n’obtient de nouvel accès,
 - ce qu’il advient d’une exécution manquée.
 
@@ -108,6 +89,9 @@ Une automatisation récurrente que votre second crée de lui-même attend comme 
   Vous pouvez aussi chercher **Mettre en pause toutes les automatisations** dans la recherche de commandes.
 - **Supprimer**, puis **Supprimer définitivement**, la retire avec son historique.
   Les tâches et les cartes auxquelles elle a mené restent.
+
+Une automatisation qu’apporte une procédure, comme celle de Battement de cœur, peut être mise en pause et reprise, mais pas modifiée ni supprimée.
+Elle disparaît quand vous désactivez sa procédure dans les **Réglages**, puis **Procédures**.
 
 ## Automatisations issues des fichiers d'un projet {#automations-from-a-projects-files}
 

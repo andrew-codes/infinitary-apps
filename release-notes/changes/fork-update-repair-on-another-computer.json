@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "fork-update-repair-on-another-computer",
+      "reason": "A crewmate on a computer that runs work can now declare the update it pushed to a contributor's branch as a repair of the approved version: the app reads that update from the pull request's head where the project lives instead of refusing it as unknown. The merge the captain already approved then goes ahead with no workaround from the crewmate; no screen changes."
+    }
+  ]
+}

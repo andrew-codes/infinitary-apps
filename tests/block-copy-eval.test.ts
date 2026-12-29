@@ -27,7 +27,7 @@ async function served(arm: "old" | "new", author: "firstmate" | "crewmate") {
     [],
   );
   try {
-    return { text: servedText(host), prompt: host.prompt };
+    return { text: await servedText(host), prompt: host.prompt };
   } finally {
     await host.close();
   }
@@ -58,8 +58,11 @@ describe("the block copy mark evaluation", () => {
       // The sentence and the one space that joined it to its neighbour, nothing else.
       expect(now.text.length - before.text.length).toBe(199);
       expect(now.prompt).toContain("Draft an email to Marta at the Linden Hotel");
-      // Only the served rules may speak of copying; the turn never does.
-      expect(now.prompt).not.toMatch(/copy/i);
+      // Only the served rules may speak of copying; the turn never does, past the lines that name
+      // a crewmate's folders beside its working copy (INF-18949).
+      const [turn = "", folders = ""] = now.prompt.split("\n\nYour evidence folder is ");
+      expect(turn).not.toMatch(/copy/i);
+      expect(folders.replace("outside your working copy", "")).not.toMatch(/copy/i);
     });
 
   it("passes a reply alone in its marked block and fails one marked with its lead or not at all", () => {

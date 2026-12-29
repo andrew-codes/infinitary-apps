@@ -1,5 +1,6 @@
 import { partsStatusOf } from "@shared/recordAttention";
 import type { TaskView } from "@shared/tasks";
+import type { Lookup } from "./graphIndex";
 
 /**
  * Each view's `partsStatus` read from the views of its parts among these
@@ -13,8 +14,23 @@ import type { TaskView } from "@shared/tasks";
  * identity, so a board push carries only the parents that moved.
  */
 export function settlePartsStatus(views: ReadonlyMap<string, TaskView>): Map<string, TaskView> {
-  const walk = partsWalk(views);
-  for (const id of views.keys()) walk.settle(id);
+  return settlePartsAmong(views.keys(), views, partsAmong(views));
+}
+
+/**
+ * `settlePartsStatus` of these views alone, every other view already settled:
+ * a caller that names each view that moved and every parent above one
+ * settles what all of them would, since a view's `partsStatus` reads only
+ * itself and the work under it.
+ */
+export function settlePartsAmong(
+  ids: Iterable<string>,
+  views: Lookup<TaskView | undefined>,
+  partsOf: (id: string) => readonly string[],
+): Map<string, TaskView> {
+  const among = new Set(ids);
+  const walk = partsWalk(views, partsOf, (id) => !among.has(id));
+  for (const id of among) walk.settle(id);
   return walk.moved;
 }
 
@@ -31,13 +47,14 @@ export function openWorkUnderFinished(
   parts: readonly TaskView[],
   views: ReadonlyMap<string, TaskView>,
 ): TaskView[] {
-  const walk = partsWalk(views);
+  const walk = partsWalk(views, partsAmong(views));
   return parts
     .filter((part) => part.status === "done" || part.status === "dropped")
     .flatMap((part) => walk.liveUnder(walk.settle(part.id)));
 }
 
-function partsWalk(views: ReadonlyMap<string, TaskView>) {
+/** Each view's parts among these views. */
+function partsAmong(views: ReadonlyMap<string, TaskView>): (id: string) => readonly string[] {
   const partIds = new Map<string, string[]>();
   for (const view of views.values()) {
     if (!view.parentId || !views.has(view.parentId)) continue;
@@ -45,6 +62,14 @@ function partsWalk(views: ReadonlyMap<string, TaskView>) {
     if (ids) ids.push(view.id);
     else partIds.set(view.parentId, [view.id]);
   }
+  return (id) => partIds.get(id) ?? [];
+}
+
+function partsWalk(
+  views: Lookup<TaskView | undefined>,
+  partsOf: (id: string) => readonly string[],
+  stands: (id: string) => boolean = () => false,
+) {
   const settled = new Map<string, TaskView>();
   const moved = new Map<string, TaskView>();
   // A row met again while its own parts are read would be a loop of parents,
@@ -55,9 +80,9 @@ function partsWalk(views: ReadonlyMap<string, TaskView>) {
     const done = settled.get(id);
     if (done) return done;
     const view = views.get(id) as TaskView;
-    if (reading.has(id)) return view;
+    if (reading.has(id) || stands(id)) return view;
     reading.add(id);
-    const ids = partIds.get(id) ?? [];
+    const ids = partsOf(id);
     const parts = ids.flatMap((part) => liveUnder(settle(part)));
     const status = ids.length > 0 ? partsStatusOf(view, parts) : undefined;
     let next = view;
@@ -74,7 +99,7 @@ function partsWalk(views: ReadonlyMap<string, TaskView>) {
   const liveUnder = (part: TaskView, depth = 0): TaskView[] => {
     if (part.status !== "done" && part.status !== "dropped") return [part];
     if (depth >= 64) return [];
-    return (partIds.get(part.id) ?? []).flatMap((id) => liveUnder(settle(id), depth + 1));
+    return partsOf(part.id).flatMap((id) => liveUnder(settle(id), depth + 1));
   };
   return { settle, liveUnder, moved };
 }

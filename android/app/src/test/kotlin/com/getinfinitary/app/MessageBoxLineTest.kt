@@ -30,7 +30,8 @@ class MessageBoxLineTest : PhoneScreenFixture() {
     @Test fun theCursorAndATypedLineStandAtTheHintsHeight() {
         inReach(StandInComputer())
         val px = context.resources.displayMetrics.density
-        val words = PhoneMessages.`phoneComposerPlaceholder`()
+        // With Home's card up the box at rest stands beside the pager's pill and reads the short hint.
+        val words = PhoneMessages.`phoneComposerAskPlaceholder`()
         val field = compose.onNode(hasTestTag("message-input"), useUnmergedTree = true).getBoundsInRoot()
         val hint = compose.onNode(hasText(words), useUnmergedTree = true).getBoundsInRoot()
         val hintMiddle = ((hint.top + hint.bottom) / 2 - field.top).value * px

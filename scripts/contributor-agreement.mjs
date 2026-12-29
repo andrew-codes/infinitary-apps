@@ -8,7 +8,8 @@
  * - an outside pull request passes when its author's numeric GitHub id has
  *   accepted the agreement's current version, read from the record;
  * - otherwise the author accepts by replying with the sentence; the check
- *   writes one entry to the record and passes;
+ *   finds that reply whichever event started it, writes one entry to the
+ *   record and passes;
  * - otherwise it fails and posts one comment saying how to accept.
  *
  * The record is a locked issue of this project titled RECORD_TITLE, opened
@@ -156,11 +157,20 @@ export async function check({ github, context, core, agreement, now = () => new 
     return "accepted before";
   }
 
-  // Only the author's own reply accepts.
+  // Only the author's own reply accepts. Every comment is read, not only the
+  // one that started this run: GitHub drops a waiting run when a newer one
+  // arrives, so the reply's own run may never have started.
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: pull.number,
+    per_page: 100,
+  });
+  const accepts = (each) => each.user?.id === author.id && isAcceptance(each.body);
   const link =
-    comment && comment.user?.id === author.id && isAcceptance(comment.body)
+    comment && accepts(comment)
       ? comment.html_url
-      : null;
+      : await earlierAcceptance({ github, owner, repo, replies: comments.filter(accepts) });
   if (link) {
     const entry = {
       login: author.login,
@@ -182,14 +192,9 @@ export async function check({ github, context, core, agreement, now = () => new 
   // Anyone else's reply, or any other words, changes nothing.
   if (comment) return "no acceptance";
 
-  const asked = (
-    await github.paginate(github.rest.issues.listComments, {
-      owner,
-      repo,
-      issue_number: pull.number,
-      per_page: 100,
-    })
-  ).some((each) => each.user?.login === BOT && each.body?.includes(ASK_MARK));
+  const asked = comments.some(
+    (each) => each.user?.login === BOT && each.body?.includes(ASK_MARK),
+  );
   if (!asked)
     await github.rest.issues.createComment({
       owner,
@@ -202,6 +207,24 @@ export async function check({ github, context, core, agreement, now = () => new 
     "Not accepted yet: reply to the pull request with the sentence.",
   );
   return "asked";
+}
+
+/**
+ * The link of the first of the author's accepting replies written since
+ * `CLA.md` last changed, or null. An older reply accepted earlier words, so
+ * it never counts for a new version. The time is the last edit's, since
+ * editing a comment into the sentence accepts too.
+ */
+async function earlierAcceptance({ github, owner, repo, replies }) {
+  if (replies.length === 0) return null;
+  const { data } = await github.rest.repos.listCommits({
+    owner,
+    repo,
+    path: "CLA.md",
+    per_page: 1,
+  });
+  const changed = Date.parse(data[0]?.commit.committer?.date ?? "");
+  return replies.find((reply) => Date.parse(reply.updated_at) >= changed)?.html_url ?? null;
 }
 
 /**

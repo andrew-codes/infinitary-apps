@@ -62,7 +62,7 @@ class TaskFilesJourney : TalkJourney() {
         requireThat(end == end.sorted(), "The tabs run Files, Activity, Crewmate: $end")
         // Back to the row's start, where Info is pressed later to stop a clip.
         runCatching { requireVisible(By.res("record-tabs"), "the record's tabs").scroll(Direction.LEFT, 1f) }
-        requireVisible(By.res("record-tab-files"), "the record's Files tab").click()
+        requireVisible(By.res("record-tab-files"), "the record's Files tab").tapWhenStill()
 
         // One group per card, newest first, each under its card's link.
         requireVisible(By.res("task-files"), "the Files list")
@@ -80,7 +80,7 @@ class TaskFilesJourney : TalkJourney() {
         picture("task-files-light")
 
         // The first picture opens the viewer, whose Next steps through the list's three pictures in order.
-        find(By.desc("Open picture: ${pictures[0]}"), "the first picture").click()
+        find(By.desc("Open picture: ${pictures[0]}"), "the first picture").tapWhenStill()
         requireVisible(By.res("card-picture-viewer"), "the picture viewer")
         pictures.forEachIndexed { place, alt ->
             requireWords(By.res("card-picture-caption"), alt, "Picture ${place + 1}")
@@ -93,32 +93,32 @@ class TaskFilesJourney : TalkJourney() {
         requireThat(waitForGone(By.res("card-picture-viewer")), "Done closes the viewer")
 
         // The recording plays to its end.
-        find(By.res("task-files-recording"), "the recording's thumbnail").click()
+        find(By.res("task-files-recording"), "the recording's thumbnail").tapWhenStill()
         requireVisible(By.res("recording-finished"), "The recording plays to its end", PLAYER_MS)
         tap(By.text("Done"))
         requireThat(waitForGone(By.res("recording-finished")), "Done closes the recording")
 
         // Listen plays the clip in a strip under its row; showing another tab stops it.
-        find(By.res("task-files-listen"), "the clip's Listen").click()
+        find(By.res("task-files-listen"), "the clip's Listen").tapWhenStill()
         requireSoon("Listen plays the clip", PLAYER_MS) { device.findObject(By.res("card-sound-toggle"))?.contentDescription == "Pause" }
         picture("task-files-sound")
         // The tabs scroll with the record, so the strip may have taken them past its top.
-        find(By.res("record-tab-info"), "the Info tab").click()
+        find(By.res("record-tab-info"), "the Info tab").tapWhenStill()
         requireThat(waitForGone(By.res("card-sound-toggle")), "The clip outlived its tab")
-        find(By.res("record-tab-files"), "the Files tab").click()
+        find(By.res("record-tab-files"), "the Files tab").tapWhenStill()
         requireVisible(By.res("task-files"), "the Files list again")
 
         // Open shows the letter in another app's window (cards-files proves its copy); Back brings the record back.
         find(By.res("card-file-line").text(newerFiles[0]), "the letter's row")
         device.findObjects(By.res("card-file-row")).first { it.hasObject(By.res("card-file-line").text(newerFiles[0])) }
-            .findObject(By.res("card-file-open")).click()
+            .findObject(By.res("card-file-open")).tapWhenStill()
         requireSoon("The letter never opened in another app's window", 30_000) { device.currentPackageName != PACKAGE }
         picture("task-files-file-viewer")
         back()
         requireSoon("Back never brought the record back", 20_000) { device.currentPackageName == PACKAGE && exists(By.res("task-files")) }
 
         // The open card's link shows that card on Home, as its Cards row does.
-        find(By.res("task-files-card-link").text(newerTitle), "the open card's link").click()
+        find(By.res("task-files-card-link").text(newerTitle), "the open card's link").tapWhenStill()
         cardTitle(newerTitle)
     }
 
@@ -128,7 +128,7 @@ class TaskFilesJourney : TalkJourney() {
      */
     private fun find(selector: BySelector, why: String): UiObject2 {
         repeat(3) { runCatching { recordScroller()?.scroll(Direction.UP, 4f) } }
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         return reveal(selector, why, ::recordScroller)
     }
 

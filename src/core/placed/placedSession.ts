@@ -6,6 +6,7 @@ import { HERE } from "@shared/deviceNames";
 import type { HookRun } from "@shared/hooks";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import type { Reasoning } from "@shared/reasoning";
+import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import type {
   PlacedEvent,
   PlacedRosterTask,
@@ -72,11 +73,15 @@ export type PlacedSessionLink = {
    * that lists `personal-hooks.md`; undefined for one that does not.
    */
   hooks?(): HookRun[] | undefined;
+  /** Hears what the conversation there opened without (`SessionSpec.projectFilesSkipped`). */
+  projectFilesSkipped?(files: readonly SkippedProjectFile[]): void;
   inReach(): boolean;
   /** The computer lists the idle form of the detach order (`idle-let-go.md`). */
   takesIdleLetGo(): boolean;
   /** The computer lists the steer order's `first` (`steer-first.md`). */
   takesFirstSteer(): boolean;
+  /** The computer lists the order that moves waiting commands (`background-commands.md`). */
+  takesBackgroundCommands(): boolean;
   /** Brings the record's copy home up to the computer's. */
   copy(): Promise<void>;
   /** What a turn the computer quit in the middle of failed with, in the person's words. */
@@ -179,6 +184,7 @@ export class PlacedSession implements ModelSession {
     opened: PlacedState,
   ) {
     this.state = opened;
+    this.saySkipped(undefined);
     this.sessionId = opened.sessionId;
     this.renewal = opened.renewal;
     this.retired = new Promise((resolve) => {
@@ -224,6 +230,19 @@ export class PlacedSession implements ModelSession {
   /** The version of the home's personal set the conversation read there, when it read one. */
   personalVersion(): PlacedState["personal"] {
     return this.state.personal;
+  }
+
+  private hold(state: PlacedState): void {
+    const before = this.state.skippedProjectFiles;
+    this.state = state;
+    this.saySkipped(before);
+  }
+
+  /** Says what the conversation there opened without, once each time the list changes. */
+  private saySkipped(before: PlacedState["skippedProjectFiles"]): void {
+    const files = this.state.skippedProjectFiles;
+    if (files?.length && JSON.stringify(files) !== JSON.stringify(before))
+      this.link.projectFilesSkipped?.(files);
   }
 
   /**
@@ -353,6 +372,20 @@ export class PlacedSession implements ModelSession {
     } finally {
       this.steering.delete(asked);
     }
+  }
+
+  /**
+   * Its own order rather than a part of the steer's: the wake says whether a
+   * command moved, and its words are recorded before they are sent.
+   */
+  async backgroundCommands(): Promise<boolean> {
+    if (this.disposed || !this.link.inReach() || !this.link.takesBackgroundCommands()) return false;
+    const answer = await this.link
+      .order("inf:session:background", [
+        { orderId: `background:${randomUUID()}`, task: this.link.task },
+      ])
+      .catch(() => undefined);
+    return answer?.moved === true;
   }
 
   hasUnreadPrompt(): boolean {
@@ -530,7 +563,7 @@ export class PlacedSession implements ModelSession {
    * an open's is (`takeRenewal`).
    */
   reopened(state: PlacedState): void {
-    this.state = state;
+    this.hold(state);
     this.renewal = state.renewal;
   }
 
@@ -548,7 +581,7 @@ export class PlacedSession implements ModelSession {
    * (`current`), since its end has no turn number to compare.
    */
   adopt(entry: PlacedRosterTask, current: boolean): void {
-    if (entry.state) this.state = entry.state;
+    if (entry.state) this.hold(entry.state);
     const running = entry.running;
     if (!running) {
       if (current && entry.state?.streaming && !this.isStreaming()) {
@@ -639,7 +672,7 @@ export class PlacedSession implements ModelSession {
     const knownFailure = event.failure?.error ?? this.heardFailure;
     if (event.failure && this.heardFailure !== event.failure.error) this.emit(event.failure);
     this.heardFailure = undefined;
-    if (event.state) this.state = event.state;
+    if (event.state) this.hold(event.state);
     // What the turn there never took in, then the steers that came after it ended.
     this.undelivered = [...event.undelivered, ...this.undelivered];
     this.lastEnded = Math.max(this.lastEnded, event.turn);

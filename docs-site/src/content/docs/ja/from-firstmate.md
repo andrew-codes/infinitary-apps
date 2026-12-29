@@ -1,15 +1,4 @@
 ---
-source:
-  start:
-    "0f902e32a5ab69d0"
-  "#how-a-move-works":
-    "62a27c54262907d7"
-  "#what-comes-over":
-    "0829cfda17c5cae8"
-  "#what-stays-behind":
-    "4eed20695967ace0"
-  "#turning-the-runbook-off":
-    "d002a2c2bec3efe5"
 title: kunchenguid/firstmate からの移行
 description: kunchenguid/firstmate のフォルダーを変更せずに、プロジェクト、待機中のタスク、常時の設定、シークレットファイルを Infinitary へ移します。
 ---

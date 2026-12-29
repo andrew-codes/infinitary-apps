@@ -1,13 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as m from "@shared/i18n/messages.generated";
+import { wordSaidMarks } from "@shared/i18n/said";
 import { type QuotaProviderView, type QuotaSnapshotView, SAVED_RESETS_PAGE } from "@shared/quota";
 import { describe, expect, it } from "vitest";
+import { switchedOn } from "../../../tests/helpers/creditsHeld";
 import { creditsOfferCard, redeemSavedResetAction } from "../orchestrator/hostCards";
 import { selectAccount } from "../routing/accountPolicy";
 import { route } from "../routing/routingEngine";
 import { buildModelsCatalog, limitingResetOf, markCredits } from "./catalog";
 import {
+  type CreditsHeld,
   type CreditsOffer,
   CreditsWatch,
   creditsOffers,
@@ -90,7 +93,7 @@ const models = [
 function hardTask(rows: QuotaProviderView[], keepsGoing: string[], highClaude = false) {
   const providers = stampSnapshot(
     { generatedAt: new Date(NOW).toISOString(), fetchedAt: NOW, providers: rows },
-    (accountId) => keepsGoing.includes(accountId),
+    switchedOn((accountId) => keepsGoing.includes(accountId)),
   ).providers;
   const catalog = markCredits(
     buildModelsCatalog(models, providers, new Date(NOW).toISOString(), NOW),
@@ -143,7 +146,7 @@ describe("a hard task once Codex's allowance is spent", () => {
         fetchedAt: NOW,
         providers: [codexRow("codex-work", 100), codexRow("codex-home", 90)],
       },
-      () => true,
+      switchedOn(() => true),
     ).providers;
     const [astra] = buildModelsCatalog(models, providers, new Date(NOW).toISOString(), NOW).models;
     expect(astra?.effectivePercentRemaining).toBe(10);
@@ -204,7 +207,10 @@ describe("the account a model is served from", () => {
 });
 
 const snapshotOf = (rows: QuotaProviderView[], keepsGoing: boolean): QuotaSnapshotView =>
-  stampSnapshot({ generatedAt: "", fetchedAt: NOW, providers: rows }, () => keepsGoing);
+  stampSnapshot(
+    { generatedAt: "", fetchedAt: NOW, providers: rows },
+    switchedOn(() => keepsGoing),
+  );
 
 describe("the feed lines of an account that keeps going", () => {
   it("says when it starts spending credits, when they run out and when they answer again", () => {
@@ -355,5 +361,73 @@ describe("the crew's run-out card", () => {
         NOW,
       ),
     ).toEqual([]);
+  });
+});
+
+// The approved plan for OpenCode Go's credits: OpenCode's reading never says
+// what the balance does, so both cards offer the switch while that is
+// unknown and not after a refusal, and the feed waits for a paid answer.
+describe("an OpenCode Go account", () => {
+  const RESET = Date.parse("2027-01-14T21:00:00Z");
+  const goRow = (percentRemaining: number): QuotaProviderView => ({
+    provider: "opencode-go",
+    label: "OpenCode Go",
+    accountId: "acct_go",
+    accountLabel: "Personal",
+    status: "ok",
+    stale: false,
+    windows: [{ id: "monthly", label: "monthly", percentRemaining, resetsAtMs: RESET }],
+  });
+  const read = (percentRemaining: number, held: Partial<CreditsHeld>) =>
+    stampSnapshot(
+      { generatedAt: "", fetchedAt: NOW, providers: [goRow(percentRemaining)] },
+      { ...switchedOn(() => false), ...held },
+    );
+  const localDay = new Date(RESET).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+  it("is offered the switch while its credits are unknown, saying so and naming the reset's day", () => {
+    const [offer] = creditsOffers(read(0, {}), ["opencode-go"], new Set(), () => false, NOW);
+    const card = creditsOfferCard(offer as CreditsOffer);
+    expect(card.title).toContain(
+      `OpenCode Go · Personal has used up its allowance until ${localDay}, `,
+    );
+    expect(wordSaidMarks(card.body)).toContain(
+      "OpenCode does not say whether Use balance is on for this account.",
+    );
+    expect(card.actions.map((action) => action.id)).toEqual([
+      "keep-going-on-credits",
+      "keep-waiting",
+    ]);
+  });
+
+  it("is not offered it after a refusal", () => {
+    for (const state of ["off", "spent"] as const)
+      expect(
+        creditsOffers(
+          read(0, { learnedCredits: () => ({ state }) }),
+          ["opencode-go"],
+          new Set(),
+          () => false,
+          NOW,
+        ),
+        state,
+      ).toEqual([]);
+  });
+
+  it("is said to spend credits only once a paid request was served, and to be out once refused", () => {
+    const watch = new CreditsWatch(() => true);
+    const on = { servesOnCredits: () => true };
+    watch.observe(read(30, on), NOW);
+    expect(watch.observe(read(0, on), NOW).lines).toEqual([]);
+    const paid = { ...on, learnedCredits: () => ({ state: "available" as const, inUse: true }) };
+    expect(watch.observe(read(0, paid), NOW).lines).toEqual([
+      expect.stringContaining(
+        `OpenCode Go · Personal is spending credits now: its allowance is used up until ${localDay}, `,
+      ),
+    ]);
+    const refused = { learnedCredits: () => ({ state: "spent" as const }) };
+    expect(watch.observe(read(0, refused), NOW).lines).toEqual([
+      "OpenCode Go · Personal has used up its credits. Work on it waits until its allowance resets.",
+    ]);
   });
 });

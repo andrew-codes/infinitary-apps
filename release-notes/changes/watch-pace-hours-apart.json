@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "watch-pace-hours-apart",
+      "reason": "Internal: the bounded check of how often watched runs and checks are read runs each simulated hour as a test case of its own, so none comes near its time limit on a hosted machine; the app does not change."
+    }
+  ]
+}

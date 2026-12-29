@@ -1,4 +1,5 @@
 import { modelReasonLine } from "@shared/modelReason";
+import { REVIEW_ADVICE_SOURCE } from "@shared/reviewAdvice";
 import type { WorkShape } from "@shared/routingPolicy";
 import { describe, expect, it } from "vitest";
 import type { QuotaService } from "../quota/quotaService";
@@ -174,6 +175,29 @@ describe("modelReasonOf", () => {
     decisions.recordRouting({ ...row, ...MODEL, taskId: "review-2", model: MODEL.id, rule: "R9" });
     decisions.recordRouting({ ...row, ...MODEL, taskId: "builder-2", model: MODEL.id, rule: "R4" });
     expect(reasonOf("review-2", review, { parentId: "builder-2" })?.elsewhere).toBeUndefined();
+  });
+
+  // The approved plan for Advise: with no third provider, advice takes "one other than the reviewer's".
+  it("names the reviewer's provider for advice that runs on the builder's", () => {
+    const { decisions, reasonOf } = setup();
+    const row = { bucket: "high", served: "high", reasons: [] };
+    decisions.recordRouting({ ...row, ...MODEL, taskId: "builder-2", model: MODEL.id, rule: "R4" });
+    decisions.recordRouting({
+      ...row,
+      taskId: "builder-task",
+      provider: "xai",
+      model: "grok",
+      rule: "R9",
+    });
+    decisions.recordRouting({ ...row, ...MODEL, taskId: "advice-1", model: MODEL.id, rule: "R9" });
+    const reason = reasonOf(
+      "advice-1",
+      { kind: "review", kind_source: REVIEW_ADVICE_SOURCE, basis: "builder-2" },
+      { parentId: "builder-task" },
+    );
+    expect(reason && modelReasonLine(reason)).toBe(
+      "Advising on FI3-423's findings, away from the reviewer's provider",
+    );
   });
 
   it("says nothing for a task that never routed or that runs on another model", () => {

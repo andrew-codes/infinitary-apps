@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import type { TLSSocket } from "node:tls";
 import type { BuildIdentity } from "@shared/buildIdentity";
 import type { Spelling } from "@shared/codeNames";
@@ -102,6 +103,13 @@ export type PairedDevices = {
   /** Whether a device admitted earlier is still paired. */
   holds(deviceId: string): boolean;
   /**
+   * A removed computer's work heard it on its connection: it answered for
+   * its `unpaired` frame (`removal-notice`) or closed after reading it, or
+   * echoed the `unpaired` close. The
+   * farewell kept for it is forgotten, so nothing waits on its next dial.
+   */
+  heardRemoval?(deviceId: string): void;
+  /**
    * Whether a paired device may control this first mate now: its Can control
    * your first mate is on (docs/devices.md, "What a computer can do"). Asked
    * at each window's welcome and each of its requests.
@@ -143,7 +151,7 @@ export type PairedDevices = {
 
 export type WorkDeviceContact = { deviceId: string; contact: "in-reach" | "gone" };
 
-/** A Mac that controls this Firstmate connected to this home, or its last connection went. */
+/** A Mac that controls this Firstmate connected or keeps fewer connections to this home, or its last one went. */
 export type ViewDeviceContact = { deviceId: string; contact: "in-reach" | "gone" };
 
 /** Who the home's connection holds welcomed now, as its listeners were told (`welcomedNow`). */
@@ -187,10 +195,25 @@ export type WorkDeviceVersion = {
   build?: BuildIdentity;
 };
 
+export type PairedBrowsers = {
+  any(): boolean;
+  holds(id: string): boolean;
+  remove(id: string): boolean;
+  subscribe(listener: () => void): () => void;
+  /** The key a paired browser's frame paths carry, or null where the home serves it no frames. */
+  frameKey?(id: string): string | null;
+};
+
 export type ConnectionOptions = {
   dispatch: CoreDispatch;
   events: CoreEventBus;
   devices: PairedDevices;
+  /**
+   * The browsers the captain paired (docs/browser-door.md): a browser the
+   * browser door admitted is a window held while its key is, which controls
+   * this first mate and runs no work. Its ids never name a device.
+   */
+  browsers?: PairedBrowsers;
   policy?: Pick<ManagedPolicyOwner, "current" | "subscribe">;
   /**
    * This home's own app version, which its welcome tells a computer that runs
@@ -288,6 +311,7 @@ export type ConnectionOptions = {
    * Absent where no command runs it.
    */
   localDoorRun?: LocalDoorRun;
+  localDoorOpened?: () => void;
   /**
    * The captain's own command at the local door (docs/axi-commands.md,
    * "Infinitary from your terminal"): a POST on `COMMAND_PATH` carrying the
@@ -362,6 +386,17 @@ export type HomeConnection = {
    */
   acceptSocket?(socket: Socket): boolean;
   /**
+   * Takes an upgrade the browser door admitted for a paired browser
+   * (docs/browser-door.md) as a window of this first mate; false, with the
+   * socket closed, when no run takes it.
+   */
+  acceptBrowser?(
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    browserId: string,
+  ): boolean;
+  /**
    * Asks a connected computer that runs work one order (src/shared/work.ts)
    * and resolves with its answer, or rejects with its refusal. With
    * `anyVersion` - the update, restart, download and source orders alone, whose shapes
@@ -391,7 +426,8 @@ export type HomeConnection = {
   onWorkDevice(listener: (contact: WorkDeviceContact) => void): () => void;
   /**
    * Hears each Mac that controls this Firstmate connect, welcomed, and its
-   * last connection go; answers its own unsubscribe.
+   * last connection go, and in reach again when one of several goes;
+   * answers its own unsubscribe.
    */
   onViewDevice(listener: (contact: ViewDeviceContact) => void): () => void;
   /**

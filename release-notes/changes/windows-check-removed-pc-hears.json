@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-check-removed-pc-hears",
+      "reason": "Internal: the Windows installer check's stand-in home keeps listening for a computer it removed until that computer hears it, so a slow machine no longer cuts the goodbye off; only a test changes."
+    }
+  ]
+}

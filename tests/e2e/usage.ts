@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { hostEnv } from "../../src/core/hostEnv";
 import { type AppDatabase, openDatabase } from "../../src/core/storage/db";
 import { UsageStore } from "../../src/core/storage/usageStore";
 import { seedTask } from "../../src/core/tasks/seedTask";
@@ -21,7 +22,7 @@ import type {
   UsageUnit,
 } from "../../src/shared/usage";
 import type { UsageWrapped, UsageWrappedQuery } from "../../src/shared/usageWrapped";
-import { seedProject } from "./projectSeed";
+import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { starterFor } from "./starters";
 
 /**
@@ -178,7 +179,7 @@ export const SEEDED_TASKS: readonly [
 export const SEEDED_USAGE_TASKS = SEEDED_TASKS.length;
 
 function gitRepo(dir: string): string {
-  const git = (...args: string[]) => execFileSync("git", args, { stdio: "pipe" });
+  const git = (...args: string[]) => execFileSync("git", args, { env: hostEnv(), stdio: "pipe" });
   git("init", "--initial-branch=main", dir);
   git("-C", dir, "config", "user.name", "Test");
   git("-C", dir, "config", "user.email", "test@localhost");
@@ -186,7 +187,6 @@ function gitRepo(dir: string): string {
   return dir;
 }
 
-/** The two projects the seeded ledgers' tasks belong to. */
 /** The seeded project whose tasks grow dearer in the cost ledger, by its name. */
 export const SEEDED_COST_PROJECT = "firstmate-3000";
 
@@ -213,6 +213,8 @@ function seedUsageProjects(db: AppDatabase, userDataDir: string, now: number): v
     addedAt: now,
     key: "WEB",
   });
+  // Otherwise the startup folder check can post address-change cards before Usage opens.
+  seedHostedOrigins(db, userDataDir);
 }
 
 /**

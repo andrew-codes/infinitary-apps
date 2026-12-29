@@ -243,7 +243,11 @@ describe("every script a card's frame lets run opens with the WebRTC guard", () 
       const card = cardMarkup(r);
       const guarded = guardFrameScripts(card.markup);
       // The phone's card view serves and pins exactly these (ios/Infinitary/CardRuntime/cardHost.ts).
-      expect(guarded, card.markup).toEqual({ html: card.served, scripts: card.pins });
+      expect(guarded, card.markup).toEqual({
+        html: card.served,
+        scripts: card.pins,
+        webAssembly: false,
+      });
       for (const text of guarded.scripts) expect(opensWithGuard(text), text).toBe(true);
       // The desktop's card mount serves the same markup and pins the same texts, beside the bridge.
       const mounts = new FrameMountRegistry({ newId: () => "card" });

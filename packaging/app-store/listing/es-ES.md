@@ -36,15 +36,13 @@ Para empezar: instala Infinitary en tu computadora Mac, Windows o Linux desde ge
 
 ## What's New
 
-- La app y su widget de la pantalla de inicio vuelven a abrirse en iPhone y iPad con iOS 18 a 25.
-- Una tarea tiene ahora la pestaña «Cronología», que muestra en qué se fue su tiempo: trabajo, comprobaciones, revisión, espera por ti y más.
-- Una tarjeta de plan lista para aprobar tiene ahora el botón «Criticar»: un revisor independiente lee el plan y este se corrige antes de que decidas.
-- Si tu computadora está fuera de alcance, en Configuración, «Tu computadora», puedes probar otra dirección para llegar a ella.
-- Al centrarte en un proyecto, la pestaña «Paneles» deja fuera los paneles que asignaste a otros proyectos.
-- Tu tripulación ahora puede crear imágenes, como iconos e ilustraciones, con tu plan de pago de Codex o tu suscripción de Grok.
-- Deslizar el dedo por tus tarjetas ahora pasa la tarjeta incluso cuando el teléfono está ocupado.
+- Corregimos un bloqueo que podía ocurrir aproximadamente una vez por minuto mientras la app estaba inactiva.
+- Encuentra y añade guías de trabajo y paneles compartidos en Comunidad, dentro de Ajustes.
+- Encuentra tareas anteriores buscando palabras en sus mensajes, tarjetas e informes.
+- Al deslizar para responder a una tarjeta de fusión, tu elección se conserva si solo cambia el estado de las comprobaciones.
+- Al cancelar una nota, se borra la selección de texto en la tarjeta.
 
-Algunos de estos cambios necesitan la versión más reciente de Infinitary en tu computadora.
+Algunos de estos cambios requieren la última versión de Infinitary en tu ordenador.
 
 ## URLs
 

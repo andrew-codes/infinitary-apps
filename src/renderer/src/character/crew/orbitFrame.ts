@@ -3,6 +3,7 @@
 // hands the painter (./crewmate.ts) each frame.
 
 import type { Slot } from "@shared/modelSlots";
+import type { WebLinkFrame, WebPulse } from "./crewWeb";
 import type { DustMote } from "./largeFleet";
 import type { OrbitPath } from "./orbitPaths";
 
@@ -106,6 +107,12 @@ export type CrewmateFrame = {
   twinkle?: number;
   /** How far its formation has come into the large fleet's galaxy, and the seats on its arm; absent outside it. */
   galaxy?: { blend: number; seats: number };
+  /**
+   * How far its formation has come into the massive fleet's crew web
+   * (./crewWeb.ts), and the light a link wiring up has left on it; absent
+   * outside it. Past the threshold the painter draws a point of light.
+   */
+  web?: { blend: number; flash: number };
   /** Present only in a multi-computer scene. */
   computerId?: string;
   /** Last-known remote appearance is not evidence of current activity. */
@@ -183,6 +190,8 @@ export type OrbitFrame = {
   starJoins?: StarJoin[];
   /** The large fleet's galaxy: how far it has come, and its star dust; absent outside it. */
   galaxy?: { blend: number; dust: DustMote[] };
+  /** The massive fleet's crew web: how far it has come, its links and their pulses; absent outside it. */
+  web?: { blend: number; links: WebLinkFrame[]; pulses: WebPulse[] };
 };
 
 /** One stretch of the hairline between two fixed stars (./fixedStars.ts). */

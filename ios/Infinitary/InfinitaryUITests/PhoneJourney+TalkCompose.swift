@@ -84,7 +84,17 @@ extension PhoneJourney {
         let below = NSPredicate { _, _ in box.frame.minY >= heading.frame.maxY }
         XCTAssertEqual(waitForPhonePredicate(above, object: nil, timeout: 10), .completed, app.debugDescription)
         XCTAssertTrue(app.staticTexts["last-turn-you"].waitForPresence(timeout: 10), app.debugDescription)
+        // The newest round is the saved-rounds fixture's message, seeded about a minute before, so its revert icon
+        // usually still stands here and leaves when the take-back minute ends. Its 32 points stand taller than the
+        // one-line bubble, so the box is read with the icon and again once it left; a run that reaches this after the
+        // minute reads the card's leaving alone.
+        let revert = app.buttons["last-turn-revert"]
+        let withIcon = revert.exists ? box.frame : nil
+        XCTAssertTrue(revert.waitForAbsence(timeout: 60), "The newest message's take-back minute ends: \(app.debugDescription)")
         let top = box.frame
+        if let withIcon {
+            XCTAssertEqual(top.minY, withIcon.minY, accuracy: 1, "The revert icon leaving does not move the box at the top")
+        }
         _ = try await home("empty-cards")
         XCTAssertTrue(heading.waitForAbsence(timeout: 10), app.debugDescription)
         XCTAssertFalse(older.exists, "At the top only the newest exchange shows, card or no card: \(app.debugDescription)")
@@ -96,7 +106,7 @@ extension PhoneJourney {
         tapOnPhone(appearance)
         let pencilSwitch = app.switches["phone-pencil-top"]
         XCTAssertTrue(pencilSwitch.waitForPresence(timeout: 10), app.debugDescription)
-        tapOnPhone(pencilSwitch)
+        toggleOnPhone(pencilSwitch)
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "value == '0'"), object: pencilSwitch, timeout: 10), .completed)
         _ = try await home("hero-card")
         app.terminate(); try await launchPhoneApp(app)
@@ -143,6 +153,8 @@ extension PhoneJourney {
     /// whose sheet names a reply the first mate wrote; this test home's build has no address to send reports to, so Send
     /// stays off with a reason picked and says so, and Cancel closes it.
     private func verifyReplyReport() async throws {
+        // Closing the Conversation took the box's focus, and the hero card is still up.
+        focusBoxForLastTurn()
         let line = app.buttons["last-turn-reply"]
         waitForSteadyTarget(line)
         line.press(forDuration: 1.2)
@@ -241,7 +253,10 @@ extension PhoneJourney {
         let waiting = try await home("conversation-waiting")
         let waitingHeading = cardHeading(try XCTUnwrap(waiting["title"] as? String))
         XCTAssertTrue(waitingHeading.waitForPresence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(bubble.waitForPresence(timeout: 10), "With a card up the newest round stays: \(app.debugDescription)")
+        // With a card up the phone's box rests on one line beside the pager; focused, its newest round shows above it.
+        // The iPad keeps its own layout, where the round stays without focus and the resting box is a one-line field.
+        focusBoxForLastTurn()
+        XCTAssertTrue(bubble.waitForPresence(timeout: 10), "With a card up the newest round shows: \(app.debugDescription)")
         tapOnPhone(bubble)
         let chose = conversationYou("Chose “\(label)”")
         XCTAssertTrue(chose.waitForPresence(timeout: 10), "The Conversation opens at the card round: \(app.debugDescription)")
@@ -291,6 +306,8 @@ extension PhoneJourney {
         XCTAssertTrue(older.waitForPresence(timeout: 10), "The press before it is the older round, not the message: \(app.debugDescription)")
         XCTAssertTrue(older.label.contains(chart), "The older round names the first card pressed")
         XCTAssertFalse(app.staticTexts["last-turn-older-you"].exists, "The message before both presses leaves the strip")
+        // No card is up, so the strip shows without the keyboard an earlier step left, which would stay light in the dark.
+        if app.keyboards.firstMatch.exists { try await dismissKeyboardForProbe() }
         try await appearances("strip-two-card-rounds", showing: older)
         for (command, words, message) in [("conversation-crew-card", "Chart the south channel next.", false),
                                           ("conversation-mate-card", "Move it to Monday.", true)] {
@@ -314,19 +331,21 @@ extension PhoneJourney {
             XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "isEnabled == true"), object: send, timeout: 20), .completed,
                            app.debugDescription)
             tapOnPhone(send)
+            // The card stays up after a line typed under it.
+            focusBoxForLastTurn()
             XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "label CONTAINS %@", cardTitle), object: newest, timeout: 15), .completed,
                            "The line typed under \(cardTitle) is the newest round: \(app.debugDescription)")
             XCTAssertEqual(app.buttons["last-turn-you"].label, words, "The round shows the typed words")
             let line = app.descendants(matching: .any)["last-turn-reply"]
             if message {
                 XCTAssertTrue(line.waitForPresence(timeout: 10), "A line under the first mate's own card keeps its reply line")
-                try await appearances("strip-typed-under-card", showing: newest)
+                try await appearances("strip-typed-under-card", showing: newest, typing: boxShowingLastTurn)
             } else {
                 XCTAssertFalse(line.exists, "A line under a crewmate's card is no message and has no reply line")
                 let working = app.descendants(matching: .any)["last-turn-card-working"]
                 let spun = working.waitForPresence(timeout: 20)
                 // Taken before the check, so a run without the mark still keeps its picture.
-                try await appearances("strip-card-working", showing: newest)
+                try await appearances("strip-card-working", showing: newest, typing: boxShowingLastTurn)
                 XCTAssertTrue(spun, "While the first mate works, the card round starts with its mark: \(app.debugDescription)")
                 let column = verifyCardRowPlaces(name: newest, answer: app.buttons["last-turn-you"])
                 XCTAssertLessThanOrEqual(working.frame.maxX, column.minX + 24,
@@ -392,6 +411,8 @@ extension PhoneJourney {
         XCTAssertEqual(images.count, 2)
         for image in images { XCTAssertGreaterThan(try XCTUnwrap(image["bytes"] as? Int), 0) }
         XCTAssertEqual((sent["lastTurn"] as? [String: Any])?["you"] as? String, words)
+        // The photo paste put the keyboard away before this send, so with the hero card up the box is focused again.
+        focusBoxForLastTurn()
         XCTAssertTrue(app.staticTexts["last-turn-you"].waitForPresence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(identifier: "photo-chip").count, 0)
         verifyPhoneComposerBounds(app: app)
@@ -476,6 +497,9 @@ extension PhoneJourney {
         let first = try XCTUnwrap(sent["lastTurn"] as? [String: Any])
         XCTAssertEqual(first["you"] as? String, words)
         let firstAsk = try XCTUnwrap(first["askId"] as? String)
+        // The send with no card up put the keyboard away, and this message's notice card may come up at any moment,
+        // after which only a focused box shows the last turn; focusing now also settles that layout before the long press.
+        focusBoxForLastTurn()
         XCTAssertTrue(app.buttons["last-turn-revert"].waitForPresence(timeout: 15), "The revert icon stands beside the newest message: \(app.debugDescription)")
         XCTAssertEqual(app.buttons["last-turn-revert"].label, "Revert your last message", "The icon has no words; its label names it")
 
@@ -511,7 +535,7 @@ extension PhoneJourney {
 
         let revert = app.buttons["last-turn-revert"]
         XCTAssertTrue(revert.waitForPresence(timeout: 15), "The replacement can be taken back too: \(app.debugDescription)")
-        try await appearances("last-turn-revert", showing: revert)
+        try await appearances("last-turn-revert", showing: revert, typing: boxShowingLastTurn)
         tapOnPhone(revert)
         XCTAssertTrue(app.staticTexts["last-turn-reverted"].waitForPresence(timeout: 10), "The message reads Reverted at the tap: \(app.debugDescription)")
         XCTAssertTrue(revert.waitForAbsence(timeout: 10), "Once taken back the icon leaves")

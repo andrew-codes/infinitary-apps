@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "line-on-others-card-refuses-owned-fields",
+      "reason": "Agent-only: a crewmate's or the first mate's line on a card it did not write is now refused when it names a field the card's own task declares, such as risk or required actions, instead of dropping it silently. Only the writing agent reads the refusal; no screen changes."
+    }
+  ]
+}

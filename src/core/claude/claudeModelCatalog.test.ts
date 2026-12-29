@@ -1,6 +1,10 @@
+import type { ChildProcess } from "node:child_process";
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { describe, expect, it } from "vitest";
+import { staleDefaults } from "@shared/modelListing";
+import { HELD_BACK } from "@shared/modelSlots";
+import { describe, expect, it, vi } from "vitest";
 import { checkCatalog } from "../models/catalogChecks";
+import { IdleClaudeQueryStopped } from "./claudeIdleQuery";
 import {
   type ClaudeModelRow,
   canonicalClaudeModelId,
@@ -82,30 +86,31 @@ describe("normalizing the client's catalog rows", () => {
 });
 
 /**
- * Current Fable 5.2, Haiku 5.5 and Sonnet 5.5 with the earlier generations a client
- * may re-list. A composite fixture, not one historical catalog snapshot
- * (docs/claude-model-probe.md).
+ * The catalog the installed Claude Code 2.1.356 answered with on 2026-12-22,
+ * row for row (docs/claude-model-probe.md): Opus 5.6, Fable 5.2, Sonnet 5.6
+ * and Haiku 5.5 by alias, then the Opus 5.5 and Sonnet 5.5 starters they
+ * have not replaced and the earlier generations the client re-lists.
  */
-// Fable 5.2 row: the installed 2.1.321 client's live listing, verified for the catalog update.
 const RELISTED_ROWS: ClaudeModelRow[] = [
-  { value: "claude-fable-5-2", resolvedModel: "claude-fable-5-2", displayName: "Fable 5.2" },
+  { value: "default", resolvedModel: "claude-opus-5-6", displayName: "Default (recommended)" },
+  { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6" },
+  { value: "fable", resolvedModel: "claude-fable-5-2", displayName: "Fable 5.2" },
+  { value: "sonnet", resolvedModel: "claude-sonnet-5-6", displayName: "Sonnet 5.6" },
   { value: "haiku", resolvedModel: "claude-haiku-5-5", displayName: "Haiku 5.5" },
-  { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)" },
-  { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5" },
+  { value: "claude-opus-5-5", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5" },
+  { value: "claude-sonnet-5-5", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5" },
   { value: "claude-fable-5-1", resolvedModel: "claude-fable-5-1", displayName: "Fable 5.1" },
-  { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5" },
   {
-    value: "claude-haiku-4-5",
+    value: "claude-haiku-4-5-20251001",
     resolvedModel: "claude-haiku-4-5-20251001",
     displayName: "Haiku 4.5",
   },
-  { value: "claude-opus-5", resolvedModel: "claude-opus-5", displayName: "Opus 5" },
   { value: "claude-sonnet-5", resolvedModel: "claude-sonnet-5", displayName: "Sonnet 5" },
+  { value: "claude-opus-5", resolvedModel: "claude-opus-5", displayName: "Opus 5" },
   { value: "claude-fable-5", resolvedModel: "claude-fable-5", displayName: "Fable 5" },
   { value: "claude-opus-4-8", resolvedModel: "claude-opus-4-8", displayName: "Opus 4.8" },
   { value: "claude-opus-4-7", resolvedModel: "claude-opus-4-7", displayName: "Opus 4.7" },
   { value: "claude-opus-4-6", resolvedModel: "claude-opus-4-6", displayName: "Opus 4.6" },
-  { value: "claude-sonnet-4-6", resolvedModel: "claude-sonnet-4-6", displayName: "Sonnet 4.6" },
 ];
 
 const SHIPPED = CLAUDE_MODELS.map((model) => model.id);
@@ -138,11 +143,25 @@ describe("Haiku catalog metadata compatibility", () => {
 
 describe("the Claude catalog check (docs/model-lists.md)", () => {
   it("passes when the client re-lists earlier generations - they are digest, not drift", () => {
-    // Both re-listed older generations and the Sonnet replaced by 5.5
-    // remain reachable by name, without making the current starter stale.
+    // Fourteen served models: four family heads, the two held-back starters,
+    // and eight earlier generations reachable by name.
     const result = check(canonicalClaudeModelIds(RELISTED_ROWS));
     expect(result.failures).toEqual([]);
-    expect(result.digest).toContain("9 more by name only");
+    expect(result.digest).toContain("8 more by name only");
+  });
+
+  // INF-16633: Claude Code 2.1.356 serves Opus 5.6 and Sonnet 5.6; moving the
+  // high and medium starters to them is a captain call (docs/model-lists.md).
+  it("holds back only the Opus 5.5 and Sonnet 5.5 starters behind the client's 5.6 rows", () => {
+    const held = HELD_BACK["anthropic-claude"] ?? {};
+    expect(held["claude-opus-5-5"]).toBeTruthy();
+    expect(held["claude-sonnet-5-5"]).toBeTruthy();
+    expect(staleDefaults("anthropic-claude", canonicalClaudeModelIds(RELISTED_ROWS))).toEqual([
+      { id: "claude-opus-5-5", newer: "claude-opus-5-6", heldBack: held["claude-opus-5-5"] },
+      { id: "claude-sonnet-5-5", newer: "claude-sonnet-5-6", heldBack: held["claude-sonnet-5-5"] },
+    ]);
+    // The hold names nothing else, so it hides no other stale Claude starter.
+    expect(Object.keys(held).sort()).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
   });
 
   it("fails when a family's newest generation is missing from CLAUDE_MODELS", () => {
@@ -243,7 +262,7 @@ describe("reading the catalog from the client", () => {
 
   it("asks the client for its models, sends no prompt, and closes the session", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
-    const rows = await readClaudeModelCatalog({ factory });
+    const rows = await readClaudeModelCatalog({ factory, network: async () => ({}) });
     expect(canonicalClaudeModelIds(rows)).toContain("claude-fable-5-1");
     expect(seen.prompted).toEqual([]);
     expect(seen.closed).toBe(1);
@@ -251,7 +270,7 @@ describe("reading the catalog from the client", () => {
 
   it("opens the session under the production credential boundary", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
-    await readClaudeModelCatalog({ factory });
+    await readClaudeModelCatalog({ factory, network: async () => ({}) });
     const env = seen.options?.env ?? {};
     // CD-1=B: with no folder given, the machine's default login, and nothing
     // ambient. A set config dir would read another folder's Keychain item.
@@ -270,7 +289,7 @@ describe("reading the catalog from the client", () => {
   it("opens the session on an account's own folder when one is given", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
     const ownFolder = "/Users/sam/.claude-infinitary-a1b2c3d4";
-    await readClaudeModelCatalog({ factory, configDir: ownFolder });
+    await readClaudeModelCatalog({ factory, network: async () => ({}), configDir: ownFolder });
     expect(seen.options?.env?.CLAUDE_CONFIG_DIR).toBe(ownFolder);
   });
 
@@ -285,11 +304,61 @@ describe("reading the catalog from the client", () => {
         }),
       };
     })();
-    await expect(readClaudeModelCatalog({ factory, timeoutMs: 10 })).rejects.toThrow(
-      /did not list its models/,
-    );
+    await expect(
+      readClaudeModelCatalog({ factory, network: async () => ({}), timeoutMs: 10 }),
+    ).rejects.toThrow(/did not list its models/);
     // An unreadable catalog must never look like an empty one: it throws,
     // and the client it spawned does not outlive the attempt.
     expect(seen.closed).toBe(1);
+  });
+
+  // INF-16348's approved plan, part 1: a sign-in that starts during a list
+  // read ends that read and waits for its client to exit before it starts.
+  it("stopped, ends the read and settles only once its client process has exited", async () => {
+    let child: ChildProcess | undefined;
+    const factory = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
+      const spawnClient = params.options.spawnClaudeCodeProcess;
+      if (!spawnClient) throw new Error("the stopped read must own its client's spawn");
+      // A client that takes a moment to exit once told to.
+      child = spawnClient({
+        command: process.execPath,
+        args: [
+          "-e",
+          "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); setInterval(() => {}, 1000); process.stdout.write('ready');",
+        ],
+        env: params.options.env ?? {},
+        signal: new AbortController().signal,
+      }) as ChildProcess;
+      return {
+        supportedModels: () => new Promise<never>(() => {}),
+        close: () => {
+          child?.kill("SIGTERM");
+        },
+      };
+    };
+    const stop = new AbortController();
+    const read = readClaudeModelCatalog({ factory, network: async () => ({}), stop: stop.signal });
+    await vi.waitFor(() => expect(child).toBeDefined());
+    // Stopped only once the client is up, so it exits on its own terms.
+    await new Promise((resolve) => child?.stdout?.once("data", resolve));
+    stop.abort();
+    await expect(read).rejects.toBeInstanceOf(IdleClaudeQueryStopped);
+    expect(child?.exitCode).toBe(0);
+  });
+
+  // INF-16348's approved plan, part 1: a read a sign-in stopped before its
+  // client spawned starts none while that sign-in waits for it.
+  it("stopped before it starts, starts no client", async () => {
+    let started = 0;
+    const factory = () => {
+      started += 1;
+      return { supportedModels: async () => [], close: () => {} };
+    };
+    const stop = new AbortController();
+    stop.abort();
+    await expect(
+      readClaudeModelCatalog({ factory, network: async () => ({}), stop: stop.signal }),
+    ).rejects.toBeInstanceOf(IdleClaudeQueryStopped);
+    expect(started).toBe(0);
   });
 });

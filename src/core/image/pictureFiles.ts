@@ -7,10 +7,11 @@ import { PNG_BYTES_PER_PIXEL, unfilteredRows } from "../pngRows";
 import type { SessionImage } from "../session/session";
 
 /**
- * The files `generate_image` reads and writes on the crewmate's own computer
- * (docs/image-generation.md): a reference picture is read, and the made
- * picture written, only inside the crewmate's working copy or task folder,
- * and the picture never replaces a file.
+ * The files `generate_image` and `generate_video` read and write on the
+ * crewmate's own computer (docs/image-generation.md, docs/video-generation.md):
+ * a reference picture is read, and the made picture or clip written, only
+ * inside the crewmate's working copy or task folder, and neither ever
+ * replaces a file.
  */
 
 /** The most reference pictures one call sends. */
@@ -29,6 +30,7 @@ export const PATH_WORDS = {
   outside: "is outside your working copy and task folder",
   exists: "already exists; name a new file",
   notPictureName: "must end in .png or .jpg",
+  notVideoName: "must end in .mp4",
   missing: "could not be read",
   notPicture: "is not a PNG, JPEG or WebP picture",
   tooLarge: `is larger than ${MAX_REFERENCE_MB} MB`,
@@ -85,13 +87,37 @@ export async function pictureTarget(
 ): Promise<{ path: string; format: PictureFormat } | { problem: PathProblem }> {
   const ending = /\.(png|jpe?g)$/i.exec(named.trim())?.[1]?.toLowerCase();
   if (!ending) return { problem: "notPictureName" };
+  const place = await newPlace(named, cwd, roots);
+  return "problem" in place ? place : { ...place, format: ending === "png" ? "png" : "jpg" };
+}
+
+/** Where a made clip goes, checked before anything is sent. */
+export async function videoTarget(
+  named: string,
+  cwd: string,
+  roots: readonly string[],
+): Promise<{ path: string } | { problem: PathProblem }> {
+  return /\.mp4$/i.test(named.trim()) ? newPlace(named, cwd, roots) : { problem: "notVideoName" };
+}
+
+/** Where a clip's still goes: beside it, under the next name for each turn. */
+export function posterPath(clip: string, turn: number): string {
+  return clip.replace(/\.mp4$/i, `-poster${turn > 1 ? `-${turn}` : ""}.jpg`);
+}
+
+/** A path nothing is at yet, inside the crewmate's folders. */
+async function newPlace(
+  named: string,
+  cwd: string,
+  roots: readonly string[],
+): Promise<{ path: string } | { problem: PathProblem }> {
   const place = await placeOf(named.trim(), cwd, roots);
   if ("problem" in place) return place;
   const there = await stat(place.path).then(
     () => true,
     () => false,
   );
-  return there ? { problem: "exists" } : { ...place, format: ending === "png" ? "png" : "jpg" };
+  return there ? { problem: "exists" } : place;
 }
 
 /** The type a reference picture is sent as, by the format its own bytes are. */

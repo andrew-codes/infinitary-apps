@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "private-details-outside-window",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Notifications and Touch ID prompts hide emails, network addresses and keys too",
+      "body": "While Show personal details is off, Infinitary's notifications, the notification asking to use this computer, and the Touch ID, password or Windows Hello prompts say [hidden email address], [hidden network address] or [hidden key] in place of the real words, so a shared, recorded or streamed screen shows none of them there either. Computer names stay as they are.",
+      "noPicture": "The system draws notifications and confirmation prompts outside the window, so the release's pictures of the window cannot show them.",
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

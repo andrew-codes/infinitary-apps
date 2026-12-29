@@ -12,6 +12,7 @@ import {
   STAGE_READY_LINE,
   STAGE_RECEIVED_LINE,
   SUDO_PROMPT,
+  sudoRefusesAccount,
   sudoRejected,
   sudoStageCommand,
   writeSecret,
@@ -33,10 +34,6 @@ import { homeDialOptions } from "./route";
 
 /** What `STAGE_AS_ROOT` exits with when the deb did not match its size and SHA-256. */
 const STAGE_MISMATCH_EXIT = 4;
-
-/** What sudo says, in the C locale, of an account it lets run nothing as root. */
-const NOT_A_SUDOER =
-  /is not in the sudoers file|is not allowed to (run sudo|execute)|may not run sudo/i;
 
 /** The deb's size and SHA-256 its home named. */
 export type PackageOrder = { size: number; sha256: string };
@@ -123,8 +120,8 @@ export async function installPackageHere(
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
       if (err.length < 16_384) err += chunk;
-      // An account sudo asks a password of may still not be let install, once it typed it.
-      if (NOT_A_SUDOER.test(err)) {
+      // Classic sudo refuses such an account only after its password, sudo-rs before any prompt.
+      if (sudoRefusesAccount(err)) {
         mayNot = true;
         ready.hear(false);
         stop();
@@ -213,8 +210,7 @@ async function fetchDeb(options: PackageInstallOptions, into: Writable): Promise
   let refused: Error | undefined;
   const sink = new Writable({
     write(chunk: Buffer, _encoding, done) {
-      sent += chunk.length;
-      if (sent > options.order.size) {
+      if (sent + chunk.length > options.order.size) {
         done(new Error("The package was larger than its home said."));
         return;
       }
@@ -222,6 +218,8 @@ async function fetchDeb(options: PackageInstallOptions, into: Writable): Promise
         done(new Error("Root's step stopped before the package arrived."));
         return;
       }
+      // Only bytes written to root's step's input count, so a whole count means every one was.
+      sent += chunk.length;
       if (into.write(chunk)) {
         done();
         return;
@@ -243,7 +241,12 @@ async function fetchDeb(options: PackageInstallOptions, into: Writable): Promise
   if (signal?.aborted) stop();
   else signal?.addEventListener("abort", stop, { once: true });
   // Root's step that ended, or was stopped at its time limit, lets the transfer go.
-  into.once("close", stop);
+  let stepEnded = false;
+  const ended = () => {
+    stepEnded = true;
+    stop();
+  };
+  into.once("close", ended);
   const dial = homeDialOptions(options.dataDir, options.grant, options.now);
   try {
     await fetchFromHome(
@@ -259,10 +262,15 @@ async function fetchDeb(options: PackageInstallOptions, into: Writable): Promise
     // not read: the count is whole only once the sink wrote every one.
     await finished(sink);
   } catch (error) {
+    // Root's step reads only the order's size, then checks it, and one that
+    // found a mismatch ends at once, often before the home's answer does:
+    // once its input took every byte, its exit says what it found, not the
+    // transfer it let go.
+    if (!refused && stepEnded && sent === options.order.size) return sent;
     throw refused ?? error;
   } finally {
     signal?.removeEventListener("abort", stop);
-    into.off("close", stop);
+    into.off("close", ended);
   }
   if (refused) throw refused;
   return sent;

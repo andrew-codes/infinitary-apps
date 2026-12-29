@@ -11,8 +11,9 @@ import type { FmEvent } from "@shared/events";
 import * as m from "@shared/i18n/messages.generated";
 import { modelNames } from "@shared/modelDisplayName";
 import { offeringKey, providerLabel, type SlotModelView } from "@shared/modelSlots";
+import type { RecordRefusal, UsageWrappedQuery } from "@shared/usageWrapped";
 import type { CoreServices } from "../coreServices";
-import type { RecordReader } from "../recordReads/recordReader";
+import { RecordReadError, type RecordReader } from "../recordReads/recordReader";
 import type { TurnWords } from "../usageReport/sessionWords";
 import { type UsageReportDestination, UsageReporter } from "../usageReport/usageReporter";
 import type { OtlpSignal } from "../usageReport/usageReportFormats";
@@ -26,7 +27,7 @@ import {
   type UsageNames,
   UsageStore,
 } from "./usageStore";
-import { nameUsageWrapped, usageWrapped } from "./usageWrapped";
+import { readWrappedStep, usageWrapped } from "./usageWrapped";
 
 export type HomeUsageFacts = {
   /** The app's own limit, from Settings → Intelligence. */
@@ -73,8 +74,11 @@ export type HomeUsage = {
   taskCostOf(record: TaskRecord): TaskCostView;
   /** The app's own limit as Settings → Intelligence shows it, with its recent tasks. */
   appCostLimitView(): Promise<AppCostLimitView>;
-  /** Record one response's usage now. */
-  recordUsage(input: Omit<UsageInput, "at">): void;
+  /**
+   * Record one response's usage now; `sessionId` names the session that made
+   * the request, for the usage report alone.
+   */
+  recordUsage(input: Omit<UsageInput, "at"> & { sessionId?: string }): void;
   /** Infinitary's own usage report; stopped once, with the app. */
   usageReporter: UsageReporter;
 };
@@ -140,9 +144,15 @@ export function homeUsage(db: AppDatabase, facts: HomeUsageFacts): HomeUsage {
         },
       };
     },
-    recordUsage: (input) => {
+    recordUsage: ({ sessionId, ...input }) => {
       const rows = usageStore.record({ ...input, at: Date.now() });
-      reporting(() => usageReporter.recorded(rows));
+      const { providerName } = input.usage;
+      reporting(() =>
+        usageReporter.recorded(rows, {
+          ...(sessionId ? { sessionId } : {}),
+          ...(providerName ? { providerName } : {}),
+        }),
+      );
     },
   };
 }
@@ -161,7 +171,7 @@ export function usageReads(
   slots: { view(): { models: SlotModelView[]; byName: SlotModelView[] } },
   reader?: Pick<
     RecordReader,
-    "available" | "usageSummary" | "usageTasks" | "usageTaskCosts" | "usageWrapped"
+    "available" | "usageSummary" | "usageTasks" | "usageTaskCosts" | "wrappedStep"
   >,
 ): Omit<CoreServices["usage"], "reporting" | "connection"> {
   const names = (): UsageNames => {
@@ -182,6 +192,7 @@ export function usageReads(
   };
   // Without the process (a host that has none), the reads stay on this thread.
   const background = () => (reader?.available ? reader : undefined);
+  const wrappedRefusals = new Map<UsageWrappedQuery["period"], RecordRefusal>();
   return {
     summary: async (query) => {
       const away = background();
@@ -203,9 +214,23 @@ export function usageReads(
     },
     wrapped: async (query) => {
       const away = background();
-      if (!away) return usageWrapped(usageStore, query, { now: Date.now(), names: names() });
-      usageStore.fold();
-      return nameUsageWrapped(await away.usageWrapped({ query, now: Date.now() }), names());
+      try {
+        if (away) usageStore.fold();
+        const wrapped = await usageWrapped(
+          (step) => (away ? away.wrappedStep(step) : readWrappedStep(usageStore, step)),
+          query,
+          { now: Date.now(), names: names() },
+        );
+        wrappedRefusals.delete(query.period);
+        return wrapped;
+      } catch (error) {
+        wrappedRefusals.set(
+          query.period,
+          error instanceof RecordReadError ? error.reason : "failed",
+        );
+        throw error;
+      }
     },
+    wrappedRefusal: (query) => ({ reason: wrappedRefusals.get(query.period) ?? null }),
   };
 }

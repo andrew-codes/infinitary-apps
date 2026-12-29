@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-board-push-freezes",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The iPhone app no longer freezes for a moment at each task update while your crew works",
+      "body": "While your crew worked, the iPhone app could pause for a moment several times a second, so scrolling, swiping and typing felt jittery. Each task update made it work out the home screen widget again over every task and draw all of Home again, even when nothing on Home changed. It now does that work once for each update and leaves Home alone when nothing it shows changed. The Android app also works out the widget's facts away from the work of drawing its screen.",
+      "noPicture": "The change removes short pauses in responsiveness, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "grok-voice-held-press-first-yes",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call with Grok Voice, your first yes to a button that waits for your click presses it",
+      "body": "When you asked Grok Voice to press a button that waits for your click, such as Merge, it read the button back before getting it ready, so your yes pressed nothing and it asked you again. It now lights the button first, reads it back and presses it on your first yes.",
+      "noPicture": "The card and its lit button look as before; what changes is the order of what the voice does on a call, which a still picture cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

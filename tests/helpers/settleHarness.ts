@@ -71,6 +71,8 @@ export type SettleWorld = SettleOwners & {
     work: { dirty: boolean; unlandedCommits: number } | null;
     /** Whether a commit the close names is on the main branch; null when it cannot be found. */
     onMain: boolean | null;
+    /** Git's full id for a commit the close names; null when it cannot be found. */
+    fullCommit: string | null;
   };
   /** What the merge request answers; a test replaces it. */
   merge: (
@@ -95,6 +97,10 @@ export function settleWorld(
     copiesOf?: SettleServiceHost["copiesOf"];
     /** The project's folder; absent, one that does not exist, which a check reading refuses. */
     projectPath?: string;
+    /** The turn a close's sweep waits for, as the app wires it; absent, it runs on the close's own. */
+    ownTurn?: SettleServiceHost["ownTurn"];
+    /** Told the task's state at each sweep of the rows that waited on it. */
+    swept?: (state: string) => void;
   } = {},
 ): SettleWorld {
   const now = 1_000;
@@ -152,6 +158,7 @@ export function settleWorld(
       pulls: [],
       work: { dirty: false, unlandedCommits: 0 },
       onMain: null,
+      fullCommit: null,
     },
     merge: async () => ({ ok: true, text: `Merged #${PR} on GitHub.`, receipt: { head: HEAD } }),
     readWork: async () => world.live.work,
@@ -165,6 +172,7 @@ export function settleWorld(
       return work;
     },
     commitOnMain: async () => world.live.onMain,
+    fullCommit: async () => world.live.fullCommit,
     retireTaskWorktree: async () => {
       log.push(`retire worktree: ${state()}`);
       return { outcome: "removed" as const, kept: null };
@@ -223,7 +231,8 @@ export function settleWorld(
     },
     notifyOp: (wake) => wakes.push(wake.facts),
     pokeInbox: () => {},
-    sweepGates: async () => {},
+    sweepGates: async () => options.swept?.(state()),
+    ownTurn: options.ownTurn,
     broadcastCrewCounts: () => {},
     broadcastEvent: () => {},
   };

@@ -54,8 +54,10 @@ struct PhoneLinkInputSheet: View {
         .onKeyPress(.escape) { dismiss(); return .handled }
         .phoneSheetSurface()
         // Read on open, again once the computer is back in reach, and on every change the computer counts.
-        .task(id: "\(session.contact)-\(session.cardLinkCounts[opening.cardID]?.revision ?? -1)") {
-            if let read = await session.cardLinkInput(opening.cardID) { input = read }
+        .task(id: session.cardLinkCounts[opening.cardID]?.revision) {
+            await session.follow {
+                if let read = await session.cardLinkInput(opening.cardID) { input = read }
+            }
         }
     }
 

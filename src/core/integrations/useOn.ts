@@ -162,10 +162,10 @@ export class ConnectionUseOnGate {
   }
 
   /** A removed connection's Use on goes with it; one added later is on All projects until set. */
-  forget(row: Row): void {
+  forget(id: string): void {
     const useOn = this.options.store.readUseOn();
-    if (!useOn?.[row.connection.id]) return;
-    delete useOn[row.connection.id];
+    if (!useOn?.[id]) return;
+    delete useOn[id];
     this.options.store.writeUseOn(useOn);
   }
 }

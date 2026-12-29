@@ -12,6 +12,7 @@ import { createUpdateChecker, type UpdateChecker } from "@core/update/updateChec
 import { ACTIONS } from "@shared/actions";
 import { APP_UPDATE_LIVE } from "@shared/appFollow";
 import type { Card } from "@shared/cards";
+import type { AbilityChoice } from "@shared/deviceAbilities";
 import type { DeviceKind } from "@shared/devices";
 import { type CoreInvokeChannel, HOME_CAPABILITIES } from "@shared/ipc";
 import { DEFAULT_SAVED_KEYMAP, type SavedKeymap } from "@shared/keymap";
@@ -220,8 +221,8 @@ export async function otherMac(
       stage.cards = cards;
       events.emit("inf:cards", cards);
     },
-    link: async (kind: DeviceKind = "view") => {
-      const { link } = pairing.invite({ kind, at });
+    link: async (kind: DeviceKind = "view", abilities?: AbilityChoice) => {
+      const { link } = pairing.invite({ kind, at, ...(abilities ? { abilities } : {}) });
       await connection?.settled();
       return link;
     },
@@ -313,7 +314,7 @@ export function ownCore(): OwnCore {
       sshConnections: ssh,
       // A reset's computers out of reach, which nothing here waits on.
       resetFarewells: { start: () => () => {}, resume: () => {} },
-      settings: { getDictation: () => ({ enabled: true }) },
+      dictation: { choice: { enabled: true, key: "AltRight" } },
       quota: { onWindowFocus: vi.fn(), onResumed: vi.fn() },
       cardLinkInput,
       personal: { framePanelDir: () => "/own/panels", windowFocused: vi.fn() },

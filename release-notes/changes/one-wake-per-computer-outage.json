@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "one-wake-per-computer-outage",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "A lost network no longer floods your first mate with a message for each crewmate",
+      "body": "When a computer cannot reach its model provider, your first mate now hears it once for that computer, with every crewmate waiting there named, and once more when the first turn there goes through, naming the crewmates that go on. Before, each crewmate's failure, each still failing notice and each recovery reached your first mate on its own, so after one outage it could spend its first minutes back reading hundreds of them. Each failure still shows on its task's timeline, and the app still retries each crewmate on its own.",
+      "noPicture": "No screen changes: the change is in what your first mate is told.",
+      "noDocsSite": "The docs site does not describe how your first mate is told about provider outages; this changes only how often it is told.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

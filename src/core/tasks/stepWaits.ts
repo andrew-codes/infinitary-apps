@@ -2,7 +2,7 @@ import type { CaptainAction, StepWayBack } from "@shared/requiredActions";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { ProjectShares } from "./tagProjects";
 import { TaskGraph } from "./taskGraph";
-import { TaskService } from "./taskService";
+import { blockerCleared } from "./taskHolds";
 
 export type StepWaits = {
   ready: boolean;
@@ -55,7 +55,7 @@ export function stepWayBack(graph: TaskGraph, row: TaskRecord | undefined): Step
   if (TaskGraph.gateHolds(row)) return { kind: "event", event: row.gate?.reason?.trim() ?? "" };
   const work = graph.waitingOn(row.id);
   const keys = work.map((task) => task.key || task.id);
-  if (TaskGraph.startsAtTag(row) && graph.blockers(row.id).every(TaskService.blockerCleared)) {
+  if (TaskGraph.startsAtTag(row) && graph.blockers(row.id).every(blockerCleared)) {
     const expression = row.shape?.side_effect_tag?.trim();
     return { kind: "tag", ...(expression ? { tag: expression } : {}) };
   }

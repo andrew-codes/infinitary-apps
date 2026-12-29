@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "answer-discard-offers-no-merge",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate no longer offers to merge an answer",
+      "body": "When your first mate asks before discarding a task that answers a question, reviews other work or carries out an operation, and that task holds commits of its own, it now offers only to discard it. Before, it could also offer to merge the pull request or the branch, which such a task never has, so that choice always failed.",
+      "noPicture": "This changes which choices the first mate offers before a discard, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-load-cancel-start-wait",
+      "reason": "Test-only repair of the Windows heavy-run cancel check, which now waits for a run's start through a hosted Windows machine's stalls and gives its cleanup room for a cancel, with no app behavior change."
+    }
+  ]
+}

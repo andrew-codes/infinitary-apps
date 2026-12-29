@@ -5,7 +5,7 @@ import CoreGraphics
 /// "The large fleet"): past 48 crew each formation's two orbits blend into the two arms of one spiral on one gentler
 /// tilt, turning together, with faint star dust along the arms. Distances are the desktop's scene px.
 enum PhoneLargeFleet {
-    static var tuning: CharacterCatalog.LargeFleet { CharacterCatalog.shared.largeFleet }
+    static let tuning = CharacterCatalog.shared.largeFleet
 
     /// Whether a formation holding `count` crew, none leaving, takes the galaxy.
     static func large(_ count: Int) -> Bool { count > tuning.threshold }
@@ -20,7 +20,7 @@ enum PhoneLargeFleet {
         }
         return lengths
     }()
-    static var length: Double { lengths[lengths.count - 1] }
+    static let length = lengths[lengths.count - 1]
 
     /// The share of the way round an arm, 0 at its start, at the share `along` of its length: crew sit evenly along an
     /// arm, not evenly round it.
@@ -38,12 +38,17 @@ enum PhoneLargeFleet {
     /// How far the galaxy has turned after `seconds` of its formation's clock, rad.
     static func phase(_ seconds: Double) -> Double { -seconds * tuning.speedDegPerSec * .pi / 180 }
 
-    /// The point at `angle` and radius `r` on the galaxy's plane, z toward the camera; `flatten` opens it toward
-    /// face-on as the tunnel warp does.
+    /// The galaxy's plane as every point on it reads it; `flatten` opens it toward face-on as the tunnel warp does.
+    private static func tilt(flatten: Double) -> PhoneSceneRoster.Tilt {
+        flatten == 0 ? level : .init(incline: tuning.tiltDeg * .pi / 180 * (1 - flatten), node: tuning.node)
+    }
+    private static let level = PhoneSceneRoster.Tilt(incline: tuning.tiltDeg * .pi / 180, node: tuning.node)
+
+    /// The point at `angle` and radius `r` on the galaxy's plane, z toward the camera.
     static func onGalaxy(angle: Double, r: Double, flatten: Double = 0) -> (x: Double, y: Double, z: Double) {
-        let t = tuning, incline = t.tiltDeg * .pi / 180 * (1 - flatten)
-        let u = r * cos(angle), v = r * sin(angle) * cos(incline)
-        return (u * cos(t.node) - v * sin(t.node), u * sin(t.node) + v * cos(t.node), r * sin(angle) * sin(incline))
+        let t = tilt(flatten: flatten), along = cos(angle), across = sin(angle)
+        let u = r * along, v = r * across * t.cosIncline
+        return (u * t.cosNode - v * t.sinNode, u * t.sinNode + v * t.cosNode, r * across * t.sinIncline)
     }
 
     /// On arm `arm` at the share `along` of its length, turned `turn` rad further.
@@ -148,14 +153,16 @@ enum PhoneLargeFleet {
     /// Each orbit's occupants ranked along its arm in their order round the orbit, the arm starting at the same
     /// occupant as before so a re-spacing never sends one from an arm's start to its end; each eases to its rank.
     struct Arms {
-        private var first: [String?] = [], cuts: [Double?] = [], shares: [String: Double] = [:]
+        private var first: [String?] = [], cuts: [Double?] = []
         private var counts: [Int] = []
+        /// Each occupant's place in `shares` and `targets`, which run arm by arm in rank order.
+        private var ranks: [String: Int] = [:]
+        private var shares: [Double] = [], targets: [Double] = []
         mutating func seat(_ planes: [[(key: String, slot: Double)]], eased: Double) {
             counts = planes.map(\.count)
             if first.count < planes.count { first += Array(repeating: nil, count: planes.count - first.count) }
             if cuts.count < planes.count { cuts += Array(repeating: nil, count: planes.count - cuts.count) }
-            let present = Set(planes.flatMap { $0.map(\.key) })
-            for key in Array(shares.keys) where !present.contains(key) { shares[key] = nil }
+            var ranked: [String: Int] = [:], eases: [Double] = [], goals: [Double] = []
             let tau = 2 * Double.pi
             func wrap(_ a: Double) -> Double { (a.truncatingRemainder(dividingBy: tau) + tau).truncatingRemainder(dividingBy: tau) }
             for (plane, occupants) in planes.enumerated() {
@@ -165,12 +172,22 @@ enum PhoneLargeFleet {
                 first[plane] = ordered[0].key; cuts[plane] = ordered[0].slot
                 for (i, seat) in ordered.enumerated() {
                     let target = (Double(i) + 0.5) / Double(ordered.count)
-                    if let had = shares[seat.key] { shares[seat.key] = had + (target - had) * eased } else { shares[seat.key] = target }
+                    ranked[seat.key] = eases.count
+                    eases.append(ranks[seat.key].map { shares[$0] + (target - shares[$0]) * eased } ?? target)
+                    goals.append(target)
                 }
             }
+            ranks = ranked; shares = eases; targets = goals
         }
-        /// How far along its arm `key` sits; the middle for one never seated.
-        func along(_ key: String) -> Double { shares[key] ?? 0.5 }
+        /// The same occupants a frame later: seating them again would rank them the same, from the first each arm kept.
+        mutating func ease(_ eased: Double) {
+            for i in shares.indices { shares[i] += (targets[i] - shares[i]) * eased }
+        }
+        /// `key`'s place in the arms until the next `seat`, nil for one never seated.
+        func rank(_ key: String) -> Int? { ranks[key] }
+        /// How far along its arm the occupant at `rank` sits; the middle for one never seated.
+        func along(_ rank: Int?) -> Double { rank.map { shares[$0] } ?? 0.5 }
+        var isEmpty: Bool { counts.isEmpty }
         func seats(_ plane: Int) -> Int { plane < counts.count ? counts[plane] : 0 }
     }
 }

@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "989446edf4bba757"
-  "#what-you-need":
-    "d78ccea7d31cbdb1"
-  "#1-install-infinitary":
-    "a8986359157edc55"
-  "#2-start-it":
-    "06c78753821318b5"
-  "#3-let-your-other-computer-in":
-    "c72bf6daf023e320"
-  "#4-make-a-link":
-    "fc29f647be5f206e"
-  "#5-join-from-your-other-computer":
-    "f6f020334a5a6d56"
-  "#6-connect-a-subscription":
-    "303332e2e33e7a8c"
-  "#if-your-other-computer-already-has-a-first-mate":
-    "41015fc5fef7876c"
-  "#update-it":
-    "be02f4a860e023fb"
-  "#stop-it":
-    "410b23e22dddaa67"
-  "#when-something-goes-wrong":
-    "c13851b777e93360"
 title: Un ordinateur sans écran
 description: Démarrez Infinitary par une commande sur un serveur Linux ou un autre ordinateur devant lequel personne ne s’assoit, pour que votre second y vive, et pilotez-le depuis votre Mac, votre ordinateur Linux ou votre PC Windows.
 ---
@@ -41,6 +16,11 @@ Il faut quatre étapes sur l’ordinateur sans écran, puis deux sur votre autre
 5. Coller le lien dans Infinitary sur votre autre ordinateur.
 6. Connecter un abonnement depuis votre autre ordinateur.
 
+Infinitary peut aussi faire cette installation pour vous.
+À son premier lancement sur votre autre ordinateur, choisissez **Un autre ordinateur** et tapez l’adresse que vous utilisez avec SSH pour l’ordinateur sans écran, comme `you@vps`.
+Consultez [L’installer sur un autre ordinateur](/fr/first-launch/#set-it-up-on-another-computer).
+Cette page fait la même installation à la main, avec des commandes.
+
 ## Ce qu’il vous faut {#what-you-need}
 
 - **Un ordinateur Linux avec un processeur x64 ou ARM64 et systemd**, comme Ubuntu ou Fedora.
@@ -54,7 +34,7 @@ Il faut quatre étapes sur l’ordinateur sans écran, puis deux sur votre autre
   Si vous y avez déjà configuré un second, voir [Si votre autre ordinateur a déjà un second](#if-your-other-computer-already-has-a-first-mate).
 - **Un abonnement d’IA.**
   Vous vous y connectez depuis votre autre ordinateur, à la fin.
-  Si vous utilisez Claude, installez d’abord Claude Code sur l’ordinateur sans écran.
+  Vous pouvez installer Claude Code depuis votre autre ordinateur dans Réglages → Intelligence.
 
 ## 1. Installer Infinitary {#1-install-infinitary}
 
@@ -91,7 +71,9 @@ Pour qu’il continue de s’exécuter après votre déconnexion, et qu’il dé
 sudo loginctl enable-linger <your account>
 ```
 
-Exécutez cette ligne si elle apparaît.
+Après la connexion, vous trouverez aussi cette commande dans **Réglages → Appareils** si l’ordinateur a encore besoin d’une autorisation pour démarrer avant votre connexion.
+Choisissez **Exécuter via SSH** pour l’exécuter depuis votre fenêtre avec votre propre clé SSH.
+
 Pour vérifier qu’Infinitary s’exécute, utilisez `infinitary status`.
 
 Si Infinitary indique qu’il a besoin de Xvfb, installez Xvfb avec les logiciels de votre système, puis exécutez de nouveau la commande.
@@ -126,14 +108,16 @@ Exécutez de nouveau la commande pour en obtenir un nouveau.
 ## 5. Rejoindre depuis votre autre ordinateur {#5-join-from-your-other-computer}
 
 1. Ouvrez Infinitary pour la première fois sur votre autre ordinateur.
-2. Choisissez **Coller son lien**, collez le lien et appuyez sur **Continuer**.
-3. Infinitary demande une fois s’il faut piloter votre second depuis là.
+   Votre second demande où il doit vivre.
+2. Choisissez **Un qui tourne déjà**.
+3. Choisissez **Coller son lien**, collez le lien et appuyez sur **Continuer**.
+4. Infinitary demande une fois s’il faut piloter votre second depuis là.
    Appuyez sur **Le contrôler d’ici**.
 
 Votre autre ordinateur affiche maintenant votre second.
 Ses cartes, ses tâches et sa conversation restent sur l’ordinateur sans écran.
 
-Au lieu d’un lien, vous pouvez choisir **Rejoindre par son adresse** et taper l’adresse avec laquelle vous vous connectez à cet ordinateur par SSH, comme `you@vps`.
+Au lieu d’un lien, vous pouvez choisir **Rejoindre par son adresse**, également sous **Un qui tourne déjà**, et taper l’adresse avec laquelle vous vous connectez à cet ordinateur par SSH, comme `you@vps`.
 Infinitary demande alors de lui-même un lien à l’Infinitary qui s’y exécute.
 Depuis un PC Windows, cet ordinateur doit laisser entrer votre clé SSH, car un PC Windows ne demande aucun mot de passe.
 
@@ -146,8 +130,11 @@ Voir [Premier lancement](/fr/first-launch/#connect-a-subscription).
 
 ## Si votre autre ordinateur a déjà un second {#if-your-other-computer-already-has-a-first-mate}
 
-Une fois qu’un abonnement répond sur un ordinateur, celui-ci n’affiche plus son premier lancement, et ne peut donc pas coller de lien.
-Gardez plutôt ce second et déplacez-le vers l’ordinateur sans écran :
+Une fois qu’un abonnement répond sur un ordinateur, celui-ci n’affiche plus son premier lancement.
+Pour garder ce second et piloter aussi celui de l’ordinateur sans écran, ouvrez les Réglages → **Appareils** et, sous **Ajouter un autre second**, choisissez **Coller son lien** ou **Rejoindre par son adresse**.
+Consultez [Garder plusieurs seconds](/fr/your-other-computers/#keep-several-first-mates).
+
+Pour n’avoir qu’un seul second, déplacez plutôt celui que vous avez vers l’ordinateur sans écran :
 
 1. Ajoutez-lui l’ordinateur sans écran, comme dans [Ajouter un ordinateur](/fr/your-other-computers/#add-a-computer).
 2. Sur la ligne de cet ordinateur, activez [Fait tourner votre second](/fr/your-other-computers/#move-your-first-mate).
@@ -160,7 +147,9 @@ Vous vous reconnectez là-bas à vos abonnements, et les [Secrets](/fr/secrets/)
 Installez le nouveau paquet de la même façon qu’à l’étape 1.
 Infinitary y remarque la nouvelle version, s’arrête et redémarre dessus de lui-même.
 
-Pour mettre à jour un paquet Ubuntu ou Fedora depuis votre autre ordinateur sans mot de passe, exécutez ceci une fois là-bas :
+Pour autoriser les mises à jour sans mot de passe d’un paquet Ubuntu ou Fedora, choisissez **Exécuter via SSH** à côté de la commande sur la ligne de mise à jour de l’ordinateur de votre second.
+Vérifiez le compte, l’adresse et la commande, puis saisissez le mot de passe administrateur et choisissez **Exécuter la commande**.
+Vous pouvez aussi exécuter cette commande une fois sur cet ordinateur :
 
 ```sh
 sudo /opt/infinitary/resources/updater/infinitary-allow-updates on
@@ -180,6 +169,12 @@ Le travail enregistré de votre second reste sur cet ordinateur.
 
 ## En cas de problème {#when-something-goes-wrong}
 
+Si Secrets reste verrouillé au démarrage de votre second sous Linux, une carte apparaît dans chaque fenêtre.
+Tant que vous ne les déverrouillez pas, l’équipage ne peut pas utiliser les secrets enregistrés, les connexions des Intégrations ni les clés Google et MCP.
+Avec GNOME Keyring, saisissez le mot de passe du trousseau sur la carte, même depuis un autre ordinateur.
+Avec KWallet ou KeePassXC, déverrouillez le stockage sur l’ordinateur Linux lui-même.
+La carte disparaît de toutes les fenêtres dès que Secrets s’ouvre.
+
 - **`infinitary link` indique « Infinitary is not running here, as this user. »**
   Démarrez-le comme à l’étape 2, sous le même compte, puis créez de nouveau le lien.
 - **Il indique « Infinitary here controls your first mate on another computer. »**
@@ -188,5 +183,8 @@ Le travail enregistré de votre second reste sur cet ordinateur.
   Vérifiez que les deux ordinateurs sont sur le même réseau privé, et que le port 47623 est autorisé, comme à l’étape 3.
 - **Infinitary s’est arrêté et vous ne savez pas pourquoi.**
   `infinitary status` indique pourquoi il s’est arrêté la dernière fois, et le journal nommé par `infinitary start-at-boot` dit le reste.
+- **Une tâche attend macOS sur un Mac devant lequel personne ne se trouve.**
+  macOS pose sa question sur l’écran de ce Mac, et la tâche la nomme.
+  Consultez [macOS pose une question sur des fichiers ou des dossiers](/fr/troubleshooting/#macos-asks-about-files-or-folders).
 
 Voir aussi [Vos autres ordinateurs](/fr/your-other-computers/) et [Dépannage](/fr/troubleshooting/).

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HERE } from "./deviceNames.ts";
 import { formatList, formatNumber } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
+import { canReplaceSeal, sealStateSchema } from "./secretSeal.ts";
 import { secretUseFailureSchema } from "./secretUseFailure.ts";
 
 export const secretRefSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
@@ -43,6 +44,7 @@ export const secretConsumerSchema = z.enum([
   "web-search",
   "decision-models",
   "live-voice",
+  "custom-api",
 ]);
 export type SecretConsumer = z.infer<typeof secretConsumerSchema>;
 
@@ -177,9 +179,10 @@ export const SECRET_APPROVAL_WORDS: Record<
   rule: "Saved decision",
   "short-read": "Bounded read",
 };
-/** One task's allowance: its program, by name, with exactly these secrets. */
+/** One task's allowance: any program in the task may use these secrets. */
 export const secretTaskAllowanceSchema = z.strictObject({
   id: z.string(),
+  /** The program whose card granted it, by name; only an older window's row reads it. */
   program: z.string(),
   secrets: z.array(z.string()),
   /** The task's title, or its key when no title is known. */
@@ -243,7 +246,7 @@ export const secretQuestionSchema = z.strictObject({
     z.strictObject({ kind: z.literal("rule"), rule: z.string() }),
     z.strictObject({ kind: z.literal("device"), device: z.string() }),
     z.strictObject({ kind: z.literal("history") }),
-    // Asks you again on a secret set to Always allowed; only a window that sent `always-off` is asked it.
+    // The question belongs to the key row, in either direction.
     z.strictObject({ kind: z.literal("always"), ref: secretRefSchema }),
   ]),
   title: z.string(),
@@ -290,13 +293,11 @@ export const secretsViewSchema = z.strictObject({
   /** The question waiting on its row in Settings; absent from an older home. */
   question: secretQuestionSchema.nullable().optional(),
   signedRemovalsHere: z.boolean().optional(),
-  /**
-   * Filled by a window's own program, never the home: while the home cannot
-   * confirm the person, this window's computer can confirm the setting up of
-   * an approving device there with its own system confirmation
-   * (`secret-approver-from-controller.md`).
-   */
+  signedSettingsHere: z.boolean().optional(),
+  /** The home knows which computers still control it; only the window knows its own signer. */
+  setupConfirmation: z.enum(["local", "signed"]).optional(),
   setUpHere: z.boolean().optional(),
+  signedRecoveryHere: z.boolean().optional(),
   pairedCopyHere: z.boolean().optional(),
   removalMac: z.string().optional(),
   entries: z.array(secretMetadataSchema),
@@ -307,7 +308,7 @@ export const secretsViewSchema = z.strictObject({
   recoveryAvailable: z.boolean(),
   reads: z.array(secretReadPermissionSchema),
   /**
-   * The task allowances this computer holds in memory (docs/secrets.md,
+   * The task allowances this computer holds (docs/secrets.md,
    * "Allow for this task"); absent from an older home.
    */
   allowances: z.array(secretTaskAllowanceSchema).optional(),
@@ -381,6 +382,8 @@ export const secretsViewSchema = z.strictObject({
    * is locked or has no keyring. Absent elsewhere, or from an older home.
    */
   keyringPassword: z.boolean().optional(),
+  seal: sealStateSchema.optional(),
+  copyLocked: z.literal(true).optional(),
   /**
    * The value Copy value last put on the clipboard, while Infinitary still
    * means to clear it: its secret and when it clears. `concealed` is false
@@ -475,7 +478,11 @@ export const secretActionSchema = z.discriminatedUnion("kind", [
      * inside this request, as a typed value does, and is never kept.
      */
     password: z
-      .strictObject({ value: z.string().min(1).max(1024), create: z.boolean() })
+      .strictObject({
+        value: z.string().min(1).max(1024),
+        create: z.boolean(),
+        recover: z.literal(true).optional(),
+      })
       .optional(),
   }),
   z.strictObject({ kind: z.literal("review-use"), request: z.string() }),
@@ -483,8 +490,7 @@ export const secretActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("end-read"), id: z.string() }),
   z.strictObject({ kind: z.literal("end-allowance"), id: z.string() }),
   z.strictObject({ kind: z.literal("save-rules"), rules: z.array(secretRuleSchema) }),
-  // A secret's Always allowed setting (docs/secrets.md, "Always allowed"): on only
-  // in this computer's own window, under its fresh confirmation; off asks on its row.
+  // A linked window signs the exact setting proposed on this row.
   z.strictObject({ kind: z.literal("always-on"), ref: secretRefSchema }),
   z.strictObject({ kind: z.literal("always-off"), ref: secretRefSchema }),
   z.strictObject({ kind: z.literal("forget"), ref: secretRefSchema }),
@@ -616,17 +622,23 @@ const secretApprovalsShape = {
     )
     .optional(),
   /**
-   * While the home cannot confirm the person, each waiting enrollment card
-   * this asking computer's window confirms with its own system confirmation,
-   * and the one-time pass its program sends with `inf:secrets:enroll-confirm`
-   * (`secret-approver-from-controller.md`); absent otherwise, and from an
-   * older home.
+   * A challenge requires the asking computer's signature over the proposed
+   * authority. Without one its program still needs fresh system confirmation.
    */
   confirmHere: z
     .array(
       z.strictObject({
         card: z.string(),
         pass: z.string(),
+        challenge: z
+          .strictObject({
+            request: z.string().startsWith("enroll:"),
+            home: z.string(),
+            digest: z.string(),
+            nonce: z.string(),
+            expires: z.number(),
+          })
+          .optional(),
         /** The device being set up, as the card names it, for the system confirmation's words. */
         label: z.string(),
       }),
@@ -648,7 +660,10 @@ export const secretApprovalsSchema: SecretApprovalsSchema = z.strictObject(secre
  */
 export const SECRET_CARD_ROWS = 8;
 /** A setup confirmed on the asking computer: its card's one-time pass. */
-export const secretEnrollConfirmInputSchema = z.strictObject({ pass: z.string().min(1).max(128) });
+export const secretEnrollConfirmInputSchema = z.strictObject({
+  pass: z.string().min(1).max(128),
+  proof: remoteProofSchema.optional(),
+});
 /** Whether the home saved the approving device. */
 export const secretEnrollConfirmSchema = z.strictObject({ saved: z.boolean() });
 /** An enrollment offer: the captain confirms it on the computer before it counts. */
@@ -694,6 +709,7 @@ export const secretDecisionInputSchema = z.discriminatedUnion("kind", [
    * home allows none. `pass` is the Only this time the person pressed: the
    * home allows only while it is still one of the card's offers, so a row
    * that joined after the drawing pressed makes the press allow nothing.
+   * `always` and `short` require an enrolled computer and their own signed decision lines.
    * `allows: "task"` is a press of Allow for this task (or Allow for each
    * task), whose signature ends `decision:allow-task` and whose `pass` is
    * that answer's; sent only to a home whose approvals list
@@ -712,10 +728,13 @@ export const secretDecisionInputSchema = z.discriminatedUnion("kind", [
       .max(SECRET_CARD_ROWS),
     refused: z.array(z.string()).max(SECRET_CARD_ROWS),
     signature: z.string().min(1).max(512),
-    allows: z.literal("task").optional(),
+    allows: z.enum(["task", "always", "short"]).optional(),
   }),
 ]);
-export const secretDecisionSchema = z.strictObject({ state: secretStateSchema });
+export const secretDecisionSchema = z.strictObject({
+  state: secretStateSchema,
+  notKept: z.enum(["changed", "locked", "unavailable", "late", "unconfirmed"]).optional(),
+});
 export type SecretsView = z.infer<typeof secretsViewSchema>;
 export type SecretEntryInput = z.infer<typeof secretEntryInputSchema>;
 export type SecretAction = z.infer<typeof secretActionSchema>;
@@ -815,17 +834,17 @@ export function secretsCrewOff(view: Pick<SecretsView, "availability" | "allows"
 }
 
 /**
- * Whether Secrets needs recovery and this computer cannot confirm the person:
- * Restore and Start over each need its own fresh confirmation, which no phone
- * or Mac gives, so neither can work here until it can (docs/secrets.md, "On a
- * computer that cannot confirm you"). A home that sends no `allows` predates
- * the fact and is read as able to confirm.
+ * A paired recovery signs on the approving computer, never through the
+ * first mate's own confirmation. An older home omits `allows`.
  */
 export function secretsRecoveryCannotConfirm(
-  view: Pick<SecretsView, "availability" | "allows">,
+  view: Pick<SecretsView, "availability" | "allows" | "signedRecoveryHere" | "seal">,
 ): boolean {
   return (
-    (view.availability === "lost" || view.availability === "tampered") &&
+    !view.signedRecoveryHere &&
+    (view.availability === "lost" ||
+      view.availability === "tampered" ||
+      canReplaceSeal(view.seal)) &&
     (view.allows ?? "here") !== "here"
   );
 }
@@ -846,7 +865,7 @@ export const SECRETS_CREW_OFF_WORDS = {
    * The way out, by how this app was installed. A package install whose own
    * desktop polkit cannot reach (`desktop`) names an approving phone, Mac or
    * Windows PC instead, which needs no confirmation here; recovery passes no
-   * `desktop`, since only this computer's own confirmation restores it.
+   * `desktop`, since a new enrollment cannot repair a damaged store.
    */
   wayOut: (install: SecretsInstall | undefined, desktop?: SecretsDesktop) =>
     install === "nix"
@@ -1058,8 +1077,9 @@ export const SECRETS_RECOVERY_WORDS = {
   options: "Recovery options",
   startOverButton: "Start over",
   /** Beside Start over: what it resets, since a platform's own confirmation may not say. */
-  startOverNote:
-    "Start over clears your stored secrets, saved decisions, phone approvals and temporary access, and it cannot be undone.",
+  get startOverNote() {
+    return m.secretsStartOverNote();
+  },
   startOver: {
     started:
       "Secrets started over with an empty list. Add each secret again; every use asks you first. History was kept.",
@@ -1144,12 +1164,19 @@ export const SECRET_MAC_WORDS = {
   confirmRows: (home: string, count: number) => m.secretsMacConfirmRows({ home, count }),
   /** The same, for Allow for this task, or Allow for each task on a shared card's ticked rows. */
   confirmTask: (home: string, count: number) => m.secretsMacConfirmTask({ home, count }),
+  confirmAlways: (home: string, count: number) =>
+    m.secretsMacConfirmAlways({ home, count: formatNumber(count) }),
+  confirmShort: (home: string) =>
+    m.secretsMacConfirmShort({
+      home,
+      minutes: formatNumber(SHORT_READ_SECONDS / 60),
+      uses: formatNumber(SHORT_READ_USES),
+    }),
   /** The same, for Bring into Secrets on a bring that gives kept keys to its program. */
   confirmBring: (home: string) => m.secretsMacConfirmBring({ home }),
   /** Added to the home's enrollment card in this Mac's window, for the comparison. */
   code: (code: string) => `This Mac shows the code ${code}.`,
-  notSetUp: (home: string) =>
-    `This Mac does not approve Secrets uses. To set it up, turn on Approves secret uses on its row in Settings, Devices, then confirm it on ${home}.`,
+  notSetUp: (home: string) => m.secretsPcNotSetUp({ home }),
   /** Where this window cannot keep an approval key at all, as on Linux. */
   cannotApprove: (home: string) =>
     `This computer cannot approve Secrets uses. Allow this use on ${home}, or on a phone, Mac or Windows PC set up to approve them.`,
@@ -1158,8 +1185,7 @@ export const SECRET_MAC_WORDS = {
   /** Under a use card, while the home also reads Allow for this task signed here. */
   saveOnHomeTask: (home: string) => m.secretsMacSaveOnHomeTask({ home }),
   /**
-   * Where the home cannot confirm the person, so neither it nor a new setup
-   * can allow: the enrolled phones, Macs and Windows PCs that can, by label.
+   * Where the home cannot confirm the person, name the devices ready to approve.
    */
   homeCannotConfirm: (home: string, devices: readonly string[]) =>
     m.secretsMacHomeCannotConfirm({ home, devices: formatList(devices, "or") }),
@@ -1175,7 +1201,6 @@ export const SECRET_MAC_WORDS = {
 export const SECRET_PC_WORDS = {
   ...SECRET_MAC_WORDS,
   code: (code: string) => m.secretsPcCode({ code }),
-  notSetUp: (home: string) => m.secretsPcNotSetUp({ home }),
   saveOnHome: (home: string) => m.secretsPcSaveOnHome({ home }),
   saveOnHomeTask: (home: string) => m.secretsPcSaveOnHomeTask({ home }),
   get notConfirmed() {
@@ -1216,7 +1241,7 @@ export function secretsRestartWords(there: string | null): string {
  * ran out before the run started (`late`), or the write failed with its
  * outcome unknown (`unconfirmed`).
  */
-export type SecretDecisionNotKept = "changed" | "locked" | "unavailable" | "late" | "unconfirmed";
+export type SecretDecisionNotKept = NonNullable<SecretDecision["notKept"]>;
 
 const NOT_KEPT_WORDS: Record<SecretDecisionNotKept, () => string> = {
   changed: () => m.secretsApprovalNotKept(),
@@ -1277,14 +1302,11 @@ export const SECRET_APPROVAL_CARD_WORDS = {
   get once() {
     return m.secretsApprovalOnce();
   },
-  /** Allow for this task's line: the program that runs, with these secrets, any arguments. */
-  task: (program: string, many: boolean) =>
-    many ? m.secretsApprovalTaskMany({ program }) : m.secretsApprovalTaskOne({ program }),
+  /** Allow for this task's line: any program in the task, with these secrets, until it closes. */
+  task: (many: boolean) => (many ? m.secretsApprovalTaskMany() : m.secretsApprovalTaskOne()),
   /** The same line for a run on a computer that runs work, which the allowance covers only there. */
-  taskOn: (program: string, many: boolean, computer: string) =>
-    many
-      ? m.secretsApprovalTaskManyOn({ program, computer })
-      : m.secretsApprovalTaskOneOn({ program, computer }),
+  taskOn: (many: boolean, computer: string) =>
+    many ? m.secretsApprovalTaskManyOn({ computer }) : m.secretsApprovalTaskOneOn({ computer }),
   get read() {
     return m.secretsApprovalRead({ uses: SHORT_READ_USES });
   },
@@ -1591,26 +1613,7 @@ export const SAVED_DECISION_WORDS = {
     "Your saved decisions did not change. Confirmation failed or they changed while you were deciding.",
 } as const;
 
-/**
- * Which answer a use card's action gives, written at the start of its pass
- * (`allow-once:<id>`), so a window on another computer knows which answer to
- * sign with its own key (docs/secrets.md, "Remote decisions").
- */
-export const SECRET_USE_ANSWERS = [
-  "allow-once",
-  "deny",
-  "allow-short",
-  "allow-always",
-  "allow-task",
-] as const;
-export type SecretUseAnswer = (typeof SECRET_USE_ANSWERS)[number];
-
-export function secretUseAnswerOf(pass: string): SecretUseAnswer | undefined {
-  const kind = pass.slice(0, pass.indexOf(":"));
-  return (SECRET_USE_ANSWERS as readonly string[]).includes(kind)
-    ? (kind as SecretUseAnswer)
-    : undefined;
-}
+export { SECRET_USE_ANSWERS, type SecretUseAnswer, secretUseAnswerOf } from "./secretUseAnswer.ts";
 
 /**
  * One secret an agent asked the captain to keep (docs/secrets.md, "Asking to

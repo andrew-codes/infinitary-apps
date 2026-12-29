@@ -1,15 +1,20 @@
 import type { WorkInvokeChannel } from "@shared/ipc";
 import type { PlacedSpec } from "@shared/work";
 import type { CrewmateBrowser } from "../browser/taskBrowsers";
+import type { ProtectedPlaces } from "../files/fileReach";
 import type { TaskFiles } from "../files/taskFiles";
 import type { TaskIntegrations } from "../integrations";
+import type { RunningOutput } from "../jobs/jobManager";
 import type { MediaProbe, TypefaceProbe } from "../pi/cardImages";
+import type { ShellGroups } from "../placed/shellGroups";
+import type { PageKeys } from "../secrets/bringSource";
 import type { SecretsCatalog, SecretsCommand } from "../secrets/requests";
 import type { SelfSourceReader } from "../selfSource/resolve";
 import type { SessionBinding, SessionFactories, TaskShell } from "../session/session";
 import type { BoundTool, CrewmateTool } from "../session/tools";
 import type { CommitName } from "../workspace/commitName";
 import type { BesideImagesHere } from "./besideImages";
+import type { BesideVideosHere } from "./besideVideos";
 import type { BesideWebSearchOptions } from "./besideWebSearch";
 import type { OwnAccounts } from "./ownAccounts";
 import type { PersonalCopy } from "./personalCopy";
@@ -28,6 +33,11 @@ export type SessionHostOptions = {
   secretRunsDir?: string;
   /** Infinitary's own command folders here, which a protected run may never name (`task-command`). */
   commandFolders?: string[];
+  /** This computer's task containers; absent, a task whose commands run in one is refused here. */
+  environments?: Pick<
+    import("../environments/taskEnvironments").TaskEnvironments,
+    "open" | "fact" | "insideOf"
+  >;
   /** Asks the home one work request; asked again after every drop until it answers. */
   ask: (channel: WorkInvokeChannel, args: unknown, signal?: AbortSignal) => Promise<unknown>;
   factories: Partial<SessionFactories>;
@@ -54,22 +64,37 @@ export type SessionHostOptions = {
    * bound no `generate_image`.
    */
   images?: BesideImagesHere;
+  /**
+   * The videos made here beside a crewmate, on this computer's own Grok
+   * subscriptions (`besideVideos.ts`). Absent, a crewmate here is bound no
+   * `generate_video`.
+   */
+  videos?: BesideVideosHere;
   /** This computer's own Pi shell jobs; Claude reports its own background work. */
   runningJobCount?: (task: string) => number;
   /** The task's longest-running Pi shell job, which the count names to the home. */
   oldestRunningJob?: (task: string) => { jobId: string; command: string } | undefined;
+  /** What the task's shell commands still running have printed (`JobManager.runningOutputs`). */
+  runningOutputs?: (task: string) => readonly RunningOutput[];
   /** Ends what a task's shell left running, when its conversation closes. */
   killJobs?: (task: string) => void;
+  /**
+   * Where the crew's shells here are kept, which the yes door refuses
+   * (docs/axi-commands.md, "Never the crew's"). A task's go at the home's
+   * first clean-up order, sent only for a closed task: a close here alone may
+   * be a move, whose task is still open on another computer.
+   */
+  shellGroups?: Pick<ShellGroups, "forget">;
   /**
    * This computer's decoder for a card's demo recording (docs/card-authoring.md
    * "Demo recordings"). Absent, a card naming one is refused here.
    */
   mediaProbe?: MediaProbe;
   /**
-   * The app's own sign-ins and keys on this computer (`protectedPlaces`),
+   * Closed places on this computer (`protectedPlaces`),
    * which a crewmate's card files never copy.
    */
-  protectedPlaces?: readonly string[];
+  protectedPlaces?: ProtectedPlaces;
   /**
    * This computer's loader for a preview's project font (docs/card-authoring.md
    * "Fonts by reference"). Absent, a card naming one is refused here.
@@ -144,6 +169,8 @@ export type SessionHostOptions = {
       appHome?: (command: string) => Promise<Record<string, unknown>>,
     ) => TaskShell;
     close: (task: string) => void;
+    /** The keys its task browsers hide, for a bring alone (docs/secrets.md, "Bringing a key a website shows"). */
+    pageKeys?: PageKeys;
   };
   /**
    * The crewmate tools it binds, by the names the home sends: the crewmate's
@@ -158,13 +185,23 @@ export type SessionHostOptions = {
    */
   claudeConfigDirs?: () => string[];
   /**
+   * A task began a later stay here (`SessionHost`, docs/helper.md "A task's
+   * stay"): this computer's heavy-run line lets go of the places it kept for
+   * the task's ended stays (`LoadLine.beganStay`).
+   */
+  stayBegan?: (task: string, stay: number) => void;
+  /**
    * The close's sweep of what the task left running here (docs/leftover-programs.md):
    * its stops run, or go to the task that carries its work on here, and the
    * programs holding its folders end. Absent, a close stops nothing.
    */
   leftovers?: (
     task: string,
-    close: { carriedTo?: { task: string; key: string }; startedAt?: number },
+    close: {
+      carriedTo?: { task: string; key: string };
+      startedAt?: number;
+      keeps?: "keep" | "remove";
+    },
   ) => Promise<import("@shared/leftoverPrograms").LeftoversReport>;
   /**
    * Wraps a close from its start to its sweep's end, so what finished tasks

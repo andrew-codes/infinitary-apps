@@ -192,6 +192,13 @@ export type SpeedOffer = {
    */
   availability: "list" | "replies";
   /**
+   * Whether a reply naming the Standard tier (`default`) says Standard is
+   * the speed it ran at. OpenAI's Codex backend ends every reply with
+   * `default`, Fast and Ultrafast ones that ran measurably quicker included
+   * (docs/model-lists.md, "Crew speed"), so there it confirms nothing.
+   */
+  defaultNamesSpeed: boolean;
+  /**
    * How the provider refuses a tier before any output: `stream-code`, an
    * error event whose code names the tier; `http-body`, a 4xx answer whose
    * body names `service_tier`. Either may retry once at Standard.
@@ -265,12 +272,15 @@ export const PROVIDER_CATALOG: ReadonlyArray<ProviderCatalogEntry> = [
       speeds: ["fast", "ultrafast"],
       tiers: { standard: "default", fast: "priority", ultrafast: "ultrafast" },
       availability: "list",
+      defaultNamesSpeed: false,
       refusal: "stream-code",
       keepsCostEstimate: false,
       // i18n-exempt: served to the first mate; the window reads settingsSpeedCostCodex.
       costLine:
-        "Codex Ultrafast uses 8× plan allowance or 6× purchased credits; Fast uses 2.5× allowance or 2× credits.",
-      costBrief: "Ultrafast 8× allowance/6× credits", // i18n-exempt: served to the first mate
+        "Codex Fast uses 2× purchased credits, and 2× plan allowance on GPT-6.3 Astra and GPT-6.2 or 2.5× on older models; Ultrafast uses 6× allowance on GPT-6.2 or 8× on older models, and 6× credits, or 3× on GPT-6.2 through February 28, 2027.",
+      // i18n-exempt: served to the first mate
+      costBrief:
+        "Fast 2× credits, 2× allowance or 2.5× on models before GPT-6.2; Ultrafast 6× allowance on GPT-6.2, 8× on older, 6× credits or 3× on GPT-6.2 through Feb 28, 2027",
       costMessage: "codex",
     },
   },
@@ -289,6 +299,7 @@ export const PROVIDER_CATALOG: ReadonlyArray<ProviderCatalogEntry> = [
       speeds: ["fast"],
       tiers: { standard: "default", fast: "priority" },
       availability: "replies",
+      defaultNamesSpeed: true,
       refusal: "http-body",
       keepsCostEstimate: true,
       // i18n-exempt: served to the first mate; the window reads settingsSpeedCostGrok.
@@ -612,6 +623,15 @@ export function catalogServesRole(id: string, role: ProviderRole): boolean {
  * way to take them away, so a reader never routes there.
  */
 export function providerFencesReaders(id: string): boolean {
+  return backendForProvider(id) !== "antigravity";
+}
+
+/**
+ * Whether the provider's backend sends a crewmate's commands into its task's
+ * container (docs/worker-environments.md, "In the app"). Antigravity's
+ * program runs its own on the computer, so such a task never routes there.
+ */
+export function providerEntersContainers(id: string): boolean {
   return backendForProvider(id) !== "antigravity";
 }
 

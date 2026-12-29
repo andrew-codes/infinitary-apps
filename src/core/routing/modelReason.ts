@@ -1,6 +1,7 @@
 import { type ModelReason, modelReasonSchema } from "@shared/modelReason";
 import { namesOffering } from "@shared/modelSlots";
 import { type ModelPin, servedModelKey } from "@shared/quota";
+import { isReviewAdvice } from "@shared/reviewAdvice";
 import type {
   DecisionStore,
   RoutingCandidateFact,
@@ -46,11 +47,13 @@ export function modelReasonOf(
   const { shape } = task;
   const override = shape?.override_model_id;
   const basis = shape?.basis ? sources.keyOf(shape.basis) : undefined;
-  const builder = shape?.kind === "review" && task.parentId ? task.parentId : undefined;
-  const reviewOf = builder ? sources.keyOf(builder) : undefined;
-  const builderProvider =
-    decision.rule === "R9" && builder
-      ? chosen(sources.decisions, builder, decision.at)?.provider
+  // The task whose provider the placement avoids first: a review's builder,
+  // or, for the advice on a review's findings, the reviewer.
+  const read = shape?.kind === "review" && task.parentId ? task.parentId : undefined;
+  const reviewOf = read ? sources.keyOf(read) : undefined;
+  const avoided =
+    decision.rule === "R9" && read
+      ? chosen(sources.decisions, read, decision.at)?.provider
       : undefined;
   const asked = decision.bucket;
   const served = decision.served ?? decision.bucket;
@@ -76,7 +79,8 @@ export function modelReasonOf(
       ? { escalatedFrom: sources.keyOf(shape.escalation.from) ?? shape.escalation.from }
       : {}),
     ...(reviewOf ? { reviewOf } : {}),
-    ...(builderProvider && builderProvider !== decision.provider ? { elsewhere: true } : {}),
+    ...(isReviewAdvice(shape) ? { advice: true } : {}),
+    ...(avoided && avoided !== decision.provider ? { elsewhere: true } : {}),
     ...(kept ? { kept: true } : {}),
     ...(decision.rule === "R0" &&
     override &&

@@ -2,10 +2,12 @@ import type { DecisionAnswer } from "@shared/decisions";
 import { englishOf } from "@shared/i18n/said";
 import { expect, it } from "vitest";
 import { fakeCrewmate, setup } from "../../../tests/helpers/crewHarness";
+import { wordsRead } from "../../../tests/helpers/mergeReadings";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { ComputerCopiesSide } from "../computers/copies";
 import { nativeServing } from "../decisions/decisionModel";
 import type { MergeDirection } from "../decisions/mergeQuestion";
+import type { MergeWords } from "../decisions/mergeWords";
 import { DecisionStore } from "../storage/decisionStore";
 import { seedTask } from "../tasks/seedTask";
 import { seedProject } from "../workspace/seedProject";
@@ -38,6 +40,7 @@ function offering(
   directions: MergeDirection[],
   reading: (direction: string) => Pick<DecisionAnswer, "value" | "outcome">,
   mergeValue: string,
+  words: (direction: string) => MergeWords | "failed" | "abstained" = () => "permits",
 ) {
   const h = setup(fakeCrewmate());
   const project = seedProject(h.db, {
@@ -80,6 +83,8 @@ function offering(
               },
             };
           const id = (JSON.parse(String(state.facts.direction)) as { id: string }).id.slice(2);
+          const said = wordsRead(questions, words(id));
+          if (said) return said;
           return { reading: { ...reading(id), version: serving.versions.reading ?? "" } };
         },
       },
@@ -135,7 +140,7 @@ it("names the direction whose unclear reading stopped a merge answer, tells the 
     answer: { value: "merge:d:d-meter-tests", outcome: "answered", detail: "p=0.91" },
   });
   expect(first.notes).toEqual([
-    "Version 5d41402abc4b: Your direction d:d-meter-tests would cover this merge, but the decision model could not read its words for a risk rating, so this merge asks you.",
+    "Version 5d41402abc4b: Your direction d:d-meter-tests would cover this merge, but the decision model could not read clearly what it says about merging, so this merge asks you.",
   ]);
 
   await offer("export-test-again");
@@ -177,13 +182,39 @@ it("names a direction with no reading the answer did not name without saying it 
 
   expect(receipt).toMatchObject({ choice: "unsure", stoppedBy: "d-meter-docs" });
   expect(notes).toEqual([
-    "Version 5d41402abc4b: The decision model could not read your direction d:d-meter-docs for a risk rating, so this merge asks you.",
+    "Version 5d41402abc4b: The decision model could not read clearly what your direction d:d-meter-docs says about merging, so this merge asks you.",
   ]);
 });
 
+// The words reading fails as the risk reading does: a merge under a direction
+// stands only on words that were read, and the person hears which were not.
+it.each([
+  ["unclear", "unsure", ["d-meter-tests"]],
+  ["abstained on", "abstained", ["d-meter-tests"]],
+  ["not read", "failed", []],
+] as const)(
+  "names the direction whose words about merging were %s, and merges nothing under it",
+  async (_name, words, told) => {
+    const { offer, unreadable } = offering(
+      [testsOnly],
+      () => ({ value: "none", outcome: "answered" }),
+      "merge:d:d-meter-tests",
+      () => words,
+    );
+
+    const { receipt, notes } = await offer("export-test");
+
+    expect(receipt).toMatchObject({ choice: "unsure", stoppedBy: "d-meter-tests" });
+    expect(notes).toEqual([
+      "Version 5d41402abc4b: Your direction d:d-meter-tests would cover this merge, but the decision model could not read clearly what it says about merging, so this merge asks you.",
+    ]);
+    expect(unreadable).toEqual(told);
+  },
+);
+
 it("tells the person which direction cannot be read, by its id and opening words", () => {
   expect(englishOf(unreadableDirectionLine(testsOnly))).toBe(
-    "The decision model could not read your direction d:d-meter-tests (“In meter, a pull request that only adds or repairs tests merges on its own once all checks pass.”) for a risk rating. Every merge under it asks you first.",
+    "The decision model could not read clearly what your direction d:d-meter-tests (“In meter, a pull request that only adds or repairs tests merges on its own once all checks pass.”) says about merging. Every merge under it asks you first.",
   );
   const long = {
     id: "d-long",

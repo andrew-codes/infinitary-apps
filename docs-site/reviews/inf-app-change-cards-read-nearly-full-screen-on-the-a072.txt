@@ -1,0 +1,11 @@
+reviewed ar/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed de/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed es/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed fr/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed ja/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed ko/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed pt-br/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed ru/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed vi/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed zh-hans/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195
+reviewed zh-hant/iphone-and-ipad.md #read-a-card-with-more-room read=8c899f8c8807be5b lines=35ef9816,2bf3858e,731d8112,abc27707,5e76ae4e,3136f759,c76bf3ed,fdd3e159,27c81195

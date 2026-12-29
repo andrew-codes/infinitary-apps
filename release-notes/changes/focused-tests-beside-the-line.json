@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "focused-tests-beside-the-line",
+      "reason": "Repo rule: the few tests a crewmate of this repository runs for a rebuild on a batch or practice version, or for a held batch's fix, start at once instead of waiting behind other tasks' heavy runs. No app behavior changes."
+    }
+  ]
+}

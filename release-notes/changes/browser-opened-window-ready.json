@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "browser-opened-window-ready",
+      "reason": "In a task's browser on the built-in engine, a page that opens a window goes on once that window is set up like any other page; nothing a person sees changes."
+    }
+  ]
+}

@@ -98,12 +98,23 @@ const MOCK_REVIEW_ASK_CARD_BODY =
   '<label><input type="radio" name="later-copy" value="change" data-inf-recommended> Say Nothing yet, one line</label>' +
   "<p>The reviewer picks Nothing yet, because you retired Later.</p></fieldset>" +
   `<details><summary>The finding as recorded</summary><p>${MOCK_REVIEW_ASK_FINDING}</p></details>`;
+/** The Review finding card as the reviewer emits it, which its advice journey revises. */
+export const MOCK_REVIEW_ASK_CARD = {
+  id: "review-later-copy",
+  title: MOCK_REVIEW_ASK_CARD_TITLE,
+  body: MOCK_REVIEW_ASK_CARD_BODY,
+  asking: true,
+  actions: [
+    { id: "keep-copy", label: "Keep the copy", default: true },
+    { id: "change-copy", label: "Change it" },
+  ],
+};
 /**
  * The captain's answer on the ask-user finding: keep the copy. The click
  * reaches the builder straight from the reviewer's card, with no first mate
  * turn; the builder has nothing to change and says so.
  */
-export const MOCK_REVIEW_KEEP_LABEL = "Keep the copy";
+export const MOCK_REVIEW_KEEP_LABEL = MOCK_REVIEW_ASK_CARD.actions[0]?.label ?? "";
 export const MOCK_REVIEWED_KEEP_REPORT =
   "Noted the captain's answer on F2: the Later copy stays, so nothing changes.";
 export const MOCK_REVIEWED_CARD_TITLE = "The meter test is steady, reviewed";
@@ -264,16 +275,7 @@ function crewmateMove({
         calls: [
           {
             name: "emit_card",
-            args: {
-              id: "review-later-copy",
-              title: MOCK_REVIEW_ASK_CARD_TITLE,
-              body: MOCK_REVIEW_ASK_CARD_BODY,
-              asking: true,
-              actions: [
-                { id: "keep-copy", label: MOCK_REVIEW_KEEP_LABEL, default: true },
-                { id: "change-copy", label: "Change it" },
-              ],
-            },
+            args: MOCK_REVIEW_ASK_CARD,
           },
         ],
       };

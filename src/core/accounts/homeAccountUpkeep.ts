@@ -108,6 +108,8 @@ export function startHomeAccountUpkeep({
     await vault.sweepLiveness().catch(() => []);
   };
   return {
+    /** Takes every settled read into the board's lists and news now; resolves once it has. */
+    modelNews: reconcileActivation,
     startSweeps: (
       credits: Pick<ReturnType<typeof startHomeCredits>, "creditsCards" | "autoSavedResets">,
     ) => {
@@ -160,7 +162,7 @@ export function startHomeAccountUpkeep({
         // the app stays open (docs/model-lists.md, "Where "served" comes from").
         const catalogInterval = setInterval(() => {
           void step("catalog-refresh", () => {
-            const refreshed = refreshCatalogs({ clientLists: true });
+            const refreshed = refreshCatalogs();
             void antigravity.checkOffers();
             return refreshed;
           });

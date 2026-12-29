@@ -36,6 +36,12 @@ fun PhonePagesBox(
     pages: PhonePages.Pages,
     keyboard: Float,
     modifier: Modifier = Modifier,
+    /**
+     * The captain's full-screen cards: the stage runs on over the message box's row and this many dp past the box, to the
+     * screen's edge, and draws the room under the card itself (`PagerPlace`), the pager's pill beside the box. Null keeps
+     * the stage above the box.
+     */
+    stageOverRow: Float? = null,
     content: @Composable () -> Unit,
 ) {
     Layout(content, modifier) { measurables, constraints ->
@@ -61,7 +67,11 @@ fun PhonePagesBox(
         val columnPanel = PageRect(0f, 0f, width / scale, max(0f, height / scale - keyboard)).takeIf { pages is PhonePages.Pages.Column }
         val panel = measured(PagePart.Panel, placement.panel ?: columnPanel)
         val divider = measured(PagePart.Divider, placement.divider)
-        val stage = measured(PagePart.Stage, placement.stage)
+        val stage = measured(PagePart.Stage, placement.stage?.let { frame ->
+            val box = placement.composer
+            if (stageOverRow == null || box == null) frame
+            else PageRect(frame.left, frame.top, frame.right, box.bottom + stageOverRow)
+        })
         val box = placement.composer
         layout(width, height) {
             // Below the window, a waiting part stays laid out at its own size and out of sight. The frames run from the

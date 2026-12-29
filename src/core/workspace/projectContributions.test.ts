@@ -1074,6 +1074,7 @@ describe("approved once-per-project contribution consent", () => {
     expect(await delivery.merges.merge(task.id)).toEqual({
       ok: false,
       text: CONTRIBUTION_MERGE_REFUSAL,
+      plainSaid: { m: "settleHoldContribution" },
     });
     expect(await delivery.reviews.reviewGate(task.id, "named-review")).toBe(
       CONTRIBUTION_MERGE_REFUSAL,

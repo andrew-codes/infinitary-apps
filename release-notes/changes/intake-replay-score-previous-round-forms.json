@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-score-previous-round-forms",
+      "reason": "Repo rule only: this repository's outside intake list script and its replay scorer now read a brief's Previous round started time with one shared reader, so a replay no longer fails on a time the list step takes; it changes scripts and their tests, not the app."
+    }
+  ]
+}

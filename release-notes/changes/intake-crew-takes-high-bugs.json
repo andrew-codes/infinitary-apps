@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-crew-takes-high-bugs",
+      "reason": "Internal: this repository's own intake method now has the maintainers' crew take only high priority outside bugs and answer any other with a reply that welcomes a pull request; the app and its users see no change."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+diff --git a/build/src/channel-credentials.js b/build/src/channel-credentials.js
+index 7739952927ab0d86e1aefeeb3ac557152e2cd084..5b5b3f5f68c8f5e5ed57eef536ab034728d5b268 100644
+--- a/build/src/channel-credentials.js
++++ b/build/src/channel-credentials.js
+@@ -19,6 +19,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.ChannelCredentials = void 0;
+ exports.createCertificateProviderChannelCredentials = createCertificateProviderChannelCredentials;
+ const tls_1 = require("tls");
++const net_1 = require("net");
+ const call_credentials_1 = require("./call-credentials");
+ const tls_helpers_1 = require("./tls-helpers");
+ const uri_parser_1 = require("./uri-parser");
+@@ -156,9 +157,14 @@ function getConnectionOptions(secureContext, verifyOptions, channelTarget, optio
+         connectionOptions.checkServerIdentity = (host, cert) => {
+             return originalCheckServerIdentity(sslTargetNameOverride, cert);
+         };
+-        connectionOptions.servername = sslTargetNameOverride;
++        if (!(0, net_1.isIP)(sslTargetNameOverride)) {
++            connectionOptions.servername = sslTargetNameOverride;
++        }
+     }
+-    else {
++    else if (!(0, net_1.isIP)(remoteHost)) {
++        // RFC 6066 forbids an IP address as the TLS server name, and Node.js 25
++        // and later refuse one; with none, Node checks the certificate against
++        // `host`, which is the same IP address.
+         connectionOptions.servername = remoteHost;
+     }
+     if (options['grpc-node.tls_enable_trace']) {

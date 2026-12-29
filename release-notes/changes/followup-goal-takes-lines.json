@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "followup-goal-takes-lines",
+      "reason": "Internal: the goal field a crewmate fills when it files a follow-up now says the goal may carry further lines after its one sentence, so a procedure that puts drafts or an opening line in the goal is followed; nothing a person sees changes."
+    }
+  ]
+}

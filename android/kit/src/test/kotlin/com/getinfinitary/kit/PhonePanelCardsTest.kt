@@ -56,6 +56,26 @@ class PhonePanelCardsTest {
         assertNull(cards.emitNamed(panel, "stray", null))
     }
 
+    /**
+     * docs/i18n.md, "The app's own panels": a copy of an app panel's folder added from elsewhere reads its manifest's words
+     * as written, so the app words only the app's own panels, never a panel of the captain's that took one's ids.
+     */
+    @Test fun aCopyOfAnAppPanelKeepsItsOwnButtonNamesAndCardTitles() {
+        val panel = PhonePanelList.decode(json(mapOf("extensions" to listOf(mapOf(
+            "id" to "knowledge", "source" to "personal", "by" to null, "title" to "Reading notes",
+            "placement" to mapOf("x" to "right", "y" to "bottom"), "order" to 20, "size" to "content", "present" to true,
+            "ownPresence" to true, "moves" to false, "running" to false, "reads" to listOf("knowledge.concepts"),
+            "sql" to emptyList<String>(), "panel" to null, "frame" to mapOf("version" to "0123456789abcdef"), "cardViews" to listOf("browser"),
+            "cards" to mapOf("browser" to mapOf("view" to "browser", "title" to "Notes", "width" to "wide", "height" to "fill")),
+            "header" to listOf(mapOf("id" to "open", "icon" to "open", "label" to "Browse notes", "emits" to "browser")),
+            "commands" to emptyList<Any>(), "server" to null, "error" to null,
+        ))))).single()
+        assertEquals(listOf("Browse notes"), panel.headerButtons(folded = false).map { it.label })
+        val cards = PhonePanelCards()
+        cards.emitNamed(panel, "browser", null)
+        assertEquals(listOf("Notes"), cards.entries.map { it.title })
+    }
+
     @Test fun aCardPutUpWithoutTheCaptainsTapWaitsMarkedNew() {
         val cards = PhonePanelCards()
         assertEquals(PhonePanelCards.Up("card-1", true), cards.emit("desk", card("view" to "note", "title" to "Asked"), front = true))

@@ -135,6 +135,71 @@ test("crowded rails fold, own expand pins, and a More pick survives relaunch on 
 });
 
 /**
+ * INF-21578: with every panel of a full rail already expanded by hand, the
+ * expand press on a folded one opens it and another folds in its place, and a
+ * relaunch keeps that. Data: the same five clock fixtures, one of them
+ * collapsed by hand. Completion: which bodies the rail draws after each press
+ * and after the relaunch. Platform: hermetic hidden Electron with resizable
+ * content. Shared resources: none beyond the default serial desktop lane.
+ */
+test("expanding a panel on a full rail opens it when every other one was expanded by hand", async () => {
+  const userDataDir = scratchDir("infinitary-rail-room-expand-");
+  seedClockPanels(userDataDir, cities);
+  let launched: LaunchedApp = await launchApp({ userDataDir, withMockProvider: true });
+  const body = (id: string) =>
+    launched.page.locator(`[data-side-panel="${id}"] [data-side-panel-body]`);
+  const expand = (id: string) =>
+    pressKey(
+      launched.page.locator(`[data-side-panel="${id}"]`).getByRole("button", { name: /Expand/ }),
+      "Enter",
+    );
+  const shorten = async () => {
+    // As in the journey above, only this disposable window drops its minimum.
+    await launched.app.evaluate(({ BrowserWindow }) => {
+      for (const win of BrowserWindow.getAllWindows()) win.setMinimumSize(0, 0);
+    });
+    await resizeWindow(launched.app, launched.page, { width: 1280, height: 500 });
+  };
+  try {
+    await expect(launched.page.locator('[data-side-panel^="clock-"]')).toHaveCount(cities.length, {
+      timeout: 30_000,
+    });
+    await launched.page.evaluate(() =>
+      window.infinitary.settings.setLayout({
+        collapsedPanels: {
+          "clock-3": false,
+          "clock-2": true,
+          "clock-1": false,
+          "clock-0": false,
+          "clock-4": false,
+        },
+        hiddenPanels: { activity: true, now: true },
+        placements: {},
+      }),
+    );
+    await shorten();
+    await expect(body("clock-0")).toBeVisible();
+    await expect(body("clock-3")).toBeHidden();
+    // Folded for room, its saved choice already "expanded".
+    await expand("clock-3");
+    await expect(body("clock-3")).toBeVisible();
+    await expect(launched.page.locator("[data-side-panel-folded]")).not.toHaveCount(0);
+    // Collapsed by hand: its press is the newer one.
+    await expand("clock-2");
+    await expect(body("clock-2")).toBeVisible();
+    await expand("clock-3");
+    await expect(body("clock-3")).toBeVisible();
+    await launched.close();
+    launched = await launchApp({ userDataDir, withMockProvider: true });
+    await shorten();
+    await expect(launched.page.locator("[data-side-panel-folded]")).not.toHaveCount(0);
+    await expect(body("clock-3")).toBeVisible();
+  } finally {
+    await launched.close();
+  }
+});
+
+/**
  * INF-711: the first mate's surfaces list says which panels a short rail
  * folded to their headers and which it gathered into its More row, read
  * from the window's own measure, so it never calls a panel drawn whose body

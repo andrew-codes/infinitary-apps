@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "square-accent-edges",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Accent edges stay straight instead of bending round corners",
+      "body": "The accent line that marks the selected Settings tab, the Settings row a search or card lands on, a subscription row with its panel open, an approval row, a build row, a highlighted quote on a card and the banner on a shared card's page is now a straight bar with square ends that stops short of the box's rounded corners. A tab strip in a card underlines its active tab with a square line, a vote on a shared card's page shows its share by the tint alone, and the bars beside notes, revised lines and a panel's drop place have square ends on your computer, iPhone, iPad and Android phone.",
+      "picture": {
+        "dark": "square-accent-edges-dark.webp",
+        "light": "square-accent-edges-light.webp",
+        "alt": "A card: the quoted message's accent bar and each approval row's colored edge are straight with square ends that stop before the rounded corners, and the chosen tab's underline is square."
+      },
+      "noDocsSite": "No page describes how an accent edge is drawn, and the edges in the pages' pictures move by a few pixels only.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

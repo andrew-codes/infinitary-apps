@@ -7,7 +7,13 @@ import {
   SLOTS,
   type Slot,
 } from "@shared/modelSlots";
-import type { ModelSwitch, SwitchLevel, SwitchOptions } from "@shared/modelSwitch";
+import type {
+  ModelSwitch,
+  SwitchLevel,
+  SwitchMiss,
+  SwitchModel,
+  SwitchOptions,
+} from "@shared/modelSwitch";
 import type { WorkShape } from "@shared/routingPolicy";
 import type { PreparedRouteOptions, Router } from "../routing/router";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -34,21 +40,7 @@ export function switchOptionsOf(input: {
 }): SwitchOptions {
   const { record, router } = input;
   const placed = router.switchModels(record.prompt, input.shape, input.prepared);
-  const levels: SwitchLevel[] = SLOTS.map((level) => {
-    const auto = input.pickAt(level);
-    return {
-      level,
-      ...(auto ? { auto: { key: offeringKey(auto), name: input.modelName(auto) } } : {}),
-      models: placed
-        .filter((model) => model.slots.includes(level))
-        .map(({ ref, miss }) => ({
-          key: offeringKey(ref),
-          name: input.modelName(ref),
-          provider: input.providerName(ref.provider),
-          ...(miss ? { miss } : {}),
-        })),
-    };
-  });
+  const levels = switchLevels({ ...input, placed });
   const refs = placed.map((model) => model.ref);
   const listed = (name: string): string => {
     const found = findNamedOffering(name, refs);
@@ -63,6 +55,50 @@ export function switchOptionsOf(input: {
     }),
     levels,
   };
+}
+
+/**
+ * A model menu's levels, strongest first: each level's Auto, the model
+ * `pickAt` names there, then each model placed there with its names and why
+ * it cannot take the run. The record's menu and a review button's menu
+ * (`ReviewModelMenu`) both build theirs here; `tag` and `direction` mark
+ * what only the review menu shows.
+ */
+export function switchLevels(input: {
+  placed: readonly { ref: Ref; slots: readonly Slot[]; miss?: SwitchMiss | undefined }[];
+  pickAt: (level: Slot) => Ref | undefined;
+  modelName: (model: Ref) => string;
+  providerName: (provider: string) => string;
+  tag?: (model: Ref) => SwitchModel["tag"];
+  direction?: (auto: Ref) => boolean;
+}): SwitchLevel[] {
+  return SLOTS.map((level) => {
+    const auto = input.pickAt(level);
+    return {
+      level,
+      ...(auto
+        ? {
+            auto: {
+              key: offeringKey(auto),
+              name: input.modelName(auto),
+              ...(input.direction?.(auto) ? { direction: true as const } : {}),
+            },
+          }
+        : {}),
+      models: input.placed
+        .filter((model) => model.slots.includes(level))
+        .map(({ ref, miss }) => {
+          const tag = input.tag?.(ref);
+          return {
+            key: offeringKey(ref),
+            name: input.modelName(ref),
+            provider: input.providerName(ref.provider),
+            ...(miss ? { miss } : {}),
+            ...(tag ? { tag } : {}),
+          };
+        }),
+    };
+  });
 }
 
 /**
@@ -116,7 +152,12 @@ const LEVEL_WORDS = {
 
 /** A level choice as its line names it: On demand for a premium ask, else its level. */
 export function levelPart(choice: Choice): SaidPart {
-  return saidPart(LEVEL_WORDS[choice.premium_ask ? "premium" : (choice.level_ask ?? "medium")]);
+  return slotPart(choice.premium_ask ? "premium" : (choice.level_ask ?? "medium"));
+}
+
+/** A Difficulty level by its name in Settings. */
+export function slotPart(slot: Slot): SaidPart {
+  return saidPart(LEVEL_WORDS[slot]);
 }
 
 /**

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-drafter-json-slips",
+      "reason": "Repo rule: the project's own GitHub intake agents read a slipped JSON answer or ask once more; nothing in the app changes."
+    }
+  ]
+}

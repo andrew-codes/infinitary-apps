@@ -98,3 +98,31 @@ describe("Save for an unchanged rule that waits", () => {
     expect(button).toContain("disabled");
   });
 });
+
+// INF-11295 part 2: Setup's When says what a clock rule costs in first mate
+// turns under its caption; the words themselves are automationWords.test.ts's.
+it("says a clock rule's first mate turns under When", () => {
+  const rule = automationRuleSchema.parse({
+    id: "build-check",
+    name: "Check the build",
+    state: "draft",
+    spec: { kind: "every", minutes: 15 },
+    prompt: "Check whether the nightly build passed.",
+    revision: 1,
+    nextFire: null,
+    lastFired: null,
+    captainRequested: true,
+  });
+  const markup = renderToStaticMarkup(
+    <AutomationSetup
+      initial={formOf(rule)}
+      rule={rule}
+      projects={[]}
+      onSaved={() => {}}
+      onDeleted={() => {}}
+    />,
+  );
+  expect(markup).toMatch(
+    /<span data-automation-when-cost[^>]*>Runs about 96 times a day\. Each run is a first mate turn, even when nothing changed\.<\/span>/,
+  );
+});

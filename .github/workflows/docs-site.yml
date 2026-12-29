@@ -10,23 +10,15 @@ name: docs-site
 # desktop release check never starts for one (main.yml). The site reads the
 # catalog's folder names only, never a message, and a new language also adds
 # its words file under docs-site/, so message edits start nothing here.
+# A pushed task branch runs it through ci.yml, which calls it when the
+# branch's own files are on the list below (scripts/own-files-checks.ts).
 on:
-  push:
-    branches:
-      - "inf/**"
-      - "fm/task-*"
-    paths:
-      - "docs-site/**"
-      - ".claude/skills/infinitary-design/tokens/colors.css"
-      - ".claude/skills/infinitary-design/tokens/fonts.css"
-      - ".claude/skills/infinitary-design/tokens/typography.css"
-      - ".claude/skills/infinitary-design/assets/fonts/**"
-      - ".claude/skills/infinitary-design/assets/app-icon.svg"
-      - ".github/workflows/docs-site.yml"
-      - "scripts/docs-site-whats-new.ts"
-      - "src/shared/i18n/languages.ts"
-      - "release-notes/archive.json"
-      - "release-notes/releases/**"
+  workflow_call:
+    inputs:
+      trigger:
+        description: What started the caller's run, which every job name here leads with (scripts/ci-job-names.mjs)
+        type: string
+        required: true
   pull_request:
     paths:
       - "docs-site/**"
@@ -37,6 +29,16 @@ on:
       - ".claude/skills/infinitary-design/assets/app-icon.svg"
       - ".github/workflows/docs-site.yml"
       - "scripts/docs-site-whats-new.ts"
+      # What the What's new script loads, which the docs site's build runs
+      # (tests/docs-site-publish-workflow.test.ts holds the list whole).
+      - "scripts/batch-regenerate.ts"
+      - "scripts/desktop-build.ts"
+      - "scripts/github-errors.ts"
+      - "scripts/release-notes.ts"
+      - "scripts/review-records.ts"
+      - "src/core/pictureFormat.ts"
+      - "src/core/releaseNotes/catalog.ts"
+      - "src/shared/semver.ts"
       - "src/shared/i18n/languages.ts"
       - "release-notes/archive.json"
       - "release-notes/releases/**"
@@ -48,10 +50,19 @@ concurrency:
   group: docs-site-${{ github.ref }}
   cancel-in-progress: true
 
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # Its name leads with what started it (scripts/ci-job-names.mjs).
   build-and-check:
-    name: ${{ github.event_name == 'pull_request' && 'Pull request · Docs site build and check (Linux)' || 'Branch push · Docs site build and check (Linux)' }}
+    name: ${{ format('{0} · Docs site build and check (Linux)', inputs.trigger || 'Pull request') }}
     # An outside contributor's pull request takes hosted Ubuntu before the
     # variables (docs/public-ci.md, "Outside contributors").
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').light || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
@@ -59,20 +70,15 @@ jobs:
     steps:
       # What's new is written from every stable release's tag, and from an
       # alpha's tag where a stable was promoted from one, so the checkout
-      # carries full history and the release tags
-      # (scripts/docs-site-whats-new.ts). A pull request's merge commit is
-      # checked out by actions/checkout with every branch and tag.
-      - if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-      # A pushed branch fetches main's history, the release tags and the
-      # pushed commit, and leaves out the repository's other branches, about
-      # a thousand task branches the site never reads; actions/checkout
-      # takes no list of refs, so the branch check's own checkout
-      # (ci.yml) does it the same way with plain git.
-      - name: Check out the branch with main and the release tags
-        if: ${{ github.event_name == 'push' }}
+      # carries main's full history and the release tags
+      # (scripts/docs-site-whats-new.ts), with the commit it checks: a pushed
+      # branch's own, or a pull request's merge commit. It leaves out the
+      # repository's other branches, thousands of task branches the site
+      # never reads: fetching them took a batch's pull request one to two
+      # minutes longer than a pushed branch. actions/checkout takes no list
+      # of refs, so this fetches with plain git, as the branch check's own
+      # checkout (ci.yml) does.
+      - name: Check out the commit with main and the release tags
         env:
           TOKEN: ${{ github.token }}
           COMMIT: ${{ github.sha }}

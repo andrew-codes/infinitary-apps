@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "pushed-branch-watch-hiccup",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A brief failure where your project lives no longer reads as a closed change",
+      "body": "In a project that merges in batches, a crewmate could be told its pull request was closed when GitHub or GitLab had only failed to answer one read of its branch. The app also stopped watching that branch's checks. It now keeps watching and reads the branch again, and stops only when two reads say the branch is gone or you need to sign in again.",
+      "noPicture": "Nothing on screen changes: only when the app stops watching a branch's checks, and what it then tells the crewmate.",
+      "noDocsSite": "No docs site page describes how the app retries a failed read of a branch.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

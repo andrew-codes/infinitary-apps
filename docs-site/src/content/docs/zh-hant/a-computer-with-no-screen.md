@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "989446edf4bba757"
-  "#what-you-need":
-    "d78ccea7d31cbdb1"
-  "#1-install-infinitary":
-    "a8986359157edc55"
-  "#2-start-it":
-    "06c78753821318b5"
-  "#3-let-your-other-computer-in":
-    "c72bf6daf023e320"
-  "#4-make-a-link":
-    "fc29f647be5f206e"
-  "#5-join-from-your-other-computer":
-    "f6f020334a5a6d56"
-  "#6-connect-a-subscription":
-    "303332e2e33e7a8c"
-  "#if-your-other-computer-already-has-a-first-mate":
-    "41015fc5fef7876c"
-  "#update-it":
-    "be02f4a860e023fb"
-  "#stop-it":
-    "410b23e22dddaa67"
-  "#when-something-goes-wrong":
-    "c13851b777e93360"
 title: 沒有螢幕的電腦
 description: 在 Linux 伺服器或其他沒人坐在前面的電腦上用指令啟動 Infinitary，讓大副住在那裡，再從你的 Mac、Linux 電腦或 Windows PC 控制它。
 ---
@@ -41,6 +16,11 @@ description: 在 Linux 伺服器或其他沒人坐在前面的電腦上用指令
 5. 把連結貼到另一台電腦上的 Infinitary。
 6. 從另一台電腦連結訂閱方案。
 
+Infinitary 也可以替你完成這些設定。
+在另一台電腦上第一次啟動時，選擇 **另一台電腦**，輸入你以 SSH 連到沒有螢幕的電腦時用的位址，例如 `you@vps`。
+請參閱[在另一台電腦上設定](/zh-hant/first-launch/#set-it-up-on-another-computer)。
+本頁用指令手動完成同樣的設定。
+
 ## 你需要什麼 {#what-you-need}
 
 - **一台有 x64 或 ARM64 處理器和 systemd 的 Linux 電腦**，例如 Ubuntu 或 Fedora。
@@ -54,7 +34,7 @@ description: 在 Linux 伺服器或其他沒人坐在前面的電腦上用指令
   如果你已經在那裡設定了大副，請參閱[如果你的另一台電腦已經有大副](#if-your-other-computer-already-has-a-first-mate)。
 - **一個 AI 訂閱方案。**
   最後你會從另一台電腦登入它。
-  如果你使用 Claude，請先在沒有螢幕的電腦上安裝 Claude Code。
+  你可以在另一台電腦的「設定」→「智慧等級」中安裝 Claude Code。
 
 ## 1. 安裝 Infinitary {#1-install-infinitary}
 
@@ -91,7 +71,9 @@ Infinitary 會立刻啟動，沒有視窗，而且每次那個帳號登入時都
 sudo loginctl enable-linger <your account>
 ```
 
-如果出現了那一行，就執行它。
+連接後，如果電腦仍需取得在登入前啟動的權限，你也能在 **設定 → 裝置** 中找到這個指令。
+選擇 **透過 SSH 執行**，即可在視窗中使用自己的 SSH 金鑰執行指令。
+
 想確認 Infinitary 正在執行，請使用 `infinitary status`。
 
 如果 Infinitary 說它需要 Xvfb，請用系統的軟體安裝 Xvfb，然後再執行一次指令。
@@ -126,14 +108,16 @@ infinitary link
 ## 5. 從另一台電腦加入 {#5-join-from-your-other-computer}
 
 1. 在另一台電腦上第一次打開 Infinitary。
-2. 選擇 **貼上它的連結**，貼上連結，然後按 **繼續**。
-3. Infinitary 會問一次是否要從那裡控制大副。
+   你的大副會問它應該住在哪裡。
+2. 選擇 **一台已在執行的電腦**。
+3. 選擇 **貼上它的連結**，貼上連結，然後按 **繼續**。
+4. Infinitary 會問一次是否要從那裡控制大副。
    按 **從這裡控制它**。
 
 現在你的另一台電腦會顯示你的大副。
 它的卡片、任務和對話都留在沒有螢幕的電腦上。
 
-你也可以不用連結，改選 **用位址加入**，輸入你以 SSH 登入那台電腦時用的位址，例如 `you@vps`。
+你也可以不用連結，改選 **用位址加入**（同樣在 **一台已在執行的電腦** 底下），輸入你以 SSH 登入那台電腦時用的位址，例如 `you@vps`。
 接著 Infinitary 會自己向在那裡執行的 Infinitary 要一個連結。
 從 Windows PC 加入時，那台電腦必須接受你的 SSH 金鑰，因為 Windows PC 不會詢問密碼。
 
@@ -146,8 +130,11 @@ infinitary link
 
 ## 如果你的另一台電腦已經有大副 {#if-your-other-computer-already-has-a-first-mate}
 
-一台電腦上只要有訂閱方案回應過，它就不會再顯示第一次啟動的畫面，所以無法貼上連結。
-請改為保留那位大副，把它搬到沒有螢幕的電腦上：
+一台電腦上只要有訂閱方案回應過，它就不會再顯示第一次啟動的畫面。
+要保留那位大副，同時也控制沒有螢幕的電腦上的那位，請打開設定 → **裝置**，在 **新增另一位大副** 下選擇 **貼上它的連結** 或 **用位址加入**。
+請參閱[保留多位大副](/zh-hant/your-other-computers/#keep-several-first-mates)。
+
+如果只想要一位大副，請把你現有的那位搬到沒有螢幕的電腦上：
 
 1. 依照[加入電腦](/zh-hant/your-other-computers/#add-a-computer)的方式，把沒有螢幕的電腦加入給它。
 2. 在那台電腦那一列，打開[執行你的大副](/zh-hant/your-other-computers/#move-your-first-mate)。
@@ -160,7 +147,9 @@ infinitary link
 用和第 1 步相同的方式安裝新的套件。
 那裡的 Infinitary 會注意到新版本，自己停止，再用新版本重新啟動。
 
-要從你的另一台電腦免密碼更新 Ubuntu 或 Fedora 套件，請在那台電腦上執行一次以下指令：
+若要允許 Ubuntu 或 Fedora 套件免密碼更新，請在大副所在電腦的更新列中選擇指令旁的 **透過 SSH 執行**。
+檢查帳號、位址和指令，然後輸入管理員密碼並選擇 **執行指令**。
+你也可以在那部電腦上執行一次以下指令：
 
 ```sh
 sudo /opt/infinitary/resources/updater/infinitary-allow-updates on
@@ -180,6 +169,12 @@ infinitary start-at-boot --off
 
 ## 出問題時 {#when-something-goes-wrong}
 
+如果大副在 Linux 上啟動後機密仍然鎖著，每個視窗都會顯示一張卡片。
+解鎖前，船員無法使用已儲存的機密、在「整合」中登入的帳號，以及 Google 和 MCP 金鑰。
+如果使用 GNOME Keyring，你可以在卡片上輸入金鑰圈密碼，即使在另一台電腦上也可以。
+如果使用 KWallet 或 KeePassXC，請在那台 Linux 電腦上解鎖儲存區。
+機密一開啟，所有視窗中的卡片就會消失。
+
 - **`infinitary link` 顯示「Infinitary is not running here, as this user.」**
   以同一個帳號照第 2 步啟動它，然後再產生一次連結。
 - **它顯示「Infinitary here controls your first mate on another computer.」**
@@ -188,5 +183,8 @@ infinitary start-at-boot --off
   確認兩台電腦連上同一個私人網路，而且連接埠 47623 已照第 3 步允許。
 - **Infinitary 停止了，你不知道原因。**
   `infinitary status` 會說明它上次停止的原因，`infinitary start-at-boot` 指出的日誌會說明其餘的部分。
+- **任務在一台沒有人在旁邊的 Mac 上等待 macOS。**
+  macOS 會在那台 Mac 自己的螢幕上詢問，任務會寫明這個問題。
+  請參閱[macOS 詢問檔案或檔案夾](/zh-hant/troubleshooting/#macos-asks-about-files-or-folders)。
 
 另請參閱[你的其他電腦](/zh-hant/your-other-computers/)和[疑難排解](/zh-hant/troubleshooting/)。

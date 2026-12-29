@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-score-test-split",
+      "reason": "Moves the intake replay scorer's follow-up wording tests into their own file without changing app behavior."
+    }
+  ]
+}

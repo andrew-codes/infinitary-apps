@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-number-like-id-guard",
+      "reason": "Developer-only evaluation harnesses: the retry for a drawn id that reads as a number now counts only the turn's drawn ids the frame quotes, so a number the case's words quote, such as a Cargo.toml edition, no longer stops the Claude Code comparison's run sheet; nothing in the app changes."
+    }
+  ]
+}

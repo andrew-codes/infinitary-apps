@@ -5,7 +5,8 @@ import { motionEase, motionToken } from "../motion";
  * and Motion), drawn by the app instead of the native title: the first one
  * waits `--delay-label`, then fades in; resting on a neighbouring button
  * while one shows - or just after it went - moves it there at once; leaving
- * or pressing takes it away at once. One label per document, so a panel's
+ * or pressing takes it away at once; while it shows, it stays beside its
+ * button when the button moves. One label per document, so a panel's
  * frame keeps its own. It is decoration: the button's accessible name is
  * its aria-label, so the label is hidden from assistive technology and
  * never takes the pointer.
@@ -31,6 +32,10 @@ type LabelState = {
   /** When the last label went, for the moment the next one may show at once. */
   goneAt: number;
   move: Animation | null;
+  /** The frame that next checks where the shown label's button stands. */
+  follow: number;
+  /** The button's box the label was last placed from. */
+  placedFrom: DOMRect | null;
   /** The key press that last took a label away, and the element it showed for. */
   keyTook: { event: Event; from: HTMLElement } | null;
 };
@@ -52,6 +57,8 @@ function stateOf(doc: Document): LabelState {
     hide: 0,
     goneAt: -Infinity,
     move: null,
+    follow: 0,
+    placedFrom: null,
     keyTook: null,
   };
   states.set(doc, state);
@@ -145,16 +152,11 @@ function show(
     el.append(key);
   }
   el.hidden = false;
-  const spot = labelSpot(
-    button.getBoundingClientRect(),
-    { width: el.offsetWidth, height: el.offsetHeight },
-    { width: view.innerWidth, height: view.innerHeight },
-  );
-  el.style.left = `${spot.x}px`;
-  el.style.top = `${spot.y}px`;
+  const spot = place(view, el, state, button);
   state.on = button;
   state.move?.cancel();
   state.move = null;
+  follow(doc, state);
   const duration = motionToken(el, "--dur-fast");
   if (duration <= 0) return;
   if (how === "move" && from) {
@@ -174,6 +176,56 @@ function show(
       { duration, easing: motionEase(el) },
     );
   }
+}
+
+function place(view: Window, el: HTMLDivElement, state: LabelState, button: HTMLElement) {
+  const box = button.getBoundingClientRect();
+  const spot = labelSpot(
+    box,
+    { width: el.offsetWidth, height: el.offsetHeight },
+    { width: view.innerWidth, height: view.innerHeight },
+  );
+  el.style.left = `${spot.x}px`;
+  el.style.top = `${spot.y}px`;
+  state.placedFrom = box;
+  return spot;
+}
+
+/**
+ * Keeps the shown label beside its button while the button moves under it:
+ * a value beside it that refreshes and changes width can push it onto
+ * another line, and a list can scroll. No observer reports a box that moved
+ * without changing size, so each frame reads the button's box while a label
+ * shows, and places the label again, with no motion, only when it moved.
+ */
+function follow(doc: Document, state: LabelState) {
+  const view = doc.defaultView;
+  if (!view) return;
+  view.cancelAnimationFrame(state.follow);
+  const check = () => {
+    const button = state.on;
+    const el = state.el;
+    if (!button || !el || el.hidden) return;
+    if (!button.isConnected) {
+      hideLabel(doc);
+      return;
+    }
+    const box = button.getBoundingClientRect();
+    const was = state.placedFrom;
+    if (
+      !was ||
+      box.left !== was.left ||
+      box.top !== was.top ||
+      box.right !== was.right ||
+      box.bottom !== was.bottom
+    ) {
+      state.move?.cancel();
+      state.move = null;
+      place(view, el, state, button);
+    }
+    state.follow = view.requestAnimationFrame(check);
+  };
+  state.follow = view.requestAnimationFrame(check);
 }
 
 /**
@@ -249,6 +301,8 @@ export function hideLabel(doc: Document): void {
   state.pending = null;
   state.move?.cancel();
   state.move = null;
+  doc.defaultView?.cancelAnimationFrame(state.follow);
+  state.placedFrom = null;
   if (state.on) state.goneAt = performance.now();
   state.on = null;
   if (state.el) state.el.hidden = true;

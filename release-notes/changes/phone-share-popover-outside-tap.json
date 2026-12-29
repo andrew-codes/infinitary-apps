@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-share-popover-outside-tap",
+      "reason": "Test code only: the phone's cards files, panel files and card share journeys close the system's share popover with a short drag outside it, which a slow moment on the simulator no longer cancels. Nothing in the app changes."
+    }
+  ]
+}

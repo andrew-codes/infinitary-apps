@@ -21,8 +21,8 @@ export interface CardStackProps {
     /** Side by side on a wide window: the views on screen, each lit; `current` is then the column that holds the keyboard, underlined. */
     onScreen?: ("list" | "stack" | "conversation")[];
   };
-  /** The list rests in front, or the conversation is on the stage: the pager shows the count in place of the arrows. */
-  listing?: boolean;
+  /** The view the pager sits under: under the list or the conversation it shows the count in place of the arrows; in columns it sits under the stack. */
+  pagerView?: "list" | "stack" | "conversation";
   width?: number | string;
   /** The currently visible card (a ResponseCard). One at a time, always. */
   children?: React.ReactNode;

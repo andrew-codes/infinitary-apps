@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "held-batch-stale-tests",
+      "reason": "Changes only the project's own tests: it brings three test files up to date with changes merging beside it, and nothing in the app changes."
+    }
+  ]
+}

@@ -43,6 +43,8 @@ function fixture(deliverable: "answer" | "change" = "answer", reported = true) {
     taskDelivery: () => undefined,
     cards: {
       snapshot: () => cards,
+      values: () => cards.values(),
+      asking: { listOpen: () => cards.values() },
       retireTaskCards: (...args: unknown[]) => cardCloses.push(["retire", ...args]),
       // A close shows a note still waiting on its crewmate (INF-2533).
       releaseNotes: (taskId: string) => cardCloses.push(["release", taskId]),

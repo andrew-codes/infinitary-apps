@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { crc32, inflateRawSync } from "node:zlib";
+import type { ContributionRoute } from "@shared/contributions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestDeadlinesOnLoadClock, unitLoadClock } from "../../../../../tests/helpers/budgets";
 import { expectBytesEqual } from "../../../../../tests/helpers/expectBytes";
 import { scratchDir } from "../../../../../tests/helpers/scratchDirs";
+import { seedDelivery } from "../../../../../tests/helpers/taskDelivery";
 import { PlacedTasks } from "../../../helper/placedTasks";
 import { GithubGatewayService } from "../../../orchestrator/githubGateway";
 import { WorkflowEvidenceService } from "../../../orchestrator/workflowEvidence";
@@ -24,6 +26,7 @@ import { seedTask } from "../../../tasks/seedTask";
 import { TaskService } from "../../../tasks/taskService";
 import { RepoRegistry } from "../../../workspace/repoRegistry";
 import { seedProject } from "../../../workspace/seedProject";
+import { createForgeResolver } from "../..";
 import { ZIP_FILE_CHUNK_BYTES } from "../../zipFile";
 import { GitHubForge } from "./githubForge";
 
@@ -66,6 +69,20 @@ const SAMPLE = readFileSync("tests/fixtures/forge/phone-logs-sample.zip");
 /** Four of those files packed again by Info-ZIP with its 64-bit records, as an archive past 65,535 files or 4 GiB has. */
 const SAMPLE_ZIP64 = readFileSync("tests/fixtures/forge/phone-logs-zip64.zip");
 const PREFIX = "/repos/octo/meter";
+const FORK_PREFIX = "/repos/contributor/meter";
+const CONTRIBUTION: ContributionRoute = {
+  upstream: { id: 101, fullName: "octo/meter", origin: "https://github.com/octo/meter.git" },
+  fork: {
+    id: 102,
+    fullName: "contributor/meter",
+    origin: "https://github.com/contributor/meter.git",
+  },
+  destination: "upstream",
+};
+const FORK_RUN = {
+  ...RUN,
+  html_url: `https://github.com/contributor/meter/actions/runs/${RUN.id}`,
+};
 const cleanup: (() => Promise<void> | void)[] = [];
 // The forge's request deadlines count the time this worker runs, as the
 // test's own limit does: a runner that stalls the worker past one does not
@@ -80,13 +97,22 @@ async function fixture(
     token?: string | null;
     status?: number;
     artifact?: Partial<typeof ARTIFACT>;
+    /** The repository hosting this run, separately from the task's prepared route. */
+    hostedInFork?: boolean;
+    preparedRoute?: ContributionRoute;
+    /** Current project address after a Settings change, independent of the task's saved address. */
+    projectOrigin?: string;
     /** The archive storage keeps, served in parts as Azure Blob storage serves a Range. */
     archive?: Buffer;
     route?: (req: IncomingMessage, res: ServerResponse) => boolean;
+    /** The sign-in finished job logs are kept under; none are kept without one. */
+    signInStamp?: string;
   } = {},
 ) {
   const seen: { path: string; auth?: string; range?: string }[] = [];
   const archive = options.archive ?? ZIP;
+  const prefix = options.hostedInFork ? FORK_PREFIX : PREFIX;
+  const run = options.hostedInFork ? FORK_RUN : RUN;
   const served = { bytes: 0 };
   let base = "";
   const server = createServer((req, res) => {
@@ -101,32 +127,35 @@ async function fixture(
       json({ message: "Evidence unavailable" }, options.status);
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/runs`) {
-      json({ total_count: 101, workflow_runs: [RUN] });
+    if (url.pathname === `${prefix}/actions/runs`) {
+      json({ total_count: 101, workflow_runs: [run] });
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/runs/10`) {
-      json(RUN);
+    if (url.pathname === `${prefix}/actions/runs/10`) {
+      json(run);
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/runs/10/attempts/2/jobs`) {
+    if (
+      url.pathname === `${prefix}/actions/runs/10/attempts/2/jobs` ||
+      url.pathname === `${prefix}/actions/runs/10/jobs`
+    ) {
       json({ total_count: 1, jobs: [JOB] });
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/runs/10/artifacts`) {
+    if (url.pathname === `${prefix}/actions/runs/10/artifacts`) {
       json({ total_count: 1, artifacts: [ARTIFACT] });
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/jobs/20`) {
+    if (url.pathname === `${prefix}/actions/jobs/20`) {
       json(JOB);
       return;
     }
-    if (url.pathname === `${PREFIX}/actions/artifacts/30`) {
+    if (url.pathname === `${prefix}/actions/artifacts/30`) {
       json({ ...ARTIFACT, size_in_bytes: archive.length, ...options.artifact });
       return;
     }
     if (
-      url.pathname.startsWith(PREFIX) &&
+      url.pathname.startsWith(prefix) &&
       (url.pathname.endsWith("/logs") || url.pathname.endsWith("/zip"))
     ) {
       res.writeHead(302, {
@@ -167,15 +196,18 @@ async function fixture(
     return new Promise<void>((resolve) => server.close(() => resolve()));
   });
   const rejected = vi.fn();
-  const forge = new GitHubForge(
-    { kind: "github", host: "github.com", owner: "octo", name: "meter", dir: "/unused" },
-    {
-      apiBaseUrl: base,
-      token: async () =>
-        options.token === null ? undefined : (options.token ?? "gho_fixture_owned_by_app"),
-      onSignInRejected: rejected,
-    },
-  );
+  const forgeFor = createForgeResolver({
+    github: (location) =>
+      Object.assign(
+        new GitHubForge(location, {
+          apiBaseUrl: base,
+          token: async () =>
+            options.token === null ? undefined : (options.token ?? "gho_fixture_owned_by_app"),
+          onSignInRejected: rejected,
+        }),
+        options.signInStamp ? { signInStamp: () => options.signInStamp } : {},
+      ),
+  });
   const cwd = scratchDir("fm-workflow-evidence-");
   const db = openInMemoryDatabase();
   cleanup.push(() => {
@@ -186,7 +218,7 @@ async function fixture(
     name: "meter",
     path: cwd,
     setupKind: "adopt",
-    origin: "https://github.com/octo/meter.git",
+    origin: options.projectOrigin ?? CONTRIBUTION.upstream.origin,
     addedAt: 1,
   });
   const tasks = new TaskService({ db, strict: true });
@@ -198,11 +230,22 @@ async function fixture(
     worktreeDir: cwd,
   });
   const repos = new RepoRegistry(db, join(cwd, "fleet"));
+  if (options.hostedInFork || options.preparedRoute) {
+    repos.setContribution("repo-1", {
+      ...CONTRIBUTION,
+      fork: { id: 103, fullName: "other/meter", origin: "https://github.com/other/meter.git" },
+    });
+    seedDelivery(tasks, "task-1", {
+      publicationOrigin: CONTRIBUTION.upstream.origin,
+      contribution: options.preparedRoute,
+    });
+  }
+  const forge = forgeFor(repos.get("repo-1")) as GitHubForge;
   const evidence = scratchDir("fm-workflow-files-");
   const service = new WorkflowEvidenceService({
     tasks,
     repos,
-    forgeFor: () => forge,
+    forgeFor,
     evidenceDir: () => join(evidence, "evidence"),
     tempDir: () => join(evidence, "temp"),
   });
@@ -210,7 +253,7 @@ async function fixture(
   const gateway = new GithubGatewayService({
     tasks,
     repos,
-    forgeFor: () => forge,
+    forgeFor,
     readChecks: async () => "unused",
     now: () => 1,
   });
@@ -227,6 +270,205 @@ async function fixture(
 }
 
 describe("workflow evidence through crewmate tools and the app's sign-in", () => {
+  // A contribution task's hosted workflow is in its prepared fork, not the current project's fork.
+  it("reads a known fork run, its job log and watch, and every artifact form through the project sign-in", async () => {
+    const { list, read, download, service, seen, cwd } = await fixture({
+      hostedInFork: true,
+      preparedRoute: CONTRIBUTION,
+      archive: SAMPLE,
+    });
+    const runs = JSON.parse(
+      (await list.run({ path: `${FORK_PREFIX}/actions/runs?head_sha=${HEAD}` })).text,
+    );
+    expect(runs.body.workflow_runs[0].html_url).toBe(FORK_RUN.html_url);
+    const short = (await read.run({ runId: RUN.id })).text;
+    expect(short).toContain(`link: ${FORK_RUN.html_url}`);
+    expect(short).toContain("test-speed-experiment");
+    const log = JSON.parse((await read.run({ runId: RUN.id, jobId: JOB.id })).text);
+    expect(log.run.url).toBe(FORK_RUN.html_url);
+    expect(log.lines).toContain("Missing measurement input");
+    const watched = await service.readWatched("task-1", RUN.id);
+    expect(watched.run.url).toBe(FORK_RUN.html_url);
+    expect(watched.list.jobs[0]?.id).toBe(JOB.id);
+
+    const whole = JSON.parse((await download.run({ runId: RUN.id, artifactId: ARTIFACT.id })).text);
+    expect(whole.run.url).toBe(FORK_RUN.html_url);
+    expect(readFileSync(join(cwd, whole.path))).toEqual(SAMPLE);
+    const listing = (await download.run({ runId: RUN.id, artifactId: ARTIFACT.id, list: true }))
+      .text;
+    expect(listing).toContain("ipad/rest/1-plutil.log");
+    const selected = JSON.parse(
+      (await download.run({ runId: RUN.id, artifactId: ARTIFACT.id, files: ["ipad/rest/"] })).text,
+    );
+    expect(selected.run.url).toBe(FORK_RUN.html_url);
+    const original = unzipped(SAMPLE);
+    expect(unzipped(readFileSync(join(cwd, selected.path)))).toEqual(
+      new Map([
+        ["ipad/rest/1-plutil.log", original.get("ipad/rest/1-plutil.log")],
+        ["ipad/rest/2-plutil.log", original.get("ipad/rest/2-plutil.log")],
+      ]),
+    );
+    const extracted = JSON.parse(
+      (
+        await download.run({
+          runId: RUN.id,
+          artifactId: ARTIFACT.id,
+          file: "ipad/rest/1-plutil.log",
+        })
+      ).text,
+    );
+    expect(extracted.run.url).toBe(FORK_RUN.html_url);
+    expect(readFileSync(extracted.path)).toEqual(original.get("ipad/rest/1-plutil.log"));
+    const upstream = seen.filter(({ path }) => path.startsWith(PREFIX));
+    expect(upstream.map(({ path }) => path)).toEqual(
+      Array(7).fill(`${PREFIX}/actions/runs/${RUN.id}`),
+    );
+    expect(
+      seen
+        .filter(({ path }) => path.startsWith("/repos/"))
+        .every(
+          ({ path, auth }) =>
+            (path.startsWith(PREFIX) || path.startsWith(FORK_PREFIX)) &&
+            auth === "Bearer gho_fixture_owned_by_app",
+        ),
+    ).toBe(true);
+    expect(
+      seen
+        .filter(({ path }) => path.startsWith("/storage/"))
+        .every(({ auth }) => auth === undefined),
+    ).toBe(true);
+  });
+
+  // The contribution's saved route, not the project's current fork, bounds the evidence reader.
+  const routes: { name: string; route?: ContributionRoute; eligible: boolean }[] = [
+    { name: "prepared upstream contribution", route: CONTRIBUTION, eligible: true },
+    { name: "ordinary task with only a current project fork", eligible: false },
+    { name: "unconfirmed fork", route: { ...CONTRIBUTION, destination: null }, eligible: false },
+    {
+      name: "different upstream",
+      route: {
+        ...CONTRIBUTION,
+        upstream: { id: 199, fullName: "octo/other", origin: "https://github.com/octo/other.git" },
+      },
+      eligible: false,
+    },
+    {
+      name: "foreign host",
+      route: {
+        ...CONTRIBUTION,
+        fork: {
+          id: 102,
+          fullName: "contributor/meter",
+          origin: "https://github.example/contributor/meter.git",
+        },
+      },
+      eligible: false,
+    },
+    {
+      name: "inconsistent fork identity",
+      route: {
+        ...CONTRIBUTION,
+        fork: {
+          id: 102,
+          fullName: "contributor/other",
+          origin: "https://github.com/contributor/meter.git",
+        },
+      },
+      eligible: false,
+    },
+    { name: "no owned fork", route: { ...CONTRIBUTION, fork: null }, eligible: false },
+    { name: "fork destination", route: { ...CONTRIBUTION, destination: "fork" }, eligible: false },
+  ];
+  it.each(
+    routes.flatMap(({ name, route, eligible }) =>
+      [200, 401, 403, 404, 410, 503].map((status) => ({ name, route, eligible, status })),
+    ),
+  )(
+    "$name, upstream HTTP $status: a saved fork is consulted only for a missing run",
+    async ({ route, eligible, status }) => {
+      const { read, seen } = await fixture({
+        hostedInFork: status !== 200,
+        preparedRoute: route,
+        status: status === 200 ? undefined : status,
+      });
+      const result = (await read.run({ runId: RUN.id, jobId: JOB.id })).text;
+      const fallback = eligible && status === 404;
+      const forkRequests = seen.filter(({ path }) => path.startsWith(FORK_PREFIX));
+      expect(forkRequests.length > 0).toBe(fallback);
+      expect(seen.some(({ path }) => path.startsWith("/repos/other/"))).toBe(false);
+      if (status === 200 || fallback) {
+        expect(JSON.parse(result).run.url).toBe(fallback ? FORK_RUN.html_url : RUN.html_url);
+      } else {
+        expect(result).toContain(`Cannot read workflow evidence`);
+      }
+    },
+  );
+
+  it("refuses every evidence read before using the sign-in of a repointed host", async () => {
+    const { read, download, service, seen } = await fixture({
+      preparedRoute: CONTRIBUTION,
+      projectOrigin: "https://enterprise.ghe.com/octo/meter.git",
+    });
+    const refusal = "The task's saved project address no longer matches the project's host.";
+    expect((await read.run({ runId: RUN.id })).text).toContain(refusal);
+    expect((await read.run({ runId: RUN.id, jobId: JOB.id })).text).toContain(refusal);
+    await expect(service.readWatched("task-1", RUN.id)).rejects.toMatchObject({
+      failure: "refused",
+      message: refusal,
+    });
+    for (const mode of [
+      {},
+      { list: true },
+      { files: ["ipad/rest/"] },
+      { file: "ipad/rest/1-plutil.log" },
+    ]) {
+      expect(
+        (await download.run({ runId: RUN.id, artifactId: ARTIFACT.id, ...mode })).text,
+      ).toContain(refusal);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("keeps the task's saved repository when the project's address changes on the same host", async () => {
+    const { read, seen } = await fixture({
+      preparedRoute: CONTRIBUTION,
+      projectOrigin: "https://github.com/octo/renamed.git",
+    });
+    const result = (await read.run({ runId: RUN.id, jobId: JOB.id })).text;
+    expect(JSON.parse(result).run.url).toBe(RUN.html_url);
+    expect(seen.filter(({ path }) => path.startsWith("/repos/")).map(({ path }) => path)).toEqual([
+      `${PREFIX}/actions/runs/${RUN.id}`,
+      `${PREFIX}/actions/jobs/${JOB.id}`,
+      `${PREFIX}/actions/jobs/${JOB.id}/logs`,
+    ]);
+  });
+
+  it("refuses a run absent from both its upstream and fork before reading a job", async () => {
+    const { read, seen } = await fixture({ preparedRoute: CONTRIBUTION, status: 404 });
+    expect((await read.run({ runId: RUN.id, jobId: JOB.id })).text).toContain(
+      "Cannot read workflow evidence (not-found)",
+    );
+    expect(seen.map(({ path }) => path)).toEqual([
+      `${PREFIX}/actions/runs/${RUN.id}`,
+      `${FORK_PREFIX}/actions/runs/${RUN.id}`,
+    ]);
+  });
+
+  it("does not switch repositories for a missing job or an artifact belonging to another run", async () => {
+    const { read, download, seen } = await fixture({
+      preparedRoute: CONTRIBUTION,
+      artifact: { workflow_run: { id: 11 } },
+    });
+    expect((await read.run({ runId: RUN.id, jobId: 21 })).text).toContain(
+      "Cannot read workflow evidence (not-found)",
+    );
+    expect((await download.run({ runId: RUN.id, artifactId: ARTIFACT.id })).text).toContain(
+      "different workflow run",
+    );
+    expect(
+      seen.some(({ path }) => path.startsWith(FORK_PREFIX) || path.startsWith("/storage/")),
+    ).toBe(false);
+  });
   it("lists a version's runs, failed steps and artifacts with github_read, pages the job log, then persists the unchanged measurement ZIP with provenance", async () => {
     const { list, read, download, cwd, seen, tasks } = await fixture();
     const before = tasks.get("task-1")?.delivery;
@@ -860,5 +1102,164 @@ describe("one workflow file streamed into task evidence", () => {
     expect(
       readdirSync(remote.folders("task-there").temp).filter((name) => name.endsWith(".part")),
     ).toEqual([]);
+  });
+});
+
+/**
+ * INF-18500's approved plan, part logs-once: "fetch each finished job log
+ * once, keep it for later pages and other tasks, and add an option to the
+ * existing command that saves the whole log". The log is a real one, as
+ * xcodebuild wrote it.
+ */
+describe("a finished job's log downloaded once", () => {
+  const LOG = readFileSync("tests/fixtures/phone-test-plan/relaunch-first-xcodebuild.log", "utf8");
+  const LINES = LOG.split("\n");
+  const LOGS = `${PREFIX}/actions/jobs/20/logs`;
+
+  const STAMP = "github.com 583231 1766700000000";
+
+  async function logged(job: { status: string; conclusion: string | null } = JOB) {
+    const f = await fixture({
+      signInStamp: STAMP,
+      route: (req, res) => {
+        if (req.url?.startsWith("/storage/log")) {
+          res.end(LOG);
+          return true;
+        }
+        if (req.url === `${PREFIX}/actions/jobs/20`) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ...JOB, ...job }));
+          return true;
+        }
+        return false;
+      },
+    });
+    seedTask(f.tasks, {
+      id: "task-2",
+      title: "Read the same failure",
+      status: "idle",
+      repoId: "repo-1",
+      worktreeDir: f.cwd,
+    });
+    const calls = (path: string) => f.seen.filter((entry) => entry.path === path).length;
+    return { ...f, logCalls: () => calls(LOGS), calls };
+  }
+
+  it("answers 13 pages, then a second task's read, from one log call", async () => {
+    const { service, logCalls } = await logged();
+    const limit = Math.ceil(LINES.length / 13);
+    const read: string[] = [];
+    let pages = 0;
+    for (let offset: number | null = 1; offset !== null; pages++) {
+      const page = JSON.parse(
+        await service.read("task-1", { runId: 10, jobId: 20, offset, limit }),
+      );
+      expect(page.job).toMatchObject({ id: 20, conclusion: "failure" });
+      read.push(...page.lines);
+      offset = page.nextOffset;
+    }
+    expect(pages).toBe(13);
+    expect(read).toEqual(LINES);
+    const other = JSON.parse(await service.read("task-2", { runId: 10, jobId: 20, limit }));
+    expect(other.lines).toEqual(LINES.slice(0, limit));
+    expect(logCalls()).toBe(1);
+  });
+
+  it("keeps a log read from a contribution's fork as well", async () => {
+    const { service, seen } = await fixture({
+      hostedInFork: true,
+      preparedRoute: CONTRIBUTION,
+      signInStamp: STAMP,
+    });
+    for (const offset of [1, 2]) {
+      const page = JSON.parse(await service.read("task-1", { runId: 10, jobId: 20, offset }));
+      expect(page.run.url).toBe(FORK_RUN.html_url);
+    }
+    const logs = seen.filter(({ path }) => path.endsWith("/logs")).map(({ path }) => path);
+    expect(logs).toEqual([`${FORK_PREFIX}/actions/jobs/20/logs`]);
+  });
+
+  it("shares one download between reads made at once", async () => {
+    const { service, logCalls } = await logged();
+    const answers = await Promise.all(
+      ["task-1", "task-2", "task-1"].map((task) => service.read(task, { runId: 10, jobId: 20 })),
+    );
+    for (const answer of answers) expect(JSON.parse(answer).totalLines).toBe(LINES.length);
+    expect(logCalls()).toBe(1);
+  });
+
+  it("downloads an unfinished job's log on every read", async () => {
+    const { service, logCalls } = await logged({ status: "in_progress", conclusion: null });
+    await service.read("task-1", { runId: 10, jobId: 20 });
+    await service.read("task-1", { runId: 10, jobId: 20 });
+    expect(logCalls()).toBe(2);
+  });
+
+  it("saves the whole log into task evidence once, answering its path, lines and size, and never over a changed file", async () => {
+    const { read, evidence, logCalls } = await logged();
+    await read.run({ runId: 10, jobId: 20 });
+    const save = async () => (await read.run({ runId: 10, jobId: 20, save: true })).text;
+    const saved = JSON.parse(await save());
+    expect(saved).toMatchObject({
+      run: { id: 10 },
+      job: { id: 20 },
+      bytes: Buffer.byteLength(LOG),
+      totalLines: LINES.length,
+    });
+    expect(saved.path.startsWith(join(evidence, "evidence"))).toBe(true);
+    expect(saved.path).toMatch(/\.txt$/);
+    expect(readFileSync(saved.path, "utf8")).toBe(LOG);
+    expect(JSON.parse(await save()).path).toBe(saved.path);
+    expect(readdirSync(join(evidence, "evidence"))).toHaveLength(1);
+    expect(logCalls()).toBe(1);
+    writeFileSync(saved.path, "my notes");
+    expect(await save()).toContain("was not overwritten");
+    expect(readFileSync(saved.path, "utf8")).toBe("my notes");
+  });
+
+  it("refuses save beside a page or without a job before asking GitHub", async () => {
+    const { read, seen } = await logged();
+    for (const input of [{ save: true }, { jobId: 20, save: true, offset: 5 }])
+      expect((await read.run({ runId: 10, ...input })).text).toContain("save takes jobId");
+    expect(seen).toEqual([]);
+  });
+
+  it("saves the log on the computer the task runs on, or asks GitHub nothing when that computer cannot take it", async () => {
+    const { forge, tasks, evidence, seen } = await logged();
+    const remote = new PlacedTasks(scratchDir("fm-log-receiver-"));
+    const devices = {
+      ask: async (
+        _machine: string,
+        _channel: string,
+        [input]: Parameters<PlacedTasks["sourceFile"]>,
+      ) => remote.sourceFile(input),
+    } as unknown as WorkDevices;
+    seedTask(tasks, {
+      id: "task-there",
+      title: "Inspect",
+      status: "idle",
+      repoId: "repo-1",
+      deviceId: "mini",
+    });
+    let takes = false;
+    const service = new WorkflowEvidenceService({
+      tasks,
+      repos: { get: () => ({ id: "repo-1", path: "/unused", name: "meter" }) } as never,
+      forgeFor: () => forge,
+      evidenceDir: () => join(evidence, "evidence"),
+      tempDir: () => join(evidence, "temp"),
+      filesElsewhere: () => takes,
+      fileElsewhere: (task, device, name, file) =>
+        sendSourceFile(devices, device, task, name, file, undefined, true),
+    });
+    const save = () => service.read("task-there", { runId: 10, jobId: 20, save: true });
+    expect(await save()).toContain("need an update");
+    expect(seen).toEqual([]);
+    takes = true;
+    const saved = JSON.parse(await save());
+    expect(saved.path.startsWith(remote.folders("task-there").evidence)).toBe(true);
+    expect(readFileSync(saved.path, "utf8")).toBe(LOG);
+    expect(readdirSync(join(evidence, "temp"))).toEqual([]);
+    expect(JSON.parse(await save()).path).toBe(saved.path);
   });
 });

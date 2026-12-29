@@ -26,6 +26,7 @@ export default function Panel({ reads, settings, tasks }: PanelProps) {
   const waiting = board?.tasks.find(
     (task) => task.id === "phone-desk-task" && task.moves?.["queue-task"]?.ok,
   );
+  const later = board?.tasks.some((task) => task.id === "phone-desk-later");
   return (
     <div style={{ display: "grid", gap: "var(--space-2)" }}>
       <p style={{ margin: 0 }}>{settings ? "Settings granted" : "No settings"}</p>
@@ -40,6 +41,10 @@ export default function Panel({ reads, settings, tasks }: PanelProps) {
         </Button>
       )}
       <p style={{ margin: 0 }}>{`Queued: ${queued}`}</p>
+      {/* A line whose words change: Android's WebView can leave an added line out of what a journey reads (docs/android.md, "Home"). */}
+      <p style={{ margin: 0 }}>
+        {later ? "Later work is on the board" : "Later work is not made yet"}
+      </p>
     </div>
   );
 }

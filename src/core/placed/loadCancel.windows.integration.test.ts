@@ -15,8 +15,16 @@ import { LoadLine } from "./loadLine";
 
 const exec = promisify(execFile);
 
-// Each case opens a task channel and starts Git Bash, which a hosted Windows machine does slowly.
-vi.setConfig({ testTimeout: 60_000 });
+/**
+ * How long a case waits for its run's program to start. A hosted Windows machine at times
+ * stalls every program it starts for seconds on end, outside any test too, while the task
+ * channel still answers in milliseconds. A run's start is about seven programs under Git
+ * Bash; the first case took 17 s in a passing alpha's check, and its start took more than
+ * 30 s in a failed one, where a case's start usually takes about a second.
+ */
+const START_MS = 90_000;
+// Past the start, the case's cancel and its run's end, which the same stall slows.
+vi.setConfig({ testTimeout: START_MS + 30_000 });
 
 /**
  * INF-15530: on Windows, a crewmate cancelled its running heavy run by its id and the
@@ -58,9 +66,11 @@ const stops: (() => unknown)[] = [];
 beforeAll(async () => {
   if (windows) entry = await bundleAxiProcess();
 }, 120_000);
+// A case's cleanup can cancel a run still there, which waits out the termination's grace
+// and the kill before the run's wrapper ends; a stall slows that as it slows a start.
 afterEach(async () => {
   for (const stop of stops.splice(0).reverse()) await stop();
-});
+}, 60_000);
 
 /**
  * A run of `file` (written with `text`) through the load command in Git Bash, as a
@@ -118,10 +128,15 @@ async function started(file: string, text: string, command: (file: string) => st
     await ended;
   });
   await expect
-    .poll(() => output, { timeout: 30_000 })
+    .poll(() => output, { timeout: START_MS })
     .toContain("ready")
     .catch((error: unknown) => {
-      throw new Error(`the run never started; it said: ${errors}`, { cause: error });
+      // Whether the run got as far as its place in the line.
+      const held = line.snapshot().runs.map((run) => run.state);
+      throw new Error(
+        `the run never started; the line held ${JSON.stringify(held)}; it said: ${errors}`,
+        { cause: error },
+      );
     });
   return {
     line,

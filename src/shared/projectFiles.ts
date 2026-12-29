@@ -73,7 +73,8 @@ const FLOOR_MINUTES = 15;
 
 /** A rule's key, its file name: lowercase words joined by hyphens. */
 export const PROJECT_RULE_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const KEY_MAX = 64;
+/** The longest a rule's key may be, in characters. */
+export const KEY_MAX = 64;
 
 /**
  * What only a person's own app may grant or hold (docs/project-files.md,
@@ -85,6 +86,7 @@ export const PROJECT_FILE_GRANTS = [
   "askBeforeMerging",
   "autonomy",
   "decisionCards",
+  "mergeNotes",
   "decisions",
   "costLimit",
   "enabled",
@@ -99,6 +101,7 @@ export const PROJECT_FILE_GRANTS = [
   "alwaysAllow",
   "permissions",
   "runsOn",
+  "runsIn",
   "computer",
   "folder",
   "path",
@@ -342,9 +345,22 @@ export function rulePaths(key: string): [string, string] {
 
 /** Which rule a path is part of, or undefined for any other path. */
 export function ruleKeyOf(path: string): string | undefined {
-  const match = /^\.infinitary\/rules\/([^/]+)\.(json|md)$/.exec(path);
-  const key = match?.[1];
+  const key = ruleFileNameOf(path);
   return key && key.length <= KEY_MAX && PROJECT_RULE_KEY.test(key) ? key : undefined;
+}
+
+function ruleFileNameOf(path: string): string | undefined {
+  return /^\.infinitary\/rules\/([^/]+)\.(json|md)$/.exec(path)?.[1];
+}
+
+/**
+ * Why a `bad-key` rule file's name is refused, for the words every surface
+ * gives it: `long` when the name is well formed and only longer than
+ * `KEY_MAX`, so the words name the limit and not the form.
+ */
+export function badRuleKeyOf(path: string): "long" | "malformed" {
+  const key = ruleFileNameOf(path);
+  return key && key.length > KEY_MAX && PROJECT_RULE_KEY.test(key) ? "long" : "malformed";
 }
 
 function isGrant(key: string): boolean {

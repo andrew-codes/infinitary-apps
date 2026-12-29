@@ -1,0 +1,115 @@
+name: registry-upkeep
+
+# The registry's upkeep (docs/public-ci.md, "The registry"), with no model and
+# no secret: a report form's issue starts its review, waiting listings and
+# reports start again, each night listings whose repository or commit is gone
+# are marked and the adds are kept, and an author's appeal, a listing that
+# waits long for its review, flagged days of the add counter and an index near
+# the app's limit reach a maintainer. It starts on no pull request event and
+# runs main's scripts on GitHub's hosted Ubuntu.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  # The agreement a listing waited on may just have passed.
+  workflow_run:
+    workflows: [contributor-agreement]
+    types: [completed]
+  schedule:
+    - cron: "41 * * * *"
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: ${{ github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'listing report') }}
+    name: New issue · Start the report's review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the registry's workflow on this report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ github.event.issue.number }}
+        run: gh workflow run registry.yml --repo "$GITHUB_REPOSITORY" --ref main -f report="$REPORT"
+
+  appeal:
+    if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/appeal') }}
+    name: New comment · Bring an appeal to a maintainer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Label the author's own appeal
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ITEM: ${{ github.event.issue.number }}
+          COMMENTER: ${{ github.event.comment.user.id }}
+          COMMENT: ${{ github.event.comment.body }}
+        run: node scripts/registry/upkeep.mjs appeal
+
+  sweep:
+    if: ${{ github.event.schedule == '41 * * * *' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    name: ${{ github.event_name == 'workflow_run' && 'Agreement check' || github.event_name == 'workflow_dispatch' && 'Manual request' || 'Hourly' }} · Start what waits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: registry-sweep
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Start each waiting listing and report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          START: ${{ github.event_name == 'workflow_run' && 'agreed' || 'sweep' }}
+        run: node scripts/registry/upkeep.mjs "$START"
+
+  gone:
+    if: ${{ github.event.schedule == '17 10 * * *' || github.event_name == 'workflow_dispatch' }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Mark gone listings, keep the adds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Mark listings whose repository or commit is gone, and keep the adds
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/registry/upkeep.mjs gone

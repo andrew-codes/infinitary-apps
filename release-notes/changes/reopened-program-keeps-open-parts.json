@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "reopened-program-keeps-open-parts",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Reopening the app keeps a program's unanswered question",
+      "body": "When you quit while part of a program was asking you something, waiting or still working, reopening the app could close that part, take its question down and start the next part without your answer. The part and its card now stay as you left them, and the program goes on once the part is settled. When a program ends and drops a part that was still asking, the first mate now hears which question was lost, so it can ask you again.",
+      "noPicture": "No screen changes: a card that used to disappear after reopening stays where it was.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

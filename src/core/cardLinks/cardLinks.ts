@@ -9,11 +9,15 @@ import {
   type CardLinkView,
   type CardShareState,
   cardShareable,
+  LINK_PREVIEW_WAIT_MS,
+  type LinkPost,
   type ShareChoices,
   type ShareLook,
   type SharePreviewResult,
 } from "@shared/cardLinks";
 import type { Card } from "@shared/cards";
+import { PrivateDetailFinder } from "@shared/privateDetails";
+import { cardCarriesScripts } from "@shared/share/cardScripts";
 import {
   base64url,
   fromBase64url,
@@ -27,18 +31,43 @@ import type { UpdateChannel } from "@shared/updateChannel";
 import { type CardFileReader, cardCopy, cardDigest } from "./cardCopy";
 import type { CardLinkRow, CardLinkStore } from "./cardLinkStore";
 import { shareFingerprint } from "./fingerprint";
-import { hideIn, PrivateDetailFinder } from "./privateDetails";
-import type { ShareServiceClient } from "./shareService";
+import {
+  fitsPost,
+  type LinkPostWords,
+  type LinkPreviewDrawer,
+  type PostWords,
+  postId,
+  postWords,
+  previewCode,
+  SEALED_WORDS,
+  sealPreview,
+} from "./linkPreview";
+import { hideIn, hideWords } from "./privateDetails";
+import type { ServiceAnswer, ServiceStatus, ShareServiceClient } from "./shareService";
 
 /**
  * Cards shared as links (docs/card-links.md, "Sharing from the app"): the one place a card's copy is built, sealed
  * and sent, on the first mate's computer, whichever window asked. A copy leaves only on `create` and `update`, the
  * Share panel's Create link and Update link; every other door reads, ends a link or closes its voting, and sends no
- * part of a card.
+ * part of a card. The two doors that send a copy also send the link's own preview, which the service can open while it
+ * answers the link's address, and only the one the press says its panel showed (`ShareLook.post`).
  */
 
 /** How long the service's answer to whether sharing is open holds before a card's menu asks again. */
 const STATUS_HOLDS_MS = 10 * 60_000;
+/** How many drawn previews are kept for the press that sends one: a panel redraws as its choices change. */
+const DRAWN_KEPT = 12;
+const DAY_MS = 24 * 60 * 60_000;
+
+/** A preview the panel was shown, until a press sends it or newer ones take its place. */
+type DrawnPreview = {
+  id: string;
+  cardId: string;
+  words: PostWords;
+  picture: Buffer;
+  /** When the link closes, as the words say. */
+  until: number;
+};
 
 export type CardLinksDeps = {
   store: CardLinkStore;
@@ -58,6 +87,8 @@ export type CardLinksDeps = {
   /** The names of the first mate's computers, which the panel finds as private details. */
   computerNames: () => string[];
   readFile: CardFileReader;
+  /** The host's drawer of a link's own preview; without one, as on a host with no window, every link shows Sealed. */
+  drawer?: LinkPreviewDrawer;
   now: () => number;
   emit: (view: CardLinksView) => void;
   /**
@@ -65,12 +96,28 @@ export type CardLinksDeps = {
    * against it (`CardLinkInput.shared`).
    */
   shared?: (row: CardLinkRow, copy: Pick<SharedCard, "html" | "buttons">) => Promise<void>;
+  /**
+   * Create link made a new link, whichever window or phone pressed it: Diagnostics' `card_link_created`, which carries
+   * nothing of the card or the link (docs/card-links.md, "What is counted").
+   */
+  created?: () => void;
   /** Purge task data removed cards: what came in for them goes too (`CardLinkInput.forgetGoneCards`). */
   cardsGone?: () => void;
 };
 
+const sameWords = (a: PostWords, b: PostWords): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const wait = (ms: number): Promise<void> =>
+  new Promise((done) => {
+    setTimeout(done, ms).unref();
+  });
+
 export class CardLinks {
-  private status: { open: boolean; at: number } | undefined;
+  private status: (ServiceStatus & { at: number }) | undefined;
+  /** The newest previews drawn, oldest first. */
+  private drawn: DrawnPreview[] = [];
+  /** A preview still on its way after Create link answered; the next press waits for it to land. */
+  private sending: Promise<void> = Promise.resolve();
   /** One send at a time, so two windows pressing at once never make two links or race an update. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -82,6 +129,7 @@ export class CardLinks {
    */
   private serial<T>(work: () => Promise<T>): Promise<T> {
     const run = async () => {
+      await this.sending;
       await this.tellDecisions();
       return work();
     };
@@ -93,8 +141,10 @@ export class CardLinks {
   private allowance(): CardLinkAllowance {
     const now = this.deps.now();
     const inUse = this.deps.store.open(now).length;
-    const first = this.deps.store.fingerprint()?.firstLinkAt ?? null;
+    const saved = this.deps.store.fingerprint();
+    const first = saved?.firstLinkAt ?? null;
     const grows = first === null ? undefined : first + CARD_LINK_FIRST_WEEK.lengthMs;
+    if (saved?.unlimited) return { inUse, ...CARD_LINK_ALLOWANCE, unlimited: true };
     if (grows !== undefined && now >= grows) return { inUse, ...CARD_LINK_ALLOWANCE };
     return {
       inUse,
@@ -106,11 +156,12 @@ export class CardLinks {
 
   private viewOf(row: CardLinkRow): CardLinkView {
     const card = this.deps.card(row.cardId);
+    const linkKey = row.preview === "none" ? undefined : fromBase64url(row.linkKey);
     return {
       id: row.id,
       cardId: row.cardId,
       title: row.title,
-      url: this.deps.client.linkUrl(row.id, row.linkKey),
+      url: this.deps.client.linkUrl(row.id, row.linkKey, linkKey && previewCode(linkKey)),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       expiresAt: row.expiresAt,
@@ -118,6 +169,7 @@ export class CardLinks {
       changed: card ? cardDigest(card) !== row.sharedDigest : false,
       decided: row.decided !== null,
       showDecision: row.showDecision,
+      ...(row.preview === "none" ? {} : { preview: row.preview }),
     };
   }
 
@@ -133,14 +185,18 @@ export class CardLinks {
     this.deps.emit(this.view());
   }
 
-  /** Whether the share service takes links, asked at most once in `STATUS_HOLDS_MS`; false while it cannot be reached. */
-  private async open(): Promise<boolean> {
+  /** What the share service takes, asked at most once in `STATUS_HOLDS_MS`; nothing while it cannot be reached. */
+  private async service(): Promise<ServiceStatus> {
     const now = this.deps.now();
-    if (this.status && now - this.status.at < STATUS_HOLDS_MS) return this.status.open;
-    const answer = await this.deps.client.open(this.deps.channel);
-    if (!answer.ok) return this.status?.open ?? false;
-    this.status = { open: answer.value, at: now };
+    if (this.status && now - this.status.at < STATUS_HOLDS_MS) return this.status;
+    const answer = await this.deps.client.status(this.deps.channel);
+    if (!answer.ok) return this.status ?? { open: false, previews: false };
+    this.status = { ...answer.value, at: now };
     return answer.value;
+  }
+
+  private async open(): Promise<boolean> {
+    return (await this.service()).open;
   }
 
   private shareable(card: Card | undefined): card is Card {
@@ -201,6 +257,99 @@ export class CardLinks {
     };
   }
 
+  private wordsOf(
+    cardId: string,
+    copy: Pick<SharedCard, "author" | "language" | "html" | "buttons">,
+    hide: readonly string[],
+    until: number,
+  ): Promise<PostWords> {
+    return postWords(copy, {
+      until,
+      answered: this.deps.answeredWith(cardId) !== undefined,
+      hidden: (text) => hideWords(text, hide) !== text,
+    });
+  }
+
+  /**
+   * What a post or chat would show for the card's link with these choices: the picture drawn from the finished copy
+   * and kept for the press that sends it, or Sealed and why. It sends nothing.
+   */
+  async post(cardId: string, choices: ShareChoices, look: ShareLook): Promise<LinkPost> {
+    const card = this.deps.card(cardId);
+    const { drawer } = this.deps;
+    if (!drawer || !card || this.refusalBefore(card) || !(await this.service()).previews)
+      return { offered: false };
+    const on = this.deps.store.previewsOn();
+    const sealed = async (why: "off" | "scripts" | "failed"): Promise<LinkPost> => ({
+      offered: true,
+      on,
+      sealed: why,
+      ...SEALED_WORDS,
+      picture: (await drawer.sealed()).toString("base64"),
+    });
+    if (!on) return sealed("off");
+    const copy = this.copyOf(card, choices, look);
+    if (copy.scripts) return sealed("scripts");
+    const row = this.deps.store.forCard(cardId, this.deps.now());
+    const days = Math.min(choices.days, this.allowance().days);
+    const until = row?.expiresAt ?? this.deps.now() + days * DAY_MS;
+    const words = await this.wordsOf(cardId, copy.shared, choices.hide, until);
+    const same = this.drawn.find((one) => sameWords(one.words, words));
+    const picture = same?.picture ?? (await drawer.draw(words.picture).catch(() => undefined));
+    if (!picture || !fitsPost(picture)) return sealed("failed");
+    const id = postId(words.post, picture);
+    this.drawn = [
+      ...this.drawn.filter((one) => one.id !== id || one.cardId !== cardId),
+      { id, cardId, words, picture, until },
+    ].slice(-DRAWN_KEPT);
+    const { title, description } = words.post;
+    return { offered: true, on, id, title, description, picture: picture.toString("base64") };
+  }
+
+  /** The switch Preview in posts and chats, kept for every next link; an open link changes on Update link. */
+  postSwitch(on: boolean): { ok: true } {
+    this.deps.store.switchPreviews(on);
+    return { ok: true };
+  }
+
+  /**
+   * The preview a press sends: the one it says its panel showed, and only while the switch is on and the copy being
+   * sent still gives the very words it was drawn from. Anything else leaves the link Sealed.
+   */
+  private async postToSend(
+    cardId: string,
+    copy: SharedCard,
+    choices: ShareChoices,
+    look: ShareLook,
+    until: number,
+  ): Promise<{ post: LinkPostWords; picture: Buffer } | undefined> {
+    const shown = this.drawn.find((one) => one.id === look.post && one.cardId === cardId);
+    if (!shown || !this.deps.store.previewsOn() || cardCarriesScripts(copy.html)) return undefined;
+    // The panel counted the days from when it drew, so the link closes a little later than its words were made for.
+    if (Math.abs(until - shown.until) > DAY_MS) return undefined;
+    const words = await this.wordsOf(cardId, copy, choices.hide, shown.until);
+    return sameWords(words, shown.words)
+      ? { post: shown.words.post, picture: shown.picture }
+      : undefined;
+  }
+
+  /** Sends a link's own preview and keeps what the service then holds; a refusal leaves what it held before. */
+  private async sendPreview(
+    row: CardLinkRow,
+    linkKey: Uint8Array,
+    { post, picture }: { post: LinkPostWords; picture: Buffer },
+  ): Promise<ServiceAnswer<null>> {
+    this.deps.store.preview(row.id, "unsure");
+    const code = previewCode(linkKey);
+    const sent = await this.deps.client.putPreview(row.id, row.owner, () =>
+      sealPreview(code, post, picture),
+    );
+    if (sent.ok) this.deps.store.preview(row.id, "kept");
+    else if (sent.refusal !== "unreachable" && row.preview === "none")
+      this.deps.store.preview(row.id, "none");
+    return sent;
+  }
+
   /** The copy sealed under a link's key, or why it cannot leave. */
   private async sealed(
     card: Card,
@@ -244,7 +393,10 @@ export class CardLinks {
       if (look.seen !== cardDigest(card)) return { ok: false, refusal: "changed" };
       if (!(await this.open())) return { ok: false, refusal: "closed" };
       const allowance = this.allowance();
-      if (allowance.inUse >= allowance.links) return { ok: false, refusal: "open-links" };
+      // The first week's smaller number is the service's to refuse: a first mate it holds to no first week learns so only
+      // from its answer to a new link, and would otherwise be stopped here before it could.
+      if (!allowance.unlimited && allowance.inUse >= CARD_LINK_ALLOWANCE.links)
+        return { ok: false, refusal: "open-links" };
       const linkKey = newShareKey();
       const sealed = await this.sealed(card, choices, look, linkKey);
       if (!sealed.ok) return sealed;
@@ -252,9 +404,15 @@ export class CardLinks {
       const days = Math.min(choices.days, allowance.days);
       const made = await this.deps.client.create(sealed.bytes, fingerprint, days);
       if (!made.ok) {
-        if (made.refusal === "closed") this.status = { open: false, at: now };
+        if (made.refusal === "closed") this.status = { open: false, previews: false, at: now };
+        if (made.refusal === "open-links") {
+          // The service counts again, so the app's own count comes back with it.
+          this.deps.store.countLifted(false);
+          this.changed();
+        }
         return made;
       }
+      this.deps.store.countLifted(made.value.unlimited);
       const at = this.deps.now();
       const row: CardLinkRow = {
         id: made.value.id,
@@ -271,15 +429,26 @@ export class CardLinks {
         showDecision: false,
         decided: null,
         decidePending: false,
+        preview: "none",
       };
       this.deps.store.add(row);
       this.deps.store.firstLinkMade(at);
+      this.deps.created?.();
       await this.deps.shared?.(row, sealed.shared);
       // A past card shared after it was answered: its page closes voting from the start.
       const answered = this.deps.answeredWith(cardId);
       if (answered) {
         this.deps.store.decided(row.id, answered.said?.trim() ?? "");
         await this.tellDecisions();
+      }
+      const post = await this.postToSend(cardId, sealed.shared, choices, look, row.expiresAt);
+      if (post) {
+        // Every later press waits for this, so a write or view update that throws must not leave it failed; the link
+        // then stays unsure, and Update link is offered.
+        this.sending = this.sendPreview(row, linkKey, post)
+          .then(() => this.changed())
+          .catch(() => undefined);
+        await Promise.race([this.sending, wait(LINK_PREVIEW_WAIT_MS)]);
       }
       this.changed();
       const kept = this.deps.store.get(row.id);
@@ -301,6 +470,17 @@ export class CardLinks {
       const keptDays = { ...choices, days: row.choices.days };
       const sealed = await this.sealed(card, keptDays, look, linkKey);
       if (!sealed.ok) return sealed;
+      // The preview goes first, so a failure in between never leaves an older one saying what the card no longer does.
+      const post = await this.postToSend(row.cardId, sealed.shared, keptDays, look, row.expiresAt);
+      const sent = post && (await this.sendPreview(row, linkKey, post));
+      if (!sent?.ok && this.deps.store.get(row.id)?.preview !== "none") {
+        const taken = await this.deps.client.deletePreview(row.id, row.owner);
+        if (!taken.ok) {
+          if (taken.refusal === "gone") this.forget(row.id);
+          return taken;
+        }
+        this.deps.store.preview(row.id, "none");
+      }
       const replaced = await this.deps.client.replace(row.id, row.owner, sealed.bytes);
       if (!replaced.ok) {
         if (replaced.refusal === "gone") this.forget(row.id);

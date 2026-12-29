@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-ready-time",
+      "reason": "Alpha-only freeze recorder: each line of the local freeze record also says how long the main thread was ready to run and had no processor, or why that is unknown. Nothing on screen changes, and no other build runs the recorder."
+    }
+  ]
+}

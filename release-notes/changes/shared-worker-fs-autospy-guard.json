@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "shared-worker-fs-autospy-guard",
+      "reason": "Test-only: the shared unit workers' setup now fails a file that leaves Vitest spies on node:fs's own objects, and the one shared file that left them runs in its own worker, so a later file's read streams no longer hang; no app behavior changes."
+    }
+  ]
+}

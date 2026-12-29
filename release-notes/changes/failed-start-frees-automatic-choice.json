@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "failed-start-frees-automatic-choice",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A task that could not start can run on another computer",
+      "body": "When Automatic chose a computer for a task and the start there was refused before anything was made, the task now goes back to your backlog as never started. Your first mate can set the computer it runs on, and its next start can choose another computer. Before, the task stayed tied to the computer that refused it, so asking it to run elsewhere was refused. A start that had already begun making the task's working copy still tries again on the same computer.",
+      "noPicture": "Only a task that could not start looks different: its Runs on in Task Details reads Automatic instead of the computer that refused it, and its Tasks row drops the catching up tag that tied it to that computer. The fix is where the task may run next, not a new view.",
+      "noDocsSite": "The docs site does not describe what happens to Automatic's choice when a start fails, so no page becomes untrue.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

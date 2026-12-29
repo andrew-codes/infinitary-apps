@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "held-folder-read-keeps-app-answering",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "A macOS folder question no one can see no longer freezes the app",
+      "body": "When the first mate looked for a project on a Mac used without a screen, macOS could ask whether Infinitary may open your Documents folder, and nobody was there to answer. Until someone did, the whole app stopped: your phone and other computers could not reach it and the first mate's turn sat waiting. Now the search goes on with the folders it can read, and after a few seconds the first mate hears that macOS is asking about that folder on the Mac's own screen. You can answer there or through Screen Sharing, or give Infinitary Full Disk Access. Adding a project from such a folder does the same.",
+      "noPicture": "Nothing on screen changes; what changed is that the app keeps answering while macOS waits, and what the first mate is told.",
+      "noDocsSite": "The docs site does not describe how the first mate searches the disk for a project.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

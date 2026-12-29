@@ -1,6 +1,6 @@
 import { hasChangeRequests } from "@shared/forge";
 import { hostedPresentation } from "@shared/presentationDestination";
-import { type Forge, type ForgePull, isForkReview } from "../forge";
+import type { Forge, ForgePull } from "../forge";
 import { currentChange } from "../storage/changeProjection";
 import type { TaskService } from "../tasks/taskService";
 import { numberLabel } from "./changeContext";
@@ -29,8 +29,9 @@ function storyPullNumber(
 ): number | undefined {
   const record = tasks.get(taskId);
   if (!record?.branch || !hasChangeRequests(forge.kind)) return undefined;
-  const target = record.delivery?.checkTarget;
-  if (target && isForkReview(target)) return undefined;
+  // A reviewed fork's story is a comment on the contributor's numbered
+  // request (INF-18750): its ledger is on the fork's branch, as the task's
+  // current change.
   const current = currentChange(record.delivery, record.branch);
   if (current.number === undefined || current.branch !== branch) return undefined;
   const ledger = tasks.delivery.changePresentation(taskId, branch);

@@ -16,8 +16,10 @@ import { type Core, startCore } from "./index";
 import { appPathsFor } from "./paths";
 import { catalogRefreshesSettled } from "./pi/modelRuntime";
 import { openDatabase } from "./storage/db";
+import { savedWorkPage } from "./storage/savedWork";
 import { seedTask } from "./tasks/seedTask";
 import { TaskService } from "./tasks/taskService";
+import { TIMELINE_CAP } from "./tasks/timelineCompaction";
 import { git } from "./workspace/git";
 import { seedProject } from "./workspace/seedProject";
 import { awayCopyRefFor, keptRefFor, OLDER_KEPT_REF_PREFIX } from "./workspace/workspaceService";
@@ -174,6 +176,62 @@ it("makes the saved-work refs a move left behind again at launch, and never move
     async () => expect(await refs(shop)).toEqual({ ...wanted, [keptRefFor("twice")]: elsewhere }),
     { timeout: 20_000, interval: 50 },
   );
+});
+
+// The captain's ask of Dec 25, 2026 (#1784's follow-up): an earlier version
+// folded the note naming where a long task's work was saved, so nothing could
+// start from it, though its ref was there. A launch puts the note back.
+it("finds a lost save again by its ref at launch, and only one its close made", async () => {
+  userDataDir = scratchDir("infinitary-lost-save-");
+  quotaDir = quotaFixture("infinitary-lost-save-quota-");
+  process.env.PI_OFFLINE = "1";
+  const shop = join(scratchDir("infinitary-lost-save-shop-"), "shop");
+  const saves = await projectWith(shop, ["lost", "earlier", "whole", "later"].map(keptRefFor));
+  const db = openDatabase(userDataDir);
+  let now = Date.now() - 60_000;
+  const tasks = new TaskService({ db, now: () => now });
+  seedProject(db, { id: "shop", name: "shop", path: shop });
+  const close = (service: TaskService, id: string) => {
+    service.close(id, { status: "dropped", reason: "discarded", actor: "captain" });
+    service.placement.markWorkspaceRemoved(id);
+  };
+  // "later" stays open for the first launch.
+  for (const id of ["lost", "earlier", "gone", "whole", "later"]) {
+    seedTask(tasks, { id, title: `Work ${id}`, status: "idle", repoId: "shop" });
+    // Only a folded history can have lost a line.
+    if (id !== "whole")
+      for (let line = 0; line <= TIMELINE_CAP; line += 1) tasks.noteProgress(id, `Step ${line}.`);
+    // "earlier" closed after the commit on its ref was made: not that close's save.
+    now = id === "earlier" ? Date.now() + 60_000 : Date.now() - 60_000;
+    if (id !== "later") close(tasks, id);
+  }
+  db.close();
+
+  const named = () => {
+    const read = openDatabase(userDataDir);
+    try {
+      return savedWorkPage(read, 0, 10).saves.map(({ ref, sha }) => [ref, sha]);
+    } finally {
+      read.close();
+    }
+  };
+  const saveOf = (id: string) => [keptRefFor(id), saves.get(keptRefFor(id))?.[0]];
+  expect(named()).toEqual([]);
+  const wanted = [saveOf("lost")];
+  core = await startCore(fakeHost(userDataDir).host);
+  await vi.waitFor(() => expect(named()).toEqual(wanted), { timeout: 20_000, interval: 50 });
+  await core.dispose();
+  // The next launch finds the one lost since, and names the first no second time.
+  const reopened = openDatabase(userDataDir);
+  close(new TaskService({ db: reopened, now: () => now }), "later");
+  reopened.close();
+  core = await startCore(fakeHost(userDataDir).host);
+  await vi.waitFor(() => expect(named()).toContainEqual(saveOf("later")), {
+    timeout: 20_000,
+    interval: 50,
+  });
+  await core.dispose();
+  expect(named()).toEqual([saveOf("lost"), saveOf("later")]);
 });
 
 /** The arguments of each git started so far, in order, as git's own trace names them. */

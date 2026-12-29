@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "browser-door",
+      "kind": "feature",
+      "title": "Control from a web browser",
+      "body": "Settings -> Devices has Control from a web browser: open its one-use link, and the browser shows the same window as the desktop app, with its cards, pictures and panels. On this computer it opens at localhost. On another computer on your Tailscale network it opens at this computer's Tailscale name over HTTPS, once you turn on HTTPS certificates for the network. Each paired browser has its own row with Remove, which shuts it out at once. Dictation, the overlay key, the file viewer, the Dock, Start at login and updates stay with the desktop app.",
+      "area": "devices",
+      "picture": {
+        "dark": "browser-door-dark.webp",
+        "light": "browser-door-light.webp",
+        "alt": "Settings, Devices with Control from a web browser open: a one-use link for this computer, a line saying it gets an HTTPS certificate for its Tailscale name, and a notice that the name will appear in public certificate logs"
+      },
+      "docsSite": [
+        "your-other-computers"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

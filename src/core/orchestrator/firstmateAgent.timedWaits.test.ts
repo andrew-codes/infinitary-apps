@@ -63,7 +63,9 @@ describe("a time the first mate set reads in the captain's zone with its reason 
     expect(held).not.toContain("2026-12-13T11:30");
 
     const words = `held until Sun, Dec 13, 3:30 AM PST: ${REASON}`;
-    const crew = JSON.parse(text(await tools.get("crew_status")?.execute("crew", {}))) as {
+    const crew = JSON.parse(
+      text(await tools.get("crew_status")?.execute("crew", { task_id: "heavy" })),
+    ) as {
       taskId: string;
       hold?: string;
     }[];
@@ -104,13 +106,15 @@ describe("a time the first mate set reads in the captain's zone with its reason 
     });
 
     const words = `starts Sat, Dec 12, 3:30 AM PST: ${REASON}`;
-    const crew = JSON.parse(text(await tools.get("crew_status")?.execute("crew", {}))) as {
+    const crew = JSON.parse(
+      text(await tools.get("crew_status")?.execute("crew", { task_id: queued?.id })),
+    ) as {
       taskId: string;
       gate?: string;
       hold?: string;
     }[];
     const entry = crew.find((row) => row.taskId === queued?.id);
-    expect(entry?.gate).toBe("Waiting for its start time · since Dec 11, 8:00 PM");
+    expect(entry?.gate).toBe("Starts Dec 12, 3:30 AM");
     expect(entry?.hold).toBe(words);
     const byKey = readTaskQueryText(
       text(await tools.get("tasks")?.execute("read", { key: queued?.key })),

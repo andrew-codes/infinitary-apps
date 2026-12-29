@@ -90,6 +90,17 @@ describe("the holds registry check", () => {
         '"decisions" reads fixed, record; the registry holds it soft, record',
       ),
     ]);
+    for (const drift of ["close | captain, outside", "close, merge | captain"]) {
+      const changed = docs.replace(
+        "`decisions` | soft | record | close, merge | captain, outside |",
+        `\`decisions\` | soft | record | ${drift} |`,
+      );
+      expect(holdProblems(HOLDS, sites, changed)).toEqual([
+        expect.stringContaining(
+          '"decisions" must list actions close, merge and owners captain, outside',
+        ),
+      ]);
+    }
     const missing = docs.replace(/^\| `decisions` \|.*\n/m, "");
     expect(holdProblems(HOLDS, sites, missing)).toEqual([
       expect.stringContaining('"The holds" table lists'),

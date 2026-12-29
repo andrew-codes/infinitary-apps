@@ -24,7 +24,10 @@ export type SeatTestSpec = {
   claudeDir?: string;
   binding: SeatBinding;
   model: { provider: string; id: string };
+  /** What the model is served, a tool of the test's own standing in for the command tool. */
   tools: readonly BoundTool[];
+  /** The tools its commands run; absent holds none. */
+  commands?: readonly BoundTool[];
   instructions?: ServedInstructions;
   resume?: SessionResume;
   /** A summary rule in place of the one the seat builds from the person's Settings choice. */
@@ -43,6 +46,7 @@ export function seatSpec(input: SeatTestSpec): SessionSpec {
     binding: input.binding,
     model: input.model,
     tools: input.tools,
+    commands: input.commands ?? [],
     ...(input.instructions ? { instructions: input.instructions } : {}),
     ...(input.resume ? { resume: input.resume } : {}),
     ...(input.compaction ? { compaction: input.compaction } : {}),

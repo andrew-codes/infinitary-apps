@@ -1,19 +1,120 @@
 name: A Linux package check's system image
 description: >-
-  Pull the image a Linux package check runs its system in, from Docker Hub or,
-  when Docker Hub refuses, from another registry that serves the same image,
-  and name it as Docker Hub does, so the check's own docker run finds it on
-  the runner (pull.sh; docs/linux-packages.md, "The checks").
+  Put the filled image a Linux package check installs in on the runner, named
+  as Docker Hub names its base, so the check's own docker run finds it and
+  asks no registry or mirror. The image comes from the Actions cache; where
+  the cache holds none for these packaging files, this fills one first
+  (fill.sh), and only a run on main saves what it filled
+  (docs/linux-packages.md, "The images").
 inputs:
   image:
-    description: The image as Docker Hub names it, such as ubuntu:26.04 or opensuse/leap:16.0
+    description: The base image as Docker Hub names it, such as ubuntu:26.04 or opensuse/leap:16.0
     required: true
+  system:
+    description: The check's system, which picks the packages the image holds (ubuntu, fedora, opensuse, arch or appimage)
+    required: true
+  packages:
+    description: Folder of the packages, with the Arch recipe, that a fill downloads the dependencies of, built from the packaging files checked out here, which the entry's key names; empty means this only reads the cache and fails on a miss
+    default: ""
+  tooling:
+    description: Checkout whose scripts/ and .github/actions/ hold the fill's own copies, such as the workflow's own commit
+    default: .
+  refresh:
+    description: What the cache key ends with; a daily fill passes its date and run, so each run saves a new image that replaces the day before's
+    default: run
+  newest-only:
+    description: Read only the entry this refresh names, rather than the newest for these packaging files, so a daily fill refreshes a day-old entry
+    default: "false"
+  lookup-only:
+    description: Only fill when missing, saving on main, and load nothing
+    default: "false"
+  prune:
+    description: Delete this branch's older entries for the system once the new one is saved; a daily fill on main sets it
+    default: "false"
 runs:
   using: composite
   steps:
-    # The script beside this action, so a stable that checks out its alpha's
-    # older source still pulls this way.
+    - id: key
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        SYSTEM: ${{ inputs.system }}
+        HASH: ${{ hashFiles('electron-builder.yml', 'electron-builder.linux.yml', 'packaging/linux/**', 'scripts/check-linux-package.sh', 'scripts/linux-store-case.sh', 'scripts/linux-recipes.ts', format('{0}/.github/actions/linux-check-image/**', inputs.tooling), format('{0}/scripts/apt-next-mirror.sh', inputs.tooling), format('{0}/scripts/package-check-attempts.sh', inputs.tooling)) }}
+        REFRESH: ${{ inputs.refresh }}
+      run: |
+        # One entry for each chip, system and base image, whose key names the packaging files it was filled for.
+        prefix="linux-check-image-v1-${RUNNER_ARCH}-${SYSTEM}-${IMAGE//[^A-Za-z0-9._-]/-}-"
+        # The cache saves and restores the image under a path relative to the
+        # workspace, the same on every kind of runner, so each reads the
+        # entries the others saved (docs/testing.md, "One cache path on every
+        # runner"); the last step loads it and removes it.
+        kept=.actions-cache/linux-check-image
+        rm -rf "${GITHUB_WORKSPACE:?}/$kept"
+        {
+          echo "prefix=$prefix"
+          echo "hash=${prefix}${HASH}-"
+          echo "key=${prefix}${HASH}-${REFRESH}"
+          echo "kept=$kept"
+          echo "path=$kept/image.tar"
+          echo "file=$GITHUB_WORKSPACE/$kept/image.tar"
+        } >> "$GITHUB_OUTPUT"
+    - id: cached
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+        # The newest image filled for these packaging files, so a check reads
+        # yesterday's when today's has not been filled yet.
+        restore-keys: ${{ inputs.newest-only != 'true' && steps.key.outputs.hash || '' }}
+        lookup-only: ${{ inputs.lookup-only }}
+    - id: fill
+      if: steps.cached.outputs.cache-matched-key == ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        SYSTEM: ${{ inputs.system }}
+        PACKAGES: ${{ inputs.packages }}
+        TOOLING: ${{ inputs.tooling }}
+        FILE: ${{ steps.key.outputs.file }}
+      run: |
+        if [ -z "$PACKAGES" ]; then
+          echo "::error title=No image for $SYSTEM::No image of $IMAGE is filled for these packaging files; the daily fill (check-images.yml) or a run of linux-packages.yml fills it."
+          exit 1
+        fi
+        TOOLING="$TOOLING" bash "$GITHUB_ACTION_PATH/fill.sh" "$SYSTEM" "$IMAGE" "$PACKAGES" "$FILE"
+    # Another ref restores only its own entries and main's, and each image serves only the job that filled it, so a
+    # branch's or a pull request's copy would help only its own reruns. At 300 to 470 MB a system, one version's 13
+    # take about 5 GB, and past the project's cache limit GitHub evicts the least recently used entries, main's included.
+    - id: save
+      if: steps.fill.outcome == 'success' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+    - if: steps.save.outcome == 'success' && inputs.prune == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PREFIX: ${{ steps.key.outputs.prefix }}
+        KEY: ${{ steps.key.outputs.key }}
+      run: |
+        # Only after the new entry is saved, so a fill that failed leaves the last good image in place.
+        gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 --json id,key \
+          --jq ".[] | select(.key != \"$KEY\") | .id" | while read -r id; do
+          gh cache delete "$id"
+        done
     - shell: bash
       env:
         IMAGE: ${{ inputs.image }}
-      run: bash "$GITHUB_ACTION_PATH/pull.sh" "$IMAGE"
+        SYSTEM: ${{ inputs.system }}
+        FILE: ${{ steps.key.outputs.file }}
+        KEPT: ${{ steps.key.outputs.kept }}
+        LOOKUP_ONLY: ${{ inputs.lookup-only }}
+      run: |
+        if [[ "$LOOKUP_ONLY" != true ]]; then
+          docker load -i "$FILE"
+          docker tag "infinitary-check-image/${IMAGE//[^A-Za-z0-9._-]/-}-$SYSTEM:filled" "$IMAGE"
+        fi
+        rm -rf "${GITHUB_WORKSPACE:?}/${KEPT:?}"
+        rmdir "$GITHUB_WORKSPACE/.actions-cache" 2>/dev/null || true

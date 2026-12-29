@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "second-github-account-on-a-work-computer",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Each GitHub account on a computer that runs work signs in and out on its own",
+      "body": "In Settings → Integrations, a computer that runs work for you and is signed in to GitHub now has a GitHub button in its group to add another account. Signing out a second account now works, and a sign-out that is refused says why under its row. When a task waits for an account that computer is not signed in to, the card's button starts that sign-in. A code to enter shows once, not under every account.",
+      "picture": {
+        "dark": "second-github-account-on-a-work-computer-dark.webp",
+        "light": "second-github-account-on-a-work-computer-light.webp",
+        "alt": "Settings, Integrations: the group of a computer that runs work, with two GitHub accounts signed in, each on its own row, and a GitHub button below them to add another"
+      },
+      "docsSite": ["integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

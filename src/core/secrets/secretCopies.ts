@@ -66,13 +66,16 @@ export class SecretCopies {
   async pairedCopy(
     paired: string,
     { ref, version, revision, proof }: PairedCopyInput,
+    active: () => boolean = () => true,
   ): Promise<PairedCopyAnswer> {
     const ready = this.ready;
     if (!ready) return { state: "unavailable" };
     const request = `clipboard:${paired}`;
     const digest = sha256(canonical({ copy: ref, version, revision, paired }));
     const eligible = () =>
-      ready.authority.authority.devices.filter((device) => device.paired === paired);
+      active()
+        ? ready.authority.authority.devices.filter((device) => device.paired === paired)
+        : [];
     if (!proof) {
       return this.options.change(async () => {
         if (!(await this.options.current()) || !eligible().length) return { state: "refused" };
@@ -122,7 +125,7 @@ export class SecretCopies {
         return { method: "remote", device: approver.device, computer: approver.label };
       },
       async (value) => {
-        if (!isUtf8(value)) return false;
+        if (!active() || !isUtf8(value)) return false;
         encoded = value.toString("base64");
         return true;
       },

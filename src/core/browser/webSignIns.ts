@@ -157,6 +157,13 @@ function atOrUnder(site: string, entry: string): boolean {
   return name === above || name.endsWith(`.${above}`);
 }
 
+/** Whether an entry signs a page at `site` in: its own site, one under it, or a sign-in page it passed through. */
+export function coversSite(record: SignedInSite, site: string): boolean {
+  return (
+    atOrUnder(site, record.site) || (record.via ?? []).some((via) => sameSignInSite(via, site))
+  );
+}
+
 export class WebSignIns {
   constructor(
     private readonly root: string,
@@ -196,12 +203,10 @@ export class WebSignIns {
    * address) comes first, then one the page lies under, then the newest.
    */
   find(site: string, prefer?: string): SignedInSite | undefined {
-    const covers = (record: SignedInSite, one: string): boolean =>
-      atOrUnder(one, record.site) || (record.via ?? []).some((via) => sameSignInSite(via, one));
     const rank = (record: SignedInSite): number =>
-      (prefer && covers(record, prefer) ? 2 : 0) + (atOrUnder(site, record.site) ? 1 : 0);
+      (prefer && coversSite(record, prefer) ? 2 : 0) + (atOrUnder(site, record.site) ? 1 : 0);
     return this.records()
-      .filter((record) => covers(record, site))
+      .filter((record) => coversSite(record, site))
       .sort((a, b) => rank(b) - rank(a) || b.savedAt - a.savedAt)[0];
   }
 

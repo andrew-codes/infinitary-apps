@@ -224,7 +224,7 @@ describe("a selected pull request on the way to its merge card", () => {
     at.bringBranchHome.mockResolvedValue(repoDir);
     checkedOut.branch = own.head.branch;
     const ownBranch = await at.service.mergeCard.walk("ab12cd34");
-    expect(ownBranch.stop?.missing).toContain(`check_change({ change: "${own.id}" })`);
+    expect(ownBranch.stop?.missing).toContain(`infinitary-change-axi check --change ${own.id}`);
     await at.service.checkTool.checkForCrew("ab12cd34", { change: own.id });
     expect(at.tasks.get("ab12cd34")?.delivery?.checkTarget).toBeUndefined();
     expect(opens(at)).toBe(0);

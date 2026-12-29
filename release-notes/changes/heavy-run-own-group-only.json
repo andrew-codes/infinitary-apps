@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "heavy-run-own-group-only",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's heavy run can no longer stand for programs that aren't its own",
+      "body": "Infinitary let a crewmate's task claim a place in the line of heavy runs for a program it had not started, even the system's first process. Every other program on the computer then counted as that task's use, canceling that run would have asked all your programs to quit, Infinitary included, and checking on it could freeze Infinitary for several seconds at a time. Now a task can claim only what it started itself, and canceling never reaches anything else. A wrong place saved earlier is dropped when Infinitary opens, without stopping anything.",
+      "noPicture": "No view looks different: only which programs a heavy run can stand for.",
+      "noDocsSite": "No docs site page describes how a heavy run asks for its turn.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

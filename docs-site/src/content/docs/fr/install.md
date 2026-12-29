@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: Installer
 description: Téléchargez la version stable d’Infinitary pour Mac, Linux ou Windows, ou obtenez-la pour iPhone et iPad dans l’App Store.
 ---
@@ -61,7 +46,6 @@ Quand une commande demande plus de mémoire au-delà de cette limite, Windows la
 ## Sur iPhone et iPad {#on-iphone-and-ipad}
 
 Téléchargez Infinitary pour iPhone et iPad dans l’[App Store](https://apps.apple.com/app/infinitary/id6838484382).
-Pour essayer les nouvelles versions en avance, [écrivez à help@getinfinitary.com pour rejoindre TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request).
 Consultez [iPhone et iPad](/fr/iphone-and-ipad/) pour savoir comment rejoindre votre ordinateur.
 
 ## Ce qu’il vous faut {#what-you-need}
@@ -77,12 +61,17 @@ Consultez [iPhone et iPad](/fr/iphone-and-ipad/) pour savoir comment rejoindre v
 ## Votre premier lancement {#your-first-launch}
 
 1. Ouvrez Infinitary.
-   La fenêtre vous accueille et affiche un bouton pour chaque fournisseur.
-2. Choisissez votre fournisseur et connectez-vous comme il le demande : dans votre navigateur, avec un code, ou avec une clé que vous collez.
-3. Dès qu’un abonnement peut répondre, la zone de message s’ouvre et votre second est prêt.
+   Votre second vous accueille et demande où il doit vivre.
+2. Choisissez **Cet ordinateur** pour garder votre second sur l’ordinateur que vous utilisez.
+   Un bouton apparaît pour chaque fournisseur.
+3. Choisissez votre fournisseur et connectez-vous comme il le demande : dans votre navigateur, avec un code, ou avec une clé que vous collez.
+4. Dès qu’un abonnement peut répondre, la zone de message s’ouvre et votre second est prêt.
 
 Installez votre second sur un ordinateur qui reste allumé le plus possible.
 Vos autres appareils ont besoin que votre second soit éveillé.
+Pour qu’il vive sur un autre ordinateur qui reste allumé, choisissez plutôt **Un autre ordinateur**.
+Si votre second tourne déjà sur un autre ordinateur, choisissez **Un qui tourne déjà** pour le contrôler depuis l’ordinateur que vous utilisez.
+Consultez [Premier lancement](/fr/first-launch/) pour chaque choix.
 
 Pour mettre à jour ou supprimer Infinitary plus tard, consultez [Mettre à jour et supprimer Infinitary](/fr/update-and-remove/).
 Si quelque chose ne fonctionne pas, consultez [Obtenir de l’aide](/fr/get-help/).

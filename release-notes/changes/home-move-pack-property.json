@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "home-move-pack-property",
+      "reason": "Only the home move pack integrity test changes how it groups packs and finishes pending writes before cleanup."
+    }
+  ]
+}

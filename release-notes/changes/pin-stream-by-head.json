@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "pin-stream-by-head",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Ask to pin a piece of work and its parts stay together",
+      "body": "When you ask your first mate to pin work that is split into parts, it is now told to pin the main task, which lists its open parts under it in Pinned, instead of pinning every part as a row of its own. You can still ask it to pin a single part.",
+      "noPicture": "Pinned already draws a main task with its parts under it; only which task the first mate pins changes.",
+      "noDocsSite": "The tasks and crewmates page already says that pinning a plan keeps its open parts together under it in Pinned.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

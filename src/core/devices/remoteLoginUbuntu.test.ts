@@ -861,7 +861,7 @@ describe.runIf(SSH_SERVER_AVAILABLE)("adding an Ubuntu computer by its address",
         remote: { ...them.env, PATH: there.path },
         programs: {
           "/etc/os-release": there.osRelease,
-          [UBUNTU_PACKAGE_BIN]: shellWord(program),
+          [UBUNTU_PACKAGE_BIN]: program,
           [`${shellWord("sudo")} ${shellWord("-n")}`]: `${shellWord(there.sudo)} ${shellWord("-n")}`,
         },
       });

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "linux-copy-value-desktop-clipboard",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Copy value on Linux reaches the apps you paste into",
+      "body": "On Linux, when Infinitary's first mate runs in the background, Copy value in Settings → Secrets now puts the value on your desktop's clipboard, so pasting it into another app works. Before, the value went to a clipboard no other app could read, so pasting gave nothing or whatever you had copied earlier, while Settings still said Copied. The value still leaves the clipboard after 90 seconds or when you press Clear now.",
+      "noPicture": "Settings looks the same; the copied value now pastes in other apps.",
+      "noDocsSite": "The Secrets page already says the value goes onto the clipboard of the computer where you confirmed the copy; this fix makes that hold on Linux.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

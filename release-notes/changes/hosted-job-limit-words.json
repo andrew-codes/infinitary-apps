@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "hosted-job-limit-words",
+      "reason": "Corrects this project's own notes on how many hosted check jobs run at once; the app is unchanged."
+    }
+  ]
+}

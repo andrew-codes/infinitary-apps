@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "planned-crash-mac-rule",
+      "reason": "Captain-approved rule for how this project's own planned crash tests run, with no change to the app."
+    }
+  ]
+}

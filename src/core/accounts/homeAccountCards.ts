@@ -37,7 +37,7 @@ export function startHomeAccountCards({
   firstmate,
   scheduleWorkPresentation,
 }: {
-  deviceSignIns: Pick<HomeDevices["signIns"], "view">;
+  deviceSignIns: Pick<HomeDevices["signIns"], "view" | "deviceIds">;
   computerPort: ReturnType<typeof computerPortOf>;
   homeRouting: Pick<HomeRouting, "selectors">;
   tasks: TaskService;
@@ -59,7 +59,9 @@ export function startHomeAccountCards({
   firstmate: Pick<FirstmateAgent, "onCutOffChanged">;
   scheduleWorkPresentation: (trigger?: string) => void;
 }) {
-  const claudeCardIds = () => deviceSignIns.view().map((computer) => computer.deviceId);
+  // Every change to the task record lists the computers, so the list never goes
+  // through `view`, which narrows each report against the kept models in settings.
+  const claudeCardIds = () => deviceSignIns.deviceIds();
   const claudeCards = startHomeClaudeCards({
     computerIds: () => claudeCardIds(),
     computers: () => computerPort,

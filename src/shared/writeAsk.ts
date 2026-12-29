@@ -1,4 +1,5 @@
 import type { ChangeRequestKind } from "./forgeKinds";
+import type { ShareAskFacts } from "./listingShare";
 import { pickedChoice, type ReaderOfferChoice, type ReaderOfferRow } from "./readerOffers";
 
 /**
@@ -26,6 +27,19 @@ export type ForgeWriteAsk = {
   /** Whose sign-in sends it: the project's own host, or the github.com sign-in. */
   via: "project" | "account";
   /**
+   * The account a write through an account goes through, by its sign-in
+   * key (`@shared/forgeAccounts`), where it is not the host's first;
+   * absent on an ask kept before several accounts, which its host's first
+   * account sends.
+   */
+  signIn?: string;
+  /**
+   * The host's permanent number for the account a write through an account
+   * was asked through, where the host named one: the click sends it only
+   * through that same account, whichever key holds it then.
+   */
+  account?: string;
+  /**
    * It addresses the task's own repository where the project lives, as the
    * host's route reads its path, not merely through its sign-in: only such a
    * write may offer a standing yes (docs/forge.md, "A yes that still stands").
@@ -44,6 +58,12 @@ export type ForgeWriteAsk = {
    * strip draws its title and body as readable text, never JSON.
    */
   feedback?: FeedbackAskFacts;
+  /**
+   * A panel or runbook the captain shares (docs/listing-share.md): the click
+   * publishes these files and this listing by the app's own steps, of which
+   * the kept call, the listing's pull request, is the last.
+   */
+  share?: ShareAskFacts;
   /**
    * The host's approval card that lists it: an unsafe data reader's write
    * (docs/agents-reach.md, "An unsafe data reader") joins its task's card of
@@ -69,6 +89,13 @@ export type ForgeWriteAsk = {
   at: number;
   /** When the captain's click took it, set before it was sent: it is never sent again. */
   sentAt?: number;
+  /**
+   * The first ask of the press on an approval card that took it, kept until
+   * the first mate or crewmate that asked was told what came of the press, or
+   * a panel's rows got their timeline lines: a start tells what a stop left
+   * untold (`CardWriteAsks.tellCutPresses`).
+   */
+  untold?: string;
   /** What came of the click: the host's answer, an outcome nobody knows, or nothing sent. */
   outcome?: WriteAskOutcome;
 };
@@ -91,6 +118,7 @@ export type WebReadAsk = {
   card?: string;
   at: number;
   sentAt?: number;
+  untold?: string;
   outcome?: WriteAskOutcome;
 };
 
@@ -125,6 +153,7 @@ export type BuildRowAsk = {
   card?: string;
   at: number;
   sentAt?: number;
+  untold?: string;
   outcome?: WriteAskOutcome;
 };
 
@@ -226,6 +255,13 @@ export type IntegrationAsk = {
   /** The action's input as JSON text, after its schema checked it. */
   input: string;
   /**
+   * How many times its asker changed this waiting call (`withWriteAsk`), as
+   * on a write where a project lives: the change keeps the ask's id, so its
+   * row's Allow box keeps its name and an untick holds, and a click on a
+   * drawing of an earlier revision takes nothing.
+   */
+  revision?: number;
+  /**
    * What Allow for the rest of this task would cover for a crewmate's ask
    * (INF-2993), read from its input when it was asked; absent on the first
    * mate's, a panel's and older kept asks, whose cards offer no such choice.
@@ -246,8 +282,8 @@ export type IntegrationAsk = {
    */
   once?: true;
   /**
-   * The approval card that lists it (INF-2993 piece 2): a crewmate's ask
-   * that arrives while an unanswered card of its task waits for the same
+   * The approval card that lists it (INF-2993 piece 2): an ask that
+   * arrives while an unanswered card of the same asker waits for the same
    * connection joins that card. Absent on asks kept before cards listed
    * several, whose card is `integration-ask-<id>`.
    */
@@ -292,6 +328,7 @@ export type IntegrationAsk = {
   };
   at: number;
   sentAt?: number;
+  untold?: string;
   outcome?: WriteAskOutcome;
 };
 
@@ -482,27 +519,48 @@ export type WriteAskOutcome =
     };
 
 /**
- * How many rows one approval card shows. An ask that finds its task's newest
- * card full starts the next card, which comes up once the captain answers
- * the one before (`IntegrationAsks`). A task keeps every waiting ask: past
- * this many kept asks only the oldest answered ones drop.
+ * How many answered asks a task keeps beside its waiting ones, and how many
+ * rows one ask-ahead request may name. It never limits a card's rows
+ * (`APPROVAL_ROW_LIMIT`) and never drops an ask that still waits.
  */
 export const WRITE_ASK_CAP = 8;
 
 /**
- * Whether `old` is a kept ask the reword `ask` may replace
- * (`GithubWriteInput.replaces`): an unsafe data reader's write still waiting
- * on its approval card, and the same call to the same place whose JSON
- * changes only its words (`WORDING_FIELDS`). A release file, a /feedback
- * report or a validation effect is never reworded.
+ * How many rows one approval card lists, whoever asked. A click carries at
+ * most 256 answers (`cardAnswersSchema`), one per row's box, so a card stays
+ * under that with every row read. An ask that finds its asker's newest card
+ * full starts the next card (`IntegrationAsks`).
  */
-export function replaceableAsk(old: WriteAsk, ask: WriteAsk): old is ForgeWriteAsk {
+export const APPROVAL_ROW_LIMIT = 250;
+
+/**
+ * Whether two integration asks come from one asker: the first mate, the same
+ * panel, or a crewmate, whose asks one task keeps apart from every other's.
+ */
+export function sameAsker(
+  a: Pick<IntegrationAsk, "by" | "panel">,
+  b: Pick<IntegrationAsk, "by" | "panel">,
+): boolean {
+  return a.by === b.by && a.panel?.key === b.panel?.key;
+}
+
+/**
+ * Whether `old` is a kept ask that `ask` may replace: an asker's own waiting
+ * call of the same connection and action, whatever its input
+ * (`replaceableCall`), or an unsafe data reader's write still waiting on its
+ * approval card (`GithubWriteInput.replaces`), the same call to the same
+ * place whose JSON changes only its words (`WORDING_FIELDS`). A release
+ * file, a /feedback report or a validation effect is never reworded.
+ */
+export function replaceableAsk(old: WriteAsk, ask: WriteAsk): boolean {
+  if (old.kind === "integration" && ask.kind === "integration") return replaceableCall(old, ask);
   if (!isForgeWrite(old) || !isForgeWrite(ask)) return false;
   return (
     old.sentAt === undefined &&
     old.card !== undefined &&
     old.file === undefined &&
     old.feedback === undefined &&
+    old.share === undefined &&
     old.validationEffect === undefined &&
     old.kind === ask.kind &&
     old.host === ask.host &&
@@ -510,6 +568,26 @@ export function replaceableAsk(old: WriteAsk, ask: WriteAsk): old is ForgeWriteA
     old.method === ask.method &&
     callPath(old.path) === callPath(ask.path) &&
     sameButWording(old.body, ask.body)
+  );
+}
+
+/** The card an integration ask raises when no open one takes it. */
+export function ownCardId(askId: string): string {
+  return `integration-ask-${askId}`;
+}
+
+/** A place's own question and a row asked ahead run nothing of the asker's to change. */
+export function replaceableCall(
+  old: IntegrationAsk,
+  ask: Pick<IntegrationAsk, "by" | "panel" | "connection" | "action" | "confirm" | "ahead">,
+): boolean {
+  return (
+    old.sentAt === undefined &&
+    old.connection !== undefined &&
+    old.connection === ask.connection &&
+    old.action === ask.action &&
+    sameAsker(old, ask) &&
+    [old, ask].every((one) => one.confirm === undefined && one.ahead === undefined)
   );
 }
 
@@ -575,11 +653,13 @@ export function refuseWaiting(
 /**
  * A task's kept asks with one more, newest first. Past `WRITE_ASK_CAP` kept
  * asks the oldest answered ones drop; a waiting ask never drops, since the
- * captain has not answered it. With `replaces`, the captain asked to reword
- * that waiting write: the new words take its place under its id - its spot
- * in the list, its time and its card - with the next `revision`, and the old
- * words are never sent. Undefined when `replaces` names no write it may
- * replace.
+ * captain has not answered it, nor does one taken whose outcome is not kept
+ * yet, since that record is what says it ran or may have, nor one whose
+ * asker was not told of it yet. With `replaces`,
+ * the asker changes that waiting ask: the new one takes its place under its
+ * id - its spot in the list, its time and its card - with the next
+ * `revision`, and the old one is never sent. Undefined when `replaces` names
+ * no ask it may replace.
  */
 export function withWriteAsk(
   asks: readonly WriteAsk[],
@@ -596,16 +676,29 @@ export function withWriteAsk(
               ...ask,
               id: old.id,
               at: old.at,
-              card: old.card,
-              revision: (old.revision ?? 0) + 1,
+              ...(old.card === undefined ? {} : { card: old.card }),
+              revision: (revisionOf(old) ?? 0) + 1,
             } as WriteAsk)
           : one,
       )
     : [ask, ...asks.filter((one) => one.id !== ask.id)];
   for (let index = next.length - 1; index >= 0 && next.length > WRITE_ASK_CAP; index--) {
-    if ((next[index] as WriteAsk).sentAt !== undefined) next.splice(index, 1);
+    const { sentAt, outcome, untold } = next[index] as WriteAsk;
+    if (sentAt !== undefined && outcome !== undefined && untold === undefined)
+      next.splice(index, 1);
   }
   return next;
+}
+
+/** How many times a kept ask changed while it waited; only a write and an integration call can. */
+export function revisionOf(ask: WriteAsk): number | undefined {
+  return ask.kind === "web" || ask.kind === "build" ? undefined : ask.revision;
+}
+
+/** What the asker hears when `replaces` names no waiting call it may change. */
+export function replacesCallRefusal(askId: string): string {
+  // i18n-exempt: served to the agent as a tool answer
+  return `replaces names ask ${askId}, which is no call of yours still waiting on its approval card with this connection and action, so nothing was kept or sent. Leave replaces out to ask for this call as one more row.`;
 }
 
 /** What the crewmate hears when `replaces` names no waiting write of its task. */

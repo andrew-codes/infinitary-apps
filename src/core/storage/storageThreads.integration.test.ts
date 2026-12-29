@@ -1,11 +1,8 @@
-import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { REPO_ROOT } from "../../../scripts/moduleRunner.ts";
+import { describe, expect, it, vi } from "vitest";
+import { builtToRunAlone } from "../../../tests/helpers/runAlone";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { hostEnv } from "../hostEnv";
 
 // INF-15295: the phone check's parts that ran a crewmate passed their tests
 // and then never ended, until their deadline ended them, because the
@@ -13,52 +10,14 @@ import { hostEnv } from "../hostEnv";
 // process alive. A process that used either thread ends on its own once its
 // last ask is answered, and not before: its answer is printed first.
 
+const runAlone = await builtToRunAlone(
+  "src/core/storage/sqliteThread.ts",
+  "src/core/storage/sessionCopyThread.ts",
+);
+
 /** The completion journal's outbox, as `src/core/storage/sqliteThread.test.ts` opens it. */
 const OUTBOX =
   "PRAGMA journal_mode = WAL; CREATE TABLE outbox (stream TEXT, sequence INTEGER, fact TEXT, PRIMARY KEY (stream, sequence));";
-
-/**
- * Runs `work` in a Node process of its own, after loading `module` through
- * the module runner, once nothing else keeps the process alive (Node's
- * `beforeExit`, after the runner's own last handles ended), so only the
- * thread it starts can keep the process alive while it answers. `work`
- * names the module's exports `thread`, and what it prints is the process's
- * output. The script is a file, as the phone check's are:
- * `--input-type=module` would reach the threads' evaluated source too, where
- * it has no `require`.
- */
-function runAlone(module: string, work: string) {
-  const script = join(scratchDir("infinitary-storage-thread-run-"), "run.mjs");
-  writeFileSync(
-    script,
-    `const { openModuleRunner } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, "scripts/moduleRunner.ts")).href)});
-const runner = await openModuleRunner();
-const thread = await runner.import(${JSON.stringify(join(REPO_ROOT, module))});
-await runner.close();
-process.once("beforeExit", async () => {
-${work}
-});
-`,
-  );
-  const child = spawn(process.execPath, [script], {
-    env: hostEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  onTestFinished(() => {
-    child.kill("SIGKILL");
-  });
-  const ran = { output: "", errors: "", ended: undefined as unknown };
-  child.stdout.on("data", (part) => {
-    ran.output += part;
-  });
-  child.stderr.on("data", (part) => {
-    ran.errors += part;
-  });
-  child.once("exit", (code, signal) => {
-    ran.ended = { code, signal };
-  });
-  return ran;
-}
 
 describe("a plain Node process that used a storage thread", () => {
   it("ends on its own once the database thread answered its last ask", async () => {

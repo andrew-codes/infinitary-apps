@@ -12,8 +12,10 @@ import { settingFrom } from "@shared/envSettings";
  * quit and replace the copy, replaces nothing and never answers, so the
  * real update controller, the crew's save and every request around them run
  * as a release's would (tests/e2e/home-update.spec.ts,
- * tests/e2e/app-follows-home.spec.ts). A packaged build
- * always uses the real driver.
+ * tests/e2e/app-follows-home.spec.ts). The copy carries a disk image's
+ * receipt unless `INFINITARY_MAC_UPDATE_STAND_IN_RECEIPT` names another,
+ * which reads as a release copy with that receipt would, an unconfirmed one
+ * for any word no receipt has. A packaged build always uses the real driver.
  */
 export function macUpdateStandIn(
   env: Readonly<Record<string, string | undefined>>,
@@ -31,8 +33,10 @@ export function macUpdateStandIn(
   let failing = Number(settingFrom(env, "MAC_UPDATE_STAND_IN_FAILS") ?? 0) || 0;
   /** The version last downloaded, the one an install replaces the copy with. */
   let downloaded: string | undefined;
+  const receipt =
+    settingFrom(env, "MAC_UPDATE_STAND_IN_RECEIPT")?.trim() || DIRECT_MAC_INSTALLATION;
   return {
-    installation: parseMacInstallation(DIRECT_MAC_INSTALLATION),
+    installation: parseMacInstallation(receipt),
     check: async () => ({ version, releaseUrl: releaseSource.releaseUrl(version) }),
     // Every version is published here, so a copy following another computer gets its version.
     checkVersion: async (exact) => ({

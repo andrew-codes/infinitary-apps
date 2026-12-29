@@ -37,6 +37,8 @@ jobs:
           printf 'systemProp.org.gradle.internal.repository.%s\n' \
             "max.tentatives=$MAX_TENTATIVES" "initial.backoff=$INITIAL_BACKOFF_MS" >> "$home/gradle.properties"
       - uses: ./.github/actions/android-tailscale
+      # Gradle reads the phone's generated files, which git does not hold.
+      - uses: ./.github/actions/phone-files
       - name: Build the app and sample capture driver
         working-directory: android
         run: |
@@ -91,11 +93,19 @@ jobs:
         run: |
           android --version
           android sdk update emulator
-          bash scripts/android-play-capture.sh "$PROFILE" "$RUNNER_TEMP/play-pictures"
+          node scripts/android-play-capture.ts "$PROFILE" "$RUNNER_TEMP/play-pictures"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !cancelled() }}
         with:
           name: play-sample-${{ matrix.profile }}
+          path: ${{ runner.temp }}/play-pictures
+          retention-days: 3
+          if-no-files-found: warn
+      # A rerun keeps both attempts' archives in the run, and download-artifact takes the one of each name with the
+      # highest id, which need not be the newer, so a failed attempt's pictures keep a name the listing never reads.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ failure() }}
+        with:
+          name: play-partial-${{ matrix.profile }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/play-pictures
           retention-days: 3
           if-no-files-found: warn

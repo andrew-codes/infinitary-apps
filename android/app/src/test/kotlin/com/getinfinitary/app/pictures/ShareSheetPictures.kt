@@ -10,17 +10,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.getinfinitary.app.LinkInputSheetBody
 import com.getinfinitary.app.LocalPalette
 import com.getinfinitary.app.PhoneFonts
 import com.getinfinitary.app.PhoneLook
 import com.getinfinitary.app.PhoneTheme
+import com.getinfinitary.app.PostSection
 import com.getinfinitary.app.ShareDays
 import com.getinfinitary.app.ShareSheetActions
 import com.getinfinitary.app.ShareSheetBody
 import com.getinfinitary.app.ShareSheetState
 import com.getinfinitary.kit.PhoneCardLinks
 import kotlinx.serialization.json.JsonObject
+import java.io.File
+import java.util.Base64
 
 /** The card the phone test home's `share-card` puts up, as the computer's Share preview finds it. */
 private const val TITLE = "How often the reading group meets"
@@ -29,19 +34,23 @@ private const val PATH = "/Users/sam/reading-group/schedule.txt"
 private val PREVIEW = PhoneCardLinks.Preview(
     cardId = "phone-share-card", digest = "sha256-preview", title = TITLE,
     html = "<p>The group reads one book at a time. The schedule is in [file path].</p>", scripts = false,
-    details = listOf(PhoneCardLinks.Detail("d-1", "path", PATH, 1, false)),
+    details = listOf(
+        PhoneCardLinks.Detail("d-1", "path", PATH, 1, false),
+        PhoneCardLinks.Detail("d-2", "key", "maple staircase 19", 1, false),
+        PhoneCardLinks.Detail("d-3", "key", null, 1, false),
+    ),
     pictures = emptyList(), files = emptyList(), recordings = false,
     choices = PhoneCardLinks.Choices(show = emptyList(), hide = listOf("one book"), leaveOut = emptyList(), name = "Sam", days = 7),
     allowance = PhoneCardLinks.Allowance(0, 3, 7, null), link = null,
 )
 
 private val NO_ACTIONS = ShareSheetActions(
-    change = {}, name = {}, nameDone = {}, hideSelection = {}, showDecision = {}, create = {}, update = {}, end = {}, copy = {}, close = {},
+    change = {}, name = {}, nameDone = {}, hideSelection = {}, showDecision = {}, switchPosts = {}, create = {}, update = {}, end = {}, copy = {}, close = {},
 )
 
 /**
- * Share on a card not shared yet, in a person's first week: the finished page, a hidden word, the file path found, the
- * name, what never leaves, the days and the allowance, then Close and Create link. The finished page is a web view in the
+ * Share on a card not shared yet, in a person's first week: the finished page, a hidden word, the file path found, a
+ * value found by its name and a key in a known format, the name, what never leaves, the days and the allowance, then Close and Create link. The finished page is a web view in the
  * app; here its place holds the page's words, since the pictures run without a web view.
  */
 @Composable
@@ -72,6 +81,25 @@ fun ShareDaysPicture() = PhoneLook {
         ShareDays(PhoneCardLinks.Allowance(0, 3, 7, null), days = 7) {}
         ShareDays(PhoneCardLinks.Allowance(1, 3, 7, WEEK_ENDS), days = 7) {}
         ShareDays(PhoneCardLinks.Allowance(1, 10, 30, null), days = 30) {}
+    }
+}
+
+private fun post(title: String, description: String, picture: String) = PhoneCardLinks.Post(
+    on = true, sealed = null, id = "post-1", title = title, description = description,
+    picture = Base64.getEncoder().encodeToString(File("../../tests/fixtures/pictures/$picture").readBytes()),
+)
+
+/** The phone asks for a preview in its own language, so Arabic shows the computer's words for Sam, led by its right-to-left mark. */
+@Composable
+private fun samplePost() =
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) post("\u200FSam بانتظار رأيك", "خياران · مفتوح حتى 14 يناير", "link-preview-ar.jpg")
+    else post("Someone wants your input", "2 choices · Open until January 14", "link-preview.jpg")
+
+/** Preview in posts and chats on a link made before previews: the switch, the picture and title, who sees them, and what Update link adds. */
+@Composable
+fun SharePostsPicture() = PhoneLook {
+    Column(Modifier.fillMaxSize().background(LocalPalette.current.panel).padding(PhoneTheme.space4)) {
+        PostSection(samplePost(), on = true, owed = PhoneCardLinks.PostOwed.Add) {}
     }
 }
 

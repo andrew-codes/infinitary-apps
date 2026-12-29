@@ -53,6 +53,9 @@ export type CardRow = {
   created_at: number;
   resolved_at: number | null;
   chosen_action: string | null;
+  /** How the card ended and who ended it (`cardRowEnding.ts`); null on a row or profile saved before them. */
+  resolved_how?: string | null;
+  resolved_by?: string | null;
   /** The captain's confirmed duplicate label (WI-14); null on unflagged or older rows. */
   duplicate_of: string | null;
   duplicate_note: string | null;
@@ -226,9 +229,12 @@ export function readFleetTables(dbPath: string): FleetTables {
         ? "duplicate_of, duplicate_note, duplicate_at"
         : "NULL AS duplicate_of, NULL AS duplicate_note, NULL AS duplicate_at";
       const author = columns.has("author") ? "author" : "NULL AS author";
+      const ended = columns.has("resolved_how")
+        ? "resolved_how, resolved_by"
+        : "NULL AS resolved_how, NULL AS resolved_by";
       for (const row of db
         .prepare(
-          `SELECT id, task_id, kind, actions_json, ${author}, title, body, status, created_at, resolved_at, chosen_action, ${labelled} FROM cards`,
+          `SELECT id, task_id, kind, actions_json, ${author}, title, body, status, created_at, resolved_at, chosen_action, ${ended}, ${labelled} FROM cards`,
         )
         .all() as CardRow[]) {
         cards.set(row.id, row);

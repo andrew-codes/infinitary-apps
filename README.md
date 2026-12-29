@@ -113,6 +113,7 @@ Your work goes to the model provider you chose, and to GitHub or GitLab for a pr
 - [Discord](https://discord.gg/Wsy2NpnZDu) - questions, and what people build.
 - [X](https://x.com/getinfinitary) - news and new releases.
 - [Releases](https://github.com/infinitary-labs/infinitary-apps/releases) - what changed in each version.
+- [Panel and runbook registry](https://github.com/infinitary-labs/infinitary-apps/tree/registry) - panels and runbooks people share, and how to list yours.
 
 ## Build from source
 

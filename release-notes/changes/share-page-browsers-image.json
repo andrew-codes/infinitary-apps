@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "share-page-browsers-image",
+      "reason": "The project's own check of the shared card page takes its browsers from Playwright's published image instead of installing their system packages; continuous integration only, with no product change."
+    }
+  ]
+}

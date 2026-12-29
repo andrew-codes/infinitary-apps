@@ -485,6 +485,85 @@ describe("ReadExecutor", () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  // Intent: INF-17245, a change that moves nothing a shown record names no longer reads it again.
+  // The record held is not the one on its way, which may name what the held one did not.
+  it("asks what it heard during a read again of the answer, which may name a task the held record did not", async () => {
+    const { fake, push } = api();
+    const record = {
+      id: "r",
+      key: "INF-1",
+      parentId: null,
+      blockedBy: [] as string[],
+      blocks: [],
+      basis: null,
+      activityLog: [],
+    };
+    const answers: ((value: unknown) => void)[] = [];
+    const read = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const delta = (seq: number, id: string) => ({
+      baseSeq: seq - 1,
+      seq,
+      at: seq,
+      upserts: [{ id, key: `key-${id}`, parentId: null }],
+      removed: [],
+      projects: [],
+      links: { added: [], removed: [] },
+    });
+    const values: unknown[] = [];
+    new ReadExecutor({ ...fake, read }).subscribe(
+      "tasks.detail",
+      { id: "r" },
+      { onValue: (v) => values.push(v), onError: () => {} },
+    );
+    answers[0]?.(record);
+    await flush();
+    push("inf:tasks:delta", delta(2, "r"));
+    await vi.advanceTimersByTimeAsync(COALESCE_MS * 2);
+    expect(read).toHaveBeenCalledTimes(2);
+    // Two tasks the held record names nowhere move while the second read is on its way.
+    push("inf:tasks:delta", delta(3, "blocker"));
+    push("inf:tasks:delta", delta(4, "stranger"));
+    answers[1]?.({ ...record, blockedBy: ["blocker"] });
+    await vi.advanceTimersByTimeAsync(COALESCE_MS * 2);
+    expect(read).toHaveBeenCalledTimes(3);
+    // The same during the third, but only of the one no answer names.
+    push("inf:tasks:delta", delta(5, "stranger"));
+    answers[2]?.({ ...record, blockedBy: ["blocker"], title: "Named" });
+    await vi.advanceTimersByTimeAsync(COALESCE_MS * 2);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(values).toHaveLength(3);
+  });
+
+  // Intent: INF-17245, with fewer reads after it, a read's answer dropped for a repaint stays missing.
+  it("delivers a read whose answer lands after the held value was repainted", async () => {
+    const { fake, emit } = api();
+    const presentation = new Set<() => void>();
+    const answers: ((value: unknown) => void)[] = [];
+    const read = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const values: unknown[] = [];
+    new ReadExecutor({
+      ...fake,
+      read,
+      onPresentation: (listener) => {
+        presentation.add(listener);
+        return () => presentation.delete(listener);
+      },
+    }).subscribe(
+      "tasks.detail",
+      { id: "r" },
+      { onValue: (v) => values.push(v), onError: () => {} },
+    );
+    answers[0]?.({ title: "One" });
+    await flush();
+    emit({ type: "turn_end", taskId: "r" });
+    await vi.advanceTimersByTimeAsync(COALESCE_MS * 2);
+    for (const listener of presentation) listener();
+    answers[1]?.({ title: "Two" });
+    await flush();
+    expect(values).toEqual([{ title: "One" }, { title: "One" }, { title: "Two" }]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("joins a reader that arrives mid-read to that read, and retries one that follows a failure", async () => {
     const { fake } = api();
     let settle: { resolve: (v: unknown) => void; reject: (e: Error) => void } | undefined;

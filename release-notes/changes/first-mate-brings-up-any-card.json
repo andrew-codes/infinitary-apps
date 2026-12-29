@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-brings-up-any-card",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Ask your first mate for any card in your own words",
+      "body": "Ask your first mate to bring up a card and it finds the one you mean even when your words differ from its title, reading the title of the card's task too. It can bring back a closed card to read, and when your words fit more than one card it asks which you mean.",
+      "noPicture": "No view changes: the first mate brings forward the same card views as before, now for cards it could not find.",
+      "docsSite": ["cards-and-decisions"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

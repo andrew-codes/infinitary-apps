@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "task-clock-says-why",
+      "kind": "improvement",
+      "title": "See why a task waited before it started",
+      "body": "A task's Timeline now says why it waited before it started, in three lanes where it had one. Waiting on other work shows how long unfinished work held it, Waiting for Start how long nobody had asked for its start, and Waiting in line whatever is left. A step only you can do reads Waiting on other work until its card is up and Waiting on you from there, even after you put it off, and its record no longer says it waits for Start. The totals kept for tasks that close from now on have the same lanes, and the iPhone, iPad and Android apps draw them too.",
+      "area": "tasks",
+      "picture": {
+        "dark": "task-clock-says-why-dark.webp",
+        "light": "task-clock-says-why-light.webp",
+        "alt": "A finished task's Timeline tab with nine lanes on one clock: Waiting on other work 40m, Waiting for Start 1h 0m, Waiting in line 15m and Working 25m"
+      },
+      "docsSite": ["tasks-and-crewmates", "iphone-and-ipad"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

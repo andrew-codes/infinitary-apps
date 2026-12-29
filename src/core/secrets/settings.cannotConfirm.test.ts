@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { copyFile, realpath, writeFile } from "node:fs/promises";
+import { copyFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Card } from "@shared/cards";
 import {
@@ -358,25 +358,34 @@ describe("Secrets on a computer that cannot confirm the person and has no approv
     expect(f.cards).toHaveLength(raised);
   });
 
-  // Review INF-7772's near match: an allowance for the same path and secrets
-  // whose program has since changed covers nothing, so check and inject both
-  // refuse it before any card, as the run itself would be refused.
-  it("refuses a run whose program changed since this task's allowance, with no card", async () => {
+  // INF-15946 part 2: an allowance binds the task, the computer and each secret's record, not
+  // the program, so a native program whose content changed since the allowance is still
+  // covered with no card while the computer cannot confirm. Both programs are native: `true`,
+  // then a copy of this Node, since macOS kills a copy of almost every other system program;
+  // `true` ignores the code and Node exits 3, so the exit code shows which one ran.
+  it("runs a program changed since this task's allowance, with no card", async () => {
     const f = fixture();
     await f.keepDeployment();
     const cwd = await realpath(scratchDir("secrets-cannot-confirm-binary-"));
     const program = join(cwd, "deploy");
     await copyFile("/usr/bin/true", program);
-    const run = { cwd, argv: [program], env: { DEPLOY_TOKEN: "website-staging" } };
+    const run = {
+      cwd,
+      argv: [program, "-e", "process.exit(3)"],
+      env: { DEPLOY_TOKEN: "website-staging" },
+    };
     const first = await f.deploy(run, "deploy-first");
     await f.click(SECRETS_WORDS.task, first.card());
     await expect.poll(first.state).toBe("completed");
-    await copyFile("/usr/bin/false", program);
+    // A new file, not one rewritten in place, which macOS would kill for its cached signature.
+    await rm(program);
+    await copyFile(process.execPath, program);
     f.cannotConfirm();
-    expect(await f.command.check(run)).toEqual({ problem: "confirmation" });
+    expect(await f.command.check(run)).toMatchObject({ decision: "allow", allowedBy: "task" });
     const raised = f.cards.length;
     const again = await f.deploy(run, "deploy-changed");
-    expect(again.asked).toMatchObject({ state: "unavailable", reason: "confirmation" });
+    await expect.poll(again.state).toBe("completed");
+    expect(await f.command.status(again.asked.request)).toMatchObject({ exitCode: 3 });
     expect(f.cards).toHaveLength(raised);
   });
 

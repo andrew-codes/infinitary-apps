@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "close-card-already-closed-answer",
+      "reason": "Changes only what the first mate and crewmates hear when they close a card that is already closed: an answer that nothing more is needed instead of a refusal they retried. No screen or result a person sees changes."
+    }
+  ]
+}

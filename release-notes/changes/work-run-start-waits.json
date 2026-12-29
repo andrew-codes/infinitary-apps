@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "work-run-start-waits",
+      "reason": "Tests only: the work mode's other journeys give a run they just started the same time for the app's own start that the SSH journeys give theirs."
+    }
+  ]
+}

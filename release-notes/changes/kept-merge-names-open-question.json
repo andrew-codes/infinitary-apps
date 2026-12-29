@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "kept-merge-names-open-question",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A merge held for your answer says so",
+      "body": "When a change that merges on its own, or one you already approved, waits because its crewmate asked you a question, the task's Activity now names that question and says your merge runs once you answer it. When its crewmate is waiting on you in another way, the line says so too. Before, it said the place the project lives, such as GitHub, refused the merge and that its crewmate had to fix the cause, though nothing had been sent.",
+      "picture": {
+        "dark": "kept-merge-names-open-question-dark.webp",
+        "light": "kept-merge-names-open-question-light.webp",
+        "alt": "A task's Activity saying the merge cannot go through yet because the question Keep the old meter readings? is waiting for your answer, and that the merge is kept"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

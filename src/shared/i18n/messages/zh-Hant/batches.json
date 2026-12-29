@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "{project} 不以批次送出變更，所以沒有做任何事。",
+  "batchesControlStartCut": "專案所在的代管方太久沒有回應，所以沒有開始批次。這些變更仍留在原來的位置等待。",
   "batchesControlStartEmpty": "{project} 現在沒有可以放進批次的等待中變更，所以沒有開始批次。",
+  "batchesControlStartNone": "等待中的變更都不能放進批次，所以沒有開始批次。每個變更的任務裡寫明了原因。",
   "batchesControlStartOpen": "{project} 已經有 {label} 開著，所以沒有開始新的批次。它結束後下一個批次才會開始。",
   "batchesControlStartOpenPaused": "{project} 已經有 {label} 開著，所以沒有開始新的批次。新的批次已暫停，下一個批次會等到你開始或繼續。",
   "batchesControlStopEnded": "那個批次在那個版本已不再開著，所以沒有停止任何東西。批次面板會顯示它現在的樣子。",
@@ -11,46 +13,51 @@
   "batchesControlStopUnconfirmed": "{label} 的合併已經送出，所以無法再停止。",
   "batchesControlStopUnread": "應用程式已要求關閉 {label}，但在專案所在之處讀不回來，所以無法確定它是否已關閉。新的批次已暫停，應用程式會在下一輪再讀一次。",
   "batchesPanelAfter": "排在 #{number} 之後",
+  "batchesPanelBatchName": "批次 #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "other": "批次 #{number} · {count} 項變更"
   },
+  "batchesPanelChangeClashesKey": "與 {key} 衝突",
   "batchesPanelChangeClashesTrial": "在 #{number} 的提前執行上衝突",
+  "batchesPanelChangeClashesWith": "與 {branch} 衝突",
   "batchesPanelChangeFits": "可加入",
   "batchesPanelChangeFix": "暫緩批次的修正",
+  "batchesPanelChangeMoved": "核准後有變更",
   "batchesPanelChangeRebuilding": "正在重建",
   "batchesPanelChangeRebuildingAhead": "正在重建（與 {key} 衝突）",
+  "batchesPanelChangeRefused": "無法加入：{reason}",
+  "batchesPanelChangeTrying": "正在嘗試",
   "batchesPanelChangeUnchecked": "尚未檢查",
   "batchesPanelChangeWaitsBatchCombine": "等待 #{number} 重新合併",
   "batchesPanelChangeWaitsBatchRepair": "等待 #{number} 修復",
   "batchesPanelChangeWaitsFor": "等待 {key}",
   "batchesPanelChangeWaitsRepair": "等待前序修復",
   "batchesPanelChangeWaitsRepairAhead": "等待 {key} 修復",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "other": "{count} 項變更"
+  },
   "batchesPanelChecking": "檢查中 {duration}",
   "batchesPanelCheckingFix": "正在帶上修正 {key} 執行檢查，尚未核准",
   "batchesPanelCheckingFixFor": "檢查修正中 {duration}",
-  "batchesPanelChecksFull": "檢查：{passed} 項已通過，{failed} 項未通過，{running} 項執行中，讀取於 {time}",
+  "batchesPanelChecks": "檢查",
   "batchesPanelChecksUnread": "尚未讀取檢查",
   "batchesPanelClosed": "已關閉",
   "batchesPanelClosedNumber": "#{number} 已關閉",
-  "batchesPanelColumnBatch": "批次",
   "batchesPanelColumnChange": "變更",
   "batchesPanelColumnChanges": "變更",
   "batchesPanelColumnEnded": "結束",
   "batchesPanelColumnFormed": "組成",
   "batchesPanelColumnHeld": "暫緩次數",
   "batchesPanelColumnJoins": "加入時間",
-  "batchesPanelColumnNext": "下一步",
   "batchesPanelColumnState": "狀態",
   "batchesPanelColumnTook": "耗時",
-  "batchesPanelColumnWhy": "原因",
   "batchesPanelCombining": "合成中",
-  "batchesPanelCountFailed": "失敗 {count}",
-  "batchesPanelCountPassed": "通過 {count}",
-  "batchesPanelCountRunning": "執行中 {count}",
+  "batchesPanelCountQueued": "在 CI 佇列中等待 {count}",
+  "batchesPanelCountQueuedFor": "已在 CI 佇列中等待 {duration}",
   "batchesPanelEmpty": "這個專案沒有批次",
   "batchesPanelEndedTook": "{time} · 耗時 {took}",
-  "batchesPanelFailedNames": "未通過的檢查：{names}",
   "batchesPanelFix": "修正：{keys}",
   "batchesPanelFixRunFailed": "核准前帶著修正 {key} 的檢查失敗",
   "batchesPanelFixRunPassed": "核准前帶著修正 {key} 的檢查已通過",
@@ -64,6 +71,7 @@
   "batchesPanelHours": "{hours} 小時 {minutes} 分",
   "batchesPanelInQueue": "在合併佇列中",
   "batchesPanelJoinsAfterBatch": "#{number} 之後",
+  "batchesPanelJoinsApproved": "重新核准之後",
   "batchesPanelJoinsBehind": "緊跟 {key} 之後",
   "batchesPanelJoinsChecked": "檢查之後",
   "batchesPanelJoinsHeld": "暫緩的批次",
@@ -88,6 +96,7 @@
     "other": "{count} 分鐘"
   },
   "batchesPanelNeedsYou": "需要你 {duration}",
+  "batchesPanelNewBatch": "新批次",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "other": "新批次 · {count} 項變更"
@@ -119,27 +128,47 @@
   "batchesPanelOpenSettings": "在設定中開啟",
   "batchesPanelOpenTask": "開啟 {key}",
   "batchesPanelOpening": "開啟中",
-  "batchesPanelPassedOnRerun": "重新執行已通過：{names}",
   "batchesPanelPause": "暫停",
   "batchesPanelPausedFor": "已暫停 {duration}",
   "batchesPanelPausedHeading": "新批次已暫停",
   "batchesPanelPausedLine": "你在 {time} 暫停了新批次。",
+  "batchesPanelPracticeCheckedAgo": "{duration}前檢查",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "other": "{count} 項衝突"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "other": "{count} 項與 {key} 衝突"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "other": "{count} 項與 {branch} 衝突"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
     "other": "{count} 項可合入"
   },
   "batchesPanelPracticeHeldNote": "已依暫緩批次 #{number} 的快照預檢。等待中的變更不會混入其修復。",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "other": "{count} 項核准後有變更"
+  },
   "batchesPanelPracticeOnHeld": "依暫緩快照",
   "batchesPanelPracticeOnTrial": "依提前執行",
   "batchesPanelPracticeRebuilding": {
     "plural": "count",
     "other": "{count} 項重建中"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "other": "{count} 項無法加入"
+  },
   "batchesPanelPracticeTrialNote": "已依暫緩批次 #{number} 的提前執行預檢。在那裡衝突的變更，要等該執行成為批次的版本後才會被要求重建。",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "other": "{count} 項正在嘗試"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "other": "{count} 項尚未檢查"
@@ -164,7 +193,11 @@
   "batchesPanelRerunPassed": "重新執行已通過",
   "batchesPanelResume": "繼續",
   "batchesPanelReviewFix": "檢視修正",
+  "batchesPanelStartFailed": "{time} 的「立即開始」沒有成功。{reason}",
   "batchesPanelStartNow": "立即開始",
+  "batchesPanelStarting": "正在開始",
+  "batchesPanelStartingHeading": "新批次正在開始",
+  "batchesPanelStartingLine": "下一個批次正在開始，要求時間為 {time}。",
   "batchesPanelStateChecking": "從 {time} 起檢查中",
   "batchesPanelStateCombining": "正在最新的主分支上重新合成這些變更",
   "batchesPanelStateMergeFailing": {
@@ -219,5 +252,8 @@
   "batchesPanelWhoSentBack": "{key} 移除了未通過的變更，正在修正其餘部分。",
   "batchesPanelWhoStalled": "沒有任何進展在推動這個批次：{key} 已停下，也沒有檢查在執行。",
   "batchesPanelWhoUnconfirmed": "專案所在處沒有確認合併。沒有再次傳送任何內容：再試一次會傳送一次新的合併。",
-  "batchesReadWords": "你已核准變更的批次"
+  "batchesPanelWhyShort": "顯示較少",
+  "batchesPanelWhyWhole": "顯示完整原因",
+  "batchesReadWords": "你已核准變更的批次",
+  "batchesRetryApprovalEnded": "{label} 沒有重新合成，所以沒有傳送任何內容：批次暫緩在 {head} 時，{keys} 的核准已結束。請在該版本上重新核准 {keys}，或把核准已結束的變更退回；之後核准的版本會排隊等待下一個批次。"
 }

@@ -214,16 +214,16 @@ export function solidFor(tier: Slot | undefined): Solid {
   return tier ? TIER_SOLIDS[tier] : TETRAHEDRON;
 }
 
-const WHITE_HOT: Rgb = [255, 244, 224];
+export const WHITE_HOT: Rgb = [255, 244, 224];
 /** The filament tick's cycle: one edge lights per period, for the first 30% of it. */
 const TICK_PERIOD_MS = 900;
 const TICK_ON = 0.3;
 
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
+export function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-function rgba(c: Rgb, alpha: number): string {
+export function rgba(c: Rgb, alpha: number): string {
   return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${Math.max(0, Math.min(1, alpha))})`;
 }
 
@@ -249,7 +249,7 @@ export function crewmateLight(
   const working = 0.55 + 0.45 * w;
   const banked = working + (WAIT_LIGHT.strength - working) * c;
   return {
-    color: mix(colors.accent, colors.hot, Math.max(w, c * j)),
+    color: mixRgb(colors.accent, colors.hot, Math.max(w, c * j)),
     strength: banked + (CAPTAIN_LIGHT.wire - banked) * k,
   };
 }
@@ -363,7 +363,7 @@ function drawWaitRing(
   ctx.setLineDash([]);
   if (f.waitArc === undefined) return;
   ctx.lineCap = "round";
-  ctx.strokeStyle = rgba(mix(colors.accent, WHITE_HOT, 0.2), 0.9 * k);
+  ctx.strokeStyle = rgba(mixRgb(colors.accent, WHITE_HOT, 0.2), 0.9 * k);
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.arc(px, py, r, f.waitArc, f.waitArc + WAIT_LIGHT.arc);
@@ -372,7 +372,7 @@ function drawWaitRing(
 
 /** A fixed star's light: the crewmate's own, lifted toward white. */
 function starColor(f: CrewmateFrame, colors: CrewColors): Rgb {
-  return mix(
+  return mixRgb(
     crewmateLight(colors, f.work, f.wait, f.captain, f.job).color,
     WHITE_HOT,
     FIXED_STARS.lift,
@@ -443,7 +443,7 @@ export function drawGalaxyDust(
   const quiet = colors.quiet ?? colors.accent;
   for (const mote of dust) {
     if (mote.alpha <= 0.005) continue;
-    ctx.fillStyle = rgba(mix(colors.accent, quiet, mote.tint), mote.alpha * colors.boost);
+    ctx.fillStyle = rgba(mixRgb(colors.accent, quiet, mote.tint), mote.alpha * colors.boost);
     ctx.beginPath();
     ctx.arc(cx + mote.x, cy + mote.y, mote.size, 0, TAU);
     ctx.fill();
@@ -482,7 +482,7 @@ export function drawStarJoin(
 
 /** The light a spark or a packet carries: the Firstmate's accent lifted toward white. */
 function sparkColor(colors: CrewColors): Rgb {
-  return mix(colors.accent, WHITE_HOT, 0.4);
+  return mixRgb(colors.accent, WHITE_HOT, 0.4);
 }
 
 /**
@@ -497,7 +497,11 @@ function drawStreak(
   cy: number,
   colors: CrewColors,
 ): void {
-  const color = mix(crewmateLight(colors, f.work, f.wait, f.captain, f.job).color, WHITE_HOT, 0.25);
+  const color = mixRgb(
+    crewmateLight(colors, f.work, f.wait, f.captain, f.job).color,
+    WHITE_HOT,
+    0.25,
+  );
   const segments = streak.length - 1;
   ctx.lineCap = "round";
   for (let i = 0; i < segments; i++) {
@@ -582,7 +586,7 @@ export function drawCrewmate(
     ctx.fill();
   }
 
-  const col = mix(light.color, WHITE_HOT, Math.min(1, f.flash * 0.5 + spill * 0.4));
+  const col = mixRgb(light.color, WHITE_HOT, Math.min(1, f.flash * 0.5 + spill * 0.4));
   // Double rotation; the spin rate already carries the
   // working/idle difference (./orbit.ts).
   const ca = Math.cos(f.spin);
@@ -618,7 +622,7 @@ export function drawCrewmate(
       // The flicker is the filament: each edge wavers on its own phase, and
       // only the edge that's actually hot runs white - never the whole glyph.
       const fw = flick * filamentWaver(ei + seedOff, now);
-      ctx.strokeStyle = rgba(mix(col, WHITE_HOT, Math.min(1, fw * 0.7)), 1);
+      ctx.strokeStyle = rgba(mixRgb(col, WHITE_HOT, Math.min(1, fw * 0.7)), 1);
       alpha *= 1 + 0.9 * fw;
     }
     ctx.globalAlpha = Math.min(1, alpha);
@@ -639,7 +643,7 @@ export function drawCrewmate(
       const Q = edge ? pts[edge[1]] : undefined;
       if (P && Q) {
         ctx.globalAlpha = k;
-        ctx.strokeStyle = rgba(mix(light.color, WHITE_HOT, 0.75), 1);
+        ctx.strokeStyle = rgba(mixRgb(light.color, WHITE_HOT, 0.75), 1);
         ctx.lineWidth = lw * 0.6;
         ctx.beginPath();
         ctx.moveTo(P[0], P[1]);
@@ -660,7 +664,7 @@ export function drawCrewmate(
     if (flick > 0) {
       // Inside a flicker each node wavers white-hot on its own phase too.
       const nw = flick * filamentWaver(i + seedOff + 20, now);
-      ctx.fillStyle = rgba(mix(col, WHITE_HOT, Math.min(1, nw * 0.6)), 1);
+      ctx.fillStyle = rgba(mixRgb(col, WHITE_HOT, Math.min(1, nw * 0.6)), 1);
       pulseK += 0.15 * flick;
       alpha *= 1 + 0.45 * nw;
     }
@@ -801,7 +805,7 @@ export function drawConstellation(
     ctx.fill();
   }
   ctx.strokeStyle = rgba(
-    mix(quiet, colors.accent, program.lit),
+    mixRgb(quiet, colors.accent, program.lit),
     (0.5 + 0.5 * program.lit) * colors.boost,
   );
   ctx.beginPath();
@@ -828,7 +832,7 @@ export function drawConstellation(
       if (!a || !b) continue;
       const newest = i === wires - 1 ? program.lit * 0.6 : 0;
       ctx.strokeStyle = rgba(
-        mix(colors.accent, WHITE_HOT, newest),
+        mixRgb(colors.accent, WHITE_HOT, newest),
         Math.min(1, (0.34 + 0.1 * (a.z + b.z) + 0.4 * program.lit) * colors.boost),
       );
       ctx.beginPath();

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "direction-hold-journey-quarter-hour",
+      "reason": "Test only: the journey about a direction that keeps new work off a computer starts the app's clock at the beginning of a quarter hour, so it no longer fails when a real quarter hour turns while it runs. Nothing in the app changes."
+    }
+  ]
+}

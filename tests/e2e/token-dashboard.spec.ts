@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { type ProcessRow, processTable } from "../helpers/processTable";
 import { scratchDir } from "../helpers/scratchDirs";
 import { panelBody } from "./frames";
 import { askFirstmate } from "./lastTurn";
@@ -66,10 +66,8 @@ test.afterAll(async () => {
   if (!quit) await launched?.close();
 });
 
-function queryProcessesOf(userDataDir: string): string[] {
-  return execFileSync("ps", ["-ax", "-o", "pid=,command="], { encoding: "utf8" })
-    .split("\n")
-    .filter((line) => line.includes(userDataDir));
+function queryProcessesOf(userDataDir: string): ProcessRow[] {
+  return processTable().filter((row) => row.command.includes(userDataDir));
 }
 
 function panel(page: Page) {

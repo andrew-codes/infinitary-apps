@@ -174,6 +174,10 @@ export const timelineReadingSchema = z.object({
    * older home.
    */
   summarySaid: saidSchema.optional(),
+  /** Notes retain their paragraphs rather than using the one-line summary. */
+  wholeSummary: z.literal(true).optional(),
+  /** Literal runs (including separators) and message runs in reading order. */
+  textParts: z.array(z.union([z.string(), saidSchema])).optional(),
   /** Who recorded it, in English; a window words it again from `entry.actor`. */
   actorLabel: z.string(),
   /** A folded Activity parent, for presentation only, never a claimed cause. */

@@ -1,31 +1,4 @@
 ---
-source:
-  start:
-    "09458f6a717028f5"
-  "#where-automations-live":
-    "4d752cdec814c83c"
-  "#make-an-automation":
-    "84dbb4621596ed55"
-  "#when-it-runs":
-    "b5d239e3eb4521b1"
-  "#turn-it-on":
-    "daad71929ed133a3"
-  "#pause-change-or-delete":
-    "efd7220e4a5e77e2"
-  "#automations-from-a-projects-files":
-    "b5be092a38a745e0"
-  "#when-infinitary-is-closed":
-    "75c517d6a88b9a2d"
-  "#history":
-    "2bf386bd4c89b88d"
-  "#what-its-tasks-bring-you":
-    "d3bb156750640d67"
-  "#notes":
-    "5f18c1eb44373f41"
-  "#kept-running":
-    "573c0cd70aaa461d"
-  "#the-automation-panel":
-    "1b9072414d50d0fb"
 title: Tự động hóa
 description: Giao cho thuyền phó một yêu cầu chạy theo lịch hoặc khi có sự kiện xảy ra, và tạm dừng, thay đổi hoặc xem lại bất kỳ yêu cầu nào trong Cài đặt.
 ---
@@ -60,7 +33,7 @@ Chọn một tự động hóa để đọc hoặc thay đổi nó.
 5. Dưới **Yêu cầu gửi thuyền phó**, viết yêu cầu.
 6. Chọn **Lưu bản nháp** để giữ lại cho sau, hoặc **Bật…** để kiểm tra và bật nó.
 
-**Xem trước** hiện ba thời điểm chạy tiếp theo, và yêu cầu đúng như thuyền phó sẽ nhận được.
+**Xem trước** hiện ba thời điểm chạy tiếp theo, và yêu cầu đúng như thuyền phó sẽ nhận được. Với tự động hóa dùng **Câu trả lời của nó thay đổi**, **Đọc một lần** trong **Xem trước** đọc một lần và hiện 10 dòng đầu của câu trả lời cùng tổng số dòng; không lưu gì cả.
 Không có gì được gửi đi.
 
 ## Khi nào nó chạy {#when-it-runs}
@@ -73,6 +46,13 @@ Không có gì được gửi đi.
 - **Khi có sự kiện xảy ra** chạy mỗi khi có điều gì mới xảy ra, chẳng hạn **Một tác vụ đóng lại**, **Công việc đạt tới một tag**, hoặc một sự kiện từ thứ bạn đã kết nối trong Cài đặt.
 
 **Công việc đạt tới một tag** xảy ra khi một trong các tag của dự án chứa toàn bộ công việc đã gộp của các tác vụ bạn nêu tên, và nó cho biết đó là tag nào. Bạn có thể đưa ra một mẫu tên tag, chẳng hạn `^v[0-9]`, để chỉ những tag có tên khớp mới được tính. Infinitary kiểm tra mỗi 5 phút, và một tag được tạo khi ứng dụng đang đóng sẽ được tính ở lần kiểm tra tiếp theo.
+
+**Câu trả lời của nó thay đổi** theo dõi một lần đọc từ thứ bạn đã kết nối, như một đường dẫn GitHub, một công cụ của máy chủ MCP hay một lần đọc Google, và chỉ chạy khi câu trả lời khác với lần xem trước. Mỗi lần chạy liệt kê các dòng được thêm và số dòng đã mất. **Báo khi** chọn mọi thay đổi hoặc chỉ dòng mới, và **Sau một lần chạy** chờ 15 phút trước lần xem tiếp theo hoặc báo mọi thay đổi. Infinitary xem mỗi phút trên GitHub và GitLab, mỗi 5 phút trên Bitbucket và Google, và chờ lâu như dịch vụ yêu cầu. Một lần đọc cần hỏi bạn trước chỉ được thực hiện khi bạn bật tự động hóa.
+
+Dưới **Khi nào**, Infinitary cho biết một tự động hóa tốn bao nhiêu.
+Mỗi lần chạy của **Lặp lại**, **Hằng ngày**, **Vào các ngày đã chọn** hoặc **Một lần** là một lượt của thuyền phó, kể cả khi không có gì thay đổi: mỗi 15 phút là khoảng 96 lượt mỗi ngày.
+Một tự động hóa trên **Câu trả lời của nó thay đổi** kiểm tra mà không tốn hạn mức của bạn, và chỉ một thay đổi mới là một lượt, tối đa 4 lượt mỗi giờ với **Chờ 15 phút**.
+Để biết điều gì đó sớm hơn mỗi 15 phút, hãy theo dõi câu trả lời của nó thay vì lặp lại một lần kiểm tra.
 
 Một tự động hóa hằng ngày hoặc hằng tuần giữ **Múi giờ** bạn chọn, để nó chạy cùng một giờ dù máy tính của bạn ở đâu.
 
@@ -89,6 +69,7 @@ Khi bạn chọn **Bật…**, trang này cho thấy điều gì sẽ xảy ra t
 - khi nào nó chạy và theo múi giờ nào,
 - dự án và yêu cầu đúng như thuyền phó nhận được,
 - những lần chạy tiếp theo,
+- chi phí tính bằng lượt của thuyền phó,
 - những gì nó gửi đi: yêu cầu và chi tiết lịch của nó được gửi tới gói đăng ký AI của bạn và nằm lại trong cuộc trò chuyện của thuyền phó, và không thứ gì khác có thêm quyền truy cập mới,
 - điều gì xảy ra với một lần bị lỡ.
 
@@ -108,6 +89,9 @@ Một tự động hóa lặp lại do thuyền phó tự tạo sẽ chờ dư�
   Bạn cũng có thể tìm **Tạm dừng mọi tự động hóa** trong tìm kiếm lệnh.
 - **Xóa**, rồi **Xóa vĩnh viễn**, xóa nó cùng lịch sử của nó.
   Các tác vụ và thẻ nó đã dẫn đến vẫn được giữ.
+
+Một tự động hóa do quy trình mang đến, như tự động hóa của Nhịp kiểm tra, có thể tạm dừng và tiếp tục, nhưng không thể thay đổi hay xóa.
+Nó biến mất khi bạn tắt quy trình của nó trong **Cài đặt**, rồi **Quy trình**.
 
 ## Tự động hóa từ các tệp của một dự án {#automations-from-a-projects-files}
 

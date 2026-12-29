@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reply-alone-body-rule-in-template",
+      "reason": "Internal: the first mate's card command shows again, in its call template, that a reply under a card leaves its body and title out, so a first mate served commands stops sending a card's body with a sign-off or settle reply and having that call refused. Nothing a person sees in the app changes."
+    }
+  ]
+}

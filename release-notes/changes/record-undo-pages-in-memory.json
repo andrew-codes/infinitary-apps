@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "record-undo-pages-in-memory",
+      "kind": "fix",
+      "area": "other",
+      "title": "Fewer short freezes while your Mac is short of memory",
+      "body": "When macOS was making room on the disk, for example while your Mac was low on memory, saving a task's progress could freeze the window for a moment, because each larger save made and closed a temporary file. Infinitary now keeps that short-lived data in memory, so these saves no longer wait on the disk.",
+      "noPicture": "Nothing on screen changes; the window simply stops pausing during these saves.",
+      "noDocsSite": "The docs site does not describe how the app saves its record.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

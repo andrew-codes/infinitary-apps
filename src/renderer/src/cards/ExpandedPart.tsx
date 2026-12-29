@@ -2,7 +2,12 @@ import * as m from "@shared/i18n/messages.generated";
 import type { FrameTheme } from "@shared/plugins/frameDocument";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FocusEdge } from "../app/stage/CardEdges";
-import { HEADING_STYLE, useViewerFade, ViewerShell } from "../design/cards/ViewerShell";
+import {
+  HEADING_STYLE,
+  useViewerFade,
+  useViewerKeys,
+  ViewerShell,
+} from "../design/cards/ViewerShell";
 import { focusWithRing } from "../design/focus";
 import { HtmlCardBody } from "./PrototypeBody";
 
@@ -19,6 +24,7 @@ import { HtmlCardBody } from "./PrototypeBody";
 export type ExpandedPartProps = {
   /** The card's title: the header names the card. */
   title: string;
+  cardId: string;
   /** The body the part is in, as its author wrote it. */
   body: string;
   index: number;
@@ -29,7 +35,15 @@ export type ExpandedPartProps = {
   onClose: (state: string) => void;
 };
 
-export function ExpandedPart({ title, body, index, state, theme, onClose }: ExpandedPartProps) {
+export function ExpandedPart({
+  title,
+  cardId,
+  body,
+  index,
+  state,
+  theme,
+  onClose,
+}: ExpandedPartProps) {
   const latest = useRef(state);
   const dialogRef = useRef<HTMLDivElement>(null);
   // The body is the one it opened with: a revision of the card while it is
@@ -46,24 +60,19 @@ export function ExpandedPart({ title, body, index, state, theme, onClose }: Expa
 
   // Escape and the Tab ring while focus is on the overlay's own chrome; inside
   // the frame the part's own keys are its, and its unused Escape closes it.
-  useEffect(() => {
-    if (leaving) return;
-    const onKey = (event: KeyboardEvent) => {
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      if (event.key === "Escape") close();
-      else if (event.key === "Tab") {
-        const stops = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), iframe")];
-        const at = stops.indexOf(document.activeElement as HTMLElement);
-        const next = stops.at(event.shiftKey ? (at <= 0 ? -1 : at - 1) : (at + 1) % stops.length);
-        next?.focus();
-      } else return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [leaving, close]);
+  useViewerKeys(leaving, (event) => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (event.key === "Escape") close();
+    else if (event.key === "Tab") {
+      const stops = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), iframe")];
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      const next = stops.at(event.shiftKey ? (at <= 0 ? -1 : at - 1) : (at + 1) % stops.length);
+      next?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
 
   return (
     <ViewerShell
@@ -94,6 +103,7 @@ export function ExpandedPart({ title, body, index, state, theme, onClose }: Expa
           theme={theme}
           title={title}
           declaredActionIds={[]}
+          capture={{ cardId, asks: false }}
           onAction={() => Promise.reject(new Error("A part full screen raises no action."))}
           expanded={{
             index: opened.index,

@@ -11,7 +11,7 @@ import { DecisionStore } from "../../src/core/storage/decisionStore";
 import type { TaskView } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { type GitHubStub, seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
-import { type LaunchedApp, launchApp } from "./launch";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
 import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER, STEER_PROMPT_MARKER } from "./mockProvider";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
@@ -151,7 +151,7 @@ test.beforeAll(async () => {
     withMockProvider: true,
     scenarios: [carefulCheckBack],
     userDataDir,
-    env: github.env,
+    env: { ...github.env, ...SHORT_TICK },
   });
 });
 

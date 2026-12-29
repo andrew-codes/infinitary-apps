@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "5750201927aca9d7"
-  "#a-change-to-a-project":
-    "89232d6daceb8748"
-  "#a-question-answered":
-    "874d102d02fd1a48"
-  "#a-plan-before-building":
-    "5e49c9f051684600"
-  "#research":
-    "906ba319089d713f"
-  "#a-schedule":
-    "09b345b0f338b280"
-  "#a-panel":
-    "77e772fef5b107b7"
-  "#a-subject-learned-across-days":
-    "7c1f1eb180129934"
-  "#a-small-project-for-fun":
-    "4ce25f7942517b2e"
-  "#a-look-at-a-computer-under-strain":
-    "902958c7348accca"
-  "#a-job-kept-running":
-    "cc1604b082ef3e64"
-  "#the-guidance-behind-these":
-    "13640fdeeae2b303"
 title: 你可以請它做什麼
 description: 大副和船員會接下的各種請求，每種附上一個例子，以及會帶回什麼。
 ---
@@ -67,6 +42,7 @@ description: 大副和船員會接下的各種請求，每種附上一個例子�
 
 如果你要求原型或模擬畫面，卡片裡會有一個預覽，讓你在任何東西建置之前先試用和調整。
 想比較時，可以要求幾個並排的原型，還可以為每個原型指定模型：「給我看註冊頁面的兩個版本，一個由 Claude 做，一個由 Codex 做。」
+任何卡片都可以採用你要求的形式：請大副或船員做一張會動、會回應你的點擊或符合你描述的外觀的卡片，整張卡片就會照此製作。
 當請求不清楚或牽涉好幾個畫面時，大副也會自己先規劃。
 
 ## 研究 {#research}

@@ -1,11 +1,12 @@
+import { deviceJoinedLine } from "@shared/deviceJoined";
 import { HERE } from "@shared/deviceNames";
-import { deviceJoinedLine } from "@shared/devices";
 import { feedLineFrom } from "@shared/feed";
-import { setCurrentLanguage } from "@shared/i18n/current";
-import { wordSaid } from "@shared/i18n/said";
+import { inLanguage, setCurrentLanguage } from "@shared/i18n/current";
+import { said, saidLine, wordedLine, wordSaid } from "@shared/i18n/said";
 import { runsOnLine } from "@shared/repos";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
+import { effortChangedLine } from "../orchestrator/effortSwitches";
 import { ActivityStore } from "../storage/activityStore";
 import type { TaskEvent } from "../storage/taskEventStore";
 import { seedTask } from "./seedTask";
@@ -36,8 +37,8 @@ function event(kind: TaskEvent["kind"], data: TaskEvent["data"] = null): TaskEve
 describe("task feed updates", () => {
   it.each<[TaskEvent["kind"], TaskEvent["data"], string]>([
     ["dispatched", null, "Started"],
-    ["report", null, "Reported: The update itself."],
-    ["report", { summary: "The chosen headline." }, "Reported: The chosen headline."],
+    ["report", null, "The update itself."],
+    ["report", { summary: "The chosen headline." }, "The chosen headline."],
     // INF-14703: a crewmate's task that fails closes, so nobody is told to try again.
     ["failed", null, "Failed: something went wrong - your first mate is told"],
     // INF-14709: a failure on a task that lives on, which the honest retry did not
@@ -132,14 +133,12 @@ describe("task feed updates", () => {
       text: words,
     });
     expect(line?.text).toBe(words);
-    expect(taskFeedLine(record, event("report", { summary: words }))?.text).toBe(
-      `Reported: ${words}`,
-    );
+    expect(taskFeedLine(record, event("report", { summary: words }))?.text).toBe(`${words}`);
   });
 
   it("keeps the update's own words, even when they name the task", () => {
     expect(taskFeedLine(record, event("report", { summary: record.title }))?.text).toBe(
-      `Reported: ${record.title}`,
+      `${record.title}`,
     );
   });
 
@@ -179,9 +178,7 @@ describe("task feed updates", () => {
     expect(
       taskFeedLine(record, event("report", { summary: "All done.", finished: true })),
     ).toBeNull();
-    expect(taskFeedLine(record, event("report", { summary: "All done." }))?.text).toBe(
-      "Reported: All done.",
-    );
+    expect(taskFeedLine(record, event("report", { summary: "All done." }))?.text).toBe("All done.");
   });
 
   // INF-1845: a merge that left the project's folder behind still says so, as a warning.
@@ -229,6 +226,55 @@ describe("a refused turn's server reason on the feed", () => {
   });
 });
 
+// The ask (INF-17639): "A task note Activity shows after "Noted:" reads in the
+// reader's language whenever the note saved a fact." Each note is one the app
+// writes; `notedLines.bounded.test.ts` holds the rule for every message.
+describe("a noted line in the reader's language", () => {
+  it("follows the fact its note saved, and keeps the English of one this version cannot word", () => {
+    const db = freshDatabase();
+    try {
+      const tasks = new TaskService({ db, strict: true });
+      const { id } = seedTask(tasks, {
+        id: "meter-docs",
+        title: "Document the meter",
+        status: "running",
+      });
+      tasks.placement.keepInLine(
+        id,
+        { on: null, from: "card-line-stay" },
+        saidLine(said("feedLineKeptOnCard")),
+      );
+      tasks.placement.setEffortSwitch(id, null, {
+        ...effortChangedLine("captain", "medium", "high"),
+        actor: "captain",
+        feed: true,
+      });
+      tasks.note(id, "Its gate opens at the next release.", {
+        news: true,
+        feed: true,
+        data: { said: { m: "recordNoteFromALaterVersion" } },
+      });
+      const lines = recentFeed(tasks, new ActivityStore(db), 20).filter(
+        ({ event }) => event === "note",
+      );
+      const read = (language: string) =>
+        lines.map((line) => inLanguage(language, () => wordedLine(line)));
+      expect(read("en")).toEqual([
+        "Noted: Stays in the heavy-run line here: you kept it, so moving it is not offered again",
+        "Noted: you changed its reasoning from Medium to High",
+        "Noted: Its gate opens at the next release.",
+      ]);
+      expect(read("de")).toEqual([
+        "Notiert: Bleibt hier in der Warteschlange für aufwendige Läufe: Du hast es behalten, daher wird kein Umzug mehr angeboten",
+        "Notiert: du hast den Denkaufwand von Mittel zu Hoch geändert",
+        "Notiert: Its gate opens at the next release.",
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("the first mate's own words on the feed", () => {
   it("marks every line the first mate's computer wrote, and leaves the captain's and a crewmate's words unmarked", () => {
     const db = freshDatabase();
@@ -267,7 +313,7 @@ describe("the first mate's own words on the feed", () => {
           { text: joined, event: undefined, saidHere: true },
           { text: captain.text, event: undefined, saidHere: undefined },
           {
-            text: `Reported: The form is filled in on ${HERE.this} and waits for the captain's sign-in.`,
+            text: `The form is filled in on ${HERE.this} and waits for the captain's sign-in.`,
             event: "report",
             saidHere: undefined,
           },

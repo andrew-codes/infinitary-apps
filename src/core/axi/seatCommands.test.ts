@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decode } from "@toon-format/toon";
 import { describe, expect, it, vi } from "vitest";
@@ -11,20 +11,25 @@ import {
   serializeAppToolCall,
 } from "../../../tests/helpers/generatedCalls";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { dropLine, SEAT_TEMPLATES_FILE, seatTemplates } from "../../../tests/helpers/seatTemplates";
 import { createProjectReadTools } from "../pi/projectReadTools";
-import { validateToolArgs } from "../session/toolArgs";
+import { createFirstmateSqlTool } from "../pi/sqlTool";
+import { CARD_PARAMS } from "../prompts/cardContract";
+import { COMMAND_WAIT_MS, STILL_RUNNING_DETAILS } from "../session/stillRunning";
+import { toolValidationSchema, validateToolArgs } from "../session/toolArgs";
 import type { BoundTool } from "../session/tools";
 import { fieldToFlag, fieldToKebab, type JsonSchema } from "./appToolCommands";
 import type { AppToolVerbDef } from "./appToolRegistry";
-import { APP_COMMANDS_HELP_LINE } from "./appToolSwitch";
 import {
   SeatCommandRefusal,
   type SeatCommandStep,
   seatCommandsNote,
   seatCommandTool,
+  seatServing,
   seatToolSpec,
 } from "./seatCommands";
 import { SEAT_COMMANDS } from "./seatRegistry";
+import { APP_COMMANDS_HELP_LINE } from "./servedAppCommands";
 
 // Intent: INF-10069's approved plan, part `firstmate-commands`: the first mate's tools become a few
 // commands behind one tool, "nobody should notice", and "every call still runs the tool's own code,
@@ -37,11 +42,14 @@ import { SEAT_COMMANDS } from "./seatRegistry";
 vi.setConfig({ testTimeout: 60_000 });
 
 /**
- * Every tool a first mate on commands holds: its typed tools and the reads of a project's folder,
- * which it holds only on commands (`projectReadTools.ts`).
+ * Every tool a first mate on commands holds: its typed tools, and the reads of a project's folder
+ * and the record query, which it holds only on commands (`projectReadTools.ts`, `sqlTool.ts`).
  */
 async function firstmateTools(): Promise<BoundTool[]> {
-  return [...(await typedTools()), ...createProjectReadTools(() => undefined)];
+  const sql = createFirstmateSqlTool({
+    query: async () => ({ columns: ["n"], rows: [{ n: 1 }], truncated: false, elapsedMs: 1 }),
+  });
+  return [...(await typedTools()), ...createProjectReadTools(() => undefined), sql];
 }
 
 type Ran = { tool: string; params: unknown };
@@ -69,10 +77,27 @@ const VERBS = SEAT_COMMANDS.flatMap((def) =>
 );
 
 describe("the first mate's commands", () => {
+  // Intent: the prompt trim must not take away attribution on a catalog change.
+  it("keeps the named source of a catalog direction revision", async () => {
+    const { ran, run } = await recording();
+    for (const source of [{ ask_id: "da576ac8" }, { origin: "card-fm-2-d1f4d7" }]) {
+      const params = {
+        action: "direction",
+        value: { op: "revise", id: "d:harbor-review", text: "Check Harbor's changes." },
+        evidence: "Update Harbor's direction.",
+        ...source,
+      };
+      await run(`infinitary-app-axi change --input ${bashQuote(JSON.stringify(params))}`);
+      expect(ran.pop()).toEqual({ tool: "app_change", params });
+    }
+  });
+
   it("give each tool it holds one verb, and leave only read_more a tool", async () => {
     const held = (await firstmateTools()).map((tool) => tool.name);
     const verbsOf = (name: string) => VERBS.filter(({ tool }) => tool === name).length;
-    expect(held.filter((name) => verbsOf(name) !== 1)).toEqual(["read_more"]);
+    expect(held.filter((name) => verbsOf(name) !== 1)).toEqual([]);
+    const served = seatServing(await firstmateTools(), 10_000).tools;
+    expect(served.map((tool) => tool.name)).toEqual(["app_command", "read_more"]);
     expect(VERBS.filter(({ tool }) => !held.includes(tool))).toEqual([]);
     expect(new Set(VERBS.map(({ words }) => words)).size).toBe(VERBS.length);
   });
@@ -126,6 +151,61 @@ describe("the first mate's commands", () => {
     );
   });
 
+  // Intent: a first mate on commands reads the reply alone's rules on body and title, which its
+  // prompt gives only as emit's placeholders, since it carries no field descriptions. Worded past a
+  // placeholder's limit, body's rule showed as `--body "<body>"`, and a Claude first mate on
+  // commands sent the card's body with every sign-off and settle reply (INF-16635).
+  it("show emit's body and title rules as their placeholders in its template", async () => {
+    const note = seatCommandsNote(await firstmateTools());
+    const line = note.split("\n").find((candidate) => candidate.startsWith("- emit_card: `")) ?? "";
+    const template = line.slice(0, line.indexOf("` - "));
+    expect(template).toContain(`--title "<${CARD_PARAMS.firstmateTitle}>"`);
+    expect(template).toContain(`--body "<${CARD_PARAMS.firstmateBody}>"`);
+  });
+
+  // Intent: INF-16711's Pi first mate round, where a first mate on commands shown only
+  // `--origin "<origin>"` named the card the captain had replied under and was refused. Each work
+  // template that offers origin names the ids it takes, origin's title in create_task's schema.
+  it("show which ids origin takes in each template that offers it", async () => {
+    const held = await firstmateTools();
+    const create = held.find((tool) => tool.name === "create_task");
+    const properties = (
+      create?.parameters as { properties?: Record<string, { title?: string }> } | undefined
+    )?.properties;
+    const title = properties?.origin?.title;
+    expect(title).toMatch(/card/);
+    const note = seatCommandsNote(held);
+    for (const name of [
+      "steer_crewmate",
+      "spawn_crewmate",
+      "create_task",
+      "settle_task",
+      "update_task",
+    ]) {
+      const line = note.split("\n").find((candidate) => candidate.startsWith(`- ${name}: \``));
+      expect(line?.slice(0, line.indexOf("` - ")), name).toContain(`--origin "<${title}>"`);
+    }
+  });
+
+  // Intent: INF-16308's approved plan, part `template-words-check`: a description past
+  // TEMPLATE_PLACEHOLDER_MAX showed as its bare name with no warning, and INF-16278's body words
+  // reached no check on their way there. Every seat's served templates are listed in a generated
+  // file, so a template change shows in review and fails here until the list is regenerated.
+  it("match the generated list of every seat's served call templates", async () => {
+    const built = await seatTemplates();
+    const listed = readFileSync(join(process.cwd(), SEAT_TEMPLATES_FILE), "utf8");
+    const was = new Set(listed.split("\n"));
+    const bare = built.drops
+      .map(dropLine)
+      .filter((line) => !was.has(line))
+      .map((line) => `${line}: its words became its bare name`);
+    expect(
+      built.text === listed ? [] : [...new Set(bare)],
+      `${SEAT_TEMPLATES_FILE} is out of step with the built templates; run node scripts/generate-seat-templates.ts`,
+    ).toEqual([]);
+    expect(built.text).toBe(listed);
+  });
+
   // Intent: INF-14311's card, where the captain chose to give the first mate the crew's call
   // templates so that a command's first use in a conversation no longer costs a help read. A line
   // copied from a verb's template, each placeholder filled with a value its field takes, must run
@@ -170,13 +250,53 @@ describe("the first mate's commands", () => {
           template,
         ).toContain(field);
       for (let i = 0; i < 6; i++) {
-        const call = filledCall(tool, schema, named, rng);
+        const input = toolValidationSchema(tool);
+        const call = filledCall(tool, input, named, rng);
         ran.length = 0;
         const written = writeFromTemplate(words, named, call);
         await run(written);
         expect(ran, written).toEqual([{ tool: name, params: call }]);
       }
     }
+  });
+
+  // Intent: INF-15553's approved plan, part templates-show-fields: on a day of the captain's first
+  // mate on commands, 20 lines named a field the verb lacks (update given repo_id, create given
+  // repository, project search given pattern or glob, spawn given shape's review_of or
+  // runs_on_ask at its top) and 30 calls left out origin or ask_id where the turn read several
+  // sources. Each verb's template shows the fields its tool takes for these, under their own
+  // names, with no alias.
+  it("show in templates the fields a day of first mate calls guessed or left out", async () => {
+    const lines = seatCommandsNote(await firstmateTools()).split("\n");
+    const template = (tool: string) => {
+      const line = lines.find((candidate) => candidate.startsWith(`- ${tool}: \``)) ?? "";
+      return line.slice(`- ${tool}: \``.length, line.indexOf("` - "));
+    };
+    const bracketed = (tool: string) => template(tool).match(/(?<=\[)--[a-z][a-z0-9-]*/g) ?? [];
+    expect(bracketed("update_task")).toEqual(
+      expect.arrayContaining(["--project", "--repository", "--origin", "--ask-id"]),
+    );
+    expect(bracketed("create_task")).toEqual(
+      expect.arrayContaining(["--repo-id", "--origin", "--ask-id"]),
+    );
+    expect(bracketed("search_project")).toEqual(["--names", "--text", "--under"]);
+    for (const tool of ["spawn_crewmate", "steer_crewmate", "settle_task"])
+      expect(bracketed(tool), tool).toEqual(expect.arrayContaining(["--origin", "--ask-id"]));
+    expect(template("spawn_crewmate")).toContain(
+      "--shape-json <{runs_on_ask?: string; review_of?: string; ...}>",
+    );
+    // The guessed names stay refused, running nothing: no verb takes a second name for a field.
+    const { ran, run } = await recording();
+    for (const [guessed, flag] of [
+      ["infinitary-task-axi update --task INF-12 --repo-id r1", "--repo-id"],
+      ["infinitary-project-axi search --project meterlab --pattern litres", "--pattern"],
+      [
+        `infinitary-crew-axi spawn --title "Review the meter fix" --goal "Review it." --review-of INF-12`,
+        "--review-of",
+      ],
+    ] as const)
+      await expect(run(guessed), guessed).rejects.toThrow(`Unknown flag: ${flag}`);
+    expect(ran).toEqual([]);
   });
 
   // Intent: the same card's answer. A first mate copying templates with no help read had calls
@@ -310,10 +430,11 @@ describe("the first mate's commands", () => {
     for (const { words, tool: name } of VERBS) {
       const tool = held.find((candidate) => candidate.name === name) as BoundTool;
       const spec = { ...tool, parameters: tool.parameters as unknown as JsonSchema };
+      const input = toolValidationSchema(tool);
       for (let i = 0; i < CASES_PER_TOOL; i++) {
         let call: Record<string, unknown>;
         // A call the tool's own schema refuses is refused either way.
-        do call = generateForSchema(spec.parameters, rng) as Record<string, unknown>;
+        do call = generateForSchema(input, rng) as Record<string, unknown>;
         while (!validateToolArgs(tool, structuredClone(call)).ok);
         const keys = Object.keys(call);
         const split = Math.floor(rng() * (keys.length + 1));
@@ -472,6 +593,34 @@ describe("the first mate's commands", () => {
       run(`infinitary-crew-axi spawn --input ${bashQuote(JSON.stringify(twice))}`),
     ).rejects.toThrow('--input gives short_title twice, as "short-title" and "short_title"');
     expect(ran).toEqual([]);
+  });
+
+  // Intent: INF-17722's goal: "A first mate's first use-integration call with the action's input
+  // runs, without a refused line and a retry". In INF-17702's checks a Claude first mate sent the
+  // action's input under --input in 5 of 6 fresh turns, and the line was refused.
+  it("take an --input naming no field of use-integration as the action's input", async () => {
+    const { ran, run } = await recording();
+    const read = { path: "/repos/o/r/actions/runs/1/jobs", fields: ["jobs[].name"] };
+    const head = 'infinitary-app-axi use-integration --name "github" --action "read"';
+    await run(`${head} --input ${bashQuote(JSON.stringify(read))}`);
+    await run(`${head} --input-json ${bashQuote(JSON.stringify(read))}`);
+    const whole = { name: "github", action: "read", input: read };
+    await run(`infinitary-app-axi use-integration --input ${bashQuote(JSON.stringify(whole))}`);
+    const call = {
+      tool: "use_integration",
+      params: { name: "github", action: "read", input: read },
+    };
+    expect(ran).toEqual([call, call, call]);
+
+    await expect(
+      run(`${head} --input ${bashQuote(JSON.stringify({ ...read, reason: "Read jobs" }))}`),
+    ).rejects.toThrow('--input names "path", which is no field of use-integration');
+    await expect(
+      run(
+        `${head} --input ${bashQuote(JSON.stringify(read))} --input-json ${bashQuote(JSON.stringify(read))}`,
+      ),
+    ).rejects.toThrow('--input names "path", which is no field of use-integration');
+    expect(ran).toHaveLength(3);
   });
 
   // Intent: INF-15552, from INF-15538's reading of the captain's first mate on commands: the
@@ -645,6 +794,53 @@ describe("a line", () => {
       // With nothing done the model must read an error, as from a tool that threw.
       if (answered.some(Boolean)) expect(outcome, line).toEqual(answered);
       else expect(outcome, line).toBeInstanceOf(SeatCommandRefusal);
+    }
+  });
+
+  // Fix C of the stuck turn's investigation: a line never holds the turn past one command's wait,
+  // and what follows a command with no answer yet may need that answer.
+  it("stops after a command that is still running, and names what it did not run", async () => {
+    const ran: string[] = [];
+    const tools = (await firstmateTools()).map(
+      (tool): BoundTool => ({
+        ...tool,
+        run: async () => {
+          ran.push(tool.name);
+          return tool.name === "close_card"
+            ? { text: "Still running.", details: { ...STILL_RUNNING_DETAILS } }
+            : { text: `${tool.name} answered` };
+        },
+      }),
+    );
+    const line =
+      "infinitary-card-axi close --card-id c1; infinitary-crew-axi log && infinitary-crew-axi log";
+    const { text } = await seatCommandTool(tools).run({ command: line });
+    expect(ran).toEqual(["close_card"]);
+    expect(text).toContain("Still running.");
+    expect(text).toContain(
+      "Not run, since this line has taken long enough: infinitary-crew-axi log, infinitary-crew-axi log.",
+    );
+  });
+
+  it("starts no further command once its commands took two minutes together", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const ran: string[] = [];
+      const tools = (await firstmateTools()).map(
+        (tool): BoundTool => ({
+          ...tool,
+          run: async () => {
+            ran.push(tool.name);
+            vi.setSystemTime(Date.now() + COMMAND_WAIT_MS / 2);
+            return { text: `${tool.name} answered` };
+          },
+        }),
+      );
+      const log = "infinitary-crew-axi log";
+      await seatCommandTool(tools).run({ command: [log, log, log].join("; ") });
+      expect(ran).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

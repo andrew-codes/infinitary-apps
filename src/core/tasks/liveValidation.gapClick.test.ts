@@ -9,6 +9,12 @@
  * 2. A waiting gap card's approval counts after any order of commits, plan
  *    revisions and runs exactly when that gap's check words are unchanged
  *    and the newest run still records the same gap.
+ *
+ * INF-17756, over the same steps:
+ *
+ * 3. A gap asked with the plan counts after any such order exactly when its
+ *    check words are unchanged and no run since it was asked records the
+ *    check failing, which its card never shows.
  */
 import type { LiveValidation, ValidationScenario } from "@shared/liveValidation";
 import { describe, expect, it } from "vitest";
@@ -264,5 +270,87 @@ describe("INF-11899 part G, rule 2: a waiting gap card counts after any commit t
         else expect(click, where).toThrow(StaleValidationDecisionError);
       }
     expect(cases).toBe(1 + 7 + 49 + 343);
+  });
+});
+
+/** The plan, and the gap for `outgoing` asked with it before any run. */
+function plannedGapAsked(): LiveValidation {
+  const head = HEADS[0] as string;
+  return recordValidation(
+    planned(undefined, CHECKS, head),
+    {
+      kind: "request",
+      request: {
+        kind: "gap",
+        id: "gap-outgoing",
+        head,
+        scenario: "outgoing",
+        missingCapability: MISSING,
+        reason: WHY,
+        alternatives: [{ attempted: "The automated regression", result: "It passed." }],
+        remedies: ["Accept the gap, or keep the change held."],
+        planned: true,
+      },
+    },
+    ctx(head),
+  );
+}
+
+describe("INF-17756, rule 3: a planned gap's waiting card never counts after its check is seen to fail", () => {
+  it("holds for every order of up to three commits, plan revisions and runs", () => {
+    let cases = 0;
+    for (const length of [0, 1, 2, 3])
+      for (const order of orders(length)) {
+        cases += 1;
+        let headIndex = 0;
+        let state = bound(plannedGapAsked(), ["gap-outgoing"], "gap-card", HEADS[0] as string);
+        let scenarios = CHECKS;
+        let wordsKept = true;
+        let failSeen = false;
+        order.forEach((step, index) => {
+          const head = HEADS[headIndex] as string;
+          if (step === "commit") {
+            headIndex += 1;
+            return;
+          }
+          if (step === "reword-this" || step === "reword-other") {
+            const target = step === "reword-this" ? "outgoing" : "startup";
+            scenarios = scenarios.map((item) =>
+              item.id === target ? { ...item, signal: `${item.signal} (${index})` } : item,
+            );
+            state = planned(state, scenarios, head);
+            if (step === "reword-this") wordsKept = false;
+            return;
+          }
+          const outcome = step.slice("run-".length) as Outcome;
+          state = ran(state, head, "outgoing", outcome, `run-${index}`);
+          if (outcome === "fail") failSeen = true;
+        });
+        const click = () =>
+          decideValidation(state, {
+            card: "gap-card",
+            offer: "gap-card-offer",
+            action: "accept",
+            label: "Accept",
+            at: 5,
+            head: HEADS[headIndex] as string,
+          });
+        const where = order.join(" > ") || "nothing";
+        if (wordsKept && !failSeen)
+          expect(
+            click().permissions.find((item) => item.request.id === "gap-outgoing")?.state,
+            where,
+          ).toBe("approved");
+        else expect(click, where).toThrow(StaleValidationDecisionError);
+      }
+    expect(cases).toBe(1 + 7 + 49 + 343);
+  });
+
+  it("refuses to put the planned gap on a card once a run records its check failing", () => {
+    const head = HEADS[0] as string;
+    const failed = ran(plannedGapAsked(), head, "outgoing", "fail", "failed-run");
+    expect(() => bound(failed, ["gap-outgoing"], "gap-card", head)).toThrow(
+      "The required gap changed",
+    );
   });
 });

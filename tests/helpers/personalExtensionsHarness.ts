@@ -13,8 +13,9 @@ import { PanelRuntimes } from "../../src/core/panels/panelRuntimes";
 import { PanelStops } from "../../src/core/panels/panelStops";
 import { PersonalStore } from "../../src/core/personal/personalStore";
 import { forkChildProcess } from "../../src/core/sql/forkChildProcess";
-import { type AppDatabase, openInMemoryDatabase } from "../../src/core/storage/db";
+import type { AppDatabase } from "../../src/core/storage/db";
 import { TaskService } from "../../src/core/tasks/taskService";
+import { freshDatabase as openInMemoryDatabase } from "./database";
 import { scratchDir } from "./scratchDirs";
 
 const PANEL_PROCESS = fileURLToPath(

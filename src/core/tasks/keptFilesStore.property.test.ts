@@ -49,7 +49,7 @@ const COMPUTER = "mini";
 /** The task folder's own parts there, named as docs/helper.md names them rather than read from the code under test. */
 const OWN_PARTS = ["state.json", "orders.jsonl", "outbox.jsonl", "sessions"];
 /** What the app derives there, named as the plan names it. */
-const DERIVED = ["completions.sqlite", "browser.json", "stops.json", "jobs.json"];
+const DERIVED = ["completions.sqlite", "browser.json", "stops.json", "jobs.json", "command-output"];
 
 function random(seed: number) {
   let state = seed;

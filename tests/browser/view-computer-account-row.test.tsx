@@ -79,6 +79,8 @@ test("on a view, a work computer's own account row names that computer and the f
   await userEvent.click(page.getByRole("tab", { name: "Intelligence", exact: true }));
 
   const own = await shown(`[data-account-row="${OWN.id}"]`);
+  // The work computer's rows sit on its own tab (docs/subscriptions-tab.md, "One computer at a time").
+  await userEvent.click(await shown(`[data-computer-tab="${IMAC.deviceId}"]`));
   const there = await shown(
     `[data-device-sign-ins="${IMAC.deviceId}"] [data-account-row="${THERE.id}"]`,
   );

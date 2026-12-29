@@ -5,7 +5,7 @@ import type { Slot } from "@shared/quota";
 import { DEFAULT_SHARING } from "@shared/sharing";
 import { describe, expect, it, vi } from "vitest";
 import { freshDatabase as openInMemoryDatabase } from "../../../tests/helpers/database";
-import { fakeBinding, fakeSessionFactory } from "../../../tests/helpers/fakeSession";
+import { fakeBinding, fakeSessionFactory, heldTools } from "../../../tests/helpers/fakeSession";
 import {
   createTrackedAgent,
   drained,
@@ -17,8 +17,10 @@ import {
   tick,
 } from "../../../tests/helpers/firstmateHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { sourceInstall } from "../../../tests/helpers/sourceInstall";
 import { appPathsFor } from "../paths";
 import type { ModelRuntime } from "../pi/types";
+import { readSelfSourceAsync, selfSourceStamp } from "../selfSource/resolve";
 import { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { ScheduleStore } from "../storage/scheduleStore";
@@ -195,6 +197,42 @@ describe("FirstmateAgent", () => {
     expect(session.prompts).toHaveLength(1);
   });
 
+  // Outside request #1748, the approved plan of INF-18611, part 1.
+  it("holds a routine report that comes after a turn, and the captain's next message carries it once", async () => {
+    const { agent, session } = setup({
+      reportHold: { afterTurnMs: 120_000, atMostMs: 300_000, count: 3 },
+    });
+    const stopped = (id: string): TypedWake => ({
+      facts: {
+        kind: "report",
+        task: { id, title: "Fix the meter" },
+        crewmate: "crewmate 1",
+        excerpt: "Stopped with the draft saved.",
+        filed: [],
+        cards: [],
+        stopped: true,
+      },
+    });
+    agent.notifyOp(stopped("aa11"), "crewmate-report", "aa11");
+    await tick();
+    // No turn has run yet, so nothing waits.
+    expect(session.prompts).toHaveLength(1);
+    session.emitTurnEnd("Noted.");
+    session.resolveNextPrompt();
+    await tick();
+    agent.notifyOp(stopped("bb22"), "crewmate-report", "bb22");
+    await tick();
+    expect(session.prompts).toHaveLength(1);
+    await agent.converse("what changed?");
+    expect(session.prompts).toHaveLength(2);
+    expect(session.prompts[1]).toContain("bb22");
+    expect(session.prompts[1]).toContain("Stopped with the draft saved.");
+    session.emitTurnEnd("The draft is saved.");
+    session.resolveNextPrompt();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(session.prompts).toHaveLength(2);
+  });
+
   it("reads the coalescing window on the host's clock: a wake already past it drains at once", async () => {
     // The window is long, but on the host's clock the wake was written a
     // full window ago, so the drain does not hold it.
@@ -261,6 +299,57 @@ describe("FirstmateAgent", () => {
     await drained(session, 2);
     expect(session.prompts[1]).toContain("bb22");
     expect(session.prompts[1]).not.toContain("aa11");
+    session.emitTurnEnd("Noted.");
+    session.resolveNextPrompt();
+    await tick();
+  });
+
+  // INF-16825: a drain every 2 s during the start's source walk started a
+  // walk each, about two dozen sharing the disk threads, so the first turn
+  // waited 41 s. Every drain and message under one stamp joins the one walk.
+  it("shares the start's source walk with drains and a message that arrive during it", async () => {
+    const installed = sourceInstall(scratchDir("firstmate-shared-walk-"));
+    const facts = await readSelfSourceAsync(installed.location);
+    const walks: Array<(read: typeof facts) => void> = [];
+    const { agent, db, session } = setup({
+      coalesceMs: 3_000,
+      selfSourceFactsAsync: () =>
+        new Promise((resolve) => {
+          walks.push(resolve);
+        }),
+      selfSourceStamp: () => selfSourceStamp(installed.location),
+    });
+    // tick() waits for every drain, which the held walk holds: the fake
+    // clock moves on its own here.
+    agent.startDeliveryAtBoot();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(walks).toHaveLength(1);
+    for (const key of ["aa11", "bb22", "cc33", "dd44", "ee55"]) {
+      notifyProse(
+        db,
+        agent,
+        `[fm-op] crewmate reported on task ${key} "x": done`,
+        "crewmate-report",
+        key,
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      agent.pokeInbox();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const message = agent.converse("how is it going?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(walks).toHaveLength(1);
+    expect(session.prompts).toHaveLength(0);
+    walks[0]?.(facts);
+    await drained(session, 1);
+    expect(walks).toHaveLength(1);
+    expect(session.prompts[0]).toContain("ee55");
+    // Once the walk ends the message reaches the model, steered into the
+    // drain's turn while it runs.
+    await message;
+    expect(walks).toHaveLength(1);
+    const served = [...session.prompts, ...session.steers];
+    expect(served.join("\n")).toContain("how is it going?");
     session.emitTurnEnd("Noted.");
     session.resolveNextPrompt();
     await tick();
@@ -751,6 +840,8 @@ describe("FirstmateAgent", () => {
           "inf:shell:preferences": { panels: { enabled: true } },
           "inf:settings:dictation:get": { enabled: true, key: "AltRight" },
           "inf:devices:list": [],
+          // This computer with no hours of its own and no other computer, as the app answers it.
+          "inf:devices:hours": { devices: [] },
           "inf:release-notes:list": { version: "0.1.28", name: "stable 0.1.28", notes: [] },
           // General's lines include ending a secret read and stopping a copy, which list theirs.
           "inf:secrets:view": { reads: [] },
@@ -762,7 +853,7 @@ describe("FirstmateAgent", () => {
       });
       await agent.converse("turn notifications off each morning");
       const tool = (name: string) => {
-        const found = specs[0]?.tools.find((entry) => entry.name === name);
+        const found = heldTools(specs[0]).find((entry) => entry.name === name);
         if (!found) throw new Error(`Missing ${name}`);
         return found;
       };
@@ -783,10 +874,8 @@ describe("FirstmateAgent", () => {
         "scheduled",
       );
       await tick();
-      const state = JSON.parse((await tool("app_state").run({ area: "general" })).text);
-      expect(
-        state.find((line: { action: string }) => line.action === "notifications").allowedNow,
-      ).toBe(true);
+      const state = JSON.parse((await tool("app_state").run({ action: "notifications" })).text);
+      expect(state.allowedNow).toBe(true);
       calls.length = 0;
       const outcome = await tool("app_change").run({
         action: "notifications",

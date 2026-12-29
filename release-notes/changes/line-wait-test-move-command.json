@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "line-wait-test-move-command",
+      "reason": "Tests only: two tests expect words that other changes replaced on purpose. One expects the app command a first mate on Pi is now given in the notice about heavy runs waiting in line, and one expects Community in the list of Settings sections a card can open; nothing in the app changes."
+    }
+  ]
+}

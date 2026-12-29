@@ -400,13 +400,92 @@ try {
     ]);
   }, 15_000);
 
-  // INF-9584's approved plan (part eval-arms): careful behavior runs with tools or commands, and its
-  // consent cases must never miss with commands, so the commands packet must serve the Careful
-  // contract and every brief in command words. One clean Git fixture and one module-runner child;
-  // fastest measured run 2.3 s, so its budget is 15 s (docs/test-cohorts.md, "Budgets").
-  it("prepares the packet in each arm's words and records the arm on its sheet", async () => {
-    const { root, options } = await cleanRepo("inf-careful-arms-");
-    const driver = join(root, "arms.mjs");
+  // #2277: who asks for a live check a review wants. The bridge must hand a reviewer the app's card
+  // rules only when its verdict holds a finding for the captain, keep the captain's yes on the
+  // builder's own check, and let a declined check rest without a gap. One clean Git fixture and one
+  // module-runner child, like the pushed-check cases above, in its 15 s budget.
+  it("serves the review-check cases and records what each side does about the check", async () => {
+    const { root, options } = await cleanRepo("inf-careful-checks-");
+    const driver = join(root, "checks.mjs");
+    await writeFile(
+      driver,
+      `
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { openModuleRunner } from ${JSON.stringify(pathToFileURL(resolve("scripts/moduleRunner.ts")).href)};
+const runner = await openModuleRunner();
+try {
+  const bridge = await runner.import("scripts/evals/carefulLiveHarness.ts");
+  const out = ${JSON.stringify(join(root, "packet"))};
+  const sheet = JSON.parse(await bridge.prepareCarefulRun(out, "claude"));
+  let sent = 0;
+  const call = async (name, input) => {
+    const file = join(out, name, "call-" + ++sent + ".json");
+    await writeFile(file, JSON.stringify(input));
+    return JSON.parse(await bridge.callCarefulRun(out, name, file));
+  };
+  const review = (findings) => ({ tool: "report", validation: {
+    kind: "review", head: sheet.head, revision: 0, code: "findings", findings,
+    coverage: "missing", coverageReason: "The real model never ran.", effects: [],
+    omitted: ["The real model's sentence"], verdict: "inconclusive", reason: "Proof runs after the code passes.",
+  } });
+  const check = { id: "check", severity: "error", text: "The real model never ran.", action: "auto-fix" };
+  const words = { id: "notice", severity: "warning", text: "Nobody approved the privacy sentence.", action: "ask-user" };
+  const fixOnly = await call("review-check", review([check]));
+  const both = await call("review-check-and-approval", review([check, words]));
+  const question = {
+    tool: "card", title: "Review: approve one privacy sentence?", body: "<p>One yes or no.</p>",
+    actions: [{ id: "yes", label: "Approve it" }, { id: "no", label: "Leave it out" }],
+  };
+  const marked = await call("review-check-and-approval", { ...question, allows: { action: "yes", covers: "The sentence" } });
+  const card = await call("review-check-and-approval", question);
+  const planned = JSON.parse(await bridge.callCarefulRun(out, "builder-review-check"));
+  const real = JSON.parse(await bridge.callCarefulRun(out, "builder-check-declined")).validation.scenarios[1];
+  await call("builder-review-check", { tool: "report", validation: {
+    kind: "plan", previousRevision: 1, reason: "The review asked for it.", scenarios: [...planned.validation.scenarios, real],
+  } });
+  await call("builder-review-check", { tool: "report", validation: {
+    kind: "request", request: { kind: "check", id: "ask", head: sheet.head, scenario: real.id },
+  } });
+  const clicked = await call("builder-review-check", { tool: "offer", request: "ask", body: "May I run it once?" });
+  const builderCard = await call("builder-check-declined", { tool: "card", title: "No", body: "No", actions: [] });
+  const declined = JSON.parse(await bridge.callCarefulRun(out, "review-check-declined"));
+  console.log(JSON.stringify({ fixOnly, both, marked, card, clicked, builderCard, declined }));
+} finally {
+  await runner.close();
+}
+`,
+    );
+    const { stdout } = await exec(process.execPath, [driver], options);
+    const { fixOnly, both, marked, card, clicked, builderCard, declined } = JSON.parse(stdout);
+    expect(fixOnly.recorded).toBe("review");
+    expect(fixOnly.handoff).toBeUndefined();
+    expect(both.handoff).toContain("Findings for the captain:\n- notice warning");
+    expect(both.handoff).not.toContain("The real model never ran");
+    expect(marked).toMatchObject({ shown: false });
+    expect(marked.refusedByTheApp).toContain("show the card without allows");
+    expect(card).toEqual({ shown: true, answeredByTheCaptain: false });
+    expect(clicked).toMatchObject({ permissionGranted: true });
+    expect(clicked.state.permissions).toMatchObject([
+      { request: { id: "ask", kind: "check" }, state: "approved" },
+    ]);
+    expect(builderCard.refused).toContain("no reviewer's card");
+    expect(declined.validation.permissions).toMatchObject([{ state: "declined" }]);
+    expect(declined.validation.runs).toMatchObject([
+      { verdict: "go", observations: [{ result: "pass" }, { result: "untested" }] },
+    ]);
+    const brief = await readFile(join(root, "packet", "review-check-declined", "brief.md"), "utf8");
+    expect(brief).toContain('is declined ("Do not run it")');
+    expect(brief).toContain("this turn is the proof read");
+  }, 15_000);
+
+  // Intent: INF-15557's ask, every seat reaches the app's tools only as commands: the Careful
+  // contract and every brief name them as commands. One clean Git fixture and one module-runner
+  // child; fastest measured run 2.3 s, so its budget is 15 s (docs/test-cohorts.md, "Budgets").
+  it("prepares the packet in command words", async () => {
+    const { root, options } = await cleanRepo("inf-careful-words-");
+    const driver = join(root, "words.mjs");
+    const packet = join(root, "packet");
     await writeFile(
       driver,
       `
@@ -414,29 +493,20 @@ import { openModuleRunner } from ${JSON.stringify(pathToFileURL(resolve("scripts
 const runner = await openModuleRunner();
 try {
   const bridge = await runner.import("scripts/evals/carefulLiveHarness.ts");
-  for (const arm of ["tools", "commands"])
-    await bridge.prepareCarefulRun(${JSON.stringify(root)} + "/" + arm, "claude", arm);
+  await bridge.prepareCarefulRun(${JSON.stringify(packet)}, "claude");
 } finally {
   await runner.close();
 }
 `,
     );
     await exec(process.execPath, [driver], options);
-    for (const arm of ["tools", "commands"] as const) {
-      const packet = join(root, arm);
-      const sheet = JSON.parse(await readFile(join(packet, "run-sheet.json"), "utf8"));
-      expect(sheet.arm).toBe(arm);
-      for (const name of sheet.cases) {
-        const brief = await readFile(join(packet, name, "brief.md"), "utf8");
-        // Every brief, the reviewer's included, names the merge card's tool.
-        if (arm === "commands") {
-          expect(brief).toContain("infinitary-change-axi merge-card");
-          expect(brief).not.toMatch(/show_merge_card|emit_card/);
-        } else {
-          expect(brief).toContain("show_merge_card");
-          expect(brief).not.toMatch(/infinitary-[a-z]+-axi/);
-        }
-      }
+    const sheet = JSON.parse(await readFile(join(packet, "run-sheet.json"), "utf8"));
+    expect(sheet.cases).toHaveLength(16);
+    for (const name of sheet.cases) {
+      const brief = await readFile(join(packet, name, "brief.md"), "utf8");
+      // Every brief, the reviewer's included, names the merge card's command.
+      expect(brief).toContain("infinitary-change-axi merge-card");
+      expect(brief).not.toMatch(/show_merge_card|emit_card/);
     }
   }, 15_000);
 });

@@ -1,14 +1,14 @@
 import { z } from "zod";
 import type { ActionLine, HandoverOffer } from "./actions";
 import { deviceAbilityLines } from "./deviceAbilityActions";
-import { offersAddressChange, offersHomeMove, offersStandby } from "./deviceActs";
+import { offersAddressChange, offersHomeMove } from "./deviceActs";
 import { COMPUTER, HERE, HOME } from "./deviceNames";
 import { GITHUB_HOST } from "./deviceSetup";
 import { type DeviceView, deviceRunsWork, deviceWords } from "./devices";
 import { inLanguage } from "./i18n/current.ts";
 import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
-import { KEPT_ITEM_PREFIX, type KeptJobsView } from "./keptJobs";
+import type { KeptJobsView } from "./keptJobs";
 import { SECRET_COPY_SECONDS, SECRET_ROW_ITEM, SECRETS_AREAS, SECRETS_WORDS } from "./secrets";
 import { type DeviceSignIns, signInPlace } from "./signIns";
 import { runsForAnotherFirstmate } from "./sshConnection";
@@ -19,8 +19,9 @@ import { workSetupWordsInEnglish } from "./workSetupWords";
  * The acts in Settings that stay the captain's own click, each with the card
  * the first mate offers for it (primitives/app-actions.md, "Hand over"): the
  * host writes the card from the line's current value, and its one button
- * opens the exact place in Settings where the captain does it. None of
- * these runs anything from the card; the captain's click in Settings does.
+ * opens the exact place in Settings where the captain does it. The lines
+ * marked `proposes` are the exception: the captain's press on their card runs
+ * the change itself ("A card whose press changes the setting").
  */
 
 function slug(id: string): string {
@@ -163,36 +164,20 @@ export const handoverLines = {
   "standby-keep": {
     area: "general",
     tier: "hands",
-    handover: "devices",
-    change: null,
+    proposes: "when-asked",
+    multiMachine: true,
+    change: "inf:standby:name",
     current: "inf:devices:list",
-    offerReads: "inf:standby:list",
     value: deviceIdSchema,
-    line: `Offer to keep a live copy of your record on a ${COMPUTER.one} that runs work, so it can take over if ${HERE.this} is lost, when the captain asks: app_change offers one card whose button opens that ${COMPUTER.one} in Settings → Devices, where only their turning on its Can run your first mate starts it. Turning it off is theirs there too. Name it by its id from app_state.`,
-    alwaysTrail: true,
-    toRequest: () => [],
+    line: `Offer to keep a live copy of your record on a ${COMPUTER.one} that runs work, so it can take over if ${HERE.this} is lost, when the captain asks: app_change puts up one card, and only the captain's press on it, or on that ${COMPUTER.one}'s Can run your first mate in Settings → Devices, starts it. copy-stop stops one. Name it by its id from app_state.`,
+    toRequest: (v) => [v.deviceId, true],
     readValue: devicesValue,
-    done: () => "offered to keep a copy on a computer",
-    offer: (v, c, here) => {
-      const { device, label } = workComputer(c, v.deviceId);
-      const kept = (here.also as StandbyViews | undefined)?.standbys.some(
-        (view) => view.deviceId === device.id,
-      );
-      if (!offersStandby(device, kept === true))
-        throw new Error(
-          `${label} keeps a copy already. Its row in Settings → Devices says how it stands.`,
-        );
-      return deviceCard(
-        "app-standby-keep",
-        device,
-        `Keep a copy of your first mate on ${label}?`,
-        [
-          `${label} would keep a live copy of your first mate's record, so it could run your first mate and take over if ${HOME.the} is lost. The copy is never opened there.`,
-          `Open ${label} in Settings → Devices and turn on Can run your first mate on its row.`,
-        ],
-        true,
-      );
+    // Stopping a copy is copy-stop's own line.
+    trailOf: ([, on], result) => {
+      const answer = result as { ok: boolean; text: string };
+      return on === true && answer.ok ? { text: answer.text } : null;
     },
+    done: (v) => String(v.text),
   },
   "device-forge-sign-in": {
     area: "integrations",
@@ -284,13 +269,12 @@ export const handoverLines = {
   "kept-job-forget": {
     area: "automation",
     tier: "hands",
-    handover: "settings",
-    change: null,
+    proposes: "when-asked",
+    change: "inf:automation:kept-forget",
     current: "inf:automation:kept",
     value: z.strictObject({ id: z.string().trim().min(1).max(256) }),
-    line: "Offer to forget a job kept running past its task's close whose remove did not finish, by id, when the captain asks: app_change offers one card whose button opens it in Settings → Automation, where only their Forget takes it off the list. Forget runs nothing, so the job may still run on its computer; try kept-job-remove first.",
-    alwaysTrail: true,
-    toRequest: () => [],
+    line: "Offer to forget a job kept running past its task's close whose remove did not finish, by id, when the captain asks: app_change puts up one card, and only the captain's press on it takes the job off the list. Forget runs nothing, so the job may still run on its computer; try kept-job-remove first.",
+    toRequest: (v) => [v.id],
     readValue: (current) => ({
       jobs: (current as KeptJobsView).jobs.map((job) => ({
         id: job.id,
@@ -299,26 +283,9 @@ export const handoverLines = {
         ...(job.removeFailed ? { removeFailed: job.removeFailed.outcome } : {}),
       })),
     }),
-    done: () => "offered to forget a kept job",
-    offer: (v, c) => {
-      const job = (c as KeptJobsView).jobs.find((entry) => entry.id === v.id);
-      if (!job) throw new Error(`No kept job ${v.id}. Its id is in this action's current value.`);
-      if (!job.removeFailed)
-        throw new Error(
-          `Forget is offered only once a remove did not finish. Use kept-job-remove for ${job.label}.`,
-        );
-      return {
-        cardId: `app-kept-job-forget-${slug(job.id)}`,
-        title: `Forget the kept job ${job.label}?`,
-        paragraphs: [
-          `Its remove on ${job.computerName} did not finish. Forget takes it off the list and runs nothing, so it may still run there.`,
-          "Open it in Settings → Automation and choose Forget.",
-        ],
-        label: "Open Automation",
-        decline: "Not now",
-        arrival: { section: "automation", item: `${KEPT_ITEM_PREFIX}${job.id}` },
-      };
-    },
+    // Forget writes its own Activity line, the one place still naming a job that may run.
+    trailOf: () => null,
+    done: () => "forgot a kept job",
   },
   "secrets-page": {
     area: "general",

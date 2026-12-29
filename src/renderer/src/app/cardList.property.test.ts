@@ -1,7 +1,9 @@
 import type { Card } from "@shared/cards";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type Appearance, DEFAULT_APPEARANCE } from "@shared/preferences";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ConversationEntry,
+  centerView,
   conversationShown,
   LIST_LEAST,
   listLines,
@@ -12,7 +14,7 @@ import {
   stackOf,
 } from "./stack";
 import { useShellStore } from "./store";
-import { card, DECIDE, resetShell } from "./storeTestKit";
+import { card, DECIDE, resetShell, settle } from "./storeTestKit";
 
 // The card list view (the captain's ask on INF-8704: "switch between the
 // stack view and the list view ... jump straight to a card i want to handle
@@ -65,8 +67,84 @@ function heldViews(next: () => number, cards: readonly Card[]): OpenRecord[] {
   return records;
 }
 
+/**
+ * A window whose look saves, for a test that presses the switch. The switch's save ends after the
+ * press, and a worker shared with another file may already hold a saved look, which it then paints
+ * on the document: a test that leaves either out, or ends before the save, fails the whole run.
+ */
+function lookSaves() {
+  const write = vi.fn(async (look: Appearance) => look);
+  vi.stubGlobal("document", {
+    documentElement: { style: { setProperty: vi.fn() }, hasAttribute: () => false },
+  });
+  vi.stubGlobal("window", { infinitary: { settings: { setAppearance: write } } });
+  return write;
+}
+
 beforeEach(resetShell);
 afterEach(resetShell);
+
+// The approved first mate switch: a changed look lands where pressing the switch would.
+it("follows a changed card view like the switch, without writing it back", async () => {
+  const next = seededRandom(16229);
+  const write = lookSaves();
+  const result = () => {
+    const state = useShellStore.getState();
+    const { cardView, listOpen, conversation, viewMove, cardIndex } = state;
+    return { shown: centerView(state), cardView, listOpen, conversation, viewMove, cardIndex };
+  };
+  try {
+    for (let run = 0; run < CASES; run++) {
+      resetShell();
+      const cards = stackCards(next, Math.floor(next() * 10));
+      const records = heldViews(next, cards);
+      const from = pickFrom(next, ["stack", "list"] as const);
+      const to = from === "stack" ? "list" : "stack";
+      const initialMove = useShellStore.getState().viewMove;
+      useShellStore.getState().applyAppearance({ ...DEFAULT_APPEARANCE, cardView: from });
+      expect(useShellStore.getState().viewMove).toBe(initialMove);
+      const open = cards.find((item) => !item.minimized);
+      const conversation =
+        next() < 0.5 ? null : open && next() < 0.5 ? { opened: open.id, listOpen: true } : {};
+      useShellStore.setState({
+        cards,
+        records,
+        cardsSeeded: true,
+        conversation,
+        listOpen: next() < 0.5,
+        viewBand: pickFrom(next, [1, 2, 3] as const),
+      });
+      const start = useShellStore.getState();
+      const count = records.length + cards.filter((item) => !item.minimized).length;
+      const hasList = count >= LIST_LEAST;
+      const single = start.viewBand === 1;
+      const revealList = to === "list" && hasList;
+      const shown = single && revealList ? "list" : "stack";
+      const close = single || (start.viewBand === 2 && revealList);
+      start.applyAppearance({ ...DEFAULT_APPEARANCE, cardView: to });
+      const pushed = result();
+      await settle();
+      expect(write).not.toHaveBeenCalled();
+      expect(pushed).toEqual({
+        shown,
+        cardView: to,
+        listOpen: !hasList,
+        conversation: close ? null : conversation,
+        cardIndex: start.cardIndex,
+        viewMove: single ? { seq: initialMove.seq + 1, motion: "slide", to: shown } : initialMove,
+      });
+      if (!single) continue;
+      useShellStore.setState(start, true);
+      start.setCardView(to);
+      const pressed = result();
+      await settle();
+      expect(pushed).toEqual(pressed);
+      write.mockClear();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("the list's order", () => {
   it("draws every entry of the stack and nothing else, each row opening the card at its pager place", async () => {
@@ -111,7 +189,14 @@ describe("the list's order", () => {
 });
 
 describe("a lone entry", () => {
-  it("shows open whenever the list is asked for, from the switch or going back, and the list rests with two or more", () => {
+  beforeEach(() => {
+    lookSaves();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows open whenever the list is asked for, from the switch or going back, and the list rests with two or more", async () => {
     const next = seededRandom(8743);
     for (let run = 0; run < CASES; run++) {
       resetShell();
@@ -135,6 +220,7 @@ describe("a lone entry", () => {
       useShellStore.setState({ listOpen: true });
       useShellStore.getState().showList();
       expect(useShellStore.getState().listOpen).toBe(lone);
+      await settle();
     }
   });
 });

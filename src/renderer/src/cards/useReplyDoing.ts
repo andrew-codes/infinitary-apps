@@ -36,12 +36,12 @@ const OWN_DOINGS: ReadonlySet<FmEvent["type"]> = new Set([
 /**
  * `tasks.detail` as the working row reads it: re-read on its own
  * crewmate's events alone. The catalog's entry also re-reads on board
- * moves that touch its rows, on every card push and on a model response
- * of a task under it, which the record needs for its Cards row and its
- * family's spend. A long-running crewmate's whole record can be 4 MB and
- * take 50 to 100 ms of the home's main thread to build and answer, and a
- * busy computer pushes about once a second, so each such re-read would be a
- * stall there for as long as the crewmate works.
+ * moves that touch its rows, on a push that changed one of its own cards
+ * and on a model response of a task under it, which the record needs for
+ * its Cards row and its family's spend. A long-running crewmate's whole
+ * record can be 4 MB and take 50 to 100 ms of the home's processor time to
+ * build and answer, and a busy computer pushes about once a second, so each
+ * such re-read would cost that again for as long as the crewmate works.
  */
 export const replyDoingReads = {
   "tasks.detail": {
@@ -113,17 +113,8 @@ export function replyDoingTask(
   return messages.some((message) => message.who === "captain") ? card.taskId : undefined;
 }
 
-/**
- * The working row's doing for a crewmate's card while its turn runs, read
- * live off the task record (`replyDoingReads` through `replyDoingApi`,
- * which re-read on each of the crewmate's calls).
- */
-export function useReplyDoing(
-  card: Pick<Card, "author" | "taskId" | "replies" | "answeredBy">,
-  messages: readonly CardMessage[],
-  working: boolean,
-): string | undefined {
-  const taskId = replyDoingTask(card, messages, working);
+/** A task's record, read live through `replyDoingExecutor` while `taskId` names one. */
+function useDoingDetail(taskId: string | undefined): TaskDetail | undefined {
   const [read, setRead] = useState<{ id: string; detail: TaskDetail }>();
   useEffect(() => {
     if (!taskId) return;
@@ -136,5 +127,49 @@ export function useReplyDoing(
       },
     );
   }, [taskId]);
-  return taskId && read?.id === taskId ? replyDoing(read.detail, messages) : undefined;
+  return taskId && read?.id === taskId ? read.detail : undefined;
+}
+
+/**
+ * The working row's doing for a crewmate's card while its turn runs, read
+ * live off the task record (`replyDoingReads` through `replyDoingApi`,
+ * which re-read on each of the crewmate's calls).
+ */
+export function useReplyDoing(
+  card: Pick<Card, "author" | "taskId" | "replies" | "answeredBy">,
+  messages: readonly CardMessage[],
+  working: boolean,
+): string | undefined {
+  const detail = useDoingDetail(replyDoingTask(card, messages, working));
+  return detail ? replyDoing(detail, messages) : undefined;
+}
+
+/**
+ * When the crewmate's running turn began: the start of the record's newest
+ * working span (`crew-turn`) while that span still reaches the read's end,
+ * else nothing.
+ */
+export function runningTurnStart(time: TaskDetail["time"]): number | undefined {
+  const span = time?.lanes.find((lane) => lane.lane === "working")?.spans.at(-1);
+  return time && span && span.to >= time.to ? span.from : undefined;
+}
+
+/**
+ * What the crewmate is doing in its running turn, for the working row on a
+ * card with no thread yet (docs/card-threads.md, "Working before a
+ * thread"): its Now line once it is no older than the turn's start, else
+ * nothing - a doing from an earlier turn is not this one's.
+ */
+export function turnDoing(
+  detail: Pick<TaskDetail, "activityLog" | "said" | "time"> | undefined,
+): string | undefined {
+  const start = runningTurnStart(detail?.time);
+  if (!detail || start === undefined) return undefined;
+  const now = nowOf(detail.activityLog, detail.said ?? null);
+  return now && now.at >= start ? now.text : undefined;
+}
+
+/** `turnDoing` for `taskId`'s crewmate, read live while it works. */
+export function useTurnDoing(taskId: string | undefined): string | undefined {
+  return turnDoing(useDoingDetail(taskId));
 }

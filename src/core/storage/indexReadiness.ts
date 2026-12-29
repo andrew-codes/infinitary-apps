@@ -1,4 +1,5 @@
 import type { AppDatabase } from "./db";
+import { prepared } from "./statements";
 
 /**
  * Tracks optional query indexes whose creation or rebuild was deferred past
@@ -32,4 +33,15 @@ export function hasQueryIndex(db: AppDatabase, name: string): boolean {
 export function indexedBy(db: AppDatabase, name: string): string {
   // i18n-exempt: SQL, never shown to a person
   return hasQueryIndex(db, name) ? `INDEXED BY ${name}` : "";
+}
+
+/**
+ * `indexedBy` for a read the record process also runs: its connection hears
+ * nothing of a build the main one deferred, so this looks for the index
+ * itself, and a read after an update goes without it until it stands.
+ */
+export function indexedByBuilt(db: AppDatabase, name: string): string {
+  // i18n-exempt: SQL, never shown to a person
+  const sql = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?";
+  return prepared(db, sql).get(name) ? `INDEXED BY ${name}` : "";
 }

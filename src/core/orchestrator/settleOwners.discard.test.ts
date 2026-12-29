@@ -626,7 +626,11 @@ describe("CrewSupervisor", () => {
         expect.objectContaining({
           text: "Could not close its PR: GitHub unavailable",
           // News on the record's Activity, as its writer declared.
-          data: { problem: "GitHub unavailable", news: true },
+          data: {
+            problem: "GitHub unavailable",
+            news: true,
+            said: { m: "recordNoteMergeCloseItsPrFailed", a: { error: "GitHub unavailable" } },
+          },
         }),
       );
     },
@@ -869,6 +873,7 @@ describe("CrewSupervisor", () => {
     expect(result).toContain("into main.");
     expect(workspace.landTaskWork).toHaveBeenCalledWith(
       expect.objectContaining({ taskId, branch: `fm/task-${taskId}` }),
+      expect.any(Function),
       expect.any(Function),
     );
     expect(events).toContainEqual({

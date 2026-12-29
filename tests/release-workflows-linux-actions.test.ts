@@ -28,9 +28,20 @@ import { scratchDir } from "./helpers/scratchDirs";
 const { jobs } = loadYamlFile(".github/workflows/linux-packages.yml") as {
   jobs: Record<string, Job>;
 };
+// The jobs that check out a commit they name or run a local action;
+// mark-the-change-proved only writes a request's status, and a release never
+// runs it. A checkout that names no commit, as read-first-tries', takes the
+// workflow's own, so it holds nothing of the older source.
+const sourced = Object.entries(jobs).filter(([, job]) =>
+  job.steps.some(
+    (step) =>
+      step.uses?.startsWith("./") ||
+      (step.uses?.startsWith("actions/checkout@") && step.with?.ref !== undefined),
+  ),
+);
 
 describe("linux-packages.yml's local actions in a stable built from an older alpha", () => {
-  for (const [name, job] of Object.entries(jobs)) {
+  for (const [name, job] of sourced) {
     it(`finds every local action of its ${name} job in the workflow's own commit`, () => {
       const { workspace, actions } = runJob(job);
       expect(actions.length).toBeGreaterThan(0);
@@ -45,7 +56,7 @@ describe("linux-packages.yml's local actions in a stable built from an older alp
   }
 
   it("restores the Electron download of the source it installs, not the workflow's", () => {
-    for (const [name, job] of Object.entries(jobs)) {
+    for (const [name, job] of sourced) {
       const { workspace, actions } = runJob(job);
       const pkg = packageJsonRead(workspace, actions, "electron-download");
       expect([name, pkg.devDependencies.electron]).toEqual([name, SOURCE_ELECTRON]);
@@ -55,7 +66,7 @@ describe("linux-packages.yml's local actions in a stable built from an older alp
   // .github/actions/pnpm reads the version from the package.json in its
   // working-directory (tests/pnpm-action.test.ts runs that step).
   it("sets up the pnpm the source pins, not the workflow's", () => {
-    for (const [name, job] of Object.entries(jobs)) {
+    for (const [name, job] of sourced) {
       const { workspace, actions } = runJob(job);
       const pkg = packageJsonRead(workspace, actions, "pnpm");
       expect([name, pkg.packageManager]).toEqual([name, SOURCE_PNPM]);

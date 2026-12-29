@@ -25,9 +25,11 @@ class PhoneSceneFactsTest {
 
     @Before fun words() = EnglishWords.use()
 
-    private fun TestScope.session(computer: StandInComputer) = PhoneSession(
+    private fun TestScope.session(computer: StandInComputer) = session { computer }
+
+    private fun TestScope.session(dial: () -> StandInComputer) = PhoneSession(
         mac = mac,
-        dialer = { computer },
+        dialer = { dial() },
         scope = backgroundScope,
         appVersion = "1.0.0",
         now = { testScheduler.currentTime },
@@ -116,6 +118,61 @@ class PhoneSceneFactsTest {
         current.answer(); runCurrent()
         assertFalse(again.firstmateBusy.value)
         assertTrue(again.firstmateObserved.value)
+    }
+
+    /**
+     * INF-17523's goal: a phone that reconnects, having missed nothing too, shows whether the first mate is working, as
+     * the iPhone app does. Whatever the first mate did while the phone was away or as it came back, the phone ends with
+     * the computer's own state. Every case of a connection that dropped or was closed as the app left the screen, with
+     * or without a further one cut before it answered; up to two starts or endings of a turn missed, beside another
+     * push or not; and up to two more once it is back, the answer read before or after any of them and arriving at any
+     * point among them.
+     */
+    @Test fun everyReconnectEndsWithTheComputersOwnStateOfTheFirstMate() {
+        val answers = (0..2).flatMap { live -> (0..live).flatMap { read -> (0..live).map { arrives -> Triple(live, read, arrives) } } }
+        for (first in listOf(true, false)) for (left in listOf(true, false)) for (cutAgain in listOf(true, false))
+            for (missed in 0..2) for (other in listOf(true, false)) for ((live, read, arrives) in answers) runTest {
+                val case = "working=$first at first, left the app=$left, cut again=$cutAgain, $missed changes missed beside another push=$other, " +
+                    "$live more once back, the answer read after $read of them and arriving after $arrives"
+                // Each change starts or ends a turn.
+                fun working(changes: Int) = if (changes % 2 == 0) first else !first
+                fun computer(changes: Int) = StandInComputer(mapOf(PhoneRequest.`conversationState`.raw to PhoneJson.obj("busy" to JsonPrimitive(working(changes)))))
+                fun StandInComputer.back(seq: Int, catchUp: String) = welcome(seq, catchUp, changes = listOf(PhoneContract.sceneObservations))
+                val before = computer(0)
+                val cut = computer(0)
+                val after = computer(missed + read)
+                val dials = ArrayDeque(listOfNotNull(before, cut.takeIf { cutAgain }, after))
+                val session = session { dials.removeFirst() }
+                fun end(connection: StandInComputer) = if (left) { session.stop(); session.start() } else connection.cancel(1001)
+
+                session.start(); runCurrent()
+                before.back(0, "reload"); runCurrent()
+                before.answer(); runCurrent()
+                end(before); runCurrent()
+                if (cutAgain) { cut.back(0, "replay"); runCurrent(); end(cut); runCurrent() }
+
+                var seq = 0
+                fun push(event: Map<String, Any>) = after.frame("t" to "push", "seq" to ++seq, "channel" to "inf:event", "payload" to event)
+                fun change(number: Int) = push(mapOf("type" to "firstmate_state", "busy" to working(number)))
+                after.back(missed + (if (other) 1 else 0), "replay")
+                if (other) push(mapOf("type" to "task_report", "taskId" to "t-1"))
+                for (number in 1..missed) change(number)
+                runCurrent()
+                for (number in 0..live) {
+                    if (number > 0) { change(missed + number); runCurrent() }
+                    if (number == arrives) { after.answer(); runCurrent() }
+                }
+                assertTrue("$case: the first mate's activity is unknown", session.firstmateObserved.value)
+                assertEquals(case, working(missed + live), session.firstmateBusy.value)
+            }
+    }
+
+    /** The approved plan's "cards and panels wear the look" on the phone: a computer sends looks only to a phone that lists them. */
+    @Test fun theHelloSaysThePhoneReadsAnOwnThemesLook() = runTest {
+        val computer = StandInComputer()
+        session(computer).start(); runCurrent()
+        val hello = computer.sent.first { it["t"].text == "hello" }
+        assertTrue("The hello lists looks, or the computer sends the theme's colors alone", hello["changes"].list.any { it.text == "theme-looks" })
     }
 
     /**

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "late-card-takes-keys",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card that is slow to open still gets your keys",
+      "body": "When you opened the task board, Knowledge or a finding from an answer and its page took more than about two seconds to draw, the card came up but your keys kept going to the message box. The card now gets your keys once it is drawn, however long that takes. If you start typing or click somewhere else while you wait, your keys stay there.",
+      "noPicture": "The card looks the same; only where the keyboard's focus rests once it is drawn changes.",
+      "noDocsSite": "No page describes how long a card may take to open before it gets the keyboard.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

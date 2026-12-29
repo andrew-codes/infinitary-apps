@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "model-check-on-computers",
+      "kind": "improvement",
+      "title": "Check for new models on your other computers' accounts",
+      "body": "An account signed in on another of your computers that runs work now offers Check for new models too, on that computer's tab in Settings, Intelligence. The check runs on that computer, even while your crew works on the account there, and the row says what it found, as this computer's rows do. Command search's Check for new models and your first mate check those accounts too. A computer running an older Infinitary says to update it there first.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "model-check-on-computers-dark.webp",
+        "light": "model-check-on-computers-light.webp",
+        "alt": "A Claude account row on another computer's tab in AI subscriptions, reading Checked just now as Claude Code 2.1.356, then New: claude-sonnet-5-7 - not in use until you give it a level."
+      },
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -14,8 +14,9 @@ import {
   placeWords,
 } from "@shared/integrations";
 import { placeOf } from "@shared/placeFacts";
-import type { IntegrationAsk, SavedScope } from "@shared/writeAsk";
+import { type IntegrationAsk, revisionOf, type SavedScope, type WriteAsk } from "@shared/writeAsk";
 import { WHOLE_ACTION } from "../integrations/scopes";
+import { inputLines } from "./callInput";
 import { escapeCardText } from "./cardText";
 import { STANDING_YES_ACTION_ID, standingStrip } from "./cardYeses";
 import { HOST_CARD_PRIORITY } from "./hostCards";
@@ -42,7 +43,7 @@ export function integrationApprovalCard(
   if (!ask) throw new Error("An approval card lists at least one ask.");
   // A place's question stands alone on its own card, which no other ask joins.
   if (ask.confirm) return integrationConfirmCard({ ...ask, confirm: ask.confirm }, task, options);
-  if (task && listed.length > 1) return integrationApprovalsCard(listed, task, options);
+  if (listed.length > 1) return integrationApprovalsCard(listed, task, options);
   const text = escapeCardText;
   const preferred = ask.effect === "reads" ? "always" : "once";
   const effect =
@@ -92,6 +93,7 @@ export function integrationApprovalCard(
     meta: task ? task.title : APPROVAL_CARD_META,
     answeredBy: task ? "crewmate" : "firstmate",
     body:
+      changedLine(ask) +
       (scope
         ? scopedAskBody(ask, scope)
         : [
@@ -309,16 +311,66 @@ export function withMono(sentence: (fill: string) => string, value: string): str
 }
 
 /**
- * One card for a crewmate's asks to one connection (INF-2993 piece 2): each
+ * An ask as a card's row mark names it: its id, and after a `#` how many
+ * times its asker changed it while it waited, so a press on a drawing of an
+ * earlier version is refused (`IntegrationAsks.drewAsks`).
+ */
+export function askKey(ask: WriteAsk): string {
+  const revision = revisionOf(ask);
+  return revision ? `${ask.id}#${revision}` : ask.id;
+}
+
+/** On a row: it joined the card while it waited, or its asker changed it there. */
+export function rowTag(ask: WriteAsk, joined: ReadonlySet<string> | undefined): string {
+  const words =
+    ask.kind === "integration" && ask.revision
+      ? m.cardAskChanged()
+      : joined?.has(ask.id)
+        ? m.secretsRowsJoined()
+        : undefined;
+  return words === undefined ? "" : `<span class="inf-ask-joined">${escapeCardText(words)}</span>`;
+}
+
+/** A one-call card has no row to mark, so a changed call says so on a line of its own that carries its mark. */
+export function changedLine(ask: IntegrationAsk): string {
+  return ask.revision
+    ? `<p><span class="inf-ask-joined" data-inf-ask-drawn="${escapeCardText(askKey(ask))}">${escapeCardText(m.cardAskChanged())}</span></p>`
+    : "";
+}
+
+/** Who asked, as the card of several calls leads and explains its rows. */
+function askerWords(
+  ask: IntegrationAsk,
+  task: { title: string } | undefined,
+): { lead: string; how: string } {
+  const place = ask.place;
+  if (task)
+    return {
+      lead: m.cardAsksCrewmateLead({ task: task.title, place }),
+      how: m.cardAsksCrewmateHow(),
+    };
+  return ask.by === "panel" && ask.panel
+    ? {
+        lead: m.cardAsksPanelLead({ panel: ask.panel.title, place }),
+        how: m.cardAsksPanelHow(),
+      }
+    : {
+        lead: m.cardAsksFirstmateLead({ place }),
+        how: m.cardAsksFirstmateHow(),
+      };
+}
+
+/**
+ * One card for an asker's calls to one connection (INF-2993 piece 2): each
  * ask that arrived while the card waited joined it as a row. A row leads
- * with its action and the exact input it runs, then the crewmate's reason;
+ * with its action and the exact input it runs, then its asker's reason;
  * its Allow box comes ticked, an unticked row is struck through, and the tally
  * under the rows counts both as the captain ticks (`.inf-asks` in the frame
  * stylesheet). A legend says what each button does to the rows.
  */
 function integrationApprovalsCard(
   listed: readonly IntegrationAsk[],
-  task: { id: string; title: string },
+  task: { id: string; title: string } | undefined,
   options: ApprovalCardOptions,
 ): Card {
   const text = escapeCardText;
@@ -326,14 +378,17 @@ function integrationApprovalsCard(
   const reads = listed.every((ask) => ask.effect === "reads");
   const preferred = reads ? "always" : "once";
   const effect = reads
-    ? "They read and change nothing."
+    ? m.cardAsksRead()
     : listed.some((ask) => ask.effect === "sends")
-      ? "Some send something to other people."
-      : "They change something outside your project.";
+      ? m.cardAsksSend()
+      : m.cardAsksChange();
   // Every row must name its scope for the rest of the task to be offered,
   // and a row asked under Ask first leaves the card Only this time alone.
   const once = listed.some((ask) => ask.once);
-  const scoped = !once && listed.every((ask) => ask.by === undefined && ask.scope !== undefined);
+  const scoped =
+    !once &&
+    task !== undefined &&
+    listed.every((ask) => ask.by === undefined && ask.scope !== undefined);
   const covers = [
     ...new Map(
       listed.map((ask) => [
@@ -352,38 +407,36 @@ function integrationApprovalsCard(
   );
   const rows = listed.map((ask, index) =>
     [
-      `<li class="inf-ask" data-inf-ask-row="${text(ask.id)}">`,
+      `<li class="inf-ask" data-inf-ask-row="${text(askKey(ask))}">`,
       '<div class="inf-ask-head">',
       `<span class="inf-ask-n">${index + 1}</span>`,
       `<span class="inf-ask-name">${text(ask.label ?? ask.action)}</span>`,
-      options.joined?.has(ask.id)
-        ? `<span class="inf-ask-joined">${ASK_ROW_WORDS.joined}</span>`
-        : "",
+      rowTag(ask, options.joined),
       `<label class="inf-ask-out"><input type="checkbox" name="${text(allowFieldOf(ask.id))}" value="${ALLOW_VALUE}" checked> ${ASK_ROW_WORDS.allow}</label>`,
       "</div>",
-      inputLines(ask.input),
+      inputLines(ask.input, askKey(ask)),
       ask.reason ? `<p class="inf-ask-why">${text(ask.reason)}</p>` : "",
       "</li>",
     ].join(""),
   );
   const descriptions = [...new Set(listed.map((ask) => ask.description ?? ""))].filter(Boolean);
-  const place = text(first.place);
+  const asker = askerWords(first, task);
   const legend = integrationApprovalsButtonLines(
     scoped ? text(covers.join("; ")) : undefined,
     here,
   ).filter(({ choice }) => (choices as readonly string[]).includes(choice));
   return {
     id: options.id ?? `integration-ask-${first.id}`,
-    taskId: task.id,
+    ...(task ? { taskId: task.id } : {}),
     author: "host",
     priority: HOST_CARD_PRIORITY,
     title: integrationApprovalsTitle(listed.length, first.place),
-    meta: task.title,
-    answeredBy: "crewmate",
+    meta: task ? task.title : APPROVAL_CARD_META,
+    answeredBy: task ? "crewmate" : "firstmate",
     body: [
-      `<p>The crewmate on “${text(task.title)}” asks to run these on ${place}. ${effect} ${descriptions.map((description) => text(description)).join(" ")}</p>`,
+      `<p>${text(asker.lead)} ${text(effect)} ${descriptions.map((description) => text(description)).join(" ")}</p>`,
       accountLine(first),
-      `<p>Each row is one call: the input it runs, then the crewmate's reason. Every row comes ticked; untick ${ASK_ROW_WORDS.allow} on any you do not want to run.</p>`,
+      `<p>${text(asker.how)}</p>`,
       `<ol class="inf-asks">${rows.join("")}<li class="inf-asks-tally" data-of="${ASK_ROW_WORDS.of}" data-ticked="${ASK_ROW_WORDS.ticked}"></li></ol>`,
       moreWaitingFold(options.more),
       '<dl class="inf-asks-buttons">',
@@ -400,7 +453,7 @@ function integrationApprovalsCard(
             )}</p>`,
           ]
         : []),
-      `<p class="inf-muted">Calls run oldest first, each once, with your ${place} sign-in.</p>`,
+      `<p class="inf-muted">${text(m.cardAsksOrder({ place: first.place }))}</p>`,
     ].join(""),
     actions: choices.map((choice) => ({
       id: choice,
@@ -412,30 +465,4 @@ function integrationApprovalsCard(
     status: "ready",
     createdAt: first.at,
   };
-}
-
-/**
- * An ask's checked input as the row shows it: a flat object one field per
- * line, its name muted and its value as given; anything else on one line,
- * as kept when it does not parse.
- */
-export function inputLines(input: string): string {
-  const text = escapeCardText;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(input);
-  } catch {
-    return `<pre class="inf-ask-input" data-inf-call-body>${text(input)}</pre>`;
-  }
-  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-    const fields = Object.entries(parsed as Record<string, unknown>);
-    if (fields.length > 0)
-      return `<dl class="inf-ask-input" data-inf-call-body>${fields
-        .map(
-          ([name, value]) =>
-            `<dt>${text(name)}</dt><dd>${text(typeof value === "string" ? value : JSON.stringify(value))}</dd>`,
-        )
-        .join("")}</dl>`;
-  }
-  return `<pre class="inf-ask-input" data-inf-call-body>${text(JSON.stringify(parsed))}</pre>`;
 }

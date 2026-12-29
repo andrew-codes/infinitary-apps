@@ -20,6 +20,9 @@ src/renderer/src/generated/
 /packaging/generated/
 /vendor/
 /.bench/
+# CI's downloads from GitHub's release server, which
+# .github/actions/electron-download keeps in the job's workspace.
+/.release-server-downloads/
 /tests/fixtures/run-evidence/test-results/
 # Native development output; simulator evidence stays outside the project.
 .build/
@@ -34,3 +37,17 @@ tests/browser/__screenshots__/
 /src/shared/i18n/translations/
 /src/panels/*/messages.generated.ts
 /resources/runbooks/*/*/messages.generated.ts
+# The phone's generated files, which every build writes and git never holds
+# (scripts/phone-files.ts, docs/testing/phone-files.md).
+/ios/**/*.generated.*
+/ios/**/Localizable.strings
+/ios/**/Localizable.stringsdict
+/ios/**/InfoPlist.strings
+/ios/**/AppShortcuts.strings
+/ios/Infinitary/InfinitaryApp/CardAssets/**
+/ios/Infinitary/InfinitaryApp/Assets.xcassets/LaunchBackground.colorset/Contents.json
+/android/**/*.generated.*
+/android/app/src/main/res/values*/strings.xml
+/android/app/src/main/res/values*/colors.xml
+/android/app/src/main/res/xml/locales_config.xml
+/android/app/src/main/assets/cards/**

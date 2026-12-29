@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "second-add-account-landing-focus",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Adding a second account from a card puts focus on that account",
+      "body": "When a card takes you to Settings → Intelligence to add an account while another new account's sign-in is still open there, focus now goes to the account you came for: its own sign-in step, or its Add account button while it asks how you want to connect. Before, focus went into the sign-in already open, so pressing Enter or typing could answer the other provider's question.",
+      "noPicture": "The view looks the same; only where focus rests after the card opens Settings changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

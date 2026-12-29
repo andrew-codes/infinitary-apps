@@ -19,6 +19,15 @@ public struct PhoneSignInPage: Sendable, Equatable {
     }
 }
 
+extension ReadOnlySession {
+    /// A page opens only as it is asked; an ending still ends the wait after a reconnect.
+    func hearSignIn(_ push: [String: Any], replayed: Bool) {
+        let channel = push["channel"] as? String
+        if channel == "inf:app:sign-in-page", !replayed, let page = PhoneSignInPage(push["payload"]) { onSignInPage?(page) }
+        if channel == "inf:app:sign-in-ended", let id = (push["payload"] as? [String: Any])?["id"] as? String { onSignInEnded?(id) }
+    }
+}
+
 /// What the waiting sign-in answered the browser: its status and its page.
 public struct PhoneSignInAnswer: Decodable, Sendable, Equatable {
     public let status: Int

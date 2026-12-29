@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-first-mate-state-after-reconnect",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On Android the first mate still shows it is working after a reconnect",
+      "body": "When your Android phone or tablet lost your computer for a moment, or you came back to the app after more than half a minute away, the first mate could look idle while it worked, and TalkBack read Activity unknown, until its turn ended or the next one began. The app now asks your computer as soon as it is back, as the iPhone app does.",
+      "noPicture": "The first mate at work looks as it did before; what changed is that it still shows after a reconnect.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

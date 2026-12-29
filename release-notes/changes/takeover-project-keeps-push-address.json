@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "takeover-project-keeps-push-address",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A project folder keeps pushing where it did after another computer takes over your first mate",
+      "body": "When a computer that keeps a copy takes over your first mate, each project folder it clones again now keeps where its changes are pushed, including a project set to send changes from your own fork. Before, the clone there lost that, so its pushes could go to the original project instead of your fork.",
+      "noPicture": "No screen changes: the cloned folder pushes where it did on the old computer.",
+      "noDocsSite": "The docs site's Your other computers page says a takeover clones each project again from where it lives, which stays true; where the clone pushes is in docs/devices.md, which this change updates.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crewmate-batch-and-view-words",
+      "reason": "A crewmate's fixed instructions say a few things only where they are listed, which brings them back under their budget; nothing people see or do changes."
+    }
+  ]
+}

@@ -132,7 +132,7 @@ export const DECISION_USES: readonly DecisionUse[] = [
     id: "card-reader",
     name: englishOf(said("settingsDecisionUseCardReaderName")),
     reads: englishOf(said("settingsDecisionUseCardReaderReads")),
-    // Two questions on every card a crewmate sends: on the person's own
+    // Three questions on every card a crewmate sends: on the person's own
     // models that is a few seconds and a little allowance a card, so it
     // waits for their OK (INF-4000).
     kind: "needs-ok",

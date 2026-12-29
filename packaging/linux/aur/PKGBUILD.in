@@ -13,12 +13,12 @@ license=('MIT')
 # xorg-server-xvfb: running work for another computer, the app draws its
 # hidden windows on a display of its own.
 depends=('polkit' 'git' 'xorg-server-xvfb' 'gtk3' 'nss' 'alsa-lib' 'libxss' 'libxtst' 'libnotify' 'libsecret' 'xdg-utils' 'at-spi2-core' 'util-linux-libs' 'mesa')
-# Secrets keeps its keys in the session's secret store; pacman installs no
-# optional dependency, so it lists GNOME Keyring first beside KWallet's and
-# KeePassXC's (docs/linux-packages.md, "A secret store").
+# Pacman installs no optional dependencies. The session store keeps the
+# recovery copy on a computer that opens Secrets with its TPM.
 optdepends=('gnome-keyring: a secret store for Secrets'
             'kwallet: a secret store for Secrets'
-            'keepassxc: a secret store for Secrets, with its Secret Service integration turned on')
+            'keepassxc: a secret store for Secrets, with its Secret Service integration turned on'
+            'tpm2-tss: open Secrets with the computer’s TPM after restart')
 # It takes the place of Firstmate 3000's packages, which provided
 # firstmate-3000 (docs/linux-packages.md, "Arch, Omarchy and NixOS").
 provides=('infinitary' 'firstmate-3000')

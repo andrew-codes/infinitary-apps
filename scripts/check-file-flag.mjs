@@ -19,13 +19,14 @@
  * It marks and never fails or blocks a pull request. On a pull request event
  * it reads only outside pull requests; started by hand on a pull request
  * number it reads any, so the crew can prove it without an outside copy.
+ * A listing pull request, based on the registry branch, is left alone.
  *
  * The workflow that runs it (check-file-flag.yml) checks out only this
  * project's own copy of this file, never the pull request's code, and reads
  * the file names only as data.
  */
 
-import { NEEDS_TRIAGE } from "./intake-labels.mjs";
+import { NEEDS_TRIAGE, REGISTRY_BRANCH } from "./intake-labels.mjs";
 
 export const LABEL = "edits checks";
 const MARK = "<!-- check-file-flag -->";
@@ -90,7 +91,7 @@ export function flagComment(paths, { incomplete = false } = {}) {
     ].join("\n");
   return [
     MARK,
-    `This pull request edits files that decide which checks run, where they run, or what installs, so it is labeled \`${LABEL}\`. A maintainer reads these changes before approving any run of its checks:`,
+    `This pull request edits files that decide which checks run, where they run, or what installs, so it is labeled \`${LABEL}\`. A review reads these changes before any of its checks run, and a change in \`.github/\` also waits for a maintainer's approval:`,
     "",
     ...paths.map((path) => `- ${asCode(path)}`),
     ...(incomplete
@@ -120,6 +121,8 @@ export async function flag({ github, context, core, pullNumber }) {
     ? (await github.rest.pulls.get({ owner, repo, pull_number: number })).data
     : context.payload.pull_request;
   if (!byHand && pull.head.repo?.full_name === project) return "own branch";
+  // Nothing a listing pull request carries ever runs (docs/public-ci.md, "The registry").
+  if (pull.base?.ref === REGISTRY_BRANCH) return "registry listing";
   if (!byHand && context.payload.action === "opened")
     await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [NEEDS_TRIAGE] });
 

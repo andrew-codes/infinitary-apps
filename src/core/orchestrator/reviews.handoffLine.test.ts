@@ -24,6 +24,11 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
+// Each case walks a change through two review rounds on real git, two of them
+// on a real working copy: five times the slowest case's fastest measured run
+// on the Linux check machine (2.0 s), rounded up (docs/test-cohorts.md).
+vi.setConfig({ testTimeout: 15_000 });
+
 fakeCrewTimersEachTest();
 
 // Outside request #357: a change went round review and repair again, and its

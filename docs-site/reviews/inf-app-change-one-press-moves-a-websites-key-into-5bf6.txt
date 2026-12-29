@@ -1,0 +1,11 @@
+reviewed ar/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed de/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed es/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed fr/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed ja/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed ko/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed pt-br/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed ru/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed vi/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed zh-hans/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288
+reviewed zh-hant/secrets.md #move-a-key-from-a-website read=1b12a0560851c50d lines=56118e6d,af3d6f3e,10c4a1b2,2d1e1381,4adb102a,6ee169a0,0f03352d,5e033f66,81702288

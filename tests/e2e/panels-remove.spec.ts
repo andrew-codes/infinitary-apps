@@ -6,6 +6,7 @@ import { appPathsFor } from "../../src/core/paths";
 import { personalPanelRemovedLine } from "../../src/core/personal/panelLines";
 import { scratchDir } from "../helpers/scratchDirs";
 import { type LaunchedApp, launchApp } from "./launch";
+import { rowMenu } from "./panelRowMenu";
 import { seedClockPanels } from "./personalFixtures";
 import { expectRailsDrawn, feedLine } from "./rails";
 import { focusOn, pressKey, runFromSearch } from "./windowKeys";
@@ -47,6 +48,15 @@ function chevron(page: Page, id: string): Locator {
   return page.locator(`[data-side-panel="${id}"] header [data-side-panel-chevron]`);
 }
 
+/** A row whose panel is not removed here: its menu opens, with no Remove. */
+async function expectNoRemove(page: Page, id: string, title: string): Promise<void> {
+  const menu = rowMenu(row(page, id), title);
+  await menu.button.click();
+  await expect(menu.item("projects")).toBeVisible();
+  await expect(menu.item("remove")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+}
+
 function row(page: Page, id: string): Locator {
   return page.locator(`[data-panels-settings] [data-panels-row="${id}"]`);
 }
@@ -82,7 +92,7 @@ async function carryToZone(page: Page, id: string): Promise<Locator> {
  * The captain's report: "there's no way for the user to manually remove a
  * custom panel". The approved plan: a remove zone above the message box
  * while one of the captain's own or added panels is held, ⌫ on its chevron,
- * and a Remove button on its Settings → Panels row, each asking first with
+ * and Remove in its Settings → Panels row's ⋯ menu, each asking first with
  * Cancel focused; the app's own panels are only hidden, and a runbook's
  * shows no zone and leaves with its runbook (the captain's answer). Data: the clock
  * skill fixture with three real cities on the left rail's top group, the
@@ -193,10 +203,12 @@ test("a panel of the captain's own is removed from the remove zone, its chevron 
 
     await test.step("in Settings → Panels, an app row has no Remove and ⌫ says it can only be hidden", async () => {
       await runFromSearch(app, page, "settings.panels");
-      await expect(row(page, "clock-1").locator("[data-panels-remove]")).toHaveAccessibleName(
-        m.panelRemoveNamed({ title: "London" }),
-      );
-      await expect(row(page, "activity").locator("[data-panels-remove]")).toHaveCount(0);
+      const london = rowMenu(row(page, "clock-1"), "London");
+      await london.button.click();
+      await expect(london.item("remove")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(row(page, "clock-1")).toBeFocused();
+      await expectNoRemove(page, "activity", m.panelTitleActivity());
       await pressKey(row(page, "activity"), "Backspace");
       await expect(row(page, "activity").locator('[data-panels-kept="app"]')).toHaveText(
         m.settingsPanelsAppOnlyHides(),
@@ -204,7 +216,7 @@ test("a panel of the captain's own is removed from the remove zone, its chevron 
     });
 
     await test.step("a runbook's row has no Remove, and ⌫ says it leaves with its runbook", async () => {
-      await expect(row(page, RUNBOOK_PANEL).locator("[data-panels-remove]")).toHaveCount(0);
+      await expectNoRemove(page, RUNBOOK_PANEL, "Reading list");
       await pressKey(row(page, RUNBOOK_PANEL), "Backspace");
       const kept = row(page, RUNBOOK_PANEL).locator('[data-panels-kept="runbook"]');
       await expect(kept).toContainText(m.settingsPanelsRunbookOnly());
@@ -222,7 +234,7 @@ test("a panel of the captain's own is removed from the remove zone, its chevron 
       await page.keyboard.press("Escape");
       await expect(row(page, "clock-1").locator("[data-remove-words]")).toHaveCount(0);
       await expect(row(page, "clock-1")).toBeFocused();
-      await row(page, "clock-1").locator("[data-panels-remove]").click();
+      await rowMenu(row(page, "clock-1"), "London").pick("remove");
       await row(page, "clock-1").getByRole("button", { name: m.panelRemoveConfirm() }).click();
       await expect(row(page, "clock-1")).toHaveCount(0);
       await expect(row(page, "clock-2")).toBeFocused();

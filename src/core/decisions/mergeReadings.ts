@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DecisionAnswer } from "@shared/decisions";
+import type { DecisionAnswer, DecisionQuestion } from "@shared/decisions";
 import type { EventScreenModels } from "./eventScreen";
 import {
   type MergeDirection,
@@ -8,13 +8,38 @@ import {
   readingQuestion,
   readingState,
 } from "./mergeQuestion";
+import { type MergeWords, WORDS_QUESTION_VERSION, wordsQuestion } from "./mergeWords";
+
+/**
+ * One question asked of each direction's words alone and kept: `id` names it
+ * in the call, and its options are the only readings a kept row may hold.
+ */
+export type ReadingKind<R extends string> = {
+  /** What an answer to `question` is, checked against its options as a kept row is read. */
+  readonly reading?: R;
+  id: "reading" | "words";
+  version: string;
+  question(d: Pick<MergeDirection, "id">): DecisionQuestion;
+};
+export const RADAR_READING: ReadingKind<RadarReading> = {
+  id: "reading",
+  version: READING_QUESTION_VERSION,
+  question: readingQuestion,
+};
+export const WORDS_READING: ReadingKind<MergeWords> = {
+  id: "words",
+  version: WORDS_QUESTION_VERSION,
+  question: wordsQuestion,
+};
+
+const TOLD_VERSION = `${READING_QUESTION_VERSION}+${WORDS_QUESTION_VERSION}`;
 
 /** A direction's kept reading, by the words it read and the reading question's version. */
 export type KeptMergeReading = {
   directionId: string;
   wordsSha: string;
   version: string;
-  reading: RadarReading;
+  reading: string;
 };
 
 export type MergeReadingLedger = {
@@ -52,9 +77,11 @@ export const READING_VOTES = 3;
  * again. A kept unsure stops every merge under its direction until the words
  * change.
  */
-export function majority(readings: readonly RadarReading[]): RadarReading | undefined {
+export function majority<R extends string>(
+  readings: readonly (R | "unsure")[],
+): R | "unsure" | undefined {
   const needed = Math.floor(READING_VOTES / 2) + 1;
-  const counts = new Map<RadarReading, number>();
+  const counts = new Map<R | "unsure", number>();
   for (const reading of readings) counts.set(reading, (counts.get(reading) ?? 0) + 1);
   for (const [reading, count] of counts) if (count >= needed) return reading;
   return readings.length === READING_VOTES ? "unsure" : undefined;
@@ -66,7 +93,7 @@ export function wordsSha(direction: Pick<MergeDirection, "text">): string {
 }
 
 /**
- * Each direction's risk radar reading, asked once for its words and kept
+ * Each direction's reading under one question (`ReadingKind`), asked once for its words and kept
  * (INF-14691: the captain chose "Read each direction once, when its words are
  * added or change, and keep the reading"). A reading reads only its own
  * direction's words, so the same words always need the same answer: a merge
@@ -75,9 +102,17 @@ export function wordsSha(direction: Pick<MergeDirection, "text">): string {
  * `READING_VOTES` times and the majority kept. An incomplete read with no
  * majority keeps nothing, so the next offer or change asks again.
  */
-export class MergeReadings {
-  private readonly asking = new Map<string, Promise<RadarReading | undefined>>();
+export class MergeReadings<R extends string> {
+  private readonly asking = new Map<string, Promise<R | "unsure" | undefined>>();
+  /**
+   * Readings the ledger gave, which never change for the same words: the merge
+   * gate reads every direction's on each pass, and a look in the ledger scans
+   * every reading ever kept.
+   */
+  private readonly held = new Map<string, R | "unsure">();
+  private readonly options: ReadonlySet<string>;
   constructor(
+    private readonly kind: ReadingKind<R>,
     private readonly models: EventScreenModels & { switchMark(): number },
     private readonly ledger: MergeReadingLedger,
     private readonly now: () => number = Date.now,
@@ -89,7 +124,9 @@ export class MergeReadings {
      * quiet across restarts.
      */
     private readonly onUnreadable?: (direction: MergeDirection) => void,
-  ) {}
+  ) {
+    this.options = new Set(Object.keys(kind.question({ id: "" }).criteria));
+  }
 
   /**
    * Words most votes abstained on, with the use switch mark at that time. A
@@ -100,13 +137,24 @@ export class MergeReadings {
   private readonly abstained = new Map<string, number>();
 
   /** The kept reading of each direction that has one. */
-  kept(directions: readonly MergeDirection[]): Record<string, RadarReading> {
-    const readings: Record<string, RadarReading> = {};
+  kept(directions: readonly MergeDirection[]): Record<string, R | "unsure"> {
+    const readings: Record<string, R | "unsure"> = {};
     for (const d of directions) {
-      const kept = this.ledger.mergeReading(d.id, wordsSha(d), READING_QUESTION_VERSION);
-      if (kept) readings[d.id] = kept.reading;
+      const sha = wordsSha(d);
+      const key = `${d.id}:${sha}`;
+      const reading =
+        this.held.get(key) ??
+        this.option(this.ledger.mergeReading(d.id, sha, this.kind.version)?.reading);
+      if (!reading) continue;
+      this.held.set(key, reading);
+      readings[d.id] = reading;
     }
     return readings;
+  }
+
+  /** A row another build wrote with an option this one does not offer is no reading here. */
+  private option(value: string | undefined): R | "unsure" | undefined {
+    return value !== undefined && this.options.has(value) ? (value as R) : undefined;
   }
 
   /**
@@ -121,7 +169,7 @@ export class MergeReadings {
     directions: readonly MergeDirection[],
     signal: AbortSignal,
     taskId?: string,
-  ): Promise<Record<string, RadarReading>> {
+  ): Promise<Record<string, R | "unsure">> {
     const readings = this.kept(directions);
     const missing = directions.filter((d) => !readings[d.id]);
     const asked = await Promise.all(missing.map((d) => this.ask(d, signal, taskId)));
@@ -132,17 +180,26 @@ export class MergeReadings {
     return readings;
   }
 
-  /** Read one direction ahead of any offer, skipping words most votes just abstained on. */
-  async readAhead(d: MergeDirection, signal: AbortSignal): Promise<void> {
-    if (this.abstained.get(`${d.id}:${wordsSha(d)}`) === this.models.switchMark()) return;
-    await this.read([d], signal);
+  /**
+   * Read one direction ahead of any offer, skipping words most votes just
+   * abstained on. An ask an offer started ends at that offer's deadline, so
+   * one this shared that gave nothing is asked again with a deadline of its own.
+   */
+  async readAhead(d: MergeDirection, deadline: () => AbortSignal): Promise<void> {
+    const key = `${d.id}:${wordsSha(d)}`;
+    if (this.abstained.get(key) === this.models.switchMark()) return;
+    for (;;) {
+      const shared = this.asking.has(key);
+      const readings = await this.read([d], deadline());
+      if (readings[d.id] || !shared) return;
+    }
   }
 
   private ask(
     d: MergeDirection,
     signal: AbortSignal,
     taskId: string | undefined,
-  ): Promise<RadarReading | undefined> {
+  ): Promise<R | "unsure" | undefined> {
     const sha = wordsSha(d);
     const key = `${d.id}:${sha}`;
     const running = this.asking.get(key);
@@ -153,10 +210,10 @@ export class MergeReadings {
           .decide(
             { purpose: "merge-reading", ...(taskId ? { taskId } : {}), use: "merge" },
             readingState(d),
-            { reading: readingQuestion(d) },
+            { [this.kind.id]: this.kind.question(d) },
             signal,
           )
-          .then((answers) => answers.reading)
+          .then((answers) => answers[this.kind.id])
           .catch(() => undefined),
       ),
     )
@@ -170,7 +227,7 @@ export class MergeReadings {
           (answer): answer is DecisionAnswer => answer?.outcome === "answered",
         );
         const abstained = answers.filter((answer) => answer?.outcome === "abstained").length;
-        const reading = majority(given.map((answer) => answer.value as RadarReading));
+        const reading = majority(given.map((answer) => answer.value as R));
         if (!reading) {
           if (abstained <= READING_VOTES / 2) return undefined;
           this.abstained.set(key, this.models.switchMark());
@@ -181,8 +238,8 @@ export class MergeReadings {
         const first = given.find((answer) => answer.value === reading);
         this.ledger.recordMergeReading(
           this.now(),
-          { directionId: d.id, wordsSha: sha, version: READING_QUESTION_VERSION, reading },
-          first?.version ?? READING_QUESTION_VERSION,
+          { directionId: d.id, wordsSha: sha, version: this.kind.version, reading },
+          first?.version ?? this.kind.version,
           first?.source,
         );
         if (reading === "unsure") this.tell(d, sha);
@@ -194,12 +251,13 @@ export class MergeReadings {
     return run;
   }
 
+  /** Told under both questions' versions: one line covers a direction neither question could read. */
   private tell(d: MergeDirection, sha: string): void {
-    if (this.ledger.mergeReadingTold(d.id, sha, READING_QUESTION_VERSION)) return;
+    if (this.ledger.mergeReadingTold(d.id, sha, TOLD_VERSION)) return;
     this.ledger.recordMergeReadingTold(this.now(), {
       directionId: d.id,
       wordsSha: sha,
-      version: READING_QUESTION_VERSION,
+      version: TOLD_VERSION,
     });
     this.onUnreadable?.(d);
   }

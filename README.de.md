@@ -113,6 +113,7 @@ Deine Arbeit geht an den von dir gewählten Modellanbieter und bei einem dort ge
 - [Discord](https://discord.gg/Wsy2NpnZDu) – Fragen und Projekte aus der Community.
 - [X](https://x.com/getinfinitary) – Nachrichten und neue Versionen.
 - [Versionen](https://github.com/infinitary-labs/infinitary-apps/releases) – Änderungen in jeder Version.
+- [Verzeichnis für Panels und Leitfäden](https://github.com/infinitary-labs/infinitary-apps/tree/registry) – Panels und Leitfäden, die andere teilen, und wie du deine einträgst.
 
 ## Aus dem Quellcode bauen
 

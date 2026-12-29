@@ -242,7 +242,8 @@ test("a Claude crew turn shows its card, takes a mid-turn steer, and remains rea
     const detail = frame.locator("[data-observe-detail]");
     await expect(detail.locator("[data-observe-detail-header]")).toContainText("claude");
     await expect(
-      detail.locator('[data-observe-turn="tool"]').filter({ hasText: "emit_card" }).first(),
+      // The card goes out as a command, which Claude's client runs in its shell.
+      detail.locator('[data-observe-turn="tool"]').filter({ hasText: "Bash" }).first(),
     ).toBeVisible();
     await expect(detail.locator("[data-observe-transcript-note]")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("observe-app-copy.png") });

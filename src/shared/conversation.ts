@@ -67,6 +67,8 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
     through: throughSchema.optional(),
     /** Spoken on a call with the first mate (docs/live-voice.md), not typed. */
     spoken: z.literal(true).optional(),
+    /** The call's turn it was spoken in (docs/live-voice.md, "Turns"); absent from an older core. */
+    callTurn: z.string().optional(),
     /** The captain took the message back (docs/task-capture.md, "Taking back a message"). */
     takenBack: z.literal(true).optional(),
     /** The words of the message this one replaced, which the captain took back to send it. */
@@ -159,10 +161,12 @@ export type StripRound = {
   id?: string;
   /** The card the round acted on. */
   card?: ConversationCard;
+  /** When it was recorded, where the page or the window's message says. */
+  at?: number;
 } & (
   | { kind: "message"; round: LastRound }
-  | { kind: "choice"; label: string }
-  | { kind: "reply"; you: string; files?: SentFile[] }
+  | { kind: "choice"; label: string; spoken?: true }
+  | { kind: "reply"; you: string; files?: SentFile[]; spoken?: true }
 );
 
 /** The conversation's newest page as the strip keeps it, with the message sequence it was read at. */
@@ -208,6 +212,7 @@ export function stripRounds(input: StripInput): StripRound[] {
     return {
       key: `m:${seq - i}`,
       kind: "message",
+      ...(said.sentAt !== undefined ? { at: said.sentAt } : {}),
       ...extra,
       round: {
         you: said.you,
@@ -216,6 +221,7 @@ export function stripRounds(input: StripInput): StripRound[] {
         ...(said.words !== undefined ? { words: said.words } : {}),
         ...(said.through ? { through: said.through } : {}),
         ...(said.spoken ? { spoken: true as const } : {}),
+        ...(said.callTurn ? { callTurn: said.callTurn } : {}),
         ...(said.askId ? { askId: said.askId } : {}),
         ...(said.sentAt !== undefined ? { sentAt: said.sentAt } : {}),
         ...(said.takenBack || savedTakenBack ? { takenBack: true as const } : {}),
@@ -227,16 +233,26 @@ export function stripRounds(input: StripInput): StripRound[] {
   for (const read of page?.rounds ?? []) {
     const card = read.kind === "message" ? {} : { card: read.card };
     if (read.kind === "choice") {
-      newest.push({ key: read.id, id: read.id, ...card, kind: "choice", label: read.label });
+      newest.push({
+        key: read.id,
+        id: read.id,
+        at: read.at,
+        ...card,
+        kind: "choice",
+        label: read.label,
+        ...(read.spoken ? { spoken: true as const } : {}),
+      });
       continue;
     }
     if (read.kind === "reply" && !sentAsMessage(read)) {
       newest.push({
         key: read.id,
         id: read.id,
+        at: read.at,
         ...card,
         kind: "reply",
         you: read.words ?? read.you,
+        ...(read.spoken ? { spoken: true as const } : {}),
         ...(read.files ? { files: read.files } : {}),
       });
       continue;
@@ -252,6 +268,7 @@ export function stripRounds(input: StripInput): StripRound[] {
     newest.push({
       key: read.id,
       id: read.id,
+      at: read.at,
       ...card,
       kind: "message",
       round: {
@@ -261,6 +278,7 @@ export function stripRounds(input: StripInput): StripRound[] {
         ...(read.words !== undefined ? { words: read.words } : {}),
         ...(read.kind === "message" && read.through ? { through: read.through } : {}),
         ...(read.kind === "message" && read.spoken ? { spoken: true as const } : {}),
+        ...(read.kind === "message" && read.callTurn ? { callTurn: read.callTurn } : {}),
         ...(read.kind === "message" && read.takenBack ? { takenBack: true as const } : {}),
       },
     });

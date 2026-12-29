@@ -40,6 +40,7 @@ import {
   noUbuntuPackage,
   onLinuxThatRunsIt,
   pairings,
+  RUN_START_TIMEOUT_MS,
   sshServers,
   sshStops,
   standIn,
@@ -203,6 +204,9 @@ async function sshHome(options: {
 
 test("a Mac added by its address over Remote Login: the copy joins through the home's own SSH connection, runs in the background over it, is updated, stays in reach when the home moves, and is removed", async () => {
   test.skip(!SSH_SERVER_AVAILABLE, "needs the Mac's own SSH server and client");
+  // Every step there starts the built app again: passing runs on a batch's
+  // Linux runner took up to 58.6 s of the 60 s a journey has.
+  test.setTimeout(120_000);
   const sshd = await startSshServer();
   sshServers.push(sshd);
   const bundle = builtAppBundle();
@@ -253,7 +257,9 @@ test("a Mac added by its address over Remote Login: the copy joins through the h
   const place = { thisMac: false, host: "127.0.0.1", overSsh: true };
   const running = work(["run"], them.env);
   writeFileSync(them.agentPid, `${running.child.pid}\n`);
-  await expect.poll(running.lines).toContain(helperWords.inReach(place, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(place, "MacBook Pro")[0]);
   await expect.poll(() => first.sshConnections.state(device.id)).toEqual({ state: "connected" });
 
   // A grant kept before its home said where it runs (INF-472), as a join
@@ -286,7 +292,7 @@ test("a Mac added by its address over Remote Login: the copy joins through the h
   const updated = work(["run"], them.env);
   writeFileSync(them.agentPid, `${updated.child.pid}\n`);
   await expect
-    .poll(updated.lines, { timeout: 30_000 })
+    .poll(updated.lines, { timeout: RUN_START_TIMEOUT_MS })
     .toContain(helperWords.inReach(place, "MacBook Pro")[0]);
 
   // The home quits and starts again at another port: its new connection forwards there,
@@ -349,7 +355,9 @@ test("a Mac a command joined, stranded when the home's address changes, is found
   seedRetainedSignInSentinel(them.dataDir);
   const running = work(["run"], them.env);
   writeFileSync(them.agentPid, `${running.child.pid}\n`);
-  await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   expect(first.sshConnections.state(deviceId)).toBeUndefined();
 
   // The home moves: the run keeps dialing where it was, out of reach.
@@ -382,7 +390,7 @@ test("a Mac a command joined, stranded when the home's address changes, is found
   const after = work(["run"], them.env);
   writeFileSync(them.agentPid, `${after.child.pid}\n`);
   await expect
-    .poll(after.lines, { timeout: 30_000 })
+    .poll(after.lines, { timeout: RUN_START_TIMEOUT_MS })
     .toContain(helperWords.inReach(place, "MacBook Pro")[0]);
   await expect.poll(() => moved.sshConnections.state(deviceId)).toEqual({ state: "connected" });
 
@@ -484,7 +492,7 @@ test("a computer whose home reaches it over the home's own SSH connection dials 
   // No route yet: out of reach, and the home's loopback the grant names,
   // where the home answers, is never dialed.
   await expect
-    .poll(run.lines)
+    .poll(run.lines, { timeout: RUN_START_TIMEOUT_MS })
     .toEqual(expect.arrayContaining(helperWords.outOfReach(place, "MacBook Pro")));
   expect(forward.carried()).toBe(1);
   expect(at.pairing.list()).toEqual([expect.objectContaining({ onThisMac: false })]);

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "update-words-in-your-language",
+      "kind": "fix",
+      "area": "updates",
+      "title": "The app's update notice and Version row read in your language",
+      "body": "On your computer, the update notice and Settings → General → Version now say where an update stands, what went wrong and what each button does in the language you chose for the app. The Stable and Alpha update channels are named in it too, such as Stabil in German. Before, these lines and buttons read in English in every language. Two buttons too wide for the notice, as in French, now stand one above the other.",
+      "picture": {
+        "dark": "update-words-in-your-language-dark.webp",
+        "light": "update-words-in-your-language-light.webp",
+        "alt": "The update notice in German, saying version 0.1.31 is available, with the buttons Nach Updates suchen and Aktualisieren und neu starten"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

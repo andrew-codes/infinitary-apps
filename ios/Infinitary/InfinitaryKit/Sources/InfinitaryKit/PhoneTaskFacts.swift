@@ -20,7 +20,13 @@ public struct PhoneTaskFacts: Sendable {
         public var label: String { reason.isEmpty ? word : "\(word) · \(reason)" }
     }
     public struct Now: Equatable, Sendable { public let text: String; public let at: Double }
-    public struct Change: Equatable, Sendable { public let noun: String; public let label: String?; public let url: String? }
+    public struct Change: Equatable, Sendable {
+        public let noun: String
+        public let label: String?
+        public let url: String?
+        /// A pull request, whose label is its number; otherwise a branch, whose label is its name.
+        public let pullRequest: Bool
+    }
     public struct Span: Equatable, Sendable { public let startedAt: Double; public let finishedAt: Double?; public let joint: String }
     /// A fact cell's state dot (src/shared/factDot.ts): ok, warn, failed, running or idle.
     public struct Checks: Equatable, Sendable {
@@ -102,6 +108,12 @@ public struct PhoneTaskFacts: Sendable {
     /// The words of a wait only someone outside, or the captain's own put-off, ends; they outrank the
     /// reason's words, in the order the Mac's `workPostureLabel` (src/shared/workPosture.ts) reads them.
     static func restWords(_ posture: PhoneTask.WorkPosture) -> String? {
+        if let critique = posture.critique {
+            return critique.model.map { PhoneMessages.taskPostureCritique(model: $0) } ?? PhoneMessages.taskPostureCritiqueStarting()
+        }
+        if let advice = posture.advice {
+            return advice.model.map { PhoneMessages.taskPostureAdvice(model: $0) } ?? PhoneMessages.taskPostureAdviceStarting()
+        }
         if posture.maintainers == true { return PhoneMessages.taskPostureMaintainers() }
         if posture.putOff == "event", let source = posture.outside { return PhoneMessages.taskPosturePutOffEvent(source: source) }
         if posture.putOff == "date" { return PhoneMessages.taskPosturePutOffDate() }
@@ -124,8 +136,11 @@ public struct PhoneTaskFacts: Sendable {
     /// The Mac's `formatDurationShort` (src/shared/quotaSignals.ts): whole minutes as 2d 3h, 1h 35m or 4m.
     static func durationShort(_ ms: Double) -> String { PhoneFormats.durationShort(ms) }
 
-    /// `followParts` false reads a parent's own status, as its record's bar does (`recordBarOf`).
-    public static func status(_ task: PhoneTask, now: Double = Date().timeIntervalSince1970 * 1000, followParts: Bool = true) -> Status {
+    /// `followParts` false reads a parent's own status, as its record's bar does (`recordBarOf`). `namesWaitEnd` names
+    /// where a started task's wait on other work stops, as the Mac's reading does (`waitChainWords`): Your asks' rows
+    /// draw it, and the Tasks list, the summary and the record name only the task waited on.
+    public static func status(_ task: PhoneTask, now: Double = Date().timeIntervalSince1970 * 1000, followParts: Bool = true,
+                              namesWaitEnd: Bool = false) -> Status {
         func reading(_ mark: String, _ reason: String, outOfReach: Bool = false, wait: String? = nil,
                      since: Double? = nil, waitsOn: [String]? = nil) -> Status {
             let word = statusWords[mark] ?? mark
@@ -145,7 +160,7 @@ public struct PhoneTaskFacts: Sendable {
         let onRequest = task.startPolicy == "on-request"
         if task.status == "done" { return reading("done", task.requiredAction?.result ?? (task.closedReason == "answered" ? PhoneMessages.phoneTaskFactsClosedAnswered() : "")) }
         if task.status == "dropped" { return reading("dropped", task.requiredAction?.result ?? (task.closedReason == "failed" ? PhoneMessages.phoneTaskFactsClosedFailed() : "")) }
-        if let required = task.requiredAction { return reading("waiting", stepStatusWords(required)) }
+        if let required = task.requiredAction, stepAsksCaptain(required) { return reading("waiting", stepStatusWords(required)) }
         // A note's answer waits on the captain, with how long (`answerWaitWords`, src/shared/cardLeave.ts).
         if task.answerNoteId != nil {
             guard let since = task.answerSince else { return reading("waiting", PhoneMessages.phoneTaskFactsAnswerReady()) }
@@ -154,6 +169,8 @@ public struct PhoneTaskFacts: Sendable {
         if task.waitingCardId != nil {
             return reading("waiting", task.waitingCardMerges == true ? PhoneMessages.phoneTaskFactsWaitingMerge() : PhoneMessages.phoneTaskFactsDecisionReady())
         }
+        // A step whose card is held on its waits comes up by itself: Queued, with what brings it up.
+        if let required = task.requiredAction { return reading("queued", stepStatusWords(required)) }
         if task.startAttempt?.phase == "preparing" || task.startAttempt?.phase == "checking"
             || (task.status == "active" && task.activity == "starting") {
             return reading("starting", "")
@@ -183,7 +200,10 @@ public struct PhoneTaskFacts: Sendable {
         let waits = task.blockedBy
         let dependency = task.workPosture?.reason == "dependency" && !waits.isEmpty
         let running = task.activity == "running" || task.activity == "starting"
-        let reason = dependency ? dependencyWaitWords(waits)
+        let chain = namesWaitEnd && (dependency ? waits.count == 1 && waits[0] == task.waitChain?.on
+            : task.workPosture?.reason == "inactive" && task.workPosture?.atProvider == nil && task.workPosture?.crashHeld != true)
+            ? task.waitChain : nil
+        let reason = chain.map { waitChainWords($0, now: now) } ?? (dependency ? dependencyWaitWords(waits)
             : task.workPosture.map { posture in
                 restWords(posture) ?? (posture.reason == "checks" && posture.batch != nil ? PhoneMessages.phoneTaskFactsWaitingBatchCheck()
                     : posture.atProvider.flatMap { atProviderWords[$0] }
@@ -191,7 +211,7 @@ public struct PhoneTaskFacts: Sendable {
                     ?? postureWords[posture.reason] ?? "")
             }
             ?? (running ? PhoneMessages.phoneTaskFactsStatusWorking() : task.activity == "interrupted" ? PhoneMessages.phoneTaskFactsWorkInterrupted()
-                : PhoneMessages.phoneTaskFactsPostureInactive())
+                : PhoneMessages.phoneTaskFactsPostureInactive()))
         if task.workPosture?.state == "active" || (task.workPosture == nil && running) {
             if away != nil { return awayReading("working", nil) }
             let wait = task.workPosture?.state == "active" ? task.workPosture?.reason : nil
@@ -203,6 +223,21 @@ public struct PhoneTaskFacts: Sendable {
         if !dependency { return reading("idle", reason) }
         let since = waits.count == 1 ? task.blockedSince?[waits[0]] : nil
         return reading("idle", reason, since: since, waitsOn: waits)
+    }
+
+    /// Where a started task's wait stops: the task it waits on, the last task in that line when it is another, and that
+    /// task's hold.
+    static func waitChainWords(_ chain: PhoneTask.WaitChain, now: Double) -> String {
+        let on = chain.on
+        if chain.update == true {
+            return chain.end.map { PhoneMessages.taskWaitChainUpdate(end: $0, on: on) } ?? PhoneMessages.taskWaitOnUpdate(on: on)
+        }
+        if let until = chain.until {
+            let time = PhoneFormats.since(Date(timeIntervalSince1970: until / 1000), now: Date(timeIntervalSince1970: now / 1000))
+            return chain.end.map { PhoneMessages.taskWaitChainUntil(end: $0, on: on, time: time) }
+                ?? PhoneMessages.taskWaitOnUntil(on: on, time: time)
+        }
+        return chain.end.map { PhoneMessages.taskWaitChainVia(end: $0, on: on) } ?? PhoneMessages.taskWaitOn(on: on)
     }
 
     public static func dependencyWaitWords(_ blockedBy: [String]) -> String {
@@ -237,16 +272,22 @@ public struct PhoneTaskFacts: Sendable {
          "merged": PhoneMessages.phoneTaskFactsChecksMergedOutside()]
     }
     static let runDot = ["running": "running", "passed": "ok", "failed": "failed", "cancelled": "idle"]
+    /// A run started by hand shows in the Checks cell, under its label, so its words are the checks' own and agree with
+    /// them, never with a run.
     static var runWords: [String: String] {
         ["running": PhoneMessages.phoneChecksRunning(), "passed": PhoneMessages.phoneChecksPassed(),
          "failed": PhoneMessages.phoneChecksFailed(), "cancelled": PhoneMessages.phoneChecksCancelled()]
     }
     static let reviewDot = ["pass": "ok", "findings": "warn", "blocked": "failed"]
     static var reviewWords: [String: String] {
-        ["pass": PhoneMessages.phoneChecksPassed(), "findings": PhoneMessages.phoneReviewFindings(),
+        ["pass": PhoneMessages.phoneReviewPassed(), "findings": PhoneMessages.phoneReviewFindings(),
          "blocked": PhoneMessages.phoneReviewBlocked()]
     }
     static var notReadWords: String { PhoneMessages.phoneTaskFactsChecksNotRead() }
+    /// A review's risk level in the words the desktop's feed says it with (`riskWords` in src/core/tasks/taskFeed.ts).
+    static var riskWords: [String: String] {
+        ["low": PhoneMessages.riskLow(), "medium": PhoneMessages.riskMedium(), "high": PhoneMessages.riskHigh()]
+    }
 
     /// The change and its checks while the work is live, and a review's verdict whether or not it is.
     public static func delivery(_ task: PhoneTask) -> Delivery? {
@@ -269,7 +310,7 @@ public struct PhoneTaskFacts: Sendable {
         }
         let review = facts.reviewVerdict.map { verdict in
             Review(dot: reviewDot[verdict] ?? "idle",
-                   words: facts.reviewRisk.map { PhoneMessages.phoneReviewWithRisk(risk: $0, words: reviewWords[verdict] ?? verdict) }
+                   words: facts.reviewRisk.map { PhoneMessages.phoneReviewWithRisk(risk: riskWords[$0] ?? $0, words: reviewWords[verdict] ?? verdict) }
                        ?? reviewWords[verdict] ?? verdict)
         }
         return change != nil || checks != nil || review != nil ? Delivery(change: change, checks: checks, review: review) : nil
@@ -280,16 +321,36 @@ public struct PhoneTaskFacts: Sendable {
         let number = facts.prNumber.flatMap { $0 == 0 ? nil : $0 }
         let label = facts.changeLabel ?? number.map { "#\($0)" }
         if facts.prUrl == nil && label == nil { return nil }
-        return Change(noun: number != nil || label?.hasPrefix("#") == true ? PhoneMessages.phoneTaskFactsChangePull() : PhoneMessages.phoneTaskFactsChangeBranch(), label: label, url: facts.prUrl)
+        let pullRequest = number != nil || label?.hasPrefix("#") == true
+        return Change(noun: pullRequest ? PhoneMessages.phoneTaskFactsChangePull() : PhoneMessages.phoneTaskFactsChangeBranch(),
+                      label: label, url: facts.prUrl, pullRequest: pullRequest)
     }
 
-    static var checkStateWords: [String: String] {
-        ["success": PhoneMessages.phoneChecksPassed(), "failure": PhoneMessages.phoneChecksFailed(),
-         "error": PhoneMessages.phoneChecksError(), "cancelled": PhoneMessages.phoneChecksCancelled(),
-         "timed_out": PhoneMessages.phoneTaskFactsCheckTimedOut(), "action_required": PhoneMessages.phoneTaskFactsCheckNeedsDecision(),
-         "startup_failure": PhoneMessages.phoneTaskFactsCheckDidNotStart(), "stale": PhoneMessages.phoneTaskFactsCheckOutOfDate(),
-         "skipped": PhoneMessages.phoneChecksSkipped(), "neutral": PhoneMessages.phoneChecksNeutral(),
-         "pending": PhoneMessages.phoneChecksRunning()]
+    /// A kind of check's words for a reading of one check and for a count of them: the task record's own
+    /// messages (`STATE_SAID`), so a language agrees each count with its word as Activity does.
+    struct CheckWords { let one: () -> String; let counted: (Int) -> String }
+    static var checkStateWords: [String: CheckWords] {
+        ["success": CheckWords(one: PhoneMessages.taskChecksPassed, counted: PhoneMessages.taskChecksPassedCount(count:)),
+         "failure": CheckWords(one: PhoneMessages.taskChecksFailed, counted: PhoneMessages.taskChecksFailedCount(count:)),
+         "error": CheckWords(one: PhoneMessages.taskChecksError, counted: PhoneMessages.taskChecksErrorCount(count:)),
+         "cancelled": CheckWords(one: PhoneMessages.taskChecksCancelled, counted: PhoneMessages.taskChecksCancelledCount(count:)),
+         "timed_out": CheckWords(one: PhoneMessages.taskChecksTimedOut, counted: PhoneMessages.taskChecksTimedOutCount(count:)),
+         "action_required": CheckWords(one: PhoneMessages.taskChecksNeedsDecision, counted: PhoneMessages.taskChecksNeedsDecisionCount(count:)),
+         "startup_failure": CheckWords(one: PhoneMessages.taskChecksDidNotStart, counted: PhoneMessages.taskChecksDidNotStartCount(count:)),
+         "stale": CheckWords(one: PhoneMessages.taskChecksOutOfDate, counted: PhoneMessages.taskChecksOutOfDateCount(count:)),
+         "skipped": CheckWords(one: PhoneMessages.taskChecksSkipped, counted: PhoneMessages.taskChecksSkippedCount(count:)),
+         "neutral": CheckWords(one: PhoneMessages.taskChecksNeutral, counted: PhoneMessages.taskChecksNeutralCount(count:)),
+         "pending": CheckWords(one: PhoneMessages.taskChecksRunning, counted: PhoneMessages.taskChecksRunningCount(count:))]
+    }
+    static var waitingToStartWords: CheckWords {
+        CheckWords(one: PhoneMessages.taskChecksWaitingToStart, counted: PhoneMessages.taskChecksWaitingToStartCount(count:))
+    }
+    static var allowedToFailWords: CheckWords {
+        CheckWords(one: PhoneMessages.taskChecksAllowedToFail, counted: PhoneMessages.taskChecksAllowedToFailCount(count:))
+    }
+    /// A state a newer Mac reads that this phone has no words for keeps the state's own name.
+    static func unknownStateWords(_ state: String) -> CheckWords {
+        CheckWords(one: { state }, counted: { PhoneMessages.phoneChecksCounted(count: $0, word: state) })
     }
     static let redStates: Set<String> = ["failure", "error", "cancelled", "timed_out", "action_required", "startup_failure", "stale"]
 
@@ -298,11 +359,11 @@ public struct PhoneTaskFacts: Sendable {
     /// One reading of a version's checks in the merge card's words: each state's count, in the order first seen.
     public static func checkSummary(_ reading: PhoneTask.Delivery.CheckSnapshot) -> CheckSummary {
         let incomplete = reading.complete == false || reading.problem != nil
-        let unknownWords = reading.problem.map { PhoneMessages.phoneTaskFactsChecksUnreadableWhy(problem: $0) } ?? PhoneMessages.phoneTaskFactsChecksIncomplete()
+        let unknownWords = reading.problem.map { PhoneMessages.taskChecksUnreadable(problem: $0) } ?? PhoneMessages.taskChecksIncomplete()
         if reading.items.isEmpty {
             let absent = reading.absenceDeclared == true && !incomplete
             return CheckSummary(overall: absent ? "none" : "pending",
-                                words: absent ? PhoneMessages.phoneTaskFactsChecksNone() : incomplete ? unknownWords : PhoneMessages.phoneTaskFactsChecksNoneReported(),
+                                words: absent ? PhoneMessages.taskChecksNone() : incomplete ? unknownWords : PhoneMessages.taskChecksNoneReported(),
                                 dot: absent ? "idle" : reading.problem != nil ? "warn" : "running", problem: reading.problem)
         }
         // A check a person must start says so, and so does one its project allows to fail;
@@ -310,16 +371,17 @@ public struct PhoneTaskFacts: Sendable {
         // The batch check waiting in line is counted apart, ahead of the change's own checks,
         // so its marker never reads as a check running (`checkSnapshotSummary`, INF-11418).
         let waiting = reading.items.contains { $0.name == batchCheck && $0.state == "pending" }
-        var order: [String] = [], counts: [String: Int] = [:]
+        var order: [String] = [], counts: [String: Int] = [:], kinds: [String: CheckWords] = [:]
         for check in reading.items where !(waiting && check.name == batchCheck) {
-            let word = check.manual == true ? PhoneMessages.phoneChecksWaitingToStart()
-                : check.failureAllowed == true ? PhoneMessages.phoneChecksAllowedToFail()
-                : checkStateWords[check.state] ?? check.state
-            if counts[word] == nil { order.append(word) }
-            counts[word, default: 0] += 1
+            let (kind, said) = check.manual == true ? ("manual", waitingToStartWords)
+                : check.failureAllowed == true ? ("allowedToFail", allowedToFailWords)
+                : (check.state, checkStateWords[check.state] ?? unknownStateWords(check.state))
+            if counts[kind] == nil { order.append(kind); kinds[kind] = said }
+            counts[kind, default: 0] += 1
         }
-        let words = ((waiting ? [PhoneMessages.taskChecksWaitingForBatch()] : []) + order.map { word in
-            reading.items.count == 1 ? word : PhoneMessages.phoneChecksCounted(count: counts[word]!, word: word)
+        // A reading of one check names its state alone.
+        let words = ((waiting ? [PhoneMessages.taskChecksWaitingForBatch()] : []) + order.map { kind in
+            reading.items.count == 1 ? kinds[kind]!.one() : kinds[kind]!.counted(counts[kind]!)
         }).joined(separator: " · ") + (incomplete ? " · \(unknownWords)" : "")
         if reading.items.contains(where: { redStates.contains($0.state) }) {
             return CheckSummary(overall: "red", words: words, dot: "failed", problem: reading.problem)
@@ -442,7 +504,15 @@ public struct PhoneTaskFacts: Sendable {
     static let planFoldPast = 8
     static let planLineMax = 12
 
-    public struct PlanCounts: Equatable, Sendable { public let done: Int; public let total: Int; public let skipped: Int; public let current: String? }
+    public struct PlanCounts: Equatable, Sendable {
+        public let done: Int; public let total: Int; public let skipped: Int; public let current: String?
+
+        /// `2 of 4` in the summary. The message takes both numbers as text, so they are written in the region's digits
+        /// here, as the skipped count and the folded ends beside them are: in Egypt's Arabic ٨ من ٢٣, never 8 من 23.
+        public func countWords(locale: Locale = PhoneFormats.locale) -> String {
+            PhoneMessages.uiTaskFactsPlanCount(done: PhoneCardLinks.number(done, locale: locale), total: PhoneCardLinks.number(total, locale: locale))
+        }
+    }
 
     /// "2 of 4" counts finished items against those not skipped; the current item is the first marked current.
     public static func planCounts(_ items: [PhoneTask.Plan.Item]) -> PlanCounts {
@@ -482,16 +552,21 @@ public struct PhoneTaskFacts: Sendable {
     public static func planNodes(_ items: [PhoneTask.Plan.Item]) -> [PlanNode] {
         let nodes = items.map { PlanNode(label: $0.label, short: $0.short ?? $0.label, state: $0.state, group: nil) }
         let unclipped = foldPlan(nodes, state: \.state).map { fold in
-            [PlanNode(label: fold.folded.map(\.label).joined(separator: ", "), short: "\(fold.folded.count) done",
+            [PlanNode(label: fold.folded.map(\.label).joined(separator: ", "), short: PhoneMessages.uiTaskFactsFoldedDone(count: fold.folded.count),
                       state: "done", group: fold.folded.count)] + fold.rest
         } ?? nodes
         guard let clip = clipPlanLine(unclipped, state: \.state) else { return unclipped }
-        return clip.shown + [PlanNode(label: clip.later.map(\.label).joined(separator: ", "), short: "\(clip.later.count) more",
+        return clip.shown + [PlanNode(label: clip.later.map(\.label).joined(separator: ", "), short: PhoneMessages.uiTaskFactsFoldedMore(count: clip.later.count),
                                       state: clip.later.allSatisfy { $0.state == "done" } ? "done" : "next", group: clip.later.count)]
     }
 }
 
-/// A step's reason beside Waiting on you, as the Mac's `stepStatusWords` reads it (src/shared/taskPresentation.ts).
+/// Whether an open step asks the captain now, as the Mac's `stepAsksCaptain` reads it (src/shared/requiredActions.ts).
+func stepAsksCaptain(_ required: PhoneTask.RequiredAction) -> Bool {
+    required.state != "blocked"
+}
+
+/// A step's reason beside Queued or Waiting on you, as the Mac's `stepStatusWords` reads it (src/shared/taskPresentation.ts).
 func stepStatusWords(_ required: PhoneTask.RequiredAction) -> String {
     let back = required.wayBack.flatMap(stepWayBackWords)
     if required.state == "deferred" { return back ?? (required.wayBack != nil ? PhoneMessages.taskStatusStepPutOff() : "") }

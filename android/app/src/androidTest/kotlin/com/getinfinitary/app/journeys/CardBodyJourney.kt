@@ -1,9 +1,7 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
-import org.junit.Assert.fail
 import java.util.regex.Pattern
 
 /**
@@ -25,19 +23,6 @@ abstract class CardBodyJourney : Journey() {
     protected fun bodyTexts(): List<String> = runCatching {
         shownBody()?.findObjects(By.text(DRAWN))?.mapNotNull { it.text }.orEmpty()
     }.getOrDefault(emptyList())
-
-    /** INF-1651: the shown card's body is revealed once something inside it shows, as the iPhone's waits for. */
-    protected fun waitForShownBodyRevealed() {
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (bodyTexts().isEmpty()) {
-            if (SystemClock.uptimeMillis() >= deadline) {
-                val page = shownPage()
-                val classes = runCatching { page?.findObjects(By.clazz(Pattern.compile(".*")))?.map { it.className }?.distinct() }.getOrNull()
-                fail("The shown card body was never revealed: page ${runCatching { page?.resourceName }.getOrNull()} holds $classes\n${dump()}")
-            }
-            SystemClock.sleep(150)
-        }
-    }
 
     companion object {
         private val PAGE = Pattern.compile("card-.+")

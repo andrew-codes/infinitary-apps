@@ -203,6 +203,10 @@ describe("a placed task whose builder rebuilt its work on a new branch", () => {
     await home.signIns.refresh(at.deviceId);
     await at.start("t-rbb", "Make the footer blue.", repo.id);
     await expect.poll(() => home.tasks.get("t-rbb")?.activity).toBe("idle");
+    // The turn's end brings the branch home without holding up idle (docs/helper.md, "Moving a
+    // task off a computer that is out of reach"). Until that copy lands, a commit made here
+    // may or may not be in it (#1592).
+    await expect.poll(() => home.tasks.get("t-rbb")?.shape?.home_copy?.sha).toBe(project.main);
 
     const work = at.folders("t-rbb").work;
     const old = await git(work, ["branch", "--show-current"]);
@@ -244,11 +248,9 @@ describe("a placed task whose builder rebuilt its work on a new branch", () => {
     expect(home.tasks.changeFor("t-rbb")?.head.branch).toBe(REBUILT);
     expect(home.tasks.get("t-rbb")?.delivery?.headSha).toBe(tip);
     // The turn's end brought the rebuilt branch home under its own name, and the old one
-    // home holds is its own tip, not the rebuild.
+    // home holds stays as its first turn's end brought it.
     await expect.poll(() => git(project.home, ["rev-parse", `refs/heads/${REBUILT}`])).toBe(tip);
-    expect(["", oldTip]).toContain(
-      await git(project.home, ["for-each-ref", "--format=%(objectname)", `refs/heads/${old}`]),
-    );
+    expect(await git(project.home, ["rev-parse", `refs/heads/${old}`])).toBe(project.main);
 
     // The task moves to this Mac: its copy here has the rebuilt branch checked out at its
     // tip, the task's branch stays the rebuilt one, and the old branch is not deleted.

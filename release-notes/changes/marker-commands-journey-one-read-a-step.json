@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "marker-commands-journey-one-read-a-step",
+      "reason": "Test only: the journey that finds a task's markers through a crewmate's shell runs its three reads one after another instead of at once, so each has the shell's whole 3 seconds on a slow Mac. Nothing in the app changes."
+    }
+  ]
+}

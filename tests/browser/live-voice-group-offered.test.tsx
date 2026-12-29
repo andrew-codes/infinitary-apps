@@ -27,9 +27,9 @@ const REMOVED: LiveVoiceView = {
 };
 const KEPT: LiveVoiceView = {
   ...REMOVED,
-  pick: { source: "gemini", model: "gemini-live-2.5-flash" },
+  pick: { source: "gemini", model: "gemini-3.8-live" },
   state: "ready",
-  models: [{ source: "gemini", model: "gemini-live-2.5-flash", name: "Gemini 2.5 Flash Live" }],
+  models: [{ source: "gemini", model: "gemini-3.8-live", name: "Gemini 3.8 Live" }],
   geminiKey: "kept",
 };
 
@@ -46,20 +46,18 @@ test("a build without calls offers only Remove for a Gemini key kept on an alpha
   try {
     useShellStore.setState({ callsShown: true });
     flushSync(() => root.render(<LiveVoiceGroup />));
-    (await shown("[data-live-voice-row] button")).click();
+    const keyMenu = '[data-live-voice-source="gemini"] [aria-haspopup="menu"]';
+    (await shown(keyMenu)).click();
     await expect
       .poll(items)
-      .toEqual([
-        m.settingsLiveVoiceModels(),
-        m.settingsLiveVoiceTurnOff(),
-        m.settingsLiveVoiceReplaceKey(),
-        m.settingsLiveVoiceRemoveKey(),
-      ]);
+      .toEqual([m.settingsLiveVoiceReplaceKey(), m.settingsLiveVoiceRemoveKey()]);
 
     useShellStore.setState({ callsShown: false });
+    await expect.poll(() => document.querySelector("[data-live-voice-list]")).toBeNull();
+    (await shown(keyMenu)).click();
     await expect.poll(items).toEqual([m.settingsLiveVoiceRemoveKey()]);
     (await shown('[data-menu-item="remove-key"]')).click();
-    await expect.poll(() => document.querySelector("[data-live-voice-row]")).toBeNull();
+    await expect.poll(() => document.querySelector('[data-slot-group="live-voice"]')).toBeNull();
   } finally {
     root.unmount();
     mount.remove();

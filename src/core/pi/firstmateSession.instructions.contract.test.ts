@@ -6,6 +6,7 @@ import { mockModelsJson } from "../../../tests/e2e/mockModels";
 import { startMockProvider } from "../../../tests/e2e/mockProvider";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seatSpec } from "../../../tests/helpers/seatSession";
+import { seatCommandsNote } from "../axi/seatCommands";
 import { SEQUENCES_SEED, sequencesSha } from "../personal/sequencesSkill";
 import {
   buildFirstmateSystemPrompt,
@@ -69,7 +70,7 @@ describe("the served sequences (contract v4.6)", () => {
       session.dispose();
 
       const [first, second, third] = provider.requestBodies().map(systemOf);
-      const prompt = buildFirstmateSystemPrompt();
+      const prompt = buildFirstmateSystemPrompt("pi", seatCommandsNote([]));
       expect(first).toContain(prompt);
       expect(first).toContain(`<addendum>\n${seed}\n</addendum>`);
       expect(first?.indexOf(prompt)).toBeLessThan(first?.indexOf("<addendum>") ?? -1);
@@ -90,13 +91,13 @@ describe("the served sequences (contract v4.6)", () => {
       expect(stamps).toEqual([
         {
           version: FIRSTMATE_CONTRACT_VERSION,
-          prompt_sha: firstmatePromptSha(),
+          prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
           instructions_sha: sequencesSha(seed),
           tools_sha: toolsFingerprint([]),
         },
         {
           version: FIRSTMATE_CONTRACT_VERSION,
-          prompt_sha: firstmatePromptSha(),
+          prompt_sha: firstmatePromptSha("pi", seatCommandsNote([])),
           instructions_sha: sequencesSha(edited),
           tools_sha: toolsFingerprint([]),
         },

@@ -1,9 +1,5 @@
 import * as m from "@shared/i18n/messages.generated";
-import {
-  USAGE_WRAPPED_PERIODS,
-  type UsageWrappedQuery,
-  type UsageWrapped as UsageWrappedRead,
-} from "@shared/usageWrapped";
+import { USAGE_WRAPPED_PERIODS, type UsageWrappedQuery } from "@shared/usageWrapped";
 import { wrappedDay } from "@shared/wrappedDoor";
 import {
   drawnDays,
@@ -26,7 +22,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useShellStore } from "../app/store";
 import { base64Of } from "../cards/markedPictures";
 import { Button, GroupedPills } from "../design";
-import { appReadExecutor } from "../plugins/reads/appExecutor";
+import { useWrappedRead } from "./useWrappedRead";
 import "./wrapped.css";
 import { drawWrapped, PICTURE_HEIGHT, PICTURE_WIDTH, type WrappedPlace } from "./wrappedDraw";
 import {
@@ -34,6 +30,7 @@ import {
   figurePhrase,
   LOOK_WORDS,
   numberLabel,
+  REFUSAL_WORDS,
   WRAPPED_PERIOD_WORDS,
   type WrappedFigure,
   wrappedFigure,
@@ -93,8 +90,7 @@ export function UsageWrapped({
   const [saved] = useState(() => wrappedChoices(useShellStore.getState().usageWrapped));
   const saveChoices = useShellStore((s) => s.setUsageWrapped);
   const [query, setQuery] = useState<UsageWrappedQuery>({ period: saved.period });
-  const [read, setRead] = useState<UsageWrappedRead | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { read: shownRead, failure, tryAgain } = useWrappedRead(query);
   const [look, setLook] = useState<WrappedLook>(saved.look);
   const [colors, setColors] = useState<WrappedColors>(saved.colors);
   const [order, setOrder] = useState<readonly WrappedNumber[]>(saved.order);
@@ -109,9 +105,9 @@ export function UsageWrapped({
   // The place whose control takes focus back after a menu closes.
   const refocus = useRef<number | null>(null);
 
-  useEffect(() => {
+  const focusOptions = () =>
     first.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
-  }, []);
+  useEffect(focusOptions, []);
 
   // Opening by any door quiets the top bar's December door for the rest of the month.
   useEffect(() => {
@@ -151,18 +147,6 @@ export function UsageWrapped({
     [saveChoices],
   );
 
-  useEffect(() => {
-    setFailed(false);
-    return appReadExecutor().subscribe("usage.wrapped", query, {
-      onValue: (value) => {
-        setRead(value as UsageWrappedRead);
-        setFailed(false);
-      },
-      onError: () => setFailed(true),
-    });
-  }, [query]);
-
-  const shownRead = read?.query.period === query.period ? read : null;
   const present = useMemo(
     () => (shownRead ? presentNumbers(shownRead) : new Set<WrappedNumber>()),
     [shownRead],
@@ -274,10 +258,31 @@ export function UsageWrapped({
       </div>
       <div className="fm-wrapped-body">
         <div className="fm-wrapped-stage">
-          {failed && !shownRead ? (
-            <p className="fm-usage-muted" data-tone="warn" data-wrapped-failed="">
-              {m.settingsUsageWrappedReadFailed()}
-            </p>
+          {failure && !shownRead ? (
+            <div className="fm-wrapped-failed" data-wrapped-failed={failure.reason ?? ""}>
+              <div role="alert">
+                <p className="fm-usage-muted" data-tone="warn">
+                  {m.settingsUsageWrappedReadFailed()}
+                </p>
+                {failure.reason && (
+                  <p className="fm-usage-muted" data-wrapped-reason="">
+                    {REFUSAL_WORDS[failure.reason]}
+                  </p>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-wrapped-retry=""
+                onClick={() => {
+                  tryAgain();
+                  // The button leaves with the failure, and focus with it would leave the view's keys.
+                  focusOptions();
+                }}
+              >
+                {m.settingsUsageTryAgain()}
+              </Button>
+            </div>
           ) : !shownRead || !faces ? (
             <p className="fm-usage-muted">{m.settingsUsageWrappedReading()}</p>
           ) : figures.length === 0 ? (

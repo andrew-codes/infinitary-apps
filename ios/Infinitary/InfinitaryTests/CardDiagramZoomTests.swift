@@ -130,8 +130,13 @@ import XCTest
     /// 3.6 this way, with the fitted line's ink. So the zoom is set again whenever WebKit put the page's scale back, until
     /// the page itself reads it (`visualViewport.scale`, asked in the app's own script world, since the viewer turns the
     /// page's scripts off); from then on the page's frames carry the zoom.
+    ///
+    /// The page reads a zoom before the frame carrying it reaches the web view, and it drops, for good, any zoom the web
+    /// view sends before that frame lands. Phone run 51484382092's iPad kept reading the deepest zoom for 3.6 this way. A
+    /// snapshot answers once the page's current state has landed, so the zoom is set after one.
     private func hold(_ viewer: WKWebView, at scale: CGFloat) async throws {
         let scroll = viewer.scrollView
+        _ = try await viewer.takeSnapshot(configuration: nil)
         scroll.setZoomScale(scale, animated: false)
         var deadline = PhoneWaitDeadline(10)
         var page: Double?

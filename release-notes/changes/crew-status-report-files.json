@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crew-status-report-files",
+      "reason": "Internal: Infinitary keeps one file for a long crew report the first mate reads, instead of a new one at every reading, and removes in the background the older copies that no message or conversation names. The files were never shown anywhere in the app, and nothing a person can open or ask for changes; a record in heavy use gets a few hundred megabytes of disk space back."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { contractChange, listsChange } from "@core/connection/contractChanges";
 import type { LoadPlace } from "@shared/load";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
+import type { MoveEnding } from "@shared/workStay";
 import type { InboxStore } from "../storage/inboxStore";
 import type { TaskService } from "../tasks/taskService";
 
@@ -11,16 +12,6 @@ export const LOAD_MOVED_PLACES = contractChange("load-moved-places");
 export function takesPlaces(changes: readonly string[] | undefined): boolean {
   return listsChange(changes, LOAD_MOVED_PLACES);
 }
-
-/**
- * How a task's move to another computer ended (docs/helper.md, "Moving a
- * started task"): `moved` once it opened where it went, `stayed` when it did
- * not finish or was called off, with why. `at` names that move's end once,
- * whichever path tells it.
- */
-export type MoveEnd =
-  | { outcome: "moved"; at: number }
-  | { outcome: "stayed"; at: number; to: string; reason?: string };
 
 /**
  * The places of heavy runs that left a line for their task's move, from the
@@ -51,11 +42,12 @@ export class MovedPlaces {
   ) {}
 
   /**
-   * The task's move ended: its places go to where it runs now, and its
-   * crewmate hears it once, naming each run whose place waits for it. A
-   * second telling of the same end does nothing.
+   * The task's move ended, as its one written ending says (`MoveEnding`):
+   * its places go to where it runs now, and its crewmate hears it once,
+   * naming each run whose place waits for it. A second telling of the same
+   * ending does nothing.
    */
-  moveEnded(taskId: string, end: MoveEnd): void {
+  moveEnded(taskId: string, end: MoveEnding): void {
     const record = this.options.tasks.get(taskId);
     if (!record || (record.status !== "open" && record.status !== "active")) return;
     const here = record.deviceId ?? RUNS_ON_THIS_MAC;
@@ -64,7 +56,7 @@ export class MovedPlaces {
       facts: {
         kind: "computer-move-ended",
         computer: this.options.computerName(here),
-        ...(end.outcome === "stayed"
+        ...(end.outcome !== "landed"
           ? {
               stayed: {
                 to: this.options.computerName(end.to),
@@ -78,7 +70,7 @@ export class MovedPlaces {
         })),
         ...(this.options.goesOn?.(taskId) ? { goesOn: true as const } : {}),
       },
-      once: `computer-move-ended:${end.at}`,
+      once: `computer-move-ended:${end.move}`,
     });
     // Told already: a later telling of the same end moves nothing again.
     if (woken === null || places.length === 0) return;
@@ -87,7 +79,7 @@ export class MovedPlaces {
   }
 }
 
-type PlaceTasks = Pick<TaskService, "listActive" | "placement">;
+type PlaceTasks = Pick<TaskService, "listActiveWithLinePlaces" | "placement">;
 
 /**
  * The places due on that computer's line, null for the home's own, as lengths
@@ -100,7 +92,7 @@ export function placesDueOn(
   now: number,
 ): LoadPlace[] {
   const there = computerId ?? RUNS_ON_THIS_MAC;
-  return tasks.listActive().flatMap((record) => {
+  return tasks.listActiveWithLinePlaces().flatMap((record) => {
     const move = record.shape?.computer_move;
     if (move?.phase === "waiting" || move?.phase === "moving") return [];
     return (record.shape?.line_places ?? []).flatMap((place) =>
@@ -123,7 +115,7 @@ export function placesDueOn(
 export function placesHeld(tasks: PlaceTasks, ids: readonly string[]): void {
   if (ids.length === 0) return;
   const named = new Set(ids);
-  for (const record of tasks.listActive()) {
+  for (const record of tasks.listActiveWithLinePlaces()) {
     const mine = (record.shape?.line_places ?? []).filter((place) => named.has(place.id));
     if (mine.length > 0)
       tasks.placement.linePlacesGiven(

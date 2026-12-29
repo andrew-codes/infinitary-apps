@@ -8,6 +8,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow, slidePointer } from "./layout";
 import { heroShot } from "./pictures";
 import { activityFrame, atRest, expandDock } from "./rails";
+import { joinByLink, unlessReplaced } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingRow } from "./settings";
 
@@ -24,8 +25,6 @@ import { settingRow } from "./settings";
 
 const HOME = "Mac mini";
 const STUDIO = "Studio";
-/** Playwright's words for a read whose page was replaced before it answered. */
-const PAGE_REPLACED = /Execution context was destroyed/;
 
 test("a computer closed during a reset hears it was removed once it opens again", async () => {
   test.setTimeout(4 * 60_000);
@@ -42,10 +41,7 @@ test("a computer closed during a reset hears it was removed once it opens again"
     );
     const studio = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: STUDIO } });
     opened.push(studio);
-    // Joining starts the window over, so its answer may never return to this page.
-    await studio.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(studio.page, invite.link);
     await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -95,18 +91,14 @@ test("a computer closed during a reset hears it was removed once it opens again"
       });
       opened.push(back);
       // It had its own first mate before it joined, which it is again. Becoming
-      // it reloads the window, and expect.poll stops at a read that throws, so
-      // a read that reload replaces answers its words and the poll reads again.
+      // it reloads the window, which can replace the page under a read.
       await expect
         .poll(
           () =>
-            back.page
-              .evaluate(() => window.infinitary.devices.thisMac())
-              .catch((error: unknown) => {
-                if (error instanceof Error && PAGE_REPLACED.test(error.message))
-                  return error.message;
-                throw error;
-              }),
+            unlessReplaced(
+              back.page.evaluate(() => window.infinitary.devices.thisMac()),
+              "the page was replaced",
+            ),
           { timeout: 60_000 },
         )
         .toMatchObject({ role: "home", left: { name: HOME, reason: "removed" } });

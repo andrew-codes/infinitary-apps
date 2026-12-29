@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "small-window-folds-end",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate on a model with a small context window no longer shortens its conversation without end",
+      "body": "When a crewmate's work could not fit a custom provider's model, its conversation could be shortened again and again, showing the notice each time, and never stop. Now the turn ends once shortening cannot make it fit, and the crewmate starts over in a new conversation as it does for any full conversation. When the model's window cannot even hold the crewmate's instructions, the turn ends before anything is sent, and your first mate is told to choose a model with a larger window or a smaller output limit.",
+      "noPicture": "No view changes: the crewmate's turn now ends instead of repeating the shortening notice.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

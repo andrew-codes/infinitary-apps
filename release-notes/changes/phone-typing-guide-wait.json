@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-typing-guide-wait",
+      "reason": "Test-only: the phone journeys' shared typing helper looks for iOS's first-use typing guide until it shows or the keyboard holds still, so a guide that comes up late no longer hides the keys from the next check; no app behavior changes."
+    }
+  ]
+}

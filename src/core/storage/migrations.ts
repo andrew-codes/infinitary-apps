@@ -15,6 +15,36 @@ import {
   migrateOneMergeEffect,
   restoreCloseControls,
 } from "./cardMigrations";
+import {
+  addCardAnswering,
+  addCardAnswers,
+  addCardAttachment,
+  addCardAwaiting,
+  addCardContinues,
+  addCardEnded,
+  addCardEvidence,
+  addCardHoldsPlace,
+  addCardMessageNotes,
+  addCardMessageRevision,
+  addCardMessageSaid,
+  addCardMinimized,
+  addCardModel,
+  addCardPictures,
+  addCardPlace,
+  addCardReplies,
+  addCardRequiredActions,
+  addCardReviewTask,
+  addCardRisk,
+  addCardSentBack,
+  addCardWidth,
+  CARD_DRAFTS_TABLE,
+  CARD_DUPLICATE_LABEL,
+  CARD_MESSAGES_TABLE,
+  CARD_REVISIONS_TABLE,
+  CARDS_TABLE,
+  OWN_BUTTON_LABEL_FACTS,
+  RETIRE_LIVE_PROTOTYPE_KIND,
+} from "./cardSchemaMigrations";
 import { computerCleanupStaysOn } from "./computerCleanupMigration";
 import { addOriginalCaptainText } from "./correctionMigrations";
 import type { AppDatabase } from "./db";
@@ -28,18 +58,57 @@ import {
 } from "./inboxMigrations";
 import { addJobEnds, addJobStoppedByQuit } from "./jobEndsMigration";
 import { migrateAlwaysRoute } from "./migrateAlwaysRoute";
-import { migrateChanges } from "./migrateChanges";
+import { migrateChanges, migrateStandaloneReceipts } from "./migrateChanges";
 import { migrateGpt6Slots, migrateModelSlots } from "./migrateModelSlots";
 import { migrateOngoingWork } from "./migrateOngoingWork";
+import type { Migration } from "./migration";
+import { MIGRATION_STEPS } from "./migrationOrder.generated";
 import { addNotesCarried } from "./notesCarriedMigration";
 import { stampPlanChainTicks } from "./planChainTicks";
 import { addProjectFileRuleColumns } from "./projectFileMigration";
 import { addProjectFileSettingsColumn } from "./projectFileSettingsMigration";
+import {
+  addProjectCombinedInto,
+  addRepoBatchGap,
+  addRepoContributorDisclosure,
+  addRepoDecisionCards,
+  addRepoForgeAccount,
+  addRepoNoChecks,
+  addRepoProject,
+  addRepoQueueFacts,
+  addRepoQueuePause,
+  addRepoQueuePending,
+  addRepoRunsOn,
+  addRepoScope,
+  addRepoWorkingBranch,
+  REPO_BATCH,
+  REPO_CONTRIBUTION,
+  REPO_FLEET_MODEL,
+  setStandardRigor,
+} from "./projectMigrations";
 import { addQuietLookFacts } from "./quietLookMigration";
 import { guardReaderOffers } from "./readerOffersMigration";
 import { moveReleaseWaitsToTags } from "./releaseWaitMigration";
 import { retireKeepOpen } from "./retireKeepOpen";
 import { addReviewGateColumn } from "./reviewGateMigration";
+import { addRunbookRuleColumns } from "./runbookRuleMigration";
+import {
+  addScheduleAlsoAt,
+  addScheduleCalendars,
+  addScheduleCaptainRequested,
+  addScheduleDeliveries,
+  addScheduleEventConnection,
+  addScheduleEventFilter,
+  addScheduleEventReadYes,
+  addScheduleEvents,
+  addScheduleEventWaitsFor,
+  addScheduleRules,
+  addScheduleRunFound,
+  addScheduleStandingStarts,
+  addScheduleTask,
+  SCHEDULE_NOTES_TABLE,
+  SCHEDULES_TABLE,
+} from "./scheduleMigrations";
 import {
   addHousekeepingIndexes,
   addPluginKind,
@@ -68,6 +137,7 @@ import {
 } from "./taskRecordMigrations";
 import { migrateTaskRecordRetirement } from "./taskRecordProjection";
 import { REPETITION_TABLES } from "./taskRepetitionStore";
+import { addTaskStays } from "./taskStayMigration";
 import { addTaskTimeTotals } from "./taskTimeMigration";
 import { migratePublishedViews } from "./views";
 
@@ -78,10 +148,9 @@ import { migratePublishedViews } from "./views";
  * when the step needs code (a backfill that reads rows and maps them, as the
  * task-record migrations do). A saved database records the number of every
  * step it ran, which is the step's place here: a step is never moved,
- * removed or reordered, and a new one goes at the end.
+ * removed or reordered. A new one is a file in migration-steps/, whose README
+ * says how it gets its number; this list takes no more.
  */
-
-type Migration = string | ((db: AppDatabase, fresh: boolean) => void);
 
 /**
  * Keyboard presets (docs/keyboard.md, "Presets"): a profile that ran a
@@ -129,6 +198,23 @@ export const guardStableWriteAsks = (_db: AppDatabase): void => {};
 
 export { addHousekeepingIndexes, addPluginKind };
 
+// Change receipts gain approval and origin from the old attribution. A merged
+// task without its own change row gains delivery.standaloneReceipt, creating
+// delivery if absent. An older build refuses the newer migration history.
+// To undo both writes, restore the pre-upgrade record with the app stopped.
+export function MERGE_RECEIPTS(db: AppDatabase): void {
+  // i18n-exempt: SQL, never shown to a person
+  db.exec(`
+  UPDATE changes SET receipt_json=json_set(receipt_json,'$.approved',
+    json(CASE WHEN json_extract(receipt_json,'$.by')='captain' THEN 'true' ELSE 'false' END))
+  WHERE json_extract(receipt_json,'$.outcome')='merged' AND json_type(receipt_json,'$.approved') IS NULL;
+  UPDATE changes SET receipt_json=json_set(receipt_json,'$.origin',
+    CASE WHEN json_extract(receipt_json,'$.approved')=1 THEN 'app' ELSE 'unknown' END)
+  WHERE json_extract(receipt_json,'$.outcome')='merged' AND json_type(receipt_json,'$.origin') IS NULL;
+`);
+  migrateStandaloneReceipts(db);
+}
+
 export const MIGRATIONS: readonly Migration[] = [
   // 1: work substrate - registered repos and tasks (worktree per task).
   `
@@ -151,24 +237,7 @@ export const MIGRATIONS: readonly Migration[] = [
     created_at INTEGER NOT NULL
   );
   `,
-  // 2: persisted cards (decision D-9). Unresolved cards survive restarts;
-  // resolution keeps the chosen action for the record.
-  `
-  CREATE TABLE cards (
-    id TEXT PRIMARY KEY,
-    task_id TEXT,
-    kind TEXT NOT NULL,
-    priority INTEGER NOT NULL,
-    title TEXT NOT NULL,
-    meta TEXT NOT NULL,
-    body TEXT NOT NULL,
-    actions_json TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    resolved_at INTEGER,
-    chosen_action TEXT
-  );
-  `,
+  CARDS_TABLE,
   // 3: quota and routing (decisions D-7, D-18) - quota snapshots, local burn
   // tracking, routing decisions with their reasons, and app settings.
   `
@@ -266,22 +335,7 @@ export const MIGRATIONS: readonly Migration[] = [
   ALTER TABLE tasks ADD COLUMN gate_reason TEXT;
   ALTER TABLE tasks ADD COLUMN difficulty TEXT;
   `,
-  // 9: persistent cron prompts (R3) - schedules whose fires wake the
-  // Firstmate agent with a prompt through the durable inbox. Rows survive
-  // restarts; fires missed while the app was closed run once, flagged.
-  `
-  CREATE TABLE schedules (
-    id TEXT PRIMARY KEY,
-    spec_kind TEXT NOT NULL,
-    interval_minutes INTEGER,
-    hour INTEGER,
-    minute INTEGER,
-    at INTEGER,
-    prompt TEXT NOT NULL,
-    next_fire INTEGER NOT NULL,
-    created_at INTEGER NOT NULL
-  );
-  `,
+  SCHEDULES_TABLE,
   // 10: running background jobs (R2). A row exists only while its process
   // runs; rows found at boot were interrupted by the quit and are reported
   // honestly, then cleared.
@@ -293,17 +347,7 @@ export const MIGRATIONS: readonly Migration[] = [
     started_at INTEGER NOT NULL
   );
   `,
-  // 11: the fleet model - how each repo was set up (clone|init|adopt into
-  // the app-owned fleet root), its remote origin when known, its delivery
-  // posture, and its autonomy flag. Pre-existing rows were arbitrary-path
-  // registrations, closest to adopt, and default to the conservative
-  // local-only, ask-first posture.
-  `
-  ALTER TABLE repos ADD COLUMN setup_kind TEXT NOT NULL DEFAULT 'adopt';
-  ALTER TABLE repos ADD COLUMN origin TEXT;
-  ALTER TABLE repos ADD COLUMN delivery TEXT NOT NULL DEFAULT 'local-only';
-  ALTER TABLE repos ADD COLUMN autonomy INTEGER NOT NULL DEFAULT 0;
-  `,
+  REPO_FLEET_MODEL,
   // 12: the durable inbox - fm_inbox generalized to every recipient
   // (firstmate lane, one lane per task) with acknowledge-after-handling
   // semantics: a row is deleted only when the turn that consumed it ended
@@ -448,35 +492,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // changed is recorded in `task_hygiene_backfill` (old and new), so
   // restoring old_value per row and dropping the table undoes it.
   migrateTaskHygiene,
-  // 24: card lineage (interaction P1, WI-12). A card revised in place keeps
-  // its id, so a revision is one card with history: each superseded
-  // version lands here with the card that replaced it. Additive and
-  // reversible (drop the table); the stack never reads it.
-  `
-  CREATE TABLE card_revisions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    card_id TEXT NOT NULL,
-    revision INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    actions_json TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    replaced_at INTEGER NOT NULL,
-    replaced_by TEXT NOT NULL,
-    UNIQUE (card_id, revision)
-  );
-  `,
-  // 25: the confirmed duplicate label (interaction P1, WI-14). The captain
-  // says a card repeats an earlier one; the Firstmate's flag_duplicate
-  // stamps it, write-once, on a captain turn only. Nullable and additive,
-  // exactly like migration 16: an unflagged card is "no label", never "not
-  // a duplicate". Reversible: drop the three columns.
-  `
-  ALTER TABLE cards ADD COLUMN duplicate_of TEXT;
-  ALTER TABLE cards ADD COLUMN duplicate_note TEXT;
-  ALTER TABLE cards ADD COLUMN duplicate_at INTEGER;
-  `,
+  CARD_REVISIONS_TABLE,
+  CARD_DUPLICATE_LABEL,
   // 26: follow-ups stop being children (captain, 2026-09-14). P2 filed a
   // crewmate's follow-up as a CHILD of the task it was discovered from as
   // well as discovered-from it, and the parent close rule then refused to
@@ -490,15 +507,7 @@ export const MIGRATIONS: readonly Migration[] = [
   // keep their history - they gate nothing. Reversible: every detached
   // parent is recorded in `followup_parent_backfill`.
   migrateDetachFollowups,
-  // 27: the live-prototype kind is retired. A preview is a decision whose
-  // body is interactive, so a stored row becomes a decision in every
-  // respect - the kind it reads back as and the priority it sorts by
-  // (CARD_PRIORITY.decision); its body and actions are untouched. Since
-  // migration 29 the column is history: a card reads as what it carries.
-  `
-  UPDATE cards SET kind = 'decision', priority = 30 WHERE kind = 'live-prototype';
-  UPDATE card_revisions SET kind = 'decision' WHERE kind = 'live-prototype';
-  `,
+  RETIRE_LIVE_PROTOTYPE_KIND,
   // 28: the park machinery is gone (cards/tasks/agents P0, WI-1; captain
   // ruling D3 a, 2026-09-15). "Later" used to park a decision card as an
   // open `park-<cardId>` decision row (R1), or hold the Firstmate's own
@@ -603,22 +612,7 @@ export const MIGRATIONS: readonly Migration[] = [
   // the personal kind on the local-only posture nobody reads. Additive and
   // reversible: dropping the column and restoring `live` undoes it.
   migrateRepoKind,
-  // 38: the card thread (cards-as-threads phase 1, captain-approved
-  // 2026-09-20). Every card is the head of a conversation between the
-  // captain and the card's author: one row per message, with who wrote it
-  // and when. The thread is durable and dies with its card, exactly as the
-  // card's revisions do, so the D-13 purge and a task's own close need no
-  // new rule. Additive and reversible: dropping the table undoes it.
-  `
-  CREATE TABLE IF NOT EXISTS card_messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    card_id TEXT NOT NULL,
-    who TEXT NOT NULL,
-    text TEXT NOT NULL,
-    at INTEGER NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_card_messages_card ON card_messages (card_id, id);
-  `,
+  CARD_MESSAGES_TABLE,
   // 39: saved GPT-5.6 slot picks follow the GPT-6 rows the starter map now
   // names (captain, 2026-09-22). gpt-5.6-sol moves to gpt-6-sol,
   // gpt-5.6-terra and gpt-5.6-luna both move to gpt-6-luna, and each pick
@@ -636,20 +630,14 @@ export const MIGRATIONS: readonly Migration[] = [
   // hygiene log. Additive and reversible: dropping the two columns and the
   // log undoes it.
   migrateRepoForge,
-  // 41: the pictures a card shows (card pictures, phase 2; captain's Q9 of
-  // 2026-09-24): the host verifies every picture a body names, copies it
-  // under the task, and records id, alt, size and group here as JSON - never
-  // the bytes, which live in `crewmates/<taskId>/cards/`. Null on a card
-  // that shows none, and on every card written before it. Additive and
-  // reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "pictures_json", "TEXT"),
+  addCardPictures,
   // 42: the published views of the record (plugin data surface, Phase B;
   // src/core/storage/views.ts is their one writer): the nine `v_*_v1`
   // views a plugin's read-only query may reach, and the indexes their joins
-  // lean on. From here on every migration drops the views first and
-  // re-creates them as its last step (`migrate` below), so a column a view
-  // reads can still be dropped or renamed. Additive and reversible:
-  // dropping the views and the three indexes undoes it.
+  // lean on. Later migrations run with the views dropped (`migrate` in
+  // db.ts), so a column a view reads can still be dropped or renamed.
+  // Additive and reversible: dropping the views and the three indexes
+  // undoes it.
   migratePublishedViews,
   // 43: the installed plugins (one plugin vehicle, Phase A; captain calls
   // A1a-A3a of 2026-09-24). One row per plugin the captain added from npm,
@@ -675,9 +663,7 @@ export const MIGRATIONS: readonly Migration[] = [
     pending_json TEXT
   );
   `,
-  // 44: projects with no standing rigor now explicitly use standard. Keep
-  // legacy nulls from silently behaving as an implicit default.
-  (db) => db.exec("UPDATE repos SET rigor = 'standard' WHERE rigor IS NULL"),
+  setStandardRigor,
   // 45: idle crew recovery (captain-approved 2026-09-26; docs/inbox.md and
   // docs/report-sort.md). The inbox gains the honest retry's state: a
   // provider-failed delivery counts in `failures` instead of spending an
@@ -766,17 +752,7 @@ export const MIGRATIONS: readonly Migration[] = [
   `
   ALTER TABLE pushed_quota ADD COLUMN status TEXT;
   `,
-  // 52: a card reaches the stage at its author's close-out (the captain's
-  // "ship it" of 2026-09-27; docs/card-threads.md "When a card reaches the
-  // stage"). `awaiting` is what a card off the stage waits on - `answer`
-  // while the captain's reply is the newest line on its thread,
-  // `close-out` while its author has written on it and not yet reported or
-  // gone idle - so a hidden card stays hidden across a restart and the
-  // boot knows which cards the restart itself closes out. Null on a card
-  // the stage shows, and on every card written before it. No published
-  // view reads the table. Additive and reversible: dropping the column
-  // undoes it.
-  (db) => addColumn(db, "cards", "awaiting", "TEXT"),
+  addCardAwaiting,
   // 53: the quiet ledger (FI3-152, direction A). `test_path` is the failing
   // test a filing names; the host refuses a second open row for the same
   // path. `captain_opened_at` is the seen mark: Charted counts crew-filed
@@ -789,76 +765,10 @@ export const MIGRATIONS: readonly Migration[] = [
     addColumn(db, "tasks", "captain_opened_at", "INTEGER");
     addColumn(db, "tasks", "verdict", "TEXT");
   },
-  // 54: the captain's answers to the questions a card body asks with its
-  // own form (inline decisions, contract 4.22; docs/card-authoring.md
-  // "Questions in the body"): the serialised form the footer click carried,
-  // JSON, written when the click resolves the card. Null on every card
-  // resolved without answers and on every card written before it. No
-  // published view reads the table. Additive and reversible: dropping the
-  // column undoes it.
-  (db) => addColumn(db, "cards", "answers_json", "TEXT"),
-  // 55: how wide a card is (the captain's Q5 to Q7 A of 2026-09-28;
-  // docs/card-authoring.md "Card width"). `width` is `wide` or `full`, which
-  // the host decides at emit from the body's facts and the author's hint;
-  // null on a regular card and on every card written before it. The
-  // captain's drag is the shell's and never lands here. No published view
-  // reads the table. Additive and reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "width", "TEXT"),
-  // 56: the model a card's author ran on, as the chip its chrome paints
-  // beside the meta line (the captain's 1C, 2026-09-28). A crewmate's card
-  // used to carry it inside `meta`; null on every card written before it,
-  // which keeps its meta as it was. No published view reads the column.
-  // Additive and reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "model", "TEXT"),
-  // 57: the card evidence (the human-supervision capture; docs/card-evidence.md).
-  // `card_observations` is append-only and written only by `CardStore`, in
-  // the same transaction as the card or thread write it describes: the
-  // offers a card showed, when each was on the stage, every action taken on
-  // one, which thread line was about which offer, and how the card left.
-  // `cards.lifecycle_id` / `offer_id` point at the card's current occurrence
-  // and the exact version it carries, so a restart resumes both. Null on
-  // every card written before it: a boot that finds such a card open seeds
-  // it as a legacy snapshot whose start is unknown, and nothing older is
-  // reconstructed here. `card_capture_epochs` records when each capture
-  // version first ran, under a random namespace of this installation's own
-  // (never an account, a path or a hash of either). A task's delete and the purge remove its evidence
-  // with its cards. No published view reads either table. Additive and
-  // reversible: dropping the tables and the two columns undoes it.
-  (db) => {
-    addColumn(db, "cards", "lifecycle_id", "TEXT");
-    addColumn(db, "cards", "offer_id", "TEXT");
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS card_observations (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
-        id TEXT NOT NULL UNIQUE,
-        card_id TEXT NOT NULL,
-        lifecycle_id TEXT NOT NULL,
-        task_id TEXT,
-        kind TEXT NOT NULL,
-        schema_version INTEGER NOT NULL,
-        capture_version INTEGER NOT NULL,
-        recorded_at INTEGER NOT NULL,
-        actor TEXT NOT NULL,
-        source TEXT NOT NULL,
-        offer_id TEXT,
-        interaction_id TEXT,
-        message_id INTEGER,
-        build TEXT,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_card_observations_card
-        ON card_observations (card_id, lifecycle_id, seq);
-      CREATE INDEX IF NOT EXISTS idx_card_observations_task ON card_observations (task_id);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_card_observations_interaction
-        ON card_observations (card_id, interaction_id) WHERE kind = 'action';
-      CREATE TABLE IF NOT EXISTS card_capture_epochs (
-        capture_version INTEGER PRIMARY KEY,
-        activated_at INTEGER NOT NULL,
-        build TEXT,
-        namespace TEXT NOT NULL
-      );
-    `);
-  },
+  addCardAnswers,
+  addCardWidth,
+  addCardModel,
+  addCardEvidence,
   // 58: only profiles created under immediate-welcome behavior can be eligible.
   // Preserve legacy timestamps/cards; a missing legacy stamp is not a new install.
   (db, fresh) => {
@@ -872,18 +782,8 @@ export const MIGRATIONS: readonly Migration[] = [
       fresh ? "uninitialized" : "skipped",
     );
   },
-  // 59: a reply sends its card to the back of the stack instead of off it
-  // (the captain's "send the card to the back of the stack" of 2026-10-01;
-  // docs/card-threads.md "When a card reaches the stage"). `sent_back_at`
-  // is when the captain last replied under the card; the stack sorts a
-  // stamped card after every unstamped one, oldest stamp first, and the
-  // stamp outlives the author's answer so the card stays at the back across
-  // a restart. Null on every card never replied under. No published view
-  // reads the column. Additive and reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "sent_back_at", "INTEGER"),
-  // 60: only captain-requested schedules may authorize asked app actions.
-  // Legacy schedules have no proof of who requested them; default closed.
-  (db) => addColumn(db, "schedules", "captain_requested", "INTEGER NOT NULL DEFAULT 0"),
+  addCardSentBack,
+  addScheduleCaptainRequested,
   // 61: durable release tracking (docs/release-notes.md "Version tracking").
   // The one place a profile created after tracking began is told apart from
   // one that already had saved work, so the classification is recorded here,
@@ -924,21 +824,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // `TaskService.placement.setDevice`. No published view reads the column. Additive
   // and reversible: dropping the column undoes it.
   (db) => addColumn(db, "tasks", "device_id", "TEXT"),
-  // 64: where a project's tasks run (multi-machine piece 11, FI3-690;
-  // docs/helper.md "Runs on"): the id of the paired computer that runs work
-  // its next task starts on, or null for this Mac. Every project that exists
-  // runs here, so nothing is backfilled. Written only by
-  // `RepoRegistry.setRunsOn`. No published view reads the column. Additive
-  // and reversible: dropping the column undoes it.
-  (db) => addColumn(db, "repos", "runs_on", "TEXT"),
-  // 65: the one live thing a card points at (docs/task-browser.md, "From a
-  // card"): a crewmate's labeled door to its task's browser, as the JSON of
-  // `LiveAttachment` - the label, the task, the run of task browsers and
-  // which of the task's browsers it named. The host writes it at emit; null
-  // on every other card and on every card written before it. No published
-  // view reads the column. Additive and reversible: dropping the column
-  // undoes it.
-  (db) => addColumn(db, "cards", "attachment_json", "TEXT"),
+  addRepoRunsOn,
+  addCardAttachment,
   // 66: an honest usage ledger (the Usage tab, docs/usage.md). How a row
   // names its model (`model_source`: `served` when the provider said which
   // model answered, `requested` when it is the model the session asked
@@ -957,14 +844,7 @@ export const MIGRATIONS: readonly Migration[] = [
     addColumn(db, "usage_events", "cost_cache_read", "REAL");
     addColumn(db, "usage_events", "cost_cache_write", "REAL");
   },
-  // 67: where a crewmate card's task runs (FI3-1019; docs/helper.md "A card
-  // from there"), as the words its chrome paints right after the meta line
-  // ("on Mac mini"), so a long task title gives way and the place never
-  // does. A card from a placed task used to carry it inside `meta`; null on
-  // every other card and on every card written before it, which keeps its
-  // meta as it was. No published view reads the column. Additive and
-  // reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "place", "TEXT"),
+  addCardPlace,
   // 68: the Firstmate's reply line beside each captain message (FI3-1089's
   // plan; docs/composer.md "The last turn"), as JSON `{ text, problem? }`,
   // so the last turn above the input comes back after a relaunch. Null
@@ -972,21 +852,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // before it. Written only by `TaskService.capture.setAskReply`. No published view
   // reads the column. Additive and reversible: dropping the column undoes it.
   (db) => addColumn(db, "captain_asks", "reply", "TEXT"),
-  // 69: a merge card's risk assessment (FI3-1128; docs/card-authoring.md
-  // "The risk chart"), as the JSON of `RiskAssessment` - the levels and
-  // lines its crewmate declared, which the card's chrome draws as a radar. The host writes it at
-  // emit; null on every other card and on every card written before it. No
-  // published view reads the column. Additive and reversible: dropping the
-  // column undoes it.
-  (db) => addColumn(db, "cards", "risk_json", "TEXT"),
-  // 70: a card that takes no reply (FI3-1164; docs/card-threads.md "Who
-  // answers a card"), as 0: its chrome draws no reply row and the core
-  // refuses one, whoever its author is. The host writes it on the welcome
-  // and on the first mate's cards for a seat that is down; null on every
-  // other card and on every card written before it, which take replies as
-  // their author allows. No published view reads the
-  // column. Additive and reversible: dropping the column undoes it.
-  (db) => addColumn(db, "cards", "replies", "INTEGER"),
+  addCardRisk,
+  addCardReplies,
   // 71: whom a task's event concerns (FI3-1189's rule 1; docs/task-record.md
   // "Whom an event concerns"). An event is written once, on its own task;
   // each row here names one other task it concerns, how the event's task
@@ -1006,9 +873,7 @@ export const MIGRATIONS: readonly Migration[] = [
   );
   CREATE INDEX task_event_concerns_task ON task_event_concerns (task_id);
   `,
-  // 72: each revision thread row's typed links and close-out state (FI3-1245).
-  // Additive; legacy rows stay null. No published view reads it.
-  (db) => addColumn(db, "card_messages", "revision_json", "TEXT"),
+  addCardMessageRevision,
   // 73: remove whole keep-open actions from open cards and freeze pending
   // explain wakes as prose. Originals in keep_open_backfill undo the rewrite;
   // closed cards, revisions, action observations and steer events stay intact.
@@ -1030,67 +895,15 @@ export const MIGRATIONS: readonly Migration[] = [
   // published view reads the column. Additive and reversible: dropping
   // the column undoes it.
   (db) => addColumn(db, "tasks", "start_notice", "TEXT"),
-  // 77: the author's generic reply/arrival continuity declaration (FI3-1466).
-  // Null keeps existing cards unchanged; dropping the column reverses it.
-  // No published view reads it.
-  (db) => addColumn(db, "cards", "holds_place", "INTEGER"),
-  // 78: Automation (docs/automation.md) - a schedule becomes a rule with a
-  // name, a state, a revision and a history of fires. Existing rows keep
-  // their id, prompt, due time and authority: the new columns default to
-  // an enabled, unnamed first revision. A one-time rule is kept as
-  // `completed` after it fires instead of being deleted. No published view
-  // reads them; dropping the columns and the table reverses it.
-  (db) => {
-    addColumn(db, "schedules", "name", "TEXT");
-    addColumn(db, "schedules", "state", "TEXT NOT NULL DEFAULT 'enabled'");
-    addColumn(db, "schedules", "revision", "INTEGER NOT NULL DEFAULT 1");
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS schedule_runs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        schedule_id TEXT NOT NULL,
-        revision INTEGER NOT NULL,
-        planned_at INTEGER NOT NULL,
-        fired_at INTEGER NOT NULL,
-        catch_up INTEGER NOT NULL DEFAULT 0,
-        missed INTEGER NOT NULL DEFAULT 0,
-        prompt TEXT NOT NULL,
-        UNIQUE (schedule_id, revision, planned_at)
-      );
-    `);
-  },
-  // 79: Automation's calendars and projects (docs/automation.md) - a weekly
-  // rule's weekdays, a daily or weekly rule's IANA time zone, and the
-  // project a rule's prompt is about. Existing rows get none of them, so a
-  // daily rule made before keeps following this computer's clock until
-  // the captain picks a zone. No published view reads them; dropping the
-  // columns reverses it.
-  (db) => {
-    addColumn(db, "schedules", "days", "TEXT");
-    addColumn(db, "schedules", "time_zone", "TEXT");
-    addColumn(db, "schedules", "project_id", "TEXT");
-  },
-  // 80: Automation's deliveries (docs/automation.md, "Deliveries") - each
-  // run names the inbox row carrying it and where it stands (waiting,
-  // handled, cancelled), when it settled, why it was recalled, and the
-  // tasks and cards the turn that handled it touched. Runs recorded before
-  // get none of them and read as sent. A rule may now be a `draft`, a value
-  // of the existing `state` column. No published view reads them; dropping
-  // the columns reverses it.
-  (db) => {
-    addColumn(db, "schedule_runs", "inbox_id", "INTEGER");
-    addColumn(db, "schedule_runs", "delivery", "TEXT");
-    addColumn(db, "schedule_runs", "settled_at", "INTEGER");
-    addColumn(db, "schedule_runs", "cancel_reason", "TEXT");
-    addColumn(db, "schedule_runs", "tasks", "TEXT");
-    addColumn(db, "schedule_runs", "cards", "TEXT");
-  },
+  addCardHoldsPlace,
+  addScheduleRules,
+  addScheduleCalendars,
+  addScheduleDeliveries,
   // 81: Knowledge owns standing directions. Startup carries active directions
   // and removes the former notes tables before starting any agents.
   // Earlier builds refuse this profile rather than reviving a notes writer.
   "SELECT 1;",
-  // Required-action declarations on offered cards; null preserves historical unknowns.
-  // Additive and reversible; no published view reads this column.
-  (db) => addColumn(db, "cards", "required_actions_json", "TEXT"),
+  addCardRequiredActions,
   // Thinking is an optional subset of output, not another billable category.
   (db) => addColumn(db, "usage_events", "reasoning", "INTEGER"),
   // Typed declarations and one bounded start commitment per task; no live history.
@@ -1137,33 +950,13 @@ export const MIGRATIONS: readonly Migration[] = [
       if (changed) write.run(JSON.stringify(placement), row.id);
     }
   },
-  // 87: INF-63's validated review attribution. Null leaves existing cards unchanged.
-  // CardStore is the only writer; no published view reads it. Drop the column to reverse.
-  (db) => addColumn(db, "cards", "review_task_id", "TEXT"),
-
-  // INF-476: presentation only; never changes card resolution or task gates.
-  (db) => addColumn(db, "cards", "minimized", "INTEGER"),
-  // 89: an Automation rule that fires on an integration's event
-  // (docs/automation.md, "Events"): the integration and event it listens
-  // for and its cursor there, and the events each run carried, by id.
-  (db) => {
-    addColumn(db, "schedules", "event_integration", "TEXT");
-    addColumn(db, "schedules", "event_name", "TEXT");
-    addColumn(db, "schedules", "event_cursor", "TEXT");
-    addColumn(db, "schedule_runs", "events", "TEXT");
-  },
-  // INF-786: declared event filters survive a restart; null keeps older rules unchanged.
-  (db) => addColumn(db, "schedules", "event_filter", "TEXT"),
-  // INF-947: which connection an event rule's integration id stood for. Null
-  // is a rule saved before, which waits until its integration is picked again.
-  (db) => addColumn(db, "schedules", "event_connection", "TEXT"),
-  // INF-1117: optional project scope; existing projects start empty.
-  (db) => addColumn(db, "repos", "scope", "TEXT"),
-  // INF-1226: a crewmate's declaration that the captain's choice on its card
-  // is not its answer (`Card.continues`). Null keeps existing cards as they
-  // were; CardStore is the only writer and no published view reads it.
-  // Dropping the column reverses it.
-  (db) => addColumn(db, "cards", "continues", "INTEGER"),
+  addCardReviewTask,
+  addCardMinimized,
+  addScheduleEvents,
+  addScheduleEventFilter,
+  addScheduleEventConnection,
+  addRepoScope,
+  addCardContinues,
   // One durable association per task conversation (INF-1288).
   `CREATE TABLE task_sessions (
     task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -1228,11 +1021,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateTaskDeliveryRecords,
   // INF-1296 piece 5: immutable specifications and owned shape records replace mixed columns.
   migrateTaskRecordRetirement,
-  // INF-1610: an author's declaration that its card answers the captain's
-  // message (`Card.answering`). Null keeps existing cards as they were;
-  // CardStore is the only writer and no published view reads it. Dropping
-  // the column reverses it.
-  (db) => addColumn(db, "cards", "answering", "INTEGER"),
+  addCardAnswering,
   // INF-1610 piece 2 (docs/task-capture.md "How a message ends"): each
   // captain message is followed until a card the captain accepts answers
   // it. `followed` marks the messages saved from now on - every existing
@@ -1309,22 +1098,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Null on every existing card, which declared none. CardStore is the only
   // writer and no published view reads it. Dropping the column reverses it.
   addCardAfterMerge,
-  // INF-2886: a project's queue facts (docs/forge.md, "A project's queue"):
-  // the workflow files that mention its queue status as last read, and when
-  // anything but the app last answered that status. Null on every existing
-  // project, which nothing has read yet. `RepoRegistry.recordQueue` is the
-  // only writer; no published view reads them. Dropping the columns reverses it.
-  (db) => {
-    addColumn(db, "repos", "queue_workflows_json", "TEXT");
-    addColumn(db, "repos", "queue_answered_at", "INTEGER");
-  },
-  // INF-2885 direction B: a project's batched delivery chosen while nothing
-  // in it answers the queue status waits, and this is when it was chosen
-  // (docs/forge.md, "Choosing batched pull requests before a queue exists").
-  // Null on every existing project, which chose nothing that waits.
-  // `RepoRegistry` is the only writer; no published view reads it. Dropping
-  // the column reverses it.
-  (db) => addColumn(db, "repos", "queue_pending_at", "INTEGER"),
+  addRepoQueueFacts,
+  addRepoQueuePending,
   // INF-2744: one merge effect. Every OPEN card's settle merge becomes a
   // merge of the task's current change that closes it, and its
   // `request_merge` a merge of that review that continues it
@@ -1333,28 +1108,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Reversible: each rewritten card is recorded in `card_effect_backfill`
   // with its actions as they were.
   migrateOneMergeEffect,
-  // INF-2952 piece 1: the shipped queue (docs/forge.md, "The shipped
-  // queue"). A project's paused batch as this app last read it, and the
-  // shipped queue's version the first mate was last told to offer, so each
-  // offer is made once. Null on every existing project, which has read no
-  // pause and been offered nothing. `RepoRegistry` is the only writer; no
-  // published view reads them. Dropping the columns reverses it.
-  (db) => {
-    addColumn(db, "repos", "queue_pause_json", "TEXT");
-    addColumn(db, "repos", "queue_offered", "INTEGER");
-  },
-  // INF-3071: a card its author ended while the captain had seen it stays
-  // on the stack, marked ended, until the captain closes it. The ending as
-  // the stack draws it (`CardEnded`), on the card's resolved row; null on
-  // every existing card, which no stack keeps. A partial index finds them
-  // at boot without walking the cards. `CardStore` is the only writer and
-  // no published view reads it. Dropping the index and column reverses it.
-  (db) => {
-    addColumn(db, "cards", "ended_json", "TEXT");
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS cards_ended ON cards(created_at) WHERE ended_json IS NOT NULL",
-    );
-  },
+  addRepoQueuePause,
+  addCardEnded,
   // INF-3131: the per-task cost limit (docs/usage.md, "The cost limit"). A
   // limit set on one task or one project, and the holds a limit placed on
   // a task that passed it. Empty on every existing install, whose tasks
@@ -1382,7 +1137,7 @@ export const MIGRATIONS: readonly Migration[] = [
   // are kept in `card_close_control_restore`.
   restoreCloseControls,
   addTaskPin,
-  (db) => addColumn(db, "card_messages", "notes_json", "TEXT"),
+  addCardMessageNotes,
   // Original captain captions stay separate from attachment decoration; old rows remain unknown.
   addOriginalCaptainText,
   // Unacknowledged queue eligibility removals remain effects on the approval record, including after close.
@@ -1391,8 +1146,7 @@ export const MIGRATIONS: readonly Migration[] = [
     json_type(merge_authorization_json, '$.queueRemovals'), task_id
   ) WHERE json_valid(merge_authorization_json)
     AND json_type(merge_authorization_json, '$.queueRemovals') = 'array';`,
-  // Contribution routing stores only project identities and the captain's destination choice.
-  `ALTER TABLE repos ADD COLUMN contribution_json TEXT;`,
+  REPO_CONTRIBUTION,
   keyboardPresets,
   // A task-less feed line's fact beside its English (docs/i18n.md, "Saved facts"); older lines keep their words.
   (db) => addColumn(db, "activity_events", "said_json", "TEXT"),
@@ -1425,21 +1179,9 @@ export const MIGRATIONS: readonly Migration[] = [
     addColumn(db, "card_messages", "through", "TEXT");
     addColumn(db, "cards", "resolved_through", "TEXT");
   },
-  // What an automation's run found: the closing words of the first mate's
-  // turn that handled it (docs/automation.md, "History and retention").
-  // Null is a run handled before runs kept them, or one not handled.
-  (db) => addColumn(db, "schedule_runs", "found", "TEXT"),
-  // What an event rule waits for, in words (docs/automation.md, "The event
-  // screen"). Null keeps every existing rule unscreened; `ScheduleStore` is
-  // the only writer and no published view reads it. Dropping the column
-  // reverses it.
-  (db) => addColumn(db, "schedules", "event_waits_for", "TEXT"),
-  // INF-3759 piece 1: batches of your own (docs/forge.md, "Batches of your
-  // own"). A project's line of approved changes and its one open batch, as
-  // this home keeps them. Null on every existing project, which has neither.
-  // `RepoRegistry.recordBatch` is the only writer, for `Batches`; no
-  // published view reads it. Dropping the column reverses it.
-  `ALTER TABLE repos ADD COLUMN batch_json TEXT;`,
+  addScheduleRunFound,
+  addScheduleEventWaitsFor,
+  REPO_BATCH,
   // INF-4104 piece 1 (docs/quota.md, "Credits past the allowance"): what a
   // pushed Claude reading said about extra usage beside its plan window -
   // `overage_status` (`allowed`, `allowed_warning`, `rejected`), the
@@ -1453,50 +1195,10 @@ export const MIGRATIONS: readonly Migration[] = [
     addColumn(db, "pushed_quota", "overage_reason", "TEXT");
     addColumn(db, "pushed_quota", "using_overage", "INTEGER");
   },
-  // INF-4220 piece 1 (primitives/projects-and-working-copies.md): each
-  // repository names the one project it belongs to, so a project can hold
-  // several. Filled from the project each repository was made with
-  // (`projects.repo_id`), which stays as that first repository and is no
-  // longer read for membership. `RepoRegistry` is the only writer; no
-  // published view reads it. Dropping the index and the column reverses it.
-  (db) => {
-    addColumn(db, "repos", "project_id", "TEXT");
-    db.exec(`
-      UPDATE repos SET project_id = (SELECT id FROM projects WHERE projects.repo_id = repos.id);
-      CREATE INDEX repos_project ON repos (project_id);
-    `);
-  },
-  // INF-2114 (docs/forge.md, "A project with no checks"): the record that a
-  // project runs no pull request checks, as JSON (`noChecksRecordSchema`),
-  // shown as Require pull request checks off in Settings → Projects. Null on
-  // every existing project, whose checks hold its merges as before.
-  // `RepoRegistry` is the only writer; no published view reads it. Dropping
-  // the column reverses it.
-  (db) => addColumn(db, "repos", "no_checks_json", "TEXT"),
-  // A rule's notes (docs/automation.md, "A rule's notes"): one page per
-  // automation rule, every version kept, written by the crewmates its runs
-  // start and by the captain in Settings. Empty on every existing install.
-  // `ScheduleStore` is the only writer, for `Scheduler`; no published view
-  // reads it. Dropping the table reverses it.
-  `
-  CREATE TABLE schedule_notes (
-    schedule_id TEXT NOT NULL,
-    version INTEGER NOT NULL,
-    text TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    revision INTEGER NOT NULL,
-    by TEXT NOT NULL,
-    task_id TEXT,
-    PRIMARY KEY (schedule_id, version)
-  );
-  `,
-  // The batch gap (docs/forge.md, "The batch gap"): the least time in
-  // minutes from one of a batched project's batches starting to the next,
-  // set in Settings → Projects or by the first mate. Null on every existing
-  // project, whose batches start as soon as a change is approved, as before.
-  // `RepoRegistry` is the only writer; no published view reads it. Dropping
-  // the column reverses it.
-  (db) => addColumn(db, "repos", "batch_gap_minutes", "INTEGER"),
+  addRepoProject,
+  addRepoNoChecks,
+  SCHEDULE_NOTES_TABLE,
+  addRepoBatchGap,
   // Why a level's gate holds a premium ask or a stronger-model retry that no
   // allowance reset can start (`TaskGate.cause`, docs/routing.md
   // "Pictures"): no model placed at the level, or none there reads the
@@ -1505,48 +1207,9 @@ export const MIGRATIONS: readonly Migration[] = [
   // reads it. Dropping the column reverses it.
   (db) => addColumn(db, "tasks", "gate_cause", "TEXT"),
   migrateAlwaysRoute,
-  // INF-5005 (docs/fleet.md, "Moving a repository to another project"): the
-  // project a removed project was combined into, when a move of its
-  // repositories emptied it, so its reserved key's refusal names that
-  // project whatever moves later. Null on every existing project, removed or
-  // not. `ProjectStore` is the only writer; no published view reads it.
-  // Dropping the column reverses it.
-  (db) => addColumn(db, "projects", "combined_into", "TEXT"),
-  // INF-5145 part 2 (docs/automation.md, "A rule that ends a hold"): the
-  // started task whose hold a one-run event rule ends, in
-  // `schedules.task_id`, mirroring `card_id`. Null on every existing rule,
-  // which runs as before. A partial index finds a task's rules without
-  // walking every rule. `ScheduleStore` is the only writer; no published
-  // view reads it. Dropping the index and the column reverses it.
-  (db) => {
-    addColumn(db, "schedules", "task_id", "TEXT");
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS schedules_task ON schedules(task_id) WHERE task_id IS NOT NULL",
-    );
-  },
-  // INF-5446 (docs/card-authoring.md, "Unsent picks follow you"): each open
-  // card's unsent draft, one row per part - a body question's answer
-  // (`answer:<name>`), the words in the card's own field (`words`) or its
-  // queued notes (`notes`) - with the draft revision that last changed it.
-  // Empty on every existing install. `CardDrafts` is the only writer; no
-  // agent, published view or export reads it. The two triggers delete a
-  // card's draft in the same write that resolves or removes the card.
-  // Dropping the triggers and the table reverses it.
-  // i18n-exempt: SQL, never shown
-  `
-  CREATE TABLE IF NOT EXISTS card_drafts (
-    card_id TEXT NOT NULL,
-    part TEXT NOT NULL,
-    value_json TEXT NOT NULL,
-    revision INTEGER NOT NULL,
-    PRIMARY KEY (card_id, part)
-  ) WITHOUT ROWID;
-  CREATE TRIGGER IF NOT EXISTS card_drafts_resolved AFTER UPDATE OF resolved_at ON cards
-    WHEN NEW.resolved_at IS NOT NULL
-    BEGIN DELETE FROM card_drafts WHERE card_id = NEW.id; END;
-  CREATE TRIGGER IF NOT EXISTS card_drafts_removed AFTER DELETE ON cards
-    BEGIN DELETE FROM card_drafts WHERE card_id = OLD.id; END;
-  `,
+  addProjectCombinedInto,
+  addScheduleTask,
+  CARD_DRAFTS_TABLE,
   addCardLiveReads,
   // What the captain agreed each panel of an added runbook may do, by its
   // folder (docs/runbooks.md, "Panels"), from the runbook's own add card.
@@ -1603,12 +1266,7 @@ export const MIGRATIONS: readonly Migration[] = [
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS task_tags_tag ON task_tags (tag_id, state);
   `,
-  // The project's line saying a crewmate wrote what the crew posts to an
-  // outside contributor (docs/forge.md, "Disclosing AI assistance"): null
-  // on every existing project, which posts the default line; an empty
-  // string posts none. `RepoRegistry` is the only writer; no published view
-  // reads it. Dropping the column reverses it.
-  (db) => addColumn(db, "repos", "contributor_disclosure", "TEXT"),
+  addRepoContributorDisclosure,
   // Taking back a message (docs/task-capture.md, "Taking back a message"):
   // when the captain took a message back, and the message a replacement
   // took back, found by its partial index. Null on every existing row.
@@ -1661,17 +1319,8 @@ export const MIGRATIONS: readonly Migration[] = [
     // i18n-exempt: SQL, never shown to a person
     db.exec("CREATE INDEX IF NOT EXISTS usage_requests_task ON usage_requests (task_id)");
   },
-  // A calendar rule's further times of day (docs/automation.md, "A rule"),
-  // as `HH:MM` comma-separated: null on every existing rule, which runs once
-  // a day. `ScheduleStore` is the only writer; no published view reads it.
-  // Dropping the column reverses it.
-  (db) => addColumn(db, "schedules", "also_at", "TEXT"),
-  // A rule's standing answers to offers to start work (docs/automation.md,
-  // "Standing answers to offers to start work"), as JSON such as
-  // {"reproduce":"start"}: null on every existing rule, which keeps asking
-  // on a Build row as before. `ScheduleStore` is the only writer; no
-  // published view reads it. Dropping the column reverses it.
-  (db) => addColumn(db, "schedules", "standing_starts", "TEXT"),
+  addScheduleAlsoAt,
+  addScheduleStandingStarts,
   // Release waits move to tags once (docs/saved-data-compatibility.md,
   // "Release waits moved to tags"); its own comment says what and how to undo it.
   moveReleaseWaitsToTags,
@@ -1693,13 +1342,8 @@ export const MIGRATIONS: readonly Migration[] = [
   addReviewGateColumn,
   addJobEnds,
   guardReaderOffers,
-  // Decision cards (docs/fleet.md): null reads Ask me; RepoRegistry writes it; dropping it reverses.
-  (db) => addColumn(db, "repos", "decision_cards", "TEXT"),
-  // A project's working branch (docs/saved-data-compatibility.md). Null on
-  // every existing project, which keeps starting from the host default
-  // branch. RepoRegistry is the only writer; no published view reads it.
-  // Dropping the column reverses it.
-  (db) => addColumn(db, "repos", "working_branch", "TEXT"),
+  addRepoDecisionCards,
+  addRepoWorkingBranch,
   // A task lane held after the app stopped under its turn twice; its own comment says what and how to undo it.
   addCrashCounts,
   // A task's conversations once its approved builder rested; docs/saved-data-compatibility.md says what and how to undo it.
@@ -1736,4 +1380,20 @@ export const MIGRATIONS: readonly Migration[] = [
   // `UsageStore` is the only writer; no published view reads it. Dropping
   // the column reverses it.
   (db) => addColumn(db, "usage_events", "question", "TEXT"),
+  addRepoForgeAccount,
+  MERGE_RECEIPTS,
+  addScheduleEventReadYes,
+  OWN_BUTTON_LABEL_FACTS,
+  // The runbook a rule comes with; its own comment says what and how to undo it.
+  addRunbookRuleColumns,
+  // A task's stay (docs/saved-data-compatibility.md, "A task's stay"): its
+  // own comment says what and how to undo it.
+  addTaskStays,
+  // The call's turn a spoken message was said in (docs/live-voice.md,
+  // "Turns"): null on every existing row, which reads as no turn, as a
+  // message saved before turns were kept. `AskStore` is the only writer; no
+  // published view reads it. Dropping the column reverses it.
+  (db) => addColumn(db, "captain_asks", "call_turn", "TEXT"),
+  addCardMessageSaid,
+  ...MIGRATION_STEPS,
 ];

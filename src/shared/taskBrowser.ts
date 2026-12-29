@@ -178,8 +178,8 @@ export type TaskBrowserDialog = z.infer<typeof taskBrowserDialogSchema>;
 
 /**
  * A passkey request the browser told the site no to while the captain held
- * it (docs/task-browser.md, "A site's asks"): `engine` when the built-in
- * engine has no passkey to offer, `away` when Chrome would show its prompt
+ * it (docs/task-browser.md, "A site's asks"): `engine` when the browser has
+ * no passkey to offer, as the built-in engine and Chrome on Linux, `away` when Chrome would show its prompt
  * only on a computer the captain is not at.
  */
 export const taskBrowserToldSchema = z.object({
@@ -195,6 +195,26 @@ export type TaskBrowserTold = z.infer<typeof taskBrowserToldSchema>;
  */
 export const taskBrowserToldAppSchema = z.object({ site: z.string() });
 export type TaskBrowserToldApp = z.infer<typeof taskBrowserToldAppSchema>;
+
+/**
+ * A page's call the browser refused while the captain holds it, which Allow
+ * once can let through (docs/task-browser.md, "A program on the browser's
+ * computer"): its number, shared with `ask`'s, the site the page was on, and
+ * either `port`, a loopback address where a program listens that the page
+ * called (`127.0.0.1:8769`), or `app`, the scheme of an app link the page
+ * moved to (`com-okta-authenticator`, `msauth`). `allowed` marks a port Allow once let
+ * the site reach until Return control.
+ */
+export const taskBrowserReachSchema = z
+  .object({
+    id: z.number().int().positive(),
+    site: z.string(),
+    port: z.string().max(300).optional(),
+    app: z.string().max(300).optional(),
+    allowed: z.literal(true).optional(),
+  })
+  .refine((reach) => (reach.port === undefined) !== (reach.app === undefined));
+export type TaskBrowserReach = z.infer<typeof taskBrowserReachSchema>;
 
 /**
  * The captain's answer to a page's ask: let it once (Use passkey for a
@@ -277,6 +297,13 @@ export const taskBrowserFactSchema = z.discriminatedUnion("state", [
      */
     own: z.literal(true).optional(),
     /**
+     * While the captain holds it, the computer it runs on can hide the page
+     * from the crewmate at Return control (`return-hides-page`,
+     * docs/task-browser.md, "Hiding the page"); a view offers the tick only
+     * then, so an older computer is never asked for what it would drop.
+     */
+    canHide: z.literal(true).optional(),
+    /**
      * The signed-in sites this browser may use (docs/task-browser.md,
      * "Signed-in sites"): one the captain let it use on its request card,
      * one whose rule lets tasks use it without asking, or one the captain
@@ -323,6 +350,8 @@ export const taskBrowserFactSchema = z.discriminatedUnion("state", [
     told: taskBrowserToldSchema.optional(),
     /** While the captain holds it, a move to another app it last refused, when no passkey was told since. */
     toldApp: taskBrowserToldAppSchema.optional(),
+    /** While the captain holds it, a refused call to a program on its computer that Allow once can let through. */
+    reach: taskBrowserReachSchema.optional(),
     /**
      * Nothing answers at the loopback address its page is on: a connection
      * to it was refused (docs/task-browser.md, "When nothing answers"). It
@@ -385,14 +414,57 @@ export const taskBrowserFactSchema = z.discriminatedUnion("state", [
 ]);
 export type TaskBrowserFact = z.infer<typeof taskBrowserFactSchema>;
 
+/** What an editable field takes, as a phone picks its keyboard by. */
+export const TASK_BROWSER_FIELD_KINDS = [
+  "text",
+  "email",
+  "password",
+  "code",
+  "number",
+  "phone",
+  "search",
+  "multiline",
+] as const;
+export type TaskBrowserFieldKind = (typeof TASK_BROWSER_FIELD_KINDS)[number];
+
+/**
+ * The page's focused editable field: its kind, and its box in the page's own
+ * points, absent while no part of it shows. It has no member for the
+ * field's value, name or label, so none can cross with a picture.
+ */
+export const taskBrowserFieldSchema = z.object({
+  kind: z.enum(TASK_BROWSER_FIELD_KINDS),
+  box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
+});
+export type TaskBrowserField = z.infer<typeof taskBrowserFieldSchema>;
+
 /** One picture of a task's page while the captain watches it: a JPEG, base64. */
 export const taskBrowserFrameSchema = z.object({
   taskId: z.string().min(1).max(64),
   data: z.string().max(8_000_000),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  /** Only for a watch with options: the focused field, null when none has focus; absent when the page did not answer. */
+  field: taskBrowserFieldSchema.nullable().optional(),
+  /** `data` holds two pixels per point; `width` and `height` stay the page's own points. */
+  sharp: z.literal(true).optional(),
 });
 export type TaskBrowserFrame = z.infer<typeof taskBrowserFrameSchema>;
+
+/** The shortest time a watch may ask for between two pictures: ten a second. */
+export const TASK_BROWSER_PICTURE_GAP_MIN_MS = 100;
+
+/**
+ * What a small view asks of its watch (`paced-browser-pictures`,
+ * docs/task-browser.md, "Pictures for a small view"): at most one picture
+ * per `everyMs`, the newest, and with `still` one sharp picture once the
+ * page rests. A watch without options gets the page's stream as it comes.
+ */
+export const taskBrowserWatchSchema = z.object({
+  everyMs: z.number().int().min(TASK_BROWSER_PICTURE_GAP_MIN_MS).max(60_000),
+  still: z.boolean().optional(),
+});
+export type TaskBrowserWatch = z.infer<typeof taskBrowserWatchSchema>;
 
 /**
  * The captain's own input to a task's page while he has control
@@ -553,7 +625,9 @@ export type TaskBrowserPlaces = z.infer<typeof taskBrowserPlacesSchema>;
  * signed in to - true lets later tasks use it without asking, false asks
  * the captain each time - and `site` binds it to the displayed site. `words`
  * are what they left in the reply field of the request docked beside the page
- * ("Asking for help"), which ride the crewmate's one wake. `remember` and
+ * ("Asking for help"), which ride the crewmate's one wake. `hidePage` keeps
+ * every page the browser holds from the crewmate until the crewmate
+ * reloads it ("Hiding the page"). `remember` and
  * `savedId` were the retired copies' choices and are no longer read.
  */
 export const taskBrowserReturnSchema = z.object({
@@ -562,6 +636,7 @@ export const taskBrowserReturnSchema = z.object({
   savedId: z.string().optional(),
   words: z.string().max(CARD_REPLY_MAX_CHARS).optional(),
   automatic: z.boolean().optional(),
+  hidePage: z.literal(true).optional(),
 });
 export type TaskBrowserReturn = z.infer<typeof taskBrowserReturnSchema>;
 
@@ -943,6 +1018,8 @@ export function canOpenAgain(fact: TaskBrowserFact): boolean {
 export const SIGN_IN_CAPTION = "temporary · none of your sign-ins";
 /** The caption while the captain drives: what returning control shares. */
 export const CAPTAIN_CAPTION = "temporary · returning control shares this page";
+/** The same with the page ticked to be hidden, which returning control then does not share. */
+const CAPTAIN_HIDES_CAPTION = "temporary";
 /** The caption on a browser his own click opened: no crewmate ever reads it. */
 export const OWN_CAPTION = "temporary · the crewmate never sees this page";
 /** The caption once he handed it back: what it holds of his, and for how long. */
@@ -977,16 +1054,19 @@ export function signInPlace(
  * The foot line's caption for an open browser (docs/task-browser.md, "The
  * view"): what it holds of the captain's own. The captain's control comes
  * first, then a saved sign-in in use, then the kept profile, where what the
- * captain signed in to stays, then a page the captain handed back.
+ * captain signed in to stays, then a page the captain handed back. `hides`:
+ * the captain's tick to hide the page at Return control is on.
  */
 export function signInCaption(
   fact: Extract<TaskBrowserFact, { state: "open" }>,
   captain: boolean,
   place: FirstMatePlace = HERE,
+  hides = false,
 ): string {
   if (captain) {
     if (fact.own) return OWN_CAPTION;
-    return fact.kept ? keptCaptainCaption(place) : CAPTAIN_CAPTION;
+    if (fact.kept) return keptCaptainCaption(place);
+    return hides ? CAPTAIN_HIDES_CAPTION : CAPTAIN_CAPTION;
   }
   if (fact.saved?.length) return savedCaption(fact.saved, place);
   if (fact.kept) return keptReturnedCaption(place);

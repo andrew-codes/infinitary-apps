@@ -3,9 +3,9 @@ import { z } from "zod";
 /**
  * A Mac's work half (docs/helper.md, "A Mac that also controls"): a Mac that
  * joined with its window also runs its home's work in the background, and
- * the window checks that half at every connection to its home, the first of
- * each launch included and never before a welcome, sets up again what is
- * missing, and says why when it cannot (docs/view.md, "A Mac
+ * the window checks that half each time its home answers it as a computer
+ * on its list, the first of each launch included and never before, sets up
+ * again what is missing, and says why when it cannot (docs/view.md, "A Mac
  * that runs work").
  *
  * Why the work does not run, or has not reached its home:
@@ -22,14 +22,19 @@ import { z } from "zod";
  * - `newer-work`: a newer Infinitary saved this user's work here, which the
  *   app there cannot read and leaves as it is (docs/helper.md, "Saved by a
  *   newer Infinitary");
+ * - `not-started`: Windows has not started the work, and the app could not
+ *   start it itself (docs/helper/a-start-windows-holds-back.md);
+ * - `not-running`: the window asked for the start and no run came up in time,
+ *   which may still be slow, as a home reads it of a Windows PC;
  * - `local-network`: the work runs, and its home finds it dials on the local
  *   network, where macOS holds a background program's dial until someone at
  *   that Mac allows it (docs/devices.md, "Held on the local network");
  * - `not-reached`: the work runs and has not reached its home, for no reason
  *   the home can name.
  *
- * The last two are the home's own reading of the work's contact; the window
- * names the others. A view that does not know a reason a newer home names
+ * The last three are the home's own reading of the work's contact, or of the
+ * work folder by a window the home refused for Can control being off
+ * (`ViewWorkHere`); the window's check names the others. A view that does not know a reason a newer home names
  * reads it as `not-reached` (`VIEW_OPEN_LISTS`).
  */
 export const workSetupReasonSchema = z.enum([
@@ -40,6 +45,8 @@ export const workSetupReasonSchema = z.enum([
   "background-off",
   "no-background",
   "newer-work",
+  "not-started",
+  "not-running",
   "local-network",
   "not-reached",
 ]);

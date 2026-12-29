@@ -143,6 +143,18 @@ describe("a Mac's window checking its work", () => {
     ).toEqual({ state: "blocked", reason: "background-off" });
   });
 
+  // Outside request #2404: Windows took the start and kept it waiting, and the check said "starting".
+  it("says Windows has not started the work when it holds the start back", async () => {
+    const found = await setUpWork({
+      dataDir: workDir(),
+      grant: grantFor("winpc"),
+      name: null,
+      joinedAt: 1,
+      background: async () => "held",
+    });
+    expect(found).toEqual({ state: "blocked", reason: "not-started" });
+  });
+
   it("says a run that has not taken the folder yet is starting", async () => {
     let now = 0;
     const found = await setUpWork({

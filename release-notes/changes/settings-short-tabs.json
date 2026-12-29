@@ -1,0 +1,61 @@
+{
+  "entries": [
+    {
+      "id": "settings-short-tabs",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Settings reads in short lines",
+      "body": "General, Appearance, Keyboard and Integrations now say what each setting does in a few words, with the rest one rest away on a small mark beside its name. The sections down the side sit in three groups. In Keyboard each command is one line: Remove and Reset are in its menu, and commands with no key wait at the end until you show them. Appearance opens on Theme, and Integrations stays short until you connect something.",
+      "picture": {
+        "dark": "settings-short-tabs-dark.webp",
+        "light": "settings-short-tabs-light.webp",
+        "alt": "Settings open on General: the sections down the left in three groups, and settings such as Start at login and Show in dock as short lines beside them"
+      },
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "project-page-tabs",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "A project's page starts with its settings",
+      "body": "A project with several repositories now has one row of tabs at the top: one for each repository, then Whole project for its name, tags and accounts. In the list, one Add project button opens the ways to add one.",
+      "picture": {
+        "dark": "project-page-tabs-dark.webp",
+        "light": "project-page-tabs-light.webp",
+        "alt": "A project's page in Settings with tabs for harbor-api, harbor-web and Whole project above the settings of harbor-api"
+      },
+      "docsSite": ["projects"],
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "settings-decisions-section",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Decisions and Live voice have their own sections",
+      "body": "In Settings → Intelligence, Decisions and Live voice no longer hide inside Models. Each decision Infinitary can make for you says what it does beside its switch.",
+      "picture": {
+        "dark": "settings-decisions-section-dark.webp",
+        "light": "settings-decisions-section-light.webp",
+        "alt": "The Decisions section in Settings → Intelligence: the models that can answer, then a switch for each decision with a line saying what it does"
+      },
+      "docsSite": ["subscriptions-and-quota", "the-first-mate", "what-leaves-your-computer"],
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "settings-usage-one-total",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Usage opens on one total",
+      "body": "Settings → Usage now leads with one large number for the period you picked and a taller chart of its days, with the tasks finished and models used beside it.",
+      "picture": {
+        "dark": "settings-usage-one-total-dark.webp",
+        "light": "settings-usage-one-total-light.webp",
+        "alt": "Settings → Usage: one large estimated total for the last 30 days above a bar for each day, with tasks finished and models used at the right"
+      },
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "devices-import-cycle",
+      "reason": "Breaks an import cycle between two shared device modules so the browser test layer's global setups load reliably; the app's words and behavior are unchanged."
+    }
+  ]
+}

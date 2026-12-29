@@ -51,6 +51,7 @@ import {
   cardReply,
   cardThread,
   clickInBody,
+  crewCardReady,
   pager,
   showCard,
   shownCard,
@@ -88,6 +89,7 @@ for (const author of ["crewmate", "firstmate"] as const) {
           : ANNOTATION_FIRSTMATE_PROMPT,
       );
       await pressKey(prompt, "Enter");
+      if (author === "crewmate") await crewCardReady(a.page, ANNOTATION_TITLE);
       await expect(shownCard(a.page, ANNOTATION_TITLE)).toBeVisible();
       const frame = cardBody(a.page, ANNOTATION_TITLE),
         body = frame.locator("body");
@@ -677,6 +679,7 @@ test("words picked by keys in visual mode reach the crewmate as an exact range",
     const prompt = promptInput(a.page);
     await prompt.fill(`${SPAWN_PROMPT_MARKER} ${ANNOTATION_CREW_PROMPT}`);
     await pressKey(prompt, "Enter");
+    await crewCardReady(a.page, ANNOTATION_TITLE);
     const card = shownCard(a.page, ANNOTATION_TITLE);
     await expect(card).toBeVisible();
     const frame = cardBody(a.page, ANNOTATION_TITLE);

@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { redactDeep } from "../src/core/observe/redact.ts";
+import { declaredChoice, rowEnding, typedRowEnding } from "../src/core/storage/cardRowEnding.ts";
 import {
   CARD_CAPTURE_VERSION,
   CARD_OBSERVATION_KINDS,
@@ -147,7 +148,14 @@ export type EpisodeEnd =
       source: string;
       offer_id: string | null;
     } & Payload<"exit">)
-  | { kind: "legacy-resolution"; at: number | null; resolution: string | null };
+  | {
+      kind: "legacy-resolution";
+      at: number | null;
+      resolution: string | null;
+      /** How the row's typed ending says it closed, and who closed it; absent on a row saved before it. */
+      how?: string;
+      by?: string;
+    };
 
 export type Episode = {
   schema: typeof HUMAN_SUPERVISION_SCHEMA;
@@ -273,6 +281,9 @@ type CardRow = {
   created_at: number;
   resolved_at: number | null;
   chosen_action: string | null;
+  /** The row's typed ending (`cardRowEnding.ts`); absent in a profile exported before it. */
+  resolved_how?: string | null;
+  resolved_by?: string | null;
   answers_json?: string | null;
   pictures_json?: string | null;
   width?: string | null;
@@ -775,26 +786,35 @@ export function buildHumanSupervision(input: {
       },
     ];
     const answers = cardAnswersSchema.safeParse(parseJson(card.answers_json));
-    const declared =
-      Array.isArray(finalActions) &&
-      finalActions.some(
-        (action) =>
-          action && typeof action === "object" && (action as { id?: unknown }).id === card.chosen_action,
-      );
+    const declaredIds = (Array.isArray(finalActions) ? finalActions : []).flatMap((action) =>
+      action && typeof action === "object" && typeof (action as { id?: unknown }).id === "string"
+        ? [{ id: (action as { id: string }).id }]
+        : [],
+    );
+    const ended =
+      card.chosen_action === null
+        ? undefined
+        : { ...card, chosen_action: card.chosen_action };
+    const ending = ended && rowEnding(ended, declaredIds);
+    // A row saved with its typed ending says who ended it; an older one is
+    // read by its spelling, where a declared id is the captain's pick.
+    const typed = ended !== undefined && typedRowEnding(ended) !== undefined;
+    const chosen = ending && declaredChoice(ending, declaredIds);
     const interactions: EpisodeInteraction[] = [];
-    if (card.chosen_action && declared) {
+    if (chosen !== undefined) {
       const base = {
         interaction_id: null,
         seq: null,
         at: card.resolved_at,
-        // The final row cannot say who clicked, through what, or which
-        // version was on the stage: those are unknown, never assumed.
-        actor: "unknown",
+        // The final row cannot say through what or which version was on
+        // the stage, nor, before its typed ending, who clicked: those are
+        // unknown, never assumed.
+        actor: typed ? "captain" : "unknown",
         source: "unknown",
         offer_id: null,
         basis: "legacy-final-row" as const,
         outcome: "unknown" as const,
-        actionId: card.chosen_action,
+        actionId: chosen,
         ...(answers.success && answers.data.length > 0 ? { answers: answers.data } : {}),
         display: { fidelity: "legacy-missing" as const },
       };
@@ -841,7 +861,12 @@ export function buildHumanSupervision(input: {
         end:
           card.resolved_at === null
             ? { kind: "open" }
-            : { kind: "legacy-resolution", at: card.resolved_at, resolution: card.chosen_action },
+            : {
+                kind: "legacy-resolution",
+                at: card.resolved_at,
+                resolution: card.chosen_action,
+                ...(typed && ending ? { how: ending.how, by: ending.by } : {}),
+              },
         later: later(card.task_id),
         missing: missing.sort(),
         rights: RIGHTS,

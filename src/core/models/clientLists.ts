@@ -1,6 +1,7 @@
 import { CLAUDE_CLIENT_MISSING_TEXT } from "@shared/claudeClient";
 import { accessFlagSettings, readClaudeAccess } from "../claude/claudeAccess";
 import { claudeClientVersion, resolveClaudeExecutable } from "../claude/claudeCli";
+import { IdleClaudeQueryStopped } from "../claude/claudeIdleQuery";
 import {
   type ClaudeModelRow,
   claudeCatalogIsBuiltInPicker,
@@ -8,7 +9,7 @@ import {
   claudeServedModels,
   readClaudeModelCatalog,
 } from "../claude/claudeModelCatalog";
-import { tryExclusiveStoreTask } from "../claude/claudeStoreLease";
+import { tryClientLease } from "../claude/claudeStoreLease";
 import type { CatalogAccount, CatalogReader } from "./servedModels";
 
 /**
@@ -19,23 +20,27 @@ import type { CatalogAccount, CatalogReader } from "./servedModels";
  *
  * Claude: the installed client's own account-aware catalog
  * (`supportedModels()`), read in the account's own folder - never another
- * login's, which may serve another plan's models - under that folder's store lease as a one-shot that
- * DEFERS while a crewmate session holds the store - the same courtesy the
- * idle rejection request pays (claudeAuth.ts). A deferred read keeps what is in hand
- * and is retried on the next pass.
+ * login's, which may serve another plan's models. It runs beside the first
+ * mate's and crewmates' clients on that folder as one more client
+ * (`tryClientLease`), and defers only while a sign-in, sign-out or renewal
+ * rewrites the store; a sign-in or sign-out that starts during the read ends
+ * it, which defers it too. A deferred read keeps what is in hand and starts
+ * again at the next allowance reading (`ServedModels.retryDeferred`).
  */
 export function claudeListReader(options: {
   configDir: (account: CatalogAccount) => string;
-  read?: (configDir: string) => Promise<ClaudeModelRow[]>;
+  /** Settles once its client has exited, and ends early when `stop` aborts. */
+  read?: (configDir: string, stop: AbortSignal) => Promise<ClaudeModelRow[]>;
   clientVersion?: () => Promise<string | undefined>;
 }): CatalogReader {
   const read =
     options.read ??
-    (async (configDir: string) =>
+    (async (configDir: string, stop: AbortSignal) =>
       readClaudeModelCatalog({
         configDir,
         utilityQos: true,
         settings: accessFlagSettings(await readClaudeAccess()),
+        stop,
       }));
   const version =
     options.clientVersion ??
@@ -45,20 +50,20 @@ export function claudeListReader(options: {
     });
   return async (account) => {
     const configDir = options.configDir(account);
-    const claimed = await tryExclusiveStoreTask(
-      configDir,
-      async (): Promise<
-        { ok: true; rows: ClaudeModelRow[]; version?: string } | { ok: false; error: string }
-      > => {
-        try {
-          return { ok: true, rows: await read(configDir), version: await version() };
-        } catch (caught) {
-          return { ok: false, error: caught instanceof Error ? caught.message : String(caught) };
-        }
-      },
-    );
-    if (!claimed.ran) return { status: "deferred" };
-    const outcome = claimed.value;
+    const lease = tryClientLease(configDir);
+    if (!lease) return { status: "deferred" };
+    let outcome:
+      | { ok: true; rows: ClaudeModelRow[]; version?: string }
+      | { ok: false; error: string };
+    try {
+      outcome = { ok: true, rows: await read(configDir, lease.stop), version: await version() };
+    } catch (caught) {
+      if (caught instanceof IdleClaudeQueryStopped || lease.stop.aborted)
+        return { status: "deferred" };
+      outcome = { ok: false, error: caught instanceof Error ? caught.message : String(caught) };
+    } finally {
+      lease.release();
+    }
     if (!outcome.ok) {
       if (outcome.error === CLAUDE_CLIENT_MISSING_TEXT)
         return { status: "failed", reason: "no_client" };
@@ -79,6 +84,10 @@ export function claudeListReader(options: {
         detail: "client answered with aliases only, the shape of its built-in picker",
       };
     }
-    return { status: "ok", models: claudeServedModels(outcome.rows) };
+    return {
+      status: "ok",
+      models: claudeServedModels(outcome.rows),
+      ...(outcome.version ? { clientVersion: outcome.version } : {}),
+    };
   };
 }

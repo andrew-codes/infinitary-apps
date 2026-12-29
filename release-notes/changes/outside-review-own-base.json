@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "outside-review-own-base",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Outside pull requests reviewed one after another can be merged",
+      "body": "When your crew reviews contributors' pull requests one after another, a review that waited for an earlier one no longer has its merge card refused for not building on that earlier pull request. You get the merge card once its checks pass, and the contributor's branch stays as they wrote it.",
+      "noPicture": "The merge card looks the same; only whether the crew can show it changes.",
+      "noDocsSite": "The docs site does not describe how a review that waited for another one is offered.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { computerSelectors, homeAttachment } from "../../../tests/helpers/accountSelectors";
 import { startStubApi } from "../../../tests/helpers/anthropicDialect";
 import { claimedPort } from "../../../tests/helpers/claimedPort";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { manualClock } from "../../../tests/helpers/manualClock";
 import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
 import { homeWorkspace } from "../../../tests/helpers/placedHome";
@@ -72,8 +71,6 @@ import { RepoRegistry } from "../workspace/repoRegistry";
 import { WorkspaceService } from "../workspace/workspaceService";
 import { PlacedSessions } from "./placedSessions";
 import { WorkDevices } from "./workDevices";
-
-keepCrewGroupsOff();
 
 /**
  * A task on a computer that runs work while that computer's own sign-in is
@@ -629,6 +626,7 @@ async function world(options: { api?: boolean } = {}) {
           },
           signOut: () => {},
           checkHealth: async () => {},
+          projectBlock: async () => undefined,
           git: { gitSignIn: async () => undefined, rejected: () => {} },
           close: () => {},
         }),
@@ -1109,7 +1107,7 @@ describe("a custom connection removed on another computer", () => {
     // Its conversation there was let go, so the next message resumes it.
     at.home.supervisor.placedLetGo("t1");
     const before = at.api.requests.length;
-    await expect(at.home.supervisor.sessions.resumeTask("t1")).rejects.toThrow(
+    await expect(at.home.supervisor.sessions.resumeTask("t1", "lane-resume")).rejects.toThrow(
       "This task’s custom connection was disconnected.",
     );
     expect(at.api.requests.length).toBe(before);

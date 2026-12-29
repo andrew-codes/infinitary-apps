@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "android-panel-end-heard-late",
+      "kind": "fix",
+      "area": "devices",
+      "title": "On Android, a panel no longer offers Retry for a page closed while you were away",
+      "body": "When Android closed a panel's page to save memory and you came back at that moment, the panel could count it as a stop you had seen. If its page then stopped once more, the panel offered Retry instead of drawing again. Now only the stops you were there to see count.",
+      "noPicture": "The panel looks as it always does; the change is that it draws again instead of offering Retry.",
+      "noDocsSite": "The docs site does not describe when a panel draws again by itself or offers Retry on a phone.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

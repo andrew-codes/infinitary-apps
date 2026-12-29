@@ -13,9 +13,12 @@ type Raised = Omit<Card, "author" | "priority" | "status" | "createdAt">;
  * disposable custody, with the person's system confirmation answered by a
  * switch. `answer` is the choice pressed on each exact-use card as it is
  * raised - Always allow this unless a test says otherwise - and undefined
- * leaves every card waiting for the test's own press.
+ * leaves every card waiting for the test's own press. `beforeUse` is the
+ * app's own wait before a prepared use starts, where a test can hold one.
  */
-export function integrationKeys(options: { answer?: string | undefined } = {}) {
+export function integrationKeys(
+  options: { answer?: string | undefined; beforeUse?: () => Promise<void> } = {},
+) {
   const custody: DisposableCustody = disposableCustody();
   const dir = scratchDir("integration-keys-");
   const cards: Raised[] = [];
@@ -30,6 +33,7 @@ export function integrationKeys(options: { answer?: string | undefined } = {}) {
   };
   const start = (): SecretsSettings =>
     new SecretsSettings({
+      ...(options.beforeUse ? { beforeUse: options.beforeUse } : {}),
       open: async (initialize) => {
         owner = await ProtectedSecrets.open({
           dir,

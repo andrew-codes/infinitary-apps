@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "corpus-card-row-endings",
+      "reason": "The developer-only corpus, supervision export and candidate scripts read how a card ended from the card row's typed ending where an exported profile has it, falling back to the chosen action's spelling for older profiles; the app itself does not change."
+    }
+  ]
+}

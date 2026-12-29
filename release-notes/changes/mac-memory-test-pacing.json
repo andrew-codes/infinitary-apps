@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "mac-memory-test-pacing",
+      "reason": "Test-only repair of the Mac native memory check, which now spaces its page reads more than a second apart so macOS answers each one afresh rather than from its copy, with no app behavior change."
+    }
+  ]
+}

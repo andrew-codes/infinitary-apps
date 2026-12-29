@@ -223,16 +223,10 @@ describe("the approval card that asks the person's question", () => {
       [SECRETS_WORDS.once, words.once],
       [SECRETS_WORDS.always, words.always],
     ]);
-    const forTask = secretApprovalBody(
-      request,
-      { ...ask, runner: "/usr/bin/python3" },
-      request.secrets,
-      undefined,
-      true,
-    );
+    const forTask = secretApprovalBody(request, ask, request.secrets, undefined, true);
     expect(rows(forTask, SECRET_APPROVAL_CARD_WORDS.listAllows)).toEqual([
       [SECRETS_WORDS.once, words.once],
-      [SECRETS_WORDS.task, words.task("python3", true)],
+      [SECRETS_WORDS.task, words.task(true)],
       [SECRETS_WORDS.always, words.always],
     ]);
     // A window that offers fewer allows (a phone, another Mac) hides the lasting lines.

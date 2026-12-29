@@ -1,6 +1,7 @@
+import type { ProjectBlock } from "@shared/projectBlocks";
 import type { ForgeProject } from "./forge";
 import { isSignInForgeFailure } from "./forge";
-import { renderSignInRefusal, signInRefusal } from "./signInRefusal";
+import { blockRefusal, renderSignInRefusal, signInRefusal } from "./signInRefusal";
 
 /**
  * locate_project's remote half (git integration PR 1.2): the person's
@@ -22,6 +23,8 @@ const MAX_LISTED = 8;
 
 export type RemoteHost = {
   host: string;
+  /** The sign-in read, by its key; absent, no organization is asked about. */
+  key?: string;
   name: string;
   signedIn: boolean;
   login: string | null;
@@ -73,6 +76,8 @@ export async function remoteProjectsText(input: {
   name: string;
   foundLocally: boolean;
   hosts: RemoteHost[];
+  /** The organization that stops a sign-in from the project so named, where its host names one. */
+  blockOn?: (host: string, signIn: string, fullName: string) => Promise<ProjectBlock | undefined>;
 }): Promise<string> {
   const parts: string[] = [];
   for (const host of input.hosts) {
@@ -124,6 +129,14 @@ export async function remoteProjectsText(input: {
         if (found) matching.unshift(found);
       } catch {
         // The listing above still stands; a failed lookup is a miss, not an error.
+      }
+    }
+    if (exact && matching.length === 0 && host.key) {
+      const block = await input.blockOn?.(host.host, host.key, exact).catch(() => undefined);
+      if (block) {
+        // i18n-exempt: served to the first mate, which stays English
+        parts.push(renderSignInRefusal(blockRefusal(block, `${exact} cannot be read here.`)));
+        continue;
       }
     }
     const who = host.login ? `, signed in as ${host.login}` : "";

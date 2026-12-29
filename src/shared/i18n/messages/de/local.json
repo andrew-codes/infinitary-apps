@@ -1,5 +1,6 @@
 {
   "localYesAllow": "Erlauben",
+  "localYesAllowHelp": "Erlaubt einem wartenden Computer den Zugriff, wenn eine lokale Zustimmung nötig ist.",
   "localYesAsksTo": "Möchte",
   "localYesCliAllowed": "{devices} erlaubt. Eine Zustimmung gilt 8 Stunden oder bis du sie beendest; ein Update fragt jedes Mal erneut.",
   "localYesCliAsks": "{device} bittet hier um Zustimmung: {asksTo}. Führe allow aus, um es zu erlauben, oder antworte im Fenster von Infinitary.",

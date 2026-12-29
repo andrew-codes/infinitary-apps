@@ -32,7 +32,7 @@ describe("everyday model names evaluation", () => {
       const host = await namesHost(test, join(dir, test.id), model, []);
       try {
         expect(decodeContext(host.prompt).models_by_intelligence_bucket).toContain(
-          "off, run only when named: 4 on Antigravity - app_state read models.offered lists their keys and names",
+          "off, run only when named: 4 on Antigravity - infinitary-app-axi state --read models.offered lists their keys and names",
         );
         expect(host.spec.tools.map(({ name }) => name)).toContain("app_state");
         if (test.id === "wake-gemini-neon")

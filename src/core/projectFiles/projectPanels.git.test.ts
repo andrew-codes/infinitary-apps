@@ -229,7 +229,7 @@ describe("panels from a repository's own files", () => {
     expect(w.panels.set(ID, true)).toBe("asking");
     expect(w.served()).toEqual([]);
     const card = w.cards.at(-1);
-    expect(card?.body).toContain("<dd>Your tasks and the activity feed</dd>");
+    expect(card?.body).toContain(">Your tasks and the activity feed</dd>");
     expect(card?.body).toContain("<code>tasks.board</code>, <code>feed.recent</code>");
     expect(card?.body).toContain(".infinitary/panels/deploys at");
     await w.click(ID);

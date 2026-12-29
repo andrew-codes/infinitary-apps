@@ -46,12 +46,15 @@ export function useFooterLift(card: RefObject<HTMLElement | null>, enabled: bool
         setLifted(false);
         return;
       }
+      // Buttons on fewer rows for the reading give the middle room, which drops its scroll.
+      const middle = section.querySelector<HTMLElement>(":scope > [data-card-middle]");
+      const scrolled = middle?.scrollTop ?? 0;
       const widths = moving.map(oneRowWidth);
+      const choicesWidth = oneRowWidth(choices);
+      if (middle && middle.scrollTop !== scrolled) middle.scrollTop = scrolled;
       const rowGap = Number.parseFloat(getComputedStyle(actions).columnGap) || 0;
       const together =
-        widths.reduce((sum, width) => sum + width, 0) +
-        oneRowWidth(choices) +
-        rowGap * moving.length;
+        widths.reduce((sum, width) => sum + width, 0) + choicesWidth + rowGap * moving.length;
       const fieldGap = Number.parseFloat(getComputedStyle(section).getPropertyValue("--space-3"));
       const beside = widths.reduce((sum, width) => sum + width + (fieldGap || 0), 0);
       setLifted(

@@ -1,6 +1,6 @@
 import type { BatchRecord } from "@shared/batches";
 import type { ChangePresentation } from "@shared/changePresentation";
-import * as m from "@shared/i18n/messages.generated";
+import { said } from "@shared/i18n/said";
 import {
   acceptedValidation,
   latestValidationRun,
@@ -12,6 +12,7 @@ import {
 import { liveValidationSummary } from "@shared/liveValidationSummary";
 import { presentationValidation } from "@shared/presentationValidation";
 import { branchWorkGoesInto } from "@shared/workingBranch";
+import { changeCountFrom } from "../batches/countFrom";
 import { readingBatchBases } from "../batches/line";
 import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -28,6 +29,22 @@ export function readingBasesOf(
 ): string[] {
   const batch = record.repoId ? repos.get(record.repoId)?.batch : undefined;
   return batch ? readingBatchBases(batch, record.id) : [];
+}
+
+/**
+ * Where a review round counts a task's change at `head` from: the batch
+ * versions the merge card counts it from (`changeCountFrom`), so a change
+ * built on a waiting batch version its crewmate was not told to rebuild on
+ * never counts that version's other changes as its own. The change reading
+ * keeps `readingBasesOf`, which a passed review's carry compares across versions.
+ */
+export function countBasesOf(
+  repos: { get(repoId: string): { batch?: BatchRecord } | undefined },
+  record: Pick<TaskRecord, "id" | "repoId">,
+  head: string | undefined,
+): ReturnType<typeof changeCountFrom> {
+  const batch = record.repoId ? repos.get(record.repoId)?.batch : undefined;
+  return batch ? changeCountFrom(batch, record.id, head) : { bases: [], ownEarlier: [] };
 }
 
 /**
@@ -239,10 +256,11 @@ export async function carryPassedReview(options: {
   const delivery = options.tasks.get(options.taskId)?.delivery ?? options.record.delivery;
   if (!delivery) return false;
   if (delivery.reviewVerdict !== "pass" || !delivery.reviewSha) return false;
+  const passed = delivery.reviewSha.slice(0, 7);
   const sameChange = () =>
     options.tasks.note(
       options.taskId,
-      `review at ${delivery.reviewSha?.slice(0, 7)} covers ${options.head.slice(0, 7)}: the same change`,
+      said("recordNoteReviewSameChange", { reviewed: passed, head: options.head.slice(0, 7) }),
       { news: false, feed: false },
     );
   if (reviewCoversHead(delivery, options.head)) {
@@ -340,7 +358,7 @@ async function storeFilesTrees(options: {
   if (reviewSameFilesAt(updated, options.head) && !reviewSameFilesAt(delivery, options.head))
     options.tasks.note(
       options.taskId,
-      m.taskNoteSameFiles({
+      said("taskNoteSameFiles", {
         head: options.head.slice(0, 7),
         reviewed: (updated?.reviewSha ?? "").slice(0, 7),
       }),

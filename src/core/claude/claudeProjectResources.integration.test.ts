@@ -226,7 +226,9 @@ describe("a Claude crewmate's working copy", () => {
 
     const system = JSON.stringify(opening?.body.system ?? "");
     expect(system).toContain("Rivets are counted in pairs.");
-    expect(system).toContain(join(crewmate.cwd, "AGENTS.md"));
+    expect(system).toContain("AGENTS.md");
+    // Its folder is the task's own, so it stays out of the text every task shares.
+    expect(system).not.toContain(crewmate.cwd);
     expect(opening?.raw).toContain("project:rivet-design: Planted rivet-design.");
     expect(opening?.raw).toContain("project:rivet-release: Planted rivet-release.");
     expect(loaded?.raw).toContain("The body of rivet-design.");
@@ -247,6 +249,34 @@ describe("a Claude crewmate's working copy", () => {
     ]) {
       expect(opening?.raw, absent).not.toContain(absent);
     }
+  });
+
+  // INF-16001's approved plan, part 4: the start-up text is the same bytes for every task, so the
+  // next one reads it from the provider's cache. The client's own working-folder block reaches the
+  // first message instead of the prompt (`excludeDynamicSections`).
+  it("serves two tasks' working copies the same prompt bytes, and names each folder in its first message", async () => {
+    const openings: { system: string; messages: string; cwd: string }[] = [];
+    for (const crewmate of [box(), box()]) {
+      api.answer((request, res) => answerText(request, res, "Counted."));
+      const first = api.requests.length;
+      const session = await crewmate.factory.open(crewmate.spec);
+      await session.prompt("Count the rivets.");
+      session.dispose();
+      await session.closed();
+      const opening = api.requests[first];
+      openings.push({
+        system: JSON.stringify(opening?.body.system ?? ""),
+        messages: JSON.stringify(opening?.body.messages ?? ""),
+        cwd: crewmate.cwd,
+      });
+    }
+    const [one, two] = openings;
+    if (!one || !two) throw new Error("Expected two openings");
+    expect(one.cwd).not.toBe(two.cwd);
+    expect(one.system).toContain("Rivets are counted in pairs.");
+    expect(two.system).toBe(one.system);
+    expect(one.messages).toContain(one.cwd);
+    expect(two.messages).toContain(two.cwd);
   });
 
   // The approved plan for organizations adopting the app (docs/managed-policy.md):

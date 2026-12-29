@@ -101,7 +101,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class SettingsPage(val section: PhoneSettings.Section? = null) {
-    List, Computer, Integrations, Notifications, Appearance, Approvals, About,
+    List, Computer, Integrations, Community, Notifications, Appearance, Approvals, About,
     Projects(PhoneSettings.Section.Projects),
     Intelligence(PhoneSettings.Section.Intelligence),
     Runbooks(PhoneSettings.Section.Runbooks),
@@ -144,6 +144,8 @@ fun SettingsSheet(
      * the computer's own pages once it is read, with the rule or project its item names; otherwise the list.
      */
     opening: PhoneSettingsPlace? = null,
+    /** Puts Settings away for a card Community had the computer raise. */
+    openCard: (String) -> Unit = {},
     onClose: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -161,6 +163,7 @@ fun SettingsSheet(
                 opening?.section == PhoneSettingsPlace.Section.Integrations && googleState?.read == true -> SettingsPage.Integrations
                 opening?.section == PhoneSettingsPlace.Section.About -> SettingsPage.About
                 opening?.section == PhoneSettingsPlace.Section.Computer -> SettingsPage.Computer
+                opening?.section == PhoneSettingsPlace.Section.Community -> SettingsPage.Community
                 else -> SettingsPage.entries.firstOrNull { it.section != null && it.section.name == opening?.section?.name } ?: SettingsPage.List
             },
         )
@@ -172,6 +175,8 @@ fun SettingsSheet(
     // next page in it.
     remember(context) { SettingsScript.shared(context) }
     val settings = remember(session) { home.settings(session) }
+    val community = remember(session) { home.community(session) }
+    val communityPage by community.page.collectAsState()
     var path by rememberSaveable { mutableStateOf(listOf<SettingsDetail>()) }
     val detail = path.lastOrNull()
     val settingsRead = settings?.read?.collectAsState()?.value == true
@@ -226,7 +231,7 @@ fun SettingsSheet(
         }
     }
     // Integrations shows once the computer answered its connections; one that cannot hides it.
-    LaunchedEffect(google, reach) { if (reach == PhoneReach.InReach) google?.refresh() }
+    LaunchedEffect(session, google) { session.follow { google?.refresh() } }
     // A page the computer stopped answering leaves for the list.
     LaunchedEffect(googleState?.read) { if (page == SettingsPage.Integrations && googleState?.read != true) page = SettingsPage.List }
     // Secrets approvals leaves for the list once the computer stops offering them or a read of them fails. A window made
@@ -248,20 +253,28 @@ fun SettingsSheet(
     // computer comes into reach and on what the computer says changed, and Usage on new work too; out of reach each
     // page keeps its last reading.
     val followed = remember { mutableStateOf<Pair<SettingsPage, SettingsDetail?>?>(null) }
-    LaunchedEffect(settings, page, detail, reach, settingsRevision, if (page == SettingsPage.Usage) board?.seq else null) {
-        if (settings == null || reach != PhoneReach.InReach) return@LaunchedEffect
+    LaunchedEffect(session, settings, page, detail, settingsRevision, if (page == SettingsPage.Usage) board?.seq else null) {
+        if (settings == null) return@LaunchedEffect
         val place = page to detail
         if (followed.value == place) delay(400)
         followed.value = place
         val section = page.section
-        if (page == SettingsPage.List) { settings.refresh(); return@LaunchedEffect }
-        if (section == null) return@LaunchedEffect
-        settings.refresh(section)
-        val wait = page.readsEvery ?: return@LaunchedEffect
-        while (true) {
-            delay(wait)
-            settings.refresh(section)
+        session.follow(pollMs = page.readsEvery) {
+            if (page == SettingsPage.List) settings.refresh() else if (section != null) settings.refresh(section)
         }
+    }
+
+    // Community draws with no answer, so it is drawn again on what this phone knows of the computer.
+    LaunchedEffect(community, reach, mac.name) { community.build() }
+    // The public list is asked for once as the page opens; what changes on the computer reads its kept copy.
+    val communityOpen = page == SettingsPage.Community
+    val communityOpened = remember { mutableStateOf(false) }
+    LaunchedEffect(community, communityOpen, settingsRevision) {
+        var fresh = communityOpen && !communityOpened.value
+        communityOpened.value = communityOpen
+        if (!communityOpen) return@LaunchedEffect
+        if (!fresh) delay(400)
+        session.follow { community.read(fresh); fresh = false }
     }
 
     val firstRow = remember { FocusRequester() }
@@ -285,6 +298,7 @@ fun SettingsSheet(
         BackHandler(enabled = page != SettingsPage.List, onBack = back)
         // Each page opens at its top, whatever the page it came from was scrolled to.
         val scroll = key(page, path.size) { rememberScrollState() }
+        PhoneMotion.Scroll(scroll)
         Column(
             // A scroll by TalkBack or another accessibility service moves only the page: through the sheet's nested
             // scrolling, what a scroll up past the top could not use would drag the sheet down and leave it there, even
@@ -337,6 +351,10 @@ fun SettingsSheet(
                                     null, "settings-integrations",
                                 ) { page = SettingsPage.Integrations }
                             }
+                            // Its links need no computer, so out of reach it waits for no reading.
+                            communityPage?.takeIf { settingsRead || session.isSample || reach != PhoneReach.InReach }?.let { shown ->
+                                SettingsRow(PhoneMessages.`panelSettingsCommunity`(), shown.summary, null, "settings-community") { openPage(SettingsPage.Community) }
+                            }
                         }
                     } else {
                         val look = appearance?.look?.collectAsState()?.value ?: LookChoice.Device
@@ -381,6 +399,15 @@ fun SettingsSheet(
                 SettingsPage.Integrations -> if (google != null) {
                     Heading(PhoneMessages.`phoneSettingsIntegrations`())
                     GoogleSection(session, google)
+                }
+                SettingsPage.Community -> {
+                    Heading(PhoneMessages.`panelSettingsCommunity`())
+                    communityPage?.let { shown ->
+                        CommunityPage(shown, community, changes = changesOff == null) { id ->
+                            // The sheet's own scope: a person who closes Settings first is not brought to the card.
+                            scope.launch { community.add(id)?.let { card -> if (page == SettingsPage.Community) openCard(card) } }
+                        }
+                    }
                 }
                 SettingsPage.Notifications -> home.pushes?.let { pushes ->
                     Heading(PhoneMessages.`phoneSettingsNotifications`())
@@ -776,7 +803,7 @@ private fun SettingsRow(
             Spacer(Modifier.width(PhoneTheme.space3))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = PhoneFonts.body, color = palette.text)
+            Text(title, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text)
             Text(detail, style = PhoneFonts.caption, color = palette.secondary, maxLines = 2)
         }
         RowChevron()

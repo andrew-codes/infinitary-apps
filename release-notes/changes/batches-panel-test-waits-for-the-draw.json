@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batches-panel-test-waits-for-the-draw",
+      "reason": "The Batches panel's browser tests wait for the panel to draw its batches before they look for a row, as they already did for the details card; it changes only a test, so nothing a person sees changes."
+    }
+  ]
+}

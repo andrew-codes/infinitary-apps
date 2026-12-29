@@ -12,14 +12,19 @@ import {
   type PlacementFacts,
   type PlacementFactsRequest,
 } from "@shared/placement";
+import type { ProjectBlock } from "@shared/projectBlocks";
+import { runtimeOfTool } from "@shared/runsIn";
 import type { ComputerSignIns } from "@shared/signIns";
 import { type WorkOrderResponse, workOrders } from "@shared/work";
 import { primeClaudeExecutable } from "../claude/claudeCli";
+import { runtimeFact } from "../environments/runtimeFacts";
+import type { ProjectReading } from "../forge/forge";
 import { gitFound } from "../helper/found";
 import { captureLoginPath, hostEnv } from "../hostEnv";
 import { hostPlatform, thisDeviceSystem } from "../platform";
+import { programOutput } from "../programThread";
 import { onSearchPath } from "../userBin";
-import { forgeAuthRequired } from "../workspace/forgeAuth";
+import { forgeAuthRequired, projectRefused } from "../workspace/forgeAuth";
 import { git } from "../workspace/git";
 
 /** Where Windows keeps its MachineGuid, which every account may read. */
@@ -36,12 +41,12 @@ export async function physicalComputerId(): Promise<string | null> {
     const platform = hostPlatform();
     if (platform === "darwin") {
       // Every user of this Mac, or of this virtual Mac, reads one platform UUID.
-      const { stdout } = await promisify(execFile)(
-        "/usr/sbin/ioreg",
-        ["-rd1", "-c", "IOPlatformExpertDevice"],
-        { env: hostEnv(), timeout: 5_000, maxBuffer: 64 * 1024 },
+      const args = ["-rd1", "-c", "IOPlatformExpertDevice"];
+      const listed = await programOutput(
+        { file: "/usr/sbin/ioreg", args, env: hostEnv(), maxBuffer: 64 * 1024 },
+        5_000,
       );
-      return hardwareIdentity(/"IOPlatformUUID"\s*=\s*"([0-9a-f-]{36})"/i.exec(stdout)?.[1]);
+      return hardwareIdentity(/"IOPlatformUUID"\s*=\s*"([0-9a-f-]{36})"/i.exec(listed)?.[1]);
     }
     if (platform === "linux") {
       // DMI's UUID is common to the machine's users and its containers, but
@@ -109,10 +114,18 @@ function identityHash(identity: string): string {
 export async function readPlacementFacts(
   request: PlacementFactsRequest,
   cwd: string,
-  options: { signal?: AbortSignal; knownForgeHosts?: readonly KnownForgeHost[] } = {},
+  options: {
+    signal?: AbortSignal;
+    knownForgeHosts?: readonly KnownForgeHost[];
+    /** Has this computer's git use the account the project uses, before the read's own git runs. */
+    nameAccount?: (origin: string, account: string) => void;
+    /** What the host names as stopping the sign-in this computer's git used (`ProjectBlocks`), by the request's account where it names one. */
+    projectBlock?: (origin: string, account?: string) => Promise<ProjectBlock | undefined>;
+  } = {},
 ): Promise<PlacementFacts> {
   const { signal } = options;
   let signIn: string | undefined;
+  let block: ProjectBlock | undefined;
   const ended = signal ? aborted(signal) : undefined;
   const until = <T>(work: Promise<T>): Promise<T | undefined> =>
     ended ? Promise.race([work, ended]) : work;
@@ -124,8 +137,10 @@ export async function readPlacementFacts(
     await Promise.all(
       request.tools.map(async (tool) => {
         try {
-          const found =
-            tool === "git"
+          const runtime = runtimeOfTool(tool);
+          const found = runtime
+            ? (await runtimeFact(runtime)).state === "ready"
+            : tool === "git"
               ? await gitFound(env)
               : tool === "claude"
                 ? (await primeClaudeExecutable(env)) !== undefined
@@ -146,6 +161,7 @@ export async function readPlacementFacts(
     // counts them on its load clock (`requestDeadlinesOnLoadClock`).
     const limit = signal ?? AbortSignal.timeout(5_000);
     try {
+      if (request.account) options.nameAccount?.(request.origin, request.account);
       // No clone, fetch, copied sign-ins, or generic signed-in inference.
       // The existing git runner supplies this computer's own forge sign-in.
       // A transport failure remains unknown; it is not proof of lost access.
@@ -157,13 +173,19 @@ export async function readPlacementFacts(
       return "available";
     } catch (caught) {
       if (limit.aborted) return "unknown";
-      settled = true;
-      // git's refusal for want of a sign-in the app makes is the one failure
-      // that proves something: the start's own fetch would be refused the
-      // same way (INF-9012). Every other failure is unknown, never spare
-      // capacity.
+      // Two failures prove something, since the start's own fetch would be
+      // refused the same way: git's refusal for want of a sign-in the app
+      // makes (INF-9012), and a project the host refused where it names the
+      // organization that stops the sign-in. Every other failure is unknown,
+      // never spare capacity.
       signIn = forgeAuthRequired(request.origin, caught, options.knownForgeHosts)?.host;
-      return signIn ? "unavailable" : "unknown";
+      if (!signIn && projectRefused(request.origin, caught, options.knownForgeHosts))
+        block = await options
+          .projectBlock?.(request.origin, request.account)
+          .catch(() => undefined);
+      if (limit.aborted) return "unknown";
+      settled = true;
+      return signIn || block ? "unavailable" : "unknown";
     }
   };
   const [projectAccess] = await Promise.all([until(access()), until(read())]);
@@ -180,6 +202,7 @@ export async function readPlacementFacts(
     tools: Object.fromEntries(request.tools.map((tool) => [tool, tools[tool] ?? "unknown"])),
     projectAccess: projectAccess ?? "unknown",
     ...(projectAccess === "unavailable" && signIn ? { projectSignIn: signIn } : {}),
+    ...(projectAccess === "unavailable" && block ? { projectBlock: block } : {}),
     ...(unanswered ? { projectUnanswered: true as const } : {}),
   };
 }
@@ -206,12 +229,29 @@ export async function answerPlacementFacts(
   args: unknown,
   cwd: string,
   signIns: () => Promise<ComputerSignIns | null>,
+  project: Pick<
+    NonNullable<Parameters<typeof readPlacementFacts>[2]>,
+    "nameAccount" | "projectBlock"
+  > = {},
 ): Promise<WorkOrderResponse<typeof PLACEMENT_FACTS_ORDER>> {
   const [request] = workOrders[PLACEMENT_FACTS_ORDER].request.parse(args);
   const signal = AbortSignal.timeout(PLACEMENT_FACTS_ANSWER_MS);
   const [facts, accounts] = await Promise.all([
-    readPlacementFacts(request, cwd, { signal }),
+    readPlacementFacts(request, cwd, { ...project, signal }),
     Promise.race([signIns().catch(() => null), aborted(signal).then(() => null)]),
   ]);
   return { ...facts, signIns: accounts };
+}
+
+/**
+ * A computer's facts as the reading its host gave: one that lacks the
+ * sign-in altogether names no organization, so it reads hidden, and a start
+ * there then holds on that sign-in.
+ */
+export function projectReadingOf(
+  facts: Pick<PlacementFacts, "projectAccess" | "projectSignIn" | "projectBlock"> | undefined,
+): ProjectReading {
+  if (facts?.projectBlock) return { reads: "blocked", block: facts.projectBlock };
+  if (facts?.projectAccess === "available") return { reads: "opens" };
+  return { reads: facts?.projectSignIn ? "hidden" : "unknown" };
 }

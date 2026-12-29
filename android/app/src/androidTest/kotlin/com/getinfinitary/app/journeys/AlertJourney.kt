@@ -24,7 +24,7 @@ abstract class AlertJourney : CardLayoutJourney() {
         var allow = waitFor(By.res(ALLOW), WAIT_MS)
         val deadline = SystemClock.uptimeMillis() + WAIT_MS
         while (allow != null && !notificationsAllowed() && SystemClock.uptimeMillis() < deadline) {
-            allow.click()
+            allow.tapWhenStill()
             waitForGone(By.res(ALLOW), RETAP_MS)
             allow = device.findObject(By.res(ALLOW))
         }

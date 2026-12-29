@@ -19,8 +19,8 @@ import {
   firstMatePlace,
   fromHomeWords,
   googleUpdateThereWords,
-  JOIN_RUNS_WORK,
   joinRefusalWords,
+  joinRunsWorkWords,
   leftLine,
   namedNoticeWords,
   notSentWords,
@@ -143,6 +143,24 @@ describe("controlling another Mac", () => {
       notSentWords(AWAY),
     ])
       expect(words).not.toMatch(NEVER);
+  });
+
+  // Outside request #3018: a computer added to run work only read that it took work while nothing ran there.
+  it("says a computer that cannot control takes work only once its work is set up", () => {
+    const refused: ViewMac = { ...AWAY, controlOff: true };
+    const rest =
+      "To control it from here, turn on Can control your first mate for this computer in Settings → Devices on MacBook Pro.";
+    expect(pillWords({ ...refused, workSetup: { state: "starting" } })).toBe(
+      `This computer is getting ready to take work for your first mate on MacBook Pro. It cannot control it. ${rest}`,
+    );
+    expect(pillWords({ ...refused, takesWork: true })).toBe(
+      `This computer takes work for your first mate on MacBook Pro. It cannot control it. ${rest}`,
+    );
+    const neither = `This computer cannot control your first mate on MacBook Pro. ${rest}`;
+    expect(
+      pillWords({ ...refused, workSetup: { state: "blocked", reason: "background-off" } }),
+    ).toBe(neither);
+    expect(pillWords(refused)).toBe(neither);
   });
 
   it("says a file that cannot go to the Mac was not added, naming that Mac", () => {
@@ -341,9 +359,9 @@ describe("joining another Mac at first launch", () => {
       "To keep your first mate on this computer instead, cancel and set it up here.",
     );
     expect(confirm).toContain("Control it from here");
-    expect(confirm).not.toContain(JOIN_RUNS_WORK);
+    expect(confirm).not.toContain(joinRunsWorkWords());
     expect(render({ step: "confirm", address: "192.168.1.20", runsWork: true })).toContain(
-      JOIN_RUNS_WORK,
+      joinRunsWorkWords(),
     );
     expect(
       render({ step: "confirm", address: "192.168.1.20", runsWork: false, alsoPrivate: true }),
@@ -498,7 +516,7 @@ describe("joining another computer by its address at first launch", () => {
     expect(confirm).toContain(
       "Your first mate stays on the computer at <code>studio</code>. Control it from here?",
     );
-    expect(confirm).toContain(JOIN_RUNS_WORK);
+    expect(confirm).toContain(joinRunsWorkWords());
     const refused = render({
       step: "refused",
       refused: "unreachable",

@@ -1,8 +1,10 @@
 import type { OwnStyle } from "@shared/ambientOwn";
 import { englishOf, said } from "@shared/i18n/said";
 import type { OwnList } from "@shared/ownList";
+import { runbookGatesOf } from "@shared/surfaces";
 import { describe, expect, it } from "vitest";
 import type { CoreDispatch } from "../dispatcher";
+import { appPanelChangeGrant } from "./appPanelsServed";
 import { panelChange } from "./panelChange";
 
 // Intent: docs/ui-plugins.md, "Changing settings": a panel's change never
@@ -85,6 +87,11 @@ it("lets a panel pause a local integration but not replace its command", async (
 // "Changing settings").
 describe("a panel's change pressed in another computer's window", () => {
   const studio = { view: "studio", viewChanges: ["panel-settings-from-a-view"] };
+  const batchesOn = {
+    knowledge: false,
+    automation: false,
+    ...runbookGatesOf([{ id: "batches", source: "builtin", enabled: true }]),
+  };
   const windowOf = async (view: string) =>
     view === "studio" ? { deviceId: "studio", name: "Studio" } : null;
   const asked = () => {
@@ -98,12 +105,14 @@ describe("a panel's change pressed in another computer's window", () => {
     return { dispatch, calls };
   };
 
-  it("pauses the first mate's batches as the captain, naming the computer that asked", async () => {
+  // INF-16926: the change names the Batches panel by its title's fact too, so its Activity line
+  // reads in its reader's language.
+  it("pauses the first mate's batches as the captain, naming the panel's title fact and the computer that asked", async () => {
     const { dispatch, calls } = asked();
     expect(
       await panelChange(
         dispatch,
-        () => "Batches",
+        (id, action) => appPanelChangeGrant(batchesOn, id, action),
         "batches-panel",
         "project-batch-control",
         { repoId: "repo-meterlab", control: "pause" },
@@ -114,7 +123,7 @@ describe("a panel's change pressed in another computer's window", () => {
     expect(calls.at(-1)).toEqual([
       "inf:repos:batch-control",
       ["repo-meterlab", { control: "pause" }],
-      { kind: "captain", panel: "Batches", ...studio },
+      { kind: "captain", panel: "Batches", panelSaid: { m: "panelTitleBatches" }, ...studio },
     ]);
   });
 

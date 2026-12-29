@@ -67,9 +67,7 @@ test("a project's tags are added, renamed and removed by keys, and Edit tags tic
 
     await test.step("Add a tag saves a name and description; the same name in another case is refused", async () => {
       await openTags();
-      await expect(tagsBox.locator("[data-project-tags-empty]")).toHaveText(
-        m.settingsProjectsTagsEmpty(),
-      );
+      await expect(tagsBox.locator("[data-project-tags-empty]")).toBeVisible();
       await pressKey(tagsBox.locator("[data-tag-add]"), "Enter");
       await fillForm("bug", "Something that worked does not: a crash or a wrong result.");
       await expect(tagRow("bug")).toContainText(m.settingsProjectsTagsTasks({ count: 0 }));

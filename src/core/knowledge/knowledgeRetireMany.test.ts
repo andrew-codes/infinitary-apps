@@ -78,11 +78,12 @@ async function fixture() {
     about: [article, servers],
     conditions: "As the article describes it.",
   });
-  const card = (key: string, action: string, ids: string[]): KnowledgeApproval => ({
+  /** The captain's choice of `action` on a card naming `ids`; no action is a read without a choice. */
+  const card = (key: string, action: string | undefined, ids: string[]): KnowledgeApproval => ({
     key,
     title: "Remove the imported version control notes?",
     body: `<p>These entries came from one article import: ${ids.join(", ")}.</p>`,
-    action,
+    ...(action === undefined ? {} : { action }),
     resolvedAt: clock,
   });
   return {
@@ -184,11 +185,27 @@ describe("retiring an approved list", () => {
     );
   });
 
+  it("takes a choice declared as close as the captain's approval, never as a dismissal", async () => {
+    const f = await fixture();
+    const { article } = f.ids;
+    f.approvals.set("INF-12", f.card("INF-12", "close", [article]));
+    const outcome = await f.record(CAPTAIN, {
+      action: "retire_many",
+      task: "INF-12",
+      reason: "Approved.",
+    });
+    expect(outcome).toEqual({
+      text: `Retired 1 entry approved on INF-12: ${article}. Its history and evidence stay readable.`,
+      committed: true,
+      ids: [article],
+    });
+  });
+
   it("refuses without the captain's turn, naming what passes, or without a resolved choice or ids the card names, and changes nothing", async () => {
     const f = await fixture();
     const { article, servers, review } = f.ids;
     f.approvals.set("INF-9", f.card("INF-9", "remove", [article, servers]));
-    f.approvals.set("INF-10", f.card("INF-10", "close", [article, servers]));
+    f.approvals.set("INF-10", f.card("INF-10", undefined, [article, servers]));
     f.approvals.set("INF-11", f.card("INF-11", "remove", [article]));
     const before = f.changes();
     const refusals: [KnowledgeActor, Omit<RecordInput, "requestId">, string][] = [

@@ -1,24 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Card } from "@shared/cards";
 import { describe, expect, it, vi } from "vitest";
-import {
-  fakeCrewmate,
-  fakeCrewTimersEachTest,
-  intentOf,
-  METER_RISK,
-  setup,
-  tick,
-} from "../../../tests/helpers/crewHarness";
-import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
-import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { stageChangePresentation } from "../pi/changePresentation";
-import { type ChangeDelivery, createChangeDelivery } from "./changeDelivery";
-import { ChangePresentations } from "./changePresentations";
+import { fakeCrewTimersEachTest, tick } from "../../../tests/helpers/crewHarness";
+import { closedCopiesParked } from "../../../tests/helpers/crewHarnessGit";
+import { type LocalTask, localTask, TITLE } from "../../../tests/helpers/localMergeTask";
 import { LOCAL_BRANCH_WORDS } from "./changePublication";
 import { REBUILD_WORDS } from "./changeRebuild";
-import type { CrewmateSpec } from "./crewSession";
 
 // Intent: outside report #1119, reproduced by INF-12577 and fixed by INF-12904's goal: "Let
 // check_change rebuild move a local-only task's branch, and make prepare_change and the local
@@ -41,135 +27,13 @@ fakeCrewTimersEachTest();
 vi.setConfig({ testTimeout: 10_000 });
 
 const NEW = "inf/meter-on-newer-main";
-const TITLE = "The meter reads true";
 const evidence = "Rebuilt the meter fix on the newer main instead of rebasing the old branch.";
 
-/** A task of a project that merges locally, started on its own branch in a real working copy. */
-async function localTask() {
-  const crewmate = fakeCrewmate();
-  let delivery: ChangeDelivery | undefined;
-  const service = () => {
-    if (!delivery) throw new Error("The change delivery is wired after the harness.");
-    return delivery;
-  };
-  const at = setup(crewmate, {
-    realWorkspace: true,
-    prepareChange: (id, input) => service().publication.preparePresentation(id, input),
-    openChange: (id, input) => service().publication.open(id, input),
-    mergeCardSteps: (id, story) => service().mergeCard.walk(id, story),
-    completionPresentation: (id, revision, selected) =>
-      service().publication.completionPresentation(id, revision, selected),
-    validateLocalStory: (id) => service().publication.validateLocalStory(id),
-    checkChange: (id, input) => service().checkTool.checkForCrew(id, input),
-    checkCi: (id) => service().checks.readForOffer(id),
-  });
-  // Work that merges locally reaches no forge: every ask for one is kept here.
-  const forgeAsks: string[] = [];
-  delivery = createChangeDelivery({
-    tasks: at.tasks,
-    repos: at.repos,
-    forgeFor: (repo) => {
-      forgeAsks.push(repo?.path ?? "none");
-      throw new Error("A task that merges locally reads no forge.");
-    },
-    presentations: new ChangePresentations({
-      tasks: at.tasks,
-      mediaDir: () => scratchDir("local-rebuild-media-"),
-      head: (id) => service().publication.presentationHead(id),
-      branch: (id) => service().publication.presentationBranch(id),
-    }),
-  });
-  const { dir } = gitRepo("meter");
-  const { repo } = await at.repos.setup({ kind: "adopt", path: dir, name: "meter" });
-  at.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
-  const { taskId, started } = await at.supervisor.intake.commission({
-    title: "Fix the meter",
-    intent: intentOf("Fix the meter reading"),
-    repoId: repo.id,
-    shape: { rigor_ask: "quick" },
-  });
-  await started;
-  await tick();
-  // The captain's click puts the card's merge through, as with autonomy off.
-  vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(false);
-  const record = at.tasks.get(taskId);
-  const worktree = record?.worktreeDir;
-  const own = record?.branch;
-  const spec = at.specs[0] as CrewmateSpec | undefined;
-  if (!worktree || !own || !spec) throw new Error("The task started with no working copy.");
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@l", ...args], {
-      encoding: "utf8",
-    }).trim();
-  const commit = (cwd: string, file: string, text: string, message: string) => {
-    writeFileSync(join(cwd, file), text);
-    git(cwd, "add", file);
-    git(cwd, "commit", "-q", "-m", message);
-    return git(cwd, "rev-parse", "HEAD");
-  };
-  const stage = (base: string, head: string) =>
-    stageChangePresentation(
-      {
-        title: TITLE,
-        base,
-        head,
-        publishable: true,
-        why: ["The meter read high."],
-        whatChanged: ["The meter reads the true value."],
-        before: ["The meter read high."],
-        after: ["The meter reads true."],
-        views: [],
-        noPicture: "This changes a reading, not a view.",
-        checked: [{ check: "Meter test", result: "Passed." }],
-        verification: ["The meter test passed."],
-        risk: METER_RISK,
-        requiredActions: [],
-        unfinished: [],
-      },
-      { taskId, worktree, dir: scratchDir("local-rebuild-stage-") },
-    );
-  const prepare = async (base: string, head: string) =>
-    String(await spec.onPrepareChange?.(await stage(base, head)));
-  const showMergeCard = async (id: string, story?: Awaited<ReturnType<typeof stage>>) =>
-    String(await spec.onShowMergeCard?.({ card: { id }, ...(story ? { story } : {}) }));
-  const emitMergeCard = (revision: number) =>
-    spec.onCard?.({
-      id: "merge-meter",
-      presentationRevision: revision,
-      title: TITLE,
-      body: "",
-      requiredActions: [],
-      actions: [{ id: "merge", default: true, effect: { kind: "merge", after: "close" } }],
-    });
-  // The task's own work, then a newer release on the project's main branch.
-  const start = git(worktree, "rev-parse", "HEAD");
-  const oldHead = commit(
-    worktree,
-    "meter.ts",
-    "export const meter = 1;\n",
-    "fix(meter): read true",
-  );
-  return {
-    at,
-    crewmate,
-    taskId,
-    dir,
-    worktree,
-    own,
-    spec,
-    git,
-    commit,
-    stage,
-    prepare,
-    showMergeCard,
-    emitMergeCard,
-    start,
-    oldHead,
-    forgeAsks,
-  };
+/** The landed task's working copy is back in the warm pool. */
+async function parked(lab: LocalTask): Promise<void> {
+  await closedCopiesParked(lab.at);
+  expect(lab.at.realWorkspace?.pooledTrees()).toHaveLength(1);
 }
-
-type LocalTask = Awaited<ReturnType<typeof localTask>>;
 
 /** main gains a newer release, and the crewmate brings its work onto it on a new branch. */
 function rebuildOnNewerMain(lab: LocalTask): { newMain: string; newHead: string } {
@@ -231,6 +95,7 @@ describe("a task that merges locally, rebuilt on a new branch (#1119)", () => {
     expect(git(dir, "rev-parse", "main")).toBe(newHead);
     expect(git(worktree, "show", "main:meter.ts")).toBe("export const meter = 1;");
     expect(lab.forgeAsks).toEqual([]);
+    await parked(lab);
   });
 
   it("refuses the branch its local merge lands in, moving nothing", async () => {
@@ -252,8 +117,114 @@ describe("a task that merges locally, rebuilt on a new branch (#1119)", () => {
     const lab = await localTask();
 
     await expect(lab.emitMergeCard(1)).rejects.toThrow(
-      `This task's branch ${lab.own} has no prepared story. Prepare it with prepare_change before showing its merge card or merging.`,
+      `This task's branch ${lab.own} has no prepared story. Prepare it with infinitary-change-axi prepare before showing its merge card or merging.`,
     );
+    expect(lab.at.cards().some((card) => card.title === TITLE)).toBe(false);
+  });
+});
+
+// #1316: neither a press nor autonomy may return the conflicting version to the stack.
+describe("local merge conflict repair", () => {
+  for (const automatic of [false, true]) {
+    it(`hands the ${automatic ? "automatic merge" : "press"} to the author once and lands only a fresh offer`, async () => {
+      const lab = await localTask(automatic);
+      const { at, taskId, dir, worktree, git, crewmate, oldHead } = lab;
+      const offers = () =>
+        at
+          .cards()
+          .filter(
+            (card) =>
+              card.taskId === taskId && card.actions.some((a) => a.effect?.kind === "merge"),
+          );
+      const repairs = () =>
+        [...crewmate.promptCalls, ...crewmate.steer.mock.calls.map(([text]) => text)].filter(
+          (text) => text.includes(oldHead) && text.includes("conflictRepair"),
+        );
+      expect(await lab.prepare(lab.start, oldHead)).toContain("Prepared presentation 1");
+      await lab.showMergeCard("merge-meter");
+      await tick();
+      const main = lab.commit(
+        dir,
+        "meter.ts",
+        "export const meter = 2;\n",
+        "fix(meter): update the starting value",
+      );
+      if (automatic) git(dir, "switch", "-c", "chapter");
+      crewmate.finishPrompt();
+      await tick();
+      if (!automatic) {
+        expect(offers()).toHaveLength(1);
+        at.supervisor.cardActions.act((offers()[0] as Card).id, "merge");
+      }
+      await vi.waitFor(
+        () =>
+          expect(at.tasks.get(taskId)?.delivery?.localConflict).toEqual({
+            head: oldHead,
+            into: "main",
+            target: main,
+            files: ["meter.ts"],
+          }),
+        { timeout: 4000 },
+      );
+      await vi.waitFor(() => expect(repairs()).toHaveLength(1));
+      expect(repairs()[0]).toContain("meter.ts");
+      expect(repairs()[0]).toContain("main");
+      expect(at.ops.join("\n")).not.toContain("Cannot merge");
+      expect(
+        at.tasks
+          .timeline(taskId)
+          .some((event) => event.data?.feedLine && event.text?.includes("main (meter.ts)")),
+      ).toBe(true);
+      expect(offers()).toEqual([]);
+      expect(git(dir, "status", "--porcelain")).toBe("");
+      expect(git(dir, "rev-parse", "main")).toBe(main);
+      // A revert makes the same Git merge clean, but cannot revive the refused offer.
+      if (!automatic) git(dir, "revert", "--no-edit", main);
+      expect(await lab.prepare(lab.start, oldHead)).toContain("meter.ts");
+      expect(await lab.showMergeCard("merge-meter")).toContain("meter.ts");
+      at.supervisor.cards.refreshSettleFacts([taskId]);
+      expect(offers()).toEqual([]);
+      expect(repairs()).toHaveLength(1);
+      const base = git(dir, "rev-parse", "main");
+      git(worktree, "switch", "--detach", "main");
+      git(worktree, "switch", "-C", lab.own);
+      const fixed = lab.commit(
+        worktree,
+        "meter.ts",
+        "export const meter = 3;\n",
+        "fix(meter): combine both readings",
+      );
+      expect(await lab.prepare(lab.start, fixed)).toContain("Prepared presentation 2");
+      expect(await lab.showMergeCard("merge-meter")).toContain(
+        "Showed the merge card from story revision 2",
+      );
+      crewmate.finishPrompt();
+      await tick();
+      if (!automatic) {
+        expect(git(dir, "rev-parse", "main")).toBe(base);
+        expect(offers()).toHaveLength(1);
+        at.supervisor.cardActions.act((offers()[0] as Card).id, "merge");
+      }
+      await vi.waitFor(() => expect(at.tasks.get(taskId)?.closedReason).toBe("landed"), {
+        timeout: 4000,
+      });
+      expect(git(dir, "rev-parse", "main")).toBe(fixed);
+      await parked(lab);
+    });
+  }
+
+  it("refuses both story preparation and a card before the first press", async () => {
+    const lab = await localTask();
+    lab.commit(
+      lab.dir,
+      "meter.ts",
+      "export const meter = 2;\n",
+      "fix(meter): update the starting value",
+    );
+    expect(await lab.prepare(lab.start, lab.oldHead)).toContain("meter.ts");
+    expect(
+      await lab.showMergeCard("merge-meter", await lab.stage(lab.start, lab.oldHead)),
+    ).toContain("meter.ts");
     expect(lab.at.cards().some((card) => card.title === TITLE)).toBe(false);
   });
 });

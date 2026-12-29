@@ -32,15 +32,18 @@ import { secretsMoveRefusal } from "../settings/secretsMove";
 import { searchableCard } from "./cardSearchRows";
 import { cardStage } from "./cardStage";
 import { callRefusal, mainMessageRefusal } from "./composer";
+import { shownCardSections } from "./sectionSearchRows";
 import {
   cardFindable,
+  conversationShown,
   isHeldEntry,
   newCardIndex,
+  newCardOrigin,
   type StackEntry,
   shownEntry,
   stackOf,
 } from "./stack";
-import { cardsPutAside } from "./stackActions";
+import { cardsHeldAside, cardsPutAside } from "./stackActions";
 import type { ShellState } from "./store";
 import { revertible } from "./takeBack";
 
@@ -83,6 +86,8 @@ export type RefusalState = Pick<
       | "goingAsideCardIds"
       | "cardAnswers"
       | "newPass"
+      | "conversation"
+      | "viewBand"
       | "firstMates"
     >
   >;
@@ -117,10 +122,18 @@ export type WindowFacts = {
   threadJump?: boolean;
   /** The shown card draws its sound strip: the captain pressed one of its clips' Listen. */
   soundStrip?: boolean;
+  /** The shown card's row offers Allow, or Turn on microphone. */
+  captureAllow?: boolean;
+  /** The shown card asks for the camera or microphone. */
+  captureNotNow?: boolean;
+  /** A card has the camera or microphone on, wherever its row is. */
+  captureOn?: boolean;
   /** The shown task record offers Move to a computer. */
   taskMove?: boolean;
   /** The shown task record's Model value opens its model menu. */
   taskSwitchModel?: boolean;
+  /** The shown card's Critique, Advise or Review carefully draws its model menu's chevron. */
+  cardsReviewModel?: boolean;
   /** The shown record offers Close as done (INF-3169's plan, piece 3). */
   taskCloseDone?: boolean;
   /**
@@ -165,6 +178,14 @@ function findRefusal(s: RefusalState): string | null {
   const entry = shownEntry(s);
   if (entry?.browserTaskId) return m.refuseBrowserTabCannotBeFound();
   return entry && cardFindable(entry) ? null : m.refuseThisCardCannotBeFound();
+}
+
+/** Going to a section: wherever words are found, on a card whose body has sections. */
+function sectionRefusal(s: RefusalState): string | null {
+  return (
+    findRefusal(s) ??
+    (shownCardSections(s).sections.length > 0 ? null : m.refuseThisCardHasNoSections())
+  );
 }
 
 /** The Tasks panel's Find a task, which `cards.find-or-task` runs where no card can be found. */
@@ -291,6 +312,7 @@ const WAITS_FOR_CARD = new Set<ShellCommandId>([
   "cards.find-next",
   "cards.find-previous",
   "cards.find-or-task",
+  "cards.show-section",
   "cards.cursor",
   "cards.select-words",
   "focus.card-reply",
@@ -379,6 +401,7 @@ const REFUSALS: Readonly<
   "project-focus.clear": (_s, facts) =>
     facts.projectFocus?.focus ? null : m.refuseEveryProjectIsShown(),
   "cards.go-to": (s) => (s.cards.some(searchableCard) ? null : m.refuseNoCardsAreOpen()),
+  "cards.show-section": sectionRefusal,
   "settings.find": () => null,
   "cards.previous": pageRefusal,
   "cards.next": pageRefusal,
@@ -392,7 +415,7 @@ const REFUSALS: Readonly<
       stage?.shownId === shown[index]?.id
         ? shown.findIndex((entry) => entry.id === stage?.visibleId)
         : -1;
-    const at = visible >= 0 ? visible : index;
+    const at = newCardOrigin(conversationShown(s), visible >= 0 ? visible : index);
     if (newCardIndex(shown, at, s.unreadCardIds) < 0) return m.refuseNoOtherCardIsNew();
     return newCardIndex(shown, at, s.unreadCardIds, s.newPass) < 0
       ? m.refuseEachNewCardWasAlreadyShown()
@@ -408,7 +431,11 @@ const REFUSALS: Readonly<
   "cards.minimize-all": (s) => {
     if (s.view !== "home") return m.refuseSettingsIsOpen();
     if (changesOff(s.thisMac) && isView(s.thisMac)) return changesOffWords(s.thisMac);
-    return shownEntry(s) || cardsPutAside(s).length > 0 ? null : m.refuseNoCardIsShownOrPutAside();
+    if (shownEntry(s) || cardsPutAside(s).length > 0) return null;
+    const held = cardsHeldAside(s).length;
+    return held > 0
+      ? m.refuseNoCardInThisProjectIsPutAside({ count: held })
+      : m.refuseNoCardIsShownOrPutAside();
   },
   "cards.done": (s, facts) =>
     cardRefusal(s) ?? (facts.answerDoneReady ? null : m.refuseThisCardHasNoDoneOrGot()),
@@ -486,6 +513,8 @@ const REFUSALS: Readonly<
     facts.taskMove ? null : m.refuseShowAStartedTaskThatCanMove(),
   "task.switch-model": (_s, facts) =>
     facts.taskSwitchModel ? null : m.refuseShowAStartedTaskThatCanSwitchModel(),
+  "cards.review-model": (_s, facts) =>
+    facts.cardsReviewModel ? null : m.refuseShowACardWithAModelMenu(),
   "task.close-done": (_s, facts) =>
     facts.taskCloseDone ? null : m.refuseShowAStartedTasksRecordFirst(),
   "task.edit-tags": (_s, facts) =>
@@ -526,6 +555,12 @@ const REFUSALS: Readonly<
   },
   "cards.sound": (s, facts) =>
     cardRefusal(s) ?? (facts.soundStrip ? null : m.refuseThisCardIsPlayingNoSound()),
+  "cards.capture-allow": (s, facts) =>
+    cardRefusal(s) ?? (facts.captureAllow ? null : m.refuseNoCardAsksForCapture()),
+  "cards.capture-not-now": (s, facts) =>
+    cardRefusal(s) ?? (facts.captureNotNow ? null : m.refuseNoCardAsksForCapture()),
+  // From anywhere, Settings included: a camera or microphone that is on can always be stopped.
+  "cards.capture-stop": (_s, facts) => (facts.captureOn ? null : m.refuseNoCaptureIsOn()),
   "settings.open": (s) => (s.view === "settings" ? m.refuseSettingsIsAlreadyOpen() : null),
   // From anywhere, Settings included: it goes to the Keyboard tab.
   "settings.keyboard": () => null,
@@ -571,6 +606,7 @@ const REFUSALS: Readonly<
         ? null
         : m.refuseNoMessageToRevert(),
   "settings.runbooks": () => null,
+  "settings.community": () => null,
   "runbooks.open-folder": (s) =>
     isView(s.thisMac) && !s.thisMac.homeSettings
       ? m.refuseRunbooksFolderOn({ computer: s.thisMac.name })
@@ -600,6 +636,7 @@ const REFUSALS: Readonly<
   "automation.pause-all": () => null,
   // This window's own music, wherever the first mate lives.
   "ambient.toggle": () => null,
+  "private.toggle": () => null,
   "ambient.style": () => null,
   "crew-grouping.computer": () => null,
   "crew-grouping.project": () => null,

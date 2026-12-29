@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "waiting-heavy-run-words",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Reminders about work still waiting to run no longer say it is running",
+      "body": "When a crewmate's heavy work, such as an install, waits in a computer's line for room, its reminders now say the work has not started yet, how long it has waited and on which computer, why it waits and how many runs are ahead of it. Before, they said the work was still running, even after it had waited an hour, so a crewmate could wait on work that had not begun. Your first mate's view of the crew says the same. Work that started at once gets the same reminders as before.",
+      "noPicture": "No screen changes: the words change in the reminders the app sends crewmates and in what the first mate reads about the crew.",
+      "noDocsSite": "The docs site does not describe the reminders a crewmate gets about its background work, so no page goes stale.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

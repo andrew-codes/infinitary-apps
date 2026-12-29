@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-card-catalog-file",
+      "reason": "The phone apps' card and panel pages read the word catalog from one file each app keeps beside them instead of a copy inside each page's script; cards and panels look and read the same."
+    }
+  ]
+}

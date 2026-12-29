@@ -26,6 +26,8 @@ import {
   type CodexRequest,
   type CodexStandIn,
   codexStandInRuntime,
+  filledTokens,
+  fillingUpdate,
   startCodexStandIn,
 } from "../../../tests/helpers/codexDialect";
 import { codingSpec } from "../../../tests/helpers/codingSession";
@@ -130,6 +132,8 @@ const ROW =
   "The crew verified the saved draft, re-ran the checks on the batch, and kept the task records current.\n";
 /** About `tokens` of status rows, in the stand-in's count. */
 const rows = (tokens: number) => ROW.repeat(Math.ceil((tokens * 4) / ROW.length));
+/** Short of where the size check first summarizes on the 500,000-token window. */
+const NEAR_FULL = 455_000;
 
 /** Grow the conversation in operational updates until its last request was about `target` tokens. */
 async function grow(session: ModelSession, target: number): Promise<void> {
@@ -176,16 +180,12 @@ it("ends a nearly full seat's turn as the context limit when its reply is cut fo
       return { text: CUT_WORDS, stop: "length", output: asked };
     return { text: "Aye.", stop: "complete" };
   }, "seat");
-  // Filled in updates of 10,000 tokens, past where the size check summarizes, until a reply is
-  // trimmed while the message still fits the window's measure.
-  const trimmed = (sent: { requests: CodexRequest[] }) =>
-    sent.requests.some(
-      (request) => !request.summary && (request.maxOutputTokens ?? 0) < FIRSTMATE_MAX_OUTPUT_TOKENS,
-    );
-  let sent = await promptOnce(seat, rows(10_000));
-  for (let turn = 0; turn < 60 && !trimmed(sent); turn++)
-    sent = await promptOnce(seat, rows(10_000));
-  const { events, requests } = sent;
+  // Filled short of 483,616 tokens, past which Pi would try its own summary before the message
+  // too. One message then passes 487,712, where Pi's clamp trims the reply, and still fits the
+  // window's measure, which counts the text without the request's JSON.
+  for (let turn = 0; turn < 100 && filledTokens(service) < 482_000; turn++)
+    await promptOnce(seat, rows(fillingUpdate(service, 470_000)));
+  const { events, requests } = await promptOnce(seat, rows(6_500));
   // The size check's summary failed and the message went anyway; Pi's clamp trimmed the reply,
   // which the service cut, and Pi's own summary after it was rejected too.
   expect(requests.map((request) => request.summary)).toEqual([true, false, true]);
@@ -218,7 +218,7 @@ it("drops a crewmate's reply cut for lack of room when Pi's summary makes room a
     [false, CATALOG?.maxTokens],
   ]);
   expect(failures(events)).toEqual([]);
-  expect(events).toContainEqual({ type: "context_compacted", turn: "goes-on" });
+  expect(events).toContainEqual({ type: "context_compacted", turn: "goes-on", retry: true });
   expect(closings(events)).toEqual([FULL]);
 });
 
@@ -404,11 +404,11 @@ it("answers the message when its request bound cuts the summary written before i
     },
   );
   let cut: { events: SessionEvent[]; requests: CodexRequest[] } | undefined;
-  for (let turn = 0; !cut && turn < 80; turn++) {
+  for (let turn = 0; !cut && turn < 100; turn++) {
     const fromEvent = seat.events.length;
     const fromRequest = service?.requests.length ?? 0;
     const prompt = seat.session.prompt(
-      `[fm-op] context (not the user)\n${rows(10_000)}\nturn ${turn}`,
+      `[fm-op] context (not the user)\n${rows(fillingUpdate(service, NEAR_FULL))}\nturn ${turn}`,
     );
     let settled = false;
     void prompt.finally(() => {
@@ -429,7 +429,8 @@ it("answers the message when its request bound cuts the summary written before i
   expect(failures(cut?.events ?? [])).toEqual([]);
   expect(closings(cut?.events ?? [])).toEqual(["Aye."]);
   // The next message is the context limit at once: its conversation's summary cannot be written.
-  const next = await promptOnce(seat, `[fm-op] context (not the user)\n${rows(10_000)}`);
+  // One row, since a message past the window ends on its own size instead.
+  const next = await promptOnce(seat, `[fm-op] context (not the user)\n${ROW}`);
   expect(next.requests).toEqual([]);
   expect(failures(next.events)).toEqual([
     expect.objectContaining({

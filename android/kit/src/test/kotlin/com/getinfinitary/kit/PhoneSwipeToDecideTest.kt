@@ -1,8 +1,10 @@
 package com.getinfinitary.kit
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,13 +26,15 @@ class PhoneSwipeToDecideTest {
 
     private fun action(
         id: String, label: String, default: Boolean = false, declines: Boolean = false, danger: Boolean = false,
-        variant: String? = null, effect: Map<String, Any>? = null, critique: Boolean = false,
+        variant: String? = null, effect: Map<String, Any>? = null, critique: Boolean = false, advise: Boolean = false, confirmDiscard: Boolean = false,
     ): JsonElement = json(buildMap {
         put("id", id); put("label", label)
         if (default) put("default", true)
         if (declines) put("declines", true)
         if (danger) put("danger", true)
         if (critique) put("critique", true)
+        if (advise) put("advise", true)
+        if (confirmDiscard) put("confirmDiscard", true)
         variant?.let { put("variant", it) }
         effect?.let { put("effect", it) }
     })
@@ -79,9 +83,11 @@ class PhoneSwipeToDecideTest {
         }
     }
 
-    /** The real merge card (crewmateCards.ts): Discard carries only `danger: true`. */
+    /** The merge card as the computer sends it (crewmateCards.ts): Discard is marked danger and never `declines`. */
     @Test fun aMergeCardsDiscardOpensAOneRowRedMenu() {
-        val discard = action("discard", "Discard", declines = true, danger = true)
+        val discard = action(
+            "discard", "Discard", danger = true, confirmDiscard = true, effect = mapOf("kind" to "settle", "mode" to "discard"),
+        )
         val merge = action("merge", "Merge", default = true, effect = mapOf("kind" to "merge"))
         val merging = card(actions = listOf(discard, merge))
         assertEquals(PhoneSwipeOutcome.PressAction(merge), PhoneSwipeDecision.resolve(merging, main, PhoneSwipeCardState()))
@@ -102,8 +108,11 @@ class PhoneSwipeToDecideTest {
         )
     }
 
-    /** #426: a throw only decides, so the plan's Critique is in no menu and its tap flies nothing off. */
-    @Test fun critiqueIsNeverThrownAndItsTapLeavesTheCard() {
+    /**
+     * #426: a throw only decides, so the plan's Critique is in no menu; its tap sends the card away until its critique is
+     * in (the captain's choice on the critiqued plan's card), so it flies the card down as any other button does.
+     */
+    @Test fun critiqueIsNeverThrownAndItsTapFliesTheCardDown() {
         val abandon = action("abandon", "Abandon", declines = true)
         val later = action("defer", "Save and defer")
         val critique = action("critique", "Critique", critique = true)
@@ -114,9 +123,24 @@ class PhoneSwipeToDecideTest {
             PhoneSwipeOutcome.OpenMenu(listOf(PhoneSwipeMenuRow(later, false), PhoneSwipeMenuRow(abandon, false))),
             PhoneSwipeDecision.resolve(plan, other, PhoneSwipeCardState()),
         )
-        assertNull(PhoneSwipeDecision.tapDirection(critique, plan))
+        assertEquals(PhoneSwipeTapDirection.Downward, PhoneSwipeDecision.tapDirection(critique, plan))
         val lone = card(actions = listOf(abandon, critique, approve))
         assertEquals(PhoneSwipeOutcome.PressAction(abandon), PhoneSwipeDecision.resolve(lone, other, PhoneSwipeCardState(showsBack = true)))
+    }
+
+    /**
+     * The ask, an "advise" button on review finding cards "somewhat similar to critique": Advise sits just before the
+     * finding's default, a tap flies the card down, and no throw presses or lists it.
+     */
+    @Test fun adviseIsNeverThrownAndItsTapFliesTheCardDown() {
+        val leave = action("leave", "Leave it")
+        val advise = action("advise", "Advise", advise = true)
+        val fix = action("fix", "Fix it", default = true)
+        val finding = card(actions = listOf(leave, advise, fix))
+        assertEquals(listOf("leave", "advise", "fix"), PhoneSwipeDecision.footerOrder(finding).map { it["id"].text })
+        assertEquals(PhoneSwipeTapDirection.Downward, PhoneSwipeDecision.tapDirection(advise, finding))
+        assertEquals(PhoneSwipeOutcome.PressAction(fix), PhoneSwipeDecision.resolve(finding, main, PhoneSwipeCardState()))
+        assertEquals(PhoneSwipeOutcome.PressAction(leave), PhoneSwipeDecision.resolve(finding, other, PhoneSwipeCardState(showsBack = true)))
     }
 
     @Test fun aNotePressesItsButtonOneWayAndGoesAsideTheOther() {
@@ -128,7 +152,7 @@ class PhoneSwipeToDecideTest {
     /** INF-14156: a note's button takes no press until its body draws, so a throw toward it waits too and says why. */
     @Test fun aNoteThrowWaitsForItsBody() {
         val note = card(noteDone = "Got it")
-        val undrawn = PhoneSwipeCardState(revealed = false)
+        val undrawn = PhoneSwipeCardState(revealed = PhoneCardDraw.of(supported = true, drawn = false, stopped = false).ready)
         assertEquals(PhoneSwipeOutcome.Resist(PhoneSwipeBlockReason.Unavailable), PhoneSwipeDecision.resolve(note, main, undrawn))
         assertEquals(PhoneSwipeWait.Loading, PhoneSwipeWait.of(note, undrawn, inReach = true))
         assertEquals(PhoneSwipeOutcome.PutAside, PhoneSwipeDecision.resolve(note, other, undrawn))
@@ -288,15 +312,15 @@ class PhoneSwipeToDecideTest {
     /**
      * Formal verification, bounded check of INF-9611's second rule: "a held choice is sent at most once, and never after
      * Undo, after its card changed or closed, or after the phone lost its computer". Every sequence of five events from
-     * eight - a new hold, Undo, the hold's own timer, an older hold's timer, a flush (leaving the app, the next throw or a
-     * button), the card changing, the card closing, reach lost: 8^5 = 32,768 sequences.
+     * nine - a new hold, Undo, the hold's own timer, an older hold's timer, a flush (leaving the app, the next throw or a
+     * button), only the checks line rewritten, the card changing, the card closing, reach lost: 9^5 = 59,049 sequences.
      */
     @Test fun aHeldChoiceGoesAtMostOnceAndNeverAfterItWasTakenBack() {
         class Tracker { var sent = 0; var undone = false; var changed = false; var lost = false }
-        val events = listOf("hold", "undo", "timer", "stale-timer", "flush", "changed", "closed", "lost")
-        val total = 1 shl 15
+        val events = listOf("hold", "undo", "timer", "stale-timer", "flush", "strip", "changed", "closed", "lost")
+        val total = 59_049
         for (code in 0 until total) {
-            val path = (0 until 5).map { events[(code shr (3 * it)) and 7] }
+            val path = generateSequence(code) { it / 9 }.take(5).map { events[it % 9] }.toList()
             val hold = PhoneSwipeHold<String>()
             val trackers = mutableMapOf<Long, Tracker>()
             var current: Long? = null
@@ -306,18 +330,23 @@ class PhoneSwipeToDecideTest {
                 val effect = when (event) {
                     "hold" -> {
                         made++
-                        val (token, effect) = hold.hold(PhoneSwipeCardVersion("c-$made", "o-1", body = "b-1"), "Merge", "c-$made")
+                        val (token, effect) = hold.hold(PhoneSwipeCardVersion("c-$made", "o-1", face = "o-1"), "Merge", "c-$made")
                         stale = current; current = token; trackers[token] = Tracker(); effect
                     }
                     "undo" -> { hold.current?.let { trackers.getValue(it.token).undone = true }; hold.undo() }
                     "timer" -> current?.let { hold.timerFired(it) } ?: PhoneSwipeHold.Effect.None
                     "stale-timer" -> stale?.let { hold.timerFired(it) } ?: PhoneSwipeHold.Effect.None
                     "flush" -> hold.flush()
+                    // The same card read again, as after the computer rewrote only its fact strip.
+                    "strip" -> {
+                        val held = hold.current
+                        hold.stackChanged(listOfNotNull(held?.version)).also { assertEquals("a strip rewrite leaves the choice held", held, hold.current) }
+                    }
                     "changed" -> {
                         val held = hold.current
                         if (held == null) hold.stackChanged(emptyList()) else {
                             trackers.getValue(held.token).changed = true
-                            hold.stackChanged(listOf(held.version.copy(offerId = "o-2", body = "b-changed")))
+                            hold.stackChanged(listOf(held.version.copy(offerId = "o-2", face = "o-2")))
                         }
                     }
                     "closed" -> { hold.current?.let { trackers.getValue(it.token).changed = true }; hold.stackChanged(emptyList()) }
@@ -334,6 +363,59 @@ class PhoneSwipeToDecideTest {
                 }
             }
         }
+    }
+
+    /**
+     * The iPhone kit's `PhoneCardStrip.json`: one merge card as the computer's own card service and strip code wrote it,
+     * before and after a minute's strip rewrite and after its author's revision.
+     */
+    private fun stripCard(name: String) = iosFixture("PhoneCardStrip.json")[name] as JsonObject
+
+    /** The captain: "the first time i swiped it, it came back by itself after a few seconds. and i had to swipe again". */
+    @Test fun aHeldChoiceGoesWhenOnlyTheChecksLineWasRewritten() {
+        val before = PhoneCard.read(stripCard("before"))
+        val after = PhoneCard.read(stripCard("stripRewritten"))
+        assertNotEquals(before.body, after.body)
+        val hold = PhoneSwipeHold<String>()
+        val (token, _) = hold.hold(PhoneSwipeCardVersion.of(before), "Merge", "merge")
+        assertEquals(PhoneSwipeHold.Effect.None, hold.stackChanged(listOf(PhoneSwipeCardVersion.of(after))))
+        assertEquals("merge", (hold.timerFired(token) as PhoneSwipeHold.Effect.Send).entry.payload)
+
+        val revised = PhoneSwipeHold<String>()
+        revised.hold(PhoneSwipeCardVersion.of(before), "Merge", "merge")
+        assertTrue(revised.stackChanged(listOf(PhoneSwipeCardVersion.of(PhoneCard.read(stripCard("revised"))))) is PhoneSwipeHold.Effect.Dropped)
+    }
+
+    /**
+     * Formal verification, bounded check: a held choice is kept exactly when nothing but the checks line changed. Every
+     * combination of a rewritten strip, a new offer, the author's story joining, and a changed lifecycle, current update and
+     * buttons, on the recorded card with and without an offer: 2^6 x 2 = 128 cases. Without an offer the offer cannot change
+     * and the body is the face, so there a rewritten strip is a changed card.
+     */
+    @Test fun onlyTheChecksLineLeavesACardUnchanged() {
+        val before = stripCard("before")
+        var cases = 0
+        for (hasOffer in listOf(true, false)) {
+            fun card(changed: Int): PhoneCard {
+                val fields = before.toMutableMap()
+                if (changed and 1 != 0) fields["body"] = stripCard("stripRewritten").getValue("body")
+                if (!hasOffer) fields.remove("offerId") else if (changed and 2 != 0) fields["offerId"] = json("another-offer")
+                if (changed and 4 != 0) fields["theirs"] = json(mapOf("story" to "0f3c"))
+                if (changed and 8 != 0) fields["lifecycleId"] = json("another-lifecycle")
+                if (changed and 16 != 0) fields["currentUpdateId"] = json("another-update")
+                if (changed and 32 != 0) fields["actions"] = json(before["actions"].list.drop(1))
+                return PhoneCard.read(JsonObject(fields))
+            }
+            for (changed in 0 until 64) {
+                cases++
+                val hold = PhoneSwipeHold<String>()
+                val (token, _) = hold.hold(PhoneSwipeCardVersion.of(card(0)), "Merge", "merge")
+                hold.stackChanged(listOf(PhoneSwipeCardVersion.of(card(changed))))
+                val kept = if (hasOffer) changed and 1.inv() == 0 else changed and 2.inv() == 0
+                assertEquals("change $changed, offer $hasOffer", kept, hold.timerFired(token) is PhoneSwipeHold.Effect.Send)
+            }
+        }
+        assertEquals(128, cases)
     }
 
     @Test fun aHoldDropsItsChoiceWhenTheComputerGoesOutOfReach() {

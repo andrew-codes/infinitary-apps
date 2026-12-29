@@ -287,7 +287,11 @@ describe("an outside action's moment (INF-14081's plan, part step-moment)", () =
       expect(task).toContain(said);
     expect(h.tasks.list().some((row) => row.title === "Reply on the issue 1")).toBe(false);
     const update = await declare(h, "update_task", "work", "none", 2);
-    for (const said of ["moment merge", "moment tag", "update_task hold with on_event"])
+    for (const said of [
+      "moment merge",
+      "moment tag",
+      "infinitary-task-axi update hold with on_event",
+    ])
       expect(update).toContain(said);
     const step = await declare(h, "merge card", "nothing", "none", 3);
     for (const said of ["at_merge true", "moment tag", "waits_for naming an outside event"])

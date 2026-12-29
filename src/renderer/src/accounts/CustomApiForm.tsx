@@ -1,5 +1,6 @@
 import { type AccountBudget, type BudgetPeriod, budgetCounts, SPEND_PERIODS } from "@shared/budget";
 import {
+  CUSTOM_PROTOCOL_NAMES,
   type CustomApiAddress,
   type CustomApiConnectInput,
   type CustomApiView,
@@ -27,7 +28,6 @@ import {
 } from "./customApiFailures";
 import "./customApi.css";
 import type { CustomFileDefinition, CustomHomeConnection } from "@shared/customApiFile";
-import { HERE } from "@shared/deviceNames";
 import { formatList, formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { BUDGET_PERIOD_WORDS, typedBudgetUsd } from "../settings/BudgetSheet";
@@ -128,6 +128,7 @@ export function CustomApiForm({
   place,
   openPrice,
   budget,
+  preset,
 }: {
   original?: CustomApiView;
   /** A command to review in place of the saved allowance reader; nothing saves it until Save and approval. */
@@ -145,6 +146,12 @@ export function CustomApiForm({
    * file's are, while that computer types its own key and secret values.
    */
   fromHome?: { name: string; definition: CustomHomeConnection };
+  /**
+   * A new connection's name and address filled in for a known server, such
+   * as OpenAI for Live voice: focus starts on the key, and the server's model
+   * list is fetched once a key is typed and focus leaves it.
+   */
+  preset?: { label: string; baseUrl: string };
   /** First setup asks which model Firstmate answers with once the connection is saved. */
   firstSetup?: boolean;
   onClose: () => void;
@@ -179,8 +186,18 @@ export function CustomApiForm({
   const id = useId();
   const defined = (fromFile ?? fromHome)?.definition;
   const locked = Boolean(defined);
-  const [label, setLabel] = useState(defined?.label ?? original?.label ?? "");
-  const [baseUrl, setBase] = useState(defined?.baseUrl ?? original?.baseUrl ?? "");
+  const [label, setLabel] = useState(defined?.label ?? original?.label ?? preset?.label ?? "");
+  const [baseUrl, setBase] = useState(
+    defined?.baseUrl ?? original?.baseUrl ?? preset?.baseUrl ?? "",
+  );
+  const presetFocus = useRef(Boolean(preset));
+  // After the dialog's own first focus, so the key field keeps it.
+  useEffect(() => {
+    if (!presetFocus.current) return;
+    presetFocus.current = false;
+    const frame = requestAnimationFrame(() => document.getElementById(`${id}-key`)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [id]);
   const [protocol, setProtocol] = useState<CustomApiView["protocol"]>(
     defined?.protocol ?? original?.protocol ?? "openai-completions",
   );
@@ -225,6 +242,7 @@ export function CustomApiForm({
       reasoningProfile: line.reasoningProfile,
       statedReasoning: line.statedReasoning,
       name: line.name,
+      providerName: line.providerName,
       prices: priceText(line.cost),
       profileChosen: true,
       cacheRetention: line.cacheRetention,
@@ -248,12 +266,14 @@ export function CustomApiForm({
           statedReasoning,
           cacheRetention,
           name,
+          providerName,
           cost,
         }) => ({
           reasoningProfile,
           reasoningChoice,
           statedReasoning,
           name,
+          providerName,
           prices: priceText(cost),
           profileChosen: true,
           cacheRetention,
@@ -431,7 +451,10 @@ export function CustomApiForm({
     );
   };
   /** A name or price is no part of the model's check, so the line keeps its state. */
-  const describeModel = (uiId: string, change: Pick<FormModel, "name" | "prices">) => {
+  const describeModel = (
+    uiId: string,
+    change: Pick<FormModel, "name" | "providerName" | "prices">,
+  ) => {
     edited("models");
     setRowErrors(({ [uiId]: _, ...rest }) => rest);
     setModels((current) =>
@@ -517,6 +540,7 @@ export function CustomApiForm({
             statedReasoning,
             cacheRetention,
             name,
+            providerName,
             prices,
           }) => {
             const cost = typedCost(prices);
@@ -535,6 +559,7 @@ export function CustomApiForm({
               ...(statedReasoning ? { statedReasoning } : {}),
               cacheRetention,
               ...(name?.trim() ? { name: name.trim() } : {}),
+              ...(providerName?.trim() ? { providerName: providerName.trim() } : {}),
               ...(cost && cost !== "invalid" ? { cost } : {}),
               ...fileModelFacts(defined, id.trim()),
             };
@@ -848,7 +873,13 @@ export function CustomApiForm({
               if (placed.at === "row")
                 rows[row.uiId] = {
                   text: placed.text,
-                  at: placed.reasoning ? "reasoning" : category === "limits" ? "sizes" : "model",
+                  at: placed.reasoning
+                    ? "reasoning"
+                    : placed.cache
+                      ? "cache"
+                      : category === "limits"
+                        ? "sizes"
+                        : "model",
                 };
               // Checks still in flight when one stops may fail the same way; the first says why.
               else if (!stopped) {
@@ -1043,7 +1074,7 @@ export function CustomApiForm({
                       {approved("exception")
                         ? ` · ${CUSTOM_EXCEPTION_WORDS.line}`
                         : network
-                          ? ` · ${customNetworkLabel(network, who)}`
+                          ? ` · ${customNetworkLabel(network, place?.who)}`
                           : ""}
                     </>
                   ) : (
@@ -1187,10 +1218,13 @@ export function CustomApiForm({
                     edited("key");
                     setKey(event.target.value);
                   }}
+                  onBlur={() => {
+                    if (preset && key.trim() && listed === undefined && !busy) fetchModels();
+                  }}
                 />
                 {place && (
                   <span className="fm-custom-hint">
-                    {m.accountsCustomApiKeyGoesTo({ who, here: HERE.This })}
+                    {m.accountsCustomApiKeyGoesTo({ who, here: m.placeThisComputerLead() })}
                   </span>
                 )}
               </>
@@ -1226,12 +1260,11 @@ export function CustomApiForm({
                 );
               }}
             >
-              {/* i18n-exempt: the API protocols' own names */}
-              <option value="openai-completions">Chat Completions</option>
-              {/* i18n-exempt: the API protocols' own names */}
-              <option value="openai-responses">Responses</option>
-              {/* i18n-exempt: the API protocols' own names */}
-              <option value="anthropic-messages">Anthropic Messages</option>
+              {Object.entries(CUSTOM_PROTOCOL_NAMES).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
             </select>
           </div>
         </div>

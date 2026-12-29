@@ -40,6 +40,10 @@ export class SomeoneHere {
     return this.ownWord !== undefined;
   }
 
+  atHome(): boolean {
+    return this.ownWord === true;
+  }
+
   any(): boolean {
     if (this.ownWord) return true;
     for (const word of this.words.values()) if (word.here ?? word.front) return true;

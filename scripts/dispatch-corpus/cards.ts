@@ -5,6 +5,7 @@
  * never a table of reserved ids.
  */
 
+import { type CardRowEnding, typedRowEnding } from "../../src/core/storage/cardRowEnding.ts";
 import { LEGACY_CLOSE_CONTROL_IDS } from "../../src/shared/cardLeave.ts";
 import { migrateLegacyActions } from "../../src/shared/legacyCardActions.ts";
 import type { CardRow } from "./fleetTables.ts";
@@ -90,8 +91,9 @@ const HOST_WITHDRAWALS = new Set([
 ]);
 
 /**
- * What a resolved card says, read off the card's OWN actions rather than a
- * table of reserved ids:
+ * What a resolved card says. A row saved with its typed ending
+ * (`resolved_how`, `resolved_by`) reads by that alone. A row saved before
+ * it reads off the card's OWN actions rather than a table of reserved ids:
  *
  * - the stored `chosen_action` naming one of the card's declared actions is
  *   the captain choosing it;
@@ -109,6 +111,9 @@ export function resolutionOf(
     resolved_at?: number | null;
     chosen_action?: string | null;
     actions_json?: string | null;
+    /** The row's typed ending (`cardRowEnding.ts`); absent in a profile exported before it. */
+    resolved_how?: string | null;
+    resolved_by?: string | null;
   },
   /**
    * The record's own `card_resolved` row, when the timeline has one. Its
@@ -120,6 +125,12 @@ export function resolutionOf(
   options: { legacy?: boolean } = {},
 ): "open" | "acted" | "dismissed" | "retired" {
   if (card.resolved_at === null || card.resolved_at === undefined) return "open";
+  const typed = typedRowEnding({
+    chosen_action: card.chosen_action ?? "",
+    resolved_how: card.resolved_how,
+    resolved_by: card.resolved_by,
+  });
+  if (typed) return resolutionOfEnding(typed);
   if (event && event.actor !== "captain") return "retired";
   const chosen = card.chosen_action;
   const declared = declaredActionsOf(card.actions_json);
@@ -142,6 +153,27 @@ export function resolutionOf(
   if (chosen && declared.some((action) => action.id === chosen)) return "acted";
   if (!chosen || chosen === CAPTAIN_DISMISS) return "dismissed";
   return "retired";
+}
+
+/**
+ * A typed ending, which says who ended the card and how, so no spelling of
+ * `chosen_action` decides it: an author may declare an id spelled `close`,
+ * `duplicate` or like a withdrawal reason. A reply that settled a decision
+ * is the captain's answer in their words; a sign-off under a saved answer
+ * is its author's close, which the captain never chose.
+ */
+function resolutionOfEnding(ending: CardRowEnding): "acted" | "dismissed" | "retired" {
+  switch (ending.how) {
+    case "chose":
+      return ending.by === "captain" ? "acted" : "retired";
+    case "settled":
+      return "acted";
+    case "note-read":
+    case "answer-done":
+      return "dismissed";
+    default:
+      return "retired";
+  }
 }
 
 /**

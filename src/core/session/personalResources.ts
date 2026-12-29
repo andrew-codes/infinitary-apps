@@ -19,7 +19,12 @@ export const PERSONAL_INSTRUCTION_FILES = [
   ".codex/AGENTS.md",
 ] as const;
 export const PERSONAL_FILE_BYTES = 128 * 1024;
-export type PersonalResourceDigests = { instructions: string | null; skills: string };
+/**
+ * `skills` is null when the project's own skill names, which leave a
+ * person's skill of the same name out, were read only in part: the digest
+ * would then say the skills changed when only the read did.
+ */
+export type PersonalResourceDigests = { instructions: string | null; skills: string | null };
 export type PersonalResources = {
   instructions?: ProjectInstructions;
   skills: { name: string; dir: string }[];
@@ -52,6 +57,24 @@ export async function personalPluginSource(
   return spec.personalRoot !== undefined
     ? { kept: true }
     : { enabled: await readEnabledClaudePlugins() };
+}
+
+/** The digests of a set worked out from `partial` project skill names. */
+export function digestsFrom(
+  digests: PersonalResourceDigests,
+  partial: boolean,
+): PersonalResourceDigests {
+  return partial ? { ...digests, skills: null } : digests;
+}
+
+/** Whether two sets differ as far as both were read. */
+export function personalResourcesChanged(
+  before: PersonalResourceDigests | undefined,
+  now: PersonalResourceDigests | undefined,
+): boolean {
+  if (!before || !now) return before !== now;
+  if (before.instructions !== now.instructions) return true;
+  return before.skills !== null && now.skills !== null && before.skills !== now.skills;
 }
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");

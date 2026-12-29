@@ -6,6 +6,18 @@
     "one": "{count} Aufgabe in {project} wird jetzt lokal erledigt, ohne Pull Request.",
     "other": "{count} Aufgaben in {project} werden jetzt lokal erledigt, ohne Pull Request."
   },
+  "projectsFolderCopyStranded": "Die Arbeitskopie unter {copy} gehört zu einem Projektordner, der nicht mehr unter {folder} liegt, daher blieb sie, wie sie ist. Wenn der Ordner verschoben wurde, gib seinen neuen Ort unter Einstellungen → Projekte ein.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} nutzt jetzt den verschobenen Ordner. {count} offene Aufgabe ist mitgekommen.",
+    "other": "{project} nutzt jetzt den verschobenen Ordner. {count} offene Aufgaben sind mitgekommen."
+  },
+  "projectsFolderHoldsSignIns": "{path} enthält eigene Anmeldungen oder Schlüssel der App, die nie kopiert werden: Nenne einen Ordner, der sie nicht enthält.",
+  "projectsFolderIsFile": "{path} ist eine Datei, kein Ordner: Nenne den Ordner des Projekts.",
+  "projectsFolderLacksWork": "Dieser Ordner enthält die Arbeit von {tasks} nicht, daher wurde nichts geändert. Wähle den verschobenen Ordner, nicht eine andere Kopie des Projekts.",
+  "projectsFolderMoveFirst": "Verschieb zuerst den Ordner des Projekts; hier den Ordner zu ändern verschiebt nie Dateien.",
+  "projectsFolderNotBundled": "{path} konnte nicht gebündelt werden: {reason}.",
+  "projectsForgeAccountUpdate": "{name} muss aktualisiert werden, bevor er an einem Projekt arbeiten kann, das eines von mehreren Konten auf seinem Code-Host verwendet.",
   "projectsHost": "der Host des Projekts",
   "projectsMoveAfterNew": "Ein eigenes Projekt ({key})",
   "projectsMoveAfterRevive": "Wieder ein eigenes Projekt ({key})",
@@ -94,6 +106,9 @@
   "projectsSetupDeliveryDirectPr": "Pull Requests",
   "projectsSetupDeliveryLocalOnly": "Lokal zusammengeführt",
   "projectsSetupDeliveryQueuePr": "Gebündelte Pull Requests",
+  "projectsSetupFolderElsewhere": "Beim Hinzufügen wird der Ordner von {computer} in deinen Projektordner kopiert: jeder Branch und jedes Tag sowie die Dateien, die sich seit dem letzten Commit geändert haben. Dateien, die git ignoriert, etwa .env, bleiben dort. Der Ordner auf {computer} bleibt, wie er ist, und bekommt nichts von der Arbeit der Crew.",
+  "projectsSetupFolderElsewherePlain": "Beim Hinzufügen wird der Ordner von {computer} in deinen Projektordner kopiert, seine Dateien als erster Commit der Kopie. Nur Dateien, die seine .gitignore nennt, bleiben dort. Der Ordner auf {computer} bleibt, wie er ist, und bekommt nichts von der Arbeit der Crew.",
+  "projectsSetupFolderOrigin": "Sein origin, {address}, ist ein Ordner auf {computer}. Die Kopie behält es deshalb als Remote {remote} und beginnt mit „Lokal zusammengeführt“.",
   "projectsSetupLeftFolder": "Sein Ordner liegt noch in deinem Projektordner, daher verknüpft das Hinzufügen diesen Ordner, statt das Projekt ein zweites Mal zu klonen.",
   "projectsSetupPanels": {
     "plural": "count",

@@ -9,6 +9,7 @@ import { type ConnectionGuardHandle, startConnectionGuard } from "@core/browser/
 import type { HostBrowserOpen, HostBrowserPage, HostDownloadOutcome } from "@core/host";
 import { systemPolicyIo } from "@core/policy/readPolicy";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { NO_CLIPBOARD } from "../../../../tests/helpers/chromeEngineSite";
 import { scratchDir } from "../../../../tests/helpers/scratchDirs";
 import { type ChromeEngine, createChromeEngine } from "./chromeEngine";
 import { readInstalledBrowserPolicy } from "./chromePolicy";
@@ -38,13 +39,6 @@ const chrome =
 
 // Each case starts its own Chrome; the forced extension's install comes first.
 vi.setConfig({ testTimeout: 90_000 });
-
-const NO_CLIPBOARD = {
-  readText: () => "",
-  keep: () => undefined,
-  clear: () => undefined,
-  empty: () => true,
-};
 
 const site = { server: undefined as Server | undefined, port: 0 };
 /** The extension the policy forces: its packed file and its id, made by the installed Chrome. */

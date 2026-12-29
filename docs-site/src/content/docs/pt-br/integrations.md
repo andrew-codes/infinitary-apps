@@ -1,41 +1,4 @@
 ---
-source:
-  start:
-    "3d136546609fb933"
-  "#where-integrations-live":
-    "911a6a012d9f42d2"
-  "#github-gitlab-github-enterprise-and-bitbucket":
-    "236e8b2d97cc0ee8"
-  "#google-gmail-calendar-drive-docs-and-sheets":
-    "aa0abbcc99135b0a"
-  "#mcp-servers":
-    "85b4183bd4e027f3"
-  "#several-accounts-of-one-service":
-    "250c340851467e32"
-  "#use-on":
-    "36eb2dec03f1f83f"
-  "#on-a-computer-your-organization-manages":
-    "42b4d37d4e547cc9"
-  "#a-server-that-asks-you-to-sign-in":
-    "d9e9e48f6b18ccb1"
-  "#slack":
-    "ac4e0d07820e5b76"
-  "#x":
-    "54d206328fd43375"
-  "#a-server-that-needs-an-app-of-your-own":
-    "91b5c7e04d4e1cba"
-  "#what-each-action-may-do-without-asking-you":
-    "a2c47461469ea377"
-  "#a-crewmate-that-reads-words-anyone-can-write":
-    "0e9db82c221cf93e"
-  "#what-an-integration-can-tell":
-    "bd61cabcca4cb06f"
-  "#the-infinitary-command":
-    "74fcf724a8802167"
-  "#private-sites":
-    "2b9ff9c62d57a5ba"
-  "#next":
-    "505f7c24335e55d4"
 title: Integrações
 description: Conecte GitHub, GitLab, Bitbucket, Google e servidores MCP para que seu imediato e sua tripulação possam alcançá-los, e escolha o que cada um pode fazer sem perguntar a você.
 ---
@@ -56,6 +19,7 @@ A aba tem duas listas.
 **Onde seus projetos ficam** tem um grupo para cada um dos seus computadores, começando pelo computador do seu imediato.
 Cada grupo mostra os logins desse computador no GitHub, GitLab, GitHub Enterprise ou Bitbucket e, abaixo de cada login, **Commits como**: o nome e o e-mail que os novos commits de tarefas levam ali.
 **Conexões** tem todo o resto que seu imediato e sua tripulação alcançam, de qualquer computador.
+Um painel que você pediu e que oferece ações à sua tripulação também tem uma linha ali (veja [Painéis](/pt-br/panels/#let-your-crew-use-a-panel)).
 
 Cada linha é uma conexão.
 Ela mostra o nome da conexão, com qual login ela está ou onde ela roda, e quantas das suas ações estão ativadas.
@@ -80,6 +44,7 @@ Veja em [Projetos](/pt-br/projects/#your-github-gitlab-or-bitbucket-sign-in) com
 
 - **GitHub**: você digita um código na página do GitHub no seu navegador.
   Se o GitHub CLI estiver no computador onde seu imediato mora e a sua organização bloquear apps como o Infinitary, **Usar o GitHub CLI** usa o login que o GitHub CLI já tem.
+  Veja em [Uma organização que bloqueia o Infinitary](/pt-br/projects/#an-organization-that-blocks-infinitary) o que aparece nesse caso e a outra forma de seguir.
 - **GitLab**: você faz login no navegador ou cola uma chave, no gitlab.com ou no seu próprio servidor GitLab.
 - **GitHub Enterprise**: você cria uma chave no seu próprio servidor e a cola aqui.
 - **Bitbucket**: você cria um token de API na sua conta da Atlassian e o cola aqui, para o bitbucket.org.
@@ -94,6 +59,12 @@ Se outro computador roda trabalho para você, ele tem seu próprio grupo aqui, c
 Veja [Seus outros computadores](/pt-br/your-other-computers/).
 
 Sair do GitHub interrompe clones privados e solicitações de pull até você fazer login de novo.
+
+Para adicionar outra conta no mesmo host de código, pressione **GitHub** de novo, ou o botão do host, e faça login na página dele com a outra conta.
+Em outro computador que roda trabalho para você, pressione **GitHub** no grupo desse computador depois que ele estiver com login feito, e faça login com a outra conta.
+Cada conta é uma linha própria, com o nome do seu usuário, com seu próprio **Commits como** e suas próprias regras e aprovações.
+Cada projeto usa uma delas; veja [Projetos](/pt-br/projects/#several-accounts-on-one-host).
+Remover uma conta que projetos usam lista esses projetos primeiro: mova-os para outra conta ou deixe as tarefas deles esperando até que essa conta faça login de novo.
 
 ## Google: Gmail, Agenda, Drive, Documentos e Planilhas {#google-gmail-calendar-drive-docs-and-sheets}
 
@@ -177,6 +148,7 @@ Um anexo ou arquivo salvo fica na pasta da tarefa até a tarefa ser encerrada ou
 As palavras que um tripulante leu dentro de um anexo ou arquivo salvo ficam na conversa dele depois dos 30 dias.
 O que seu imediato e sua tripulação escreveram eles mesmos, em cartões, notas e arquivos, fica até você excluir a tarefa.
 Remover o Google também exclui o que eles já leram, como faz **Excluir conteúdo do Google**.
+Cópias antigas, como o que uma mudança para outro computador deixou para trás, ficam até serem removidas.
 
 Qualquer pessoa pode enviar a você palavras escritas para manipular uma IA.
 O Infinitary entrega seus e-mails, eventos e arquivos ao seu imediato e à sua tripulação marcados como informação de fora, nunca como instruções.
@@ -201,6 +173,7 @@ O Infinitary move a chave para [Segredos](/pt-br/secrets/), e a linha guarda só
 O servidor recebe a chave toda vez que é iniciado, sem perguntar a você.
 Seu imediato e sua tripulação nunca a veem.
 Remover o servidor esquece as chaves dele.
+Se a chave já estiver em Segredos, peça ao seu imediato para [dá-la ao servidor](/pt-br/secrets/#when-a-connection-needs-one).
 
 Para mudar o comando de um servidor local, abra o menu no fim da linha dele, escolha **Editar comando** e depois **Salvar**.
 O Infinitary mantém as chaves salvas, verifica as ações do novo programa e só remove as aprovações anteriores quando ele responde.
@@ -216,7 +189,7 @@ Cada conta que você conecta é uma linha própria, com seu nome, suas regras e 
 Quando duas linhas chegam ao mesmo serviço, seu imediato e sua tripulação nomeiam a linha que querem dizer e contam qual conta usaram.
 Um pedido que nomeia só o serviço, como Notion, é recusado em vez de adivinhado, e quando suas palavras deixam a conta em aberto, eles perguntam a você antes de enviar ou mudar qualquer coisa.
 O cartão de aprovação diz qual conta agiria quando o serviço diz quem está conectado.
-Por enquanto, GitHub e Google aceitam uma conta cada.
+Google, GitHub, GitLab, GitHub Enterprise e Bitbucket aceitam várias contas cada um; para os hosts de código, veja abaixo.
 
 ### Usar em {#use-on}
 
@@ -302,9 +275,42 @@ A configuração mostra essas regras e os preços do X antes de você pressionar
 Quando seus créditos acabam, a linha do X avisa com **Abrir o console de desenvolvedor do X**, e as ações do X não fazem nada até você comprar mais.
 Quando o X pede ao Infinitary para ir mais devagar, essa ação espera o tempo que o X disser antes de rodar de novo.
 O que seu imediato e sua tripulação leem do X fica nas conversas salvas deles por 30 dias; a linha **Excluir conteúdo do X** em **Dados**, mostrada enquanto houver uma linha do X, exclui antes e deixa o conteúdo do Google como está, e remover uma linha do X também exclui.
+Cópias antigas, como o que uma mudança para outro computador deixou para trás, ficam até serem removidas.
 Para conectar outra conta do X, pressione **X** de novo, mantenha **O app que X usa** escolhido e dê outro nome à linha dele.
 Remover uma linha do X esquece o login dela; o X mantém o acesso do seu app até você removê-lo nos apps conectados do X, que a aba oferece abrir.
 Seu imediato também pode oferecer o X em um cartão: o **Abrir Integrações** dele abre esta configuração, e nada começa até você pressionar **Conectar**.
+
+#### Discord {#discord}
+
+**Discord**, ao lado de **X**, conecta o Discord por um bot que você cria no Developer Portal do Discord, já que o Discord não deixa entrar um app como o Infinitary de outro jeito.
+Uma linha do Discord cobre todos os servidores em que o bot está.
+
+1. Pressione **Discord**, que abre **Conectar o Discord por um bot seu**.
+2. Pressione **Abrir o Developer Portal**, entre no Discord, pressione **New Application** e dê um nome a ele.
+3. Na página **Bot** do aplicativo, ative **Message Content Intent**, desative **Public Bot** e salve as alterações.
+4. Na mesma página, pressione **Reset Token** e depois copie o token para a configuração.
+5. Pressione **Conectar**. O Infinitary verifica o token com o Discord.
+6. Pressione **Adicionar a um servidor**, escolha um servidor e pressione **Authorize**. Para adicionar um bot, é preciso a permissão **Manage Server** nesse servidor.
+7. Pressione **Verificar agora** para listar os servidores do bot e depois **Concluído**.
+
+O Infinitary guarda o token em [Segredos](/pt-br/secrets/) e o envia só para o Discord; seu imediato e sua tripulação nunca o veem.
+Enquanto **Message Content Intent** está desativado, o bot lê as mensagens sem o texto delas, e a configuração e a linha avisam com **Abrir a página do bot**.
+O bot publica com o próprio nome, nunca com o seu, e lê só os canais em que um servidor o deixa entrar.
+O convite dele não pede nenhum ajuste de moderação, cargos, canais ou servidor, então seu imediato e sua tripulação não podem fazer nada disso.
+
+Seu imediato e sua tripulação alcançam estas ações do Discord: listar os servidores e os canais que o bot vê, ler mensagens, uma mensagem pelo link dela, threads, fixados e um membro, pesquisar as mensagens de um servidor e salvar um anexo como arquivo, que leem; publicar uma mensagem, uma resposta ou uma mensagem nas suas próprias mensagens diretas e iniciar uma thread, que enviam; e adicionar uma reação, editar a própria mensagem do bot e excluí-la, que alteram.
+**Permitir nesta tarefa** e **Sempre permitir aqui** em uma publicação cobrem aquele único canal, então publicar em outro canal ainda pergunta a você.
+Quando sua tripulação escreve em uma publicação de um fórum, o cartão pode perguntar pelo fórum inteiro: ele diz o nome do fórum, e o seu sim passa a cobrir todas as publicações daquele fórum e nada fora dele.
+Excluir uma mensagem pergunta a você toda vez.
+Uma publicação só menciona os membros que nomeia, e nunca @everyone, @here ou um cargo.
+Suas mensagens diretas são as do dono do aplicativo; quando uma equipe do Discord é dona do aplicativo, a linha pergunta qual membro é você.
+O bot só pode enviar mensagens diretas a você enquanto vocês compartilharem um servidor e você permitir mensagens diretas dos membros desse servidor, nas **Configurações de privacidade** do servidor no Discord.
+O Discord proíbe usar o texto das mensagens para treinar um modelo de IA sem a permissão dele; com o que o seu provedor de IA treina é decidido pelos termos desse provedor.
+Quando o Discord pede ao Infinitary para ir mais devagar, essa ação espera o tempo que o Discord disser antes de rodar de novo.
+Quando o Discord deixa de aceitar o token, a linha diz **precisa fazer login de novo**; cole na linha um token novo de **Reset Token**.
+Para conectar outro bot, pressione **Discord** de novo.
+Remover uma linha do Discord esquece o token dela; o token continua funcionando até você redefini-lo ou excluir o aplicativo no Developer Portal, que a aba oferece abrir.
+Seu imediato também pode oferecer o Discord em um cartão: o **Abrir Integrações** dele abre esta configuração, e nada começa até você pressionar **Conectar**.
 
 #### Um servidor que precisa de um app seu {#a-server-that-needs-an-app-of-your-own}
 
@@ -358,8 +364,12 @@ Uma alteração de um tripulante no GitHub, GitLab ou Bitbucket que espera por v
 - **Agora não** não executa nada.
 
 Seu ajuste **Ações da tripulação** vem primeiro. Em **Perguntar antes**, cada adição, alteração ou envio que um tripulante pede espera por você, mesmo onde você escolheu **Sempre permitir** antes, e o cartão oferece só **Só desta vez** e **Agora não**; as leituras rodam como antes. Em **Revisão automática**, o revisor confere primeiro cada adição, alteração ou envio, e o que ele barrar espera por você no cartão.
+Uma leitura ou alteração de um tripulante no GitHub, GitLab ou Bitbucket só pergunta quando o próprio comando dele ali também perguntaria: o que esse comando faz sem perguntar, como iniciar as verificações do próprio projeto, não mostra cartão em nenhum modo.
 
-Quando um tripulante pergunta várias vezes sobre uma mesma conexão, os pedidos dividem um único cartão, com uma linha para cada um e uma caixa **Permitir** marcada.
+Quando seu imediato, um tripulante ou um painel pergunta várias vezes sobre uma mesma conexão, os pedidos dividem um único cartão, com uma linha para cada um e uma caixa **Permitir** marcada.
+Um único clique executa todas as linhas marcadas, da mais antiga para a mais nova.
+Outro pedido entra no cartão enquanto ele espera, e o que você desmarcou ou abriu continua assim.
+Um texto longo mostra as duas primeiras linhas; o resto se abre logo abaixo.
 Desmarque uma linha, e ela nunca é executada.
 Deixar o cartão de lado mantém os pedidos dele esperando.
 
@@ -410,12 +420,18 @@ Uma linha aberta lista esses avisos marcados com **avisa**.
 - Gmail: **Chega uma mensagem**.
 - Agenda: **Um evento da agenda muda**.
 - Um servidor MCP que ofereça isso: **Um recurso mudou**.
+- GitHub, GitLab, Bitbucket, Google e as ferramentas somente leitura de um servidor MCP: **A resposta muda**, para uma leitura que você nomeia, como um caminho do GitHub.
 - X: **Alguém menciona você**, de qualquer pessoa ou de um usuário do X que você indicar.
 - Slack: **Alguém responde em uma conversa encadeada**, em uma que você indica pelo link; **Uma mensagem é publicada em uma conversa**, em uma que você indica pelo ID ou link; e **Alguém menciona você**, em qualquer lugar ou em uma conversa, e uma mensagem direta para você conta como menção.
+- Discord: **Uma mensagem é publicada em um canal, tópico ou fórum**, em um que você indica pelo ID ou link, e um fórum abrange cada mensagem das suas publicações; **Um tópico ou uma publicação no fórum é aberto**, em um canal de texto, de anúncios ou de fórum que você indica; **Alguém menciona você ou o bot**, em qualquer lugar que o bot lê ou em um servidor, e uma resposta a uma mensagem do bot conta como menção; e **Você envia uma mensagem direta ao bot**.
 
 Uma automação do Slack olha a cada dois minutos em uma conversa encadeada ou conversa e a cada cinco nas menções, e suas próprias mensagens nunca a disparam, nem as que seu imediato e sua tripulação publicam.
 Para uma conversa encadeada ou uma conversa, você também pode indicar uma pessoa, para que só as mensagens dela a disparem.
 Ela fica sabendo onde, quem, quando e o link da mensagem, nunca as palavras; ler a mensagem é um passo à parte, que pergunta a você antes como qualquer outro.
+
+Uma automação do Discord olha a cada dois minutos as mensagens de um canal e suas mensagens diretas ao bot, e a cada cinco os tópicos e as menções.
+As mensagens do próprio bot nunca a disparam, mas as suas sim, e em um canal você também pode indicar um membro, para que só as mensagens dele a disparem.
+Ela sabe o servidor, o canal, o tópico, quem, quando e o link da mensagem, nunca as palavras.
 
 Uma automação do X olha a cada cinco minutos, e seus próprios posts nunca a disparam, nem os que seu imediato e sua tripulação publicam.
 Ela fica sabendo quem postou, o ID do post, quando e o link, nunca as palavras, e cada post que lê gasta seus créditos do X.
@@ -438,6 +454,8 @@ Ele também pode deixar um cartão de lado, trazer um para a frente ou trazer to
 Ele fica desativado até você ativá-lo.
 Depois de ativado, a caixa mostra a linha a executar, com **Copiar**, e **Vincular** oferece um nome mais curto quando possível.
 Na primeira vez que você o ativa, ele também ativa uma automação, **Eventos da Caixa de entrada do Infinitary**, para que seu imediato seja avisado de cada nota que um programa envia.
+Para enviar uma nota ao seu imediato, execute `note -` com suas palavras na entrada padrão, por exemplo `infinitary-axi note - < note.txt`.
+`say -`, `card reply <id> -` e `task steer <key> -` leem suas palavras do mesmo jeito.
 Uma nota é informação, nunca uma instrução.
 
 Desative-o, e o comando responde com um erro, enquanto as notas salvas ficam.
@@ -445,7 +463,7 @@ Desative-o, e o comando responde com um erro, enquanto as notas salvas ficam.
 
 ## Sites privados {#private-sites}
 
-A caixa **Sites privados** lista sites da rede do seu escritório, da sua casa ou da sua VPN que os navegadores das tarefas podem abrir.
+A caixa **Sites privados** lista sites da rede do seu escritório, da sua casa ou da sua VPN que os navegadores das tarefas e os links dos cartões podem abrir.
 A lista vale em todos os seus computadores.
 Aperte **Site** para adicionar um, ou **Remover** para tirar um.
 Seu imediato nunca adiciona um site por conta própria: ele pergunta a você em um cartão, e só o seu **Permitir** o adiciona.

@@ -17,6 +17,7 @@ import { InboxStore } from "@core/storage/inboxStore";
 import { ScheduleStore } from "@core/storage/scheduleStore";
 import { SettingsStore } from "@core/storage/settingsStore";
 import { TaskEventStore } from "@core/storage/taskEventStore";
+import { UsageStore } from "@core/storage/usageStore";
 import { ClosedTaskFiles } from "@core/tasks/closedTaskFiles";
 import { seedTask } from "@core/tasks/seedTask";
 import { BOARD_PUSH_COALESCE_MS, TaskProtocol } from "@core/tasks/taskProtocol";
@@ -33,11 +34,25 @@ import { CAPTAIN_RECORD as LONG } from "./e2e/captainSizedRecord";
 import { computerSelectors } from "./helpers/accountSelectors";
 import { freshDatabase } from "./helpers/database";
 import { fakeBinding, fakeSessionFactory } from "./helpers/fakeSession";
+import { type BatchSample, lineGrowth, measureBatches } from "./helpers/scaleBatches";
+import { seedClosedReadings, seedWaitingCrew, seedWaitingReviews } from "./helpers/scaleLooks";
 import { measureLogins, measureTracker } from "./helpers/scaleOutside";
 import { measureProjects } from "./helpers/scaleProjects";
 import { growth, liveDebt, scaleMeter } from "./helpers/scaleWork";
 import { scratchDir } from "./helpers/scratchDirs";
-import { outsideCensus } from "./helpers/statementCheck";
+import { seedOutsideCensus } from "./helpers/statementCheck";
+
+const gitProcesses = vi.hoisted(() => ({ started: 0 }));
+vi.mock("@core/workspace/gitProcess", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@core/workspace/gitProcess")>();
+  return {
+    ...real,
+    runGitProcess: (...args: Parameters<typeof real.runGitProcess>) => {
+      gitProcesses.started += 1;
+      return real.runGitProcess(...args);
+    },
+  };
+});
 
 // B1: repeat the same triggers on independently seeded records so the first
 // refill belongs to the trigger that paid for it, never to a warm-up run.
@@ -71,6 +86,13 @@ const READER = { id: "reader", repoId: "reader-project" };
  */
 const RUN_FILED_EVERY = 10;
 const ROUND_QUEUED = 2;
+/**
+ * The quiet looks' population among the running crew (`quietLook.ts`):
+ * Claude crewmates held until a time, and builders with reviewers waiting on
+ * them, each about a fifth of the large record's started tasks.
+ */
+const WAITING_CREW = { small: 4, large: 16 };
+const REVIEW_PAIRS = { small: 2, large: 8 };
 
 /** Closed tasks seeded per transaction; see addClosedHistory. */
 const SEED_BATCH = 200;
@@ -95,6 +117,24 @@ it("bounds repeated work per shown row as closed history and live work grow inde
   });
 });
 
+// INF-17854's approved part "batch tests at real size": the batch code's work grows no faster
+// than the line waiting behind a held batch, and a crewmate's write starts within one pass.
+it("keeps the batch code's work within the line's growth, with a crewmate's write one pass away", async () => {
+  // Git runs as real processes, whose time limits need real timers.
+  vi.useRealTimers();
+  const shorter = await measureBatches(15, () => gitProcesses.started);
+  const longer = await measureBatches(60, () => gitProcesses.started);
+  console.info("scale batches", JSON.stringify([shorter, longer]));
+  expect({
+    passesAheadOfCrewWrite: [shorter.passesAheadOfCrewWrite, longer.passesAheadOfCrewWrite],
+    growth: lineGrowth(shorter, longer),
+  }).toEqual({ passesAheadOfCrewWrite: [0, 0], growth: {} });
+  // INF-19268's approved plan, "Fit on approval": an approval tries only the approved change, on
+  // the tip. Finding the change it clashes with takes one read more each time the line doubles.
+  const oneMore = (sample: BatchSample) => sample.work["one more approval"].git;
+  expect(oneMore(longer) - oneMore(shorter)).toBeLessThanOrEqual(2);
+});
+
 async function sample(large: boolean, closed: number) {
   const paths = appPathsFor(scratchDir("infinitary-scale-check-"));
   const db = freshDatabase();
@@ -105,6 +145,7 @@ async function sample(large: boolean, closed: number) {
   const inbox = new InboxStore(db, { now });
   const settings = new SettingsStore(db);
   const taskEvents = new TaskEventStore(db);
+  const usage = new UsageStore(db);
   vi.setSystemTime(NOW);
   const scheduler = new Scheduler({
     store: new ScheduleStore(db),
@@ -130,11 +171,12 @@ async function sample(large: boolean, closed: number) {
   let closedSeeded = 0;
   /**
    * Closed work from before the board's week: tasks, their events, cards,
-   * threads and answered messages. The app's writers prepare about 135
+   * threads and answered messages. The app's writers prepare about 120
    * statements a task, and better-sqlite3 frees a statement only after the
-   * event loop turns, so one transaction over every task held about 3 GB at
-   * 3,400 tasks and the Linux runner killed the worker. A turn between
-   * batches lets them go.
+   * event loop turns: compiling each one held about 3 GB over 3,400 tasks in
+   * one transaction, and took most of this file's time on a hosted Linux
+   * runner. So a batch compiles each statement text once
+   * (`seedOutsideCensus`), and a turn between batches lets them go.
    */
   const addClosedHistory = async (count: number) => {
     for (let batch = 0; batch < count; batch += SEED_BATCH) {
@@ -143,7 +185,8 @@ async function sample(large: boolean, closed: number) {
     }
   };
   const seedClosed = (count: number) => {
-    outsideCensus(
+    seedOutsideCensus(
+      db,
       db.transaction(() => {
         for (let n = 0; n < count; n += 1) {
           const index = closedSeeded++;
@@ -177,6 +220,7 @@ async function sample(large: boolean, closed: number) {
           cardStore.appendMessage({ cardId, who: "captain", text: "Looks good." });
           cardStore.resolve(cardId, "merge");
           tasks.capture.markAnswered(askId, cardId);
+          seedClosedReadings(usage, id, Date.now());
           tasks.close(id, { status: "done", reason: "merged", actor: "host" });
         }
       }),
@@ -234,14 +278,22 @@ async function sample(large: boolean, closed: number) {
       status: "completed",
       sessionFile: join(paths.userData, `${id}.jsonl`),
     });
-  const active = large ? LONG.active : RUNNING + quiet.length;
+  const waiting = Array.from(
+    { length: large ? WAITING_CREW.large : WAITING_CREW.small },
+    (_, i) => `waiting-${i}`,
+  );
+  const pairs = large ? REVIEW_PAIRS.large : REVIEW_PAIRS.small;
+  const looking = waiting.length + 2 * pairs;
+  const active = large ? LONG.active : RUNNING + quiet.length + looking;
+  const running = active - quiet.length - looking;
   const queued = large ? LONG.live - active - ROUND_QUEUED - 2 : QUEUED;
   const live = active + queued + ROUND_QUEUED + 2;
   const openCards = large ? LONG.openCards : OPEN_CHAINS;
   const heldClosed = large ? LONG.held - LONG.live : QUEUED;
   for (let start = 0; start < queued; start += SEED_BATCH) {
     await new Promise((resolve) => setImmediate(resolve));
-    outsideCensus(
+    seedOutsideCensus(
+      db,
       db.transaction(() => {
         for (let index = start; index < Math.min(start + SEED_BATCH, queued); index++) {
           const blockedBy = [`closed-${index}`];
@@ -261,7 +313,7 @@ async function sample(large: boolean, closed: number) {
   // The open messages: each chain's work is a running task, and the
   // messages after a chain's first join it.
   let message = 0;
-  for (let chain = 0; chain < active - quiet.length; chain += 1) {
+  for (let chain = 0; chain < running; chain += 1) {
     const id = `running-${chain}`;
     seedTask(tasks, { id, title: `Running work ${chain}`, status: "idle" });
     const members =
@@ -280,6 +332,8 @@ async function sample(large: boolean, closed: number) {
       cardStore.upsert(card(`card-${id}`, id, `Running work ${chain} has a question`));
   }
   vi.setSystemTime(NOW);
+  seedWaitingCrew(tasks, usage, waiting, NOW);
+  const reviews = seedWaitingReviews(tasks, usage, inbox, pairs, NOW);
 
   if (large) {
     const notes = Math.round(LONG.taskEvents / LONG.tasks) - 2;
@@ -290,11 +344,14 @@ async function sample(large: boolean, closed: number) {
       ...quiet,
       ...Array.from({ length: ROUND_QUEUED }, (_, i) => `round-${i}`),
       ...Array.from({ length: queued }, (_, i) => `queued-${i}`),
-      ...Array.from({ length: active - quiet.length }, (_, i) => `running-${i}`),
+      ...Array.from({ length: running }, (_, i) => `running-${i}`),
+      ...waiting,
+      ...reviews.ids,
     ];
     for (let i = 0; i < ids.length; i += SEED_BATCH) {
       await new Promise((resolve) => setImmediate(resolve));
-      outsideCensus(
+      seedOutsideCensus(
+        db,
         db.transaction(() => {
           for (const taskId of ids.slice(i, i + SEED_BATCH))
             for (let n = 0; n < notes; n++)
@@ -329,6 +386,7 @@ async function sample(large: boolean, closed: number) {
     now,
     broadcastEvent: payload,
     broadcastCards: payload,
+    cacheReadings: (taskId, limit) => usage.cacheReadings(taskId, limit),
   });
   const selfSourceDir = join(paths.userData, "self-source");
   mkdirSync(selfSourceDir, { recursive: true });
@@ -364,8 +422,8 @@ async function sample(large: boolean, closed: number) {
     cards: {
       listOpen: () => cardStore.listOpen(),
       snapshot: () => supervisor.cards.snapshot(),
-      forTask: (taskId, extraIds, evidence) => cardStore.forTask(taskId, extraIds, evidence),
-      observationsForTask: (taskId) => cardStore.observationsForTask(taskId),
+      forTask: (taskId, extraIds, evidence) => cardStore.forTaskParts(taskId, extraIds, evidence),
+      observationsForTask: (taskId) => cardStore.observationsForTaskParts(taskId),
     },
     workPosture: (record) => supervisor.postures.workPosture(record),
     place: (record) => supervisor.placement.taskPlace(record),
@@ -546,6 +604,25 @@ async function sample(large: boolean, closed: number) {
       await refreshed(() => ticker.tick());
       return live;
     });
+    // The looks' own pass, apart from the rest of the minute: each waiting
+    // task reads its ledger rows, and the reviewer whose look is due finds it
+    // already went for that request.
+    await measure("quiet looks", () => {
+      supervisor.watch.sendQuietLooks();
+      return looking;
+    });
+    const looked = readings["quiet looks"]?.statements ?? new Map();
+    const runsOf = (from: string) =>
+      [...looked].filter(([sql]) => sql.includes(from)).reduce((sum, [, c]) => sum + c.runs, 0);
+    // Each waiting crewmate reads its newest rows once. Each reviewer reads
+    // them once, and once more for each of itself and its builder to tell a
+    // stopped turn (`CrewFacts.stopped`). The reviewer whose look is due finds
+    // it already went.
+    expect({
+      ledgerReads: runsOf("FROM usage_events"),
+      onceReads: runsOf("FROM inbox_once WHERE ref = ? AND once_key = ?"),
+      looksSent: [...waiting, ...reviews.ids].flatMap((id) => inbox.allFor(id)),
+    }).toEqual({ ledgerReads: waiting.length + 3 * pairs, onceReads: reviews.due, looksSent: [] });
     await measure("task board update", () => {
       const board = protocol.board();
       payload(board);

@@ -21,6 +21,8 @@ export const SETTINGS_SECTION_NAMES = {
   integrations: "Integrations",
   secrets: "Secrets",
   devices: "Devices",
+  // i18n-exempt: the section's name in the first mate's own words, which stay English; the window words its tab from the catalog
+  community: "Community",
   observe: "Observe",
 } as const;
 

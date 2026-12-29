@@ -3,6 +3,7 @@ import {
   decodeContext,
   drained,
   fakeClockEachTest,
+  heldContext,
   setup,
 } from "../../../tests/helpers/firstmateHarness";
 
@@ -98,7 +99,8 @@ describe("the project filter on a first mate input", () => {
     // Ask again and the Crewmate tab's line send no filter of their own.
     void f.agent.converse({ text: "and file the other one" });
     await drained(f.session, 2);
-    expect(decodeContext(f.session.prompts[1] as string).project_filter).toContain(
+    // A filter that stays put is not sent again (INF-16819): the model still holds it.
+    expect(heldContext(f.session.prompts.slice(0, 2) as string[]).project_filter).toContain(
       `${scratch.key} "${scratch.name}" - the project filter`,
     );
   });
@@ -113,6 +115,6 @@ describe("the project filter on a first mate input", () => {
     await vi.waitFor(() => expect(f.agent.isBusy()).toBe(false));
     void f.agent.converse({ text: "and the signup bug", projectFilter: null });
     await drained(f.session, 2);
-    expect(decodeContext(f.session.prompts[1] as string).project_filter).toBeUndefined();
+    expect(heldContext(f.session.prompts.slice(0, 2) as string[]).project_filter).toBeUndefined();
   });
 });

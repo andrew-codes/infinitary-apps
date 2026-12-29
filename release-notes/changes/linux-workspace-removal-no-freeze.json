@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "linux-workspace-removal-no-freeze",
+      "kind": "fix",
+      "area": "other",
+      "title": "Removing a large folder from your panels' workspace no longer freezes Infinitary on Linux",
+      "body": "When your first mate runs on Linux, deleting a folder with many thousands of files from the workspace that holds your panels or your own runbooks no longer stops Infinitary answering for several seconds, and a stop asked in that time is heard. Installed packages and a repository's history in those folders are no longer watched at all.",
+      "noPicture": "Nothing on screen changes: the app keeps answering while the folder is removed.",
+      "noDocsSite": "No docs site page describes how the workspace's folders are watched or this freeze.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

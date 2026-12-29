@@ -9,6 +9,7 @@ import {
   observationEvidence,
   type SameFiles,
   validationConsentWords,
+  validationEffectActsAt,
   validationEvidenceSchema,
 } from "./liveValidation";
 
@@ -64,7 +65,13 @@ export function liveValidationSummary(
   const approvals = state.permissions.flatMap((permission) => {
     const { request, scenario } = permission;
     const source = validationConsentWords(permission);
-    if (!source || request.kind === "gap" || (request.kind === "effect" && request.head !== head))
+    // An approved validation write counts at the later versions it carries to.
+    if (
+      !source ||
+      request.kind === "gap" ||
+      (request.kind === "effect" &&
+        (head === undefined || !validationEffectActsAt(permission, head)))
+    )
       return [];
     return [
       {

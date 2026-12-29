@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "call-line-dismiss",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Dismiss the line a dropped call leaves under the message box",
+      "body": "When a call drops or cannot start, the line under the message box that says why now has Dismiss beside Call again, Try again or Open settings, so you can put it away without calling. On the iPhone, iPad and Android apps it is an × at the end of the line. Before, the line stayed until you called again or sent a message.",
+      "picture": {
+        "dark": "call-line-dismiss-dark.webp",
+        "light": "call-line-dismiss-light.webp",
+        "alt": "The message box with the line The call dropped. under it, and Dismiss beside Call again at its end"
+      },
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "held-batch-waits-for-its-fix",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A held batch waits for its fix instead of running checks it already failed",
+      "body": "When a batch of your approved changes is held on failed checks and its repair sends a change back, or the fix's next version is still being checked, the batch now waits for the fix. Before, it could run the version that failed again, or combine your changes again without the fix, spending a check run certain to fail before the fix arrived.",
+      "noPicture": "Nothing on screen changes: the batch simply starts fewer check runs that would fail.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

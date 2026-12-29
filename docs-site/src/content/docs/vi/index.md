@@ -1,13 +1,4 @@
 ---
-source:
-  start:
-    "dd5e4d499e16b2ff"
-  "#how-a-task-goes":
-    "d7909d8012fdfc1e"
-  "#your-own":
-    "f3732e6db15a8581"
-  "#next":
-    "f5989e32022b6bee"
 title: Infinitary là gì
 description: Infinitary là studio AI của riêng bạn, một ứng dụng máy tính nơi một thuyền phó và một thủy thủ đoàn gồm các thủy thủ AI làm việc ngay trên máy tính của bạn.
 ---

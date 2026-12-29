@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "failure-ends-accepted-gap",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A check seen to fail ends the yes that let it go without live proof",
+      "body": "When you let a careful change go on without live proof of one check, and that check is later seen to fail, the crewmate now records the failure and your earlier yes ends. A later version that still cannot prove the check asks you again. Before, a check that needed your approval of a sign-in or a cost could not be recorded as failing until you gave it, so your earlier yes carried on to later versions.",
+      "noPicture": "No view changes: the existing card asking which checks may go on without live proof can now come up again after a failure.",
+      "noDocsSite": "The tasks and crewmates page already says the crewmate asks you which checks may go on without live proof when a check cannot run; this fix makes that hold again once the check has failed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

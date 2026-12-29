@@ -128,7 +128,7 @@ describe("the store", () => {
     expect(signIns.view().signIns[0]).toMatchObject({ login: "octo", commitIdentity: identity });
     expect(() => signIns.setCommitIdentity(host, null, revision)).toThrow("connection");
     store.replace(host, record);
-    expect(signIns.commitIdentity(host)).toBeNull();
+    expect(signIns.commitNames(host).commitsAs).toBeNull();
     expect(() => signIns.setCommitIdentity(host, identity, revision)).toThrow("connection");
   });
 
@@ -161,6 +161,7 @@ describe("signing in", () => {
     expect(view.signIns).toEqual([
       {
         host: "github.com",
+        key: "github.com",
         name: "GitHub",
         login: "octo",
         state: "ok",
@@ -171,7 +172,16 @@ describe("signing in", () => {
       },
     ]);
     expect(store.read("github.com")).toMatchObject({ token: "gho_new", login: "octo" });
-    expect(changes).toEqual([{ host: "github.com", name: "GitHub", from: "none", to: "ok" }]);
+    expect(changes).toEqual([
+      {
+        host: "github.com",
+        key: "github.com",
+        login: "octo",
+        name: "GitHub",
+        from: "none",
+        to: "ok",
+      },
+    ]);
     expect(JSON.stringify(pushed)).not.toContain("gho_new");
   });
 
@@ -273,7 +283,16 @@ describe("signing in", () => {
     signIns.signOut("github.com");
     expect(existsSync(join(root, "github.com"))).toBe(false);
     expect(signIns.view().signIns).toEqual([]);
-    expect(changes).toEqual([{ host: "github.com", name: "GitHub", from: "unknown", to: "none" }]);
+    expect(changes).toEqual([
+      {
+        host: "github.com",
+        key: "github.com",
+        login: null,
+        name: "GitHub",
+        from: "unknown",
+        to: "none",
+      },
+    ]);
   });
 });
 
@@ -302,7 +321,14 @@ describe("health, through the five rules", () => {
     await signIns.checkHealth();
     expect(signIns.view().signIns[0]?.state).toBe("needs_reauth");
     expect(changes).toEqual([
-      { host: "github.com", name: "GitHub", from: "unknown", to: "needs_reauth" },
+      {
+        host: "github.com",
+        key: "github.com",
+        login: "octo",
+        name: "GitHub",
+        from: "unknown",
+        to: "needs_reauth",
+      },
     ]);
   });
 
@@ -844,6 +870,8 @@ describe("a key sign-in to a host on the person's own server", () => {
   function serverHarness(options: {
     whoAmI?: (host: string, token: string) => Promise<ForgeWhoAmI>;
     projectHosts?: KnownForgeHost[];
+    onAccountAdded?: (host: string, account: string) => void;
+    recordsNoAccount?: (host: string) => boolean;
   }) {
     const asked: { host: string; token: string }[] = [];
     const server: ForgeServer = {
@@ -875,6 +903,8 @@ describe("a key sign-in to a host on the person's own server", () => {
         servers: [server],
         projectHosts: () => options.projectHosts ?? [],
         onSignedIn: (entry) => known.push(entry),
+        ...(options.onAccountAdded ? { onAccountAdded: options.onAccountAdded } : {}),
+        ...(options.recordsNoAccount ? { recordsNoAccount: options.recordsNoAccount } : {}),
         projectsOn: () => 1,
         push: (view) => pushed.push(view),
         onHealthChange: (change) => changes.push(change),
@@ -905,12 +935,20 @@ describe("a key sign-in to a host on the person's own server", () => {
     });
     expect(h.known).toEqual([{ host: "github.corp.example", kind: "github" }]);
     expect(h.changes).toEqual([
-      { host: "github.corp.example", name: "github.corp.example", from: "none", to: "ok" },
+      {
+        host: "github.corp.example",
+        key: "github.corp.example",
+        login: "mona",
+        name: "github.corp.example",
+        from: "none",
+        to: "ok",
+      },
     ]);
     const view = signIns.view();
     expect(view.signIns).toEqual([
       {
         host: "github.corp.example",
+        key: "github.corp.example",
         name: "github.corp.example",
         login: "mona",
         state: "ok",
@@ -1025,6 +1063,8 @@ describe("a key sign-in to a host on the person's own server", () => {
     expect(signIns.stateOf("github.corp.example")).toBe("needs_reauth");
     expect(h.changes.at(-1)).toEqual({
       host: "github.corp.example",
+      key: "github.corp.example",
+      login: "mona",
       name: "github.corp.example",
       from: "ok",
       to: "needs_reauth",
@@ -1035,6 +1075,138 @@ describe("a key sign-in to a host on the person's own server", () => {
     again.signOut("github.corp.example");
     expect(again.knownHosts()).toEqual([]);
     expect(h.store.hosts()).toEqual([]);
+  });
+
+  // Several accounts on one host (docs/forge.md): a second account must never arrive while the projects
+  // the first one serves cannot be given its number, or they would move to the second.
+  function secondAccount(recordsNoAccount: boolean) {
+    const SECOND = "ghp_enterprise_key_second_0123456789";
+    const stamped: string[] = [];
+    const h = serverHarness({
+      whoAmI: async (_host, token) =>
+        token === SECOND
+          ? ({
+              state: "ok",
+              login: "hubot",
+              user: "2",
+              status: 200,
+              scopes: ["repo"],
+            } as ForgeWhoAmI)
+          : ({ state: "ok", login: "mona", status: 200, scopes: ["repo"] } as ForgeWhoAmI),
+      onAccountAdded: (_host, account) => stamped.push(account),
+      recordsNoAccount: () => recordsNoAccount,
+    });
+    return { SECOND, stamped, h };
+  }
+
+  it("takes a second account while the first account's number cannot be read when every project records its account", async () => {
+    const { SECOND, stamped, h } = secondAccount(false);
+    const signIns = h.service();
+    await signIns.signInWithKey({ kind: "github", address: "github.corp.example", key: KEY });
+    await signIns.signInWithKey({ kind: "github", address: "github.corp.example", key: SECOND });
+    expect(stamped).toEqual([]);
+    expect(signIns.view().signIns.map((signIn) => signIn.login)).toEqual(["mona", "hubot"]);
+  });
+
+  it("refuses a second account while the first account's number cannot be read, and keeps only the first", async () => {
+    const { SECOND, stamped, h } = secondAccount(true);
+    const signIns = h.service();
+    await signIns.signInWithKey({ kind: "github", address: "github.corp.example", key: KEY });
+    await expect(
+      signIns.signInWithKey({ kind: "github", address: "github.corp.example", key: SECOND }),
+    ).rejects.toThrow(
+      "Infinitary could not confirm which github.corp.example account your projects use now, so nothing changed. Try again in a moment.",
+    );
+    expect(stamped).toEqual([]);
+    expect(signIns.view().signIns.map((signIn) => signIn.login)).toEqual(["mona"]);
+  });
+});
+
+// SCR-2867's approved plan, part account-address: the account's private
+// commit address is read with who the account is at sign-in and on the
+// health read, kept with the sign-in, and never read at a session's start;
+// a GitHub CLI sign-in or a failed read keeps none.
+describe("the account's private commit address", () => {
+  const ADDRESS = { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" };
+  const reading: ForgeWhoAmI = {
+    state: "ok",
+    login: "octocat",
+    status: 200,
+    user: "583231",
+    address: ADDRESS,
+  };
+
+  it("is kept at sign-in and read from the file afterwards, with the host unreachable", async () => {
+    let answer: ForgeWhoAmI = reading;
+    const { store, pushed, service } = harness(
+      scripted({
+        whoAmI: async () => answer,
+        wait: async () => ({ outcome: "signed-in", token: "gho_new", scopes: ["repo"] }),
+      }),
+    );
+    const signIns = service();
+    await signIns.signIn("github.com");
+    const view = await pushedWhere(pushed, (next) => next.signIns.length === 1);
+    expect(view.signIns[0]?.accountAddress).toEqual(ADDRESS);
+    expect(store.read("github.com")).toMatchObject({ address: ADDRESS });
+    expect(signIns.commitNames("github.com").account).toEqual(ADDRESS);
+    answer = { state: "unavailable", reason: "unreachable" };
+    await signIns.checkHealth();
+    expect(signIns.commitNames("github.com").account).toEqual(ADDRESS);
+  });
+
+  it("is learnt by a sign-in an earlier version made, and follows a renamed account", async () => {
+    let answer: ForgeWhoAmI = reading;
+    const h = harness(scripted({ whoAmI: async () => answer }));
+    h.store.write("github.com", { token: "gho_x", scopes: [], login: "octocat", createdAt: 1 });
+    const signIns = h.service();
+    expect(signIns.commitNames("github.com").account).toBeNull();
+    await signIns.checkHealth();
+    expect(signIns.commitNames("github.com").account).toEqual(ADDRESS);
+    answer = {
+      ...reading,
+      login: "octo-renamed",
+      address: { name: "The Octocat", email: "583231+octo-renamed@users.noreply.github.com" },
+    };
+    await signIns.checkHealth();
+    expect(signIns.commitNames("github.com").account).toEqual({
+      name: "The Octocat",
+      email: "583231+octo-renamed@users.noreply.github.com",
+    });
+    // A display name edited on the host changes the address alone, and the
+    // row naming it is pushed though the state and login stay as they were.
+    answer = {
+      ...reading,
+      login: "octo-renamed",
+      address: { name: "Mona Octocat", email: "583231+octo-renamed@users.noreply.github.com" },
+    };
+    const pushes = h.pushed.length;
+    await signIns.checkHealth();
+    expect(h.pushed.slice(pushes).map((view) => view.signIns[0]?.accountAddress)).toEqual([
+      { name: "Mona Octocat", email: "583231+octo-renamed@users.noreply.github.com" },
+    ]);
+  });
+
+  it("is none when the host could not say who a new sign-in is, whatever the last one kept", async () => {
+    const { pushed, store, service } = harness(
+      scripted({
+        whoAmI: async () => ({ state: "unavailable", reason: "unreachable" }),
+        wait: async () => ({ outcome: "signed-in", token: "gho_new", scopes: ["repo"] }),
+      }),
+    );
+    store.write("github.com", {
+      token: "gho_old",
+      scopes: [],
+      login: "octocat",
+      createdAt: 1,
+      address: ADDRESS,
+    });
+    const signIns = service();
+    await signIns.signIn("github.com");
+    // The new sign-in's row, after the pushes that still show the last one.
+    const view = await pushedWhere(pushed, (next) => next.signIns[0]?.login === null);
+    expect(view.signIns[0]).not.toHaveProperty("accountAddress");
+    expect(signIns.commitNames("github.com").account).toBeNull();
   });
 });
 
@@ -1141,6 +1313,7 @@ describe("a sign-in through GitHub CLI", () => {
     expect(signIns.view().signIns).toEqual([
       {
         host: "github.com",
+        key: "github.com",
         name: "GitHub",
         login: "octo",
         state: "ok",
@@ -1151,12 +1324,49 @@ describe("a sign-in through GitHub CLI", () => {
         way: "cli",
       },
     ]);
-    expect(h.changes).toEqual([{ host: "github.com", name: "GitHub", from: "none", to: "ok" }]);
+    expect(h.changes).toEqual([
+      {
+        host: "github.com",
+        key: "github.com",
+        login: "octo",
+        name: "GitHub",
+        from: "none",
+        to: "ok",
+      },
+    ]);
     expect(await signIns.token("github.com")).toBe(CLI_TOKEN);
     expect(JSON.stringify(h.pushed)).not.toContain(CLI_TOKEN);
     expect(readFileSync(join(h.root, HEALTH_LOG), "utf8")).toContain(
       "github.com sign-in none -> ok (signed in through GitHub CLI, answered 200)",
     );
+  });
+
+  // SCR-2867's approved plan, part account-address: a GitHub CLI sign-in
+  // keeps Infinitary, even when GitHub answers the account's address.
+  it("keeps no private commit address, whatever GitHub answers or the file holds", async () => {
+    const h = cliHarness({
+      whoAmI: async () => ({
+        state: "ok",
+        login: "octocat",
+        status: 200,
+        user: "583231",
+        address: { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" },
+      }),
+    });
+    const signIns = h.service();
+    await signIns.signInWithCli("github.com");
+    await signIns.checkHealth();
+    expect(signIns.commitNames("github.com").account).toBeNull();
+    const file = join(h.root, "github.com", "sign-in.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(file, "utf8")),
+        address: { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" },
+      }),
+    );
+    expect(h.store.accountAddress("github.com")).toBeNull();
+    expect(signIns.view().signIns[0]).not.toHaveProperty("accountAddress");
   });
 
   it("asks GitHub CLI once a minute, and again at once after GitHub refuses a request", async () => {
@@ -1349,6 +1559,31 @@ describe("a sign-in through GitHub CLI", () => {
       });
       expect(await readGitHubCliToken(join(gh, "..", "nothing"), "github.com", env)).toMatchObject({
         problem: "missing",
+      });
+    });
+
+    // Several accounts on one host (docs/forge.md): GitHub CLI is asked for the account by its login.
+    it("asks GitHub CLI for one of several accounts by its login, and names a version too old to", async () => {
+      const dir = scratchDir("infinitary-gh-users-");
+      const gh = join(dir, "gh");
+      writeFileSync(
+        gh,
+        `#!/bin/sh\nif [ "$*" = "auth token --hostname github.com --user octo-work" ]; then echo gho_work_account_0123; exit 0; fi\nif [ "$*" = "auth token --hostname github.com" ]; then echo ${CLI_TOKEN}; exit 0; fi\necho "no oauth token found for github.com account $6" >&2\nexit 1\n`,
+        { mode: 0o755 },
+      );
+      const old = join(dir, "gh-2.39");
+      writeFileSync(old, `#!/bin/sh\necho "unknown flag: --user" >&2\nexit 1\n`, { mode: 0o755 });
+      const env = { PATH: process.env.PATH };
+      expect(await readGitHubCliToken(gh, "github.com", env, "octo-work")).toEqual({
+        token: "gho_work_account_0123",
+      });
+      expect(await readGitHubCliToken(gh, "github.com", env, "octo-gone")).toMatchObject({
+        problem: "none",
+      });
+      expect(await readGitHubCliToken(old, "github.com", env, "octo-work")).toEqual({
+        problem: "failed",
+        reason:
+          "GitHub CLI is older than 2.40, the first version that can sign in with one of several accounts. Update GitHub CLI, then try again.",
       });
     });
   });

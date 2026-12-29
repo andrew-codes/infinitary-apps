@@ -1,7 +1,8 @@
 import type { BatchChange } from "@shared/batches";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { AT, type Host, host, PARSER, run, write } from "../../../tests/helpers/combineHost";
-import { combine, missingCredit, pushBatch } from "./combine";
+import { cleanupsSettled } from "../workspace/git";
+import { type CombineInput, combine, missingCredit, pushBatch } from "./combine";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -11,6 +12,11 @@ vi.mock("../utilityQos", async (importOriginal) =>
 
 // Integration budget (docs/test-cohorts.md): real git against a bare host, as combine.test.ts.
 vi.setConfig({ testTimeout: 10_000 });
+
+// A fetch the combine makes leaves git's cleanup of the project running after
+// its test returns; the file's end removes the folders, so it waits for that
+// cleanup first, or the cleanup's warning lands after the test worker closed.
+afterAll(cleanupsSettled);
 
 // Intent: INF-7343's approved plan, part 1 and part 3, both ticked for Careful review by the
 // captain: the batch's commit names the change's first author with a Co-authored-by line for
@@ -260,16 +266,17 @@ describe("the credit on a batch's commit", () => {
     // The batch's own commits, written under Alice's and Carol's names, sit under both branches.
     run(at.work, "checkout", "--quiet", "-B", "fm/task-count", `origin/${BATCH}`);
     commitAs(at, BOB, "feat(report): a count row", { "src/count.ts": "// count\n" });
+    const onBatch = {
+      head: first.head,
+      members: [
+        { taskId: column.taskId, head: column.head },
+        { taskId: page.taskId, head: page.head },
+      ],
+    };
     const rebuilt = approved(at, "task-count", {
       title: "feat(report): add a count row",
       at: 3_000,
-      onBatch: {
-        head: first.head,
-        members: [
-          { taskId: column.taskId, head: column.head },
-          { taskId: page.taskId, head: page.head },
-        ],
-      },
+      onBatch,
     });
     run(at.work, "checkout", "--quiet", "-B", "fm/task-fix", `origin/${BATCH}`);
     commitAs(at, DAN, "fix(report): name the zone", { "src/zone-name.ts": "// name\n" });
@@ -285,6 +292,7 @@ describe("the credit on a batch's commit", () => {
       fixTasks: new Set(["task-fix"]),
       at: AT + 60_000,
       held: [first.head],
+      versions: [onBatch],
     });
 
     expect(result.leftOut).toEqual([]);
@@ -294,6 +302,59 @@ describe("the credit on a batch's commit", () => {
       ["task-count", { author: BOB, coAuthors: [] }],
       ["task-fix", { author: DAN, coAuthors: [] }],
     ]);
+  });
+
+  // Intent: a bug being fixed: a change approved again on the batch version that carried its
+  // earlier version goes with that version's files, so the people who wrote them are credited
+  // too, though their commits are under the batch version (docs/forge.md, "Credit on a batch's
+  // commit").
+  it("credits a change approved again on the batch version that carried it with its earlier version's people, never another change's", async () => {
+    const at = host();
+    const BATCH = "infinitary-batch/5b1e";
+    run(at.work, "checkout", "--quiet", "-B", "fm/task-column", "origin/main");
+    commitAs(at, ALICE, "feat(report): a zone column", { "src/zone.ts": "// zone\n" });
+    const column = approved(at, "task-column", { title: "feat(report): add a zone column" });
+    run(at.work, "checkout", "--quiet", "-B", "fm/task-count", "origin/main");
+    commitAs(at, BOB, "feat(report): a count row", { "src/count.ts": "// count\n" });
+    commitAs(at, CAROL, "test(report): count rows", { "src/count.test.ts": "// counted\n" });
+    const count = approved(at, "task-count", { title: "feat(report): add a count row", at: 2_000 });
+    const first = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [column, count],
+      at: AT,
+    });
+    await pushBatch({ repoDir: at.home, branch: BATCH, head: first.head, expected: null });
+    run(at.work, "fetch", "--quiet", "origin");
+    run(at.work, "checkout", "--quiet", "-B", "fm/task-count", `origin/${BATCH}`);
+    commitAs(at, DAN, "fix(report): count blank rows", { "src/blank.ts": "// blank\n" });
+    const members = [column, count].map(({ taskId, head }) => ({ taskId, head }));
+    const again = approved(at, "task-count", { title: "feat(report): add a count row", at: 3_000 });
+
+    const credited = async (change: BatchChange, input: Partial<CombineInput>) => {
+      const result = await combine({
+        repoDir: at.home,
+        defaultBranch: "main",
+        changes: [column, change],
+        at: AT + 60_000,
+        ...input,
+      });
+      return result.members.map((member) => [member.taskId, member.credit]);
+    };
+    const people = [
+      ["task-column", { author: ALICE, coAuthors: [] }],
+      ["task-count", { author: BOB, coAuthors: [CAROL, DAN] }],
+    ];
+    expect(await credited({ ...again, onBatch: { head: first.head, members } }, {})).toEqual(
+      people,
+    );
+    expect(
+      await credited(again, {
+        fixTasks: new Set(["task-count"]),
+        held: [first.head],
+        versions: [{ head: first.head, members }],
+      }),
+    ).toEqual(people);
   });
 
   it("names people as the default branch's .mailmap does, never the one checked out at home", async () => {

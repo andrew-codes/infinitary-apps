@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "open-pages-read-on-own-changes",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Shorter pauses while a task's page or the Batches panel is open",
+      "body": "While a task's page or the Batches panel was open, the app built and sent all of it again for changes to other tasks that it does not show. Opening the page of a task with a long history could also hold the app for up to a second. Each now asks again only when something it shows may have changed, and the app builds a long task's page in short stretches, so other work runs in between.",
+      "noPicture": "Nothing on screen changes: the app pauses less while these are open.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

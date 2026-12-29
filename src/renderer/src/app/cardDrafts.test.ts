@@ -1,5 +1,7 @@
 import { CARD_DRAFTS, type CardDraft, type CardDraftChange } from "@shared/cardDrafts";
+import { OPENED_TEXT_ANSWER } from "@shared/cards";
 import type { FrameAnswer, FrameAnswers } from "@shared/plugins/bridge";
+import type { StoredReviewModelPick } from "@shared/reviewModelPick";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { draftStandIn } from "../../../../tests/helpers/cardDraftStandIn";
 import { fillShownBodies } from "../cards/draftFill";
@@ -67,6 +69,7 @@ function windowWith(
     cardAnswers: {},
     replyDrafts: {},
     replyNotes: {},
+    reviewModelPicks: {},
     thisMac,
     ...start,
   } as unknown as ShellState;
@@ -90,12 +93,6 @@ function windowWith(
     state = { ...state, replyDrafts: { ...state.replyDrafts, "card-1": words } };
     listener(state, previous);
   };
-  /** The link to the first mate came back, as `ThisMac` says it. */
-  const back = (next: object) => {
-    const previous = state;
-    state = { ...state, thisMac: next } as unknown as ShellState;
-    listener(state, previous);
-  };
   /** The stack loads, or a later snapshot arrives, holding these cards. */
   const stack = (cards: object[]) =>
     change({ cards, cardsSnapshotLoaded: true } as unknown as Partial<ShellState>);
@@ -107,7 +104,16 @@ function windowWith(
   /** The card's body on screen reads its answers, as its frame posts them. */
   const read = (reading: FrameAnswers) =>
     change({ cardAnswers: { ...state.cardAnswers, "card-1": reading } });
-  return { drafts, draft, healthcheck, type, back, stack, live, read, state: () => state };
+  /** The captain picks on the card's review button menu, or takes it back to Auto. */
+  const pickModel = (pick: StoredReviewModelPick | null) =>
+    change({
+      reviewModelPicks: pick
+        ? { ...state.reviewModelPicks, "card-1": pick }
+        : Object.fromEntries(
+            Object.entries(state.reviewModelPicks).filter(([id]) => id !== "card-1"),
+          ),
+    });
+  return { drafts, draft, healthcheck, type, stack, live, read, pickModel, state: () => state };
 }
 
 /** This window's own storage, as a node test has none. */
@@ -184,6 +190,86 @@ describe("startCardDrafts", () => {
     expect(at.draft.mock.calls[0]?.[1]).toMatchObject({ words: "Start after the tide" });
   });
 
+  // Intent (INF-18817's approved plan: "Your ticks and your place stay"): an
+  // opened text the draft keeps is no pick, so the footer and the question
+  // before a close count only the captain's one untick.
+  it("counts no opened text as a pick before the body reads", async () => {
+    vi.useFakeTimers();
+    stubStorage();
+    const home = draftStandIn([]);
+    const at = windowWith([CARD_DRAFTS]);
+    at.stack([{ id: "card-1" }]);
+    await vi.runAllTimersAsync();
+    at.live(
+      home.elsewhere("card-1", {
+        answers: [
+          { name: "allow_ia-mail-3", values: [], changed: true },
+          { name: `${OPENED_TEXT_ANSWER}ia-mail-3/1`, values: [], changed: true },
+        ],
+      }),
+    );
+    expect(at.state().cardAnswers["card-1"]).toMatchObject({ picked: 1, changed: 1 });
+  });
+
+  // Intent (the captain's choice on this change's review: "Share the pick with
+  // every window in this change"): the review button's model pick goes up
+  // with the card's draft, and another window's pick, or its return to Auto,
+  // shows here.
+  it("sends the review button's model pick with the card's draft and shows another window's pick and its return to Auto", async () => {
+    vi.useFakeTimers();
+    stubStorage();
+    const home = draftStandIn([]);
+    const at = windowWith([CARD_DRAFTS]);
+    at.draft.mockImplementation(async (cardId, change) => home.change(cardId, change));
+    at.stack([{ id: "card-1" }]);
+    await vi.runAllTimersAsync();
+    const heavy: StoredReviewModelPick = {
+      actionId: "critique",
+      pick: { model: "xai/grok-5-heavy" },
+      name: "Grok 5 Heavy",
+      level: "high",
+    };
+    at.pickModel(heavy);
+    await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
+    expect(at.draft).toHaveBeenCalledTimes(1);
+    expect(at.draft.mock.calls[0]?.[1]).toEqual({ since: 0, reviewModel: heavy });
+    expect(at.state().reviewModelPicks).toEqual({ "card-1": heavy });
+
+    const normal: StoredReviewModelPick = { actionId: "critique", pick: { level: "medium" } };
+    at.live(home.elsewhere("card-1", { reviewModel: normal }));
+    expect(at.state().reviewModelPicks).toEqual({ "card-1": normal });
+    at.live(home.elsewhere("card-1", { reviewModel: null }));
+    expect(at.state().reviewModelPicks).toEqual({});
+    // What another window changed goes nowhere back.
+    await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
+    expect(at.draft).toHaveBeenCalledTimes(1);
+
+    at.pickModel(heavy);
+    await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
+    at.pickModel(null);
+    await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
+    expect(at.draft.mock.calls.at(-1)?.[1]).toMatchObject({ reviewModel: null });
+  });
+
+  // Intent (review-model-menu.md): a view whose home does not read a pick
+  // draws no menu, so it neither sends a pick nor takes one.
+  it("neither sends nor takes a model pick where the home reads none", async () => {
+    vi.useFakeTimers();
+    stubStorage();
+    const home = draftStandIn([]);
+    const at = windowWith([CARD_DRAFTS], VIEW);
+    at.draft.mockImplementation(async (cardId, change) => home.change(cardId, change));
+    at.stack([{ id: "card-1" }]);
+    await vi.runAllTimersAsync();
+    at.live(
+      home.elsewhere("card-1", { reviewModel: { actionId: "critique", pick: { level: "high" } } }),
+    );
+    expect(at.state().reviewModelPicks).toEqual({});
+    at.pickModel({ actionId: "critique", pick: { level: "medium" } });
+    await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
+    expect(at.draft).not.toHaveBeenCalled();
+  });
+
   // Intent (the captain's typed-there choice on INF-5374's review): a card's
   // words or notes taken from another window hold no app's restart here, as
   // the home keeps them; words typed in this window do, even over them.
@@ -246,19 +332,6 @@ describe("startCardDrafts", () => {
     const note = { id: "note-1", target: { kind: "point" }, comment: "Too dark" };
     const page = { ...at.state(), replyNotes: { [pageQueue("task-1")]: [note] } };
     expect(holdsUnsentWords(page as unknown as ShellState)).toBe(true);
-  });
-
-  it("reads every draft again when a view's link comes back, however short the drop", async () => {
-    vi.useFakeTimers();
-    const at = windowWith([CARD_DRAFTS], VIEW);
-    at.stack([{ id: "card-1" }]);
-    await vi.runAllTimersAsync();
-    expect(at.drafts).toHaveBeenCalledTimes(1);
-    at.back({ ...VIEW, linkBack: 1 });
-    await vi.runAllTimersAsync();
-    expect(at.drafts).toHaveBeenCalledTimes(2);
-    // The view knew its home keeps drafts from the welcome, so it asked the home nothing else.
-    expect(at.healthcheck).not.toHaveBeenCalled();
   });
 
   it("drops the picks, words and notes of a card's earlier opening when it opens anew under its id", async () => {

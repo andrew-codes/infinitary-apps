@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-count-digits",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Ages and counts read in your region's digits in Arabic on the phones",
+      "body": "In the iPhone and Android apps set to Arabic in a region that writes Arabic digits, such as Egypt or Saudi Arabia, some numbers stayed in Latin digits: every age and duration on Android, and on both phones counts such as a program's parts, a task's finished steps and a card's place among the others. They now read in your region's digits, as on the desktop.",
+      "picture": {
+        "dark": "phone-count-digits-dark.webp",
+        "light": "phone-count-digits-light.webp",
+        "alt": "A task on an Android phone in Arabic: 6 of 9 steps done, 5 earlier steps folded, and the ages 2 minutes and 25 minutes are all in Arabic digits."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "carry-on-spent-allowance",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Started work no longer has to wait days for an allowance to reset",
+      "body": "When an account runs out of allowance, your first mate now hears, for each task it stopped, how far off the reset is and which model at the same level can carry it on. It weighs the wait against the work and can move the task in place, never to a lower level, keeping its branch, files and record. The task's Activity names the allowance that ran out and when it resets. Your own choices come first: tell your first mate to wait for resets, or to ask you.",
+      "picture": {
+        "dark": "carry-on-spent-allowance-dark.webp",
+        "light": "carry-on-spent-allowance-light.webp",
+        "alt": "A task's Activity tab: its crewmate started on Grok 4.7 and hit a used-up allowance, then the first mate switched it to Kimi for Coding, with the line saying Grok's allowance is used up until Dec 31"
+      },
+      "docsSite": ["subscriptions-and-quota", "troubleshooting"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

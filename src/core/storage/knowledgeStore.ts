@@ -7,6 +7,7 @@ import {
 } from "@shared/knowledge";
 import Database from "better-sqlite3";
 import { type AppDatabase, readDatabaseSnapshot, schemaHistoryKnown } from "./db";
+import { limitLogFile, syncFoldsFully } from "./logFold";
 
 /**
  * userData/knowledge/knowledge.db (docs/knowledge.md, "Where it is kept"):
@@ -484,6 +485,8 @@ export class KnowledgeStore {
     try {
       db = new Database(path);
       db.pragma("journal_mode = WAL");
+      limitLogFile(db);
+      syncFoldsFully(db);
       db.pragma("foreign_keys = ON");
       migrate(db);
       return new KnowledgeStore(db);

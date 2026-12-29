@@ -1,0 +1,6 @@
+{
+  "entries": [],
+  "exclusions": [
+    { "id": "picks-replay-drafted-replies", "reason": "Developer evaluation only: the outside intake picks replay cases carry the replies a proposer already drafted, as the real step receives them; no app behavior changes." }
+  ]
+}

@@ -155,13 +155,13 @@ describe("layoutProgram", () => {
   // turning 26 degrees a second.
   it("circles the parts evenly on one ring of the staged size, tilt and speed", () => {
     const [ring] = moonRings(4);
-    expect(ring?.radius).toBe(CONSTELLATION.ringPx);
-    expect(ring?.tilt).toBeCloseTo(CONSTELLATION.tiltDeg * DEG);
+    expect(ring?.radius).toBe(40);
+    expect(ring?.tilt).toBeCloseTo(40 * DEG);
     if (!ring) throw new Error("No ring for four parts");
     for (const seconds of [0, 1, 2.5]) {
       const { places } = layoutProgram(live(4), root, CONSTELLATION.crewGapPx, seconds);
       for (let i = 0; i < 4; i++) {
-        const at = ringPoint(ring, (i * Math.PI) / 2 + seconds * CONSTELLATION.speedDegS * DEG);
+        const at = ringPoint(ring, (i * Math.PI) / 2 + seconds * 26 * DEG);
         const place = places.get(`p${i}`);
         expect(place?.x).toBeCloseTo(root.x + at.x);
         expect(place?.y).toBeCloseTo(root.y + at.y);

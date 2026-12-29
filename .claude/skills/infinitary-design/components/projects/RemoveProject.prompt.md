@@ -1,4 +1,4 @@
-The Repositories panel on a project's page in Settings → Projects ends with a Remove line under Details, separated by the same hairline: a title naming the repository it removes, “Remove {name}”, the description “Takes it off this list.
+A repository's settings on a project's page in Settings → Projects end with a Remove line under Details, separated by the same hairline: a title naming the repository it removes, “Remove {name}”, its info mark saying “Takes it off this list.
 Its folder and finished tasks stay.”, and a small danger Button, “Remove”.
 The list and the personal workspace's page never carry it.
 

@@ -1,0 +1,11 @@
+reviewed ar/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed de/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed es/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed fr/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed ja/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed ko/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed pt-br/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed ru/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed vi/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed zh-hans/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee
+reviewed zh-hant/settings.md #community read=7cc20eda2a67ee2e lines=593c2000,c5f8c00f,da5f4fdd,a5b4a66c,9287b179,b9512bee

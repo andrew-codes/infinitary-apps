@@ -11,6 +11,7 @@ const FIRST_SOURCES: readonly LiveVoiceSource[] = ["xai", "gemini"];
 export const LIVE_VOICE_VIEWS = new Set([
   "inf:settings:live-voice",
   "inf:settings:live-voice:set",
+  "inf:settings:live-voice:style",
   "inf:live-voice:key:set",
   "inf:live-voice:key:remove",
 ]);

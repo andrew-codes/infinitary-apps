@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-browser-pictures-cold-start",
+      "reason": "Test-only repair of the Windows check that takes a task browser's pictures in Chrome and Edge, which now reads each browser's program files before starting it, so a hosted machine's slow first read no longer passes the start bound; no app behavior change."
+    }
+  ]
+}

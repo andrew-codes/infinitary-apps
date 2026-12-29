@@ -12,6 +12,7 @@ import {
   presentationMarkdownText as markdown,
   presentationCommandMarkdown,
   presentationHtmlText,
+  presentationLines,
   presentationRegionMarkers,
 } from "./presentationText";
 import { tieredPresentationCardBody, tieredPresentationMarkdown } from "./presentationTiers";
@@ -23,6 +24,7 @@ import { storyLineBounds } from "./storyLines";
 export {
   BATCH_STORIES_MARKER,
   presentationHtmlText,
+  presentationLines,
   presentationMarkdownText,
   presentationRegionMarkers,
 } from "./presentationText";
@@ -316,9 +318,6 @@ function legacyPresentationCardBody(story: ChangePresentation): string {
     .filter(Boolean)
     .join("\n");
 }
-
-/** A host's web editor changes line endings, not the person's words. */
-export const presentationLines = (text: string): string => text.replaceAll("\r\n", "\n");
 
 /**
  * The texts the app itself wrote as a change's story, from its saved

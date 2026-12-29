@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-first-mate-field-shapes",
+      "reason": "Internal text only the first mate reads: the shapes of four rarely used tool fields move to the pages it opens for that work, so its prompt fits its size budget again. No screen, setting or visible behavior changes."
+    }
+  ]
+}

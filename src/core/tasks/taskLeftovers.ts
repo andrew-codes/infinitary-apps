@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileSizeWords } from "@shared/attachments";
-import { lstat, mkdir, readdir, rename, rm } from "../plainFs";
+import { type Said, said } from "@shared/i18n/said";
+import { CAPTAIN_WORDS_FILE, CAPTAIN_WORDS_NEXT_FILE } from "../paths";
+import { lstat, mkdir, readdir } from "../plainFs";
+import { makeWritable, removeUnlocking, renameUnlocking } from "../removePastRefusals";
 import {
   OLDER_TEMP_MARKER_NAME,
   ownedTempUnsafe,
@@ -13,8 +16,10 @@ import {
  * What the app keeps in a task's folder for itself, never removed here:
  * the session record (D2), the host's copies of card pictures, card body
  * files, the source cards a brief named, a placed conversation's state,
- * panel captures and what its close could not stop (`leftovers.json`,
- * docs/leftover-programs.md). Everything else in the folder is the crewmate's.
+ * panel captures, what its close could not stop (`leftovers.json`,
+ * docs/leftover-programs.md) and the record of a container still standing,
+ * which goes with that container and can name the only copy of the task's
+ * work (`environment.json`, docs/worker-environments.md). Everything else in the folder is the crewmate's.
  */
 export const APP_KEPT_PARTS: ReadonlySet<string> = new Set([
   "sessions",
@@ -24,13 +29,16 @@ export const APP_KEPT_PARTS: ReadonlySet<string> = new Set([
   "placed",
   "captures",
   "leftovers.json",
+  "environment.json",
 ]);
 
 /**
  * What the app itself derives in a task's folder and never keeps past the
  * week, whatever the person chose: the completions journal its follower
- * reads (with SQLite's sidecars), the task browser's last page and the
- * registered stops. Nobody reads them as working files.
+ * reads (with SQLite's sidecars), the task browser's last page, the
+ * registered stops and the captain's words the merge question last read
+ * (with the file their next words are written to).
+ * Nobody reads them as working files.
  */
 export const NEVER_KEPT_PARTS: ReadonlySet<string> = new Set([
   "completions.sqlite",
@@ -38,6 +46,8 @@ export const NEVER_KEPT_PARTS: ReadonlySet<string> = new Set([
   "completions.sqlite-shm",
   "browser.json",
   "stops.json",
+  CAPTAIN_WORDS_FILE,
+  CAPTAIN_WORDS_NEXT_FILE,
 ]);
 
 /**
@@ -66,7 +76,8 @@ export async function leftoverNames(
 /**
  * Moves these names out of the folder, one rename apiece, into one folder
  * in the trash and deletes it in the background; a name that cannot be
- * moved is removed in place. Answers their bytes, links counted as links.
+ * moved is removed in place, and what in it refuses is thrown once the rest
+ * of it is gone. Answers their bytes, links counted as links.
  */
 export async function trashParts(
   folder: string,
@@ -78,6 +89,8 @@ export async function trashParts(
   if (names.length === 0) return 0;
   let bytes = 0;
   for (const name of names) bytes += await sizeOf(join(folder, name));
+  // A name leaves a folder only while that folder can be written.
+  await makeWritable(folder);
   const aside = join(trashDir, `${taskId}-files-${randomUUID().slice(0, 8)}`);
   const movable = await mkdir(aside, { recursive: true }).then(
     () => true,
@@ -87,11 +100,13 @@ export async function trashParts(
     const from = join(folder, name);
     const moved =
       movable &&
-      (await rename(from, join(aside, name)).then(
+      (await renameUnlocking(from, join(aside, name)).then(
         () => true,
         () => false,
       ));
-    if (!moved) await rm(from, { recursive: true, force: true });
+    if (moved) continue;
+    const refusals = await removeUnlocking(from);
+    if (refusals.length > 0) throw refusals[0];
   }
   if (movable) deleteInBackground(aside);
   return bytes;
@@ -122,14 +137,16 @@ export async function sizeOf(path: string): Promise<number> {
   return total;
 }
 
-/** "leftover files removed: the evidence folder and 2 other things its crewmate left, 1.4 GB" */
-export function removedWords(names: readonly string[], bytes: number): string {
+/**
+ * "leftover files removed: the evidence folder and 2 other things its
+ * crewmate left, 1.4 GB", as a fact the record words in the reader's language.
+ */
+export function removedSaid(names: readonly string[], bytes: number): Said {
   const others = names.filter((name) => name !== "evidence").length;
-  const things = `${others} ${others === 1 ? "thing" : "things"} its crewmate left`;
-  const what = !names.includes("evidence")
-    ? things
-    : others > 0
-      ? `the evidence folder and ${others} other ${others === 1 ? "thing" : "things"} its crewmate left`
-      : "the evidence folder";
-  return `leftover files removed: ${what}, ${fileSizeWords(bytes)}`;
+  const size = fileSizeWords(bytes);
+  if (!names.includes("evidence"))
+    return said("recordNoteTaskLeftoversRemoved", { count: others, size });
+  return others > 0
+    ? said("recordNoteTaskLeftoversRemovedEvidenceAnd", { count: others, size })
+    : said("recordNoteTaskLeftoversRemovedEvidence", { size });
 }

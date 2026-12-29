@@ -2,7 +2,7 @@ import type { PluginCapabilities } from "@shared/plugins/manifest";
 import { PROJECT_PANELS_FOLDER, type ProjectFileFault } from "@shared/projectFiles";
 import { projectPanelFolderNamed } from "@shared/projectPanels";
 import { PERSONAL_ENTRY_FILES } from "../personal/compiler";
-import { checkPluginTree } from "../plugins/pluginInstaller";
+import { checkPluginTree } from "../plugins/installTree";
 import { runbookPath } from "../runbooks/runbookFiles";
 import { listFolders, type RunbookFolderListing } from "./runbookFolders";
 

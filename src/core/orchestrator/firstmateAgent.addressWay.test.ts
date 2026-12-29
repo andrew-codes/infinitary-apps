@@ -1,7 +1,9 @@
 import { deviceInviteLine } from "@shared/deviceInvite";
 import { UNMANAGED } from "@shared/managedPolicy";
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup, tick } from "../../../tests/helpers/firstmateHarness";
+import { inSeatCommands } from "../axi/appToolWords";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -25,6 +27,8 @@ describe("FirstmateAgent: the way to add a computer", () => {
       // Each value the general area reads, as the app answers it with nothing set up yet.
       const nothingYet: Record<string, unknown> = {
         "inf:devices:list": [],
+        // This computer with no hours of its own and no other computer, as the app answers it.
+        "inf:devices:hours": { devices: [] },
         "inf:voice:status": { modelReady: false },
         "inf:release-notes:list": { notes: [] },
         "inf:knowledge:directions": { state: "ready", rows: [] },
@@ -43,16 +47,14 @@ describe("FirstmateAgent: the way to add a computer", () => {
       };
       agent.bindAppDispatch(async (channel) => (nothingYet[channel] ?? {}) as never);
       await agent.converse("add my mini");
-      const state = specs[0]?.tools.find((entry) => entry.name === "app_state");
+      const state = heldTools(specs[0]).find((entry) => entry.name === "app_state");
       if (!state) throw new Error("Missing app_state");
-      const catalog = JSON.parse((await state.run({ area: "general" })).text) as {
-        action: string;
+      const { line } = JSON.parse((await state.run({ action: "device-invite" })).text) as {
         line: string;
-      }[];
-      const line = catalog.find((entry) => entry.action === "device-invite")?.line ?? "";
-      expect(line).toBe(deviceInviteLine(platform === "win32"));
+      };
+      expect(line).toBe(inSeatCommands(deviceInviteLine(platform === "win32")));
       served[platform] = line;
-      const app = specs[0]?.tools.find((entry) => entry.name === "app_change");
+      const app = heldTools(specs[0]).find((entry) => entry.name === "app_change");
       if (!app) throw new Error("Missing app_change");
       await app.run({
         action: "device-invite",

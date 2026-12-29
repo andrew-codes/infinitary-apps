@@ -13,14 +13,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The name `src/core/taskPrograms.ts` starts it by. */
+const TASK_KEEPER = "infinitary-keeper";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Like the git launcher: built for both Mac chips; Linux builds its own executable. */
 export function compileLoadSupervisor(out: string, universal = false): void {
-  compileNative("scripts/load-supervisor.c", out, universal);
+  compileNative("scripts/load-supervisor.c", out, universal, []);
 }
 
-function compileNative(source: string, out: string, universal: boolean): void {
+function compileNative(source: string, out: string, universal: boolean, frameworks: string[]): void {
   mkdirSync(dirname(out), { recursive: true });
   const minimum = /^\s+minimumSystemVersion:\s*"([\d.]+)"/m.exec(
     readFileSync(resolve(root, "electron-builder.yml"), "utf8"),
@@ -35,7 +38,7 @@ function compileNative(source: string, out: string, universal: boolean): void {
   const scratch = mkdtempSync(join(tmpdir(), "native-helper-build-"));
   try {
     const result = spawnSync(command, [
-      ...flags, "-O2", "-Wall", "-Wextra", "-Werror", "-o", out,
+      ...flags, ...frameworks.flatMap((name) => ["-framework", name]), "-O2", "-Wall", "-Wextra", "-Werror", "-o", out,
       resolve(root, source),
     ], { encoding: "utf8", env: { ...process.env, TMPDIR: scratch } });
     if (result.status !== 0)
@@ -62,7 +65,30 @@ export function buildFseventsdRestartHelper(): void {
   buildNative("scripts/fseventsd-restart.c", "infinitary-fseventsd-restart", true);
 }
 
-function buildNative(source: string, name: string, universal: boolean): void {
+/**
+ * The program a Mac's folder watches go through (scripts/folder-watch.c). It
+ * ships in `load-bin` beside the others, signed as they are.
+ */
+export function buildFolderWatchHelper(): void {
+  if (process.platform !== "darwin") return;
+  buildNative("scripts/folder-watch.c", "infinitary-folder-watch", true, ["CoreServices"]);
+}
+
+/**
+ * What stands between the app and each crew program (scripts/task-keeper.c),
+ * Linux only, since only Linux lets a process adopt another's leftovers.
+ */
+export function buildTaskKeeper(): void {
+  if (process.platform !== "linux") return;
+  buildNative("scripts/task-keeper.c", TASK_KEEPER, false);
+}
+
+function buildNative(
+  source: string,
+  name: string,
+  universal: boolean,
+  frameworks: string[] = [],
+): void {
   const out = resolve(root, "vendor/load-bin", name);
   const stamp = `${out}.source`;
   const want = createHash("sha256")
@@ -73,7 +99,7 @@ function buildNative(source: string, name: string, universal: boolean): void {
   if (existsSync(out) && existsSync(stamp) && readFileSync(stamp, "utf8") === want) return;
   const partial = `${out}.${process.pid}.partial`;
   try {
-    compileNative(source, partial, universal);
+    compileNative(source, partial, universal, frameworks);
     renameSync(partial, out);
     writeFileSync(stamp, want);
   } finally {

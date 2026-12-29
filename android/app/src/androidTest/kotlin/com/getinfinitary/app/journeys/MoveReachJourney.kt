@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import com.getinfinitary.kit.PhoneMessages
@@ -30,7 +29,7 @@ class MoveReachJourney : SecretsJourney() {
         join()
         cardTitle("Your phone is reading your Mac")
 
-        // The runner forwards each listener's port to the emulator, and the home tells which it has; the ask dials them
+        // The runner's bridge carries each listener's port to the emulator, and the home tells which it has; the ask dials them
         // at once, so it waits for all of them.
         val asked = home("move-reach-listen").getJSONArray("addresses").strings()
         val listening = asked.take(2).map { it.substringAfterLast(':').toInt() }
@@ -53,7 +52,7 @@ class MoveReachJourney : SecretsJourney() {
         requireVisible(
             By.res("reach-line").hasDescendant(By.textStartsWith(PhoneMessages.`phoneReachOutOfReach`())),
             "the reach line saying out of reach", OUT_OF_REACH_MS,
-        ).click()
+        ).tapWhenStill()
         requireVisible(By.res("add-computer"), "the Your computer sheet", 20_000)
         // The offer sits in the computer's row, above Add another computer, and opens the field there.
         val section = requireVisible(By.res("reach-another"), "Reach it at another address in the computer's row", 20_000)
@@ -65,7 +64,7 @@ class MoveReachJourney : SecretsJourney() {
         device.findObject(By.desc("Drag handle"))?.let { handle ->
             val top = handle.visibleBounds
             device.swipe(top.centerX(), top.centerY(), top.centerX(), 0, 12)
-            device.waitForIdle()
+            CardNodes.awaitSettled()
         }
         tap(By.res("reach-another-open"))
         requireVisible(By.res("reach-another-address"), "the address field")
@@ -106,18 +105,7 @@ class MoveReachJourney : SecretsJourney() {
         // The words about the last address leave as the text changes, and what is under them moves up: a press placed
         // before then lands on Add another computer, which takes Try it's place.
         if (!waitForGone(By.res("reach-another-said"))) fail("The words about the last address stayed after the text changed\n${dump()}")
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        // The sheet re-lays out as the keyboard and the previous answer's line come and go, and a tap at a button's old place
-        // lands on Add another computer below it: tap once the button has held its place for a moment.
-        var held: android.graphics.Rect? = null
-        while (SystemClock.uptimeMillis() < deadline) {
-            val button = device.findObject(By.res("reach-another-try"))
-            val now = if (button?.isEnabled == true) button.visibleBounds else null
-            if (now != null && now == held) break
-            held = now
-            SystemClock.sleep(300)
-        }
-        tap(By.res("reach-another-try"))
+        tap(By.res("reach-another-try").enabled(true))
     }
 
     /** The line above the field says `words`, once the try ends. */

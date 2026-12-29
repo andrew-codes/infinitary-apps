@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "replay-tick-runs-idle-ladder",
+      "reason": "Internal: the replay harness's tick now runs the idle ladder and its next-move check, as the app's own ticker does, so replays of recorded sessions cover the ladder's nudges and the first mate wakes it raises. Nothing a person sees in the app changes."
+    }
+  ]
+}

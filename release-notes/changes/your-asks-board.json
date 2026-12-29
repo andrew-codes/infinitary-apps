@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "your-asks-board",
+      "kind": "feature",
+      "area": "tasks",
+      "title": "See the work each of your messages started",
+      "body": "The task board has a Your asks view after Done · 7d. It lists each of your messages that started work, newest first, with its tasks and how many are done. A merged task says whether your app has it yet, and finished tasks fold into one line you can open. Run Show your asks from command search to open it.",
+      "picture": {
+        "dark": "your-asks-board-dark.webp",
+        "light": "your-asks-board-light.webp",
+        "alt": "The task board's Your asks view: a message with two of three tasks done, one merged task not in your app yet, and a folded 1 done line"
+      },
+      "docsSite": ["tasks-and-crewmates"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

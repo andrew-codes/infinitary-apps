@@ -2,8 +2,9 @@
  * The kept jobs record answers from memory (INF-10016's answer, which the
  * captain chose to fix: Automation's kept-jobs read opened the absent
  * `kept/jobs.json` on every call and a busy disk held each open for 1 to
- * 2 s on the core's main thread). The record is its file's one writer, so
- * a read after the first, or after a write, never touches the disk.
+ * 2 s on the core's main thread). The record is its file's one writer while
+ * a first mate runs, so a read after the first, or after a write, never
+ * touches the disk.
  */
 import * as fs from "node:fs";
 import { join } from "node:path";

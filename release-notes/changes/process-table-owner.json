@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "process-table-owner",
+      "reason": "Test-only repair: the tests, helpers and bench script that read every running process's command share one reader that reads past the 1 MiB default output limit, so they pass on a computer running thousands of processes. No app behavior changes."
+    }
+  ]
+}

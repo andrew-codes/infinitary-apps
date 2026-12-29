@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BatchChange } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
 import {
   AT,
+  answersInTurn,
   change,
   type Host,
   host,
@@ -49,33 +50,30 @@ const EXPORT = {
 const SOON = 500;
 
 /**
- * From its `after`-th connection on, the place the project lives takes a
+ * From its `after`-th connection on, for `times` of them, the place the project lives takes a
  * connection and stays silent for ten times the limit these tests give a
  * call, then gives up. Git's own `ext` transport runs this script in place
  * of the network, so a real fetch or push from the project's folder at home
  * waits on it as it would on a silent host. Answers whether the host gave
  * up by itself: a call its own limit ended never lets it get that far.
  */
-function goesSilent(at: Host, after: number): () => boolean {
-  const root = dirname(at.bare);
-  const calls = join(root, "calls");
-  const gaveUp = join(root, "gave-up");
-  const script = join(root, "host.sh");
-  mkdirSync(calls);
-  writeFileSync(
-    script,
-    [
-      "#!/bin/sh",
-      `n=$(ls "${calls}" | wc -l)`,
-      `: > "${calls}/$$"`,
-      `if [ "$n" -ge ${after} ]; then sleep ${(SOON * 10) / 1000}; : > "${gaveUp}"; exit 1; fi`,
-      `exec git "$1" "${at.bare}"`,
-      "",
-    ].join("\n"),
-  );
-  run(at.home, "config", "protocol.ext.allow", "always");
-  run(at.home, "remote", "set-url", "origin", `ext::sh ${script.replaceAll(" ", "% ")} %s`);
+function goesSilent(at: Host, after: number, times = Number.MAX_SAFE_INTEGER): () => boolean {
+  const gaveUp = join(dirname(at.bare), "gave-up");
+  answersInTurn(at, turns(after, times), `sleep ${(SOON * 10) / 1000}; : > "${gaveUp}"; exit 1`);
   return () => existsSync(gaveUp);
+}
+
+/**
+ * The place the project lives drops the connection on `times` calls after the first `after`,
+ * as an interrupted network does: git exits 128, as it does for a branch that is not there.
+ */
+function dropsCalls(at: Host, after: number, times = Number.MAX_SAFE_INTEGER): void {
+  answersInTurn(at, turns(after, times), "exit 1");
+}
+
+/** The shell's test for `times` calls after the first `after`. */
+function turns(after: number, times: number): string {
+  return `[ "$n" -ge ${after} ] && [ "$n" -lt ${Math.min(after + times, Number.MAX_SAFE_INTEGER)} ]`;
 }
 
 describe("combining approved changes at home", () => {
@@ -698,7 +696,7 @@ describe("a change rebuilt on an open batch's version", () => {
   // Intent: INF-6147's accepted plan, piece 1, from the captain's ask that batches stop paying
   // again and again to bring a large change up to date that never gets in: a change that
   // clashes with the open batch is rebuilt on its version while it runs, then goes right
-  // behind that batch's changes, or first in the next batch once they merge, as one commit of
+  // behind that batch's changes, or in the next batch once they merge, as one commit of
   // its own difference, and never with work that is not approved.
   const ROWS = {
     taskId: "task-rows",
@@ -862,6 +860,48 @@ describe("a change rebuilt on an open batch's version", () => {
         batch: "0".repeat(40),
       }),
     ).toBeUndefined();
+  });
+
+  // Intent: a bug being fixed: the combine carries a change approved again on the batch version
+  // that carried its earlier version with that version's files, so the line's try reads the same
+  // work, and tells no rebuild of a change that combines.
+  it("tries a change approved again on the batch version that carried it with its earlier version's files", async () => {
+    const at = host();
+    const rows = change(at, ROWS);
+    const zone = { taskId: "task-zone", title: "feat(zone): read a zone", approvedAt: 2_000 };
+    const earlier = change(at, { ...zone, files: { "src/zone.ts": "export const zone = 1;\n" } });
+    const first = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [rows, earlier],
+      at: AT,
+    });
+    await pushBatch({ repoDir: at.home, branch: BATCH, head: first.head, expected: null });
+    const again = change(at, {
+      ...zone,
+      files: { "src/zone.ts": "export const zone = 2;\n" },
+      from: `origin/${BATCH}`,
+    });
+    const without = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [rows],
+      at: AT + 60_000,
+    });
+    const members = [rows, earlier].map(({ taskId, head }) => ({ taskId, head }));
+    const ask = (stands: boolean) =>
+      clashesWithBatch({
+        repoDir: at.home,
+        branch: again.branch,
+        head: again.head,
+        batch: without.head,
+        onBatch: first.head,
+        own: { taskId: again.taskId, members, stands: () => stands },
+      });
+
+    expect(await ask(false)).toBe(false);
+    // Read as standing in a batch that does not hold it, its new version edits a missing file.
+    expect(await ask(true)).toBe(true);
   });
 
   it("is left out of the batch for its clash, then joins right behind that batch's change as its own difference when the batch is combined again", async () => {
@@ -1579,6 +1619,95 @@ describe("a place the project lives that stops answering", () => {
     expect(gaveUp()).toBe(false);
   });
 
+  // Intent: one cut fetch ended a whole pass, and with it the Start now it carried: a read the
+  // time limit cut is tried once more before the pass ends.
+  it("goes on when one read is cut and the next one answers", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    // The default branch is read; the change's own branch answers only when asked again.
+    goesSilent(at, 1, 1);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [approved],
+      at: AT,
+      timeoutMs: SOON,
+    });
+    expect(result.leftOut).toEqual([]);
+    expect(result.members.map((member) => member.taskId)).toEqual([approved.taskId]);
+  });
+
+  // Intent: outside request #978, a bug being fixed: one dropped fetch read as "its pushed branch
+  // is no longer at the approved version", so a held batch refused a good fix for a branch nobody
+  // moved. A branch reads as moved only when the place the project lives says so.
+  it("fetches a change's branch again when its connection drops, and carries the change", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    dropsCalls(at, 1, 1);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [approved],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-parser"]);
+  });
+
+  it("ends the combine, leaving no change out, while the connection keeps dropping", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    dropsCalls(at, 1);
+
+    await expect(
+      combine({ repoDir: at.home, defaultBranch: "main", changes: [approved], at: AT }),
+    ).rejects.toMatchObject({ code: 128 });
+  });
+
+  it("carries a stacked change when the fetch of the branch it builds on drops once", async () => {
+    const at = host();
+    const parser = change(at, PARSER);
+    const stacked: BatchChange = {
+      ...change(at, {
+        taskId: "task-zones",
+        title: "feat(parser): name the time zone in errors",
+        files: { "src/zones.ts": "export const zone = 'UTC';\n" },
+        from: parser.head,
+        approvedAt: 3_000,
+      }),
+      base: parser.branch,
+    };
+    // The default branch and both changes' own branches are read; the next call drops.
+    dropsCalls(at, 3, 1);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [parser, stacked],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-parser", "task-zones"]);
+  });
+
+  it("still leaves out a change whose branch is gone, and carries the rest", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    const exported = change(at, EXPORT);
+    run(at.work, "push", "--quiet", "origin", `:refs/heads/${approved.branch}`);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [approved, exported],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([{ change: approved, reason: LEFT_OUT_WORDS.moved }]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-export"]);
+  });
+
   it("ends the combine too when the branch a stacked change builds on never answers", async () => {
     const at = host();
     const parser = change(at, PARSER);
@@ -1649,14 +1778,16 @@ describe("a place the project lives that stops answering", () => {
     run(at.work, "push", "origin", "origin/infinitary-batch/7c41:refs/heads/main");
     const gaveUp = goesSilent(at, 0);
 
-    const landed = await landedCommits({
-      repoDir: at.home,
-      defaultBranch: "main",
-      members: result.members,
-      timeoutMs: SOON,
-    });
-
-    expect([...landed.values()]).toEqual([undefined]);
+    // Naming none would record the change as landed nowhere for good (INF-18540): the merge is
+    // read again instead (batches.deliveredVersion.test.ts).
+    await expect(
+      landedCommits({
+        repoDir: at.home,
+        defaultBranch: "main",
+        members: result.members,
+        timeoutMs: SOON,
+      }),
+    ).rejects.toMatchObject({ killed: true });
     expect(gaveUp()).toBe(false);
   });
 });

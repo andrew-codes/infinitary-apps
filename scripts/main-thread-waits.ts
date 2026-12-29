@@ -30,7 +30,6 @@ export function readsFile(path: string): boolean {
 }
 
 const syncFiles = new Set(Object.keys(fs).filter((name) => name.endsWith("Sync")));
-const ledgerPath = "scripts/main-thread-files.json";
 type Counts = Record<string, number>;
 
 export function scan(path: string, text: string) {
@@ -141,29 +140,60 @@ function fileCounts(files: Wait[]): Counts {
   return counts;
 }
 
-export function fileProblems(files: Wait[], ledger: Counts, base: Counts | null): string[] {
-  const problems: string[] = [];
+/**
+ * `base` is the references the change's base holds in its code. Only the
+ * total may not rise: a split moves references between files and adds none,
+ * and no committed per-file list is kept, since one written before main or a
+ * batch neighbor split a file reads out of step once they are combined.
+ */
+export function fileProblems(files: Wait[], base: readonly Wait[]): string[] {
+  if (files.length <= base.length) return [];
   const byPath = fileCounts(files);
-  for (const path of new Set([...Object.keys(ledger), ...Object.keys(byPath)])) {
-    const count = byPath[path] ?? 0;
-    const listed = ledger[path] ?? 0;
-    if (base && listed > (base[path] ?? 0))
-      problems.push(
-        `${path}: ${ledgerPath} may only shrink, not rise from ${base[path] ?? 0} to ${listed}`,
-      );
-    if (count > listed)
-      problems.push(
-        `${path}: ${count} synchronous file references, ${listed} listed; use asynchronous I/O or a worker. Check ${files
-          .filter((file) => file.path === path)
-          .map(({ line, call }) => line + ":" + call)
-          .join(", ")}`,
-      );
-    else if (count !== listed || count === 0)
-      problems.push(
-        `${path}: ${count ? `lower the count to ${count}` : "remove the entry"} in ${ledgerPath}`,
-      );
+  const before = fileCounts([...base]);
+  const lines = (path: string) =>
+    files
+      .filter((file) => file.path === path)
+      .map(({ line, call }) => line + ":" + call)
+      .join(", ");
+  const rose = Object.entries(byPath)
+    .filter(([path, count]) => count > (before[path] ?? 0))
+    .map(([path, count]) => `${path} from ${before[path] ?? 0} to ${count} (${lines(path)})`);
+  return [
+    `the change adds synchronous file references, ${base.length} at its base and ${files.length} now; moving references between files, as a split does, adds none, so use asynchronous I/O or a worker for the new ones. Check ${rose.join("; ")}`,
+  ];
+}
+
+/**
+ * The file references `commit`'s code holds: each main-process file the
+ * working tree changes against it, read at `commit`, and the rest as `files`
+ * found them now.
+ */
+export function baseReferences(root: string, commit: string, files: readonly Wait[]): Wait[] {
+  const git = (args: string[], input?: string) =>
+    execFileSync("git", args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024 });
+  const named = (args: string[]) => git(args).toString("utf8").split("\0").filter(readsFile);
+  // `git diff <commit>` compares the working tree, so uncommitted edits count
+  // as `pnpm check:changed` measures them; a new file git does not track yet
+  // only `ls-files --others` names.
+  const touched = new Set([
+    ...named(["diff", "--name-only", "-z", "--no-renames", commit, "--", ...MAIN_PROCESS_ROOTS]),
+    ...named(["ls-files", "-z", "--others", "--exclude-standard", "--", ...MAIN_PROCESS_ROOTS]),
+  ]);
+  const references = files.filter((file) => !touched.has(file.path));
+  if (!touched.size) return references;
+  const out = git(["cat-file", "--batch"], [...touched].map((path) => `${commit}:${path}\n`).join(""));
+  let at = 0;
+  for (const path of touched) {
+    const end = out.indexOf(10, at);
+    // `<name> missing` for a file the base did not have, else `<id> blob <bytes>`.
+    const header = out.toString("utf8", at, end).split(" ");
+    at = end + 1;
+    if (header[1] !== "blob") continue;
+    const bytes = Number(header[2]);
+    references.push(...scan(path, out.toString("utf8", at, at + bytes)).files);
+    at += bytes + 1;
   }
-  return problems;
+  return references;
 }
 
 export function waitProblems(waits: readonly Wait[], listed: Record<string, string>): string[] {
@@ -213,20 +243,15 @@ function main(): number {
     console.log(JSON.stringify(fileCounts(files), null, 2));
     return 0;
   }
-  const commit = process.env.CHANGE_BASE || baseRef(root);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
-  const base = git("ls-tree", "--name-only", commit, "--", ledgerPath)
-    ? JSON.parse(git("show", `${commit}:${ledgerPath}`))
-    : null;
-  const ledger = JSON.parse(fs.readFileSync(resolve(root, ledgerPath), "utf8"));
-  problems.push(...waitProblems(waits, LISTED_WAITS), ...fileProblems(files, ledger, base));
+  const base = baseReferences(root, process.env.CHANGE_BASE || baseRef(root), files);
+  problems.push(...waitProblems(waits, LISTED_WAITS), ...fileProblems(files, base));
   for (const problem of problems) console.error(problem);
   if (problems.length) {
-    console.error(`main-thread waits: ${problems.length} out of step with the list`);
+    console.error(`main-thread waits: ${problems.length} problem(s)`);
     return 1;
   }
   console.log(
-    `main-thread waits: ${waits.length} call(s) wait on another program, ${files.length} synchronous file references in ${Object.keys(ledger).length} files; all utility forks wrapped`,
+    `main-thread waits: ${waits.length} call(s) wait on another program, ${files.length} synchronous file references in ${Object.keys(fileCounts(files)).length} files, ${base.length} at the base; all utility forks wrapped`,
   );
   return 0;
 }

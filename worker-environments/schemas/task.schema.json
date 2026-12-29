@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task.schema.json",
+  "title": "Task file",
+  "description": "Written by the orchestrator before an agent inside starts. Profile for an agent inside; unproven.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "instructions"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "instructions": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["git"],
+      "properties": {
+        "git": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref", "base"],
+          "properties": {
+            "ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{7,64}$"
+            }
+          }
+        }
+      }
+    },
+    "deliver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch"],
+      "properties": {
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "$ref": "grant.schema.json"
+      }
+    }
+  }
+}

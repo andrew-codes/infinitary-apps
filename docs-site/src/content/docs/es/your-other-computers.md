@@ -1,50 +1,10 @@
 ---
-source:
-  start:
-    "1f791b6a915fd394"
-  "#the-computer-where-your-first-mate-lives":
-    "4b2f3b5445024d6a"
-  "#add-a-computer":
-    "718566354b368004"
-  "#control-your-first-mate-from-another-computer":
-    "acfc0f8b5d81ea1e"
-  "#keep-several-first-mates":
-    "017bd29577dda77d"
-  "#rename-a-computer":
-    "b1feef273d5da84f"
-  "#choose-what-a-computer-can-do":
-    "d74e9ce99a500953"
-  "#add-a-computer-that-only-takes-work":
-    "5984b9c3f468ad3f"
-  "#a-computer-that-runs-work":
-    "c918b32c4789e214"
-  "#keep-a-computer-awake-while-it-works":
-    "b15bd2620c0aef19"
-  "#disk-space-on-a-computer-that-runs-work":
-    "4cc1823a0ed39d32"
-  "#move-a-task-to-another-computer":
-    "459a5044ad06307a"
-  "#files-on-another-computer":
-    "d6e1536f63b7c2d1"
-  "#move-your-first-mate":
-    "188a85733ee5ef57"
-  "#keep-a-copy-on-another-computer":
-    "87e63937a6f9bfe4"
-  "#take-over":
-    "aa03ed3a1d83433d"
-  "#if-the-lost-computer-comes-back":
-    "04a3bbb183ecce2e"
-  "#how-computers-find-each-other":
-    "ad34814b06cb5570"
-  "#reach-your-first-mate-at-another-address":
-    "a353ca76b8c6dcc7"
-  "#built-in-tailscale":
-    "00ac164c668af6a7"
 title: Tus otras computadoras
 description: Agrega tus otras computadoras para controlar a tu primer oficial desde cualquiera de ellas, dejar que hagan el trabajo de tus proyectos y guardar una copia que pueda tomar el relevo.
 ---
 
 Si tu organización desactiva el acceso remoto en un ordenador administrado, solo su ventana y su línea de comandos pueden acceder al primer oficial y a la tripulación. Los dispositivos enlazados siguen en la lista y pueden volver a conectarse cuando se levante la restricción.
+En una computadora así, el primer inicio de Infinitary ofrece solo **Esta computadora**.
 
 Tu primer oficial vive en una computadora.
 Sus tareas, tarjetas y conversación se quedan ahí.
@@ -57,6 +17,8 @@ Abre Configuración con ⌘, (Ctrl+, en Linux y Windows).
 
 Elige una computadora que permanezca encendida tanto como sea posible.
 Tus otras computadoras y tu teléfono la necesitan despierta, con Infinitary abierto.
+El primer inicio de Infinitary pregunta dónde debe vivir tu primer oficial: **Esta computadora**, **Otra computadora** o **Una que ya funciona** (consulta [Primer inicio](/es/first-launch/)).
+Puedes [mudar a tu primer oficial](#move-your-first-mate) más adelante.
 
 Mientras está en reposo o fuera de alcance:
 
@@ -64,6 +26,34 @@ Mientras está en reposo o fuera de alcance:
   Un mensaje que escribes ahí no se envía, y tus palabras se quedan en el cuadro de mensaje hasta que esa computadora vuelva.
 - Automatización solo se ejecuta mientras Infinitary está abierto ahí y la computadora está despierta.
   Una ejecución perdida mientras tanto ocurre una vez cuando vuelve.
+
+## El mapa de tus dispositivos {#the-map-of-your-devices}
+
+En **Tus dispositivos**, Configuración → **Dispositivos** dibuja tus dispositivos como un mapa.
+
+<img class="picture-dark" src="/pictures/devices-map-dark.webp" alt="El mapa en Configuración, Dispositivos: Esta computadora, marcada Equipo principal, en el centro, con build-box, MacBook Air, iPhone e iPad alrededor. Las líneas dicen Conectado, Inaccesible y, en naranja, Sin Tailscale; la barra de arriba dice 3 de 4 conectados y 2 de 5 en Tailscale junto a Mapa y Lista, y una leyenda debajo nombra cada línea." width="1056" height="486" />
+<img class="picture-light" src="/pictures/devices-map-light.webp" alt="El mapa en Configuración, Dispositivos: Esta computadora, marcada Equipo principal, en el centro, con build-box, MacBook Air, iPhone e iPad alrededor. Las líneas dicen Conectado, Inaccesible y, en naranja, Sin Tailscale; la barra de arriba dice 3 de 4 conectados y 2 de 5 en Tailscale junto a Mapa y Lista, y una leyenda debajo nombra cada línea." width="1056" height="486" />
+
+La computadora donde vive tu primer oficial está en el centro, marcada **Equipo principal**, con tus otras computadoras y teléfonos alrededor.
+El mapa muestra hasta ocho a la vez; si hay más, **Anterior** y **Siguiente**, debajo, pasan la página.
+Una línea une cada dispositivo con el centro, y sus palabras dicen cómo está esa conexión:
+
+- **Conectado**, en una línea continua.
+- **Conectando**, en una línea de puntos.
+- **Inaccesible**, en una línea discontinua.
+- **Iniciando sesión**, mientras ese dispositivo inicia sesión en Tailscale.
+- **Sin Tailscale**, en naranja, cuando esa conexión no puede usar Tailscale (consulta [Tailscale integrado](#built-in-tailscale)).
+
+Un dispositivo puede decir más debajo de su nombre, como **Actualizando**, **Reiniciando**, **Conectado · sin trabajo nuevo** cuando necesita una actualización antes de aceptar trabajo nuevo, o **Ventana conectada · trabajo no disponible** mientras Infinitary está abierto allí y su trabajo no ha arrancado.
+La barra sobre el mapa cuenta tus dispositivos, como «3 de 4 conectados» y «2 de 5 en Tailscale»; el segundo recuento incluye la computadora donde vive tu primer oficial.
+
+Selecciona un dispositivo para mostrar su fila debajo del mapa, con sus detalles, sus interruptores y su menú.
+Al abrir Dispositivos, está seleccionada la computadora donde vive tu primer oficial.
+Siempre que esta página nombre la fila de una computadora, selecciona primero esa computadora.
+
+**Lista**, junto a **Mapa** arriba a la derecha, muestra todos los dispositivos a la vez, cada uno con su estado en palabras, y conserva el dispositivo que seleccionaste.
+Una ventana demasiado estrecha para el mapa muestra la lista en su lugar.
+Con el teclado, Tab llega a **Mapa**, **Lista** y los dispositivos; en un dispositivo, las teclas de flecha pasan al siguiente o al anterior, y Enter lo selecciona.
 
 ## Agregar una computadora {#add-a-computer}
 
@@ -77,19 +67,20 @@ Sesión remota debe estar activada ahí; en Linux, su servidor SSH.
 Las computadoras de la misma red aparecen en **En esta red**, para que puedas elegir una.
 También puedes pedirle a tu primer oficial que agregue una computadora, y te recomienda la dirección.
 
-En una Mac nueva o una computadora Linux x64 o ARM64 nueva, el primer inicio de Infinitary muestra la dirección que hay que escribir: elige **Configurar desde la computadora de tu primer oficial**.
+En una Mac nueva o una computadora Linux x64 o ARM64 nueva, el primer inicio de Infinitary muestra la dirección que hay que escribir: elige **Una que ya funciona** y luego **Configurar desde la computadora de tu primer oficial**.
 Muestra primero la dirección de la computadora que estás usando en la red privada, como la de Tailscale, y luego su dirección en la red local, cada una con **Copiar**.
 Cuando la computadora donde vive tu primer oficial la agrega, esa ventana abre a tu primer oficial por sí sola, siempre que todavía no se haya configurado nada en ella.
 Una ventana en la que ya iniciaste sesión, agregaste un proyecto o hablaste con su primer oficial conserva su propio primer oficial, y lo mismo pasa con una ventana junto a un Infinitary que iniciaste tú mismo desde Terminal.
 Si Infinitary estaba cerrado en esa computadora cuando se agregó, abre a tu primer oficial la próxima vez que se inicie, sin importar lo que se haya configurado en él.
-Una PC con Windows se une con **Pegar su enlace** en su lugar.
+Una PC con Windows se une con **Pegar su enlace** en su lugar, también en **Una que ya funciona**.
 
 Debajo de la dirección, **¿No puedes activar la Sesión remota allí?** ofrece otras dos formas.
 Cada una agrega una computadora que puede hacer lo que dicen los interruptores que hay encima de ellas (consulta [Agrega una computadora que solo acepte trabajo](#add-a-computer-that-only-takes-work)).
 
 **Pegar un enlace en Infinitary allí**, cuando estás en esa computadora o es una PC con Windows.
 Copia el enlace y luego abre Infinitary por primera vez en la otra computadora.
-En **Tu primer oficial está en otra computadora**, elige **Pegar su enlace**, pégalo y presiona **Continuar**.
+Cuando tu primer oficial pregunte dónde debe vivir, elige **Una que ya funciona**.
+Luego, en **Tu primer oficial está en otra computadora**, elige **Pegar su enlace**, pégalo y presiona **Continuar**.
 Infinitary pregunta una vez si quieres controlar a tu primer oficial desde ahí; presiona **Controlarlo desde aquí**.
 
 **Ejecutar un comando allí**, cuando puedes escribir en Terminal ahí pero Sesión remota está desactivada.
@@ -99,7 +90,7 @@ Obtiene Infinitary desde la computadora donde vive tu primer oficial, así que a
 Cuando tu primer oficial vive en una PC con Windows, **+ Una computadora** ofrece solo el enlace y el comando.
 
 Un enlace o un comando funciona una vez, durante diez minutos, y puedes presionar **Detenerlo** antes.
-También puedes unirte desde la otra computadora: en su primer inicio, elige **Unirse por su dirección** y escribe la dirección de la computadora donde vive tu primer oficial.
+También puedes unirte desde la otra computadora: en su primer inicio, elige **Una que ya funciona**, luego **Unirse por su dirección**, y escribe la dirección de la computadora donde vive tu primer oficial.
 
 ## Controlar a tu primer oficial desde otra computadora {#control-your-first-mate-from-another-computer}
 
@@ -107,7 +98,7 @@ Cuando una computadora se ha unido, abrir Infinitary ahí muestra a tu primer of
 La parte superior de la ventana muestra el nombre de esa computadora después de un punto; deja el puntero sobre el punto, o llega a él con Tab, para leer «Controlando» y ese nombre.
 Tus tarjetas, tareas y conversación se quedan en la computadora donde vive tu primer oficial.
 
-Cada computadora conserva su propia Apariencia, Teclado y Paneles.
+Cada computadora conserva sus ajustes de Apariencia, Teclado y Paneles, además de su tecla de dictado, su interruptor y su modelo de voz.
 Tus propios temas y estilos de música son la excepción: todas las computadoras muestran los mismos, guardados en la computadora donde vive tu primer oficial, y cada computadora sigue eligiendo cuál lleva y cuál reproduce.
 Cuando le pides a tu primer oficial que cambie uno de esos ajustes desde una computadora, lo lee y lo cambia en esa computadora a menos que nombres otra.
 Las demás secciones de Configuración se leen y se cambian en la computadora donde vive tu primer oficial.
@@ -117,6 +108,38 @@ En Configuración → **General**, puedes cambiar **Abrir al iniciar sesión** o
 Para dejar de hacerlo, abre Configuración → **Dispositivos** en esa computadora y presiona **Salir**.
 Para desconectar una computadora de la computadora donde vive tu primer oficial, abre su menú, los tres puntos de su fila, y elige **Quitar**.
 Una computadora que solo controla a tu primer oficial necesita un enlace nuevo para volver.
+
+## Controlar desde un navegador web {#control-from-a-web-browser}
+
+Un navegador que vinculas muestra la misma ventana que Infinitary, con tus tarjetas, tareas y conversación.
+Controla a tu primer oficial como lo hace otra computadora.
+
+1. En la computadora donde vive tu primer oficial, abre Configuración → **Dispositivos**.
+2. En **Navegadores**, presiona **Controlar desde un navegador web**.
+3. En esa computadora, presiona **Abrir**, o copia el enlace en una versión actual de Chrome, Edge, Firefox o Safari ahí.
+   En otro dispositivo de tu red de Tailscale, escanea el código o abre el segundo enlace.
+
+Cada enlace funciona una vez, durante diez minutos.
+El navegador guarda una clave que nunca sale de él, así que no vuelve a necesitar un enlace.
+
+Para abrirlo desde otro dispositivo, activa **Tailscale integrado** en Configuración → **Dispositivos** en la computadora donde vive tu primer oficial, o ejecuta allí la app de Tailscale, y activa MagicDNS y HTTPS en los ajustes de DNS de Tailscale.
+Luego presiona **Obtener el certificado**.
+El certificado de Tailscale pone el nombre de esa computadora en registros públicos de certificados, que cualquiera puede leer.
+Mientras Tailscale integrado está activado, el segundo enlace usa su propio nombre, que empieza por `infinitary-`.
+
+En un teléfono, o en cualquier ventana de navegador de menos de 960 píxeles de ancho, ves las pantallas de Infinitary en el iPhone: **Inicio**, **Tareas**, **Actividad** y **Paneles**, con Configuración arriba.
+Desliza una tarjeta para ver la siguiente.
+
+Un navegador no tiene dictado, tecla que muestre tarjetas sobre otras apps ni actualizaciones propias.
+
+Un navegador puede avisarte de tarjetas nuevas y de respuestas a tus mensajes, incluso con su página cerrada.
+En ese navegador, abre Configuración → **Dispositivos**, presiona **Activar notificaciones** y permítelas cuando el navegador pregunte.
+En un teléfono, ese botón está en Configuración → **Este teléfono** → **Notificaciones**.
+La fila de cada navegador dice si sus notificaciones están activadas y cuándo se mostró la última.
+No se envía nada mientras estás en una computadora o página que muestra a tu primer oficial.
+En un iPhone o iPad, primero agrega la página a tu pantalla de inicio desde el menú **Compartir** de Safari y luego vincúlala ahí con un enlace nuevo de **Controlar desde un navegador web**.
+
+Para desconectar un navegador, presiona **Quitar** en su fila; cualquier pestaña que tenga abierta se detiene de inmediato.
 
 ## Mantener varios primeros oficiales {#keep-several-first-mates}
 
@@ -161,6 +184,17 @@ En cualquier ventana que controle a tu primer oficial, una computadora que hace 
 Ningún interruptor espera a otro.
 En la computadora que ejecuta a tu primer oficial, desactivar **Ejecuta a tu primer oficial**, **Puede ejecutar a tu primer oficial** o **Puede controlar a tu primer oficial** pregunta primero a qué computadora se muda tu primer oficial.
 
+### El horario en que una computadora acepta trabajo {#the-hours-a-computer-takes-work}
+
+En **Puede aceptar trabajo**, cada computadora que hace trabajo, incluida la computadora donde vive tu primer oficial, dice cuándo acepta el trabajo que la app le envía por su cuenta: en cualquier momento, o solo en el horario que le diste.
+**Cambiar horario** lo abre ahí mismo: elige los días, una hora en **Desde** y otra en **Hasta** para cada horario, y presiona **Guardar horario**; un final antes del inicio pasa de la medianoche.
+**En cualquier momento** lo borra.
+También puedes decirle a tu primer oficial, con tus propias palabras, cuándo debe aceptar trabajo una computadora, y fija el mismo horario a partir de tus palabras.
+
+Fuera de su horario, la app no le envía ninguna tarea nueva a esa computadora: elige otra computadora, o la tarea espera y dice cuándo empieza el horario de la primera computadora.
+El trabajo que ya está allí cuando termina su horario se muda a otra computadora al final de su turno, o se pausa hasta que el horario vuelva a empezar.
+Una tarea que envías a una computadora por su nombre, o que empiezas con **Empezar ahora**, sigue saliendo en cualquier momento y se sigue ejecutando allí hasta que termina.
+
 ### Agrega una computadora que solo acepte trabajo {#add-a-computer-that-only-takes-work}
 
 **+ Una computadora** muestra los mismos dos interruptores en **Qué puede hacer**, ambos activados, encima de la dirección, el enlace y el comando.
@@ -178,19 +212,25 @@ También puedes pedirle a tu primer oficial una computadora que solo acepte trab
 
 Cualquier computadora que agregues puede hacer el trabajo de un proyecto, sin ninguna ventana abierta ahí.
 Inicia sesión en sus propias suscripciones, y una tarea que se ejecuta ahí solo usa esas.
-Inicia su sesión en una suscripción en Configuración → **Inteligencia**, donde los inicios de sesión de cada computadora aparecen bajo su nombre.
+Inicia su sesión en una suscripción en Configuración → **Inteligencia**, donde los inicios de sesión de cada computadora están en una pestaña con su nombre.
 Luego dale un proyecto.
 
 En Configuración → **Proyectos**, abre un proyecto y define **Se ejecuta en**: **Automático**, **Esta computadora**, que es la computadora donde vive tu primer oficial, o una de **Tus computadoras**.
 Mientras esa computadora está fuera de alcance, las tareas del proyecto esperan, y nunca se ejecutan en la computadora donde vive tu primer oficial en su lugar.
 
-Con **Automático**, tus directrices permanentes pueden decir qué computadora toma trabajo, y cuándo, como «usa la MacBook solo de 2 a 8 de la mañana» o «no mientras la estoy usando».
-Automático las contrasta con tu hora local y con si alguien está usando cada computadora, y una tarea espera al horario de una computadora cuando una directriz mantiene el trabajo nuevo fuera de ella por ahora.
+Un proyecto que vive solo en la computadora donde vive tu primer oficial también puede ejecutarse en tus otras computadoras.
+Infinitary le envía a esa computadora el historial del proyecto, y el trabajo de cada tarea vuelve para fusionarse en la carpeta del proyecto.
+
+Cuando la app elige la computadora para una tarea, tus directrices permanentes pueden decir cuál toma trabajo, como «haz el trabajo de facturación en la iMac» o «no mientras la estoy usando».
+Las lee cuando empieza la tarea, y la tarea espera mientras una directriz mantiene el trabajo nuevo fuera de una computadora por ahora.
+Solo sigue una directriz sobre si alguien usa una computadora cuando elige uno de tus propios modelos, no **Jev** ni otro modelo de decisión.
 Una computadora con Linux no puede saber si alguien la está usando.
 Una tarea que inicias con **Empezar ahora** empieza de todos modos.
 Configuración → **Dispositivos** cita la directriz en la fila de cada computadora, y la **Actividad** de la tarea dice qué directriz siguió.
-El trabajo que ya está en marcha también las sigue: cuando termina el horario de una computadora, una tarea que Automático empezó allí pasa a una computadora que tus directrices permiten al terminar su turno, o se pausa donde está hasta que una pueda tomarla, y su **Actividad** dice por qué, citando la directriz.
-Una directriz puede decir en cambio que ese trabajo termina donde está, se mueve o se pausa, y una tarea que pusiste en una computadora, que mantuviste allí o cuyo traslado cancelaste, se queda.
+El horario de una computadora es un ajuste propio, descrito arriba; una directriz que menciona horas no lo cambia.
+El trabajo que ya está en marcha se queda donde está cuando alguien empieza a usar su computadora.
+El horario de la computadora todavía puede moverlo o pausarlo, y una ejecución pesada que lleva 30 minutos en la cola todavía puede moverlo.
+Una tarea que pusiste en una computadora o que mantuviste allí se queda, y también una cuya mudanza cancelaste después de que terminó el horario de la computadora.
 Cuando una directriz pide algo sobre tus computadoras que nada puede seguir, como cuántas tareas toma una, tu primer oficial te lo dice.
 
 Una computadora también puede hacer trabajo como otro usuario en la computadora donde vive tu primer oficial.
@@ -223,12 +263,25 @@ La fila de cada computadora en Configuración → **Dispositivos** dice qué hac
 Para cambiarlo, díselo a tu primer oficial, por ejemplo "Deja dormir mi MacBook después de las 10 PM" o "Mantén el Mac mini despierto incluso con batería", y guárdalo como directriz.
 Una computadora Linux cuyo escritorio no ofrece una forma de evitar la suspensión, y que no tiene `systemd-inhibit`, no se puede mantener despierta, y su fila lo dice.
 
+## Deja que las ejecuciones pesadas esperen su turno {#let-heavy-runs-wait-their-turn}
+
+Las ejecuciones pesadas de tu tripulación, como instalaciones, compilaciones y conjuntos de pruebas, empiezan de inmediato en cada computadora salvo que actives el **Programador de recursos del sistema** de esa computadora.
+Actívalo en Configuración → **Dispositivos**, en **Mientras trabaja** de la fila de esa computadora, y sus ejecuciones pesadas esperan su turno para que conserve suficientes procesadores y memoria.
+El registro de la tarea muestra entonces una ejecución que espera su turno, y empieza sola en cuanto hay lugar.
+Desactivarlo mientras hay ejecuciones en espera pregunta primero y dice cuántas empiezan de inmediato.
+Las ejecuciones que ya están en marcha siguen en marcha en ambos casos.
+Tras la actualización que lo añadió, una computadora cuya tripulación tenía ejecuciones en espera o en marcha lo mantuvo activado; las demás empiezan con él desactivado.
+
+Cuando otra computadora puede tomar ese trabajo ahora, no espera durante horas.
+Cuando una ejecución lleva 30 minutos esperando, la app pasa su tarea a una computadora que acepta trabajo, está dentro de su horario, no tiene ninguna ejecución pesada y tiene espacio para ella, salvo que hayas elegido o mantenido la computadora de la tarea o que tus directrices digan otra cosa.
+Se muda al final de su turno, su ejecución conserva su lugar en la cola, y la **Actividad** de la tarea dice cuánto esperó y adónde fue.
+
 ## Espacio en disco en un equipo que ejecuta tareas {#disk-space-on-a-computer-that-runs-work}
 
 Actividad avisa una vez si un disco se va a llenar en dos horas o tiene menos de 20 GiB libres, incluso cuando la tripulación no está trabajando.
 Tu primer oficial avisa al tripulante cuya tarea escribe el archivo o te pregunta si la tripulación no puede intervenir.
 Una advertencia no impide que se inicien tareas nuevas.
-Mientras el disco que guarda el trabajo de una tarea tenga menos de 10 GiB libres, su computadora ejecuta una sola ejecución pesada a la vez en ese disco, como una instalación, una compilación o una comprobación, para que un disco pequeño también termine su trabajo; las que ya están en marcha siguen.
+Mientras el disco que guarda el trabajo de una tarea tenga menos de 10 GiB libres, su computadora, si tiene activado el Programador de recursos del sistema, ejecuta una sola ejecución pesada a la vez en ese disco, como una instalación, una compilación o una comprobación, para que un disco pequeño también termine su trabajo; las que ya están en marcha siguen.
 El registro de la tarea muestra una ejecución que espera su turno como en espera de espacio en disco, con el espacio libre, y empieza sola en cuanto termina la ejecución anterior o el disco tiene más.
 Si quedan menos de 10 GiB libres en una Mac, Infinitary puede pausar un programa de una tarea si su archivo sigue creciendo y llenaría el disco en 30 minutos.
 Actividad y el registro de la tarea indican qué programa se pausó. Las demás tareas siguen funcionando, y si el poco espacio libre se mantiene estable, nada se pausa.
@@ -239,7 +292,14 @@ El tripulante puede terminar o reanudar el programa. Infinitary nunca lo reanuda
 Una tarea iniciada puede pasar a otra computadora que hace trabajo.
 Abre su registro y presiona **Mover a una computadora**, y luego elige adónde va.
 Conserva su clave, su rama, sus archivos y su registro.
-La tarea se mueve cuando su tripulante termina lo que está haciendo; hasta entonces puedes presionar **Cancelar el traslado**.
+La tarea se mueve cuando su tripulante termina lo que está haciendo; hasta entonces puedes presionar **Cancelar la mudanza**.
+
+Cuando la computadora donde se ejecuta una tarea está apagada o fuera de alcance, **Mover a una computadora** sigue funcionando.
+La tarea continúa entonces desde la confirmación más reciente que la computadora donde vive tu primer oficial trajo de ella.
+Antes de moverla, una línea debajo de las computadoras nombra esa confirmación, dice hace cuánto se trajo y enumera lo que se queda en la otra computadora: las confirmaciones posteriores a esa, las ediciones sin confirmar, los archivos que git no sigue y los archivos de sus carpetas de tarea allí.
+Presiona **Mover sin eso** para seguir con la misma tarea, sus tarjetas y su rama en la computadora que elijas, en una conversación nueva a la que se le dice qué puede faltar.
+Una mudanza que esperaba al tripulante de la tarea cuando esa computadora quedó fuera de alcance ofrece **Mover sin eso** junto a **Cancelar la mudanza**, y también una cuya computadora sigue conectada pero no ha respondido nada durante 15 minutos.
+Cuando la otra computadora vuelve, deja de trabajar en la tarea y guarda su trabajo sin fusionar en la computadora donde vive tu primer oficial.
 
 ## Archivos en otra computadora {#files-on-another-computer}
 
@@ -326,7 +386,8 @@ Ahí se ofrece **Tomar el relevo** para cada computadora que puede ejecutar a tu
 
 Cuando la computadora que se perdió vuelve, deja de ejecutar a tu primer oficial y guarda una copia en su lugar.
 En **Relevado**, su Configuración → **Dispositivos** enumera lo que guardó después de la copia, que nunca llegó a tu primer oficial.
-Guarda ese registro aparte, y nada vuelve a abrirlo.
+Apartó ese registro, y nada vuelve a abrirlo.
+Para liberar su espacio, elimínalo en **Copias antiguas de una mudanza**, en Configuración → **General**.
 
 Si dos computadoras dicen que ejecutan a tu primer oficial, Configuración → **Dispositivos** pregunta en **Dos primeros oficiales**: **Conservar este**, o conservar el otro.
 En otra ventana, cada botón indica el nombre de la computadora que conservarás.

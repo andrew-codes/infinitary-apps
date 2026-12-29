@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "size-headroom-stacked-change",
+      "reason": "The project's own branch check measures a change started on another change's version for file growth from that version once its own check passed; only the project's own CI changes, nothing in the app."
+    }
+  ]
+}

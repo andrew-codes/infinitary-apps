@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "browser-pictures-hide-drawn-typed-text",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's picture of a page no longer shows what you typed in a field the crewmate cannot read",
+      "body": "Once you hand a task's browser back, the crewmate takes no picture of a page that shows text you typed. It missed fields a page hides from screen readers and fields behind an open dialog, so a picture could show a card number you had typed there. Those pages are not photographed now either.",
+      "noPicture": "No screen changes: only which pages a crewmate may photograph after you hand them back changes.",
+      "noDocsSite": "The crew's browser page already says that a crewmate never takes a picture of a page that holds what you typed; this makes it so for more pages.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

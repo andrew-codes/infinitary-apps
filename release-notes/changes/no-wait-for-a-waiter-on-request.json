@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "no-wait-for-a-waiter-on-request",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate no longer adds a wait to a task already waiting for your word",
+      "body": "When a task in Backlog waits for your word and depends on other work, such as a fix that waits on an investigation, the first mate now leaves it as it is. Before, it could also mark that task as waiting on the other work, a second hold you had not asked for. A task that needs the other work merged first, such as a release, still waits for that merge.",
+      "noPicture": "This changes which waits the first mate records, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

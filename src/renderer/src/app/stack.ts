@@ -1,4 +1,6 @@
+import { appPanelCardTitleWords } from "@shared/appPanelWords";
 import { type Card, onStage } from "@shared/cards";
+import type { RestartLock } from "@shared/channels/secrets";
 import type { PanelCardHeight, PanelCardWidth, StoreValue } from "@shared/personal/contracts";
 import type { CardView } from "@shared/preferences";
 import { arrivedInBrowser } from "../cards/browserRequest";
@@ -38,6 +40,17 @@ export type PanelCardEntry = {
    */
   aim: string | null;
 };
+
+/**
+ * The title a panel's card shows on the stage and in the card list. A card
+ * one of the app's own panels names reads the app's words of the moment
+ * (`APP_PANEL_CARD_TITLE_WORDS`), whatever language it was put up in, so
+ * an open task board or Knowledge follows a language change; any other card
+ * reads the title it was put up with.
+ */
+export function panelCardTitle(card: Pick<PanelCardEntry, "panel" | "id" | "title">): string {
+  return appPanelCardTitleWords(card.panel, card.id)?.() ?? card.title;
+}
 
 /**
  * The conversation the window holds (docs/composer.md "The conversation"),
@@ -86,6 +99,7 @@ export type OpenRecord =
   | { pastCardId: string; from?: EntryFrom }
   | { browserTaskId: string; from?: EntryFrom | BrowserViewFrom; arrived?: string }
   | { crewmateTaskId: string; from?: EntryFrom }
+  | { restartLock: RestartLock }
   | { panelCard: PanelCardEntry };
 /**
  * The card one of a task's tabs was opened from (docs/task-card-tabs.md,
@@ -121,6 +135,7 @@ export type StackEntry = Card & {
   browserArrived?: string;
   crewmateTaskId?: string;
   panelCard?: PanelCardEntry;
+  restartLock?: RestartLock;
 };
 
 export const CONVERSATION_ENTRY_ID = "conversation";
@@ -140,11 +155,14 @@ type HeldEntry = Pick<StackEntry, "id"> &
       | "browserArrived"
       | "crewmateTaskId"
       | "panelCard"
+      | "restartLock"
     >
   >;
 
 /** A shell-held record's stack entry: the one place each kind of record is told apart. */
 function heldEntry(held: OpenRecord): HeldEntry {
+  if ("restartLock" in held)
+    return { id: `restart-lock:${held.restartLock.id}`, restartLock: held.restartLock };
   if ("taskId" in held)
     return {
       id: `record:${held.taskId}`,
@@ -219,13 +237,14 @@ export function conversationShown(
 /**
  * Whether words are found in a stage entry: a card, a past card, or a task's
  * record or Crewmate tab, or the conversation (docs/keyboard.md, "Finding in
- * the shown card"). A panel's card and a task's browser are not.
+ * the shown card"). A panel's card, a task's browser and the restart card are not.
  */
 export function cardFindable(entry: {
   panelCard?: unknown;
+  restartLock?: unknown;
   browserTaskId?: string | undefined;
 }): boolean {
-  return !entry.panelCard && !entry.browserTaskId;
+  return !entry.panelCard && !entry.browserTaskId && !entry.restartLock;
 }
 
 /** Whether a stage entry is a view the shell holds, not a card: the conversation among them. */
@@ -235,7 +254,8 @@ export const isHeldEntry = (entry: StackEntry | undefined): boolean =>
   entry?.conversation !== undefined ||
   entry?.browserTaskId !== undefined ||
   entry?.crewmateTaskId !== undefined ||
-  entry?.panelCard !== undefined;
+  entry?.panelCard !== undefined ||
+  entry?.restartLock !== undefined;
 
 export const isTaskTab = (held: OpenRecord, taskId: string): boolean =>
   ("taskId" in held && held.taskId === taskId) ||
@@ -413,6 +433,11 @@ export function newKey(entry: Pick<StackEntry, "id" | "currentUpdateId" | "offer
 export type NewPass = { passed: string[]; drawn: string[]; returned: string[] };
 
 export const NO_NEW_PASS: NewPass = { passed: [], drawn: [], returned: [] };
+
+/** A single-column conversation covers the stack, so no card is excluded as already showing. */
+export function newCardOrigin(conversationOn: boolean, visibleIndex: number): number {
+  return conversationOn ? -1 : visibleIndex;
+}
 
 /**
  * The entry a press on "N new" shows (INF-4541, the phone's rule): the first

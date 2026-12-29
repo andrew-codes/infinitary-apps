@@ -138,7 +138,7 @@ class PhoneRowMovesTest {
             val name = drop["name"].text!!
             val effects = drop["effects"]?.takeUnless { it.isNull }?.let(PhoneTask.DropEffects::read)
             val want = drop["ask"]
-            when (val ask = PhoneRowMoves.dropAsk(drop["key"].text!!, effects)) {
+            when (val ask = PhoneRowMoves.dropAsk(drop["key"].text!!, effects, openQuestions(drop["questions"]))) {
                 is PhoneRowMoves.DropAsk.ask -> {
                     assertEquals("$name: it asks", "ask", want["kind"].text)
                     assertEquals("$name: the question", want["sentence"].text, ask.sentence)
@@ -151,5 +151,14 @@ class PhoneRowMovesTest {
                 }
             }
         }
+        val stops = recorded["stops"].list
+        assertEquals(listOf(0, 1, 2), stops.map { it["questions"].list.size })
+        for (stop in stops) {
+            assertEquals("started work with ${stop["questions"].list.size} cards still asking", stop["sentence"].text,
+                PhoneRowMoves.stopSentence(stop["key"].text!!, openQuestions(stop["questions"])))
+        }
     }
+
+    private fun openQuestions(value: JsonElement?): List<PhoneTask.OpenQuestion> =
+        value.list.map { PhoneTask.OpenQuestion(it["id"].text!!, it["title"].text!!) }
 }

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { COMPUTER, HERE } from "./deviceNames";
 import { dialAddressSchema } from "./dialAddress";
 import * as m from "./i18n/messages.generated.ts";
 
@@ -22,7 +21,7 @@ export type DeviceAddressNetwork = z.infer<typeof deviceAddressNetworkSchema>;
 /**
  * A Linux home's own firewall that may keep its devices out (docs/devices.md,
  * "A home's firewall"): `ufw`, `firewalld`, or NixOS's own `nixos`,
- * with the port a device dials, which it may not let through.
+ * with the port a device or a browser dials, which it may not let through.
  */
 export const deviceFirewallSchema = z.strictObject({
   name: z.enum(["ufw", "firewalld", "nixos"]),
@@ -84,42 +83,60 @@ export function windowsFirewallWay(firewall: WindowsFirewall): string {
   ].join("; ");
 }
 
+/** What a home's firewall reads as: two lines, and the way to let devices in. */
+export type FirewallWords = { lines: [string, string]; way: string };
+
+/** A Linux home's second line and its one way to take TCP at every port in `ports`. */
+function linuxFirewallWords(
+  name: DeviceFirewall["name"],
+  here: string,
+  ports: readonly number[],
+): FirewallWords {
+  switch (name) {
+    case "ufw":
+      return {
+        lines: [here, m.settingsDevicesFirewallRunOnce()],
+        way: `sudo ufw allow ${ports.join(",")}/tcp`,
+      };
+    case "firewalld": {
+      const opened = ports.map((port) => `--add-port=${port}/tcp`).join(" ");
+      return {
+        lines: [here, m.settingsDevicesFirewallRunOnce()],
+        way: `sudo firewall-cmd --permanent ${opened} && sudo firewall-cmd --reload`,
+      };
+    }
+    case "nixos":
+      return {
+        lines: [here, m.settingsDevicesFirewallNixos()],
+        way: `networking.firewall.allowedTCPPorts = [ ${ports.join(" ")} ];`,
+      };
+  }
+}
+
 /**
  * What Settings -> Devices says of a home's firewall (design skill
  * `components/devices/DevicesTab`, "A home's firewall"): two lines,
- * and the way to let devices in, in mono.
+ * and the way to let devices in, in mono. `browsers` is what the look found
+ * at the browser door's port, which one line and one way then name too; a
+ * Windows home is never handed one (`ownBrowserFirewallLook`).
  */
-export function firewallWords(firewall: HomeFirewall): { lines: [string, string]; way: string } {
-  const { port } = firewall;
-  const run = "To let them in, run this once in a terminal:";
-  switch (firewall.name) {
-    case "windows":
-      return {
-        lines: [
-          `The firewall on ${HERE.this} may keep your other ${COMPUTER.many} out.`,
-          m.settingsDevicesWindowsFirewallWay(),
-        ],
-        way: windowsFirewallWay(firewall),
-      };
-    case "ufw":
-      return {
-        lines: [`The firewall on ${HERE.this} may keep your other ${COMPUTER.many} out.`, run],
-        way: `sudo ufw allow ${port}/tcp`,
-      };
-    case "firewalld":
-      return {
-        lines: [`The firewall on ${HERE.this} may keep your other ${COMPUTER.many} out.`, run],
-        way: `sudo firewall-cmd --permanent --add-port=${port}/tcp && sudo firewall-cmd --reload`,
-      };
-    case "nixos":
-      return {
-        lines: [
-          `The firewall on ${HERE.this} may keep your other ${COMPUTER.many} out.`,
-          "To let them in, add this to your NixOS configuration and rebuild it:",
-        ],
-        way: `networking.firewall.allowedTCPPorts = [ ${port} ];`,
-      };
-  }
+export function firewallWords(firewall: HomeFirewall, browsers?: DeviceFirewall): FirewallWords {
+  if (firewall.name === "windows")
+    return {
+      lines: [m.settingsDevicesFirewallHere(), m.settingsDevicesWindowsFirewallWay()],
+      way: windowsFirewallWay(firewall),
+    };
+  return browsers
+    ? linuxFirewallWords(firewall.name, m.settingsDevicesFirewallBoth(), [
+        firewall.port,
+        browsers.port,
+      ])
+    : linuxFirewallWords(firewall.name, m.settingsDevicesFirewallHere(), [firewall.port]);
+}
+
+/** The same where only browsers on other devices may be kept out, at the browser door's port. */
+export function browserFirewallWords(browsers: DeviceFirewall): FirewallWords {
+  return linuxFirewallWords(browsers.name, m.settingsDevicesFirewallBrowsers(), [browsers.port]);
 }
 
 /**
@@ -139,6 +156,13 @@ export const deviceAddressesSchema = z.strictObject({
   /** This computer's name on the local network, such as `kuns-macbook-pro.local`, when it has one. */
   name: z.string().min(1).max(253).optional(),
   firewall: deviceFirewallSchema.optional(),
+  /**
+   * On a Linux home whose browser door serves the Tailscale app's name, its
+   * firewall that may keep browsers on other devices out, with the door's
+   * port (docs/browser-door.md); absent when none is known to, and while no
+   * other device dials that port.
+   */
+  browserFirewall: deviceFirewallSchema.optional(),
   /** On a Windows home, its firewall that may keep devices out; absent when none is known to. */
   windowsFirewall: windowsFirewallSchema.optional(),
   /**

@@ -59,6 +59,13 @@ const TASK_LIST_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/
 const KEYBOARD_PROBE = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/KeyboardJourney.kt";
 const CARD_BODY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/CardBodyJourney.kt";
 const TALK_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/TalkJourney.kt";
+/**
+ * The computer's own Settings script (scripts/generate-phone-settings.ts), mostly desktop code the bundle pulls in. The
+ * Settings sheet runs it to build the computer's pages whenever it opens on a joined computer in reach, so every part
+ * whose journey opens Settings there owns it (tests/affected-android.test.ts). The sample's Settings builds no page, so
+ * `sample` and `stylus` do not own it, nor does a part that opens only the Your computer sheet.
+ */
+const SETTINGS_SCRIPT = "android/app/src/main/assets/SettingsWords.generated.js";
 
 export const ANDROID_PARTS = [
   // The words a count is told in on Android's own ICU, and Arabic's direction: an Android-only device check.
@@ -69,22 +76,25 @@ export const ANDROID_PARTS = [
   // The scene's renderer keeps drawing on its own thread through a stalled main thread: the device's Choreographer and
   // EGL are what it proves.
   { name: "scene-thread", test: "com.getinfinitary.app.scene.SceneRendererThreadTest", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/scene/"] },
+  // Each web view the app draws, outside a frosted surface and with no layer of its own: an Android-only device check, as
+  // Android's OpenGL renderer is what ends the app there.
+  { name: "web-view-frost", test: "com.getinfinitary.app.WebViewUnderFrostTest" },
   // The iPhone's join parts (docs/android.md, "The parity ledger"): each joins its own disposable test home through the
   // shared harness `Journey` (android/app/src/androidTest/.../journeys/Journey.kt), so a change to the harness reaches
   // every part and a change to the app reaches them all.
-  { name: "join-read", test: "com.getinfinitary.app.journeys.JoinAndReadJourney", iphone: "join-read", devices: ["tablet"], why: "its Settings and approvals name This tablet, and its wide layout shows the sidebar beside the stage" },
+  { name: "join-read", test: "com.getinfinitary.app.journeys.JoinAndReadJourney", iphone: "join-read", owns: [SETTINGS_SCRIPT], devices: ["tablet"], why: "its Settings and approvals name This tablet, and its wide layout shows the sidebar beside the stage" },
   { name: "join-activity", test: "com.getinfinitary.app.journeys.JoinActivityJourney", iphone: "join-activity" },
-  { name: "join-away", test: "com.getinfinitary.app.journeys.JoinAwayJourney", iphone: "join-away" },
-  { name: "homes", test: "com.getinfinitary.app.journeys.HomesJourney", iphone: "homes", secondHome: true },
+  { name: "join-away", test: "com.getinfinitary.app.journeys.JoinAwayJourney", iphone: "join-away", owns: [SETTINGS_SCRIPT] },
+  { name: "homes", test: "com.getinfinitary.app.journeys.HomesJourney", iphone: "homes", owns: [SETTINGS_SCRIPT], secondHome: true },
   { name: "address", test: "com.getinfinitary.app.journeys.AddressJourney", iphone: "address", devices: ["tablet"], why: "a tablet's keyboard opens in a window of its own that can take the next field's tap" },
-  { name: "tailscale", test: "com.getinfinitary.app.journeys.TailscaleJourney", iphone: "tailscale" },
+  { name: "tailscale", test: "com.getinfinitary.app.journeys.TailscaleJourney", iphone: "tailscale", owns: [SETTINGS_SCRIPT] },
   // Card alerts: the app is handed the stand-in relay's FCM messages as FCM's service would hand them.
-  { name: "push", test: "com.getinfinitary.app.journeys.PushJourney", iphone: "push" },
+  { name: "push", test: "com.getinfinitary.app.journeys.PushJourney", iphone: "push", owns: [SETTINGS_SCRIPT] },
   // The home screen widget on the emulator's own launcher: an Android-only part, as the iPhone's widget has no journey.
-  { name: "widget", test: "com.getinfinitary.app.journeys.WidgetJourney", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/InfinitaryWidget.kt", "android/app/src/main/res/xml/glance_widget.xml", "android/app/src/main/res/xml-v36/glance_widget.xml"] },
+  { name: "widget", test: "com.getinfinitary.app.journeys.WidgetJourney", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/InfinitaryWidget.kt", "android/app/src/main/res/xml/glance_widget.xml", "android/app/src/main/res/xml-v36/glance_widget.xml", SETTINGS_SCRIPT] },
   // The three app shortcuts, started as the launcher starts them: an Android-only part, as the iPhone's shortcuts have no
   // journey.
-  { name: "shortcuts", test: "com.getinfinitary.app.journeys.ShortcutsJourney", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/ShortcutActivity.kt", "android/app/src/main/kotlin/com/getinfinitary/app/CardShortcuts.kt", "android/app/src/main/res/xml/shortcuts.xml"] },
+  { name: "shortcuts", test: "com.getinfinitary.app.journeys.ShortcutsJourney", owns: ["android/app/src/main/kotlin/com/getinfinitary/app/ShortcutActivity.kt", "android/app/src/main/kotlin/com/getinfinitary/app/CardShortcuts.kt", "android/app/src/main/res/xml/shortcuts.xml", SETTINGS_SCRIPT] },
   // The Phase 2 gate (docs/android.md, "The Phase 2 gate"): alerts through the live relay and Firebase to an emulator
   // held idle in Doze. It has no iPhone part, and a request that names it runs it.
   { name: "push-doze", test: "com.getinfinitary.app.journeys.PushDozeJourney", live: true },
@@ -104,7 +114,7 @@ export const ANDROID_PARTS = [
   { name: "cards-top-bar", test: "com.getinfinitary.app.journeys.CardsTopBarJourney", iphone: "cards-top-bar" },
   { name: "cards-revised-scroll", test: "com.getinfinitary.app.journeys.CardsRevisedScrollJourney", iphone: "cards-revised-scroll" },
   { name: "cards-merge", test: "com.getinfinitary.app.journeys.CardsMergeJourney", iphone: "cards-merge" },
-  { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe", owns: [CARD_BODY], devices: ["tablet"], why: "Swipe to decide runs on the tablet too, where the deck sits in the wide layout's narrower card column and its 160 dp decide cap and menu lay out beside the sidebar" },
+  { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe", owns: [CARD_BODY, SETTINGS_SCRIPT], devices: ["tablet"], why: "Swipe to decide runs on the tablet too, where the deck sits in the wide layout's narrower card column and its 160 dp decide cap and menu lay out beside the sidebar" },
   { name: "cards-revise", test: "com.getinfinitary.app.journeys.CardsReviseJourney", iphone: "cards-revise" },
   { name: "cards-drafts", test: "com.getinfinitary.app.journeys.CardsDraftsJourney", iphone: "cards-drafts" },
   { name: "cards-reader", test: "com.getinfinitary.app.journeys.CardsReaderJourney", iphone: "cards-reader" },
@@ -130,13 +140,17 @@ export const ANDROID_PARTS = [
   { name: "cards-files", test: "com.getinfinitary.app.journeys.CardsFilesJourney", iphone: "cards-files", owns: [TALK_JOURNEY], devices: ["tablet"], why: "a tablet opens a card's file in the system viewer and its share sheet in layouts of their own" },
   { name: "task-files", test: "com.getinfinitary.app.journeys.TaskFilesJourney", iphone: "task-files", owns: [TALK_JOURNEY], devices: ["tablet"], why: "a tablet presents the system viewer and the full-screen picture viewer in layouts of their own" },
   { name: "sent-rows", test: "com.getinfinitary.app.journeys.SentRowsJourney", iphone: "sent-rows", owns: [TALK_JOURNEY] },
-  { name: "panels", test: "com.getinfinitary.app.journeys.PanelsTabJourney", iphone: "panels", owns: [TALK_JOURNEY], devices: ["tablet"], why: "on a tablet the panels sit in the wide layout's sidebar, where the Settings button's frost copies each panel's page from a layer of its own" },
+  { name: "panels", test: "com.getinfinitary.app.journeys.PanelsTabJourney", iphone: "panels", owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "on a tablet the panels sit in the wide layout's sidebar, where the Settings button's frost copies each panel's page from a layer of its own" },
+  // A collapsed panel's header says its page's short parts, never an old state, at twice the text size and in Arabic.
+  { name: "panels-folded", test: "com.getinfinitary.app.journeys.PanelsFoldedJourney", iphone: "panels-folded", owns: [TALK_JOURNEY], devices: ["tablet"], why: "a tablet's sidebar gives the header a row of its own width" },
   { name: "panels-files", test: "com.getinfinitary.app.journeys.PanelFilesJourney", iphone: "panels-files", owns: [TALK_JOURNEY], devices: ["tablet"], why: "a panel's file strip sits under its page in the wide layout's sidebar, and a tablet opens the file in the system viewer's own layout" },
   // The talk area's question stepper at a card's foot shares `TalkJourney` with them.
   { name: "card-questions", test: "com.getinfinitary.app.journeys.CardQuestionsJourney", iphone: "card-questions", owns: [TALK_JOURNEY] },
   // A card body read whole through accessibility each time a new body follows a closed one: an Android-only device
   // check, as Android System WebView's accessibility tree is the boundary it proves.
   { name: "card-body-read", test: "com.getinfinitary.app.journeys.CardBodyReadJourney", owns: [TALK_JOURNEY] },
+  // A panel's card on Home read whole through accessibility each time its page is made: Android-only for the same reason.
+  { name: "panel-card-read", test: "com.getinfinitary.app.journeys.PanelCardReadJourney", owns: [TALK_JOURNEY], devices: ["tablet"], why: "the tablet's emulator loses a panel card's words in nearly half of such reads without the rebuild docs/android/words-drawn-after-an-empty-read.md names, and the compact one in one of twenty-four, too few for a few rounds to show", onlyOn: true },
   // A choice carrying a note and a photo, and the message box's compose, send and take back, share `TalkJourney` too.
   { name: "cards-carried", test: "com.getinfinitary.app.journeys.CardsCarriedJourney", iphone: "cards-carried", owns: [TALK_JOURNEY] },
   { name: "talk-compose", test: "com.getinfinitary.app.journeys.TalkComposeJourney", iphone: "talk-compose", owns: [TALK_JOURNEY], devices: ["tablet"], why: "the composer sits beside the wide layout's sidebar, and the tablet has its own photo picker" },
@@ -145,26 +159,27 @@ export const ANDROID_PARTS = [
   { name: "project-filter", test: "com.getinfinitary.app.journeys.ProjectFilterJourney", iphone: "project-filter", devices: ["tablet"], why: "on a tablet Tasks narrow under the focus row beside the wide layout's sidebar" },
   { name: "project-filter-cards", test: "com.getinfinitary.app.journeys.ProjectFilterCardsJourney", iphone: "project-filter-cards" },
   { name: "tasks-rest", test: "com.getinfinitary.app.journeys.TasksRestJourney", iphone: "tasks-rest", devices: ["tablet"], why: "a tablet's wider Tasks list lays out each sub-line and its rows at its own width" },
+  { name: "big-home", test: "com.getinfinitary.app.journeys.BigHomeJourney", iphone: "big-home", owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "a tablet's wide layout draws Tasks, a card and Panels at its own width, over more rows at once" },
   { name: "talk-drafts", test: "com.getinfinitary.app.journeys.TalkDraftsJourney", iphone: "talk-drafts" },
   { name: "scene-drift", test: "com.getinfinitary.app.journeys.SceneDriftJourney", iphone: "scene-drift" },
-  { name: "languages", test: "com.getinfinitary.app.journeys.LanguagesJourney", iphone: "languages", owns: [TALK_JOURNEY] },
-  { name: "rest", test: "com.getinfinitary.app.journeys.CharacterAndPastChoicesJourney", iphone: "rest", owns: [TALK_JOURNEY], devices: ["tablet"], why: "the tablet's own photo picker, and the crew scene, its crewmates and Appearance drawn beside the wide layout's sidebar" },
+  { name: "languages", test: "com.getinfinitary.app.journeys.LanguagesJourney", iphone: "languages", owns: [TALK_JOURNEY, SETTINGS_SCRIPT] },
+  { name: "rest", test: "com.getinfinitary.app.journeys.CharacterAndPastChoicesJourney", iphone: "rest", owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "the tablet's own photo picker, and the crew scene, its crewmates and Appearance drawn beside the wide layout's sidebar" },
   // The session and its socket on real slow links, outages and silences: minutes of waiting, so a part of its own.
   { name: "weak-link", test: "com.getinfinitary.kit.PhoneWeakLinkTest", iphone: "weak-link", kit: true },
   // Google in Settings (docs/android.md, "Google in Settings"): the sign-in's setup, notice, caught and pasted returns,
   // Google Cloud's return checks and Sign out, against the test home's stand-in Google; then the computer's own update
   // under the message box, which the iPhone checks in talk-drafts.
-  { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google" },
+  { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google", owns: [SETTINGS_SCRIPT] },
   // The computer's own Settings pages (docs/android.md, "Settings pages in the computer's words"): Intelligence,
   // Automation, Usage, Projects and Runbooks in the words the computer's own script gives, with the changes the phone
   // may make, the script's two engines and a restart after the sandbox dies.
-  { name: "settings-pages", test: "com.getinfinitary.app.journeys.SettingsPagesJourney", iphone: "settings-pages", settings: true, owns: [TALK_JOURNEY], devices: ["tablet"], why: "the pages and their choices lay out at the tablet's width beside the wide layout's sidebar, and its keyboard reaches every row" },
+  { name: "settings-pages", test: "com.getinfinitary.app.journeys.SettingsPagesJourney", iphone: "settings-pages", settings: true, owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "the pages and their choices lay out at the tablet's width beside the wide layout's sidebar, and its keyboard reaches every row" },
   // The iPhone's Secrets and take over parts (docs/android.md, "Secrets approvals"): the emulator's screen lock PIN
   // answers the system's question where the simulator's Face ID does. The iPhone checks approvals in its rest part;
   // here they have a part of their own.
   { name: "cards-secret", test: "com.getinfinitary.app.journeys.CardsSecretJourney", iphone: "cards-secret" },
   { name: "cards-secret-bring", test: "com.getinfinitary.app.journeys.CardsSecretBringJourney", iphone: "cards-secret-bring", devices: ["tablet"], why: "a bring card's tick rows and Bring into Secrets lay out in the wide layout's card column beside the sidebar" },
-  { name: "secrets-approvals", test: "com.getinfinitary.app.journeys.SecretsApprovalsJourney" },
+  { name: "secrets-approvals", test: "com.getinfinitary.app.journeys.SecretsApprovalsJourney", owns: [SETTINGS_SCRIPT] },
   { name: "take-over", test: "com.getinfinitary.app.journeys.TakeOverJourney", iphone: "take-over", standby: true },
   // A move's reach check asked of the phone, and Reach it at another address while the computer is out of reach.
   { name: "move-reach", test: "com.getinfinitary.app.journeys.MoveReachJourney", iphone: "move-reach", reach: true, devices: ["tablet"], why: "Your computer opens as a sheet half the tablet's height, which must open whole as the keyboard comes up for its address field" },
@@ -179,11 +194,11 @@ export const ANDROID_PARTS = [
   // the tiers alone, since the base emulator is no tier.
   { name: "scene-tier", test: "com.getinfinitary.app.journeys.SceneTierJourney", devices: ["phone-low", "phone-mid", "phone-high", "foldable", "tablet"], why: "each tier's memory, screen size and refresh rate set the level the crew scene holds, and no other shape shows one", onlyOn: true },
   // The emulator's fold, half fold and unfold, driven from a journey through the runner's device control.
-  { name: "fold", test: "com.getinfinitary.app.journeys.FoldJourney", iphone: "fold", owns: [KEYBOARD_PROBE, CARD_BODY], devices: ["foldable"], why: "only the foldable opens like a book, closes and half folds, which move Home between the sidebar at the fold, one column and the card above the fold", onlyOn: true },
+  { name: "fold", test: "com.getinfinitary.app.journeys.FoldJourney", iphone: "fold", owns: [KEYBOARD_PROBE, CARD_BODY, SETTINGS_SCRIPT], devices: ["foldable"], why: "only the foldable opens like a book, closes and half folds, which move Home between the sidebar at the fold, one column and the card above the fold", onlyOn: true },
   { name: "fold-control", test: "com.getinfinitary.app.journeys.FoldControlJourney", devices: ["foldable"], why: "only the foldable folds, and the runner's device control must put it in each pose the fold parts later need", onlyOn: true },
   // A hardware keyboard's commands and a stylus, which a tablet is the shape to carry (docs/android.md, "Keyboard" and
   // "The message box and the Conversation").
-  { name: "keys", test: "com.getinfinitary.app.journeys.KeysJourney", devices: ["tablet"], why: "the commands docs/keyboard.md adds for a hardware keyboard, which a tablet carries, act beside the wide layout's sidebar, and the system's shortcut list opens on it", onlyOn: true },
+  { name: "keys", test: "com.getinfinitary.app.journeys.KeysJourney", owns: [SETTINGS_SCRIPT], devices: ["tablet"], why: "the commands docs/keyboard.md adds for a hardware keyboard, which a tablet carries, act beside the wide layout's sidebar, and the system's shortcut list opens on it", onlyOn: true },
   { name: "stylus", test: "com.getinfinitary.app.journeys.StylusJourney", devices: ["tablet"], why: "a stylus moves the message box above the card in the wide layout's column, as the iPad's Apple Pencil does", onlyOn: true },
   // The first screen's sample (docs/android.md, "The sample"): its made-up cards, tasks and Activity, and both ways out.
   { name: "sample", test: "com.getinfinitary.app.journeys.SampleJourney", iphone: "sample", devices: ["tablet"], why: "the sample's line under the bar and its Settings show in the tablet's wide layout too" },
@@ -203,6 +218,7 @@ export const PHONE_GENERATORS = [
   "scripts/generate-phone-contract.ts",
   "scripts/generate-phone-theme.ts",
   "scripts/generate-phone-scene.ts",
+  "scripts/generate-phone-call-turns.ts",
   "scripts/generate-phone-conversation.ts",
   "scripts/generate-phone-cards.ts",
   "scripts/generate-phone-settings.ts",
@@ -216,8 +232,20 @@ export const ANDROID_LANE_FILES = [
   ".github/workflows/android-release-launch.yml",
   "scripts/android-test-plan.ts",
   "scripts/affected-android.ts",
+  "scripts/phone-files.ts",
+  // Imported on the way to writing the app's generated files.
+  "scripts/clone-or-copy.ts",
+  "scripts/github-errors.ts",
+  "scripts/moduleRunner.ts",
+  ".github/actions/phone-files/action.yml",
+  "scripts/android-words.ts",
+  "scripts/source-comments.ts",
+  "scripts/words-diff.ts",
+  "scripts/phone-card-modules.ts",
   "scripts/android-part-times.json",
   "scripts/android-journeys.ts",
+  "scripts/android-adb-link.ts",
+  "scripts/android-instrument.ts",
   "scripts/android-emulator-stop.ts",
   "scripts/android-sdk-install.ts",
   "scripts/android-journey-passes.ts",
@@ -226,7 +254,12 @@ export const ANDROID_LANE_FILES = [
   "scripts/android-device-control.ts",
   "scripts/android-doze-post.sh",
   "scripts/phone-test-home.ts",
+  "scripts/phone-repeat-request.ts",
+  "scripts/phone-request-jobs.ts",
+  ".github/actions/replace-older-request/request-mark.mjs",
+  "scripts/phone-last-pass.ts",
   "scripts/android-alignment.ts",
+  "scripts/android-play-handover.ts",
   "scripts/android-release-launch.ts",
   "scripts/build-android-tailscale.sh",
   ".github/actions/android-tailscale/action.yml",
@@ -253,10 +286,13 @@ export type JourneyReach = { parts: string[]; why: string[] };
  * The journey parts a change reaches, in `parts` order: a part's own test file reaches that part, a path a part owns
  * reaches the parts that own it, any other JVM test reaches none, and any other path `androidPath` reads, such as the app's
  * code, a shared journey helper, the build or a generator, reaches every part. An unreadable change reaches every part.
+ * `words` holds the parts each regenerated words file the chooser could read reaches (scripts/android-words.ts), which
+ * stand in for that file's own reach.
  */
 export function journeyReach(
   paths: readonly string[] | undefined,
   parts: readonly AndroidPartRow[] = ANDROID_PARTS,
+  words: ReadonlyMap<string, readonly string[]> = new Map(),
 ): JourneyReach {
   const every = (why: string): JourneyReach => ({ parts: onDefault(parts).map((part) => part.name), why: [why] });
   if (paths === undefined) return every("The change could not be read, so every part runs.");
@@ -264,6 +300,12 @@ export function journeyReach(
   const why: string[] = [];
   for (const path of paths) {
     if (!androidPath(path)) continue;
+    const reads = words.get(path);
+    if (reads) {
+      for (const part of reads) reached.add(part);
+      why.push(reads.length ? `${path} changes words ${reads.join(", ")} read.` : `${path} changes only words no part's code calls.`);
+      continue;
+    }
     const own = parts.find((part) => journeyFile(part) === path);
     if (own) {
       reached.add(own.name);

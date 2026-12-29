@@ -14,7 +14,7 @@ import {
 } from "../../src/shared/cards";
 import { reportSummary } from "../../src/shared/feed";
 import type { TaskView } from "../../src/shared/tasks";
-import { CHECK_WORDS, MERGE_WORDS, RIGOR_WORDS } from "../../src/shared/vocabulary";
+import { CHECK_WORDS, MERGE_WORDS } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
 import { type GitHubStub, seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
@@ -50,7 +50,7 @@ import {
   REVIEW_BRIEF_MARKER,
   reviewedTier,
 } from "./scenarios/reviewedTier";
-import { expectNoCard, factsStrip, pager, showCard, shownCard } from "./stack";
+import { expectNoCard, factsStrip, mergeClosesOnRest, pager, showCard, shownCard } from "./stack";
 import { setThemeViaSettings } from "./theme";
 
 /**
@@ -378,7 +378,7 @@ test("a reviewed task's review passes before its completion card, which merges w
   await expect(frame.locator("h3")).toHaveText([...COMPLETION_CARD_HEADINGS]);
   const facts = factsStrip(frame);
   await expect(facts.project).toHaveText(REPO_NAME);
-  await expect(facts.care).toHaveText(RIGOR_WORDS.reviewed);
+  await expect(facts.care).toHaveText("Careful rigor");
   await expect(facts.change.locator('a[href="https://github.com/o/meterlab/pull/55"]')).toHaveText(
     "#55",
   );
@@ -411,9 +411,7 @@ test("a reviewed task's review passes before its completion card, which merges w
   await expectNoCard(page, MOCK_REVIEW_ASK_CARD_TITLE);
   // Nothing else on the task is open now, so the merge closes it.
   await showCard(page, MOCK_REVIEWED_CARD_TITLE);
-  await expect(factsStrip(cardBody(page, MOCK_REVIEWED_CARD_TITLE)).mergeLine).toHaveText(
-    MERGE_CLOSES_WORDS.closes,
-  );
+  await expect(mergeClosesOnRest(cardBody(page, MOCK_REVIEWED_CARD_TITLE))).toBeVisible();
 
   // 11. The merge: the click asks GitHub for exactly that PR at its head.
   await page.getByRole("button", { name: MERGE_WORDS["merge-pr"], exact: true }).click();

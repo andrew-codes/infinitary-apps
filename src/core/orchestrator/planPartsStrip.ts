@@ -12,6 +12,7 @@ import {
   partRepoId,
 } from "../tasks/planChain";
 import { TaskGraph } from "../tasks/taskGraph";
+import { blockerCleared } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
 import { escapeCardText } from "./cardText";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -209,7 +210,7 @@ export function planPartsStrip(
       }
       const { said: done, change } = taskDone(need.on);
       // The graph clears a finished task's wait before it files the part.
-      const cleared = TaskService.blockerCleared(tasks.resolve(need.on) as TaskRecord);
+      const cleared = blockerCleared(tasks.resolve(need.on) as TaskRecord);
       const approval = change && batched && !cleared ? approvalOf(need, part) : undefined;
       const words =
         change && approval
@@ -316,7 +317,7 @@ export function planPartsStrip(
           : saidPart("planNeedPartDone", named(part.id));
       }
       const words = taskDone(ref).said;
-      const cleared = TaskService.blockerCleared(tasks.resolve(ref) as TaskRecord);
+      const cleared = blockerCleared(tasks.resolve(ref) as TaskRecord);
       // The key a part's wait on the same task's merge draws, so both share its row.
       waits.push(outside(`task:${ref}:merged`, saidMark(words as Said), cleared ? 0 : 1));
       return words;
@@ -670,7 +671,7 @@ function nowSteps(
     );
     const waiting = step.prerequisites.some((ref) => {
       const task = tasks.resolve(ref);
-      return task !== undefined && !TaskService.blockerCleared(task);
+      return task !== undefined && !blockerCleared(task);
     });
     out.set(
       step.id,

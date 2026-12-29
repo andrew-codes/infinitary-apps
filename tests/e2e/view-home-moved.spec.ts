@@ -7,6 +7,7 @@ import { claimedPort } from "../helpers/claimedPort";
 import { standInHomeAnnouncements } from "../helpers/dnsSdStandIn";
 import { scratchDir } from "../helpers/scratchDirs";
 import { type LaunchedApp, launchApp } from "./launch";
+import { joinByLink } from "./replacedPage";
 
 /**
  * A Mac controlling another finds it again after its address moved (INF-4207
@@ -59,10 +60,7 @@ test("a Mac controlling another finds it at its new address by its announcement,
       env: { INFINITARY_DEVICE_NAME: "MacBook Air", INFINITARY_DNS_SD: announcements.program },
     });
     opened.push(air);
-    // Joining starts the window over, so its answer may never return to this page.
-    await air.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(air.page, invite.link);
     const contact = air.page.locator("[data-remote-control]");
     await expect(contact).toHaveAttribute("data-remote-control", "in-reach");
     const devicesBefore = (await pro.page.evaluate(() => window.infinitary.devices.list())).map(

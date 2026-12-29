@@ -7,21 +7,31 @@ import {
   splitDialAddress,
 } from "@shared/devices";
 import type { RemoteKind } from "@shared/remoteAccess";
-import { isThisMachine } from "../connection/addresses";
+import { isLoopback, isThisMachine } from "../connection/addresses";
 import type { HomePlace } from "./words";
 
 /**
  * Where a home's link or grant sends this Mac, as its person knows it. One
  * that reaches its home through the home's SSH connection names the home's
  * loopback, the far end of that connection, which is never this Mac's own.
+ *
+ * Loopback is always this Mac. Any other address is this Mac's own only
+ * when it is on this Mac's interface list and the home has not said this
+ * computer runs elsewhere (`onHomeMac`, which a grant keeps from its join
+ * and welcomes): an address on that list is no proof the home listens here,
+ * since WSL 2 under mirrored networking lists every address of the Windows
+ * PC around it, where a port forward may carry the dial to another computer
+ * (#1585). The home's yes adds no address: one off the list cannot be
+ * dialed at loopback, so its grant keeps the home's routes to find it.
  */
 export function homePlace(
-  reach: { at: string; via?: HomeVia },
+  reach: { at: string; via?: HomeVia; onHomeMac?: boolean },
   interfaces?: () => NodeJS.Dict<NetworkInterfaceInfo[]>,
 ): HomePlace {
   const host = splitDialAddress(reach.at)?.host ?? reach.at;
   if (reach.via === "ssh") return { host, thisMac: false, overSsh: true };
-  return { host, thisMac: isThisMachine(host, interfaces?.()) };
+  if (isLoopback(host)) return { host, thisMac: true };
+  return { host, thisMac: reach.onHomeMac !== false && isThisMachine(host, interfaces?.()) };
 }
 
 /**

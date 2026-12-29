@@ -4,12 +4,27 @@ import { DEPENDENCY_VISUAL } from "../../../../shared/dependencyVisual";
 import { CLUSTER_LAYOUT, ComputerOrbits, HOME_COMPUTER } from "./computers";
 import { crewHit, crewHitRadius } from "./hover";
 import { FleetLook } from "./largeFleet";
-import { type CrewmateFrame, CrewOrbit, DEFAULT_ORBIT, type OrbitFrame } from "./orbit";
-import { CROWDED_PLANES, GROWING_RING, LARGE_FLEET, planeRadius } from "./orbitalPlanes";
+import {
+  type CrewmateFrame,
+  CrewOrbit,
+  DEFAULT_ORBIT,
+  type OrbitFrame,
+  PLANES_GLYPH_PX,
+} from "./orbit";
+import {
+  CROWDED_PLANES,
+  GROWING_RING,
+  LARGE_FLEET,
+  MASSIVE_FLEET,
+  planeRadius,
+} from "./orbitalPlanes";
 
 // The captain's pick on INF-10492's plan: past 48 crew each formation takes
 // the galaxy, two spiral arms on one plane, with the staged large_fleet
 // settings; the moment is a glide that plays every time the fleet grows past 48.
+// INF-16390's approved plan hands formations past 96 to the crew web
+// (./crewWeb.test.ts), so the galaxy's own sizes hold up to 96, and the plan's
+// larger counts draw the web's lights, which open at the orbits' glyph.
 const fleet = staged.large_fleet;
 const galaxy = fleet.galaxy;
 const DEG = Math.PI / 180;
@@ -117,8 +132,13 @@ describe("the large fleet's galaxy", () => {
     (crew, px) => {
       const m = adaptive();
       seed(m, Number(crew));
-      for (const c of m.update(0, true).crew)
-        expect(Math.abs(c.size / (0.84 + 0.32 * c.depth) - px)).toBeLessThan(0.6);
+      const web = Number(crew) > MASSIVE_FLEET.threshold;
+      for (const c of m.update(0, true).crew) {
+        expect(c.web?.blend ?? 0).toBe(web ? 1 : 0);
+        expect(
+          Math.abs(c.size / (0.84 + 0.32 * c.depth) - (web ? PLANES_GLYPH_PX : px)),
+        ).toBeLessThan(0.6);
+      }
     },
   );
 
@@ -136,16 +156,18 @@ describe("the large fleet's galaxy", () => {
       expect(remote).toHaveLength(Number(crew));
       for (const c of remote) {
         const drawn = c.size / (0.84 + 0.32 * c.depth);
+        const web = Number(crew) > MASSIVE_FLEET.threshold;
+        expect(c.web?.blend ?? 0).toBe(web ? 1 : 0);
         // The plan's sizes are for the fuller arm; the other arm, a seat short, draws a little larger.
-        expect(Math.abs(drawn - px)).toBeLessThan(0.6);
+        expect(Math.abs(drawn - (web ? CLUSTER_LAYOUT.crowdedGlyphPx : px))).toBeLessThan(0.6);
         expect(drawn).toBeGreaterThanOrEqual(CLUSTER_LAYOUT.crowdedGlyphPx * 0.44 - 1e-9);
       }
     },
   );
 
-  it("keeps every crewmate of a 144-crew galaxy within reach of the pointer, at its drawn size", () => {
+  it(`keeps every crewmate of a ${MASSIVE_FLEET.threshold}-crew galaxy within reach of the pointer, at its drawn size`, () => {
     const m = adaptive();
-    seed(m, 144);
+    seed(m, MASSIVE_FLEET.threshold);
     const crew = m.update(0, true).crew;
     for (const c of crew) expect(crewHit(crew, c.x, c.y)).toBe(c.id);
     // Its target is its drawn size: the crowded arms draw every crewmate smaller than an orbit's 25 px glyph at
@@ -398,9 +420,10 @@ describe("the large fleet's galaxy", () => {
   });
 
   it("shrinks the circles and a program's rings with the arm's glyphs as the galaxy fills", () => {
-    const full = cueScene(120);
+    // The fullest galaxy, its two program parts included, before the crew web takes over.
+    const full = cueScene(MASSIVE_FLEET.threshold - 2);
     // The same scene with glyphs small enough that the arm never fills: every cue at its whole size.
-    const whole = cueScene(120, 1);
+    const whole = cueScene(MASSIVE_FLEET.threshold - 2, 1);
     for (const plane of [0, 1]) {
       expect(whole.m.fleet.circleShare(plane)).toBe(1);
       expect(full.m.fleet.circleShare(plane)).toBeLessThan(0.9);

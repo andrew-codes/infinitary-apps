@@ -7,6 +7,8 @@
   "pastEndingDuplicate": "Закрыта как дубликат",
   "pastEndingFirstmateChose": "Ваш старпом выбрал: {label}",
   "pastEndingHostWithdrawal": "Снята приложением",
+  "pastEndingPutOffByReply": "Отложено вашим ответом",
+  "pastEndingQuietMerge": "Не показана: заметки о работе, которая сливается сама, выключены",
   "pastEndingSettledByReply": "Решено вашим ответом",
   "pastEndingTaskRetired": "Снята, когда задача завершилась",
   "pastEndingUnknown": "Закрыта",

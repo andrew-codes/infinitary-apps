@@ -1,4 +1,3 @@
-import { type FSWatcher, watch } from "node:fs";
 import {
   type ManagedPolicy,
   POLICY_KEY_RULES,
@@ -6,7 +5,9 @@ import {
   policyOf,
   remoteRefusal,
 } from "@shared/managedPolicy";
+import { ReadDrain } from "@shared/readOrder";
 import { REMOTE_KINDS, type RemoteKind, someRemoteAllowed } from "@shared/remoteAccess";
+import { type FolderWatcher, watchFolder } from "../folderWatch";
 import { hostPlatform } from "../platform";
 import type { StandIns } from "../standIns";
 import {
@@ -141,11 +142,10 @@ export class ManagedPolicyOwner {
   /** One per set of kinds asked for, aborted while the policy leaves none of them open. */
   private readonly remote = new Map<string, { kinds: readonly RemoteKind[]; c: AbortController }>();
   private readonly listeners = new Set<Listener>();
-  private readonly watchers = new Map<string, FSWatcher>();
+  private readonly watchers = new Map<string, FolderWatcher>();
   private poll: NodeJS.Timeout | undefined;
   private settle: NodeJS.Timeout | undefined;
-  private reading: Promise<void> | undefined;
-  private again = false;
+  private readonly reads = new ReadDrain();
   private stopped = false;
   private keeping: boolean;
   private readonly pendingCopies = new Set<Promise<void>>();
@@ -431,24 +431,15 @@ export class ManagedPolicyOwner {
    * than the last ask.
    */
   refresh(): Promise<void> {
-    if (this.reading) {
-      this.again = true;
-      return this.reading;
-    }
-    this.reading = (async () => {
-      do {
-        this.again = false;
-        const sources = await readPolicySources(this.places, this.io);
-        if (this.stopped) return;
-        await this.take(sources);
-        if (this.stopped) return;
-        await this.watch();
-        this.publish(this.compose());
-      } while (this.again && !this.stopped);
-    })().finally(() => {
-      this.reading = undefined;
+    return this.reads.run("policy", async () => {
+      if (this.stopped) return;
+      const sources = await readPolicySources(this.places, this.io);
+      if (this.stopped) return;
+      await this.take(sources);
+      if (this.stopped) return;
+      await this.watch();
+      this.publish(this.compose());
     });
-    return this.reading;
   }
 
   /** Starts the watches and the poll. */
@@ -478,7 +469,7 @@ export class ManagedPolicyOwner {
       const held = this.watchers.get(folder);
       if (there && !held) {
         try {
-          const watcher = watch(folder, { persistent: false }, () => this.changed());
+          const watcher = watchFolder(folder, { persistent: false }, () => this.changed());
           watcher.on("error", () => {
             watcher.close();
             this.watchers.delete(folder);

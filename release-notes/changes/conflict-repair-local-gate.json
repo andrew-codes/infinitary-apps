@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "conflict-repair-local-gate",
+      "reason": "Documents the repository's pre-push gate for conflict repairs without changing app behavior."
+    }
+  ]
+}

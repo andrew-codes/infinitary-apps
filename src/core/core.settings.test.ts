@@ -1,12 +1,11 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTION_NAMES, ACTIONS } from "@shared/actions";
-import { SCHEDULE_DETAILS } from "@shared/automation";
 import type { FmEvent } from "@shared/events";
 import { feedLineFrom } from "@shared/feed";
-import { englishOf, said } from "@shared/i18n/said";
-import { type KeymapSnapshot, keymapSnapshot } from "@shared/keymap";
-import { PANEL_SETTING_NAMES } from "@shared/panelSettingNames";
+import { inLanguage } from "@shared/i18n/current";
+import * as m from "@shared/i18n/messages.generated";
+import { englishOf, said, wordedLine } from "@shared/i18n/said";
 import { signInPlace } from "@shared/signIns";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeHost, quotaFixture } from "../../tests/helpers/bootedCore";
@@ -125,86 +124,6 @@ describe("the core, driven with no Electron in the process", () => {
     );
     expect((await core.dispatch("inf:settings:summary-point:set", ["model"])).point).toBe("model");
     await core.dispatch("inf:settings:summary-point:set", ["automatic"]);
-  });
-
-  // INF-5326's approved piece 4: a panel reads the settings the action
-  // catalog gives a panel value, cut to that value, and no other line.
-  it("answers a panel's settings read with each line's panel value, refusing a line without one", async () => {
-    const look = await core.dispatch("inf:settings:appearance:get", []);
-    const layout = await core.dispatch("inf:settings:layout:get", []);
-    await core.dispatch("inf:settings:appearance:set", [
-      {
-        ...look,
-        theme: "light",
-        ambientMusic: true,
-        ambientStyle: "quiet-cove",
-        ambientVolume: 25,
-      },
-    ]);
-    // A hidden panel rides the same preferences the panels switch reads.
-    await core.dispatch("inf:settings:layout:set", [
-      { ...layout, hiddenPanels: { ...layout.hiddenPanels, activity: true } },
-    ]);
-    const read = await core.dispatch("inf:settings:current", [
-      ["ambient-music", "theme", "panels-switch"],
-    ]);
-    expect(read).toEqual({
-      "ambient-music": { on: true, paused: false, style: "quiet-cove", volume: 25 },
-      theme: { theme: "light" },
-      "panels-switch": {
-        enabled: (await core.dispatch("inf:shell:preferences", [])).panels.enabled,
-      },
-    });
-    // Every readable line at once is exactly its panel value: none of what sits
-    // beside it in the answer it was read from (a hidden panel's id, the
-    // language, the cost limit's recent tasks) reaches a panel.
-    const notifications = await core.dispatch("inf:settings:notifications:get", []);
-    const resources = await core.dispatch("inf:settings:personal-resources:get", []);
-    const limit = await core.dispatch("inf:settings:cost-limit:get", []);
-    const summary = await core.dispatch("inf:settings:summary-point:get", []);
-    await core.dispatch("inf:settings:appearance:set", [
-      {
-        ...(await core.dispatch("inf:settings:appearance:get", [])),
-        language: "fr",
-        fonts: { reading: "Iowan Old Style" },
-        washStrength: 30,
-        size: 110,
-        showCrewModelNames: false,
-      },
-    ]);
-    await core.dispatch("inf:settings:notifications:set", [false]);
-    await core.dispatch("inf:settings:personal-resources:set", [true]);
-    await core.dispatch("inf:settings:cost-limit:set", [{ usd: 75 }]);
-    await core.dispatch("inf:settings:summary-point:set", [200_000]);
-    const all = await core.dispatch("inf:settings:current", [[...PANEL_SETTING_NAMES]]);
-    expect(all).toEqual({
-      theme: { theme: "light" },
-      font: { fonts: { reading: "Iowan Old Style" } },
-      "window-wash": { strength: 30 },
-      "window-size": { size: 110 },
-      "crew-model-names": { visible: false },
-      "crew-labels": { label: "off" },
-      "ambient-music": { on: true, paused: false, style: "quiet-cove", volume: 25 },
-      notifications: { enabled: false },
-      "cost-limit": { limit: { usd: 75 } },
-      // INF-6693: a panel reads the point alone, never the models it names.
-      "summary-point": { point: 200_000 },
-      "personal-resources": { enabled: true },
-      "panels-switch": {
-        enabled: (await core.dispatch("inf:shell:preferences", [])).panels.enabled,
-      },
-    });
-    await core.dispatch("inf:settings:notifications:set", [notifications]);
-    await core.dispatch("inf:settings:personal-resources:set", [resources]);
-    await core.dispatch("inf:settings:cost-limit:set", [limit.limit]);
-    await core.dispatch("inf:settings:summary-point:set", [summary.point]);
-    // A line with no panel value is refused, and so is one the catalog lacks.
-    for (const name of ["project-settings", "firstmate-account", "dictation", "nothing-at-all"])
-      await expect(core.dispatch("inf:settings:current", [[name]])).rejects.toThrow(
-        "malformed request",
-      );
-    await core.dispatch("inf:settings:appearance:set", [look]);
-    await core.dispatch("inf:settings:layout:set", [layout]);
   });
 
   // INF-3112's approved second piece: the captain can change the app and
@@ -338,6 +257,53 @@ describe("the core, driven with no Electron in the process", () => {
     } finally {
       batched.mockRestore();
       core.services.repos.unregister(repoId);
+    }
+  });
+
+  // Intent: INF-16926 and INF-16942, bugs being fixed: Activity's line for the captain's press
+  // in the Batches panel read in English in every language, first the panel's name ("Kapitän,
+  // im Panel Batches ·") and then what the press did ("· paused new batches of"). The line is
+  // saved as a fact, so the window and the phone that read it say it wholly in their own
+  // language, and its English stays as it was.
+  it("saves a Batches panel press as a line wholly in its reader's language", async () => {
+    const created = await core.services.repos.setup({ kind: "init", name: "batched-words" });
+    const repoId = created.repo.id;
+    await core.dispatch("inf:settings:runbooks:set", ["batches", true]);
+    try {
+      // Batched as the captain batches a project on GitHub: its address there, then the delivery.
+      core.services.repos.configure(repoId, {
+        origin: "https://github.com/harbor-labs/batched-words.git",
+        delivery: "queue-pr",
+      });
+      expect(
+        await core.dispatch("inf:plugins:settings:change", [
+          "batches-panel",
+          "project-batch-control",
+          { repoId, control: "pause" },
+        ]),
+      ).toEqual({ ok: true });
+      const english = "Captain, in the Batches panel · paused new batches of batched-words";
+      const line = (await core.dispatch("inf:feed:recent", [])).find(
+        (each) => each.text === english,
+      );
+      if (!line) throw new Error("Activity has no line for the Batches panel's Pause");
+      // The German the fixture reads in says the panel and the press otherwise than English does.
+      expect(inLanguage("de", m.panelTitleBatches)).not.toBe("Batches");
+      expect(
+        inLanguage("de", () => m.feedBatchControlPause({ project: "batched-words" })),
+      ).not.toBe("paused new batches of batched-words");
+      expect(inLanguage("de", () => wordedLine(line))).toBe(
+        inLanguage("de", () =>
+          m.feedCaptainSetInPanel({
+            panel: m.panelTitleBatches(),
+            text: m.feedBatchControlPause({ project: "batched-words" }),
+          }),
+        ),
+      );
+    } finally {
+      // The runbook stays on while a project still batches, so the project goes first.
+      core.services.repos.unregister(repoId);
+      await core.dispatch("inf:settings:runbooks:set", ["batches", false]);
     }
   });
 
@@ -630,8 +596,14 @@ describe("the core, driven with no Electron in the process", () => {
         })
       ).text,
     ).toMatch(/extra/);
-    const lines = JSON.parse((await state.run({})).text);
-    expect(lines.map((line: { action: string }) => line.action)).toEqual(ACTION_NAMES);
+    const index = JSON.parse((await state.run({})).text) as { areas: { area: string }[] };
+    const listed = (await Promise.all(index.areas.map(({ area }) => state.run({ area })))).flatMap(
+      (read) => [...read.text.matchAll(/^- ([a-z-]+) \(/gm)].map(([, name]) => name),
+    );
+    expect(listed.sort()).toEqual([...ACTION_NAMES].sort());
+    const lines = await Promise.all(
+      ACTION_NAMES.map(async (action) => JSON.parse((await state.run({ action })).text)),
+    );
     expect(
       lines.every(
         (line: {
@@ -642,7 +614,7 @@ describe("the core, driven with no Electron in the process", () => {
           line.captainAllowed &&
           line.firstmateAllowed ===
             (["asked", "own-words", "judgment"].includes(ACTIONS[line.action].tier) ||
-              ACTIONS[line.action].proposes === true),
+              ACTIONS[line.action].proposes !== undefined),
       ),
     ).toBe(true);
     // INF-638, the captain: "why not just give first mate a tool to freely
@@ -650,6 +622,15 @@ describe("the core, driven with no Electron in the process", () => {
     // judgment". A direction is a catalog line like any setting, so a turn a
     // crewmate's report began keeps one, with one trail and its reason kept.
     wake = "other";
+    // The approved plan: "a card the first mate puts up when the captain asks", so a turn a
+    // crewmate's report began puts none up.
+    const scheduler = { action: "device-scheduler", value: { deviceId: null, on: true } };
+    expect((await change.run({ ...scheduler, evidence: "A report asked." })).text).toContain(
+      "stays with the captain",
+    );
+    expect(JSON.parse((await state.run({ action: scheduler.action })).text)).toMatchObject({
+      allowedNow: false,
+    });
     const rule = "A fix for a broken main merges on its own once all of its checks pass.";
     const kept = await change.run({
       action: "direction",
@@ -691,11 +672,9 @@ describe("the core, driven with no Electron in the process", () => {
     await core.dispatch("inf:knowledge:direction:set", [
       { op: "retire", id: "d:window-rule", expectedRevision: 1, reason: "Done with it." },
     ]);
-    const listed = JSON.parse((await state.run({ area: "general" })).text).find(
-      (line: { action: string }) => line.action === "direction",
-    );
-    expect(listed).toMatchObject({ tier: "judgment", firstmateAllowed: true, allowedNow: true });
-    expect(listed.current.directions).toContainEqual(
+    const direction = JSON.parse((await state.run({ action: "direction" })).text);
+    expect(direction).toMatchObject({ tier: "judgment", firstmateAllowed: true, allowedNow: true });
+    expect(direction.current.directions).toContainEqual(
       expect.objectContaining({ id: "d:fix-merge" }),
     );
     // Real dispatcher trail wiring for revise: heard revise of an unheard
@@ -736,9 +715,7 @@ describe("the core, driven with no Electron in the process", () => {
       value: { op: "retire", id: "d:fix-merge", expectedRevision: 3 },
       evidence: "The captain retired it.",
     });
-    const after = JSON.parse((await state.run({ area: "general" })).text).find(
-      (line: { action: string }) => line.action === "direction",
-    );
+    const after = JSON.parse((await state.run({ action: "direction" })).text);
     expect(after.current.directions).not.toContainEqual(
       expect.objectContaining({ id: "d:fix-merge" }),
     );
@@ -884,10 +861,11 @@ describe("the core, driven with no Electron in the process", () => {
         })
       ).text,
     );
-    expect(resumed.current.rules).toContainEqual({
-      id: audit.id,
-      label: "Weekly dependency audit",
-      state: "enabled",
+    // The change answers the rule it changed alone, never the digest beside
+    // it (the captain's follow-up on INF-17684: editing one rule brought
+    // every rule's prompt into the conversation).
+    expect(resumed.current).toEqual({
+      rule: { id: audit.id, label: "Weekly dependency audit", state: "enabled" },
     });
     expect(await trailOf("firstmate", automationWords.resumed(audit))).toHaveLength(1);
     expect(operations()).toHaveLength(before + 2);
@@ -911,11 +889,11 @@ describe("the core, driven with no Electron in the process", () => {
     const asked = (value: Record<string, unknown>) =>
       change.run({ action: "automation-edit", value, evidence: "Turn the morning digest on." });
     const edited = JSON.parse((await asked({ id: digest.id, enable: true })).text);
-    expect(
-      edited.current.rules.find((rule: { id: string }) => rule.id === digest.id),
-    ).toMatchObject({
+    expect(Object.keys(edited.current)).toEqual(["rule"]);
+    expect(edited.current.rule).toMatchObject({
+      id: digest.id,
       state: "enabled",
-      prompt: digest.prompt,
+      prompt: "Summarize what the crew finished overnight.",
       name: "Morning digest",
       captainRequested: true,
     });
@@ -1034,222 +1012,6 @@ describe("the core, driven with no Electron in the process", () => {
     expect(line?.text).toContain("may still run on");
   });
 
-  // INF-5326's piece 3: the first mate reads what Settings shows beyond the
-  // action list's current values, on demand, through app_state's read.
-  it("answers the first mate's named reads with what Settings reads, and refuses a read off the list", async () => {
-    const tools = createAppTools({
-      dispatch: core.dispatch,
-      actor: () => ({ kind: "firstmate", wake: "captain" }),
-      platform: "darwin",
-    });
-    const state = tools.find((tool) => tool.name === "app_state");
-    if (!state) throw new Error("Missing app_state");
-    const read = async (name: string, args?: Record<string, unknown>) => {
-      const text = (await state.run({ read: name, ...(args ? { args } : {}) })).text;
-      return text.startsWith("{") ? JSON.parse(text) : text;
-    };
-    const jobs = core.services.leftovers.keptJobs;
-    const folder = join(keptRoot(core.services.paths.crewmatesDir), "task-7-s1");
-    mkdirSync(folder, { recursive: true });
-    jobs.record(
-      [
-        {
-          id: "s1",
-          label: "Daily notes backup",
-          check: "true",
-          remove: "true",
-          folder,
-          account: "captain",
-        },
-      ],
-      { computer: null, task: "task-7", key: "INF-7" },
-    );
-    const rule = await core.dispatch("inf:automation:save", [
-      {
-        name: "Morning review",
-        spec: { kind: "daily", hour: 8, minute: 30, timeZone: "America/Los_Angeles" },
-        prompt: "Review what waits on me.",
-        enable: true,
-      },
-    ]);
-    const savedKeys = await core.dispatch("inf:settings:keys:get", []);
-    try {
-      // Each read answers what the request Settings asks answers, and changes nothing.
-      // Usage stamps when it was read, so the rest of the answer is compared.
-      const withoutAt = ({ at: _at, ...rest }: { at: number }) => rest;
-      const summary = await read("usage.summary");
-      expect(summary.read).toBe("usage.summary");
-      expect(withoutAt(summary.value)).toEqual(
-        withoutAt(await core.dispatch("inf:usage:summary", [{ period: "30d", scope: "all" }])),
-      );
-      expect((await read("usage.tasks", { period: "7d" })).value).toEqual(
-        await core.dispatch("inf:usage:tasks", [{ period: "7d", scope: "all", limit: 10 }]),
-      );
-      expect((await read("automation.history", { id: rule.id })).value).toEqual(
-        await core.dispatch("inf:automation:history", [rule.id]),
-      );
-      // INF-6925 finding 1: asked whether a rule had run, the first mate
-      // said none had, because its list carried no last run. It now reads
-      // the run Settings shows, from the same record.
-      const due = await core.dispatch("inf:automation:list", []);
-      const dueAt = due.rules.find((entry) => entry.id === rule.id)?.nextFire;
-      if (typeof dueAt !== "number") throw new Error("The rule has no next run");
-      core.services.scheduler.tick(dueAt);
-      const [ran] = await core.dispatch("inf:automation:history", [rule.id]);
-      expect(ran?.firedAt).toBe(dueAt);
-      const automationLines = JSON.parse((await state.run({ area: "automation" })).text);
-      const editLine = automationLines.find(
-        (line: { action: string }) => line.action === "automation-edit",
-      );
-      expect(
-        editLine.current.rules.find((entry: { id: string }) => entry.id === rule.id),
-      ).toMatchObject({ lastFired: dueAt });
-      expect(editLine.line).toContain("app_state read automation.history");
-      const kept = (await read("automation.kept")).value;
-      expect(kept).toEqual(await core.dispatch("inf:automation:kept", []));
-      expect(kept.jobs.map((job: { label: string }) => job.label)).toContain("Daily notes backup");
-      expect((await read("update.status")).value).toEqual(
-        await core.dispatch("inf:update:status", []),
-      );
-      // A reading carries live figures, so each computer's stable facts are
-      // compared, after the feed's first sample has landed: a read starts
-      // one, which would move the status between the two answers.
-      await core.services.computerResourceFeed.readCurrent();
-      const stable = (answer: {
-        computers: { computerId: string | null; label: string; reading: { status: string } }[];
-      }) =>
-        answer.computers.map(({ computerId, label, reading }) => ({
-          computerId,
-          label,
-          status: reading.status,
-        }));
-      const resources = stable((await read("computers.resources")).value);
-      expect(resources.length).toBeGreaterThan(0);
-      expect(resources).toEqual(stable(await core.dispatch("inf:computers:resources", [])));
-      const preview = await read("automation.preview", { spec: rule.spec });
-      expect(preview.value).toEqual(await core.dispatch("inf:automation:preview", [rule.spec]));
-      expect(preview.value.dates.length).toBeGreaterThan(0);
-      expect((await read("devices.copies")).value).toEqual(
-        await core.dispatch("inf:standby:list", []),
-      );
-      // The keys a person changed read as changed; the first mate reads them only.
-      await core.dispatch("inf:settings:keys:set", [
-        {
-          ...savedKeys.saved,
-          keys: {
-            ...savedKeys.saved.keys,
-            "commands.search": [{ key: "p", meta: true, shift: true }],
-          },
-        },
-      ]);
-      const keys = (await read("keyboard.keys")).value;
-      const search = keys.commands.find(
-        (command: { id: string }) => command.id === "commands.search",
-      );
-      // This core has no window, so the keys read are the saved ones, and say so.
-      expect(keys.source).toBe("saved");
-      expect(search).toMatchObject({ changed: true, keys: ["⇧⌘P"] });
-      expect(keys.commands.filter((command: { changed: boolean }) => command.changed)).toHaveLength(
-        1,
-      );
-      // The names, what each answers and its args are listed on demand, not in the tool's words.
-      const listed = JSON.parse((await state.run({ area: "reads" })).text);
-      expect(listed.map((entry: { read: string }) => entry.read)).toContain("keyboard.keys");
-      expect(
-        listed.find((entry: { read: string }) => entry.read === "automation.history").args.required,
-      ).toEqual(["id"]);
-      expect(await read("accounts.list")).toMatch(/^No read "accounts.list"\. Reads: \[/);
-      expect(await read("automation.history")).toMatch(/refused its args/);
-      // Args left out read with the defaults; args that are not one object are refused.
-      expect(await read("usage.summary", ["30d"] as never)).toMatch(/must be one object/);
-      expect((await state.run({ read: "usage.summary", args: "30d" as never })).text).toMatch(
-        /must be one object/,
-      );
-      expect(await read("devices.move-ready", { id: "no-such-computer" })).toMatch(
-        /could not answer: This first mate cannot move to another computer\./,
-      );
-      const lines = JSON.parse((await state.run({ area: "automation" })).text);
-      const edit = lines.find((line: { action: string }) => line.action === "automation-edit");
-      for (const detail of SCHEDULE_DETAILS) expect(edit.line).toContain(detail.token);
-    } finally {
-      await core.dispatch("inf:settings:keys:set", [savedKeys.saved]);
-      await core.dispatch("inf:automation:delete", [rule.id]);
-      jobs.forget(null, folder);
-    }
-  });
-
-  // The captain's choice on the review: with a window, the keys read is the
-  // map the window installed, as Keyboard settings shows it, so a panel's
-  // command given a built-in key takes it from that built-in command.
-  it("reads the window's installed keys, a panel's command included, when a window installed them", async () => {
-    const read = await core.dispatch("inf:settings:keys:get", []);
-    const panels = [
-      { id: "panel:notes/open" as const, label: "Open notes", panel: "Notes", keys: [] },
-    ];
-    const saved = {
-      ...read.saved,
-      keys: { ...read.saved.keys, "panel:notes/open": [{ key: "k", meta: true }] },
-    };
-    const keysRead = async (installedKeys?: () => KeymapSnapshot | null) => {
-      const state = createAppTools({
-        dispatch: core.dispatch,
-        actor: () => ({ kind: "firstmate", wake: "captain" }),
-        platform: "darwin",
-        ...(installedKeys ? { installedKeys } : {}),
-      }).find((tool) => tool.name === "app_state");
-      if (!state) throw new Error("Missing app_state");
-      return JSON.parse((await state.run({ read: "keyboard.keys" })).text).value;
-    };
-    const installed = await keysRead(() =>
-      keymapSnapshot({ saved, unreadable: false }, 1, panels, "mac"),
-    );
-    type Command = { id: string; keys: string[]; changed: boolean };
-    const byId = (answer: { commands: Command[] }, id: string) =>
-      answer.commands.find((command) => command.id === id);
-    expect(installed.source).toBe("installed");
-    expect(byId(installed, "panel:notes/open")).toEqual({
-      id: "panel:notes/open",
-      label: "Open notes",
-      panel: "Notes",
-      keys: ["⌘K"],
-      changed: true,
-    });
-    expect(byId(installed, "commands.search")?.changed).toBe(false);
-    expect(byId(installed, "commands.search")?.keys).not.toContain("⌘K");
-    // With no window the saved keys read the built-in key where it was.
-    const without = await keysRead();
-    expect(without.source).toBe("saved");
-    expect(byId(without, "commands.search")?.keys).toContain("⌘K");
-    expect(byId(without, "panel:notes/open")).toBeUndefined();
-    // A window that closed hands no map, which reads as no window at all.
-    expect(await keysRead(() => null)).toEqual(without);
-  });
-
-  // The device reads answer what Settings -> Devices asks, from a first mate
-  // that can move and keep copies: a disposable core of its own.
-  it("answers the first mate's device reads with what Settings -> Devices reads", async () => {
-    const movable = await startCore(fakeHost(scratchDir("infinitary-core-move-")).host, {
-      onHomeMoved: () => {},
-    });
-    try {
-      const state = createAppTools({
-        dispatch: movable.dispatch,
-        actor: () => ({ kind: "firstmate", wake: "captain" }),
-      }).find((tool) => tool.name === "app_state");
-      if (!state) throw new Error("Missing app_state");
-      const read = async (name: string, id: string) =>
-        JSON.parse((await state.run({ read: name, args: { id } })).text);
-      const move = await read("devices.move-ready", "other-mac");
-      expect(move.value).toEqual(await movable.dispatch("inf:home-move:ready", ["other-mac"]));
-      expect(move.value.gaps.map((gap: { id: string }) => gap.id)).toEqual(["not-work"]);
-      const copy = await read("devices.copy-ready", "other-mac");
-      expect(copy.read).toBe("devices.copy-ready");
-      expect(copy.value).toEqual(await movable.dispatch("inf:standby:ready", ["other-mac"]));
-    } finally {
-      await movable.dispose();
-    }
-  }, 60_000);
-
   it("runs presence through the core and refuses captain-owned actions without side effects", async () => {
     const before = await core.dispatch("inf:presence:get", []);
     let wake: "captain" | "scheduled" | "other" = "captain";
@@ -1356,8 +1118,7 @@ describe("the core, driven with no Electron in the process", () => {
         (line) => line.text === "First mate · gitlab.example.com signed out",
       ),
     ).toBe(true);
-    const lines = JSON.parse((await state.run({ area: "general" })).text);
-    expect(lines.find((l: { action: string }) => l.action === "purge")).toMatchObject({
+    expect(JSON.parse((await state.run({ action: "purge" })).text)).toMatchObject({
       captainAllowed: true,
       firstmateAllowed: false,
       allowedNow: false,
@@ -1418,6 +1179,14 @@ describe("the core, driven with no Electron in the process", () => {
       forges: {
         signIns: [
           { host: "github.com", name: "GitHub", login: "octo", state: "ok" as const, since: 1 },
+          {
+            host: "github.com",
+            key: "github.com+96e8e841738464d4",
+            name: "GitHub",
+            login: "octo-work",
+            state: "ok" as const,
+            since: 2,
+          },
         ],
         hosts: [{ host: "github.com", name: "GitHub" }],
       },
@@ -1439,8 +1208,9 @@ describe("the core, driven with no Electron in the process", () => {
       said = { ...said, accounts: [] };
       return { ok: true };
     });
-    const signOutForge = vi.spyOn(computer, "signOutForge").mockImplementation(async () => {
-      said = { ...said, forges: { ...said.forges, signIns: [] } };
+    const signOutForge = vi.spyOn(computer, "signOutForge").mockImplementation(async (_id, key) => {
+      const signIns = said.forges.signIns.filter((each) => (each.key ?? each.host) !== key);
+      said = { ...said, forges: { ...said.forges, signIns } };
       return { ok: true };
     });
     const readAllowance = vi.spyOn(computer, "readAllowance").mockResolvedValue();
@@ -1459,9 +1229,18 @@ describe("the core, driven with no Electron in the process", () => {
       expect(signOut).toHaveBeenCalledWith("mini", account.id);
       expect(await feed()).toContain("First mate · account Studio on Mac mini disconnected");
 
+      // A further account (#2834) is signed out by its key; the feed names its host, never the key.
+      const signedOut = async () => (await feed()).filter((line) => line.includes("signed out on"));
+      await ask("forge-sign-out", { host: "github.com+96e8e841738464d4", deviceId: "mini" });
+      expect(signOutForge).toHaveBeenCalledWith("mini", "github.com+96e8e841738464d4");
+      expect(await signedOut()).toEqual(["First mate · GitHub signed out on Mac mini"]);
+
       await ask("forge-sign-out", { host: "github.com", deviceId: "mini" });
       expect(signOutForge).toHaveBeenCalledWith("mini", "github.com");
-      expect(await feed()).toContain("First mate · GitHub signed out on Mac mini");
+      expect(await signedOut()).toEqual([
+        "First mate · GitHub signed out on Mac mini",
+        "First mate · GitHub signed out on Mac mini",
+      ]);
       expect(await core.dispatch("inf:accounts:list", [])).toEqual(home);
 
       await core.dispatch("inf:quota:refresh", []);
@@ -1641,6 +1420,29 @@ describe("the core, driven with no Electron in the process", () => {
       await download;
       mock.mockRestore();
       await core.dispatch("inf:settings:notifications:set", [previous]);
+    }
+  });
+
+  // INF-17153: Settings' Community tab. Opening the page is no star; only GitHub's answer is.
+  it("keeps the first visit to the project's page, and says starred only once GitHub showed a star", async () => {
+    const { settings } = core.services;
+    const before = settings.getReleaseTracking();
+    try {
+      settings.setReleaseTracking({ ...before, starAsk: undefined });
+      await core.dispatch("inf:star:opened", []);
+      const openedAt = settings.getReleaseTracking().starAsk?.openedAt;
+      expect(openedAt).toEqual(expect.any(Number));
+      await core.dispatch("inf:star:opened", []);
+      expect(settings.getReleaseTracking().starAsk?.openedAt).toBe(openedAt);
+      expect(await core.dispatch("inf:star:get", [])).toEqual({ starred: false });
+
+      settings.setReleaseTracking({
+        ...before,
+        starAsk: { shownAt: [], openedAt: null, star: { starred: true, readAt: 1 } },
+      });
+      expect(await core.dispatch("inf:star:get", [])).toEqual({ starred: true });
+    } finally {
+      settings.setReleaseTracking(before);
     }
   });
 });

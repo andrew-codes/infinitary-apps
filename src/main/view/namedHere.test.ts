@@ -1,3 +1,8 @@
+import { openInMemoryDatabase } from "@core/storage/db";
+import { seedTask } from "@core/tasks/seedTask";
+import { TaskProtocol } from "@core/tasks/taskProtocol";
+import { TaskService } from "@core/tasks/taskService";
+import { TaskTimeline } from "@core/tasks/taskTimeline";
 import type { Card, PastCard } from "@shared/cards";
 import { HERE } from "@shared/deviceNames";
 import type { FeedLine } from "@shared/feed";
@@ -5,6 +10,7 @@ import { inLanguage } from "@shared/i18n/current";
 import { englishOf, said, wordedLine } from "@shared/i18n/said";
 import { wordedActivity } from "@shared/i18n/wordedActivity";
 import type { CoreInvokeChannel } from "@shared/ipc";
+import { placementReasonNote } from "@shared/placement";
 import type { TaskDetail } from "@shared/tasks";
 import type { TimelineReading } from "@shared/timeline";
 import { describe, expect, it } from "vitest";
@@ -88,6 +94,21 @@ describe("the first mate's own record, cards and places on a computer that contr
       expect(reading(record.timeline, kept)).toEqual(reading(written, kept));
     }
     expect(record.timeline).toHaveLength(written.length);
+  });
+
+  // INF-17004: Details' Runs on and Computer choice of a task Automatic placed on the first mate's
+  // computer name it as Activity's line of the same choice does, and keep Mac Studio's name.
+  it("names its computer where Details says the task runs and why Automatic chose it", () => {
+    const { runsOn } = there("inf:tasks:detail", ownRecord()) as TaskDetail;
+    expect(runsOn).toEqual({
+      label: "MacBook Pro",
+      source: "project",
+      reason: "Automatic chose MacBook Pro: it can run this project and had room to start.",
+      candidates: [
+        "MacBook Pro: chosen. After pending work: 6.0 CPUs and 12.0 GiB memory available.",
+        "Mac Studio: compatible, with less room to start. After pending work: 2.0 CPUs and 4.0 GiB memory available.",
+      ],
+    });
   });
 
   it("names its computer in the cards it wrote itself, with the change bar moved", () => {
@@ -176,5 +197,44 @@ describe("a card line the first mate's computer recorded, on a computer that con
       ['Card "Your first mate cannot run on MacBook Pro right now"', "Enregistré par l’app"],
       ["Carte «\u00a0Chart the soundings?\u00a0»", "Enregistré par l’app"],
     ]);
+  });
+});
+
+// INF-16993: Automatic's line saying it chose the first mate's own computer saves that computer as
+// a place. In a record's Activity on a computer that controls it, the line and the reading drawn
+// in its place, its summary and its text, name that computer in the window's language, as their
+// English named it before the line saved a fact.
+describe("Automatic's choice of the first mate's computer, in a record on a computer that controls it", () => {
+  it("names that computer in the window's language", () => {
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, strict: true });
+    seedTask(tasks, { id: "harbour", title: "Chart the harbour", status: "queued" });
+    const note = placementReasonNote({ computerId: null, computerName: HERE.This });
+    tasks.note("harbour", note.text, { news: true, feed: true, data: note.data });
+    const protocol = new TaskProtocol({
+      tasks,
+      repos: { get: () => undefined },
+      cards: { listOpen: () => [], snapshot: () => [] },
+      broadcastEvent: () => {},
+      emit: () => {},
+      timeline: new TaskTimeline({ tasks }),
+    });
+    const record = namedHere(
+      "inf:tasks:detail",
+      protocol.detail("harbour"),
+      () => "MacBook Pro",
+    ) as TaskDetail;
+    db.close();
+    const shown = (language: string) => {
+      const worded = inLanguage(language, () => wordedActivity(record));
+      const line = worded.activityLog.find((row) => row.text.includes("MacBook Pro"));
+      const reading = worded.timeline?.find((one) => one.entry.content.kind === "note");
+      return [line?.text, reading?.entry.summary, reading?.text];
+    };
+    const english = "Automatic chose MacBook Pro: it can run this project and had room to start.";
+    expect(shown("en")).toEqual([english, english, english]);
+    const german =
+      "Automatisch hat die Aufgabe MacBook Pro zugewiesen: Dort läuft dieses Projekt, und es gab Platz zum Starten.";
+    expect(shown("de")).toEqual([german, german, german]);
   });
 });

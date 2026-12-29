@@ -1580,4 +1580,73 @@ describe("the core, driven with no Electron in the process", () => {
     expect(snapshot?.providers[0]?.provider).toBe("codex");
     expect(await core.dispatch("inf:quota:snapshot", [])).not.toBeNull();
   });
+
+  // Intent: the captain's "make sure the batches do start", and the fix it was given: a start that
+  // fails wakes the first mate if it asked. The captain's own press shows on the panel alone.
+  it("records the first mate's Start now, and wakes it when that start fails but not when the captain's does", async () => {
+    const change = createAppTools({
+      dispatch: core.dispatch,
+      actor: () => ({ kind: "firstmate", wake: "captain" }),
+    }).find((tool) => tool.name === "app_change");
+    if (!change) throw new Error("Missing app_change");
+    const created = await core.services.repos.setup({ kind: "init", name: "failed-start" });
+    const repoId = created.repo.id;
+    const task = seedTask(core.services.tasks, {
+      id: "csv-export",
+      status: "queued",
+      title: "Export a report as CSV",
+      repoId,
+    });
+    const inLine = () =>
+      core.services.repos.recordBatch(repoId, {
+        line: [
+          {
+            taskId: task.id,
+            branch: "inf/export-csv",
+            head: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+            title: "feat(export): add a CSV export",
+            body: "- A report exports as CSV.",
+            at: 4_000,
+          },
+        ],
+        receipts: [],
+        leftOut: [],
+      });
+    // This project has nowhere a batch can open, so its start fails, as a refused push does.
+    const get = core.services.repos.get.bind(core.services.repos);
+    const batched = vi.spyOn(core.services.repos, "get").mockImplementation((id) => {
+      const repo = get(id);
+      return repo && id === repoId ? { ...repo, delivery: "queue-pr" } : repo;
+    });
+    const woken = vi.spyOn(core.services.firstmate, "notifyOp").mockReturnValue(null);
+    const wakes = () =>
+      woken.mock.calls.filter(([notice]) => JSON.stringify(notice).includes("batch-start-failed"));
+    const failed = () => get(repoId)?.batchAsks?.failed?.at;
+    try {
+      inLine();
+      await change.run({
+        action: "project-batch-control",
+        value: { repoId, control: "start-now" },
+        evidence: "The captain asked for the next batch to start.",
+      });
+      expect(
+        core.services.tasks
+          .list()
+          .filter((entry) => entry.kind === "operation")
+          .map((entry) => entry.title),
+      ).toContain("asked for the next batch of failed-start to start now");
+      await vi.waitFor(() => expect(failed()).toEqual(expect.any(Number)));
+      expect(wakes()).toHaveLength(1);
+
+      // The failed start left the change out, so it goes back in line for the captain's press.
+      inLine();
+      await core.dispatch("inf:repos:batch-control", [repoId, { control: "start-now" }]);
+      await vi.waitFor(() => expect(failed()).toEqual(expect.any(Number)));
+      expect(wakes()).toHaveLength(1);
+    } finally {
+      woken.mockRestore();
+      batched.mockRestore();
+      core.services.repos.unregister(repoId);
+    }
+  });
 });

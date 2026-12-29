@@ -8,8 +8,9 @@ A narrow window shrinks the section, never the tab column; at the smallest windo
 The sharing ask, when it shows, spans both above them.
 
 **The column.**
-A search field heads the column, then `--space-3` of room, then the tabs, stacked top to bottom in the registry's order with 2 px between them; the whole column sticks to the top of the page while the section scrolls under the top bar.
-The field's top lines up with the section's first label.
+A search field heads the column, then `--space-3` of room, then the tabs, stacked top to bottom in the registry's order with 2 px between them, and `--space-4` more before Projects and before Integrations, so space alone parts them into the window, the work and what it connects to, with no label or line; the whole column sticks to the top of the page while the section scrolls under the top bar.
+The field's top lines up with the section's first label or box.
+The section never repeats its tab's name: General, Appearance, Panels and Keyboard open on their first row, and a section keeps a heading only where it holds something the tab does not say, such as an info mark or a second section.
 There is no heading over the column and no line beside it: the chosen tab's fill and the room between them part the two.
 
 **The search field.**
@@ -25,7 +26,7 @@ The chosen tab is `--fg-1` on `--bg-2` with a 2 px `--accent` bar on its left ed
 Colour and fill change over `--dur-fast`; the bar is a cut.
 
 **A landed row.**
-When a card, the first mate or a panel opens Settings at one row, that row is marked as Intelligence marks an account row a card lands on: an `--accent-dim` fill and an inset 2 px `--accent` edge on its leading side, while the tab's bar stays; the mark leaves over `--dur-quick` once focus or a press leaves the row, a cut when motion is off.
+When a card, the first mate or a panel opens Settings at one row, that row is marked as Intelligence marks an account row a card lands on: an `--accent-dim` fill and a 2 px `--accent` bar on its leading side that stops a corner's radius short of each end, while the tab's bar stays; the mark leaves over `--dur-quick` once focus or a press leaves the row, a cut when motion is off.
 A row the window does not draw is named instead by one line at the section's top, at `--text-sm` in the section's quiet text color, with no box and no accent.
 
 **Keys.**

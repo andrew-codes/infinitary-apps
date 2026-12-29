@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-checks-words-agree-arabic-russian",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Checks states read correctly on the phones in Arabic and Russian",
+      "body": "In the iPhone and Android apps, a task's checks now agree with the word for the checks in Arabic and Russian. Arabic reads skipped checks as متخطّاة, and Russian reads пройдены, не пройдены, отменены, пропущены, выполняются and ждут запуска. Before, Arabic said skipped in the masculine, and Russian said running and waiting in the singular and the other states in the neuter.",
+      "picture": {
+        "dark": "phone-checks-words-agree-arabic-russian-dark.webp",
+        "light": "phone-checks-words-agree-arabic-russian-light.webp",
+        "alt": "A task's details on an Android phone in Russian: under Проверки, its checks отменены через 5 мин."
+      },
+      "noDocsSite": "The docs site does not describe the words the phones use for a task's checks in each language; only those words change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

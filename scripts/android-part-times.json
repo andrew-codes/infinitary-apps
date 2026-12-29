@@ -3,6 +3,7 @@
     "words": 40531,
     "scene-pen": 39571,
     "scene-thread": 32308,
+    "web-view-frost": 44623,
     "join-read": 75192,
     "join-activity": 83057,
     "join-away": 159979,
@@ -25,7 +26,7 @@
     "talk-tasks": 111862,
     "cards-media": 203796,
     "cards-top-bar": 336400,
-    "cards-revised-scroll": 142662,
+    "cards-revised-scroll": 156608,
     "cards-merge": 239710,
     "cards-swipe": 209841,
     "cards-revise": 48550,
@@ -70,8 +71,10 @@
     "sample": 36950,
     "move-reach": 60000,
     "push-doze": 60000,
-    "settings-pages": 116832,
-    "call": 94553
+    "settings-pages": 247380,
+    "call": 94553,
+    "big-home": 193320,
+    "panels-folded": 146253
   },
   "phone-low": {
     "scene-tier": 99000
@@ -105,11 +108,14 @@
     "rest": 262724,
     "panels": 143562,
     "panels-files": 79727,
+    "panel-card-read": 106421,
     "cards-swipe": 232437,
     "keyboard-pinned": 64835,
     "keys": 110000,
     "stylus": 64000,
-    "settings-pages": 118510,
-    "call": 86561
+    "settings-pages": 271101,
+    "call": 86561,
+    "big-home": 193353,
+    "panels-folded": 196496
   }
 }

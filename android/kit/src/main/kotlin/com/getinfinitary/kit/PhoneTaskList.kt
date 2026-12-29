@@ -159,8 +159,8 @@ class PhoneTaskList(
         val tasks = board?.tasks.orEmpty()
         val groups = board?.groups.orEmpty()
         val words = fold(query.trim())
-        fun wordsMatch(title: String, key: String = ""): Boolean =
-            words.isEmpty() || fold(title).contains(words) || fold(key).contains(words)
+        fun wordsMatch(vararg texts: String): Boolean =
+            words.isEmpty() || texts.any { fold(it).contains(words) }
         // The Mac's `tagChipsOf`: All tags, each of the project's tags even at 0, then No tag, each counting the open
         // tasks the list would show under it after the typed words. A card put aside with no task carries no tag.
         var chips = emptyList<TagChip>()
@@ -169,7 +169,7 @@ class PhoneTaskList(
         if (project != null) {
             val open = tasks.filter { task ->
                 (task.status == "open" || task.status == "active") && (groups[task.id] != null || task.pinnedAt != null) &&
-                    inFocus(task) && wordsMatch(task.title, task.key)
+                    inFocus(task) && wordsMatch(task.title, task.shortTitle.orEmpty(), task.key)
             }
             val aside = board?.tasklessMinimized(cards).orEmpty().count { wordsMatch(it.title) }
             chips = listOf(TagChip(null, PhoneMessages.nowPanelAllTags(), null)) +
@@ -180,7 +180,7 @@ class PhoneTaskList(
         val tag = asked?.takeIf { asked -> chips.any { it.id == asked } }
         this.tag = tag
         fun asideMatches(title: String): Boolean = wordsMatch(title) && (tag == null || tag == noTag)
-        fun matches(task: PhoneTask): Boolean = inFocus(task) && wordsMatch(task.title, task.key) && carries(task, tag)
+        fun matches(task: PhoneTask): Boolean = inFocus(task) && wordsMatch(task.title, task.shortTitle.orEmpty(), task.key) && carries(task, tag)
         // INF-3127: a pinned task lists in Pinned at the top, whatever its state or age, by priority, then in the order
         // it was pinned, newest last (INF-11097's question 2). INF-3512: its parts, and theirs, move there with it, under
         // it, by priority then age, each still unpinned; only parts some group would list come along, and each task lists
@@ -295,15 +295,10 @@ class PhoneTaskList(
                 parts += Part(Section.group(group), rows, aside, leftOut = leftOut)
             }
         }
-        // A search's older closed work from the computer, minus what the groups list, newest closed first.
+        // A search's older closed work from the computer, minus what the groups list, in the computer's own order.
         if (words.isNotEmpty()) {
             val shown = parts.flatMap { part -> part.rows.map { it.id } }.toSet()
-            val older = earlier.filter { it.id !in shown && inFocus(it) && carries(it, tag) }.withIndex()
-                .sortedWith { a, b ->
-                    val p = a.value.closedAt ?: 0.0; val q = b.value.closedAt ?: 0.0
-                    if (p != q) q.compareTo(p) else a.index.compareTo(b.index)
-                }
-                .map { Row(it.value, 0) }
+            val older = earlier.filter { it.id !in shown && inFocus(it) && carries(it, tag) }.map { Row(it, 0) }
             if (older.isNotEmpty()) parts += Part(Section.earlier, older, emptyList())
         }
         this.parts = parts
@@ -337,11 +332,33 @@ class PhoneTaskList(
         )
     }
 
+    data class MatchLine(val place: String, val snippet: String)
+
     companion object {
         /** The No tag chip's value, the Mac's `NO_TAG`; a tag's id is never this. */
         const val noTag = "none"
 
         const val maxDepth = 3
+
+        /**
+         * The line under a found row, the Mac's `taskMatchLine` (src/shared/taskMatch.ts): where the typed words matched
+         * and a snippet of them. Null for a match in the key or title, which the row shows, and for a place this app
+         * cannot name.
+         */
+        fun matchLine(task: PhoneTask): MatchLine? {
+            val match = task.match ?: return null
+            val snippet = match.snippet?.ifEmpty { null } ?: return null
+            val place = when (match.place) {
+                "goal" -> PhoneMessages.taskMatchGoal()
+                "report" -> PhoneMessages.taskMatchReport()
+                "card" -> PhoneMessages.taskMatchCard()
+                "card answer" -> PhoneMessages.taskMatchAnswer()
+                "captain's message" -> PhoneMessages.taskMatchMessage()
+                "thread reply" -> PhoneMessages.taskMatchReply()
+                else -> return null
+            }
+            return MatchLine(place, snippet)
+        }
 
         /** The Mac's `workingRestOf`: only an active task the host reads idle rests, never a timed wait. */
         fun rest(task: PhoneTask): Rest? {

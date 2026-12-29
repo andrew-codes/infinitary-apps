@@ -28,8 +28,8 @@ class CardsCarriedJourney : TalkJourney() {
         requireWordsOnPage(part, "the card's paragraph", 20_000)
         val said = "Check the buoy against the survey first."
         fact("Point at queues a note on the paragraph with its comment") {
-            reveal(By.res("point-at"), "the card's Point at").click()
-            reveal(By.text(part), "the card's paragraph").click()
+            reveal(By.res("point-at"), "the card's Point at").tapWhenStill()
+            reveal(By.text(part), "the card's paragraph").tapWhenStill()
             requireVisible(By.res("note-editor"), "the note editor Point at opens")
             type(By.res("note-comment"), said)
             tap(By.res("note-queue"))
@@ -46,7 +46,7 @@ class CardsCarriedJourney : TalkJourney() {
         reveal(By.res("card-action-hold"), "the hold choice")
         waitUntilEnabled(By.res("card-action-hold"), "The hold choice")
         picture("0-photo-and-note-go-with-the-choice")
-        reveal(By.res("card-action-hold"), "the hold choice").click()
+        reveal(By.res("card-action-hold"), "the hold choice").tapWhenStill()
         requireThat(waitForGone(By.res("card-title").text(title)), "One tap on a choice takes the card away")
 
         val heard = home("carried-heard")

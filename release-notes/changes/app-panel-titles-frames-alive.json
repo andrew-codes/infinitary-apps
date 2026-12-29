@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "app-panel-titles-frames-alive",
+      "reason": "The panel titles browser test now answers the panel frame watchdog's question whether the main process runs, so it no longer fails when a frame outlives a watchdog tick; only a test changes, and nothing a person sees."
+    }
+  ]
+}

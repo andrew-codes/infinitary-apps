@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-gemini-keys-apart",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "title": "Live voice says when your Decisions Gemini key is kept apart",
+      "body": "When Decisions keeps a Gemini key and Live voice has none of its own, Google's row in Settings → Intelligence → Models → Live voice now says the two keys stay apart: Live voice uses only a Gemini key added there.",
+      "picture": {
+        "dark": "live-voice-gemini-keys-apart-dark.webp",
+        "light": "live-voice-gemini-keys-apart-light.webp",
+        "alt": "Settings, Live voice with Grok ready: Google not connected says it needs a Gemini API key, then that your Decisions Gemini key is kept apart and Live voice spends only a key added here, beside Add a Gemini key"
+      },
+      "noDocsSite": "The first mate page already says the Live voice Gemini key is kept apart from the Gemini key for Decisions.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

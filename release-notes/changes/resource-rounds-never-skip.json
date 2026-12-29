@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "resource-rounds-never-skip",
+      "reason": "A resource round could find a computer's last sample a hair under two seconds old and take none, so a reading now and then waited four seconds instead of two; every round now asks every computer not sampled since it was due, and the feed's order check counts only its own rounds. On screen the figures keep their two-second refresh, and an occasional late one is not something a person notices."
+    }
+  ]
+}

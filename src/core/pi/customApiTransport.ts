@@ -22,6 +22,7 @@ import {
   customApiHostname,
   normalizeCustomApiBase,
 } from "./customApiPolicy";
+import { CustomReplyRefusedError } from "./customApiReplyRefused";
 
 import { CustomApiTokenError, type CustomTokenCommand, customApiToken } from "./customApiToken";
 
@@ -522,7 +523,7 @@ export function createCustomApiTransport(
     request,
     assertSafeOutput: (value) => {
       if (closed) throw new CustomApiError("closed");
-      if (echoes(value)) throw new CustomApiError("incompatible");
+      if (echoes(value)) throw new CustomReplyRefusedError("secret-echo");
     },
     close() {
       closed = true;

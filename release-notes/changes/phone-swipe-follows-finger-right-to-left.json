@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "phone-swipe-follows-finger-right-to-left",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Swipe to decide cards follow your finger in right-to-left languages",
+      "body": "On iPhone and iPad with the app in a right-to-left language such as Arabic, a card you swipe with Swipe to decide on now moves and leans with your finger, toward the choice it is about to make, instead of the other way. A card sent off by tapping one of its buttons now flies toward that button too.",
+      "noPicture": "The fix changes which way a card moves under the finger in right-to-left languages, which a still picture cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

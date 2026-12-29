@@ -4,6 +4,7 @@ import {
   type BatchRecord,
   EMPTY_BATCH_RECORD,
 } from "@shared/batches";
+import { englishOf } from "@shared/i18n/said";
 import { describe, expect, it } from "vitest";
 import { passed, REPO, setup } from "../../../tests/helpers/batchesHarness";
 import { batchPlaceAttempt } from "../orchestrator/batchPlaceAttempt";
@@ -184,7 +185,9 @@ describe("a change in line names the task out of the line it waits behind", () =
       mergeWait: (taskId) => (taskId === BASE.taskId ? "checks" : undefined),
     });
     const notes = () =>
-      home.heard.taskNotes.filter((note) => note.taskId === BUILT.taskId).map((note) => note.text);
+      home.heard.taskNotes
+        .filter((note) => note.taskId === BUILT.taskId)
+        .map((note) => (typeof note.text === "string" ? note.text : englishOf(note.text)));
     const formedWithout =
       "A new batch formed without this change. Waiting for INF-11625, which is not in line: its checks have not all passed. No batch carries this change until that task's change is back in line or that task closes.";
     const third: BatchChange = {

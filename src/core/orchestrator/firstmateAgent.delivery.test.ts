@@ -22,6 +22,7 @@ import {
 import { jpegImage, pngImage } from "../../../tests/helpers/images";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { attachmentPath } from "../attachments";
+import { inSeatCommands } from "../axi/appToolWords";
 import { IntegrationSettingsStore, IntegrationsService } from "../integrations";
 import { initOverflowDir, type MessageFile, withPastedFiles } from "../overflow";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
@@ -334,7 +335,7 @@ describe("FirstmateAgent answer delivery", () => {
       ],
     ] as const) {
       const refused = await tools.get(name)?.execute(`r-${name}`, params);
-      expect(refused?.content[0]?.text).toBe(ANSWER_ONLY_REFUSAL);
+      expect(refused?.content[0]?.text).toBe(inSeatCommands(ANSWER_ONLY_REFUSAL));
     }
     expect(steer).not.toHaveBeenCalled();
     expect(f.tasks.get("t1")?.title).toBe("Add pagination");
@@ -351,6 +352,49 @@ describe("FirstmateAgent answer delivery", () => {
     expect(f.session.prompts[2]).not.toContain(ANSWER_MISSING_OPENING);
   });
 
+  // INF-16917, the first mate's Dec 22 session: its card for a message typed in
+  // the main input was refused beside a crewmate's plan card, and it wrote its
+  // answer there as a reply alone with answering true. The receipt said only
+  // "a comment; it ends no question", so it ended its turn on that comment.
+  it("tells a first mate whose line on a crewmate's card passed answering true that the line answers nothing and the typed message is still open (INF-16917)", async () => {
+    const f = setup({
+      silent: true,
+      seedTasks: [{ id: "t165", title: "Plan structural cures", status: "idle" }],
+      seedCards: [crewCard("card-t165-plan", "t165", "Plan: six structural cures", "Six cures.")],
+    });
+    vi.advanceTimersByTime(1_000);
+    await f.agent.converse("did the critique start?");
+    const askId = f.tasks.capture.listAsks()[0]?.id;
+    const tools = toolsOf(f.specs);
+    const answer = {
+      title: "The critique started",
+      body: "<p>Your click started it, and it is reading the plan now.</p>",
+      related: ["t165"],
+    };
+    await expect(tools.get("emit_card")?.execute("c1", answer)).rejects.toThrow(
+      /on screen\. When this card answers the message the captain typed to you, send it again with answering true: a line on that card does not answer that message\. Otherwise write on that card/,
+    );
+    const line = {
+      id: "card-t165-plan",
+      reply: "Yes, the critique started: it is reading this plan now.",
+      answering: true,
+    };
+    const written = await tools.get("emit_card")?.execute("c2", line);
+    expect(written?.content[0]?.text).toContain(
+      `a comment; it ends no question. The card itself is unchanged (title, body, choices). Your answering true did nothing: a line on someone else's card marks no answer. Your line does not answer the captain's message ${askId} ("did the critique start?"), typed to you in the main message box, which is still open: send your own card with answering true to answer it.`,
+    );
+
+    // Once its own answering card is up, nothing is left open to name.
+    await tools.get("emit_card")?.execute("c3", { ...answer, answering: true });
+    const again = await tools.get("emit_card")?.execute("c4", line);
+    expect(again?.content[0]?.text).toContain(
+      "Your answering true did nothing: a line on someone else's card marks no answer.",
+    );
+    expect(again?.content[0]?.text).not.toContain("still open");
+    await finish(f);
+    expect(states(f)).toEqual(["covered"]);
+  });
+
   it("does not count a refused card or a reaction after it, names the card that owns the work, and raises one notice when the retry fails too", async () => {
     const f = setup({
       silent: true,
@@ -365,14 +409,14 @@ describe("FirstmateAgent answer delivery", () => {
         body: "<p>Restating.</p>",
         related: ["t58"],
       }),
-    ).rejects.toThrow(/emit_card with id card-t58-1/);
+    ).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     f.session.emitDelta(emoteMark("nod"));
     await finish(f, "SECRET closing words <script>alert(1)</script>");
     await drained(f.session, 2);
     expect(states(f)).toEqual(["retrying"]);
-    // Shared cards (INF-2214): the retry names the card to write on.
+    // Shared cards (INF-2214): the retry names the card that owns the work.
     expect(f.session.prompts[1]).toContain(
-      "the crewmate's card card-t58-1 is already on screen for that work: write on it with emit_card and its id",
+      "the crewmate's card card-t58-1 is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with infinitary-card-axi emit and answering true.",
     );
 
     // The retry shows nothing either: one notice, and no second retry.
@@ -422,7 +466,7 @@ describe("FirstmateAgent answer delivery", () => {
         body: "<p>Restating.</p>",
         related: ["t58"],
       }),
-    ).rejects.toThrow(/emit_card with id card-t58-1/);
+    ).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     const written = await tools.get("emit_card")?.execute("c2", comment);
     expect(written?.content[0]?.text).toContain('Wrote on the thread of card "PR 58 is merged"');
     expect(written?.content[0]?.text).toContain("a comment; it ends no question");
@@ -441,6 +485,59 @@ describe("FirstmateAgent answer delivery", () => {
     await finish(f, "Answered on its card again.");
     await vi.waitFor(() => expect(noticeOf(f)).toBeDefined());
     expect(states(f)).toEqual(["unresolved"]);
+  });
+
+  // #505 (INF-11744's reproduction): the first mate's card was refused, it
+  // wrote a line on the crewmate's card as the refusal's first sentence says,
+  // and the retry told it to write on that card again, so the message ended in
+  // the notice. The retry now names the step that answers a message typed in
+  // the main input.
+  it("tells the retry to send the refused card again with answering true when only a line on the crewmate's card followed a message typed in the main input (#505)", async () => {
+    const f = setup({
+      silent: true,
+      seedTasks: [{ id: "t505", title: "Fix the staging sync", status: "idle" }],
+      seedCards: [crewCard("card-t505-merge", "t505", "Merge the staging sync fix?", "Merge it?")],
+    });
+    vi.advanceTimersByTime(1_000);
+    await f.agent.converse("did the protected test run?");
+    const tools = toolsOf(f.specs);
+    const answer = {
+      title: "The protected test has not run",
+      body: "<p>Its secret use was declined, so the test never started.</p>",
+      related: ["t505"],
+    };
+    await expect(tools.get("emit_card")?.execute("c1", answer)).rejects.toThrow(
+      /infinitary-card-axi emit with id card-t505-merge/,
+    );
+    const written = await tools.get("emit_card")?.execute("c2", {
+      id: "card-t505-merge",
+      reply: "The protected test has not run yet.",
+    });
+    expect(written?.content[0]?.text).toContain("a comment; it ends no question");
+    await finish(f, "Answered on its card.");
+    await drained(f.session, 2);
+
+    expect(states(f)).toEqual(["retrying"]);
+    const retry = f.session.prompts[1] ?? "";
+    expect(retry).toContain(
+      "Your card was refused because the crewmate's card card-t505-merge is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with infinitary-card-axi emit and answering true.",
+    );
+    expect(retry).not.toContain("write on it with");
+    expect(retry).not.toContain("answer in the card's thread");
+
+    // The retry does what its wake says: the answering card shows beside the crewmate's.
+    const shown = await toolsOf(f.specs)
+      .get("emit_card")
+      ?.execute("c3", { ...answer, answering: true });
+    expect(shown?.content[0]?.text).toContain("Card shown");
+    await finish(f);
+
+    expect(states(f)).toEqual(["covered"]);
+    expect(noticeOf(f)).toBeUndefined();
+    expect(retries(f)).toHaveLength(1);
+    expect(f.supervisor.cards.snapshot().map((card) => card.title)).toEqual(
+      expect.arrayContaining(["Merge the staging sync fix?", "The protected test has not run"]),
+    );
   });
 
   it("sends the message again on Ask again as a fresh linked turn with the same hint, and Leave it runs nothing", async () => {
@@ -839,7 +936,7 @@ describe("FirstmateAgent answer delivery", () => {
     const steered = await toolsOf(f.specs)
       .get("steer_crewmate")
       ?.execute("s1", { task_id: "t1", message: "Use cursors.", response_mode: "guidance-only" });
-    expect(steered?.content[0]?.text).not.toBe(ANSWER_ONLY_REFUSAL);
+    expect(steered?.content[0]?.text).not.toBe(inSeatCommands(ANSWER_ONLY_REFUSAL));
     await finish(f);
     expect(states(f)).toEqual(["covered", "covered"]);
     expect(f.tasks.capture.listAsks().at(-1)).toMatchObject({

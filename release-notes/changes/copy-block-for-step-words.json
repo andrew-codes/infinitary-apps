@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "copy-block-for-step-words",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Words a step asks you to send come in a box with Copy",
+      "body": "When a step asks you to send a message, or you ask your first mate or a crewmate for exact words to copy, they now also show those words on a card in their own box with Copy. Before, the words could arrive only as a numbered item in the step's instructions or in a reply, where you had to select them by hand.",
+      "noPicture": "No screen changes: the box with Copy already exists, and your first mate and crew are now told to use it for these words too.",
+      "noDocsSite": "Cards and decisions, \"Copying text from a card\", already says a reply to paste sits in its own box with Copy; this change makes the crew use that box for a step's words too.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

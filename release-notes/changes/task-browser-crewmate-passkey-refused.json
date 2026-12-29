@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-crewmate-passkey-refused",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A site's passkey request stays refused while a crewmate drives its browser",
+      "body": "While a crewmate drives a task's browser, a site's passkey request is refused even when the site asks through a window it opened or writes its request so it reads differently the second time, so the browser never waits on a passkey prompt nobody can see. After you take control, a site gets a passkey only once you choose Use passkey.",
+      "noPicture": "The view looks as it did; what changes is whether a site's passkey request gets past its ask, which a still of the view cannot show.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

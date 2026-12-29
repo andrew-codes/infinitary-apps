@@ -1,0 +1,148 @@
+{
+  "communityAbout": "정보",
+  "communityAdd": "추가",
+  "communityAddNamed": "{name} 추가",
+  "communityAdded": "추가됨",
+  "communityAddedNoPanels": "아직 추가한 패널이 없어요.",
+  "communityAddedNoRunbooks": "아직 추가한 런북이 없어요.",
+  "communityAllFiles": "모든 파일",
+  "communityAllKinds": "전체",
+  "communityAwayAdd": "{computer}에 연결할 수 없어서 지금은 아무것도 추가할 수 없어요.",
+  "communityAwayRead": "{computer}에 연결할 수 없어요. 다시 연결되면 사람들이 공유한 항목이 표시돼요.",
+  "communityBackTo": "{tab}(으)로 돌아가기",
+  "communityBy": "{author} 제작 · v{version}",
+  "communityByAuthor": "{author} 제작",
+  "communityCrewCare": "주의 수준",
+  "communityCrewChanges": "{files} 변경의 검토",
+  "communityCrewCondition": "{what}: {values}",
+  "communityCrewEvery": "모든 선원",
+  "communityCrewFiles": "새 프로젝트이거나 이름이 {files}인 파일이 있는 프로젝트에서만",
+  "communityCrewInProject": "프로젝트",
+  "communityCrewKind": "작업 종류",
+  "communityCrewNone": "어떤 선원도 받지 않음",
+  "communityCrewPersonal": "개인 작업 공간",
+  "communityCrewPlace": "위치",
+  "communityCrewProject": "프로젝트",
+  "communityCrewProjects": "다음 프로젝트에서만: {projects}",
+  "communityCrewSkills": "모든 선원이 이 스킬을 열 수 있어요.",
+  "communityCrewWho": "받는 선원",
+  "communityDoorPanels": "사람들이 공유한 패널",
+  "communityDoorPanelsLine": "누군가 만든 패널을 찾아 추가하세요.",
+  "communityDoorRunbooks": "사람들이 공유한 런북",
+  "communityDoorRunbooksLine": "누군가 쓴 런북을 찾아 추가하세요.",
+  "communityFileCount": {
+    "plural": "count",
+    "other": "파일 {count}개"
+  },
+  "communityFind": "런북 또는 패널 찾기",
+  "communityGuideWhen": "일등항해사가 쓰는 때",
+  "communityInside": "들어 있는 것",
+  "communityLicense": "라이선스",
+  "communityMine": "내가 만듦",
+  "communityMineFailed": "직접 만든 항목을 읽지 못했어요.",
+  "communityMineGone": "파일이 내 저장소에서 사라져 커뮤니티에서 더 이상 제공하지 않아요.",
+  "communityMineHarmful": "해로워서 커뮤니티에서 내려갔어요.",
+  "communityMineNoPanels": "아직 만든 패널이 없어요. 일등항해사에게 만들어 달라고 하세요.",
+  "communityMineNoRunbooks": "아직 만든 런북이 없어요. 일등항해사에게 만들어 달라고 하세요.",
+  "communityMineNotShared": "공유하지 않았어요.",
+  "communityMineShared": "버전 {version}으로 공유했어요.",
+  "communityMineSharing": "공유하는 중이에요. 공개하기 전에 카드로 먼저 물어봐요.",
+  "communityMineSignedOut": "공유 여부를 보려면 설정에서 GitHub에 로그인하세요.",
+  "communityMineTakenBack": "직접 내렸어요. 추가한 사람의 사본은 그대로 남아요.",
+  "communityMineTakingBack": "내리는 중이에요. 바꾸기 전에 카드로 먼저 물어봐요.",
+  "communityMoreBy": "{author}의 다른 항목",
+  "communityNewestPanels": "최신 패널",
+  "communityNewestRunbooks": "최신 런북",
+  "communityNoMatch": "“{words}”와 일치하는 공유 항목이 없어요.",
+  "communityNoMatchPanels": "“{words}”와 일치하는 패널이 없어요.",
+  "communityNoMatchRunbooks": "“{words}”와 일치하는 런북이 없어요.",
+  "communityNoPanels": "아직 공유된 패널이 없어요.",
+  "communityNoRunbooks": "아직 공유된 런북이 없어요.",
+  "communityNotRead": "아직 읽지 않았어요.",
+  "communityNothing": "없음",
+  "communityOtherFiles": "텍스트로 표시되지 않음: {files}.",
+  "communityOutOfReach": "목록에 연결하지 못했어요. 마지막으로 읽은 때: {ago}.",
+  "communityOutOfReachNever": "목록에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.",
+  "communityPanelCount": {
+    "plural": "count",
+    "other": "패널 {count}개"
+  },
+  "communityPanels": "패널",
+  "communityPanelsBest": {
+    "plural": "count",
+    "other": "패널 {count}개, 일치도순"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "other": "패널 {count}개, 최신순"
+  },
+  "communityPanelsPlace": "공유 패널",
+  "communityPartCount": {
+    "plural": "count",
+    "other": "카드 조각 {count}개"
+  },
+  "communityPlaceWords": "찾기, 추가, 둘러보기, 다른 사람",
+  "communityReading": "목록 읽는 중…",
+  "communityReadingFiles": "파일 읽는 중…",
+  "communityReport": "신고",
+  "communityReportNamed": "{name} 신고",
+  "communityRepository": "저장소",
+  "communityRunbooks": "런북",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "other": "런북 {count}개, 일치도순"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "other": "런북 {count}개, 최신순"
+  },
+  "communityRunbooksPlace": "공유 런북",
+  "communityShareNewVersion": "새 버전 공유",
+  "communityShareNewVersionNamed": "{name} 새 버전 공유",
+  "communityShared": "사람들이 공유한 런북과 패널",
+  "communityShowAllCount": {
+    "plural": "count",
+    "other": "{count}개 모두 보기"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "other": "패널 {count}개 모두 보기"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "other": "런북 {count}개 모두 보기"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "other": "버전 {count}개 모두 보기"
+  },
+  "communityShowMore": "더 보기",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "other": "{count}개 더 보기"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "other": "스킬 {count}개"
+  },
+  "communityTabFind": "찾기",
+  "communityTabMine": "만든 항목",
+  "communityTabsUpdateThere": "추가하고 만든 항목을 보려면 {computer}에서 Infinitary를 업데이트하세요.",
+  "communityTakeBack": "내리기",
+  "communityTakeBackFailed": "내리기를 시작하지 못했어요. 다시 시도해 주세요.",
+  "communityTakeBackNamed": "{name} 내리기",
+  "communityTryAgain": "다시 시도",
+  "communityUnreadable": "이 버전의 Infinitary는 최신 목록을 읽을 수 없어요. 보려면 Infinitary를 업데이트하세요.",
+  "communityUpdateThere": "사람들이 공유한 항목을 보려면 {computer}에서 Infinitary를 업데이트하세요.",
+  "communityVersionShared": "{version}, {day} 공유",
+  "communityVersions": {
+    "plural": "count",
+    "other": "버전"
+  },
+  "communityWhichKind": "종류",
+  "communityWhyGone": "더 이상 공유되지 않아요.",
+  "communityWhyMoved": "목록에 적힌 이 버전의 파일이 바뀌어서 추가할 수 없어요.",
+  "communityWhyTaken": "같은 이름의 항목이 이미 있어요. 먼저 제거한 다음 추가하세요.",
+  "communityWhyUnfetched": "파일을 가져오지 못했어요. 나중에 다시 시도해 보세요.",
+  "communityWhyUnusable": "이 버전의 Infinitary에서는 추가할 수 없어요."
+}

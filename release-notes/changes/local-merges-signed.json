@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "local-merges-signed",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Local merges are signed when your project signs",
+      "body": "In a project set to sign its commits, a local merge that needs a merge commit is now signed with your own key. Before, it went in unsigned and nothing said so. If your signing program asks for a passphrase or a touch, you have 60 seconds to answer it. When the merge cannot be signed, nothing changes in your project and Activity says why.",
+      "noPicture": "The change is in what git writes and in a line of Activity's words; no view looks different.",
+      "noDocsSite": "No page covers signed commits.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

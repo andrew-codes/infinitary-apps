@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "merge-check-words-unread",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "The window pauses less while approved changes wait to merge",
+      "body": "Each time the app checked whether an approved change could merge on its own, it read every message sent to that task's crewmate and its whole brief again. When the Mac was short of memory, those reads came from disk on the thread that handles clicks and typing, and could hold the window for a moment. The check now reads only a short index of those messages, and reads the messages themselves only once one has changed.",
+      "noPicture": "The change removes short pauses in responsiveness, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

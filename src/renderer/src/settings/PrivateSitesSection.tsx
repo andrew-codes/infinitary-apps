@@ -1,8 +1,9 @@
+import { HERE } from "@shared/deviceNames";
 import { PRIVATE_SITES_WORDS, type PrivateSitesView } from "@shared/privateSites";
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useShellStore } from "../app/store";
 import { Button, Input } from "../design";
-import { useFirstMatePlace, useHereAs } from "../devices/useFirstMatePlace";
+import { useHereAs } from "../devices/useFirstMatePlace";
 import { plusIcon } from "./ForgeSection";
 import "../accounts/connectChips.css";
 import "./forges.css";
@@ -78,13 +79,13 @@ export function PrivateSitesSectionView({
         <div id={`${ids}-title`} className="fm-integrations-inbox-title">
           {PRIVATE_SITES_WORDS.title}
         </div>
-        <p className="fm-integrations-door-lead">{PRIVATE_SITES_WORDS.lead}</p>
-      </div>
-      {view.sites.length === 0 ? (
-        <p className="fm-private-sites-empty" data-private-sites-empty="">
-          {PRIVATE_SITES_WORDS.empty}
+        <p className="fm-integrations-door-lead">
+          {view.sites.length > 0
+            ? `${PRIVATE_SITES_WORDS.lead} ${PRIVATE_SITES_WORDS.everywhere}`
+            : PRIVATE_SITES_WORDS.lead}
         </p>
-      ) : (
+      </div>
+      {view.sites.length > 0 && (
         <ul className="fm-private-sites-list" aria-label={PRIVATE_SITES_WORDS.title}>
           {view.sites.map((site) => (
             <li key={site} className="fm-private-sites-row" data-private-site={site}>
@@ -192,7 +193,6 @@ export function PrivateSitesSectionView({
 }
 
 export function PrivateSitesSection() {
-  const place = useFirstMatePlace();
   const here = useHereAs();
   const arriving = useShellStore((s) => s.pendingPrivateSite);
   const disabled = useShellStore((s) => s.browserDisabled);
@@ -205,27 +205,24 @@ export function PrivateSitesSection() {
   const load = useCallback(async () => {
     setView(await window.infinitary.browser.privateSites().catch(() => null));
   }, []);
-  const add = useCallback(
-    async (site: string): Promise<boolean> => {
-      setBusy(site);
-      setError(null);
-      try {
-        const result = await window.infinitary.browser.addPrivateSite(site);
-        if (!result.ok) {
-          setError(result.text);
-          return false;
-        }
-        setView({ available: true, sites: result.sites });
-        return true;
-      } catch {
-        setError(`${place.This} could not add that site right now. Try again.`);
+  const add = useCallback(async (site: string): Promise<boolean> => {
+    setBusy(site);
+    setError(null);
+    try {
+      const result = await window.infinitary.browser.addPrivateSite(site);
+      if (!result.ok) {
+        setError(result.text);
         return false;
-      } finally {
-        setBusy(null);
       }
-    },
-    [place.This],
-  );
+      setView({ available: true, sites: result.sites });
+      return true;
+    } catch {
+      setError(`${HERE.This} could not add that site right now. Try again.`);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
@@ -244,7 +241,7 @@ export function PrivateSitesSection() {
       if (!result.ok) setError(result.text);
       else setView({ available: true, sites: result.sites });
     } catch {
-      setError(`${place.This} could not remove that site right now. Try again.`);
+      setError(`${HERE.This} could not remove that site right now. Try again.`);
     } finally {
       setBusy(null);
     }

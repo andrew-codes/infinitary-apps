@@ -1,6 +1,7 @@
 import { parseServedInput } from "@shared/servedFrame";
 import { expect, it } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup, tick, toolsOf } from "../../../tests/helpers/firstmateHarness";
 import { publishedStory, repaired, storyFixture } from "../../../tests/helpers/savedStory";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -232,7 +233,7 @@ it("replays the crewmate's report and the first mate setting the held self-merge
   });
   await tick();
   const { card, head } = failedStory(f, taskId);
-  const report = f.crewSpecs[0]?.tools.find((tool) => tool.name === "report");
+  const report = heldTools(f.crewSpecs[0]).find((tool) => tool.name === "report");
   if (!report) throw new Error("Missing crewmate report tool");
   await report.run({
     text: evidence,
@@ -278,7 +279,7 @@ it("replays the crewmate's report and the first mate setting the held self-merge
       .flatMap((session) => [...session.prompts, ...session.steers])
       .some((message) => message.text.includes(steer)),
   ).toBe(true);
-  const emit = f.crewSpecs[0]?.tools.find((tool) => tool.name === "emit_card");
+  const emit = heldTools(f.crewSpecs[0]).find((tool) => tool.name === "emit_card");
   if (!emit) throw new Error("Missing crewmate card tool");
   const answer = await emit.run({
     id: "merge-meter",

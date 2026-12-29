@@ -5,6 +5,7 @@ import { pastedFilesSchema } from "./composer.ts";
 import { formatList } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
 import { messageFilesSchema, messagePicturesSchema } from "./pictureSets.ts";
+import { reviewModelPickSchema } from "./reviewModelPick.ts";
 
 /**
  * What a footer click carries as `inf:cards:act`'s value, and a note's own
@@ -21,6 +22,11 @@ export const cardChromeValueSchema = z.strictObject({
   files: pastedFilesSchema.optional(),
   attachedFiles: messageFilesSchema.optional(),
   images: messagePicturesSchema.optional(),
+  /**
+   * With the `review-model-menu` change, the model picked on the pressed
+   * button's menu (`./reviewModels.ts`); only a review button's press reads it.
+   */
+  reviewModel: reviewModelPickSchema.optional(),
 });
 export type CardChromeValue = z.infer<typeof cardChromeValueSchema>;
 

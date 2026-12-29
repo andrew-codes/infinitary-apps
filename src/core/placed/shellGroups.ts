@@ -13,9 +13,9 @@ export type ShellGroup = { owner: string; shellEnded: boolean; started?: string 
 
 /**
  * The process groups crewmate shells started in, each kept after its shell
- * ends until its task closes (`forgetClosed`): a program the shell left running,
- * with `&` or nohup, is still in its group. A program that starts a group of
- * its own, as setsid and tmux do, is not.
+ * ends until its task closes (`forgetClosed`, `forget`): a program the shell left
+ * running, with `&` or nohup, is still in its group. A program that starts a
+ * group of its own, as setsid and tmux do, is not.
  *
  * It is kept apart from `ProcessRoots.addGroup`, whose groups end with the run
  * that declared them and decide whose processor, memory and leftover programs
@@ -50,11 +50,13 @@ export class ShellGroups {
   }
 
   forgetClosed(owners: Iterable<string>): void {
-    for (const owner of owners) {
-      if (this.open(owner)) continue;
-      for (const group of this.owners.get(owner) ?? []) this.groups.delete(group);
-      this.owners.delete(owner);
-    }
+    for (const owner of owners) if (!this.open(owner)) this.forget(owner);
+  }
+
+  /** The owner's task closed; opened again, it does not get these groups back. */
+  forget(owner: string): void {
+    for (const group of this.owners.get(owner) ?? []) this.groups.delete(group);
+    this.owners.delete(owner);
   }
 }
 

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-readable-folder",
+      "reason": "The replay of GitHub's intake agents, which only this project's maintainers run, gives those agents a folder they can read on a Mac and ends with an error when one could not read its files; nothing in the app changes."
+    }
+  ]
+}

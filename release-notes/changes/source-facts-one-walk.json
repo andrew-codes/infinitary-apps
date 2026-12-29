@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "source-facts-one-walk",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate answers sooner right after Infinitary starts",
+      "body": "Before each turn, your first mate checks Infinitary's own files. Every message, card click and report that arrived during that check started another check of its own, and they slowed each other down, so the first reply after a start could wait tens of seconds. Now they all share the check already running, and a card click or a message kept for later goes on with the newest check, as a message you type does.",
+      "noPicture": "This changes how soon the first mate's turns start, not how any view looks.",
+      "noDocsSite": "The docs site describes what the first mate does, not how soon its turns start.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

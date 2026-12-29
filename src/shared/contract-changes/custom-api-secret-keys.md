@@ -1,0 +1,1 @@
+A Secrets entry's `consumer` gains `custom-api`, for a custom API connection's key or secret header given from Secrets; a view whose hello lacks this change reads the entry without its `consumer`, as a key kept for a sign-in.

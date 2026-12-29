@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "alpha-cut-second-look",
+      "reason": "Internal: a test that fails once while an alpha is built and then passes three more rounds no longer stops that alpha, and a run on GitHub names it for repair; nothing in the app changes."
+    }
+  ]
+}

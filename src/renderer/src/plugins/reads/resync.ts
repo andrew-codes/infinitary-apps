@@ -1,3 +1,7 @@
+import type { ReadRound } from "./oneTime";
+
+type Refresh = (round?: ReadRound) => void;
+
 /**
  * Every read this window holds, read again (docs/view.md): an app
  * controlling Firstmate on another Mac calls it when that Mac could not
@@ -5,17 +9,17 @@
  * so each panel, record and frame takes the other Mac's state as it is now.
  */
 
-const listeners = new Set<() => void>();
+const listeners = new Set<Refresh>();
 
-export function onResync(listener: () => void): () => void {
+export function onResync(listener: Refresh): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-export function resyncReads(): void {
-  for (const listener of [...listeners]) listener();
+export function resyncReads(round?: ReadRound): void {
+  for (const listener of [...listeners]) listener(round);
 }
 
 /**
@@ -26,15 +30,15 @@ export function resyncReads(): void {
  * record's Try again when it is pressed. A read that did not fail is left alone.
  */
 
-const retryListeners = new Set<() => void>();
+const retryListeners = new Set<Refresh>();
 
-export function onRetryFailed(listener: () => void): () => void {
+export function onRetryFailed(listener: Refresh): () => void {
   retryListeners.add(listener);
   return () => {
     retryListeners.delete(listener);
   };
 }
 
-export function retryFailedReads(): void {
-  for (const listener of [...retryListeners]) listener();
+export function retryFailedReads(round?: ReadRound): void {
+  for (const listener of [...retryListeners]) listener(round);
 }

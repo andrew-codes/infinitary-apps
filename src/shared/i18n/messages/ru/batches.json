@@ -1,6 +1,8 @@
 {
   "batchesControlNotBatched": "{project}: изменения не отправляются пакетами, поэтому ничего не сделано.",
+  "batchesControlStartCut": "Сервис, где размещён проект, слишком долго не отвечал, поэтому пакет не запущен. Изменения сохраняют своё место в очереди.",
   "batchesControlStartEmpty": "{project}: в очереди нет изменений, которые сейчас могут войти в пакет, поэтому пакет не запущен.",
+  "batchesControlStartNone": "Ни одно из ожидающих изменений не смогло войти в пакет, поэтому пакет не запущен. Причина указана в задаче каждого изменения.",
   "batchesControlStartOpen": "{project}: пакет {label} уже открыт, поэтому новый пакет не запущен. Следующий запустится, когда этот завершится.",
   "batchesControlStartOpenPaused": "{project}: пакет {label} уже открыт, поэтому новый пакет не запущен. Новые пакеты на паузе, поэтому следующий подождёт, пока вы его не запустите или не возобновите новые пакеты.",
   "batchesControlStopEnded": "Этот пакет в этой версии уже не открыт, поэтому ничего не остановлено. Панель «Пакеты» показывает его текущее состояние.",
@@ -11,6 +13,7 @@
   "batchesControlStopUnconfirmed": "Слияние пакета {label} уже отправлено, поэтому его больше нельзя остановить.",
   "batchesControlStopUnread": "Приложение попросило закрыть пакет {label}, но не смогло прочитать его снова там, где размещён проект, поэтому не знает, закрылся ли он. Новые пакеты на паузе, и приложение снова прочитает его при следующем проходе.",
   "batchesPanelAfter": "после #{number}",
+  "batchesPanelBatchName": "Пакет #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Пакет #{number} · {count} изменение",
@@ -18,42 +21,49 @@
     "many": "Пакет #{number} · {count} изменений",
     "other": "Пакет #{number} · {count} изменения"
   },
+  "batchesPanelChangeClashesKey": "Конфликтует с {key}",
   "batchesPanelChangeClashesTrial": "Конфликтует на раннем прогоне #{number}",
+  "batchesPanelChangeClashesWith": "Конфликтует с {branch}",
   "batchesPanelChangeFits": "Подходит",
   "batchesPanelChangeFix": "Исправление приостановленного пакета",
+  "batchesPanelChangeMoved": "Изменено после одобрения",
   "batchesPanelChangeRebuilding": "Пересобирается",
   "batchesPanelChangeRebuildingAhead": "Пересобирается, конфликт с {key}",
+  "batchesPanelChangeRefused": "Не может войти: {reason}",
+  "batchesPanelChangeTrying": "Пробуется сейчас",
   "batchesPanelChangeUnchecked": "Ещё не проверено",
   "batchesPanelChangeWaitsBatchCombine": "Ждёт повторной сборки #{number}",
   "batchesPanelChangeWaitsBatchRepair": "Ждёт починки #{number}",
   "batchesPanelChangeWaitsFor": "Ждёт {key}",
   "batchesPanelChangeWaitsRepair": "Ждёт более ранней починки",
   "batchesPanelChangeWaitsRepairAhead": "Ждёт починки {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} изменение",
+    "few": "{count} изменения",
+    "many": "{count} изменений",
+    "other": "{count} изменения"
+  },
   "batchesPanelChecking": "проверяется {duration}",
   "batchesPanelCheckingFix": "проверки идут вместе с исправлением {key} до его одобрения",
   "batchesPanelCheckingFixFor": "проверка исправления {duration}",
-  "batchesPanelChecksFull": "Проверки: пройдено {passed}, не пройдено {failed}, выполняется {running}, данные на {time}",
+  "batchesPanelChecks": "Проверки",
   "batchesPanelChecksUnread": "проверки ещё не прочитаны",
   "batchesPanelClosed": "закрыт",
   "batchesPanelClosedNumber": "#{number} закрыт",
-  "batchesPanelColumnBatch": "Пакет",
   "batchesPanelColumnChange": "Изменение",
   "batchesPanelColumnChanges": "Изменения",
   "batchesPanelColumnEnded": "Завершён",
   "batchesPanelColumnFormed": "Создан",
   "batchesPanelColumnHeld": "Приостановок",
   "batchesPanelColumnJoins": "Войдёт",
-  "batchesPanelColumnNext": "Следующий шаг",
   "batchesPanelColumnState": "Состояние",
   "batchesPanelColumnTook": "Длительность",
-  "batchesPanelColumnWhy": "Почему",
   "batchesPanelCombining": "объединение",
-  "batchesPanelCountFailed": "не прошло: {count}",
-  "batchesPanelCountPassed": "прошло: {count}",
-  "batchesPanelCountRunning": "идёт: {count}",
+  "batchesPanelCountQueued": "{count} ждут в очереди своей CI",
+  "batchesPanelCountQueuedFor": "ждёт в очереди своей CI уже {duration}",
   "batchesPanelEmpty": "В этом проекте нет пакетов",
   "batchesPanelEndedTook": "{time} · длился {took}",
-  "batchesPanelFailedNames": "Непройденные проверки: {names}",
   "batchesPanelFix": "исправление {keys}",
   "batchesPanelFixRunFailed": "проверки с исправлением {key} не прошли до его одобрения",
   "batchesPanelFixRunPassed": "проверки с исправлением {key} прошли до его одобрения",
@@ -67,6 +77,7 @@
   "batchesPanelHours": "{hours} ч {minutes} мин",
   "batchesPanelInQueue": "в очереди слияния",
   "batchesPanelJoinsAfterBatch": "После #{number}",
+  "batchesPanelJoinsApproved": "После нового одобрения",
   "batchesPanelJoinsBehind": "Сразу за {key}",
   "batchesPanelJoinsChecked": "После проверки",
   "batchesPanelJoinsHeld": "В приостановленный пакет",
@@ -97,6 +108,7 @@
     "other": "{count} мин"
   },
   "batchesPanelNeedsYou": "ждёт вас {duration}",
+  "batchesPanelNewBatch": "Новый пакет",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Новый пакет · {count} изменение",
@@ -131,17 +143,31 @@
   "batchesPanelOpenSettings": "Открыть в Настройках",
   "batchesPanelOpenTask": "Открыть {key}",
   "batchesPanelOpening": "открывается",
-  "batchesPanelPassedOnRerun": "Пройдены при повторном запуске: {names}",
   "batchesPanelPause": "Пауза",
   "batchesPanelPausedFor": "на паузе {duration}",
   "batchesPanelPausedHeading": "Новые пакеты на паузе",
   "batchesPanelPausedLine": "Вы поставили новые пакеты на паузу в {time}.",
+  "batchesPanelPracticeCheckedAgo": "проверено {duration} назад",
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "one": "{count} конфликтует",
     "few": "{count} конфликтуют",
     "many": "{count} конфликтуют",
     "other": "{count} конфликтуют"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} конфликтует с {key}",
+    "few": "{count} конфликтуют с {key}",
+    "many": "{count} конфликтуют с {key}",
+    "other": "{count} конфликтуют с {key}"
+  },
+  "batchesPanelPracticeClashesWith": {
+    "plural": "count",
+    "one": "{count} конфликтует с {branch}",
+    "few": "{count} конфликтуют с {branch}",
+    "many": "{count} конфликтуют с {branch}",
+    "other": "{count} конфликтуют с {branch}"
   },
   "batchesPanelPracticeFits": {
     "plural": "count",
@@ -151,6 +177,13 @@
     "other": "{count} подходят"
   },
   "batchesPanelPracticeHeldNote": "Проверено на снимке приостановленного пакета #{number}. Ожидающие изменения не входят в его починку.",
+  "batchesPanelPracticeMoved": {
+    "plural": "count",
+    "one": "{count} изменено после одобрения",
+    "few": "{count} изменены после одобрения",
+    "many": "{count} изменены после одобрения",
+    "other": "{count} изменены после одобрения"
+  },
   "batchesPanelPracticeOnHeld": "на снимке приостановленного пакета",
   "batchesPanelPracticeOnTrial": "на раннем прогоне",
   "batchesPanelPracticeRebuilding": {
@@ -160,7 +193,21 @@
     "many": "{count} пересобираются",
     "other": "{count} пересобираются"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} не может войти",
+    "few": "{count} не могут войти",
+    "many": "{count} не могут войти",
+    "other": "{count} не могут войти"
+  },
   "batchesPanelPracticeTrialNote": "Проверено на раннем прогоне приостановленного пакета #{number}. Изменение с конфликтом получит просьбу пересобраться, только когда этот прогон станет версией пакета.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} пробуется сейчас",
+    "few": "{count} пробуются сейчас",
+    "many": "{count} пробуются сейчас",
+    "other": "{count} пробуются сейчас"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} ещё не проверено",
@@ -200,7 +247,11 @@
   "batchesPanelRerunPassed": "повторный запуск пройден",
   "batchesPanelResume": "Возобновить",
   "batchesPanelReviewFix": "Посмотреть исправление",
+  "batchesPanelStartFailed": "«Запустить сейчас» в {time} не сработало. {reason}",
   "batchesPanelStartNow": "Запустить сейчас",
+  "batchesPanelStarting": "запускается",
+  "batchesPanelStartingHeading": "Запускается новый пакет",
+  "batchesPanelStartingLine": "Запускается следующий пакет, запрошенный в {time}.",
   "batchesPanelStateChecking": "Проверяется с {time}",
   "batchesPanelStateCombining": "Изменения заново объединяются на самой новой основной ветке",
   "batchesPanelStateMergeFailing": {
@@ -270,5 +321,8 @@
   "batchesPanelWhoSentBack": "Задача {key} убрала непройденные изменения и исправляет остальное.",
   "batchesPanelWhoStalled": "Этот пакет никто не двигает: задача {key} остановилась, и проверки не выполняются.",
   "batchesPanelWhoUnconfirmed": "Там, где размещён ваш проект, слияние не подтвердили. Повторно ничего не отправлено: «Повторить» отправит новое слияние.",
-  "batchesReadWords": "ваши пакеты одобренных изменений"
+  "batchesPanelWhyShort": "Показать меньше",
+  "batchesPanelWhyWhole": "Показать причину целиком",
+  "batchesReadWords": "ваши пакеты одобренных изменений",
+  "batchesRetryApprovalEnded": "Пакет {label} не собран заново, поэтому ничего не отправлено: одобрение задачи {keys} закончилось, пока пакет был приостановлен на {head}. Одобрите {keys} снова в этой версии или верните изменение, чьё одобрение закончилось; версия, одобренная позже, ждёт в очереди следующего пакета."
 }

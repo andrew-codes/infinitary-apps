@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "computer-keys-add-no-models",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "A provider key set on your computer no longer adds that provider's models",
+      "body": "When your computer has a key such as OPENAI_API_KEY or GEMINI_API_KEY set for another tool, your accounts and your first mate now use only the providers you signed in to or defined in models.json. Before, every account also offered that provider's models, and your first mate could pick one by itself and run on that key. A first mate already on such a model moves to one of your own at its next start.",
+      "noPicture": "Models that never belonged to an account leave its list; nothing new is drawn.",
+      "noDocsSite": "The docs site already says an account comes from signing in under Add account and never described a key set on the computer.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

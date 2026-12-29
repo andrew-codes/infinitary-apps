@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "load-line-reads-once-per-pass",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "The app pauses less while many heavy runs wait in line",
+      "body": "When a hundred or more of your crew's heavy runs, such as installs, builds and checks, wait in a computer's line, the line now reads each task once each time it looks at the runs, rather than once more for every waiting run. Your window and phone pause less while the line is long. Which run starts next, and when, is the same as before.",
+      "noPicture": "Nothing on screen changes; the line reads its tasks less often behind the same views.",
+      "noDocsSite": "No docs site page describes how often the heavy-run line reads its tasks, and every view shows the same as before.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

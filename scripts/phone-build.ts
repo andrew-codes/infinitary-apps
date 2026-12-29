@@ -38,6 +38,41 @@ export function phoneBuildArguments(derivedData: string, packageCache: string, a
 }
 
 /**
+ * Xcode's resolution of the app's pinned packages into the folders `phoneBuildArguments` builds from, run by the gate as
+ * a step of its own before the build, so the build finds them resolved and fetches nothing (`phoneGateEnvs`).
+ */
+export function phonePackageResolveArguments(derivedData: string, packageCache: string): string[] {
+  return ["-resolvePackageDependencies", "-project", "ios/Infinitary/Infinitary.xcodeproj", "-scheme", "Infinitary",
+    "-derivedDataPath", derivedData, "-packageCachePath", packageCache];
+}
+
+/** SwiftPM's resolution of the phone package's pins into the build folder its package tests and the Mac's parts use. */
+export function swiftPackageResolveArguments(scratch: string, packageCache: string): string[] {
+  return ["package", "resolve", "--package-path", "ios/Infinitary/InfinitaryKit", "--scratch-path", scratch, "--cache-path", packageCache];
+}
+
+/** What the gate reads from `src/core/hostEnv.ts`, which it loads through the module runner. */
+type GateHostEnv = Pick<typeof import("../src/core/hostEnv.ts"), "hostEnv" | "shellScriptEnv" | "GIT_KEY_ENV">;
+
+/**
+ * The phone gate's two environments, in its disposable home.
+ *
+ * `env` is every child's: the package tests, the app's build and tests, the simulators and each part, whose test home
+ * starts in it. It is `hostEnv`, which keeps a task shell's git route settings but not the shell's key, as an app
+ * started from that shell must not hold it, so nothing the gate starts there reaches a code host through the route.
+ *
+ * `packageFetch` is laid over `env` for the two resolution steps alone (`swiftPackageResolveArguments`,
+ * `phonePackageResolveArguments`): the shell's key beside the route (`shellScriptEnv`), so an empty package cache fills
+ * through the app's git route (docs/forge.md, "Crew git through the app"). Without a task shell's key, as in CI, it is
+ * empty and git reaches the packages' host as it finds it.
+ */
+export function phoneGateEnvs(core: GateHostEnv, home: string): { env: NodeJS.ProcessEnv; packageFetch: Record<string, string> } {
+  const env = { ...core.hostEnv(), HOME: home, CFFIXED_USER_HOME: home };
+  const key = core.shellScriptEnv()[core.GIT_KEY_ENV];
+  return { env, packageFetch: key ? { [core.GIT_KEY_ENV]: key } : {} };
+}
+
+/**
  * This working copy's identity, read from git and Xcode. The checkout counts as changed when a tracked file differs
  * from its commit or the phone app's folder holds a file git does not track, since Xcode builds every file there.
  */

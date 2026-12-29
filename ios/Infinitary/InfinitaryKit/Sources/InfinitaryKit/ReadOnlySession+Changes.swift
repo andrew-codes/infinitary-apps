@@ -118,6 +118,9 @@ extension ReadOnlySession {
         if let place = intent.place { takenBack[place] = words }
     }
 
+    /// `save-unconfirmed`: the change is made, but the computer's disk did not confirm its save.
+    func saySaveUnconfirmed() { changeNotice = PhoneChangeNotice(words: PhoneMessages.recordNotOnDisk()) }
+
     /// The upright pill showed the notice, so its place's line has nothing left unseen to say.
     public func noticeShown(_ change: PhoneChangeNotice) {
         guard changeNotice == change, let place = change.place else { return }

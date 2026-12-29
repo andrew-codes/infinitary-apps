@@ -71,6 +71,7 @@ test("runbook switches persist and the first mate uses the same named switch", a
       "formal-verification",
       "heartbeat",
       "pull-comments",
+      "self-improvement",
     ]);
     expect(
       off

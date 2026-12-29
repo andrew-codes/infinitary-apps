@@ -1,5 +1,5 @@
 import * as m from "@shared/i18n/messages.generated";
-import { type LiveVoiceView, liveVoiceSourceName } from "@shared/liveVoice";
+import type { LiveVoiceView } from "@shared/liveVoice";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, test } from "vitest";
@@ -48,19 +48,14 @@ test("a refused pick's line names the model its test call tried, not the earlier
   const mount = document.createElement("div");
   document.body.append(mount);
   const root = createRoot(mount);
-  const line = () => document.querySelector('[data-slot-group="live-voice"] [role="status"]');
+  const line = () =>
+    document
+      .querySelector(`[data-live-voice-voice="gemini/${TRANSCRIBE.model}"]`)
+      ?.parentElement?.querySelector('[role="status"]');
   try {
     useShellStore.setState({ callsShown: true });
     flushSync(() => root.render(<LiveVoiceGroup />));
-    (await shown("[data-live-voice-row] button")).click();
-    (await shown('[data-menu-item="pick"]')).click();
-    const tried = m.settingsLiveVoiceLine({
-      model: TRANSCRIBE.name,
-      provider: liveVoiceSourceName(TRANSCRIBE.source),
-    });
-    (
-      await shown(`button[aria-label="${m.settingsLiveVoiceTalkThrough({ model: tried })}"]`)
-    ).click();
+    (await shown(`[data-live-voice-voice="gemini/${TRANSCRIBE.model}"]`)).click();
 
     await expect
       .poll(() => line()?.textContent)
@@ -84,7 +79,10 @@ test("Settings opened again names the model the home says the refused test call 
   const mount = document.createElement("div");
   document.body.append(mount);
   const root = createRoot(mount);
-  const line = () => document.querySelector('[data-slot-group="live-voice"] [role="status"]');
+  const line = () =>
+    document
+      .querySelector(`[data-live-voice-voice="gemini/${TRANSCRIBE.model}"]`)
+      ?.parentElement?.querySelector('[role="status"]');
   try {
     useShellStore.setState({ callsShown: true });
     flushSync(() => root.render(<LiveVoiceGroup />));

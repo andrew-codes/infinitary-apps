@@ -57,7 +57,10 @@ export class PageDialogs {
     // A key hidden before the message is cut, so no piece of one is left to read.
     browser.notices.keep(
       "dialogs",
-      `${dialog.kind} ${quoted(clip(signedIn(browser) ? hidePageKeys(dialog.message) : dialog.message))}`,
+      entry.hidden
+        ? // i18n-exempt: a command answer served to the crewmate, not shown to a person
+          `${dialog.kind} (its words are hidden with the page)`
+        : `${dialog.kind} ${quoted(clip(signedIn(browser) ? hidePageKeys(dialog.message) : dialog.message))}`,
     );
     if (dialog.kind === "beforeunload") return Promise.resolve({ accept: true });
     const kind = dialogKind(dialog.kind);

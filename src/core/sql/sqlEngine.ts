@@ -1,7 +1,14 @@
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import type { SqlAnswer, SqlParam, SqlRefusal, SqlValue } from "@shared/personal/contracts";
-import { isPublishedView, SQL_LIMITS, type SqlRequest, sqlRefusal } from "@shared/sql";
-import { registerViewFunctions } from "../storage/views";
+import { isAgentView, isPublishedView, SQL_LIMITS, type SqlRequest, sqlRefusal } from "@shared/sql";
+import {
+  type AgentHeld,
+  agentHeldMark,
+  agentViewSql,
+  registerAgentViewFunctions,
+  registerViewFunctions,
+} from "../storage/views";
+import type { AgentHolds } from "./sqlProtocol";
 
 /**
  * The query engine behind the `sql` read (plugin data surface, Phase B). It
@@ -35,6 +42,18 @@ import { registerViewFunctions } from "../storage/views";
  * data_version` moves - i.e. until any other connection commits - so the
  * re-read a subscriber's host runs after every app event costs a pragma
  * when nothing changed.
+ *
+ * The agents' form (docs/ui-plugins.md, "Agents' queries") is the same
+ * engine with two differences. Before the connection turns read-only it
+ * makes the agents' views as TEMP views (`agentViewSql`), which hold back a
+ * reader's words and shadow the published views for an unqualified name;
+ * and its scratch schema makes its tables TEMP too, so the name proof
+ * refuses `main.v_tasks_v1`, which on the real connection would read the
+ * published view with the reader's words in it. Which tasks' words are held
+ * comes with each query (`holds`), worked out by the core, with the mark of
+ * the record it read them from; the query runs in one read with a fresh look
+ * at that mark, and a mark that moved answers "stale", since a reader's
+ * follow-up filed in between would read unheld.
  */
 
 const JSON_TABLE_FUNCTIONS: ReadonlySet<string> = new Set(["json_each", "json_tree"]);
@@ -56,6 +75,9 @@ type Denial = { kind: "write" } | { kind: "undeclared"; name: string };
 
 type Scratch = { db: DatabaseSync; declared: ReadonlySet<string> };
 
+/** Whose queries an engine answers: the panels', or the first mate's and crewmates'. */
+export type SqlForm = "panels" | "agents";
+
 export class SqlEngine {
   private readonly db: DatabaseSync;
   /** While true the real connection's authorizer admits the engine's own statements. */
@@ -66,16 +88,26 @@ export class SqlEngine {
   private readonly scratches = new Map<string, Scratch>();
   private readonly columnsOf = new Map<string, string[]>();
   private readonly now: () => number;
+  private readonly form: SqlForm;
+  private held: AgentHeld = new Map();
+  private heldKey = "";
 
-  constructor(path: string, options: { now?: () => number } = {}) {
+  constructor(path: string, options: { now?: () => number; form?: SqlForm } = {}) {
     this.now = options.now ?? (() => performance.now());
+    this.form = options.form ?? "panels";
     this.db = new DatabaseSync(path, {
       readOnly: true,
       allowExtension: false,
       defensive: true,
     });
-    this.db.exec("PRAGMA query_only = ON");
     registerViewFunctions(this.db);
+    if (this.form === "agents") {
+      registerAgentViewFunctions(this.db, () => this.held);
+      // TEMP views live in the connection's own temp schema, the one place a
+      // read-only connection may still write, and only until query_only.
+      for (const view of agentViewSql(this.db)) this.db.exec(view.sql);
+    }
+    this.db.exec("PRAGMA query_only = ON");
     this.db.setAuthorizer((action, table) => {
       if (this.internal) return constants.SQLITE_OK;
       if (!READ_ACTIONS.has(action)) {
@@ -96,12 +128,43 @@ export class SqlEngine {
     this.db.close();
   }
 
+  /** A panel's query; the agents' form answers only `agentQuery`. */
   query(request: SqlRequest): SqlAnswer {
+    if (this.form === "agents") {
+      throw new Error("an agents' query carries the tasks whose words it holds back");
+    }
+    return this.answer(request, undefined);
+  }
+
+  /** An agent's query, holding back the words of the tasks `holds` names (`READER_HOLD`). */
+  agentQuery(request: SqlRequest, holds: AgentHolds): SqlAnswer | "stale" {
+    if (this.form !== "agents") throw new Error("only the agents' form holds words back");
+    // One read: the mark and the query see the same snapshot, which BEGIN
+    // takes at its first read, the mark's.
+    this.internal = true;
+    this.db.exec("BEGIN");
+    try {
+      if (agentHeldMark(this.db) !== holds.mark) return "stale";
+      return this.answer(request, holds.held);
+    } finally {
+      this.internal = true;
+      // A read SQLite ended itself, as an interrupted statement may, has nothing to commit.
+      if (this.db.isTransaction) this.db.exec("COMMIT");
+    }
+  }
+
+  private answer(
+    request: SqlRequest,
+    held: Readonly<Record<string, number>> | undefined,
+  ): SqlAnswer {
     const declared = [...new Set(request.views)].sort();
     const params = request.params ?? [];
     const version = this.pragmaDataVersion();
-    if (version !== this.dataVersion) {
+    const heldKey = this.form === "agents" ? JSON.stringify(held ?? {}) : "";
+    if (version !== this.dataVersion || heldKey !== this.heldKey) {
       this.dataVersion = version;
+      this.heldKey = heldKey;
+      this.held = new Map(Object.entries(held ?? {}));
       this.answers.clear();
     }
     const key = JSON.stringify([declared, request.sql, params]);
@@ -143,7 +206,7 @@ export class SqlEngine {
     try {
       statement = this.db.prepare(sql);
     } catch (error) {
-      return this.refusalFor(error, declared);
+      return this.refusalFor(error, declared, sql);
     }
 
     const columns = statement.columns().map((column) => column.name);
@@ -212,12 +275,12 @@ export class SqlEngine {
       // and it never meets the authorizer - is not a read, whatever it is.
       if (scratch.db.prepare(sql).columns().length === 0) return NOT_READONLY;
     } catch (error) {
-      return this.refusalFor(error, declared);
+      return this.refusalFor(error, declared, sql);
     }
     return null;
   }
 
-  private refusalFor(error: unknown, declared: string[]): SqlRefusal {
+  private refusalFor(error: unknown, declared: string[], sql: string): SqlRefusal {
     const denial = this.denial;
     this.denial = null;
     const named = declared.length > 0 ? declared.join(", ") : "none";
@@ -226,14 +289,36 @@ export class SqlEngine {
     if (missing !== null) {
       return sqlRefusal(
         "sql_view_not_declared",
-        `the query reads "${missing}", which the manifest's sql does not name (it names: ${named})`,
+        this.form === "agents"
+          ? // i18n-exempt: served to agents in English
+            `the query reads "${missing}"; a query reads only these views, each by its plain name: ${named}`
+          : `the query reads "${missing}", which the manifest's sql does not name (it names: ${named})`,
       );
     }
-    return sqlRefusal("sql_invalid", messageOf(error));
+    const message = messageOf(error);
+    const columns =
+      this.form === "agents" && /^no such column: /.test(message)
+        ? this.columnsNamed(sql, declared)
+        : "";
+    return sqlRefusal("sql_invalid", columns ? `${message}; ${columns}` : message);
+  }
+
+  /**
+   * The columns of each declared view the query's text names. SQLite says neither which view it
+   * looked in nor what an alias stands for, so a join lists each of its views.
+   */
+  private columnsNamed(sql: string, declared: string[]): string {
+    const words = new Set(sql.toLowerCase().match(/\w+/g));
+    // i18n-exempt: served to agents in English
+    return declared
+      .filter((name) => words.has(name))
+      .map((name) => `${name} has ${(this.viewColumns(name) ?? []).join(", ")}`)
+      .join("; ");
   }
 
   private scratchFor(declared: string[]): Scratch {
-    const published = declared.filter((name) => isPublishedView(name) && this.viewColumns(name));
+    const admitted = this.form === "agents" ? isAgentView : isPublishedView;
+    const published = declared.filter((name) => admitted(name) && this.viewColumns(name));
     const key = published.join(",");
     const kept = this.scratches.get(key);
     if (kept) {
@@ -243,9 +328,12 @@ export class SqlEngine {
     }
     const db = new DatabaseSync(":memory:", { allowExtension: false, defensive: true });
     registerViewFunctions(db);
+    // The agents' tables are TEMP, as their views are on the real connection,
+    // so a name the proof admits resolves to the same schema on both.
+    const table = this.form === "agents" ? "TEMP TABLE" : "TABLE";
     for (const name of published) {
       const columns = (this.viewColumns(name) ?? []).map(quoted).join(", ");
-      db.exec(`CREATE TABLE ${quoted(name)} (${columns})`);
+      db.exec(`CREATE ${table} ${quoted(name)} (${columns})`);
     }
     const allowed: ReadonlySet<string> = new Set(published);
     db.setAuthorizer((action, table, _column, database) => {
@@ -279,8 +367,9 @@ export class SqlEngine {
     const kept = this.columnsOf.get(name);
     if (kept) return kept;
     this.internal = true;
+    const schema = this.form === "agents" ? "sqlite_temp_schema" : "sqlite_schema";
     const exists = this.db
-      .prepare("SELECT 1 AS present FROM sqlite_schema WHERE type = 'view' AND name = ?")
+      .prepare(`SELECT 1 AS present FROM ${schema} WHERE type = 'view' AND name = ?`)
       .get(name);
     if (!exists) return null;
     const columns = this.db

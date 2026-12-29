@@ -1,11 +1,12 @@
 import { dirname, join, relative } from "node:path";
 import type { FullConfig } from "@playwright/test";
 import { takeHeavyRunPlace } from "../../scripts/heavy-run-place";
+import { closeChromiumTemp, openChromiumTemp } from "../helpers/browserChromiumTemp";
+import { closeRun } from "../helpers/closedRun";
 import { holdRunnerGitSettings } from "../helpers/runnerGitSettings";
 import { leaveRunnerSession } from "../helpers/runnerSession";
 import { closeRunTempRoot, leakReport, openRunTempRoot } from "../helpers/runTempRoot";
 import { E2E_RUN_ROOT } from "../helpers/scratchDirs";
-import { CLOSED_PROVIDERS_ENV } from "./closedProviders";
 import { checkMicrophone } from "./micPreflight";
 import { runDir, tidyRunEvidence } from "./runEvidence";
 
@@ -23,16 +24,6 @@ import { runDir, tidyRunEvidence } from "./runEvidence";
 export default async function globalSetup(config: FullConfig): Promise<() => Promise<void>> {
   leaveRunnerSession();
   holdRunnerGitSettings();
-  // A work computer's helper runs in a worker's own process, and the commands
-  // a spec starts inherit that process: neither takes `hermeticEnv`.
-  Object.assign(process.env, CLOSED_PROVIDERS_ENV);
-  // Its disks read the same free space as a launched app's (tests/e2e/launch.ts).
-  process.env.INFINITARY_DISK_FREE_GIB = "200";
-  // Its resources are stand-ins too, as a launched app's are (`hermeticEnv`):
-  // otherwise the helper's crew groups would set the ceiling of a Linux
-  // runner's own crew slice, and it would sample a Mac's own file events
-  // (`readStandIns`, `startCrewWatch`).
-  process.env.INFINITARY_MEMORY_PRESSURE = "normal";
   // INF-1541 piece 4 and INF-1664: a local run waits in its computer's load line and holds its
   // place to the end; in CI, or in a shell with no line, it starts at once (INF-2137).
   const runPlace = await takeHeavyRunPlace("journeys", { workers: config.workers });
@@ -44,9 +35,15 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
   console.log(`This run's evidence: ${relative(process.cwd(), join(workingCopy, evidence))}/`);
   const run = await openRunTempRoot("e2e");
   process.env[E2E_RUN_ROOT] = run.root;
+  openChromiumTemp(run.root);
+  // A work computer's helper runs in a worker's own process, and the commands a spec starts
+  // inherit that process: neither takes `hermeticEnv`, so the one owner closes this one too.
+  const reopen = closeRun({ dir: run.root });
   return async () => {
     try {
+      reopen();
       delete process.env[E2E_RUN_ROOT];
+      closeChromiumTemp(run.root);
       const leaked = await closeRunTempRoot(run, 15_000);
       const report = leakReport("e2e", leaked);
       if (report) throw new Error(report);

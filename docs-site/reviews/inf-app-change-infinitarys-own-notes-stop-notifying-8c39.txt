@@ -1,0 +1,11 @@
+reviewed ar/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed de/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed es/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed fr/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed ja/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed ko/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed pt-br/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed ru/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed vi/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed zh-hans/settings.md #general read=b8777c3903ae3668 lines=3364435a
+reviewed zh-hant/settings.md #general read=b8777c3903ae3668 lines=3364435a

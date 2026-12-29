@@ -15,8 +15,37 @@ import { type SaidPart, saidPart } from "./i18n/said.ts";
 export const reasoningSchema = z.object({
   level: z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max", "default"]),
   lower: z.enum(["quick", "capped"]).optional(),
+  /**
+   * The session runs OpenAI's Persistent level: opened at Max, its crew
+   * requests sent as Persistent (docs/model-lists.md, "Persistent"). Only
+   * with `level` max, so a reader that knows no Persistent names Max.
+   */
+  persistent: z.literal(true).optional(),
 });
 export type Reasoning = z.infer<typeof reasoningSchema>;
+
+/**
+ * How long a task runs at Persistent from its first Persistent turn, the
+ * captain's pick on INF-16722's live check; past it the conversation
+ * returns to Max (docs/model-lists.md, "Persistent").
+ */
+export const PERSISTENT_BUDGET_MS = 24 * 60 * 60 * 1000;
+
+/** What one crew request went at under Persistent, for the task record. */
+export const persistentSelectionSchema = z.object({
+  sent: z.enum(["persistent", "max"]),
+  /** The time budget's end (epoch ms). */
+  until: z.number().int().nonnegative().optional(),
+  /** Why the request went at Max. */
+  reason: z.string().max(500).optional(),
+});
+export type PersistentSelection = z.infer<typeof persistentSelectionSchema>;
+/**
+ * What the home's task asks of Persistent for one request: null for
+ * nothing, or Persistent until `until` (epoch ms), past which the
+ * conversation returns to Max.
+ */
+export const persistentAskSchema = z.object({ until: z.number().int().nonnegative() }).nullable();
 
 const LEVEL_WORD: Record<Reasoning["level"], () => string> = {
   off: m.settingsReasoningNone,
@@ -47,6 +76,7 @@ export function reasoningWordPart(level: Reasoning["level"]): SaidPart {
 
 /** The summary's word for a reasoning level ("Extra high"), in the app's language. */
 export function reasoningWord(reasoning: Reasoning): string {
+  if (reasoning.persistent && reasoning.level === "max") return m.settingsReasoningPersistent();
   return LEVEL_WORD[reasoning.level]();
 }
 

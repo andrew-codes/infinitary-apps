@@ -10,6 +10,7 @@ import {
   sha256,
   writePrivateFile,
 } from "./custody";
+import { allowingKeys, type DecisionEntries } from "./keptDecisions";
 import { validRef } from "./vault";
 
 export type RuleEffect = "never" | "ask" | "allow";
@@ -50,8 +51,7 @@ export type ApprovalDevice = {
   paired?: string;
   /**
    * The paired computer that controls the home whose system confirmed this
-   * device's setting up, while the home could not confirm the person
-   * (docs/secrets.md, "Setting up from a computer that controls it"); absent
+   * device's setting up (docs/secrets.md, "Setting up from a computer that controls it"); absent
    * when the home confirmed it itself.
    */
   confirmedOn?: string;
@@ -62,6 +62,8 @@ export type Authority = {
   /** This enforcing home. A remote decision names it, so it cannot be replayed at another. */
   home: string;
   revision: number;
+  /** The paired computer that signed this revision, absent for a local change. */
+  confirmedOn?: string;
   rules: Rule[];
   devices: ApprovalDevice[];
   /**
@@ -204,8 +206,49 @@ export class ProtectedAuthority {
       !isSubsequence(allowed, nextAllowed)
     )
       return undefined;
-    const { authority, digest } = this.proposal(structuredClone(next));
-    const request = `authority:${randomUUID()}`;
+    return this.signedChange(next, paired, expires, now, "authority");
+  }
+
+  /** Derive the change here: no supplied rule or device can ride along with an addition. */
+  allowKeys(refs: readonly string[], paired: string, entries: DecisionEntries) {
+    const next = this.proposal(allowingKeys(this.current, refs, entries)).authority;
+    return { ...structuredClone(next), confirmedOn: paired };
+  }
+
+  addition(
+    ref: string,
+    paired: string,
+    expires: number,
+    now: () => number,
+    entries: DecisionEntries,
+  ) {
+    if (
+      !paired ||
+      !entries.some((entry) => entry.ref === ref && entry.discoverable) ||
+      this.current.alwaysAllowed?.includes(ref) ||
+      !this.current.devices.some((device) => device.paired === paired)
+    )
+      return undefined;
+    return this.signedChange(
+      this.allowKeys([ref], paired, entries),
+      paired,
+      expires,
+      now,
+      "always-on",
+    );
+  }
+
+  private signedChange(
+    next: AuthorityChange,
+    paired: string,
+    expires: number,
+    now: () => number,
+    purpose: "authority" | "always-on" | "enroll",
+  ) {
+    const current = this.current;
+    const authority = { ...this.proposal(structuredClone(next)).authority, confirmedOn: paired };
+    const digest = sha256(canonical(authority));
+    const request = `${purpose}:${randomUUID()}`;
     const remote = new RemoteApprovals(now);
     const challenge = remote.challenge(request, digest, expires);
     if (!challenge) return undefined;
@@ -213,7 +256,7 @@ export class ProtectedAuthority {
       authority,
       challenge: { ...challenge, request, home: current.home, digest },
       consume: (proof: RemoteDecision | undefined) => {
-        if (this.current !== current) return false;
+        if (this.current !== current || sha256(canonical(authority)) !== digest) return false;
         const devices = this.current.devices.filter((device) => device.paired === paired);
         return !!remote.consume(proof, { home: current.home, request, digest, devices });
       },
@@ -253,6 +296,12 @@ export class ProtectedAuthority {
       rules: structuredClone(next.rules),
       devices: structuredClone(next.devices),
     });
+  }
+
+  signedEnrollment(next: AuthorityChange, controller: string, expires: number, now: () => number) {
+    if (!this.current.devices.some((device) => device.paired === controller)) return undefined;
+    const proposal = this.enrollment(next, controller);
+    return proposal && this.signedChange(proposal.authority, controller, expires, now, "enroll");
   }
 
   /** Save a revision the caller has already checked fresh authentication for. */
@@ -378,6 +427,8 @@ function validAuthority(authority: Authority): boolean {
     authority.home.length > 0 &&
     Number.isInteger(authority.revision) &&
     authority.revision >= 0 &&
+    (authority.confirmedOn === undefined ||
+      (typeof authority.confirmedOn === "string" && authority.confirmedOn.length > 0)) &&
     Array.isArray(authority.rules) &&
     authority.rules.every((rule) => {
       const fresh = typeof rule.id === "string" && rule.id.length > 0 && !ids.has(rule.id);
@@ -433,6 +484,20 @@ async function readStored(path: string): Promise<Stored | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** The copy has no trusted head. Authenticate its directory, never import its rules. */
+export async function copiedHome(dir: string, keys: RootKeys): Promise<string | undefined> {
+  for (const name of ["authority.json", "authority.next.json"]) {
+    const stored = await readStored(join(dir, name));
+    if (
+      stored &&
+      keys.verify("authority", canonical(stored.authority), stored.mac) &&
+      validAuthority(stored.authority)
+    )
+      return stored.authority.home;
+  }
+  return undefined;
 }
 
 /** Unchanged members must keep their order and multiplicity as well as their fields. */

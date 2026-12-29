@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "line-journal-off-main-thread",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A busy disk no longer pauses the app while it notes a heavy run",
+      "body": "The app keeps a small log of your crew's heavy runs, such as installs, builds and checks: when each joined the line, started and ended. While the disk was busy, writing one line of that log could pause the whole app, once for more than two seconds. The app now writes the log in the background, so your window keeps answering. The log's lines and their order, and which run starts next, are the same as before.",
+      "noPicture": "Nothing on screen changes; the same log is written without making the app wait.",
+      "noDocsSite": "No docs site page describes this log, and every view shows the same as before.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

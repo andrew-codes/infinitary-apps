@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-hear-it",
+      "kind": "feature",
+      "area": "subscriptions",
+      "title": "Hear a voice before you choose it",
+      "body": "Settings → Intelligence → Live voice now has Hear it beside Voice, under the voice you picked. It plays that voice for a few seconds at the pace you chose, on the computer you are using. The first time for each voice and pace uses a few seconds of a call; the sample is then kept, so hearing it again costs nothing.",
+      "picture": {
+        "dark": "live-voice-hear-it-dark.webp",
+        "light": "live-voice-hear-it-light.webp",
+        "alt": "Settings, Live voice: Grok Voice picked, with How it sounds under it showing a Hear it button beside Voice"
+      },
+      "docsSite": [
+        "the-first-mate",
+        "what-leaves-your-computer"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

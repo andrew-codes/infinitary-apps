@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "unit-reach-links-split",
+      "reason": "Moves three of the test chooser's links into a file of their own without changing app behavior or which tests a change runs."
+    }
+  ]
+}

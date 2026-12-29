@@ -97,6 +97,16 @@ export class DecisionCapture {
     return this.open?.id;
   }
 
+  /** The tools' view: a command that outlived its turn is no part of the decision now open. */
+  unless(late: () => boolean): Pick<DecisionCapture, "noteCard" | "current"> {
+    return {
+      noteCard: (cardId) => {
+        if (!late()) this.noteCard(cardId);
+      },
+      current: () => (late() ? undefined : this.current()),
+    };
+  }
+
   begin(input: BeginDecision): string {
     const id = `${input.tag}-${randomUUID()}`;
     const segments = input.input ? segmentsOf(input.input) : [];

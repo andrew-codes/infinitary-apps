@@ -75,19 +75,21 @@ export async function planMacRetry({ github, context, core, attempt }) {
 
 /**
  * An alpha cut's plan, a rehearsal's too, once its desktop checks ended:
- * the cut confirms no failed test (docs/alpha.md, "Failed alpha checks"), so
- * it retries only when no job of the cut failed and every desktop check that
+ * a failed test's lane confirms it in its own job, and one that fails again
+ * stops the cut (docs/alpha.md, "Failed alpha checks"), so it retries only
+ * when no job of the cut failed and every desktop check that
  * neither passed nor skipped is a hosted Mac lane GitHub never placed. A
- * passing retry then stands for the whole of the desktop checks.
+ * passing retry then stands for the whole of the desktop checks. With
+ * `secondTries`, an alpha's, a check waiting for its second try has not failed.
  */
-export async function planCutMacRetry({ github, context, core, attempt, trigger }) {
+export async function planCutMacRetry({ github, context, core, attempt, trigger, secondTries = false }) {
   const jobs = await attemptJobs(github, context, attempt);
   const checks = `${trigger} · Desktop checks / `;
   const ended = jobs.filter(
     (job) => job.name.startsWith(checks) && !(job.status === "completed" && PASSED.has(job.conclusion)),
   );
   let found = [];
-  if (ended.length && cutFailures(jobs).length === 0) {
+  if (ended.length && cutFailures(jobs, secondTries).length === 0) {
     found = await unplacedLanes(github, context, ended, `${checks}${trigger} · `);
     if (found.length !== ended.length) {
       core.notice("A desktop check ended in a way a retry does not answer, so the cut retries nothing.");

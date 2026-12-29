@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "画像を作成",
+  "activityMadeAVideo": "動画を作成",
   "activityMadePicture": "画像を作成：{path}",
+  "activityMadeVideo": "動画を作成：{path}",
   "activityPanelLinesLabel": "アクティビティの行",
   "activitySearchedWebWith": "{source} でウェブを検索：「{query}」"
 }

@@ -74,6 +74,24 @@ const heightOf = (entry: ResizeObserverEntry) =>
   entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight;
 
 /**
+ * Whether the reader stands at `scroller`'s end after a scroll `onScroll`
+ * heard, for an owner reading its end with `slack` px to spare: standing at
+ * it, or, when they stood there before and the scroll did not move up, short
+ * of it by less than `slack`, since the list can grow between a follow's own
+ * scroll and its scroll event. A move up of any length leaves the end, and
+ * only the end itself rejoins it.
+ */
+export function standsAtEnd(
+  scroller: HTMLElement,
+  movedUp: boolean,
+  stood: boolean,
+  slack: number,
+): boolean {
+  const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  return gap <= 1 || (!movedUp && stood && gap < slack);
+}
+
+/**
  * Windowed rows for the list `list` inside `scroller`, keyed by `keys` in
  * the list's order. `follow` says whether the reader stands at the list's
  * end, where it opens: then the rows drawn are the last ones and the

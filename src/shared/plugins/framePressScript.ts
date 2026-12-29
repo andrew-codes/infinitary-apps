@@ -32,9 +32,11 @@ export const WEBKIT_HIGHLIGHT_DELAY_MS = 120;
  * press can still be a tap: one held a second or more holds none. Such a
  * press's click would open nothing, and dropping the browser's own click,
  * which WebKit sends with an activation of its own, would lose the press. So
- * a press on a picture whose release holds no activation stays the
- * browser's, and the phone's hosts keep a held picture from starting a drag
- * or a selection in place of that click (`phonePressRule`).
+ * a press whose release holds no activation stays the browser's on a picture,
+ * and on a Before and After pair's stage, whose pictures take no pointer
+ * events and so are never a press's target. The phone's hosts keep a held
+ * picture or stage from starting a drag, a selection or the system's menu in
+ * place of that click (`phonePressRule`).
  *
  * A press the app's own scroller or swipe took is the browser's too. On a
  * phone, the frame's page never scrolls itself: the app's scrollers and
@@ -64,7 +66,10 @@ export const WEBKIT_HIGHLIGHT_DELAY_MS = 120;
  * element, or anything under a `touch-action` that is neither `auto` nor
  * `manipulation` - stays the browser's. So does a press outside a control or
  * picture that selected words: holding a finger on text selects it. A
- * mouse's click is untouched.
+ * mouse's click is untouched. A Before and After pair's stage
+ * (./frameCompareScript.ts) is not such an element: its `pan-y` only lets an
+ * up-down drag scroll, a sideways drag marks the press as moved there, and a
+ * still press opens the viewer on After, as its click does.
  *
  * `press.clicking` is the click this script is sending for a person's held
  * press, while it is sent: the one untrusted click the bridge's own Copy
@@ -76,6 +81,7 @@ export const FRAME_PRESS_SCRIPT = `  var press = { held: null, released: null, a
   var PRESS_CONTROL = "a[href], button, label, summary, input, [role=button], [data-inf-action], [data-inf-draft], [data-inf-log], [data-inf-demo-play], img, svg";
   function takesOwnTouches(element) {
     for (var at = element; at && at.nodeType === 1; at = at.parentElement) {
+      if (at.classList.contains("inf-compare-stage")) return false;
       var action = getComputedStyle(at).touchAction;
       if (action && action !== "auto" && action !== "manipulation") return true;
     }
@@ -87,7 +93,7 @@ export const FRAME_PRESS_SCRIPT = `  var press = { held: null, released: null, a
   }
   function pressClick(held, at) {
     var activation = navigator.userActivation;
-    if (activation && !activation.isActive && held.target.closest("[data-inf-picture]")) return;
+    if (activation && !activation.isActive && held.target.closest("[data-inf-picture], .inf-compare-stage")) return;
     press.acted = true;
     var click = new MouseEvent("click", {
       bubbles: true, cancelable: true, composed: true, view: window, detail: 1,

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "long-history-kept-facts",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task with a very long history keeps what the app needs from it",
+      "body": "The app shortens very long task histories, and could drop lines it still needed. Starting a dropped task again then began without its saved work, and a crewmate was not told of a report it had already made. Those lines now stay. If the work is still saved in the project's folder, the app finds it again the next time it opens.",
+      "noPicture": "This keeps lines in a long task history; no view looks different.",
+      "noDocsSite": "The docs site does not describe how long histories are shortened, and starting a task again works as it says.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

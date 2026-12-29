@@ -3,8 +3,10 @@
  * check"), INF-3846 piece 2: the captain's ask to find why a workstream
  * paused half way and broke continuity, and to avoid it by design. Every
  * open part of begun work is moving, waiting on the captain with a card up,
- * or stopped by the captain; otherwise the first mate is told once, and if
- * the part still stands after its turn the captain gets one card.
+ * or stopped by the captain; otherwise the first mate is told, told again
+ * when that wake goes unanswered, and the captain gets one card saying so
+ * only after two unanswered wakes (INF-15889's plan, part owner-first: the
+ * captain's safety-net answer).
  * Each case drives a real CrewSupervisor through the crew harness on seeded
  * tasks and reads what the first mate was served, the cards and the record.
  */
@@ -23,7 +25,7 @@ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
 import { TIMELINE_CAP } from "../tasks/timelineCompaction";
-import { STALL_WAKE_MS } from "./idleLadder";
+import { IDLE_IGNORED_MS, STALL_WAKE_MS } from "./idleLadder";
 import { nextMoveCardId, nextMoveCardTitle } from "./nextMove";
 
 fakeCrewTimersEachTest();
@@ -43,7 +45,18 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     const told = (taskId: string) =>
       h.ops.filter((line) => line.includes(`"${h.tasks.get(taskId)?.title}" is begun work`));
     const card = (taskId: string) => h.cards().find((shown) => shown.id === nextMoveCardId(taskId));
-    return { ...h, crewmate, start, at, told, card };
+    /**
+     * The first wake at `from` plus the settle time, the second a repeat
+     * time after it, and the card a repeat time after that, each turn
+     * handled with no outcome.
+     */
+    const toCard = async (from = 0) => {
+      await at(from + STALL_WAKE_MS);
+      await at(from + STALL_WAKE_MS + IDLE_IGNORED_MS);
+      await at(from + STALL_WAKE_MS + 2 * IDLE_IGNORED_MS);
+      return from + STALL_WAKE_MS + 2 * IDLE_IGNORED_MS;
+    };
+    return { ...h, crewmate, start, at, told, card, toCard };
   }
 
   /**
@@ -95,7 +108,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     return asked;
   }
 
-  it("tells the first mate once after the settle time, then shows the captain one card, which comes down when the part starts", async () => {
+  it("tells the first mate after the settle time, again when that wake goes unanswered, then shows the captain one card, which comes down when the part starts", async () => {
     const h = harness();
     const { main, part } = workstream(h);
     await h.at(STALL_WAKE_MS - minutes(1));
@@ -111,17 +124,27 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     // Only the part stands: the main task is read through its parts, and the
     // started part is the ladder's own.
     expect(h.ops.filter((line) => line.includes("is begun work"))).toHaveLength(1);
-    // The first mate's turn handled the news and left it standing.
+    // The first mate's turn handled the news and left it standing: no card
+    // after one unanswered wake.
     await h.at(STALL_WAKE_MS + minutes(1));
+    expect(h.card(part.id)).toBeUndefined();
+    await h.at(STALL_WAKE_MS + IDLE_IGNORED_MS - minutes(1));
+    expect(h.told(part.id)).toHaveLength(1);
+    await h.at(STALL_WAKE_MS + IDLE_IGNORED_MS);
+    expect(h.told(part.id)).toHaveLength(2);
+    expect(h.card(part.id)).toBeUndefined();
+    await h.at(STALL_WAKE_MS + 2 * IDLE_IGNORED_MS);
     expect(h.card(part.id)?.title).toBe(nextMoveCardTitle("Read secrets through the owner"));
+    expect(h.card(part.id)?.body).toContain("Your first mate was told twice and did not answer.");
     expect(h.card(part.id)?.actions?.map((action) => action.label)).toEqual([
       "Start it",
       "Leave it",
     ]);
-    for (const later of [30, 120, 600]) await h.at(minutes(later));
-    expect(h.told(part.id)).toHaveLength(1);
+    for (const later of [120, 300, 600]) await h.at(minutes(later));
+    expect(h.told(part.id)).toHaveLength(2);
     expect(h.cards().filter((shown) => shown.id === nextMoveCardId(part.id))).toHaveLength(1);
     expect(h.sorts.filter((row) => row.taskId === part.id).map((row) => row.rule)).toEqual([
+      "next-move-wake",
       "next-move-wake",
       "next-move-card",
     ]);
@@ -143,24 +166,22 @@ describe("the next-move check (INF-3846 piece 2)", () => {
   it("takes the card down when the first mate gives the part a next move", async () => {
     const h = harness();
     const { part } = workstream(h);
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    const shown = await h.toCard();
     expect(h.card(part.id)).toBeDefined();
     h.tasks.starts.declareCaptainStop(part.id, "firstmate");
-    await h.at(STALL_WAKE_MS + minutes(2));
+    await h.at(shown + minutes(1));
     expect(h.card(part.id)).toBeUndefined();
   });
 
   it("does not bring the card back once the captain chose Leave it in the same stay", async () => {
     const h = harness();
     const { part } = workstream(h);
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    await h.toCard();
     h.supervisor.cardActions.act(nextMoveCardId(part.id), "leave");
     await settle();
-    for (const later of [30, 120, 600]) await h.at(minutes(later));
+    for (const later of [90, 120, 600]) await h.at(minutes(later));
     expect(h.card(part.id)).toBeUndefined();
-    expect(h.told(part.id)).toHaveLength(1);
+    expect(h.told(part.id)).toHaveLength(2);
   });
 
   /**
@@ -182,14 +203,14 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     longTask(h, "long", "Watch the nightly build");
     h.supervisor.hostOps.moveToBacklog("long", { actor: "firstmate", via: "tool", decision: null });
     await settle();
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    const shown = await h.toCard();
     expect(h.card("long")).toBeDefined();
     h.supervisor.cardActions.act(nextMoveCardId("long"), "leave");
     await settle();
-    for (let minute = 2; minute <= 30; minute += 1) await h.at(STALL_WAKE_MS + minutes(minute));
+    for (let minute = 1; minute <= 30; minute += 1) await h.at(shown + minutes(minute));
     expect(h.card("long")).toBeUndefined();
     expect(h.sorts.filter((row) => row.taskId === "long").map((row) => row.rule)).toEqual([
+      "next-move-wake",
       "next-move-wake",
       "next-move-card",
     ]);
@@ -268,18 +289,17 @@ describe("the next-move check (INF-3846 piece 2)", () => {
   it("begins a new stay when a start fails and puts the part back on request", async () => {
     const h = harness();
     const { part } = workstream(h);
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    const shown = await h.toCard();
     h.supervisor.cardActions.act(nextMoveCardId(part.id), "leave");
     await settle();
     h.tasks.starts.claimForDispatch(part.id);
-    await h.at(minutes(20));
+    await h.at(shown + minutes(10));
     h.tasks.starts.returnStart(part.id, { kind: "failed", reason: "no account served it" });
-    await h.at(minutes(20) + STALL_WAKE_MS - minutes(1));
-    expect(h.told(part.id)).toHaveLength(1);
-    await h.at(minutes(20) + STALL_WAKE_MS);
+    await h.at(shown + minutes(10) + STALL_WAKE_MS - minutes(1));
     expect(h.told(part.id)).toHaveLength(2);
-    await h.at(minutes(21) + STALL_WAKE_MS);
+    await h.at(shown + minutes(10) + STALL_WAKE_MS);
+    expect(h.told(part.id)).toHaveLength(3);
+    await h.toCard(shown + minutes(10));
     expect(h.card(part.id)).toBeDefined();
   });
 
@@ -494,7 +514,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     h.tasks.placement.setGate(part.id, { kind: "captain", ref: id });
     await h.at(STALL_WAKE_MS);
     expect(h.told(part.id)).toHaveLength(1);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    await h.toCard();
     expect(h.card(part.id)).toBeDefined();
   });
 
@@ -545,8 +565,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
   it("counts a first mate question that names the part in related as its question, and takes the app's card down", async () => {
     const h = harness();
     const { part } = workstream(h);
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    const shown = await h.toCard();
     expect(h.card(part.id)).toBeDefined();
     // The first mate's own decision, filed as emit_card files one without
     // task_id, whose related names the part.
@@ -565,18 +584,54 @@ describe("the next-move check (INF-3846 piece 2)", () => {
       cardId: asked,
     });
     h.tasks.graph.link(question.id, part.id, "related", "firstmate");
-    await h.at(STALL_WAKE_MS + minutes(2));
+    await h.at(shown + minutes(1));
     expect(h.card(part.id)).toBeUndefined();
-    for (const later of [60, 600]) await h.at(minutes(later));
+    for (const later of [120, 600]) await h.at(minutes(later));
     expect(h.card(part.id)).toBeUndefined();
-    expect(h.told(part.id)).toHaveLength(1);
+    expect(h.told(part.id)).toHaveLength(2);
     // #1001: the captain's answer that keeps it waiting changes nothing about
     // the part, so neither the wake nor the card comes back.
     h.supervisor.cardActions.act(asked, "wait");
     await settle();
     for (const later of [601 + 10, 601 + 11, 720]) await h.at(minutes(later));
+    expect(h.told(part.id)).toHaveLength(2);
+    expect(h.card(part.id)).toBeUndefined();
+  });
+
+  // INF-15889's plan, part owner-first: a captain outcome names what only the
+  // captain gives, and the first mate's own card carries the question.
+  it("raises no card while the first mate's card about the part asks the captain, and counts the wakes again from its close", async () => {
+    const h = harness();
+    const { part } = workstream(h);
+    await h.at(STALL_WAKE_MS);
+    expect(h.told(part.id)).toHaveLength(1);
+    const asked = h.supervisor.cards.addFirstmateCard({
+      taskId: part.id,
+      title: "Allow the owner to read the production secrets?",
+      body: "<p>Only you can allow reading the production secrets.</p>",
+      actions: [
+        { id: "allow", label: "Allow", default: true },
+        { id: "wait", label: "Not yet" },
+      ],
+    });
+    h.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
+    for (const later of [60, 120, 300]) await h.at(minutes(later));
     expect(h.told(part.id)).toHaveLength(1);
     expect(h.card(part.id)).toBeUndefined();
+    // The captain's answer is news the first mate acts on: a first wake again
+    // after the settle time, then the second, then the card.
+    h.supervisor.cardActions.act(asked, "wait");
+    await settle();
+    await h.at(minutes(300) + STALL_WAKE_MS - minutes(1));
+    expect(h.told(part.id)).toHaveLength(1);
+    await h.at(minutes(300) + STALL_WAKE_MS);
+    expect(h.told(part.id)).toHaveLength(2);
+    expect(h.told(part.id)[1]).toContain(
+      "If it still stands with no outcome, you are told again in 30m, and after that second wake",
+    );
+    await h.toCard(minutes(300));
+    expect(h.told(part.id)).toHaveLength(3);
+    expect(h.card(part.id)).toBeDefined();
   });
 
   /** #1001: the first mate's own decision on the task, answered Keep it paused by the captain. */
@@ -611,12 +666,11 @@ describe("the next-move check (INF-3846 piece 2)", () => {
       decision: null,
     });
     await settle();
-    await h.at(STALL_WAKE_MS);
-    await h.at(STALL_WAKE_MS + minutes(1));
+    const shown = await h.toCard();
     expect(h.card("parked")).toBeDefined();
     h.supervisor.cardActions.act(nextMoveCardId("parked"), "leave");
     await settle();
-    for (let minute = 12; minute <= 90; minute += 1) {
+    for (let minute = shown / minutes(1) + 1; minute <= 180; minute += 1) {
       if (minute % 12 === 0) {
         h.supervisor.cardActions.act(keptPaused(h, "parked"), "paused");
         await settle();
@@ -625,6 +679,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     }
     expect(h.card("parked")).toBeUndefined();
     expect(h.sorts.filter((row) => row.taskId === "parked").map((row) => row.rule)).toEqual([
+      "next-move-wake",
       "next-move-wake",
       "next-move-card",
     ]);
@@ -652,13 +707,14 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     expect(h.card("parked")).toBeUndefined();
     h.supervisor.cardActions.act(first, "paused");
     await settle();
-    await h.at(STALL_WAKE_MS + minutes(1) + STALL_WAKE_MS - minutes(1));
-    expect(h.card("parked")).toBeUndefined();
-    await h.at(STALL_WAKE_MS + minutes(1) + STALL_WAKE_MS);
+    // The captain's answer on the first mate's card is news: the first mate
+    // is woken about it, and the card comes after two more unanswered wakes.
+    const shown = await h.toCard(STALL_WAKE_MS + minutes(1));
+    expect(h.told("parked")).toHaveLength(3);
     expect(h.card("parked")).toBeDefined();
     h.supervisor.cardActions.act(nextMoveCardId("parked"), "leave");
     await settle();
-    for (let minute = 25; minute <= 90; minute += 1) {
+    for (let minute = shown / minutes(1) + 1; minute <= 200; minute += 1) {
       if (minute % 11 === 0) {
         h.supervisor.cardActions.act(keptPaused(h, "parked"), "paused");
         await settle();
@@ -667,6 +723,8 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     }
     expect(h.card("parked")).toBeUndefined();
     expect(h.sorts.filter((row) => row.taskId === "parked").map((row) => row.rule)).toEqual([
+      "next-move-wake",
+      "next-move-wake",
       "next-move-wake",
       "next-move-card",
     ]);
@@ -762,6 +820,11 @@ describe("the next-move check (INF-3846 piece 2)", () => {
       expect(h.told(part.id)[0]).toContain("(it started before)");
       expect(h.told(part.id)[0]).toContain("has waited on request for 10m");
       await h.at(minutes(61) + STALL_WAKE_MS);
+      expect(h.card(part.id)).toBeUndefined();
+      await h.at(minutes(60) + STALL_WAKE_MS + IDLE_IGNORED_MS);
+      expect(h.told(part.id)).toHaveLength(2);
+      expect(h.card(part.id)).toBeUndefined();
+      await h.at(minutes(60) + STALL_WAKE_MS + 2 * IDLE_IGNORED_MS);
       expect(h.card(part.id)?.title).toBe(
         nextMoveCardTitle("Show a failed start in the waiting line"),
       );
@@ -931,7 +994,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     expect(h.told(settings.id)[0]).toContain(
       `started work waits on it: ${part.key} "Read secrets through the owner"`,
     );
-    await h.at(minutes(6) + STALL_WAKE_MS);
+    await h.toCard(minutes(5));
     expect(h.card(settings.id)?.title).toBe(nextMoveCardTitle("Turn protected storage on"));
     expect(h.card(part.id)).toBeUndefined();
   });
@@ -956,7 +1019,15 @@ describe("the next-move check (INF-3846 piece 2)", () => {
     async function filed(
       h: ReturnType<typeof harness>,
       titles: string[],
-      { reported = true, at = [] }: { reported?: boolean; at?: number[] } = {},
+      {
+        reported = true,
+        at = [],
+        priority = () => "high",
+      }: {
+        reported?: boolean;
+        at?: number[];
+        priority?: (title: string) => "high" | "normal";
+      } = {},
     ) {
       const { taskId } = await h.supervisor.intake.commission({
         title: "Fix the settle card's follow-up rows",
@@ -971,6 +1042,7 @@ describe("the next-move check (INF-3846 piece 2)", () => {
           title,
           goal: `${title}, shown on the current main line.`,
           why: "The settle card reads a start that never comes.",
+          priority: priority(title),
         });
         const record = h.tasks.listOpen().find((open) => open.title === title);
         if (!record) throw new Error(`${title} was not filed`);
@@ -998,12 +1070,12 @@ describe("the next-move check (INF-3846 piece 2)", () => {
       expect(told).toContain(
         `a crewmate's filing from ${origin.key} "Fix the settle card's follow-up rows"`,
       );
-      expect(told).toContain("start it now with update_task start_now");
-      expect(told).toContain("update_task start_policy when-ready and blocked_by");
+      expect(told).toContain("start it now with infinitary-task-axi update start_now");
+      expect(told).toContain("infinitary-task-axi update start_policy when-ready and blocked_by");
       expect(told).toContain(
-        "leave it for the captain's Start with update_task verdict and priority",
+        "leave it for the captain's Start with infinitary-task-axi update verdict and priority",
       );
-      expect(told).toContain("drop it with update_task drop and a reason");
+      expect(told).toContain("drop it with infinitary-task-axi update drop and a reason");
       expect(h.sorts.filter((row) => row.taskId === filing.id).map((row) => row.rule)).toEqual([
         "next-move-wake",
       ]);
@@ -1062,6 +1134,19 @@ describe("the next-move check (INF-3846 piece 2)", () => {
       for (const judged of [verdict, queued, stopped, dropped])
         expect(filingTold(h, judged ?? "")).toEqual([]);
       expect(filingTold(h, unjudged ?? "")).toHaveLength(1);
+    });
+
+    // INF-17646's plan, part followup-priority: the check reads only high
+    // filings, so a normal one waits for a Start however long nobody judges it.
+    it("tells the first mate about a high filing nobody judged and never about a normal one beside it", async () => {
+      const h = harness();
+      const { filings } = await filed(h, ["Exports lose the last page", "Tidy the export names"], {
+        priority: (title) => (title.startsWith("Exports") ? "high" : "normal"),
+      });
+      const [high, normal] = filings;
+      for (const later of [10, 30, 120, 600]) await h.at(minutes(later));
+      expect(filingTold(h, high?.id ?? "")).toHaveLength(1);
+      expect(filingTold(h, normal?.id ?? "")).toEqual([]);
     });
 
     it("wakes the first mate about every filing one turn made in the same pass, however far apart they were filed, so its drain serves them as one turn", async () => {

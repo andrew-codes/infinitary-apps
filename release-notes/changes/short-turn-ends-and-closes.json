@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "short-turn-ends-and-closes",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Smoother typing and scrolling as tasks close",
+      "body": "On a long record, the app could stop responding for a moment each time a task closed. It now reads the closing task's conversation a little at a time beforehand and spreads out the rest of the close, so those moments are much shorter.",
+      "noPicture": "This changes how long the app pauses, not how any screen looks.",
+      "noDocsSite": "The docs site does not describe how a closed task is saved, so no page needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

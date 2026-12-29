@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "scripted-turns-wait-for-a-slow-command",
+      "reason": "Internal: the scripted crewmate in the app's own journeys now waits for a command that a busy computer finished late, where it took the shell's note that the command still ran for its answer. Only tests changed; the app is the same."
+    }
+  ]
+}

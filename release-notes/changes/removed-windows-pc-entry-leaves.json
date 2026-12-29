@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "removed-windows-pc-entry-leaves",
+      "reason": "No released version had this: since the crash file came to main, a Windows PC its home removed kept its Task Scheduler entry and part of its work folder for minutes, because its own watch on the crash folder stopped Windows from deleting it. The run now ends that watch first, and the entry leaves at once again."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { beginRunNote, type NotedRun } from "@core/runNote";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 import { markRunning, RUN_LAST_STOP, RUN_MARKER, RUN_UPDATED_EXIT, RUN_WORDS } from "./runCommand";
@@ -47,9 +48,9 @@ describe("the status command", () => {
     expect(statusCommand(["/electron", "status"], true)).toBeNull();
   });
 
-  it("reports a fresh account without creating its data folder", () => {
+  it("reports a fresh account without creating its data folder", async () => {
     const dir = join(scratchDir("run-status-fresh-"), "not-created");
-    const result = runStatusCommand(["--json"], dir);
+    const result = await runStatusCommand(["--json"], dir);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out)).toMatchObject({
       running: false,
@@ -58,18 +59,18 @@ describe("the status command", () => {
       problems: [],
     });
     expect(() => statSync(dir)).toThrow();
-    expect(runStatusCommand([], dir).out).toContain(STATUS_WORDS.noStop);
-    expect(runStatusCommand(["--anything"], dir)).toEqual({
+    expect((await runStatusCommand([], dir)).out).toContain(STATUS_WORDS.noStop);
+    expect(await runStatusCommand(["--anything"], dir)).toEqual({
       code: 2,
       out: "",
       error: `${STATUS_WORDS.usage.join("\n")}\n`,
     });
   });
 
-  it("reports a live lock holder and its observed limitations without changing either record", () => {
+  it("reports a live lock holder and its observed limitations without changing either record", async () => {
     const { dir } = fixture();
     const before = readFileSync(join(dir, RUN_MARKER), "utf8");
-    const result = runStatusCommand(["--json"], dir);
+    const result = await runStatusCommand(["--json"], dir);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out)).toMatchObject({
       running: true,
@@ -177,7 +178,71 @@ describe("the status command", () => {
     expect(statusText(gone)).toContain(STATUS_WORDS.interrupted);
   });
 
-  it("keeps malformed, incompatible and unreadable records unknown instead of stopped", () => {
+  // #759: after systemd-oomd stopped the app, status said "No previous stop was recorded."
+  it("names memory as why the last run ended, a window's run included", async () => {
+    const dir = scratchDir("run-status-memory-");
+    const units = ["app-infinitary-7074.scope", "app-infinitary-29292.scope"];
+    // Killed: a window writes no marker, and its note stays behind.
+    beginRunNote(dir, { pid: 7074, now: () => started.getTime(), units });
+    const at = Date.parse("2026-10-25T17:01:03.571Z");
+    const asked: number[] = [];
+    const readStop = async (run: NotedRun) => {
+      asked.push(run.pid);
+      return run.units.includes(units[1] as string) ? { by: "pressure" as const, at } : undefined;
+    };
+
+    const text = (await runStatusCommand([], dir, readStop)).out;
+    expect(text).toContain("2026-10-25T17:01:03.571Z");
+    expect(text).toContain("systemd-oomd");
+    expect(text).not.toContain(STATUS_WORDS.noStop);
+    const json = JSON.parse((await runStatusCommand(["--json"], dir, readStop)).out);
+    expect(json.memoryStop).toEqual({
+      pid: 7074,
+      stoppedAt: "2026-10-25T17:01:03.571Z",
+      by: "pressure",
+    });
+
+    // The next run is up: the run asked about is still the one that was stopped.
+    beginRunNote(dir, { pid: process.pid, units: [] });
+    symlinkSync(`${hostname()}-${process.pid}`, join(dir, "SingletonLock"));
+    expect(JSON.parse((await runStatusCommand(["--json"], dir, readStop)).out)).toMatchObject({
+      memoryStop: { pid: 7074 },
+    });
+    expect(asked).toEqual([7074, 7074, 7074]);
+  });
+
+  it("adds memory to the same run's own stop, and drops an older run's", async () => {
+    const { dir, end } = fixture();
+    end({ reason: "signal", exitCode: 143, lines: ["Infinitary stopped after SIGTERM."] });
+    rmSync(join(dir, "SingletonLock"));
+    const at = started.getTime() + 60_000;
+    const limit = async () => ({ by: "limit" as const, at });
+    beginRunNote(dir, { pid: process.pid, now: () => started.getTime(), units: ["a.scope"] });
+    const same = (await runStatusCommand([], dir, limit)).out;
+    expect(same).toContain("SIGTERM");
+    expect(same).toContain("the memory it may use ran out");
+    // A later run, which memory ended: the SIGTERM is not its stop.
+    beginRunNote(dir, { pid: 999_999, now: () => started.getTime() + 30_000, units: ["a.scope"] });
+    const later = (await runStatusCommand([], dir, limit)).out;
+    expect(later).not.toContain("SIGTERM");
+    expect(later).toContain("the memory it may use ran out");
+  });
+
+  // #759: status said the stop's time was unknown, then gave it on the next line.
+  it("names memory in place of a killed command's unknown stop", async () => {
+    const { dir } = fixture();
+    rmSync(join(dir, "SingletonLock"));
+    const dead = () => false;
+    expect(statusText(readRunStatus(dir, dead))).toContain(STATUS_WORDS.interrupted);
+    const text = statusText({
+      ...readRunStatus(dir, dead),
+      memoryStop: { pid: process.pid, stoppedAt: "2026-10-25T17:01:03.571Z", by: "limit" },
+    });
+    expect(text).toContain("2026-10-25T17:01:03.571Z");
+    expect(text).not.toContain(STATUS_WORDS.interrupted);
+  });
+
+  it("keeps malformed, incompatible and unreadable records unknown instead of stopped", async () => {
     const dir = scratchDir("run-status-bad-");
     for (const value of [
       "{",
@@ -186,7 +251,7 @@ describe("the status command", () => {
       JSON.stringify({ pid: process.pid, startedAt: "not a date" }),
     ]) {
       writeFileSync(join(dir, RUN_MARKER), value);
-      const result = runStatusCommand(["--json"], dir);
+      const result = await runStatusCommand(["--json"], dir);
       expect(result.code).toBe(1);
       expect(JSON.parse(result.out)).toMatchObject({
         running: null,
@@ -195,7 +260,7 @@ describe("the status command", () => {
     }
     rmSync(join(dir, RUN_MARKER));
     writeFileSync(join(dir, RUN_LAST_STOP), "{}");
-    expect(runStatusCommand(["--json"], dir).code).toBe(1);
+    expect((await runStatusCommand(["--json"], dir)).code).toBe(1);
   });
 
   it("does not claim a window's lock is a command, and reads the original marker format", () => {

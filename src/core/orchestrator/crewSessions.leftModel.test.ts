@@ -49,6 +49,7 @@ import { seedTask } from "../tasks/seedTask";
 import { TaskProtocol } from "../tasks/taskProtocol";
 import { TaskService } from "../tasks/taskService";
 import { TaskTimeline } from "../tasks/taskTimeline";
+import { TIMELINE_CAP } from "../tasks/timelineCompaction";
 import type { CrewmateSpec } from "./crewSession";
 import type { AccountAttachment } from "./crewSupervisorOptions";
 
@@ -395,6 +396,25 @@ it("waits and says so once when no other model can take the task, and its lane h
   await swept.disposeAll();
 
   expect(await relaunchAndSteer(h, taskId, terra, noAccount.accounts)).toBeUndefined();
+  expect(waitNotes(h, taskId)).toEqual([words]);
+});
+
+// The captain's ask after #1784, "check other hasNoteWith guards for the same
+// fault": past the cap the wait's line folded as it was written, so each later
+// launch said it again, in the feed too.
+it("says a wait for a model once across launches on a timeline past the compaction cap", async () => {
+  const routing = realRouting();
+  const crewmate = fakeCrewmate({ model: sol });
+  const h = setup(crewmate, { realRouter: routing.make });
+  const taskId = await startedOnSol(h, crewmate);
+  for (let pass = 1; pass <= TIMELINE_CAP + 1; pass += 1)
+    h.tasks.turns.recordReport(taskId, { text: `Pass ${pass} of the nightly build is green.` });
+  routing.takeSolOffEveryLevel();
+  const noAccount = pausedAccounts(undefined, () => {});
+  noAccount.release();
+  expect(await relaunchAndSteer(h, taskId, terra, noAccount.accounts)).toBeUndefined();
+  expect(await relaunchAndSteer(h, taskId, terra, noAccount.accounts)).toBeUndefined();
+  const words = englishOf(said("crewmateWaitsForModel", { left: h.router?.modelLabel(sol) ?? "" }));
   expect(waitNotes(h, taskId)).toEqual([words]);
 });
 

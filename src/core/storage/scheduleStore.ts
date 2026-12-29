@@ -5,9 +5,9 @@ import {
   automationEventFilterSchema,
   automationStandingStartsSchema,
 } from "@shared/automation";
-import { HEARTBEAT_RULE_ID } from "@shared/heartbeat";
 import type { AppDatabase } from "./db";
 import { indexedBy } from "./indexReadiness";
+import { outsideMarkIn, type RowScrub } from "./outsideDataScrub";
 import { prepared } from "./statements";
 
 /**
@@ -68,12 +68,14 @@ export type ScheduleRecord = {
    */
   task?: string;
   /**
-   * The runbook wake that brought this rule (docs/automation.md, "The
-   * heartbeat"): the host keeps it while a runbook that is on names the wake
-   * and removes it once none does, and nobody edits or deletes it. Read from
-   * its reserved id (`HEARTBEAT_RULE_ID`), never saved in a column.
+   * The runbook this rule comes with (docs/automation.md, "Rules a runbook
+   * brings"), by the id it serves under: the built-in a copy replaces, or
+   * the runbook itself. With `key`, the runbook's folder brings it as that
+   * rule file, and nobody edits or deletes it; without, the first mate tied
+   * a rule it made to the runbook. Either way the Scheduler keeps it only
+   * while that runbook serves.
    */
-  brought?: "heartbeat";
+  runbook?: { id: string; key?: string };
   /**
    * Its standing answers to offers to start work (docs/automation.md,
    * "Standing answers to offers to start work"); absent when it has none.
@@ -85,6 +87,13 @@ export type ScheduleRecord = {
    * text it runs. Absent on a rule saved in the app.
    */
   source?: RuleSource;
+  /**
+   * The read a watch was saved or turned on for in Settings, by its hash
+   * (`watchReadKey`, docs/automation.md "Watches"): the captain's yes to a
+   * read that asks. Absent on a rule the first mate saved and on every
+   * other rule.
+   */
+  readYes?: string;
 };
 
 export type RuleSource = { repoId: string; key: string; commit: string };
@@ -198,6 +207,9 @@ type Row = {
   source_repo: string | null;
   source_key: string | null;
   source_commit: string | null;
+  event_read_yes?: string | null;
+  runbook_id?: string | null;
+  runbook_key?: string | null;
 };
 
 type RunRow = {
@@ -219,6 +231,40 @@ type RunRow = {
   found: string | null;
   source_commit: string | null;
 };
+
+/** What a run keeps that words from outside can be in. */
+export type RunTexts = Pick<RunRow, "fired_at" | "prompt" | "events" | "found">;
+
+/** A run's texts written again through `scrub` (`ScheduleStore.rewriteRuns`); only an event's summary holds words. */
+export function scrubbedRun(row: RunTexts, scrub: RowScrub): RunTexts & { replaced: number } {
+  const prompt = scrub(row.prompt, row.fired_at);
+  const found = row.found === null ? null : scrub(row.found, row.fired_at);
+  let events = row.events;
+  let replaced = prompt.replaced + (found?.replaced ?? 0);
+  if (row.events) {
+    try {
+      const items = JSON.parse(row.events) as unknown;
+      if (Array.isArray(items)) {
+        const next = items.map((item) => {
+          if (typeof item?.summary !== "string") return item;
+          const done = scrub(item.summary, row.fired_at);
+          replaced += done.replaced;
+          return done.replaced ? { ...item, summary: done.value } : item;
+        });
+        events = JSON.stringify(next);
+      }
+    } catch {
+      // Not a list of events: left as it was.
+    }
+  }
+  return {
+    fired_at: row.fired_at,
+    prompt: prompt.value,
+    events,
+    found: found?.value ?? null,
+    replaced,
+  };
+}
 
 function itemsOf(json: string | null): AutomationEventItem[] | undefined {
   if (!json) return undefined;
@@ -353,7 +399,10 @@ function fromRow(row: Row): ScheduleRecord {
     ...(row.card_id !== null ? { card: row.card_id } : {}),
     ...(row.task_id !== null ? { task: row.task_id } : {}),
     ...standingStartsOf(row.standing_starts),
-    ...(row.id === HEARTBEAT_RULE_ID ? { brought: "heartbeat" as const } : {}),
+    ...(row.event_read_yes ? { readYes: row.event_read_yes } : {}),
+    ...(row.runbook_id
+      ? { runbook: { id: row.runbook_id, ...(row.runbook_key ? { key: row.runbook_key } : {}) } }
+      : {}),
     ...(row.source_repo && row.source_key && row.source_commit
       ? { source: { repoId: row.source_repo, key: row.source_key, commit: row.source_commit } }
       : {}),
@@ -395,6 +444,47 @@ function sourceColumns(record: ScheduleRecord): {
   };
 }
 
+/**
+ * A watch's yes column, named and valued, written only where the rule has
+ * one, so every other rule's statements stay the ones a profile from
+ * before the column takes, as `sourceColumns` keeps its own.
+ */
+function readYesColumns(record: ScheduleRecord): {
+  names: string;
+  marks: string;
+  set: string;
+  values: string[];
+} {
+  if (!record.readYes) return { names: "", marks: "", set: "", values: [] };
+  return {
+    // i18n-exempt: SQL, never shown to a person
+    names: ", event_read_yes",
+    marks: ", ?",
+    set: ", event_read_yes = ?",
+    values: [record.readYes],
+  };
+}
+
+/**
+ * A runbook rule's columns, as `sourceColumns` gives a file rule's: none on
+ * any other rule, so its statements stay those an older schema takes. A
+ * rule's runbook never changes, so only `insert` writes them.
+ */
+function runbookColumns(record: ScheduleRecord): {
+  names: string;
+  marks: string;
+  values: (string | null)[];
+} {
+  const runbook = record.runbook;
+  if (!runbook) return { names: "", marks: "", values: [] };
+  return {
+    // i18n-exempt: SQL, never shown to a person
+    names: ", runbook_id, runbook_key",
+    marks: ", ?, ?",
+    values: [runbook.id, runbook.key ?? null],
+  };
+}
+
 function standingStartsColumn(record: ScheduleRecord): string | null {
   const answers = record.standingStarts;
   return answers && Object.keys(answers).length > 0 ? JSON.stringify(answers) : null;
@@ -405,10 +495,12 @@ export class ScheduleStore {
 
   insert(record: ScheduleRecord): void {
     const source = sourceColumns(record);
+    const yes = readYesColumns(record);
+    const runbook = runbookColumns(record);
     this.db
       .prepare(
-        `INSERT INTO schedules (id, spec_kind, interval_minutes, hour, minute, at, days, time_zone, event_integration, event_name, event_filter, event_waits_for, also_at, prompt, next_fire, created_at, captain_requested, name, state, revision, project_id, event_cursor, event_connection, card_id, task_id, standing_starts${source.names})
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${source.marks})`,
+        `INSERT INTO schedules (id, spec_kind, interval_minutes, hour, minute, at, days, time_zone, event_integration, event_name, event_filter, event_waits_for, also_at, prompt, next_fire, created_at, captain_requested, name, state, revision, project_id, event_cursor, event_connection, card_id, task_id, standing_starts${source.names}${yes.names}${runbook.names})
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${source.marks}${yes.marks}${runbook.marks})`,
       )
       .run(
         record.id,
@@ -427,16 +519,21 @@ export class ScheduleStore {
         record.task ?? null,
         standingStartsColumn(record),
         ...source.values,
+        ...yes.values,
+        ...runbook.values,
       );
   }
 
   save(record: ScheduleRecord): void {
     const source = sourceColumns(record);
+    // A yes stays once kept: it names the read it was given for, so it never
+    // covers another one (`watchReadKey`).
+    const yes = readYesColumns(record);
     this.db
       .prepare(
         `UPDATE schedules SET spec_kind = ?, interval_minutes = ?, hour = ?, minute = ?, at = ?, days = ?, time_zone = ?,
            event_integration = ?, event_name = ?, event_filter = ?, event_waits_for = ?, also_at = ?, prompt = ?, next_fire = ?, captain_requested = ?, name = ?, state = ?,
-           revision = ?, project_id = ?, event_cursor = ?, event_connection = ?, card_id = ?, task_id = ?, standing_starts = ?${source.set}
+           revision = ?, project_id = ?, event_cursor = ?, event_connection = ?, card_id = ?, task_id = ?, standing_starts = ?${source.set}${yes.set}
            WHERE id = ?`,
       )
       .run(
@@ -454,6 +551,7 @@ export class ScheduleStore {
         record.task ?? null,
         standingStartsColumn(record),
         ...source.values,
+        ...yes.values,
         record.id,
       );
   }
@@ -649,11 +747,12 @@ export class ScheduleStore {
    * A delivery still waiting has its own message (`InboxStore.rewritePending`).
    * Answers how many it replaced.
    */
-  rewriteRuns(scrub: (text: string, at: number) => { value: string; replaced: number }): number {
+  rewriteRuns(scrub: RowScrub): number {
     return this.db.transaction(() => {
       const rows = this.db
         .prepare(
-          "SELECT id, fired_at, prompt, events, found FROM schedule_runs WHERE instr(prompt, '[[') > 0 OR instr(COALESCE(events, ''), '[[') > 0 OR instr(COALESCE(found, ''), '[[') > 0",
+          `SELECT id, fired_at, prompt, events, found FROM schedule_runs
+           WHERE ${["prompt", "events", "found"].map(outsideMarkIn).join(" OR ")}`,
         )
         .all() as Pick<RunRow, "id" | "fired_at" | "prompt" | "events" | "found">[];
       const update = this.db.prepare(
@@ -661,29 +760,10 @@ export class ScheduleStore {
       );
       let replaced = 0;
       for (const row of rows) {
-        const prompt = scrub(row.prompt, row.fired_at);
-        const found = row.found === null ? null : scrub(row.found, row.fired_at);
-        let events = row.events;
-        let count = prompt.replaced + (found?.replaced ?? 0);
-        if (row.events) {
-          try {
-            const items = JSON.parse(row.events) as unknown;
-            if (Array.isArray(items)) {
-              const next = items.map((item) => {
-                if (typeof item?.summary !== "string") return item;
-                const done = scrub(item.summary, row.fired_at);
-                count += done.replaced;
-                return done.replaced ? { ...item, summary: done.value } : item;
-              });
-              events = JSON.stringify(next);
-            }
-          } catch {
-            // Not a list of events: left as it was.
-          }
-        }
-        if (count === 0) continue;
-        update.run(prompt.value, events, found?.value ?? null, row.id);
-        replaced += count;
+        const run = scrubbedRun(row, scrub);
+        if (run.replaced === 0) continue;
+        update.run(run.prompt, run.events, run.found, row.id);
+        replaced += run.replaced;
       }
       return replaced;
     })();
@@ -712,9 +792,16 @@ export class ScheduleStore {
     return new Set(rows.flatMap((row) => (itemsOf(row.events) ?? []).map((item) => item.id)));
   }
 
-  /** A rule's settled runs past the 30-day rule or the count cap, removed. */
-  trimRuns(scheduleId: string, now: number): void {
-    this.trim(scheduleId, now);
+  /**
+   * The settled runs past the 30-day rule of every rule removed with its runs
+   * kept (`removeKeepingRuns`), as a runbook's rules leave when it stops serving.
+   */
+  trimRemovedRuns(now: number): void {
+    prepared(
+      this.db,
+      // i18n-exempt: SQL, never shown to a person
+      "DELETE FROM schedule_runs WHERE COALESCE(delivery, '') != 'waiting' AND fired_at < ? AND schedule_id NOT IN (SELECT id FROM schedules)",
+    ).run(now - RUN_RETENTION_MS);
   }
 
   private trim(scheduleId: string, now: number): void {
@@ -753,20 +840,26 @@ export class ScheduleStore {
   /**
    * The rules that end a hold (`task`): one task's, or every task's. A
    * partial index finds them, so a task's change never reads every rule.
+   * The hold rules read this for each task a change names, and a
+   * presentation pass names every live task: compiling the statement on
+   * each read added about 40 ms to the start's busiest turn on a record
+   * the captain's size (tests/e2e/main-thread-freeze.spec.ts), so both are
+   * compiled once (`prepared`).
    */
   linked(taskId?: string): ScheduleRecord[] {
     const rows = (
       taskId === undefined
-        ? this.db.prepare("SELECT * FROM schedules WHERE task_id IS NOT NULL").all()
-        : this.db.prepare("SELECT * FROM schedules WHERE task_id = ?").all(taskId)
+        ? prepared(this.db, "SELECT * FROM schedules WHERE task_id IS NOT NULL").all()
+        : prepared(this.db, "SELECT * FROM schedules WHERE task_id = ?").all(taskId)
     ) as Row[];
     return rows.map(fromRow);
   }
 
   /**
    * Remove a rule but keep its runs and their history, which the 30-day
-   * rule trims (`trimRuns`): a brought rule leaves this way when its runbook
-   * goes off, and finds its history again under the same id if it comes back.
+   * rule trims (`trimRemovedRuns`): a runbook's rule leaves this way when its
+   * runbook stops serving, and a brought one finds its history again under
+   * the same id if the runbook comes back.
    */
   removeKeepingRuns(id: string): void {
     this.db.transaction(() => {

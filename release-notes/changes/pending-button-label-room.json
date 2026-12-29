@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "pending-button-label-room",
+      "reason": "No visible change: a button that can show a pending label gives each label box room for its letters' full height and takes that room back with a negative margin, so the button, its label and its row draw exactly where they did. Only the window's language check stops counting those labels as overflowing, and its ledger drops the entries they caused."
+    }
+  ]
+}

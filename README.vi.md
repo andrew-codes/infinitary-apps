@@ -113,6 +113,7 @@ Công việc của bạn được gửi đến nhà cung cấp mô hình bạn c
 - [Discord](https://discord.gg/Wsy2NpnZDu) — câu hỏi và những gì cộng đồng xây dựng.
 - [X](https://x.com/getinfinitary) — tin tức và phiên bản mới.
 - [Các bản phát hành](https://github.com/infinitary-labs/infinitary-apps/releases) — thay đổi trong từng phiên bản.
+- [Danh mục bảng và quy trình](https://github.com/infinitary-labs/infinitary-apps/tree/registry) — bảng và quy trình mọi người chia sẻ, và cách đăng của bạn.
 
 ## Dựng từ mã nguồn
 

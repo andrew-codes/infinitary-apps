@@ -34,7 +34,7 @@ import { holdsReaderData } from "./readerData";
 // INF-6845's approved plan, piece 2: a filed row's notice to the first mate
 // names the issue's address the app read open, and nothing else is saved.
 // INF-7712's approved plan, part 3: an offer to start work gets the rule's
-// typed standing answer per kind, filed with no card, up to a card's worth.
+// typed standing answer per kind, filed with no card, up to the round's cap.
 // INF-8889's approved plan, part 2 (runbook-offers): the row's offer, its
 // choices and the filed brief come from a runbook's declared offer, a choice
 // that files nothing files nothing, and standing answers key by offer id.
@@ -240,7 +240,7 @@ describe("a reader's offer rows", () => {
       {},
     );
     expect(declined).toContain(
-      "sent nothing: The captain chose Not now. Nothing was filed. To ask again, call file_followup again with its issue and offer.",
+      "sent nothing: The captain chose Not now. Nothing was filed. To ask again, call infinitary-task-axi followup again with its issue and offer.",
     );
   });
 
@@ -456,7 +456,7 @@ describe("a reader's offer rows on its automation's standing answer", () => {
     expect(f.filed()).toEqual([]);
   });
 
-  it("keeps rows for the card again once a reader filed a card's worth on its standing answer", async () => {
+  it("keeps rows for the card again once a reader filed the round's cap on its standing answer", async () => {
     const f = fixture(() => "later");
     for (let row = 1; row <= WRITE_ASK_CAP; row += 1)
       expect(await f.keep({ title: `Negative reading case ${row}` })).toContain("Filed as");
@@ -466,7 +466,7 @@ describe("a reader's offer rows on its automation's standing answer", () => {
     expect(f.kept()).toHaveLength(1);
   });
 
-  it("shares a card's worth across the readers of one round", async () => {
+  it("shares the round's cap across the readers of one round", async () => {
     const round = () => ["reader", "reader-2"];
     const f = fixture(() => "later", round);
     const half = WRITE_ASK_CAP / 2;
@@ -483,7 +483,7 @@ describe("a reader's offer rows on its automation's standing answer", () => {
     expect(f.kept("reader-2")).toHaveLength(1);
   });
 
-  it("does not count the captain's own filings toward the round's card's worth", async () => {
+  it("does not count the captain's own filings toward the round's cap", async () => {
     let standing: "later" | undefined;
     const f = fixture(() => standing);
     // A reader's words may repeat the standing brief's line; the click still files them.

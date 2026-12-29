@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "dictation-key-picking-translated",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Choosing a dictation key reads in your language",
+      "body": "When you change the dictation key in Settings, General, the button and the line beside it now read wholly in the app's language, such as Taste drücken… and Drück rechte ⌥, rechte ⌘ oder rechte ⌃ in German. Before, the button read press a key… and the line named each key as right ⌥ in English.",
+      "noPicture": "The same row shows the same layout while it waits for a key; only its words change to the chosen language.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

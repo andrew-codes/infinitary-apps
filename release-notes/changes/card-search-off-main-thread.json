@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "card-search-off-main-thread",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "The window stays responsive while your first mate looks for a card",
+      "body": "When you ask your first mate to bring up a card in your own words, it searches every card you have had. On a computer with thousands of cards, the window could stop answering clicks and keys for a few seconds during that search. It now keeps working, and the search finds the same cards in the same order.",
+      "noPicture": "No view changes: the search has no screen of its own, and only the pause it caused is gone.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

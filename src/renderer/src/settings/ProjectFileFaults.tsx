@@ -1,6 +1,8 @@
 import type { AutomationList } from "@shared/automation";
 import * as m from "@shared/i18n/messages.generated";
 import {
+  badRuleKeyOf,
+  KEY_MAX,
   PROJECT_SETTINGS_PATH,
   type ProjectFileFault,
   panelFolderOf,
@@ -107,7 +109,9 @@ function faultWords(fault: ProjectFileFault): string {
     case "unpaired":
       return m.projectFilesFaultUnpaired({ path, missing: fault.missing });
     case "bad-key":
-      return m.projectFilesFaultBadKey({ path });
+      return badRuleKeyOf(path) === "long"
+        ? m.projectFilesFaultLongKey({ path, limit: KEY_MAX })
+        : m.projectFilesFaultBadKey({ path });
     case "unknown-file":
       return m.projectFilesFaultUnknownFile({ path });
   }

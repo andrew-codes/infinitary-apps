@@ -12,7 +12,7 @@ import type { TrackingStore } from "../releaseTracking";
  * star ask"; the captain's choices on INF-6429): a panel after the
  * highlights, at most three times, 30 or more days apart, once the person's
  * crew has finished three tasks, and never again once their github.com
- * sign-in shows a star or they opened the page from a note. The app only
+ * sign-in shows a star or they opened the page. The app only
  * reads the star (`StarRead`, ../forge/starRead.ts), never adds one: GitHub's
  * rules forbid automated starring.
  */

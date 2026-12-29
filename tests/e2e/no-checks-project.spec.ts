@@ -111,15 +111,21 @@ test("a project recorded by keys as running no checks shows its merge card at on
     await expect(pullRequests).toBeChecked();
     const require = row.getByRole("switch", { name: PROJECT_POLICY_WORDS.checksTitle });
     await expect(require).toHaveAttribute("aria-checked", "true");
-    await expect(row).toContainText(PROJECT_POLICY_WORDS.checksOn);
+    await expect(
+      row.getByRole("img", { name: PROJECT_POLICY_WORDS.checksOn, exact: true }),
+    ).toBeVisible();
     await focusOn(pullRequests);
+    // The row's info mark is the Tab stop between them.
     await pressKey(pullRequests, "Tab");
+    await page.keyboard.press("Tab");
     await expect(require).toBeFocused();
     await pressKey(require, "Space");
     await expect(require).toHaveAttribute("aria-checked", "false");
     await expect.poll(saved).toEqual({ at: expect.any(Number) });
     await expect(row).toContainText(PROJECT_POLICY_WORDS.checksOff);
-    await expect(row).not.toContainText(PROJECT_POLICY_WORDS.checksOn);
+    await expect(
+      row.getByRole("img", { name: PROJECT_POLICY_WORDS.checksOn, exact: true }),
+    ).toHaveCount(0);
     // Escape goes back to the list, then closes Settings.
     await pressKey(require, "Escape");
     await page.keyboard.press("Escape");

@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { runIdentity } from "@core/helper/runAgent";
+import { type MemoryStop, memoryStopWords, readMemoryStop } from "@core/memoryStop";
+import { LAST_RUN_FILE, type NotedRun, RUN_NOTE_FILE, readNotedRun } from "@core/runNote";
 import type { z } from "zod";
 import {
   lockHolder,
+  processAlive,
   RUN_LAST_STOP,
   RUN_MARKER,
   type RunMarker,
@@ -154,7 +158,17 @@ export function readRunStatus(
   };
 }
 
-export function statusText(status: RunStatus): string {
+/** The run before the one working from the folder, a window's included, or the last one while none does. */
+export async function lastNotedRun(dataDir: string): Promise<NotedRun | undefined> {
+  const noted = await readNotedRun(join(dataDir, RUN_NOTE_FILE));
+  const live = noted && lockHolder(dataDir) === noted.pid && processAlive(noted.pid);
+  return noted && !live ? noted : readNotedRun(join(dataDir, LAST_RUN_FILE));
+}
+
+/** The last run's stop for memory, as status reports it: ISO time and why (`MemoryStop`). */
+export type StatusMemoryStop = { pid: number; stoppedAt: string; by: MemoryStop["by"] };
+
+export function statusText(status: RunStatus & { memoryStop?: StatusMemoryStop | null }): string {
   const lines: string[] = [
     status.running === true
       ? STATUS_WORDS.running
@@ -162,7 +176,18 @@ export function statusText(status: RunStatus): string {
         ? STATUS_WORDS.stopped
         : STATUS_WORDS.unknown,
   ];
-  if (status.lastStop) lines.push(STATUS_WORDS.lastStop, ...status.lastStop.lines);
+  const memory = status.memoryStop;
+  // A stop on record from another run than the one memory ended came before it, and an unrecorded
+  // stop of that same run is the one memory explains.
+  const replaced =
+    memory && (status.lastStop?.pid !== memory.pid || status.lastStop.reason === "unrecorded");
+  const lastStop = replaced ? null : status.lastStop;
+  if (lastStop || memory)
+    lines.push(
+      STATUS_WORDS.lastStop,
+      ...(lastStop?.lines ?? []),
+      ...(memory ? [memoryStopWords(memory.by, hostname(), memory.stoppedAt)] : []),
+    );
   else lines.push(STATUS_WORDS.noStop);
   lines.push(...status.problems);
   const environment = status.environment;
@@ -179,14 +204,23 @@ export function statusText(status: RunStatus): string {
   return `${lines.join("\n")}\n`;
 }
 
-export function runStatusCommand(
+export async function runStatusCommand(
   args: readonly string[],
   dataDir: string,
-): { code: number; out: string; error: string } {
+  readStop: (run: NotedRun) => Promise<MemoryStop | undefined> = readMemoryStop,
+): Promise<{ code: number; out: string; error: string }> {
   if (args.length > 1 || (args.length === 1 && args[0] !== "--json")) {
     return { code: 2, out: "", error: `${STATUS_WORDS.usage.join("\n")}\n` };
   }
-  const status = readRunStatus(dataDir);
+  const last = await lastNotedRun(dataDir);
+  const stop = last && (await readStop(last));
+  const status = {
+    ...readRunStatus(dataDir),
+    memoryStop:
+      last && stop
+        ? { pid: last.pid, stoppedAt: new Date(stop.at).toISOString(), by: stop.by }
+        : null,
+  };
   return {
     code: status.running === null || status.problems.length > 0 ? 1 : 0,
     out: args[0] === "--json" ? `${JSON.stringify(status)}\n` : statusText(status),

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-batch-dead-run",
+      "reason": "Internal: a requested Windows 11 check no longer waits for a merge batch run that GitHub left queued with no jobs. The app is unchanged."
+    }
+  ]
+}

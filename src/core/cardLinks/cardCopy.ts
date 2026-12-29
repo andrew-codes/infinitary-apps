@@ -11,11 +11,12 @@ import type { Card } from "@shared/cards";
 import { APP_FRAME_SCHEME } from "@shared/csp";
 import { wordSaidBody } from "@shared/i18n/said";
 import { VOTE_QUESTIONS_MAX } from "@shared/plugins/frameVoteScript";
+import type { PrivateDetailFinder } from "@shared/privateDetails";
 import { cardCarriesScripts } from "@shared/share/cardScripts";
 import type { SharedCard } from "@shared/share/sharedCard";
 import { ElementType, parseDocument } from "htmlparser2";
 import { withoutMetadata } from "./pictureMetadata";
-import { detailsIn, hideIn, type PrivateDetailFinder } from "./privateDetails";
+import { type CardText, DATA_PICTURE, detailsIn, hideIn } from "./privateDetails";
 
 /**
  * The copy of a card that leaves as a link (docs/card-links.md, "The copy"): the body's markup as the card frame draws
@@ -47,8 +48,8 @@ const TYPEFACE_ADDRESS = new RegExp(
   "g",
 );
 /**
- * Any other address at the app's own scheme in a style or script - a recording, a sound, a data file or a log, which
- * stay on this computer - but the design system's typefaces, which the page carries itself.
+ * Any other address at the app's own scheme in a style or an attribute - a recording, a sound, a data file or a log,
+ * which stay on this computer - but the design system's typefaces, which the page carries itself.
  */
 const FRAME_ADDRESS = new RegExp(`${APP_FRAME_SCHEME}://(?!fonts/)[^\\s"')]*`, "g");
 
@@ -90,27 +91,6 @@ function cleanDataAddress(value: string): string {
   return clean && contentType ? dataAddress(contentType, clean) : "";
 }
 
-/**
- * A picture carried as a `data:` address inside a longer text - a style's `url()`, in a style attribute or style text.
- * Its base64 is never text to search or hide: the private-detail patterns find paths inside it and would break it.
- */
-const DATA_PICTURE = /data:image\/[a-z0-9.+-]+(?:;[^,;"')\s]*)*;base64,[A-Za-z0-9+/=]*/gi;
-
-/** The text with `other` applied around each `data:` picture in it and `picture` to each one. */
-function aroundDataPictures(
-  text: string,
-  other: (text: string) => string,
-  picture: (address: string) => string,
-): string {
-  let out = "";
-  let last = 0;
-  for (const match of text.matchAll(DATA_PICTURE)) {
-    out += other(text.slice(last, match.index)) + picture(match[0]);
-    last = match.index + match[0].length;
-  }
-  return out + other(text.slice(last));
-}
-
 /** How the panel names a picture the markup carries inline, the same in every preview of it. */
 function inlinePictureName(address: string): string {
   return `inline-${createHash("sha256").update(address).digest("hex").slice(0, 16)}`;
@@ -138,19 +118,26 @@ export type CopyOptions = {
   readFile: CardFileReader;
 };
 
-/** Every text a detail may hide in: the title, the buttons, each text and each attribute, but no `data:` picture. */
-function textsOf(card: Card, nodes: readonly Node[]): string[] {
-  const texts = [card.title, ...card.actions.map((action) => action.label)];
+/**
+ * Whether an attribute holds a script. No shared card's script runs, so its words stay out of the copy and are never
+ * searched; the attribute or element stays, empty, and tells the page the card carries a script.
+ */
+const scriptAttribute = (name: string) => name.startsWith("on");
+
+/** An attribute's words as the finder reads them. */
+const attributeWords = (name: string, text: string) => ({ text, style: name === "style" });
+
+/** Every text a detail may hide in: the title, the buttons, each text and each attribute, but no script. */
+function textsOf(card: Card, nodes: readonly Node[]): CardText[] {
+  const texts: CardText[] = [card.title, ...card.actions.map((action) => action.label)];
   const walk = (list: readonly Node[]) => {
     for (const node of list) {
-      if (node.type === ElementType.Text && node.data) {
-        const raw =
-          node.parent?.type === ElementType.Script || node.parent?.type === ElementType.Style;
-        texts.push(raw ? node.data.replace(DATA_PICTURE, " ") : node.data);
-      }
-      for (const value of Object.values(node.attribs ?? {}))
-        if (!value.startsWith("data:") && !value.startsWith(FRAME_PREFIX))
-          texts.push(value.replace(DATA_PICTURE, " "));
+      const within = node.parent?.type;
+      if (node.type === ElementType.Text && node.data && within !== ElementType.Script)
+        texts.push(within === ElementType.Style ? { text: node.data, style: true } : node.data);
+      for (const [name, value] of Object.entries(node.attribs ?? {}))
+        if (!value.startsWith("data:") && !value.startsWith(FRAME_PREFIX) && !scriptAttribute(name))
+          texts.push(attributeWords(name, value));
       walk(node.children ?? []);
     }
   };
@@ -180,7 +167,7 @@ export function cardCopy(options: CopyOptions): CopyFacts {
     ...choices,
     show: choices.show.filter((id) => known.has(id)),
   };
-  const hide = (text: string) => hideIn(finder, text, shown, choices.hide);
+  const hide = (text: CardText) => hideIn(finder, text, shown, choices.hide);
   const pictures: CopyFacts["pictures"] = [];
   const shared: Edit[] = [];
   const preview: Edit[] = [];
@@ -200,7 +187,7 @@ export function cardCopy(options: CopyOptions): CopyFacts {
   /** A picture the markup carries as a `data:` address, listed and cleaned, or emptied when left out. */
   const dataPicture = (address: string): string =>
     listPicture(inlinePictureName(address), "") ? "" : cleanDataAddress(address);
-  const hideText = (text: string) => aroundDataPictures(text, hide, dataPicture);
+  const hideText = (text: CardText) => hide(text).replace(DATA_PICTURE, dataPicture);
 
   const pictureAddress = (file: string): string | undefined => {
     const parsed = parseCardPictureFileName(file);
@@ -226,10 +213,10 @@ export function cardCopy(options: CopyOptions): CopyFacts {
       }
       if (node.type === ElementType.Text) {
         const raw = html.slice(start, end);
-        const inRawText =
-          node.parent?.type === ElementType.Script || node.parent?.type === ElementType.Style;
-        if (inRawText) {
-          const hidden = hideText(raw);
+        const within = node.parent?.type;
+        if (within === ElementType.Script) both({ start, end, text: "" });
+        else if (within === ElementType.Style) {
+          const hidden = hideText({ text: raw, style: true });
           const forShare = typefaces(hidden).replace(FRAME_ADDRESS, "");
           if (forShare !== raw) shared.push({ start, end, text: forShare });
           if (hidden !== raw) preview.push({ start, end, text: hidden });
@@ -326,7 +313,7 @@ function openingTag(
   start: number,
   end: number,
   node: Node,
-  hide: (text: string) => string,
+  hide: (text: CardText) => string,
   picture: (address: string) => string,
   src?: string,
 ): string | undefined {
@@ -335,10 +322,11 @@ function openingTag(
   for (const [name, value] of Object.entries(node.attribs ?? {})) {
     let next = value;
     if (name === "src" && src !== undefined) next = src;
+    else if (scriptAttribute(name)) next = "";
     else if (value.startsWith(FRAME_PREFIX)) next = "";
     else if (value.startsWith("data:"))
       next = /^data:image\//i.test(value) ? picture(value) : value;
-    else next = hide(value).replace(FRAME_ADDRESS, "");
+    else next = hide(attributeWords(name, value)).replace(FRAME_ADDRESS, "");
     if (next !== value) changed = true;
     parts.push(`${name}="${attributeText(next)}"`);
   }

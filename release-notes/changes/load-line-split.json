@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "load-line-split",
+      "reason": "Internal: the heavy-run line's kept places and the first run's passing window move into two files of their own; nothing a person sees changes."
+    }
+  ]
+}

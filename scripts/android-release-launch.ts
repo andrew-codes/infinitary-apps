@@ -10,9 +10,9 @@
  * Home, the next card and Tasks. The first screen draws before Home, the cards, Tasks and the sample's data are read, so
  * a shrinker fault in any of them shows only on the way. Then the check asks WorkManager for its diagnostics, which runs
  * one one-time work in the app's process, and reads the device once at least `HOLD_MS` have passed since the start.
- * It fails when the process died or was replaced, a step never showed, the crash buffer holds anything, an ANR names
- * the app, or WorkManager gave no success for that work. The output folder keeps what each step printed, the screen
- * and window after each step and the system's logs.
+ * It fails when the process died or was replaced, a step never showed, the crash buffer holds anything but a crash of
+ * the uiautomator runs the check reads the screen with, an ANR names the app, or WorkManager gave no success for that
+ * work. The output folder keeps what each step printed, the screen and window after each step and the system's logs.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -34,6 +34,8 @@ const WORK_WAIT_MS = 60_000;
 export const DIAGNOSTICS_ACTION = "androidx.work.diagnostics.REQUEST_DIAGNOSTICS";
 /** The tag every sample card's face carries, ahead of the card's id (PhoneSample.kt). */
 const SAMPLE_CARD = "card-sample-";
+/** What Android logs, under the run's own process id, as `uiautomator` starts. */
+const UIAUTOMATOR_START = "AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher";
 
 export type StepReading = {
   name: string;
@@ -52,6 +54,8 @@ export type LaunchReading = {
   steps: StepReading[];
   /** The crash buffer (`logcat -b crash`), cleared just before the start. */
   crash: string;
+  /** The device log's line for each `uiautomator` start (`uiautomatorStarts`). */
+  uiautomator: string;
   /** The events buffer (`logcat -b events`). */
   events: string;
   /** The app process's own log lines after the diagnostics request (`logcat --pid`). */
@@ -59,6 +63,31 @@ export type LaunchReading = {
 };
 
 const quoted = (text: string, lines: number) => text.split("\n").filter(Boolean).slice(0, lines).join("\n");
+
+export const uiautomatorStarts = (log: string) => log.split("\n").filter((line) => line.includes(UIAUTOMATOR_START)).join("\n");
+
+/** The process that wrote a log line in `threadtime`, the format logcat writes unasked. */
+const writer = (line: string) => /^\S+ \S+ +(\d+) +\d+ [A-Z] /.exec(line)?.[1] ?? "";
+
+/**
+ * The crash buffer's lines, uiautomator's own crashes apart. A run that has written its window can still be sent an
+ * accessibility event as it shuts down, and it then crashes on the binder it just closed.
+ * A line is uiautomator's only when its writer is a process the device log shows starting uiautomator, or the helper
+ * that wrote such a process's native crash, and no crash gives that id to another process: Android names the process of
+ * every app's crash and of every native one. Any crash this cannot place stays with the app's.
+ */
+export function crashLines({ crash, uiautomator }: Pick<LaunchReading, "crash" | "uiautomator">) {
+  const lines = crash.split("\n").filter((line) => line.trim() && !line.startsWith("--------- beginning of"));
+  const runs = new Set(uiautomator.split("\n").filter(Boolean).map(writer));
+  const others = new Set([""]);
+  for (const line of lines) {
+    const [native, pid = "", name] = / F DEBUG +: pid: (\d+), .* >>> (.*) <<</.exec(line) ?? [];
+    if (name === "uiautomator" && runs.has(pid)) runs.add(writer(line));
+    else if (native || line.includes(" AndroidRuntime: Process: ")) others.add(writer(line)).add(pid);
+  }
+  const ownRun = (line: string) => runs.has(writer(line)) && !others.has(writer(line));
+  return { app: lines.filter((line) => !ownRun(line)), uiautomator: lines.filter(ownRun) };
+}
 
 /** What keeps the release bundle from going to Play: nothing when the list is empty. */
 export function launchFindings(reading: LaunchReading): string[] {
@@ -71,7 +100,7 @@ export function launchFindings(reading: LaunchReading): string[] {
   for (const step of reading.steps.filter((step) => !step.shown)) {
     findings.push(`${step.name} did not show within ${STEP_MS / 1000} seconds${step.said ? `: ${step.said}` : "."}`);
   }
-  const crash = reading.crash.split("\n").filter((line) => line.trim() && !line.startsWith("--------- beginning of"));
+  const crash = crashLines(reading).app;
   if (crash.length > 0) findings.push(`The crash buffer is not empty:\n${quoted(crash.join("\n"), 40)}`);
   const anr = reading.events.split("\n").filter((line) => /\bam_anr\b/.test(line) && line.includes(PACKAGE));
   if (anr.length > 0) findings.push(`The app stopped responding:\n${anr.join("\n")}`);
@@ -235,6 +264,7 @@ async function main() {
     heldMs: Date.now() - started,
     steps,
     crash: run("adb", ["logcat", "-d", "-b", "crash"], { allowFailure: true }),
+    uiautomator: uiautomatorStarts(run("adb", ["logcat", "-d", "-v", "threadtime", "-s", "AndroidRuntime:D"], { allowFailure: true })),
     events: run("adb", ["logcat", "-d", "-b", "events"], { allowFailure: true }),
     work,
   };
@@ -244,8 +274,10 @@ async function main() {
   const findings = launchFindings(reading);
   if (findings.length > 0) throw new Error(`The release bundle did not stay running on the emulator:\n\n${findings.join("\n\n")}`);
   console.log(
-    `The release bundle started, showed ${steps.map((step) => step.name).join(", ")}, ran WorkManager's diagnostics work and kept process ${pidAtStart} running for ${Math.round(reading.heldMs / 1000)} seconds with an empty crash buffer.`,
+    `The release bundle started, showed ${steps.map((step) => step.name).join(", ")}, ran WorkManager's diagnostics work and kept process ${pidAtStart} running for ${Math.round(reading.heldMs / 1000)} seconds with no crash of its own.`,
   );
+  const readerCrash = crashLines(reading).uiautomator;
+  if (readerCrash.length > 0) console.log(`uiautomator, which this check reads the screen with, crashed:\n${quoted(readerCrash.join("\n"), 3)}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

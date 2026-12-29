@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { WorkDevices } from "../placed/workDevices";
 import { KeptJobs } from "./keptJobs";
-import { KeptRunning, runKeptJobHere } from "./keptRunning";
+import { KeptRunning, keptRoots, runKeptJobHere } from "./keptRunning";
 
 // Measured on the Mac mini: each case runs a few shell commands, well under
 // a second; a 10 s budget covers a slow runner several times over.
@@ -66,7 +66,7 @@ const unreachable: KeptRunningWork = {
 /** A computer that runs work with the change, which answers the order from its own kept folder. */
 function workThere(root: string, changes: string[] = ["kept-job-orders"]): KeptRunningWork {
   return {
-    ask: (_device, _channel, args) => runKeptJobHere(root, args),
+    ask: (_device, _channel, args) => runKeptJobHere([root], args),
     inReach: () => true,
     takesCurrentWork: () => true,
     version: () => ({ changes }) as unknown as ReturnType<WorkDevices["version"]>,
@@ -159,6 +159,27 @@ describe("kept running", () => {
     expect(existsSync(marker)).toBe(true);
   });
 
+  // `keptJobViewSchema`: the id is the kept folder's own name, then `@` and the computer's id.
+  it("names a job kept on a Windows computer by its kept folder's own name", async () => {
+    const jobs = new KeptJobs(join(scratchDir("infinitary-kept-running-"), "jobs.json"));
+    jobs.record(
+      [
+        {
+          id: "s1",
+          label: LABEL,
+          check: 'schtasks /query /tn "Notes backup"',
+          remove: 'schtasks /delete /tn "Notes backup" /f',
+          folder: "C:\\Users\\sam\\AppData\\Roaming\\infinitary\\work\\kept\\task-1-s1",
+          account: "sam",
+        },
+      ],
+      { computer: "pc", task: "task-1", key: "INF-7" },
+    );
+    const running = here(jobs);
+    expect(running.list().jobs.map((job) => job.id)).toEqual(["task-1-s1@pc"]);
+    expect((await running.check("task-1-s1@pc")).label).toBe(LABEL);
+  });
+
   it("tells apart a job kept here and one kept there under the same folder name", async () => {
     // A task that moved computers counts its keeps from 1 again there.
     const there = join(scratchDir("infinitary-kept-there-"), "kept");
@@ -202,9 +223,31 @@ describe("kept running", () => {
     const outside = scratchDir("infinitary-not-kept-");
     for (const folder of [outside, join(root, "..", "elsewhere"), join(root, "a", "b"), root])
       await expect(
-        runKeptJobHere(root, [{ action: "remove", label: LABEL, command: "true", folder }]),
+        runKeptJobHere([root], [{ action: "remove", label: LABEL, command: "true", folder }]),
       ).rejects.toThrow(/not a kept job's folder/);
     expect(existsSync(outside)).toBe(true);
+  });
+
+  // Outside request #2057: a first mate that moved away leaves the jobs it
+  // ran itself running in its data folder's kept folder, which its work
+  // answers for until a first mate lives in that data folder again.
+  it("runs a job a first mate left in its own kept folder when it moved away, until one lives there again", async () => {
+    const data = scratchDir("infinitary-kept-moved-");
+    const tasksDir = join(data, "work", "tasks");
+    const order = (folder: string) => [
+      { action: "check", label: LABEL, command: "test -f backup.timer", folder },
+    ];
+    const left = join(data, "kept", "task-1-s1");
+    mkdirSync(left, { recursive: true });
+    writeFileSync(join(left, "backup.timer"), "[Timer]\nOnCalendar=daily\n");
+    await expect(runKeptJobHere(await keptRoots(tasksDir), order(left))).resolves.toEqual({
+      outcome: "ran",
+    });
+    writeFileSync(join(data, "firstmate.db"), "");
+    await expect(runKeptJobHere(await keptRoots(tasksDir), order(left))).rejects.toThrow(
+      /not a kept job's folder/,
+    );
+    expect(existsSync(join(left, "backup.timer"))).toBe(true);
   });
 
   it("refuses an id that names no kept job", async () => {

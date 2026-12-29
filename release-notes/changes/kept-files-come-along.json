@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "kept-files-come-along",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Kept working files stay in Settings when your first mate moves in",
+      "body": "When your first mate moves to a computer that ran work for you, takes over there or joins that work, the closed tasks' working files kept on that computer now join its own Kept working files folder. Settings, General counts them, the time you chose deletes them, and Remove and Purge task data reach them. Before, they were set aside in a folder nothing listed; files an earlier move left there come back when Infinitary next starts on that computer.",
+      "noPicture": "The row in Settings looks the same; it now also counts the files that computer kept.",
+      "noDocsSite": "The Settings page already says Remove and the chosen time reach every kept file; this fix makes that hold after a move.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

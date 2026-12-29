@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "claude-disconnected",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "title": "Claude tasks keep their conversations when you disconnect an account",
+      "body": "If another Claude account on the same computer has allowance and can serve the project, Infinitary moves the task there. It retries a turn the disconnect interrupted without asking you to sign back in.",
+      "docsSite": ["subscriptions-and-quota"],
+      "noPicture": "The existing Disconnect action changes how the host resumes a conversation, without changing the controls or adding a view.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

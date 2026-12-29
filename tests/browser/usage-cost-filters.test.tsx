@@ -1,6 +1,6 @@
 import * as m from "@shared/i18n/messages.generated";
-import { expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { expect, onTestFinished, test } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
 import { fakeBridge } from "./bridge";
 import { seededHome } from "./freshHome";
 import { openSize, openWindow } from "./window";
@@ -91,7 +91,11 @@ test("Cost per task's filter menus close on a press or focus outside, one at a t
   await expect.poll(opened).toEqual({ projects: false, kinds: false });
 
   // On the see-through window Settings' boxes take 55% fills, the filter's
-  // own row among them; the open menu over the readouts stays solid.
+  // own row among them; the open menu over the readouts stays solid. Those
+  // fills hold only while Reduce transparency is off, which a Mac running the
+  // test may have on.
+  onTestFinished(() => commands.emulateReducedTransparency(null));
+  await commands.emulateReducedTransparency("no-preference");
   document.documentElement.setAttribute("data-window-material", "translucent");
   try {
     await userEvent.click(part(projects, "summary"));

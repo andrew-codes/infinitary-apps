@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "self-improvement-runbook",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Self-improvement: weekly reviews that propose changes to your setup",
+      "body": "Turn on the Self-improvement runbook in Settings, Runbooks to get a crew review every Monday morning that reads how your week went and proposes directions, automations and fixes, each with one pick on a single card. Your first mate also offers each code project a development review, an architecture review and backlog upkeep, each on its own weekday. Reviews only read until you choose. It starts off.",
+      "picture": {
+        "dark": "self-improvement-runbook-dark.webp",
+        "light": "self-improvement-runbook-light.webp",
+        "alt": "Settings, Automation with the Weekly crew review selected, running Mondays at 6:00 AM, beside Plan Self-improvement, its page saying it comes with the Self-improvement runbook"
+      },
+      "docsSite": [
+        "runbooks"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "held-batch-keeps-passed-version",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A batch that passed and waits for a review no longer starts its checks over for a late fix",
+      "body": "When a held batch's version passed its checks and only a rule where the project lives kept it from merging, such as a required review, approving the batch's fix combined the batch again and ran every check over. The passed version now stays and merges once that rule lets it, and the fix goes in the next batch. If a check fails first, the fix joins the held batch as before.",
+      "noPicture": "Only a few words change: while such a rule holds the batch, its details card says the fix waits for the batch after it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

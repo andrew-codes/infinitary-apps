@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "line-move-check-reads-once",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "The app pauses less when a long line of heavy runs moves",
+      "body": "When a hundred or more of your crew's heavy runs, such as installs, builds and checks, wait in a computer's line, each move of the line had every waiting run read again which tasks are moving to another computer. The line now reads that once and keeps it until a task changes, and a task change now reads only the tasks on each computer rather than all of them. Your window and phone pause less while the line is long. Which run starts next, and when, is the same as before.",
+      "noPicture": "Nothing on screen changes; the line reads its tasks less often behind the same views.",
+      "noDocsSite": "No docs site page describes how often the heavy-run line reads its tasks, and every view shows the same as before.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

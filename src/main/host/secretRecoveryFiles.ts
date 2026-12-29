@@ -2,6 +2,7 @@ import { constants as bufferConstants } from "node:buffer";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { syncDirectory } from "../../core/secrets/custody";
 import type { RecoverySave } from "../../core/secrets/protected";
 import type { RecoveryFiles } from "../../core/secrets/recoveryArchive";
 
@@ -44,13 +45,7 @@ export async function saveSecretRecoveryFiles(
       } finally {
         await file.close();
       }
-      const folder = await open(dirname(path), "r");
-      try {
-        // Recovery must not report a complete pair after a failed directory sync.
-        await folder.sync();
-      } finally {
-        await folder.close();
-      }
+      await syncDirectory(dirname(path), "required");
     }
     return "saved";
   } catch {

@@ -83,7 +83,7 @@ describe("annotation reply delivery", () => {
     const read = h.supervisor.cards.cardRead(card.id);
     expect(read?.thread[0]?.text).toContain(lines);
     expect(read?.waitingOn?.text).toContain(lines);
-    const open = readOpenWork(
+    const open = await readOpenWork(
       {
         tasks: h.tasks,
         ending: h.supervisor.askEnding,
@@ -93,6 +93,7 @@ describe("annotation reply delivery", () => {
         owed: (id) => h.supervisor.cards.owed(id),
         place: (id) => h.supervisor.cards.place(id),
         thread: (id) => h.supervisor.cards.thread(id),
+        searchCards: (words, limit, before) => h.supervisor.cards.search(words, limit, before),
         served: h.supervisor.cards.threads,
       },
       { card: card.id },

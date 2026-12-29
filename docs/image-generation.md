@@ -23,7 +23,13 @@ The phone shows no Image generation list: turning it on or off stays on the comp
 
 A crewmate session is served `generate_image`, and one line saying it may make pictures with it (`CREWMATE_PICTURES_LINE`, `src/core/orchestrator/crewSession.ts`), when it opens and all of these hold (`crewImages`, `src/core/orchestrator/crewImages.ts`):
 
-- the computer the crewmate runs on has an account whose row's switch is on, that is on and that no refusal for its plan marked: a Codex account whose plan is not Free, or a Grok subscription (`imageAccountServes`, `src/shared/imageGeneration.ts`);
+- the computer the crewmate runs on has an account whose row's switch is on,
+  that is on,
+  whose Use on takes the task's project (`docs/subscriptions-tab.md`,
+  "Use on") and that no refusal for its plan marked:
+  a Codex account whose plan is not Free,
+  or a Grok subscription (`imageAccountServes`,
+  `src/shared/imageGeneration.ts`);
 - the crewmate is not an unsafe data reader, which writes no file;
 - on a computer that runs work, that computer's hello lists the `image-generation` change (`src/shared/contract-changes/image-generation.md`), and its Grok subscriptions count only when its hello also lists `grok-pictures`, so an older computer is never served Grok pictures.
 
@@ -47,9 +53,18 @@ Past that pool xAI draws the account's prepaid credit, so a Grok subscription wi
 1. It refuses before anything is sent: an empty prompt, more than 5 reference pictures, a path that is not a new `.png`, `.jpg` or `.jpeg` file inside the working copy or task folder, a transparent background on a JPEG path, a reference that is not a whole PNG, JPEG or WebP picture inside those folders (`readPicture`, `src/core/pictureFormat.ts`), or references larger than 50 MB together, OpenAI's bound on one request's input (`src/core/image/pictureFiles.ts`).
    A path is resolved through its real folders, so a link never leads out.
 2. It orders the accounts that may draw (`imageAccountsToTry`): the crewmate's own Codex account or Grok subscription first when it has one, then Codex accounts with allowance left, then Codex accounts on credits, then Grok subscriptions. xAI answers only JPEG pictures and has no transparent background, so a `.png` path or a transparent background goes to Codex alone (`imageRowMakes`).
-   With none it names why for each row in fixed words: the switch is off, the picture needs Codex, the plan is Free or was refused, the Grok meter was not read, or the allowance is spent; with every switch off, or no account on, it says that alone.
+   With none it names why for each row in fixed words:
+   the switch is off,
+   the picture needs Codex,
+   Use on leaves the project out of every account of that row,
+   the plan is Free or was refused,
+   the Grok meter was not read,
+   or the allowance is spent;
+   with every switch off,
+   or no account on,
+   it says that alone.
    A home that cannot be asked for the switches has words of its own, and nothing is sent.
-3. Before each later account it reads the switches and that account again, so a switch turned off or an allowance spent meanwhile stops it.
+3. Before each later account it reads the switches and that account again, so a switch turned off, a project left out or an allowance spent meanwhile stops it.
 4. On a Codex account it runs one picture session (`runCodexImage`, `src/core/pi/codexImage.ts`), on the cheapest Codex model work may use, at low thinking; on a Grok subscription it sends one request (`runGrokImage`, below).
 5. A Codex account with no Codex model in use or no picture session to open is passed over without a request; "no Codex model is in use" stands only when no other account drew.
    Of the requests sent, only a limit passes the call to the next account; any other failure is the picture's own, and the crewmate reads fixed words for it, never the provider's.

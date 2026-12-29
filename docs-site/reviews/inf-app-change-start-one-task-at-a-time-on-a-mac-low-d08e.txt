@@ -1,0 +1,11 @@
+reviewed ar/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed de/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed es/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed fr/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed ja/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed ko/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed pt-br/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed ru/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed vi/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed zh-hans/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203
+reviewed zh-hant/troubleshooting.md #a-crewmate-is-waiting read=47e1936c22c00c35 lines=3f05a203

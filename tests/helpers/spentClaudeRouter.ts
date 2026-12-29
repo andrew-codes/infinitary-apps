@@ -84,6 +84,7 @@ export function spentClaudeRouter(db: AppDatabase, reading: SpentReading) {
         new Set(served.map((model) => `${model.provider}/${model.id}`)),
       namedSlots: (named: string) => slots()[named] ?? [],
       reasoningChoice: () => undefined,
+      persistentChoice: () => false,
       nameOf: () => undefined,
     } as unknown as ModelSlots,
   });

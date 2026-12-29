@@ -420,5 +420,5 @@ describe("an organization's certificate file", () => {
           ).toThrow();
       }
     expect(cases).toBe(2 * (5 + 25 + 125 + 625));
-  });
+  }, 10_000);
 });

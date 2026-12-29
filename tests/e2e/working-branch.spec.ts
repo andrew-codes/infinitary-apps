@@ -70,13 +70,11 @@ test("a project's working branch is saved by keys and a space is refused", async
       row
         .getByText(title, { exact: true })
         .locator("xpath=ancestor::div[contains(@style,'border-top')][1]");
-    const repositories = label("Repositories");
     const save = row.getByRole("button", { name: "Save" }).first();
     if (test.info().repeatEachIndex === 0 && process.env.INFINITARY_TASK_EVIDENCE_DIR) {
       await heroShot(app, page, {
         region: policyRow("Working branch"),
         anchors: [
-          repositories,
           label("Changes"),
           policyRow("Where changes go"),
           policyRow("Require pull request checks"),
@@ -85,7 +83,7 @@ test("a project's working branch is saved by keys and a space is refused", async
         ],
         name: "working-branch",
         ready: async () => {
-          await repositories.scrollIntoViewIfNeeded();
+          await label("Changes").scrollIntoViewIfNeeded();
         },
       });
     }

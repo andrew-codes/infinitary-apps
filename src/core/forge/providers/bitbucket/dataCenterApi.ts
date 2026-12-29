@@ -1,4 +1,10 @@
-import { type ApiProject, type ApiRoute, apiShapeOf, nextPageOf } from "../../api";
+import {
+  type ApiProject,
+  type ApiRoute,
+  apiShapeOf,
+  nextPageOf,
+  standsForOwnProject,
+} from "../../api";
 import { ForgeError } from "../../forge";
 import { dataCenterProjectKey } from "./dataCenterProjects";
 
@@ -20,6 +26,9 @@ import { dataCenterProjectKey } from "./dataCenterProjects";
 const SCOPE =
   // i18n-exempt: served to the crewmate in the gateway's answer
   "A path is the part after the server's address, starting with /rest/. A read reaches whatever the token may read through the REST API; a write to this task's own repository goes at once, and any other waits on the captain's click.";
+
+/** A repository's path as the served words write it. */
+const REPOSITORY_PATH = "/rest/api/latest/projects/{KEY}/repos/{slug}";
 
 /** Data Center's name for a page's size. */
 export const DATA_CENTER_PAGE_PARAM = "limit";
@@ -64,20 +73,20 @@ export function parseDataCenterApiRequest(
     segments;
   const inRepository =
     (root === "projects" || root === "users") && Boolean(owner) && repos === "repos" && !!slug;
+  const placeholder =
+    inRepository && standsForOwnProject([owner, slug], REPOSITORY_PATH, project !== null);
   if (write && verb === "DELETE" && inRepository && under.every((part) => part === "")) {
     // i18n-exempt: served to the crewmate in the gateway's answer
     refuse("Deleting the repository itself is not available.");
   }
-  const key = inRepository
-    ? root === "users"
-      ? `~${decodeURIComponent(owner).toLowerCase()}`
-      : dataCenterProjectKey(decodeURIComponent(owner))
-    : "";
+  const key = project ? dataCenterProjectKey(project.owner) : "";
+  const named = decodeURIComponent(owner);
   const isProject =
-    inRepository &&
-    project !== null &&
-    key === dataCenterProjectKey(project.owner) &&
-    decodeURIComponent(slug).toLowerCase() === project.name.toLowerCase();
+    placeholder ||
+    (inRepository &&
+      project !== null &&
+      (root === "users" ? `~${named.toLowerCase()}` : dataCenterProjectKey(named)) === key &&
+      decodeURIComponent(slug).toLowerCase() === project.name.toLowerCase());
   const below = under.join("/").replace(/\/+$/, "");
   const rest = inRepository ? (below ? `${module}/${below}` : module) : "";
   const base =

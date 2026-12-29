@@ -41,6 +41,13 @@ export function contributionGitHome(
   );
 }
 
+/** `contributionGitHome` for a launch's `prepareHome`. */
+export function contributionHome(
+  routes: { origin: string; local: string }[],
+): (homeDir: string) => void {
+  return (homeDir) => contributionGitHome(homeDir, routes);
+}
+
 /**
  * A person's own git identity, as their computer has one: git authors a new
  * project's first commit, a crewmate's commit and a local merge with it.

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { CrewLine } from "@shared/crewTranscript";
 import { describe, expect, it, vi } from "vitest";
 import {
+  FOLDER_LINES,
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
@@ -61,10 +62,11 @@ describe("the Crewmate tab's first prompt, as the crew assembles it", () => {
     const later = "Is the toggle on the Layout page?";
     const { prompt } = crewmate;
     // The session holds only the prompts it accepted, as its record does, and says it read each
-    // under the uuid its record saves it by.
+    // under the uuid its record saves it by. Each prompt is compared whole, as `servedPrompts` keeps
+    // it: `promptCalls` leaves out the lines naming the task's folders, which the session holds too.
     const accepted: string[] = [];
     crewmate.prompt = (text, images) => {
-      if (crewmate.promptCalls.length > 0) {
+      if (crewmate.servedPrompts.length > 0) {
         accepted.push(text);
         const done = prompt(text, images);
         crewmate.emit({
@@ -74,7 +76,7 @@ describe("the Crewmate tab's first prompt, as the crew assembles it", () => {
         });
         return done;
       }
-      crewmate.promptCalls.push(text);
+      crewmate.servedPrompts.push(text);
       h.inbox.markDelivered([h.inbox.requestResponse(taskId, later).inboxId]);
       // A model request begins before the session refuses the prompt: no receipt of it.
       crewmate.emit({ type: "request_started" });
@@ -86,9 +88,11 @@ describe("the Crewmate tab's first prompt, as the crew assembles it", () => {
       }),
     ).toEqual({ ok: true });
     await h.supervisor.watch.sweepInbox(Date.now());
-    await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(2));
-    const [refused = "", first = ""] = crewmate.promptCalls;
+    await vi.waitFor(() => expect(crewmate.servedPrompts).toHaveLength(2));
+    const [refused = "", first = ""] = crewmate.servedPrompts;
     expect(accepted).toEqual([first]);
+    // The refused prompt was never read, so its retry names the task's folders again (INF-21446).
+    expect(first).toMatch(FOLDER_LINES);
     expect(refused).not.toContain(later);
     expect(first).toContain(later);
     expect(first).toContain("The Theme row sits under Layout.");

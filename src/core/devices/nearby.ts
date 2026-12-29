@@ -8,6 +8,7 @@ import {
   nearbyUserSchema,
 } from "@shared/nearbyMacs";
 import { AVAHI_BROWSE_ARGS, readAvahiLine } from "./avahi";
+import { POLICY_DENIED } from "./bonjourCodes";
 import { asDeviceName } from "./computerName";
 import type { DnsSdRun } from "./dnsSd";
 
@@ -25,9 +26,6 @@ import type { DnsSdRun } from "./dnsSd";
 
 /** Remote Login's Bonjour service, in the local domain. */
 const SERVICE = ["_ssh._tcp", "local."] as const;
-
-/** Bonjour's answer when macOS does not let the asking app use the local network (TN3179). */
-export const POLICY_DENIED = -65570;
 
 /**
  * Each run of dns-sd ends by itself (`-t`), so a Firstmate that stopped
@@ -119,6 +117,7 @@ export function readResolveLine(line: string): string | null {
 }
 
 export type NearbyMacsOptions = {
+  macPermission?: boolean;
   remoteAccessDisabled?: () => boolean;
   /** dns-sd, or null where this Mac cannot look (not macOS, with no stand-in). */
   run: DnsSdRun | null;
@@ -196,6 +195,13 @@ export class NearbyMacs {
     this.lease = this.later(NEARBY_LEASE_MS, () => this.stop());
     if (this.state === "off") this.start();
     return this.view();
+  }
+
+  /** A short check while Devices is open, independent of the lease on the list of nearby Macs. */
+  async needsPermission(): Promise<boolean> {
+    const { run, macPermission, remoteAccessDisabled } = this.options;
+    if (!macPermission || !run || remoteAccessDisabled?.()) return false;
+    return localNetworkRefused(run);
   }
 
   /** Stops looking; the app is quitting. */

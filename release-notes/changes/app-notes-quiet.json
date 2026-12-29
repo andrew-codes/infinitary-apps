@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "app-notes-quiet",
+      "kind": "fix",
+      "area": "cards",
+      "title": "What’s new after an update no longer sends a notification",
+      "body": "The note naming an update’s changes, and the note that a crewmate is on your first task, still wait on top of your stack, but they no longer post a notification on your computers or a push to your phone. Every card about your work notifies as before.",
+      "noPicture": "The change is a notification that no longer appears, outside the app's window, and the note on the stack looks as it did.",
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

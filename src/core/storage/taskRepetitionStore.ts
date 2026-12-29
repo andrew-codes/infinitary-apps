@@ -48,9 +48,11 @@ export class TaskRepetitionStore {
   constructor(private readonly db: AppDatabase) {}
 
   /**
-   * A stream's completions before `sequence` never arrive here, lost with
-   * the events of a place set aside (`PlacedSessions.takeCount`): its next
-   * is taken from `sequence`, never as an ordering gap.
+   * A stream's next completion is taken from `sequence`, never as an ordering
+   * gap, whatever was counted of it here. The home asks it for the first
+   * completion it takes after each start, whether or not any before it was
+   * lost (`Placed.resumeObservations`). A higher count stands, so a completion
+   * that comes again is not counted again.
    */
   resume(task: string, stream: string, sequence: number): void {
     prepared(

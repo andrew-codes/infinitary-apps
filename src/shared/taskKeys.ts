@@ -15,14 +15,13 @@ export const TASK_KEY_EXACT = /^[A-Z0-9]{2,4}-[0-9]{1,9}$/;
 /** The keys one body may link; past this, later keys stay text. */
 export const TASK_KEYS_MAX = 64;
 
-export function taskKeysIn(text: string): string[] {
-  const keys: string[] = [];
+export function taskKeysIn(text: string, most = TASK_KEYS_MAX): string[] {
+  const keys = new Set<string>();
   for (const match of text.matchAll(new RegExp(TASK_KEY_IN_TEXT, "g"))) {
-    if (keys.includes(match[0])) continue;
-    keys.push(match[0]);
-    if (keys.length === TASK_KEYS_MAX) break;
+    keys.add(match[0]);
+    if (keys.size === most) break;
   }
-  return keys;
+  return [...keys];
 }
 
 /** A stretch of words, or a key to draw as a link. */

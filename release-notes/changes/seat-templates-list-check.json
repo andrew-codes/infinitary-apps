@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "seat-templates-list-check",
+      "reason": "Internal: a generated list of every seat's served call templates, and a unit check that fails when a field's description becomes its bare name, so a change to what a seat is shown on commands shows in review. Nothing a person sees in the app changes."
+    }
+  ]
+}

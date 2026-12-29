@@ -821,6 +821,22 @@ describe("incremental completed-operation repetition", () => {
     }
   });
 
+  it("reads past a decision question's row booked under the task, and has no reading when only questions are booked", async () => {
+    const e = await environment();
+    try {
+      const usage = new UsageStore(e.db);
+      const review = { input: 3, output: 6, cacheRead: 735, cacheWrite: 5_018 };
+      usage.record({ taskId: "task", at: 1000, usage: review, question: "action-review" });
+      expect(usage.latestForTask("task")).toBeNull();
+      usage.record({ taskId: "task", at: 2000, usage: { input: 300, output: 20 } });
+      usage.record({ taskId: "task", at: 3000, usage: review, question: "action-review" });
+      expect(usage.latestForTask("task")).toMatchObject({ at: 2000, input: 300, output: 20 });
+    } finally {
+      await e.work.close();
+      e.db.close();
+    }
+  });
+
   it("task state and notice once-identity survive a real database close and reopen", () => {
     const dir = scratchDir("infinitary-repetition-home-");
     let db = openDatabase(dir);

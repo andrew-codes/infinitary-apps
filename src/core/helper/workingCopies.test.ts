@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -11,8 +12,11 @@ import {
 import { join } from "node:path";
 import { PLACED_COPY_CHUNK_BYTES } from "@shared/work";
 import { describe, expect, it, vi } from "vitest";
+import { gitStops } from "../../../tests/helpers/gitStops";
+import { formats, repositoryTrip } from "../../../tests/helpers/repositoryTrip";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { bundleRef, takeBundle } from "../workspace/bundles";
+import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
 import * as gitModule from "../workspace/git";
 import { git } from "../workspace/git";
 import { packWork } from "../workspace/workMove";
@@ -22,7 +26,7 @@ import {
   SEEDED_REF,
   WorkspaceService,
 } from "../workspace/workspaceService";
-import { WorkingCopies } from "./workingCopies";
+import { RuntimeNotReady, WorkingCopies } from "./workingCopies";
 
 /**
  * The working copies a computer that runs work keeps for its home
@@ -141,23 +145,69 @@ function homeWorkspace(format: "sha1" | "sha256"): Promise<string> {
  * (`PlacedCopies.seed`): its commit asked for first, then a bundle of what
  * this computer lacks, in pieces. Answers the commit sent.
  */
-async function seedFrom(home: string, copies: WorkingCopies, task: string): Promise<string> {
-  const sha = await git(home, ["rev-parse", "HEAD"]);
-  const asked = await copies.seed({ task, sha });
+async function seedFrom(
+  home: string,
+  copies: WorkingCopies,
+  task: string,
+  project?: { local: string; branch: string },
+): Promise<string> {
+  const ref = project ? `refs/heads/${project.branch}` : "HEAD";
+  const sha = await git(home, ["rev-parse", ref]);
+  const asked = await copies.seed({ task, sha, ...(project ? { project } : {}) });
   if (asked.outcome === "have") return sha;
   const file = join(scratchDir("infinitary-copies-seed-"), "seed.bundle");
-  const made = await bundleRef(home, "HEAD", asked.have ?? [], file);
+  const made = await bundleRef(home, ref, asked.have ?? [], file);
   if (!made.bundle) throw new Error("The home made no bundle.");
   const bytes = readFileSync(file);
   for (let offset = 0; offset < bytes.length; offset += PLACED_COPY_CHUNK_BYTES) {
     const data = bytes.subarray(offset, offset + PLACED_COPY_CHUNK_BYTES).toString("base64");
-    const sent = await copies.seed({ task, sha, piece: { ...made.bundle, offset, data } });
+    const sent = await copies.seed({
+      task,
+      sha,
+      ...(project ? { project } : {}),
+      piece: { ...made.bundle, offset, data },
+    });
     if (sent.outcome === "ready") return sha;
   }
   throw new Error("The workspace did not arrive whole.");
 }
 
 describe("the working copies a computer that runs work keeps", () => {
+  // Several accounts on one host (docs/forge.md, "Several accounts on one host"): a project's
+  // requests use the account the home named for it, or wait for this computer's sign-in to it.
+  it("serves a task's requests with the account the home named, and waits when this computer holds no sign-in to it", async () => {
+    const { origin } = await project();
+    const at = "https://github.com/acme/atlas.git";
+    const settings = join(scratchDir("infinitary-copies-settings-"), "gitconfig");
+    writeFileSync(settings, `[url "${origin}"]\n\tinsteadOf = ${at}\n`);
+    const before = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = settings;
+    try {
+      // This computer holds github.com sign-ins for account 5821403 only.
+      const copies = new WorkingCopies(scratchDir("infinitary-copies-computer-"), {
+        pool: false,
+        signedInTo: (host) => host === "github.com",
+        signedInAs: (host, account) => host === "github.com" && account === "5821403",
+      });
+      await copies.prepare("t-held", { origin: at, account: "5821403" });
+      expect(
+        await copies.accountFor({ kind: "task", taskId: "t-held" }, "github.com", "acme/atlas"),
+      ).toEqual({
+        account: "5821403",
+      });
+      expect(await copies.accountFor({ kind: "fetch" }, "github.com", "acme/atlas.git")).toEqual({
+        account: "5821403",
+      });
+      await expect(
+        copies.prepare("t-other", { origin: at, account: "7310442" }),
+      ).rejects.toBeInstanceOf(ForgeAuthRequiredError);
+      expect(copies.has("t-other")).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = before;
+    }
+  });
+
   // What the git endpoint lets a task's push move here (docs/forge.md,
   // "Crew git through the app", "The push rule"): the branches the home
   // named, never the repository's own mark, which the crew can write.
@@ -264,6 +314,31 @@ describe("the working copies a computer that runs work keeps", () => {
     ]);
   });
 
+  // A helper publishes a clone only after the last write (docs/helper.md, Its working copies).
+  it.each(
+    gitStops({
+      initialize: ([op]) => op === "init",
+      "save origin": ([op, sub]) => op === "remote" && sub === "add",
+      "fetch default": ([op]) => op === "fetch",
+      "name HEAD": ([op, ref]) => op === "symbolic-ref" && ref === "HEAD",
+      "create branch": ([op]) => op === "update-ref",
+      "name remote HEAD": ([op, ref]) =>
+        op === "symbolic-ref" && ref === "refs/remotes/origin/HEAD",
+    }),
+  )("starts after the first clone stopped before $step", async ({ stop }) => {
+    const { origin, main } = await project();
+    const { dataDir, copies } = computer();
+    await stop(() => copies.prepare("t-one", { origin }));
+    const next = new WorkingCopies(dataDir, { pool: false });
+    const made = await next.prepare("t-one", { origin });
+    expect(made.cloned).toBe(true);
+    expect(await git(made.dir, ["rev-parse", "HEAD"])).toBe(main);
+    expect(await git(made.dir, ["symbolic-ref", "refs/remotes/origin/HEAD"])).toBe(
+      "refs/remotes/origin/main",
+    );
+    expect(next.list()).toEqual(["t-one"]);
+  });
+
   it("clones a project once, and gives each task a working copy on its branch from the origin's default branch", async () => {
     const { origin, main } = await project();
     const { dataDir, copies } = computer();
@@ -289,6 +364,39 @@ describe("the working copies a computer that runs work keeps", () => {
     const again = await copies.prepare("t-one", { origin });
     expect(again).toEqual({ dir: first.dir, branch: "fm/task-t-one", cloned: false });
     expect(copies.list()).toEqual(["t-one", "t-two"]);
+  });
+
+  // INF-18976's goal: "A missing runtime refuses the start, says what passes and never falls back
+  // to a working copy", on every computer that runs work.
+  it("makes nothing for a task whose container runtime is not ready, and a clone of its own once it is", async () => {
+    const { origin } = await project();
+    const dataDir = scratchDir("infinitary-copies-computer-");
+    let state: "stopped" | "ready" = "stopped";
+    const copies = new WorkingCopies(dataDir, {
+      pool: false,
+      runtimeFact: async (runtime) => ({ runtime, state }),
+    });
+    const prepare = () =>
+      copies.prepare(
+        "t-one",
+        { origin },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "podman",
+      );
+    const refused = await prepare().catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(RuntimeNotReady);
+    expect((refused as RuntimeNotReady).fact).toEqual({ runtime: "podman", state: "stopped" });
+    expect(copies.list()).toEqual([]);
+    state = "ready";
+    const made = await prepare();
+    expect(lstatSync(join(made.dir, ".git")).isDirectory()).toBe(true);
+    // A task in a working copy beside it still shares the project's one clone.
+    const beside = await copies.prepare("t-two", { origin });
+    expect(lstatSync(join(beside.dir, ".git")).isFile()).toBe(true);
   });
 
   // A task saved a stand-in name with a plain `git config` in its working
@@ -998,12 +1106,15 @@ describe("the working copies a computer that runs work keeps", () => {
     expect(readFileSync(join(dir, "notes.md"), "utf8")).toBe("untracked notes\n");
 
     // Review INF-1772 round 2 R8: once the task moves on again, its copy here
-    // is read against the home's branch and goes, as a clone's copy does.
+    // is read against the home's branch and goes, as a clone's copy does;
+    // it names the project whose repository here it is in, so a leftover's
+    // kept work lands in that project at the home (INF-15297's plan, part B).
     expect(await copies.status("t-meter")).toEqual({
       present: true,
       dirty: true,
       unlandedCommits: 1,
       origin: null,
+      local: "repo-meter",
       folder: copies.dir("t-meter"),
       checkedOut: { branch: "fm/task-t-meter", head, dirty: true },
     });
@@ -1111,22 +1222,18 @@ describe("the working copies a computer that runs work keeps", () => {
   // own git's object format, so when the home's git makes the other one the
   // home's workspace could not be fetched into it, and no task with no
   // project started there.
-  it.each([
-    { home: "sha256", there: "sha1" },
-    { home: "sha1", there: "sha256" },
-  ] as const)(
-    "starts a task with no project from a home whose git makes $home repositories, on one whose git makes $there",
-    async ({ home, there }) => {
+  it.each(formats)(
+    "seeds a %s workspace on a helper with the other default format",
+    async (home) => {
       const workspace = await homeWorkspace(home);
-      expect(await git(workspace, ["rev-parse", "--show-object-format"])).toBe(home);
+      const trip = await repositoryTrip(workspace);
+      expect(trip.format).toBe(home);
       const { copies } = computer();
-      const made = await gitMaking(there, async () =>
+      const made = await gitMaking(home === "sha1" ? "sha256" : "sha1", async () =>
         copies.prepare("t-local", undefined, await seedFrom(workspace, copies, "t-local")),
       );
       expect(await git(made.dir, ["rev-parse", "--show-object-format"])).toBe(home);
-      expect(await git(made.dir, ["rev-parse", "HEAD"])).toBe(
-        await git(workspace, ["rev-parse", "HEAD"]),
-      );
+      expect(await git(made.dir, ["rev-parse", "HEAD"])).toBe(trip.main);
     },
   );
 
@@ -1169,6 +1276,55 @@ describe("the working copies a computer that runs work keeps", () => {
     );
     expect(await git(dir, ["rev-parse", "HEAD"])).toBe(work);
     expect(readFileSync(join(dir, "notes.md"), "utf8")).toBe("the task's notes\n");
+  });
+
+  // INF-15297's approved plan, part B: a project with no origin is kept
+  // here by project, at the branch the home seeds, and a working copy that
+  // checked that branch out keeps its files while the next task starts from
+  // the newer commit.
+  it("keeps a project with no origin by project at the branch the home seeds, leaving a branch a working copy checked out", async () => {
+    const { home, main } = await project();
+    const { dataDir, copies } = computer();
+    const notes = { local: "repo-notes", branch: "main" };
+    const first = await copies.prepare(
+      "t-first",
+      undefined,
+      await seedFrom(home, copies, "t-first", notes),
+      undefined,
+      undefined,
+      undefined,
+      notes.local,
+    );
+    const kept = join(dataDir, "repos", "local-repo-notes");
+    expect(
+      realpathSync(
+        await git(first.dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+      ),
+    ).toBe(realpathSync(kept));
+    expect(await git(first.dir, ["rev-parse", "HEAD"])).toBe(main);
+    expect(await git(kept, ["rev-parse", "refs/heads/main"])).toBe(main);
+    expect(await copies.status("t-first")).toMatchObject({
+      present: true,
+      origin: null,
+      local: "repo-notes",
+    });
+    expect(existsSync(join(dataDir, "default-workspace"))).toBe(false);
+
+    await git(first.dir, ["checkout", "--quiet", "main"]);
+    writeFileSync(join(home, "TODO.md"), "- call\n");
+    const next = await commitAll(home, "docs: a todo");
+    const second = await copies.prepare(
+      "t-second",
+      undefined,
+      await seedFrom(home, copies, "t-second", notes),
+      undefined,
+      undefined,
+      undefined,
+      notes.local,
+    );
+    expect(await git(second.dir, ["rev-parse", "HEAD"])).toBe(next);
+    expect(await git(first.dir, ["rev-parse", "HEAD"])).toBe(main);
+    expect(await git(kept, ["rev-parse", "refs/heads/main"])).toBe(main);
   });
 
   it("writes an artifact into the working copy once every piece is there, and never over one already there", async () => {

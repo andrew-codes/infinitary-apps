@@ -20,7 +20,22 @@ class PhoneLinkedWordsTest {
                 val value = it["value"].text!!
                 if (it["type"].text == "url") PhoneLinkedWords.Part.Address(value) else PhoneLinkedWords.Part.Text(value)
             }
-            assertEquals(text, expected, PhoneLinkedWords.parts(text))
+            val sites = reading["sites"].list.mapNotNull { it.text }
+            assertEquals(text, expected, PhoneLinkedWords.parts(text, sites))
+        }
+    }
+
+    /**
+     * #660: the phone's opener gives each sampled address and Private sites list the answer of the typed case table the
+     * computer's own check covers (src/shared/linkify.privateSitesCases.ts, written by scripts/generate-phone-scene.ts).
+     */
+    @Test fun opensEachAddressAsTheComputerDoes() {
+        val openings = iosFixture("PhoneCardOpens.generated.json").list
+        assertTrue(openings.isNotEmpty())
+        for (opening in openings) {
+            val address = opening["address"].text!!
+            val sites = opening["sites"].list.mapNotNull { it.text }
+            assertEquals("$address $sites", opening["opens"].flag, PhoneLinkedWords.opens(address, sites))
         }
     }
 

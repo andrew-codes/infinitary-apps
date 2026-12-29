@@ -18,7 +18,8 @@ import { entryView, type PanelsBack, panelsBack, type ViewFacts } from "./entryV
 /** The Tasks dock expanded on the right rail, `max(300px, 20vw)` wide (design/styles.css). */
 function tasksDocked(windowWidth: number): ShellLayout {
   const right = Math.max(300, 0.2 * windowWidth);
-  return { windowWidth, left: 0, right, railsWidth: centeredRailsWidth(0, right) };
+  const railsWidth = centeredRailsWidth(0, right);
+  return { windowWidth, left: 0, right, railsWidth, panelsWidth: railsWidth };
 }
 
 /** A crewmate's card, as the host emits it: its width from the body's facts. */
@@ -80,7 +81,13 @@ describe("what the shown entry gives up for a panel asked into sight", () => {
   });
 
   it("gives up nothing where the docks do not fold", () => {
-    const noDock: ShellLayout = { windowWidth: 1200, left: 0, right: 0, railsWidth: 0 };
+    const noDock: ShellLayout = {
+      windowWidth: 1200,
+      left: 0,
+      right: 0,
+      railsWidth: 0,
+      panelsWidth: 0,
+    };
     expect(givenUp(crewCard("wide"), noDock, false)).toBeNull();
   });
 

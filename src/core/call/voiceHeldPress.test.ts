@@ -309,12 +309,46 @@ describe("a call's voice pressing a button held for the captain's click", () => 
     expect(pressed).toEqual([]);
   });
 
+  it("never counts words the provider is still writing out as the captain's answer", async () => {
+    // Part call-interim-words of INF-15922's approved plan: interim words
+    // reach the call's turns alone; only completed words answer a read-back.
+    await startOn("card-footer");
+    await pressOf("monday");
+    await readBackSaid("Ask me Monday");
+    standIn.replays([
+      {
+        type: "conversation.item.input_audio_transcription.updated",
+        item_id: "turn-after",
+        transcript: "Yes, do",
+      },
+    ]);
+    expect(await confirmOf("monday")).toBe(cardActRefusedResult(CARD_ACT_REFUSALS.notHeard));
+    expect(pressed).toEqual([]);
+  });
+
   it("refuses a confirm of another button than the one armed", async () => {
     await startOn("card-footer");
     await pressOf("monday");
     await readBackAndYes("turn-yes");
     expect(await confirmOf("merge")).toBe(cardActRefusedResult(CARD_ACT_REFUSALS.otherButton));
     expect(pressed).toEqual([]);
+  });
+
+  // From the call replay, where a voice sent presses with no version: a
+  // confirm naming none hears the note's version and button ids, never that
+  // the card changed, and like any refused confirm it drops the arm.
+  it("tells a confirm that names no version the note's version and button ids, presses nothing and drops the arm", async () => {
+    await startOn("card-footer");
+    await pressOf("monday");
+    await readBackAndYes("turn-yes");
+    const told = await answerTo(standIn.press("card.confirm", undefined, { button: "monday" }));
+    expect(told).toContain("named no card version");
+    expect(told).toContain(`version ${V1}`);
+    expect(told).toContain('monday "Ask me Monday"');
+    expect(told).not.toContain("changed");
+    expect(pressed).toEqual([]);
+    expect(lights().at(-1)).toMatchObject({ cardId: null });
+    expect(await confirmOf("monday")).toBe(cardActRefusedResult(CARD_ACT_REFUSALS.notArmed));
   });
 
   it("drops the arm on another press, a new card in front, a new version or the call's end", async () => {

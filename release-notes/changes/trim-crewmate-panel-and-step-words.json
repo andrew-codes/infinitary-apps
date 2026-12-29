@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-crewmate-panel-and-step-words",
+      "reason": "The first mate's and a crewmate's fixed instructions say a few things once or where they are needed, which brings both back under their budget; nothing people see or do changes."
+    }
+  ]
+}

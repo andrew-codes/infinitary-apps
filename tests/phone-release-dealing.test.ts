@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -8,8 +8,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, matchesGlob } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import {
   endPhoneGate,
@@ -111,6 +114,87 @@ describe("the phone release's dealt call", () => {
         ),
       ).toEqual(jobs.map((_, index) => (index === 0 ? 46 : 34)));
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The ask (a repo rule): a release of a commit whose phone checks already passed runs none of them again. The step
+  // runs as GitHub runs it, against GitHub's answers for the 0.33.0 releases of 7190df1b7: run 45 (51471799742) passed
+  // all 11 jobs, its first on a rerun, and then could not upload; run 46 (51484382092) failed its third.
+  it("deals no job for a commit an earlier release run passed, and every job otherwise", async () => {
+    const commit = "7190df1b72259a17e6c2d28dddc55e286497d868";
+    const devices = ["iPhone", "iPad", "iPad", "iPad", "iPhone, iPad, iPhone Duo"];
+    const listed = (failed: number) =>
+      Array.from({ length: 11 }, (_, index) => ({
+        name: `Requested TestFlight · Phone checks / Requested TestFlight · Phone checks (job ${index + 1} of 11: ${devices[index] ?? "iPhone"})`,
+        conclusion: index + 1 === failed ? "failure" : "success",
+      }));
+    let earlier: { id: number; jobs: ReturnType<typeof listed> } | undefined;
+    let answer = 200;
+    const server = createServer((request, response) => {
+      const { pathname, searchParams } = new URL(request.url!, "http://github");
+      const runs = `/repos/infinitary-labs/infinitary-apps/actions/workflows/ios-release.yml/runs`;
+      response.statusCode = answer;
+      if (pathname === runs && searchParams.get("head_sha") === commit) {
+        const found = earlier ? [{ id: earlier.id, head_sha: commit }] : [];
+        response.end(JSON.stringify({ workflow_runs: found }));
+      } else if (pathname.endsWith(`/actions/runs/${earlier?.id}/jobs`)) {
+        response.end(JSON.stringify({ jobs: earlier!.jobs }));
+      } else {
+        response.statusCode = 404;
+        response.end("{}");
+      }
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const dir = mkdtempSync(join(tmpdir(), "phone-release-"));
+    const deal = workflow.jobs.request!.steps.find((step) => step.id === RELEASE_SELECT)!;
+    const context = { inputs: { source_commit: commit }, github: { token: "token" } };
+    const select = async () => {
+      const output = join(dir, "output");
+      writeFileSync(output, "");
+      await promisify(execFile)("bash", ["-e", "-c", deal.run!], {
+        cwd: root,
+        env: {
+          ...process.env,
+          ...Object.fromEntries(
+            Object.entries(deal.env!).map(([name, value]) => [
+              name,
+              workflowString(value, context),
+            ]),
+          ),
+          GITHUB_REPOSITORY: "infinitary-labs/infinitary-apps",
+          GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          GITHUB_STEP_SUMMARY: join(dir, "summary"),
+          RUNNER_TEMP: dir,
+          GITHUB_OUTPUT: output,
+        },
+      });
+      return readFileSync(output, "utf8").trim();
+    };
+    try {
+      earlier = { id: 51471799742, jobs: listed(0) };
+      expect(await select()).toBe("jobs=[]");
+      expect(readFileSync(join(dir, "summary"), "utf8")).toContain("TestFlight run 51471799742");
+      const handed = { request: { outputs: { jobs: "[]" } } };
+      const native = workflow.jobs["native-phone"]!;
+      expect(workflowValue(native.if!, { inputs: { evidence_run: "" }, needs: handed })).toBe(
+        false,
+      );
+
+      const dealsEvery = async () =>
+        expect(
+          (JSON.parse((await select()).slice("jobs=".length)) as Dealt[]).length,
+        ).toBeGreaterThan(1);
+      earlier = { id: 51484382092, jobs: listed(3) };
+      await dealsEvery();
+      earlier = undefined;
+      await dealsEvery();
+      // A record GitHub does not answer for is no pass.
+      earlier = { id: 51471799742, jobs: listed(0) };
+      answer = 502;
+      await dealsEvery();
+    } finally {
+      server.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });

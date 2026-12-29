@@ -25,7 +25,9 @@ it("holds an incomplete agent timeline read at its first cut when backdated hist
     return queryTasks(tasks, input, undefined, undefined, undefined, { timeline });
   });
   const expected = timeline.sources(task.id);
-  const first = parseTasksFieldPage((await tool.run({ key: task.key, field: "timeline" })).text);
+  const first = parseTasksFieldPage(
+    (await tool.run({ key: task.key, field: "timeline", offset: 1 })).text,
+  );
   expect(first?.nextOffset).not.toBeNull();
   expect(first).toBeDefined();
   at--;
@@ -43,7 +45,9 @@ it("holds an incomplete agent timeline read at its first cut when backdated hist
   }
   expect(JSON.parse(text)).toEqual(expected);
   expect(reads).toBe(1);
-  const fresh = parseTasksFieldPage((await tool.run({ key: task.key, field: "timeline" })).text);
+  const fresh = parseTasksFieldPage(
+    (await tool.run({ key: task.key, field: "timeline", offset: 1 })).text,
+  );
   expect(reads).toBe(2);
   expect(fresh?.length).toBe(JSON.stringify(timeline.sources(task.id)).length);
   expect(timeline.sources(task.id)).toHaveLength(expected.length + 1);
@@ -110,7 +114,7 @@ it("shares one captured cut between a mixed-case key and canonical id, then rele
   });
   const expected = timeline.sources(task.id);
   let page = parseTasksFieldPage(
-    (await tool.run({ key: task.key.toLowerCase(), field: "timeline" })).text,
+    (await tool.run({ key: task.key.toLowerCase(), field: "timeline", offset: 1 })).text,
   );
   expect(page?.nextOffset).toBeTruthy();
   const offset = page?.nextOffset;
@@ -142,10 +146,12 @@ it("supersedes the previous incomplete field read rather than retaining every ab
     reads++;
     return queryTasks(tasks, input, undefined, undefined, undefined, { timeline });
   });
-  const earlier = parseTasksFieldPage((await tool.run({ key: first.key, field: "timeline" })).text);
+  const earlier = parseTasksFieldPage(
+    (await tool.run({ key: first.key, field: "timeline", offset: 1 })).text,
+  );
   expect(earlier?.nextOffset).toBeTruthy();
   const current = parseTasksFieldPage(
-    (await tool.run({ key: second.key, field: "timeline" })).text,
+    (await tool.run({ key: second.key, field: "timeline", offset: 1 })).text,
   );
   expect(current?.nextOffset).toBeTruthy();
   expect(

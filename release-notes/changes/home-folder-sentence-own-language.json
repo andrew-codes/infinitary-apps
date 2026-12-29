@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "home-folder-sentence-own-language",
+      "kind": "fix",
+      "area": "settings",
+      "title": "What another user can read of your home folder is said in your language",
+      "body": "Settings → Devices says what another user on your computer can read of your home folder. That sentence stayed in English whatever language the app spoke; it now reads in your language on macOS, Linux and Windows, and on a computer that controls your first mate.",
+      "noPicture": "The change is one sentence's language in a paragraph of words.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

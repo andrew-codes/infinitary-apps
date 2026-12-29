@@ -3,7 +3,7 @@ import { DEFAULT_CARD_OVERLAY } from "@shared/cardOverlay";
 import { DEFAULT_SAVED_KEYMAP } from "@shared/keymap";
 import { DEFAULT_KEY_REMINDERS } from "@shared/keyReminders";
 import { frameMountUrl } from "@shared/plugins/frameDocument";
-import { inject } from "vitest";
+import { afterAll, expect, inject } from "vitest";
 import { commands } from "vitest/browser";
 import "../helpers/browserProvided";
 import { InstalledKeymap } from "../../src/main/keyboard";
@@ -32,8 +32,25 @@ export function freshHome(): Answers {
  * and the desktop shell's, as `freshHome` gives them.
  */
 export async function seededHome(input?: unknown): Promise<Answers> {
-  return homeAnswers(await commands.seededHome(input));
+  const answers = await commands.seededHome(input);
+  firstRead ??= structuredClone(answers);
+  return homeAnswers(answers);
 }
+
+// A later read may already reflect the story's edits. Keep the first snapshot and
+// build a new bridge only after the story, outside its timing and input handling.
+let firstRead: FreshHomeAnswers | undefined;
+afterAll(async () => {
+  if (!firstRead) return;
+  const name = expect
+    .getState()
+    .testPath?.split(/[/\\]/)
+    .at(-1)
+    ?.replace(/\.test\.tsx?$/, "");
+  if (!name) throw new Error("Missing seeded home name");
+  const { firstScreen } = await import("./languageFirstScreen");
+  await firstScreen(homeAnswers(firstRead), name);
+});
 
 /**
  * The Settings sections the app declares that `home` offers: Secrets only
@@ -98,6 +115,11 @@ function homeAnswers({ plain, asked }: FreshHomeAnswers): Answers {
     "inf:overlay:settings": { ...DEFAULT_CARD_OVERLAY, problem: null },
     // No card overlay went with words no window took (src/main/overlayDraft.ts): none kept.
     "inf:composer:take-kept": null,
+    "inf:composer:keep": { ok: true },
+    // No call is on in another page of this program (src/main/callShare.ts): none to draw.
+    "inf:call:shared": null,
+    "inf:call:share": { ok: true },
+    "inf:call:ask": { ok: true },
     "inf:devices:this-mac": { role: "home", left: null },
     // A Mac's first launch reads itself for Set up from your first mate's computer
     // (src/core/devices/setUpHere.ts): a Mac on a private network with Remote Login on.

@@ -2,6 +2,7 @@
 
 A code merge finishes the code task, not a captain-only contribution.
 Declare only a part the captain alone can give, following the fleet-work principle in `docs/principles.md`.
+A mechanical step is not such a part: the same principle makes a missing way for the crew a gap in the app to fix, and until then the step asks for the smallest one left.
 Work the fleet can carry out after the merge is an after-merge step on the change's story instead, not a required captain action ("After-merge steps", `docs/task-graph.md`).
 Website work a task's browser can do is such a step too: that task's browser asks the captain for the sign-in, so the sign-in is not declared.
 Crew work an open task already does is not declared either: the author names that task's key in its report, so the same work does not reach the captain on a second card; a captain step another change also needs is still declared, with an explicit `sharedId`.
@@ -114,7 +115,28 @@ The step's gate waits with no time and the event's words while its card is held,
 A merge card's, a step filed now or the first mate's step takes `waits_for` too, whatever else it waits on: filing it holds its gate with the event's words, and the ready sweep watches for the event once the write that filed it is done (`HoldRules.watchDeclaredSteps`).
 
 A cleared wait only raises the step's card: a step never starts a crewmate.
-While it waits the step stays under Waiting on you in Tasks.
+While a wait holds its card,
+nothing asks the captain yet,
+so the step lists under Queued in Tasks,
+with what brings its card up,
+and moves to Waiting on you once its card is up (`stepAsksCaptain`,
+`nowGroupOf`,
+`taskStatusOf`);
+the project's waiting count,
+the crew's beacon,
+the widget and both phone apps read the same,
+the phones through their generated group table.
+Its own captain gate still holds it,
+but no reader counts that gate as asking until the card is up (`askingDecision`):
+the record names no decision wait and no attention,
+and the first mate's index lists the step as open,
+not waiting on you,
+while its task read names what brings the card up.
+The step's record never says it waits for Start,
+since it has none,
+and its clock reads Waiting on other work until the card is up and Waiting on you from there,
+put off included (`docs/task-record.md`,
+"Why a task waited to start").
 
 ## A step's moment
 
@@ -173,12 +195,48 @@ Run in Terminal shows only in a window in front of a computer the step names (`t
 | Where the captain is | What the card offers | Why |
 | --- | --- | --- |
 | Infinitary's window on a named computer, or a view on the first mate's Mac when `this-mac` is named | Run in Terminal, I ran it myself, the command and Copy | The terminal opens where the captain sits. |
-| A window on another computer | The command, Copy, I ran it myself, and the computers where Run in Terminal opens it | A terminal opened elsewhere would wait where nobody sees it. |
+| A window on another computer | The command, Copy, I ran it myself, where Run in Terminal opens it, and Run over SSH when the step names the first mate’s computer | An SSH session needs no terminal on either screen. |
 | A phone | The command, Copy, I ran it myself, and where to press | A phone runs no terminal step. |
 | A window from an Infinitary before this change | The command and I ran it myself, with no Run in Terminal, and with Copy only from a version that draws a marked block's Copy | It cannot read the step's `terminal` (`src/shared/contract-changes/terminal-step.md`). |
 | A named computer with no display of the person's own, or no terminal the app can find | Copy and I ran it myself, after a host line says no terminal opened | Nothing can show the command there. |
 
 The press is checked again before the card closes (`TerminalSteps.check`): the step must be the generation the card shows, the window must stand in front of one of its computers (`askedInFrontOf`, the same check the file change service's restart uses), and a computer that runs work must list the change; otherwise the card stays up and says where to press, or to update that computer.
+
+### Running from another computer
+
+Run over SSH in a controlling window shows the first mate's name, SSH account and address, the exact command, and any folder and pinned version.
+Only Run command starts it; the optional masked field takes the administrator password, not an SSH sign-in password.
+For a Mac, enable Remote Login in System Settings → General → Sharing; for Linux, enable the SSH server.
+Allow the controlling computer's SSH key for the first mate's account.
+Windows can control a Mac or Linux computer with its OpenSSH client but cannot run these Unix commands as the target.
+The manual alternatives stay available without SSH and across versions that do not both list `admin-steps`.
+
+The window program uses the computer's own SSH in batch mode at the paired address, without forwarding, a terminal or a shared connection.
+It pins the public server key the first mate reads on its own loopback over the paired connection, not a key the address alone supplies.
+The first mate shares one successful key reading for up to 30 seconds across reviews and grants; it forgets a failed reading immediately.
+This avoids OpenSSH temporarily refusing repeated unauthenticated lookups.
+Every new SSH connection must still match the reviewed key before it can take a password.
+The local field clears on submission; the window, preload and main process erase their mutable password bytes, and no password enters a card, command argument, pairing message, log or saved setting.
+Only the session's `sudo -S -v` password prompt takes those bytes, at most once; a blank field skips authentication.
+Classic sudo asks with the session's random marker alone; sudo-rs includes the marker and PAM's question, so the verifier uses the C locale and waits for the whole password prompt.
+The connection and verification phase has 30 seconds, separate from the command's time limit.
+If sudo stalls or asks for another kind of input, the window points to the password check rather than suggesting that SSH is off.
+The same shell runs the command without standard input, so a command that needs an interactive terminal or whose sudo policy requires a terminal still needs the manual route.
+
+After authentication the window checks it still controls the same first mate and asks that computer to check the exact offer again (`HomeAdminSteps`).
+The first mate checks the presenting card, generation, named computers and waits, and accepts a result only from the same paired computer for that outstanding run.
+The shell checks the account and any folder, commit and clean worktree before running the displayed command.
+Only the exit status comes back, never SSH output; zero completes a terminal step, while manual completion still needs I ran it myself.
+A lost result never counts as success or starts another run.
+The outstanding and completed receipts mark an SSH run with `ssh: true`; a receipt without that marker is a local terminal run.
+The thread and completion record name SSH, and a nonzero exit tells the first mate that output is not returned, not that the command was silent.
+The one-time Mac file service restart,
+Linux boot permission,
+password-free update permission and Linux TPM group membership use the same review,
+each with its own current offer (`docs/fseventsd.md`,
+`docs/run.md`,
+`docs/linux-packages.md`,
+`docs/secrets.md`).
 
 ### Opening it
 
@@ -197,7 +255,7 @@ The wrapper is one function called on its last line, so the shell has read all o
 It prints the step's title, folder and version, refuses a folder that is missing, at another commit or with uncommitted edits before asking anything, prints the command and runs exactly that text in the person's login shell only after Return.
 End of input, a closed window or anything typed before Return runs nothing.
 The thread hears that it opened, then how it ended: the exit status and the last 200 lines of output, or why nothing ran; the private folder goes once the result is read.
-Exit 0 completes a step with completion `terminal`, as "Ran in your terminal" (`TaskDeliveries.completeCaptainAction`); a card shown again during the run, by Show the card or once a wait set and cleared during it, comes down with it, as an observed completion's does.
+Exit 0 in a local terminal completes a step with completion `terminal` as “Ran in your terminal” (`TaskDeliveries.completeCaptainAction`); a card shown again during the run, by Show the card or once a wait set and cleared during it, comes down with it, as an observed completion's does.
 Any other outcome offers the step again, as It failed does; a non-zero exit and a folder that was not ready also wake the first mate once with the outcome (the `terminal-step` wake), while the captain's own no, a closed window or typed text, wakes no one.
 A terminal that ends with no word of its own, such as a killed one or a window closed without a hang-up signal, reads as a closed window before Return and as unknown once the command started; the wrapper's process number and a mark it leaves before the command tell the two apart.
 A run whose result can no longer arrive, because the app restarted while it waited, is offered again at the next start with an unknown outcome.
@@ -212,7 +270,8 @@ A wait the first mate puts on the step while its run is out, such as work it nee
 `CardService` presents the first confirmation card and records its presented generation in one transaction.
 Its host button records manual completion of that generation in the closing interaction's transaction.
 A submitted stale or remounted offer refuses confirmation, a step's Decline or consequential merging before anything closes.
-The captain's own completion reads “Confirmed by you”, a terminal step's included; only a run's exit 0 reads “Ran in your terminal”.
+The captain's own confirmation reads “Confirmed by you”, even for a terminal step.
+When exit 0 completes a terminal step, the record reads “Ran in your terminal” for a local run and “Ran over SSH” for an SSH run.
 Instructions are inert text; a confirmation runs nothing.
 Not now, the close control, navigation, replies and opening Devices do not complete the action.
 Deferred actions stay under Waiting on you in Tasks, with Show the card on the record.
@@ -228,10 +287,10 @@ The choice closes its offer without completing the operation; the host offers th
 The first mate arranges repair through the crew and answers with repair status there.
 Chat still sends a reply without choosing an action.
 While the thread awaits the first mate's answer, manual confirmation is paused; the action stays outstanding and Not now remains available.
-The first mate uses `emit_card` with the same id, `task_id` and `reply` for help or status; the host writes only the thread line, keeping the app-owned instructions and confirmation controls intact.
+The first mate uses `emit_card` with the same id, `task_id` and `reply`, leaving `body` out, for help or status; the host writes only the thread line, keeping the app-owned instructions and confirmation controls intact, and its answer says the card itself is unchanged.
 An answer does not complete the action or run the captain's instructions.
 When the thread shows the step must wait for something first, or the captain puts it off until something happens, the served step-reply guidance (`requiredActionGuide`, `src/core/orchestrator/firstmateContext.ts`) tells the first mate to record that wait in the same turn, naming the tag wait first: for a release, a `link_tasks` blocks link from the task whose change it needs and `update_task` `side_effect` with `moment` tag and a `moment_tag` read from the person's words or the project's own tag names, since the guidance prefers no kind of release; for other work, a `link_tasks` blocks link from the task that does or watches it; for an outside event, an `update_task` `hold` with `on_event` naming an event that tells only the outcome the step needs, such as GitHub's "A workflow run succeeds" (`docs/integrations.md`, "GitHub's events"), for a run not yet started, since a run event never hears a run already going or a re-run, which takes the link from a crew task watching it instead, and to name the wait in the step's words with `update_task` `revise_required_action` when the captain should read it on the card.
-A first mate's `emit_card` that would rewrite the step's card is refused with the same two ways.
+A first mate's `emit_card` that sends the step's card a body, with or without `reply`, is refused and writes nothing; the refusal names the reply alone and the same two ways, so a reply never says the card changed when only its thread did.
 When the captain asks to take a step card down, or another task does its work, the first mate uses `update_task` with `drop` and a reason.
 With `replaced_by`, the step closes as dropped and superseded, its action is cancelled, its card comes down, and live waits move to the replacement.
 The cancelled action keeps the replacement's key as `carriedBy`, so the step's result reads “Carried on by KEY” where a plain drop reads “Cancelled”.
@@ -251,9 +310,18 @@ The refusal names what passes: record one of the three waits, after which the ca
 A close while a wait holds goes through and leaves the step waiting as blocked, so the sweep shows the same card once the wait clears.
 The captain's Not now and Decline are never refused.
 
-A wait recorded after Not now ends the deferral, a link as a tag or an event already does (`holdRequiredAction`), so the line below never names a wait that would not bring the card back; a Run in Terminal still out keeps its deferral until its result.
+A wait recorded after Not now ends the deferral, a link as a tag or an event already does (`holdRequiredAction`), so the line below never names a wait that would not bring the card back; an outstanding local or SSH run keeps its deferral until its result.
 After Not now, the step's timeline gets the app's own line saying what brings its card back, or that nothing is set to and Show the card puts it up again (`TaskDeliveries.deferCaptainAction`).
-The task's row says the same beside Waiting on you (`requiredAction.wayBack`, `taskStatusOf`), on the desktop and both phone apps: "Its card comes up once a tag matching … holds its work", "… after …" an event, "… once this work is done: …", or "Put off · nothing is set to bring its card back"; an older home sends no way back and keeps "Waiting for prerequisites".
+The task's row says the same (`requiredAction.wayBack`,
+`taskStatusOf`),
+on the desktop and both phone apps:
+beside Queued while a wait holds its card,
+"Its card comes up once a tag matching … holds its work",
+"… after …" an event or "… once this work is done:
+…",
+and beside Waiting on you once put off with nothing set,
+"Put off · nothing is set to bring its card back";
+an older home sends no way back and keeps "Waiting for prerequisites".
 The wait clears to the same card: no second step and no automation rule.
 
 ## Correcting the words

@@ -1,0 +1,27 @@
+/* Each logo in the colors its owner's rules name (docs/integrations.md,
+   "Logos on the connect chips"), so these are the owner's values and never a
+   token: a color theme must not tint them. Dark first, as the tokens are. */
+[data-brand-mark="github"] {
+  fill: #ffffff;
+}
+[data-theme="light"] [data-brand-mark="github"] {
+  fill: #000000;
+}
+[data-brand-mark="atlassian"] {
+  fill: #96999e;
+}
+[data-theme="light"] [data-brand-mark="atlassian"] {
+  fill: #6c6f77;
+}
+[data-brand-mark="bitbucket"] {
+  fill: #4b4d51;
+}
+[data-brand-mark="bitbucket"] > path + path {
+  fill: #a9abaf;
+}
+[data-theme="light"] [data-brand-mark="bitbucket"] {
+  fill: #dddee1;
+}
+[data-theme="light"] [data-brand-mark="bitbucket"] > path + path {
+  fill: #505258;
+}

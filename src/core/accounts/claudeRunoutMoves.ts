@@ -18,14 +18,13 @@ import type { Said } from "@shared/i18n/said";
  * project allows.
  */
 export type ClaudeRunoutMovesOptions = {
-  /** The Claude accounts of one place: this Mac's, or each computer's that runs work by its key. */
-  accounts: () => { id: string; label: string; enabled: boolean }[];
   /**
-   * Whether a spent allowance cut the account off (`no_headroom`): this
-   * Mac's `AccountVault.cutOff`, or the cut-off a computer that runs work
-   * last said stands on its own account.
+   * The Claude accounts of one place: this Mac's, or each computer's that
+   * runs work by its key. `spent` is whether a spent allowance cut the
+   * account off (`no_headroom`): this Mac's `AccountVault.cutOff`, or the
+   * cut-off a computer that runs work last said stands on its own account.
    */
-  spent: (accountId: string) => boolean;
+  accounts: () => { id: string; label: string; enabled: boolean; spent: boolean }[];
   /** The started tasks still bound to the account. */
   tasksOn: (accountId: string) => { id: string }[];
   /** The allowed account the task would move to (`claudeRunOutTarget`). */
@@ -57,7 +56,7 @@ export class ClaudeRunoutMoves {
   /** Start the move of every task on a spent account that has somewhere to go. */
   sync(): void {
     for (const account of this.options.accounts()) {
-      if (!account.enabled || !this.options.spent(account.id)) continue;
+      if (!account.enabled || !account.spent) continue;
       for (const task of this.options.tasksOn(account.id)) {
         if (this.inFlight.has(task.id)) continue;
         const to = this.options.target(task.id, account.id);

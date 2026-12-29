@@ -1,0 +1,333 @@
+{
+
+  "ar": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "de": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "es": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "fr": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "ja": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "ko": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "pt-br": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "ru": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "vi": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "zh-hans": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  },
+
+  "zh-hant": {
+
+    "start": "09458f6a717028f5",
+
+    "#where-automations-live": "4d752cdec814c83c",
+
+    "#make-an-automation": "668d20d1c7ca55d1",
+
+    "#when-it-runs": "c772938584093486",
+
+    "#turn-it-on": "9512d0298783cfe8",
+
+    "#pause-change-or-delete": "2bb971b7ffeb666a",
+
+    "#automations-from-a-projects-files": "b5be092a38a745e0",
+
+    "#when-infinitary-is-closed": "75c517d6a88b9a2d",
+
+    "#history": "2bf386bd4c89b88d",
+
+    "#what-its-tasks-bring-you": "d3bb156750640d67",
+
+    "#notes": "5f18c1eb44373f41",
+
+    "#kept-running": "573c0cd70aaa461d",
+
+    "#the-automation-panel": "1b9072414d50d0fb"
+
+  }
+
+}

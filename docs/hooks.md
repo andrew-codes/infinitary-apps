@@ -69,7 +69,10 @@ The Settings list and the organization's policy row say so in one line each.
 
 A hook reads Claude Code's hook input on standard input and answers as Claude Code reads an answer, so a script written for Claude Code works unchanged on every model (`src/core/hooks/hookWire.ts`).
 Each runtime's calls are named as Claude Code names them: Pi's `bash`, `read`, `write`, `edit`, `grep`, `find` and `ls` become `Bash`, `Read`, `Write`, `Edit` or `MultiEdit`, `Grep`, `Glob` and `LS` with Claude Code's field names, Antigravity's calls by their protocol kind, and the app's own tools `mcp__infinitary__<name>`.
-A crewmate served the app's tools as commands (`docs/axi-commands.md`, "The switch"), such as any crewmate in any build, calls them in its shell, so a hook sees each such call as `Bash` with the command line, never as `mcp__infinitary__<name>`.
+A crewmate calls the app's tools as commands (`docs/axi-commands.md`,
+"Served as commands") in its shell,
+so a hook sees each such call as `Bash` with the command line,
+never as `mcp__infinitary__<name>`.
 The exceptions are a Claude crewmate under a Claude Code policy whose sandbox lets no command out, an unsafe data reader and a crewmate whose computer has no task channel: each runs the app's commands through the app's own tool, so a hook sees each such line as `mcp__infinitary__app_command` with the line in its `command` (`docs/axi-commands.md`, "Under a sandbox policy" and "With no task channel").
 A path is absolute, from the working copy when the call named it relative.
 `cwd` and `CLAUDE_PROJECT_DIR` are the task's working copy, and `session_id` is the crewmate's conversation.

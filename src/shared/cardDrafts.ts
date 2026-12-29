@@ -2,12 +2,14 @@ import { z } from "zod";
 import { cardNotesSchema } from "./cardNotes";
 import { CARD_MAX_ANSWERS, CARD_REPLY_MAX_CHARS } from "./cards";
 import { frameAnswerSchema } from "./plugins/bridge";
+import { storedReviewModelPickSchema } from "./reviewModelPick";
 
 /**
  * An open card's unsent draft, as the first mate's computer keeps it for
  * every window that shows the card (docs/card-authoring.md, "Unsent picks
  * follow you"): the picks in the card's body by question, the words in the
- * card's own field and the notes waiting to go with them. A draft lasts as
+ * card's own field, the notes waiting to go with them and the model picked on
+ * its review button. A draft lasts as
  * long as its card is open and is never read by an agent; nothing it holds
  * is sent until the captain presses a button or sends a reply.
  */
@@ -32,6 +34,11 @@ export const cardDraftSchema = z.strictObject({
   answers: z.array(frameAnswerSchema).max(CARD_MAX_ANSWERS),
   words: z.string().max(CARD_REPLY_MAX_CHARS),
   notes: cardNotesSchema,
+  /**
+   * The model picked on the card's review button menu, absent while none is
+   * (`review-model-menu.md`); sent only to a window whose hello lists that change.
+   */
+  reviewModel: storedReviewModelPickSchema.optional(),
 });
 export type CardDraft = z.infer<typeof cardDraftSchema>;
 
@@ -50,18 +57,21 @@ export const cardDraftChangeSchema = z.strictObject({
   answers: z.array(frameAnswerSchema).max(CARD_MAX_ANSWERS).optional(),
   words: z.string().max(CARD_REPLY_MAX_CHARS).optional(),
   notes: cardNotesSchema.optional(),
+  /** The review button's pick, null when it went back to Auto. */
+  reviewModel: storedReviewModelPickSchema.nullable().optional(),
 });
 export type CardDraftChange = z.infer<typeof cardDraftChangeSchema>;
 
 /**
  * The parts of a change that another window's newer change kept the draft
  * from taking, named as the change named them: the questions by name, and
- * the words or the notes.
+ * the words, the notes or the review button's pick.
  */
 export const cardDraftPassedSchema = z.strictObject({
   answers: z.array(frameAnswerSchema.shape.name).max(CARD_MAX_ANSWERS).optional(),
   words: z.literal(true).optional(),
   notes: z.literal(true).optional(),
+  reviewModel: z.literal(true).optional(),
 });
 export type CardDraftPassed = z.infer<typeof cardDraftPassedSchema>;
 

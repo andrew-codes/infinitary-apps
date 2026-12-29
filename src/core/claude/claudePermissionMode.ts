@@ -36,6 +36,12 @@ export type ClaudeModePolicy = {
    * reaches the app too, and the tool is served alike.
    */
   sandboxesCommands?: true;
+  /**
+   * `env.CLAUDE_CODE_SHELL_PREFIX`: the client puts a tier's `env` over the
+   * one it was started with, so its commands go through the policy's program
+   * and never the app's, which is a container's only way in.
+   */
+  shellPrefix?: true;
 };
 
 /** One command hook as the managed tier and an organization's policy both name it. */
@@ -97,6 +103,19 @@ export type ClaudeRequestedMode = "bypassPermissions" | "auto" | "default";
 export type ClaudeModeRole = "crew" | "app-tools";
 
 /**
+ * The mode a client was asked for and why, the one it last reported, once
+ * it did, and whether the session moved it to auto mode itself
+ * (`bypassTurnedOff`, `claudeSessionMode.ts`).
+ */
+export type ClaudePermissionRead = {
+  requested: ClaudeRequestedMode;
+  role: ClaudeModeRole;
+  policy: ClaudeModePolicy;
+  reported?: string;
+  movedToAuto?: true;
+};
+
+/**
  * The keys from the effective managed tier (`resolveSettings` with no
  * filesystem source, so only the policy tier is merged). The client turns a
  * mode off only on the exact value `"disable"` (read from the 0.3.234 SDK's
@@ -110,6 +129,10 @@ export function claudeModePolicy(effective: Settings | undefined): ClaudeModePol
   const sandbox = (
     settings.sandbox && typeof settings.sandbox === "object" ? settings.sandbox : {}
   ) as Record<string, unknown>;
+  const env = (settings.env && typeof settings.env === "object" ? settings.env : {}) as Record<
+    string,
+    unknown
+  >;
   return {
     bypassOff: permissions.disableBypassPermissionsMode === "disable",
     autoOff: permissions.disableAutoMode === "disable" || settings.disableAutoMode === "disable",
@@ -119,6 +142,7 @@ export function claudeModePolicy(effective: Settings | undefined): ClaudeModePol
     ...(sandbox.enabled === true && sandbox.allowUnsandboxedCommands === false
       ? { sandboxesCommands: true as const }
       : {}),
+    ...(env.CLAUDE_CODE_SHELL_PREFIX ? { shellPrefix: true as const } : {}),
   };
 }
 
@@ -167,7 +191,7 @@ export function claudeModeWorks(
 
 /**
  * What a session does with the mode its client reports, at start or when
- * the client moves (`ClaudeRollingSession.notePermissionMode`): it goes on
+ * the client moves (`ClaudeSessionMode.notePermissionMode`): it goes on
  * where that mode works. A session that asked for bypass and runs in
  * another mode met a policy its read before the start did not hold, such
  * as a server-managed one the client fetched as it started, which turned

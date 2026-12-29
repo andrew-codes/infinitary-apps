@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "signed-copy-check-pipe",
+      "reason": "Release work: the check on a signed Mac build no longer refuses a properly signed app when the building Mac is busy. The app itself does not change."
+    }
+  ]
+}

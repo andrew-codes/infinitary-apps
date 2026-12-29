@@ -40,6 +40,7 @@ import com.getinfinitary.kit.PhoneCardRequest
 import com.getinfinitary.kit.PhoneFileSize
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
+import com.getinfinitary.kit.PhoneWords
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
@@ -173,7 +174,7 @@ private fun CardFileList(session: PhoneSession, cardId: String, files: List<Phon
 }
 
 @Composable
-private fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State, busy: Boolean, onOpen: () -> Unit, onCancel: () -> Unit) {
+internal fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State, busy: Boolean, onOpen: () -> Unit, onCancel: () -> Unit) {
     val palette = LocalPalette.current
     val received = state.reading?.takeIf { it.id == file.id }?.received
     val failure = state.failures[file.id]
@@ -182,14 +183,7 @@ private fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State, 
             FileLabel()
             val size = received?.let { PhoneMessages.`phoneCardFileProgress`(PhoneFileSize.words(it), PhoneFileSize.words(file.bytes)) }
                 ?: PhoneFileSize.words(file.bytes)
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontFamily = PhoneFonts.mono.fontFamily, color = palette.text)) { append(file.name) }
-                    append(" · $size")
-                },
-                style = PhoneFonts.caption, color = palette.secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
-                modifier = Modifier.weight(1f).testTag("card-file-line"),
-            )
+            FileLine(file.name, size, Modifier.weight(1f).testTag("card-file-line"))
             if (received != null) PhoneButton(PhoneMessages.`phoneCommonCancel`(), tag = "card-file-cancel", onClick = onCancel)
             // One file reads at a time, and the viewer shows one file.
             else PhoneButton(PhoneMessages.`cardFileOpen`(), enabled = !busy, tag = "card-file-open", onClick = onOpen)
@@ -202,8 +196,27 @@ private fun CardFileRow(file: PhoneCardFile, state: PhoneCardFileOpening.State, 
             )
         }
         // The refusal's own words, whole: the phone has no hover to show a cut line.
-        failure?.let { Text(it, style = PhoneFonts.caption, color = palette.text, modifier = Modifier.testTag("card-file-failure")) }
+        failure?.let { Text(it, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.text, modifier = Modifier.testTag("card-file-failure")) }
     }
+}
+
+/**
+ * A file's name in mono and its size or how much of it arrived after it, as a card's row and a panel's strip show them.
+ * The row takes its direction from its first letter, so a file's English name keeps its own, and [PhoneWords.row] turns
+ * it in Arabic once the size is an Arabic line, which a row at rest never is.
+ */
+@Composable
+internal fun FileLine(name: String, size: String, modifier: Modifier) {
+    val palette = LocalPalette.current
+    val (named, sized) = PhoneWords.row(listOf(name, size))
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontFamily = PhoneFonts.mono.fontFamily, color = palette.text)) { append(named) }
+            append(sized)
+        },
+        style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+        modifier = modifier,
+    )
 }
 
 @Composable

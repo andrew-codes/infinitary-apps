@@ -1,12 +1,12 @@
 /**
  * INF-8232's plan, part 3 ("Give a GitHub write one tool rule and one
- * approval card"): a crewmate's github_write that the app keeps goes to the
+ * approval card"): a crewmate's infinitary-forge-axi write that the app keeps goes to the
  * write action of the connection serving its sign-in, so it asks on the
  * app's approval card under the integrations' typed yeses, and the next
  * write a yes covers goes with no card through either tool. A yes from the
  * action gate passes no write; a write that asks needs the crewmate's
  * reason; and a task on a computer that cannot give one keeps today's ask.
- * Each case drives the crewmate's github_write tool and the integrations
+ * Each case drives the crewmate's infinitary-forge-axi write tool and the integrations
  * call over the GitHub stand-in, and reads what reached it and the record.
  */
 import type { IntegrationAsk } from "@shared/writeAsk";
@@ -26,7 +26,7 @@ const REASON = "File the meter bug the captain found where the site tracks it.";
 
 const ISSUE = { method: "POST", path: "/repos/acme/site/issues", body: '{"title":"meter"}' };
 
-describe("a kept github_write goes on the app's approval card", () => {
+describe("a kept infinitary-forge-axi write goes on the app's approval card", () => {
   it("asks once for another repository, then Allow for this task lets the next one go with no card through either tool (R2)", async () => {
     const { write, integrations, presented, asksOf, seen } = await oneCard();
     const before = seen.length;
@@ -84,7 +84,7 @@ describe("a kept github_write goes on the app's approval card", () => {
     const { write, presented, asksOf, seen } = await oneCard();
     const before = seen.length;
     const answer = (await write.run(ISSUE)).text;
-    expect(answer).toContain("call github_write again with reason");
+    expect(answer).toContain("call infinitary-forge-axi write again with reason");
     expect(presented).toEqual([]);
     expect(asksOf("task-1")).toEqual([]);
     expect(seen).toHaveLength(before);
@@ -129,6 +129,88 @@ describe("a kept github_write goes on the app's approval card", () => {
     expect(none).toContain("asks the captain");
     expect(none).toContain(STANDING_NOT_OFFERED);
     expect(presented.at(-1)?.standing).toBeUndefined();
+  });
+});
+
+// The captain, of a card asking to allow a check's start on {owner}/{repo}: why
+// do these runs ask, when a standing direction already allows them?
+describe("a shipping task starts its own project's check", () => {
+  const start = (project: string) => ({
+    method: "POST" as const,
+    path: `/repos/${project}/actions/workflows/verify.yml/dispatches`,
+    body: '{"ref":"fm/task-1","inputs":{"all_journeys":"true"},"return_run_details":true}',
+  });
+  const SENT = "POST /repos/octo/meter/actions/workflows/verify.yml/dispatches";
+  const callsOf = (seen: { method: string; path: string }[]) =>
+    seen.map((request) => `${request.method} ${request.path}`);
+
+  it("goes at once with no card when its path keeps the documents' {owner}/{repo}", async () => {
+    const { write, presented, asksOf, seen } = await oneCard();
+    const answer = (await write.run({ ...start("{owner}/{repo}"), reason: REASON })).text;
+    expect(answer).toContain('"status": 200');
+    expect(callsOf(seen)).toEqual([SENT]);
+    expect(presented).toEqual([]);
+    expect(asksOf("task-1")).toEqual([]);
+  });
+
+  it("hears the call that sends it from the integrations command, called or asked ahead, with no card or reviewer under any crew's mode, a kept yes or none", async () => {
+    const { integrations, presented, asksOf, seen, setMode, reviews } = await oneCard();
+    const crewmate = integrations.forTask("task-1");
+    const cases = [
+      { mode: "full", yes: false },
+      { mode: "ask", yes: false },
+      { mode: "auto", yes: false },
+      { mode: "ask", yes: true },
+      { mode: "auto", yes: true },
+    ] as const;
+    for (const { mode, yes, input } of cases.flatMap((one) =>
+      ["octo/meter", "{owner}/{repo}"].map((project) => ({ ...one, input: start(project) })),
+    )) {
+      const row = integrations.view().integrations[0];
+      integrations.setRule(row?.id ?? "", "write", yes, row?.runsRevision);
+      setMode(mode);
+      const answer = await crewmate.call("GitHub", "write", input, undefined, REASON);
+      expect(answer.refused).toBe("refused");
+      expect(answer.text).toContain(
+        "Call infinitary-forge-axi write with method POST, path /repos/octo/meter/actions/workflows/verify.yml/dispatches and the same body.",
+      );
+      const ahead = await crewmate.ahead?.([
+        { name: "GitHub", action: "write", input, reason: REASON },
+      ]);
+      expect(JSON.stringify(ahead)).toContain("Call infinitary-forge-axi write with method POST");
+    }
+    expect(reviews).toEqual([]);
+    expect(presented).toEqual([]);
+    expect(asksOf("task-1")).toEqual([]);
+    expect(seen).toEqual([]);
+  });
+
+  it("names the call through the project's account or a further one on its host, a comment or a read only through its own, none for another host, and none to an unsafe data reader", async () => {
+    const { service } = await oneCard();
+    const comment = {
+      method: "POST" as const,
+      path: "/repos/octo/meter/issues/1/comments",
+      body: '{"body":"Fixed."}',
+    };
+    const read = { path: "/repos/octo/meter/issues/7" };
+    const named = async (
+      input: { method?: string; path: string; body?: string },
+      through: "account" | { host: string },
+      task = "task-1",
+    ) => (await service.ownCall(task, input, through)) !== undefined;
+    const further = { host: "github.com+a1b2c3d4" };
+    const enterprise = { host: "github.example.com" };
+    expect(await named(start("octo/meter"), "account")).toBe(true);
+    expect(await named(start("octo/meter"), further)).toBe(true);
+    expect(await named(start("octo/meter"), enterprise)).toBe(false);
+    expect(await named(comment, "account")).toBe(true);
+    expect(await named(comment, further)).toBe(false);
+    expect(await named(comment, enterprise)).toBe(false);
+    expect(await named(read, "account")).toBe(true);
+    expect(await named(read, further)).toBe(false);
+    expect(await named(read, enterprise)).toBe(false);
+    expect(await named(start("octo/meter"), "account", "task-reader")).toBe(false);
+    expect(await named(read, "account", "task-reader")).toBe(false);
   });
 });
 
@@ -245,7 +327,7 @@ describe("an intake send task's reply on its own project", () => {
     expect(blocked).toContain("Crew actions is Automatic review");
     expect(presented.map((ask) => ask.once)).toEqual([true, undefined]);
     // The reviewer read the write once, as github_write; its connection's call reused that answer.
-    expect(reviews.map((review) => review.tool)).toEqual(["github_write"]);
+    expect(reviews.map((review) => review.tool)).toEqual(["infinitary-forge-axi write"]);
     expect(seen).toHaveLength(before);
 
     world.setVerdict("allow");

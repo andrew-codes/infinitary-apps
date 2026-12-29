@@ -1,0 +1,157 @@
+{
+
+  "ar": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "de": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "es": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "fr": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "ja": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "ko": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "pt-br": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "ru": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "vi": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "zh-hans": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  },
+
+  "zh-hant": {
+
+    "start": "b6bc5f5a6c9284e0",
+
+    "#ask-a-question-or-report-a-problem": "92b38c460f7a2f93",
+
+    "#send-feedback-from-the-app": "58ebcfa3f4b193ef",
+
+    "#follow-the-news": "2ce12bfdc0be7500",
+
+    "#report-a-security-issue": "6adb789ec362dad8"
+
+  }
+
+}

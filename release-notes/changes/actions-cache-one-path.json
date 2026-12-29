@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "actions-cache-one-path",
+      "reason": "CI only: the pnpm, electron-builder tools, demo encoder and Linux check image actions name their Actions cache entries by one path in every job's workspace, so a batch's checks on GitHub's machines read the copies main's own runners saved instead of downloading them again; the app does not change."
+    }
+  ]
+}

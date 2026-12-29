@@ -90,4 +90,25 @@ describe("macOS fresh authentication after a failed confirmation", () => {
     expect(await authentication?.confirm("Allow reading GITHUB_TOKEN for this task")).toBe(true);
     expect(state.evaluated).toEqual(["Allow reading GITHUB_TOKEN for this task"]);
   });
+
+  // Intent: INF-16010's plan, part words-outside: Touch ID's reason carries no email, network address or key while
+  // the window hides them, and the real words once it shows them (docs/private-details.md, "Words the system draws").
+  it("asks with stand-ins for the details the window hides", async () => {
+    const { koffi, state } = fakeObjectiveC();
+    vi.resetModules();
+    vi.doMock("koffi", () => ({ default: koffi }));
+    vi.doMock("../../core/platform", () => ({ hostPlatform: () => "darwin" }));
+    const { createDarwinFreshAuthentication: create } = await import("./darwinFreshAuthentication");
+    const { followWindowHiding } = await import("./outsideWords");
+    const authentication = create();
+    const reason = "copy the deploy key for sam.lee@northwind.example on 192.168.1.24";
+
+    expect(await authentication?.confirm(reason)).toBe(true);
+    followWindowHiding(() => false);
+    expect(await authentication?.confirm(reason)).toBe(true);
+    expect(state.evaluated).toEqual([
+      "copy the deploy key for [hidden email address] on [hidden network address]",
+      reason,
+    ]);
+  });
 });

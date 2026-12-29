@@ -1,0 +1,11 @@
+reviewed ar/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed de/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed es/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed fr/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed ja/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed ko/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed pt-br/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed ru/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed vi/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed zh-hans/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5
+reviewed zh-hant/cards-and-decisions.md #merge-cards read=dadb6fa0e0798820 lines=f07d2473,2f30d1ab,2b1086c8,a62fa51b,c746b8d5

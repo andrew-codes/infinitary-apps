@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "resting-files-share-off-main-thread",
+      "reason": "Internal: when the app gives a resting task's files back the disk blocks they share with a clean checkout, the Mac's own file calls it makes for each file now run on a worker thread, so a disk slow to answer no longer holds the app's main thread. The freeze recorder caught these pauses, up to about a sixth of a second each; they were too short for most people to notice."
+    }
+  ]
+}

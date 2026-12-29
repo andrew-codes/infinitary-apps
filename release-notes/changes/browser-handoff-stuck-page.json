@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "browser-handoff-stuck-page",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's browser reaches you even when its page never finishes loading",
+      "body": "When a crewmate asked you to sign in and the page never finished loading, the browser could stay out of your hands for good: Take control kept waiting and the crewmate never heard back. Infinitary now waits at most 30 seconds for the page, then goes on while it loads. A saved sign-in button also uses only the site it names. If that sign-in was removed, or the page has moved to another site, Infinitary leaves the browser paused for you and says so. Stopping the browser during a sign-in no longer adds a line saying the sign-in could not be kept.",
+      "noPicture": "The browser view and the card look the same; what changes is that a stuck page no longer holds them, and which sign-in the button uses.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

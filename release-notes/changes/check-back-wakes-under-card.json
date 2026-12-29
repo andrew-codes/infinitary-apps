@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "check-back-wakes-under-card",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate looks again when it said it would, even while its card waits on you",
+      "body": "When a crewmate said it would look again at a set time while one of its decisions waited on you, nothing woke it at that time, so it stayed silent until you answered. It now wakes at that time, and the card stays up in Waiting on you with its choices until you answer.",
+      "noPicture": "The crewmate's wake is words it hears, not a view; the card and Tasks look as they did.",
+      "noDocsSite": "The docs site never said a crewmate's own check-back paused while its card waited, so no page needs a change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

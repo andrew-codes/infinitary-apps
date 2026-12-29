@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-same-head-repeat-request",
+      "reason": "The project's phone and Android check requests now refuse a whole request that repeats one at the same version on any branch; this changes only how the project's own checks run, not the app."
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { requestJobs } from "../scripts/affected-phone";
+import { packageTestJob, requestJobs } from "../scripts/affected-phone";
 import { DESKTOP_GROUPS, PARALLEL_GROUPS } from "../scripts/check-lanes.mjs";
 import { legacyJobName } from "../scripts/ci-job-names.mjs";
 import { PHONE_PART_TIMES, PHONE_PARTS } from "../scripts/phone-test-plan";
@@ -279,6 +279,33 @@ it.each(
     ...(key === "job-1" ? [] : ["--skip-package-tests"]),
     "--passes",
     PASSES,
+    "--evidence",
+  ]);
+  expect(call.at(-1)).toMatch(/\/phone$/);
+});
+
+// INF-16773's fix 2 (the captain's "a change to the words fixture runs the Swift word test alone, with no app build or
+// simulator part"): the chooser's job of no passes runs test-phone's package tests alone, with no plan.
+it("runs only the named package suites for the chooser's package test job", () => {
+  const phone = loadYamlFile(".github/workflows/phone.yml") as {
+    jobs: Record<string, { steps: { id?: string; run?: string; env?: Record<string, string> }[] }>;
+  };
+  const gate = phone.jobs["native-phone"]!.steps.find((step) => step.id === "both")!;
+  const matrix = packageTestJob(["InfinitaryKitTests/PhoneWordsTests"]);
+  const env = (name: string) =>
+    workflowString(gate.env![name]!, { matrix, runner: { temp: "/runner/temp" } });
+  const call = recordedWorkflowCall(gate.run!, {
+    PHONE_DEVICE: env("PHONE_DEVICE"),
+    PHONE_PLAN: env("PHONE_PLAN"),
+    PHONE_PACKAGE_TESTS: env("PHONE_PACKAGE_TESTS"),
+    PHONE_FIRST_JOB: env("PHONE_FIRST_JOB"),
+    PHONE_PASSES: PASSES,
+  });
+  expect(call.slice(0, -1)).toEqual([
+    "node",
+    "scripts/test-phone.ts",
+    "--package-test",
+    "InfinitaryKitTests/PhoneWordsTests",
     "--evidence",
   ]);
   expect(call.at(-1)).toMatch(/\/phone$/);
@@ -819,6 +846,53 @@ describe("the phone check request guard (INF-2576)", () => {
     const call = { event_name: "workflow_call", ref: "refs/heads/main" };
     for (const device of ["ipad", "iphone"])
       expect(runGuard(call, { source_commit: "a".repeat(40), device }).status).toBe(0);
+  });
+
+  // Fix 1 of INF-16742's phone queue review, the captain's pick "a tmp/ diagnostic phone run names its parts and
+  // device; a full diagnostic sweep must give its task and reason": tmp/ diagnostic runs took 83 of a week's 376 phone
+  // Mac-hours. A task's own branch keeps its affected request, as the test above holds.
+  describe("on a tmp/ diagnostic branch", () => {
+    const diagnostic = {
+      event_name: "workflow_dispatch",
+      ref: "refs/heads/tmp/cards-read-full-screen",
+    };
+    const explained = {
+      task: "INF-16368",
+      reason: "The shared card row changed every part's first screen",
+    };
+
+    it("refuses a request that leaves out its parts or its device without a task and reason", () => {
+      for (const inputs of [
+        { affected: true },
+        { affected: true, device: "iphone" },
+        { parts: "cards-merge" },
+        { parts: "cards-merge join-read", task: explained.task },
+        { affected: true, device: "ipad", reason: explained.reason },
+      ]) {
+        const result = runGuard(diagnostic, inputs);
+        expect(result.status, JSON.stringify(inputs)).not.toBe(0);
+        expect(result.stdout).toContain("A tmp/ diagnostic request names its parts and device");
+        expect(result.summary).toBe("");
+      }
+    });
+
+    it("passes named parts on one device, wait clocks, tools, evidence and an explained sweep", () => {
+      for (const inputs of [
+        { parts: "cards-merge", device: "iphone" },
+        { parts: "cards-merge join-read", device: "ipad" },
+        { waits: true },
+        { tools: true },
+        { evidence_run: "41700000002" },
+        { affected: true, ...explained },
+        { parts: "cards-merge", ...explained },
+      ]) {
+        const result = runGuard(diagnostic, inputs);
+        expect(result.status, `${JSON.stringify(inputs)} ${result.stdout}`).toBe(0);
+      }
+      expect(runGuard(diagnostic, { affected: true, ...explained }).summary).toBe(
+        `Phone request: every_part=false affected=true parts= device=every task=${explained.task} reason=${explained.reason}\n`,
+      );
+    });
   });
 
   // INF-4071 (the captain's "Only the change's own edits"): a re-run after a pass names that version, which narrows

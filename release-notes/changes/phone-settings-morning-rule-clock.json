@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-settings-morning-rule-clock",
+      "reason": "Only the phone Settings test home changes: its daily morning rule picks a time zone whose next run is hours away, so the check that it has not run holds at any time of day. Nothing in the app changes."
+    }
+  ]
+}

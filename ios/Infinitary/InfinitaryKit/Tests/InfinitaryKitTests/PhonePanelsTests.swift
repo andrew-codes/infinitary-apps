@@ -164,6 +164,40 @@ struct PhonePanelsTests {
         #expect(plugin.statusSections.isEmpty)
     }
 
+    /// The phone part of a panel's kept press (docs/live-prototype-security.md, "Sound"): a panel the captain has pressed
+    /// in once may start sound on its later pages with no tap, as on the desktop, and the phone's own tap in a panel not
+    /// pressed yet is sent to the computer as its press.
+    ///
+    /// Formal verification, exhaustive check over a bounded space. The rule, in one sentence: a page plays with no tap
+    /// only for a panel of the captain's own or one added that the computer serves as pressed, never one of its cards on
+    /// Home or one of the app's own panels, and a tap sends the press only for such a panel not pressed yet, on a computer
+    /// that keeps presses. Every source (the captain's own, added, the app's own), with and without `pressed`, drawn as the
+    /// panel or as one of its cards, on a computer that keeps presses and one that does not.
+    @Test func aPressedPanelPlaysUntappedAndAnUnpressedOneSendsItsTap() throws {
+        let plays: Set<String> = ["personal pressed panel", "installed pressed panel"]
+        let sends: Set<String> = ["personal unpressed panel keeps", "installed unpressed panel keeps"]
+        var cases = 0
+        for source in ["personal", "installed", PhoneAppPanelList.source] {
+            for pressed in [false, true] {
+                guard case .object(var entry) = try panel("phone-tally") else { Issue.record("no panel"); return }
+                entry["source"] = .string(source)
+                if pressed { entry["pressed"] = .bool(true) }
+                let decoded = try #require(PhonePanelList.decode(.object(["extensions": .array([.object(entry)])])).first)
+                #expect(decoded.pressed == (pressed ? true : nil))
+                for card in [false, true] {
+                    let drawn = "\(source) \(pressed ? "pressed" : "unpressed") \(card ? "card" : "panel")"
+                    #expect(decoded.playsUntapped(card: card) == plays.contains(drawn), "\(drawn)")
+                    for kept in [false, true] {
+                        let asked = "\(drawn)\(kept ? " keeps" : "")"
+                        #expect(decoded.sendsPress(card: card, kept: kept) == sends.contains(asked), "\(asked)")
+                        cases += 1
+                    }
+                }
+            }
+        }
+        #expect(cases == 24)
+    }
+
     @Test func aLibraryFileThatFailsItsPinIsRefused() throws {
         let good = Data("export const a = 1;".utf8)
         let answer = { (pin: String) in PhoneJSON.object(["version": .string("1.0.0"), "files": .array([.object([

@@ -11,8 +11,8 @@ import type { ProcessPass } from "./processResources";
 import { type CpuWindow, type ProcessWindow, ResourceSampler } from "./resourceSampler";
 
 /**
- * INF-213: the memory seam is asynchronous because a Mac sample reads vm_stat
- * and the pressure sysctl. The observation must carry what that promise returns.
+ * INF-213: the memory seam is asynchronous because a Mac sample reads its
+ * pages, pressure and swap on worker threads, or from vm_stat and sysctl. The observation must carry what that promise returns.
  */
 describe("ResourceSampler awaits the memory read", () => {
   it("reports the memory a promise returns", async () => {

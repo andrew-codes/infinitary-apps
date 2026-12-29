@@ -7,6 +7,10 @@
   "projectFilesFaultEmptyPrompt": "{path} は空です。",
   "projectFilesFaultGrant": "{path} に {key} がありますが、これはアプリだけが与えられます。",
   "projectFilesFaultInvalid": "{path} の {field} の値が無効です。",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "other": "{path} の名前が {limit} 文字を超えています。短い名前なら読み込まれます。"
+  },
   "projectFilesFaultNotJson": "{path} は有効な JSON ではありません。",
   "projectFilesFaultNotText": "{path} はテキストファイルではありません。",
   "projectFilesFaultPassed": "{path} の日時はすでに過ぎています。",

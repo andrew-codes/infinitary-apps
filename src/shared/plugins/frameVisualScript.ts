@@ -571,7 +571,7 @@ export const FRAME_VISUAL_SCRIPT = `
     }
     if (to < 0) to = 0;
     var group = list[to];
-    form.current = group.name;
+    useQuestion(group.name);
     var control = landing(group);
     for (var ancestor = control.parentElement; ancestor; ancestor = ancestor.parentElement) if (ancestor.tagName === "DETAILS") ancestor.open = true;
     resize();

@@ -1,5 +1,5 @@
 import type { Card } from "@shared/cards";
-import type { KeptPutOff, PutOffUntil } from "@shared/putOff";
+import type { KeptCardDraft, KeptPutOff, PutOffUntil } from "@shared/putOff";
 import { cutText } from "@shared/textCut";
 import { appEventSource } from "../integrations/appEvents";
 import type { CardStore } from "../storage/cardStore";
@@ -8,15 +8,11 @@ import type { ScheduleRecord, ScheduleSpec } from "../storage/scheduleStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { closedIn } from "../tasks/taskCloses";
 import type { TaskService } from "../tasks/taskService";
-import { isStandingNotice } from "./crewFacts";
+import { carriesWorkOn, leavesTaskAsItWas } from "./crewFacts";
 import { lookOnClose, TASK_CLOSED_EVENT, TASK_EVENTS_ID } from "./taskEvents";
 
-/** Lane rows that carry on an earlier turn or conversation rather than start new work. */
-const CARRIES_ON_KINDS: ReadonlySet<string> = new Set([
-  "conversation-restart",
-  "turn-resumed",
-  "repair-returned",
-]);
+/** Lane rows that carry on an earlier turn rather than start new work. */
+const CARRIES_ON_KINDS: ReadonlySet<string> = new Set(["turn-resumed", "repair-returned"]);
 
 /** The card a captain's choice or thread reply row answers. */
 function rowCardId(row: InboxRow): string | undefined {
@@ -45,8 +41,12 @@ type PutOffsHost = {
   now: () => number;
   tasks: TaskService;
   cardStore: CardStore;
-  /** Raise the stored card again under its own id (`CardService.put`, which reopens its row). */
-  raise(card: Card): void;
+  /**
+   * Raise the stored card again under its own id (`CardService.put`, which
+   * reopens its row), giving back what the captain left on it as the new
+   * opening's draft.
+   */
+  raise(card: Card, draft: KeptCardDraft | undefined): void;
 };
 
 /**
@@ -84,7 +84,8 @@ const ruleWords = (card: Card) => `Show the card "${cutText(card.title, 80)}" ag
 /**
  * The put-offs the host keeps (INF-3846 piece 3, docs/card-authoring.md
  * "Not until"): a choice its author offered with `until`, which the captain
- * clicked. The card closes like any choice and its author hears it; the
+ * clicked, or its author's reply putting it off on the captain's words in
+ * its thread (`CardThreads.putOff`). The card closes like any choice; the
  * host keeps the put-off on the card's row and makes an Automation rule
  * that raises the same card again when its moment comes, so the moment is
  * whatever Automation can wait for and nothing here is a sweep of its own.
@@ -113,10 +114,11 @@ export class PutOffs {
   }
 
   /**
-   * Keep the captain's put-off, in the transaction that records the choice,
-   * with the rule that brings the card back.
+   * Keep a put-off, from the captain's click or their words, in the
+   * transaction that records the choice, with the rule that brings the card
+   * back and what the captain left on the card, which comes back with it.
    */
-  keep(card: Card, action: string, until: PutOffUntil): void {
+  keep(card: Card, action: string, until: PutOffUntil, draft?: KeptCardDraft): void {
     const now = this.host.now();
     const spec = putOffRule(until, now);
     const rule = spec && this.rules ? this.rules.create(spec, ruleWords(card), card.id) : undefined;
@@ -129,6 +131,7 @@ export class PutOffs {
       at: now,
       ...(rule ? { rule: rule.id } : {}),
       ...(task ? { task } : {}),
+      ...(draft ? { draft } : {}),
     };
     this.host.cardStore.keepPutOff(card.id, putOff);
     // The click cannot wait for an event rule's first look, which may cross
@@ -143,6 +146,11 @@ export class PutOffs {
 
   kept(cardId: string): KeptPutOff | undefined {
     return this.host.cardStore.putOffOf(cardId);
+  }
+
+  /** Every card put off now. */
+  cards(): Card[] {
+    return this.host.cardStore.listPutOff().map(({ card }) => card);
   }
 
   /** The cards put off on a task, as its witness and its record read them. */
@@ -163,12 +171,12 @@ export class PutOffs {
 
   /**
    * The task's put-offs that still hold it as the captain's (outside report
-   * #346): each until the task moves on its own after its click. A move of
-   * its own is a check-back its crewmate reported, a steer that carried no
-   * put-off card's choice or reply (the first mate's, the captain's on a
-   * card not put off, a check-back's time coming, a turn that ended with its
-   * job still running), or another lane row that reached the task since
-   * (`moved`). The turns that hear the put-off choices themselves move
+   * #346): each until the task moves on its own after the click or the
+   * reply that put it off. A move of its own is a check-back its crewmate
+   * reported, a steer that carried no put-off card's choice or reply (the
+   * first mate's, the captain's on a card not put off, a check-back's time
+   * coming), a turn that ended with its job still running, or another lane
+   * row that reached the task since (`moved`). The turns that hear the put-off choices themselves move
    * nothing, so a crewmate that only answers them leaves the put-offs
    * holding. A put-off that stops holding is still kept: its card comes
    * back at its moment.
@@ -184,22 +192,26 @@ export class PutOffs {
 
   /**
    * Lane rows go out to the task (`CrewTurns.deliverRows`): any but a put-off
-   * card's own choice or a thread reply under one, a standing notice, or a
-   * row carrying on an earlier turn or conversation - so a job's end, a
+   * card's own choice or a thread reply under one, a row that leaves the task
+   * as it was, or a row carrying an earlier turn's work on - so a job's end, a
    * batch's or a pull request's news, another's steer - is a move of the
-   * task's own, kept on each of the task's put-offs clicked before now,
+   * task's own, kept on each of the task's put-offs made before now,
    * since a row no steer sent leaves nothing else on the record.
    */
   noteRowsOut(taskId: string, rows: readonly InboxRow[]): void {
-    const now = this.host.now();
-    const entries = this.forTask(taskId);
-    const cards = new Set(entries.map(({ card }) => card.id));
+    const cards = new Set(this.forTask(taskId).map(({ card }) => card.id));
     const moves = (row: InboxRow) =>
       !cards.has(rowCardId(row) ?? "") &&
-      !isStandingNotice(row) &&
+      !leavesTaskAsItWas(row) &&
+      !carriesWorkOn(row) &&
       !CARRIES_ON_KINDS.has(row.facts?.kind ?? "");
-    if (!rows.some(moves)) return;
-    for (const { card, putOff } of entries)
+    if (rows.some(moves)) this.noteOwnMove(taskId);
+  }
+
+  /** The task moved on its own just now: no put-off made before holds it any longer. */
+  noteOwnMove(taskId: string): void {
+    const now = this.host.now();
+    for (const { card, putOff } of this.forTask(taskId))
       if (putOff.moved === undefined && now > putOff.at)
         this.host.cardStore.keepPutOff(card.id, { ...putOff, moved: now });
   }
@@ -260,7 +272,7 @@ export class PutOffs {
     const card = putOff ? this.host.cardStore.get(cardId) : undefined;
     if (!card) return false;
     this.host.cardStore.keepPutOff(cardId, undefined);
-    this.host.raise(card);
+    this.host.raise(card, putOff?.draft);
     return true;
   }
 
@@ -277,7 +289,7 @@ export class PutOffs {
 
   private raise(card: Card, putOff: KeptPutOff): void {
     this.drop(card, putOff);
-    this.host.raise(card);
+    this.host.raise(card, putOff.draft);
   }
 
   private letGo(taskId: string): void {

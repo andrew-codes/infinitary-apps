@@ -1,13 +1,15 @@
 import { customHomeDefinition } from "@shared/customApiFile";
 import { said, saidLine } from "@shared/i18n/said";
 import { remoteAllowed } from "@shared/remoteAccess";
+import type { UnaskedStop } from "@shared/unaskedStop";
 import { askedFromAView, askingViewHas } from "./askedFromAView";
 import type { CoreServices } from "./coreServices";
 import { ownComputerName } from "./devices/computerName";
 import { type CoreDispatch, createCoreDispatcher } from "./dispatcher";
+import { asMade, onceOnDisk } from "./dispatcher/onceOnDisk";
 import { CoreEventBus } from "./events";
 import { unstepped } from "./freeze/passSteps";
-import { repairHandedOver } from "./homeMove/handOverRepair";
+import { bringKeptAside, repairHandedOver } from "./homeMove/handOverRepair";
 import {
   JoinHeldError,
   type JoinWorkOptions,
@@ -27,13 +29,17 @@ import type { ManagedPolicyOwner } from "./policy/managedPolicy";
 import { restClock } from "./restClock";
 import { createServices } from "./services";
 import { SIGN_IN_RETURN, SIGN_IN_RETURN_WORDS, SignInReturns } from "./signInReturns";
+import { dropLeftCopy } from "./standby/leftCopy";
 import { type Standbys, standbyCopies } from "./standby/wiring";
 import { giveCacheBackAtRest } from "./storage/cacheAtRest";
+import { foldLogOffThread } from "./storage/logFold";
 import { schedulePendingQueryIndexes } from "./storage/queryIndexes";
 import { recordStartAtLogin } from "./storage/startAtLoginRecord";
+import { scheduleTaskSearchIndex } from "./storage/taskSearchIndex";
+import { withinQuit } from "./usageReport/usageConnection";
 import { homeViewWindows } from "./viewWindows";
 import { holdCleanups } from "./workspace/git";
-import { nameSavedWorkAgain } from "./workspace/savedWorkRefs";
+import { findLostSaves, nameSavedWorkAgain } from "./workspace/savedWorkRefs";
 
 /**
  * The application core, entire (daemon study D1,
@@ -88,6 +94,12 @@ export type CoreOptions = {
    */
   accepted?: () => void;
   /**
+   * The stop signal nobody asked for that ended the last run on this folder
+   * (docs/run.md, "A stop nobody asked for"): the first mate hears of it once.
+   */
+  unaskedStop?: UnaskedStop;
+  progress?: (step: import("@shared/startStep").StartStep) => void;
+  /**
    * This computer's own work service a move put beside the first mate
    * (docs/devices.md, "Work a move left beside the first mate"): stopped and
    * taken over before the record opens. Absent, nothing is looked for.
@@ -125,8 +137,9 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
   // the records and the crew, and only this computer's window, opened
   // beside it in another program, touches the desktop (docs/run.md, "The
   // window opened beside it"). So its own Dock call does nothing, it posts
-  // no notification, and a page's file picker, a Secrets recovery's pickers
-  // and a panel's picture are the window's to take.
+  // no notification, and a page's file picker, a Secrets recovery's pickers,
+  // a panel's picture and, on Linux, Copy value's write are the window's to take,
+  // and on a Windows PC the window owns the prompt that confirms the person.
   const ownWindow = options.startedByCommand
     ? new OwnWindow((asked) => events.emit("inf:own-window:ask", asked))
     : undefined;
@@ -149,12 +162,25 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
               }
             : {}),
           // This program draws no panel: the window beside it photographs its own.
-          capture: { capturePanel: (input) => ownWindow.capturePanel(input) },
-          ...(given.secrets?.recovery?.atPaths
+          capture: { capturePanel: (input, signal) => ownWindow.capturePanel(input, signal) },
+          ...(given.secrets
             ? {
                 secrets: {
                   ...given.secrets,
-                  recovery: besideRecovery(ownWindow, given.secrets.recovery.atPaths),
+                  ...(given.secrets.recovery?.atPaths
+                    ? { recovery: besideRecovery(ownWindow, given.secrets.recovery.atPaths) }
+                    : {}),
+                  ...(given.secrets.authentication
+                    ? { authentication: ownWindow.confirmation(given.secrets.authentication) }
+                    : {}),
+                  ...(given.secrets.clipboard
+                    ? {
+                        clipboard: ownWindow.secretClipboard(
+                          given.secrets.clipboard,
+                          given.app.platform,
+                        ),
+                      }
+                    : {}),
                 },
               }
             : {}),
@@ -198,7 +224,9 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
     ...(options.policy ? { policy: options.policy } : {}),
     ...(options.computerLanguage ? { computerLanguage: options.computerLanguage } : {}),
     ...(paused ? { paused } : {}),
+    ...(options.progress ? { progress: options.progress } : {}),
     ...(options.accepted ? { accepted: options.accepted } : {}),
+    ...(options.unaskedStop ? { unaskedStop: options.unaskedStop } : {}),
   }).catch((caught: unknown) => {
     letCleanupsRun();
     throw caught;
@@ -296,11 +324,20 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
   // (docs/freeze-recorder.md, "Work outside the pass"): its synchronous start
   // here, and a queued request's handler as `handler:` in `catalogDispatch`.
   const step = services.step ?? unstepped;
-  const dispatch = ((channel, rawArgs, actor, viewer) =>
+  const stepped = ((channel, rawArgs, actor, viewer) =>
     step(`message:${channel}`, () => answer(channel, rawArgs, actor, viewer), {
       tally: true,
     })) as CoreDispatch;
-  services.firstmate.bindAppDispatch(dispatch);
+  const dispatch = onceOnDisk(stepped, services.onDisk);
+  // The first mate's tool waits for the disk around what it asks for here (`session/onceOnDisk.ts`),
+  // and a wait inside it would have a change that is made read as failed.
+  services.firstmate.bindAppDispatch(stepped);
+  // A card's press starts these and moves on, so its own wait can end before they save: each
+  // hears its change as made once the disk holds it, or once every window is told it may not.
+  const pressed = ((channel, rawArgs, actor, viewer) =>
+    asMade(dispatch(channel, rawArgs, actor, viewer), () =>
+      events.emit("inf:save:unconfirmed", {}),
+    )) as CoreDispatch;
   const stopAppPanels = watchAppPanels({
     subscribe: (sink) => events.subscribe(sink),
     keptJobs: (listener) => services.keptRunning.onChange(listener),
@@ -312,8 +349,9 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
   if (host.presence.commandLogin)
     recordStartAtLogin(services.paths.userData, host.presence.commandLogin.get());
   else if (!ownWindow) recordStartAtLogin(services.paths.userData, host.presence.getStartAtLogin());
-  services.projectSetups.bindDispatch(dispatch);
-  services.projectChanges.bindDispatch(dispatch);
+  services.projectSetups.bindDispatch(pressed);
+  services.projectChanges.bindDispatch(pressed);
+  services.settingPress.bindDispatch(pressed, () => standbys !== undefined && !remoteOff());
   // Each project's address is read against git in the background, so a
   // folder or a git that does not answer never keeps the door shut: a run
   // opens its door only once this returns (INF-4622).
@@ -330,22 +368,53 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
     void repairHandedOver(host.app.userDataDir, (line) => console.warn(`[devices] ${line}`)).catch(
       () => {},
     );
+  // A copy of the record left by a work service that is gone from beside the
+  // first mate goes, in the background, since a large one takes a minute.
+  if (!paused) {
+    const log = (line: string) => console.warn(`[devices] ${line}`);
+    void dropLeftCopy(host.app.userDataDir, log).catch((error: unknown) =>
+      // i18n-exempt: a line of the app's own log, never shown
+      log(`could not delete the copy left here, tried again at the next start: ${String(error)}`),
+    );
+  }
+  // The kept working files an earlier version's hand-over set aside come back
+  // to the folder Settings lists, and the hourly pass ends those due.
+  if (!paused)
+    void bringKeptAside(
+      host.app.userDataDir,
+      (taskId) => services.savedOutsideData.readAgain(taskId),
+      (line) => console.warn(`[devices] ${line}`),
+    ).catch(() => {});
   // Saved work whose ref is gone from its project's folder is named again,
   // in the background (docs/task-record.md, "Saved work named again").
   const savedWork = new AbortController();
   if (!services.recordReader.available) letCleanupsRun();
+  const savedWorkIn = {
+    folderOf: (repoId: string | null) =>
+      repoId ? services.repos.get(repoId)?.path : services.paths.defaultWorkspaceDir,
+    signal: savedWork.signal,
+    log: (line: string) => console.info(line),
+  };
   const nameSavedWork = () =>
     void nameSavedWorkAgain({
+      ...savedWorkIn,
       page: (after, limit) => services.recordReader.savedWork(after, limit),
-      folderOf: (repoId) =>
-        repoId ? services.repos.get(repoId)?.path : services.paths.defaultWorkspaceDir,
-      signal: savedWork.signal,
-      log: (line) => console.info(line),
     })
+      .then(async () =>
+        findLostSaves({
+          ...savedWorkIn,
+          lost: await services.recordReader.lostSaves(),
+          found: (taskId, save) => services.tasks.placement.nameLostSave(taskId, save),
+        }),
+      )
       .catch((caught) => {
         if (!savedWork.signal.aborted) console.warn("[workspace] saved work was not read:", caught);
       })
       .finally(letCleanupsRun);
+  const stopLogFold = foldLogOffThread(services.recordDatabase, {
+    repeat: restClock.every,
+    log: (line) => console.warn(line),
+  });
   // Build any new or changed optional query indexes after the core starts
   // running so first starts after updates never stall database open (INF-9443, INF-9464).
   const cancelDeferredIndexes = paused
@@ -362,6 +431,18 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
           : {}),
         log: (line) => console.info(line),
       });
+  // The record's word index fills and catches up in small steps after the
+  // core starts, written in the record process where there is one
+  // (docs/task-record.md, "Searching the record by its words").
+  const searchIndex = services.tasks.searchIndex;
+  const cancelSearchIndex =
+    paused || !searchIndex
+      ? () => {}
+      : scheduleTaskSearchIndex(searchIndex, {
+          log: (line) => console.info(line),
+          open: () => services.recordDatabase.open,
+          reader: services.recordReader,
+        });
   const stopCacheRest = giveCacheBackAtRest(services.recordDatabase, {
     repeat: restClock.every,
     log: (line) => console.info(line),
@@ -376,7 +457,10 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
       // even when the shell's limit ends the process before it finishes.
       services.runNote.end();
       cancelDeferredIndexes();
+      cancelSearchIndex();
       stopCacheRest();
+      const logFolded = stopLogFold();
+      const startReads = services.stopStartReads();
       savedWork.abort();
       letCleanupsRun();
       // The health log dates the quit and the sign-in on file first, so a
@@ -390,6 +474,7 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
       services.corrections?.stop();
       services.tagging?.stop();
       services.stopWorkPresentation();
+      services.stopAsks();
       services.scheduler.stop();
       // An attach still in flight would make the first mate's folders after the quit.
       const firstmate = services.firstmate.dispose();
@@ -404,23 +489,25 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
       services.taskProtocol.dispose();
       services.quota.stop();
       const usageSent = services.stopLivenessSweep();
-      services.personal.dispose();
+      const panels = withinQuit(services.personal.dispose());
       // The query process holds a read snapshot while it runs: stop it.
       services.sql.dispose();
+      services.agentSqlService.dispose();
       const records = services.recordReader.dispose();
       stopSendingCustom();
       services.deviceSignIns.dispose();
       services.automaticPlacement.dispose();
       services.loadLine.dispose();
+      const lineWritten = services.loadLine.written();
       services.stopCrewWatch();
       services.computerLoads.dispose();
       services.computerResourceFeed.dispose();
       services.computerResources.dispose();
+      services.computers.dispose();
       services.devices.dispose();
       services.nearbyMacs.dispose();
       services.homeAnnouncement.dispose();
       services.stopPhoneDoor();
-      services.privacyWatch?.dispose();
       // The freeze recorder's threads write in the app folder until they end, so the quit waits for them.
       const freezeStopped = services.freezeRecorder?.stop();
       // A clean quit is not a crash, however early it comes (Step 5).
@@ -437,8 +524,14 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
         records,
         catalog,
         usageSent,
+        logFolded,
+        startReads,
+        panels,
+        lineWritten,
         freezeStopped,
-      ]).then(() => services.stopGitRoute());
+      ])
+        .then(() => services.placed.answersWritten())
+        .then(() => services.stopGitRoute());
     },
   };
 }

@@ -17,7 +17,7 @@ import {
 } from "../../../tests/helpers/crewHarness";
 import { SettingsStore } from "../storage/settingsStore";
 import { forgeAuthRequired } from "../workspace/forgeAuth";
-import { startHomeForges } from "./homeForges";
+import { accountOpening, startHomeForges } from "./homeForges";
 
 fakeCrewTimersEachTest();
 
@@ -113,5 +113,144 @@ describe("a Bitbucket sign-in at the home", () => {
     expect(cards().some((card) => card.id === forgeSignInCardId(HOST))).toBe(false);
     expect(sessions.open).toHaveBeenCalledTimes(1);
     expect(await forges.signIns.token(HOST)).toBe(NEW_KEY);
+  });
+});
+
+// INF-18500's approved plan, part logs-once: the home keeps a finished job's log "by sign-in".
+// A host's first account is always kept under the host's name, so the key alone would hand one
+// account's kept logs to the next.
+describe("the stamp a project's kept answers are held under", () => {
+  it("stays through later reads, and changes when another account signs in on the host", async () => {
+    const accounts: Record<string, string> = {
+      [FIRST_KEY]: "{7c1f2a3e-0001-4b7e-9d43-1f0f2b9a7c11}",
+      [NEW_KEY]: "{7c1f2a3e-0002-4b7e-9d43-1f0f2b9a7c11}",
+    };
+    vi.stubEnv("INFINITARY_BITBUCKET_API_URL", API);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (_input, init) => {
+        const token = new Headers(init?.headers).get("Authorization")?.replace(/^Bearer /, "");
+        return Response.json({ type: "user", nickname: "octo", uuid: accounts[token ?? ""] });
+      }),
+    );
+    const ctx = setup(fakeCrewmate());
+    const forges = startHomeForges({
+      host: {
+        app: { packaged: false, appDir: ctx.paths.fleetDir, resourcesDir: ctx.paths.fleetDir },
+      } as unknown as Pick<HostCapabilities, "app">,
+      paths: ctx.paths,
+      repos: ctx.repos,
+      push: () => {},
+    });
+    const project = {
+      path: "/unused",
+      origin: ORIGIN,
+      host: { kind: "bitbucket", name: HOST },
+    } as Parameters<typeof forges.forgeFor>[0];
+    const stamp = () => forges.forgeFor(project).signInStamp?.();
+    expect(stamp()).toBeUndefined();
+    await forges.signIns.signInWithKey({ kind: "bitbucket", address: HOST, key: FIRST_KEY });
+    const first = stamp();
+    expect(first).toContain(accounts[FIRST_KEY]);
+    expect(stamp()).toBe(first);
+    forges.signIns.signOut(HOST);
+    expect(stamp()).toBeUndefined();
+    await forges.signIns.signInWithKey({ kind: "bitbucket", address: HOST, key: NEW_KEY });
+    expect(stamp()).toContain(accounts[NEW_KEY]);
+  });
+});
+
+// The task's Add project rule (docs/forge.md, "Several accounts on one host"):
+// no account opens it, ask to sign in; one does, use it; several do, use the
+// only one that can push, else ask.
+describe("the account a pasted project is added with", () => {
+  const personal = { user: "583231", login: "octo" };
+  const work = { user: "7310442", login: "octo-work" };
+  it("is none when no account opens it", () => {
+    expect(accountOpening([])).toEqual({ kind: "none" });
+  });
+  it("is the one account that opens it, even one that cannot push", () => {
+    expect(accountOpening([{ ...work, canPush: false }])).toEqual({
+      kind: "use",
+      account: "7310442",
+    });
+  });
+  it("is the only one of several that can push", () => {
+    expect(
+      accountOpening([
+        { ...personal, canPush: false },
+        { ...work, canPush: true },
+      ]),
+    ).toEqual({ kind: "use", account: "7310442" });
+  });
+  it("asks when several can push, or none of several can", () => {
+    const both = { kind: "choose", accounts: [personal, work] };
+    expect(
+      accountOpening([
+        { ...personal, canPush: true },
+        { ...work, canPush: true },
+      ]),
+    ).toEqual(both);
+    expect(accountOpening([{ ...personal, canPush: false }, { ...work }])).toEqual(both);
+  });
+});
+
+// Several accounts on one host (docs/forge.md): a read that failed for another reason than not finding the
+// project says nothing about that account, so Add project neither picks the other account nor
+// says none can open it.
+describe("the account a pasted project is added with, read from the host", () => {
+  const SECOND_KEY = "ATATT3xFfGF0disposable_second-key=8C9D0E1F";
+  const users: Record<string, { nickname: string; uuid: string }> = {
+    [FIRST_KEY]: { nickname: "octo", uuid: "{5f1c2a3b-0000-4000-8000-000000000001}" },
+    [SECOND_KEY]: { nickname: "octo-work", uuid: "{5f1c2a3b-0000-4000-8000-000000000002}" },
+  };
+  async function twoAccounts(secondRead: number) {
+    vi.stubEnv("INFINITARY_BITBUCKET_API_URL", API);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const token = new Headers(init?.headers).get("Authorization")?.replace(/^Bearer /, "");
+        const user = token ? users[token] : undefined;
+        if (!user) return Response.json({ type: "error" }, { status: 401 });
+        if (String(input) === `${API}/user`) return Response.json({ type: "user", ...user });
+        if (String(input).startsWith(`${API}/repositories/field-team/field-notes`))
+          return token === FIRST_KEY
+            ? Response.json({ full_name: "field-team/field-notes", is_private: true })
+            : Response.json({ type: "error" }, { status: secondRead });
+        return Response.json({ type: "error" }, { status: 404 });
+      }),
+    );
+    const ctx = setup(fakeCrewmate());
+    const forges = startHomeForges({
+      host: {
+        app: { packaged: false, appDir: ctx.paths.fleetDir, resourcesDir: ctx.paths.fleetDir },
+      } as unknown as Pick<HostCapabilities, "app">,
+      paths: ctx.paths,
+      repos: ctx.repos,
+      push: () => {},
+    });
+    for (const key of [FIRST_KEY, SECOND_KEY])
+      expect(await forges.signIns.signInWithKey({ kind: "bitbucket", address: HOST, key })).toEqual(
+        { ok: true, host: HOST },
+      );
+    return forges;
+  }
+  it("is unknown when the other account's read failed", async () => {
+    const forges = await twoAccounts(500);
+    expect(await forges.accountToAdd(ORIGIN)).toEqual({ kind: "unknown", host: HOST });
+  });
+  it("is the account that can open it when the host refuses the other account the project", async () => {
+    const forges = await twoAccounts(403);
+    expect(await forges.accountToAdd(ORIGIN)).toEqual({
+      kind: "use",
+      account: users[FIRST_KEY]?.uuid,
+    });
+  });
+  it("is the account that can open it when the other's read found nothing", async () => {
+    const forges = await twoAccounts(404);
+    expect(await forges.accountToAdd(ORIGIN)).toEqual({
+      kind: "use",
+      account: users[FIRST_KEY]?.uuid,
+    });
   });
 });

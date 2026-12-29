@@ -16,7 +16,7 @@ import { REACT_PROMPT_MARKER, SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
 import { reportLine, startedLine, taskKey, taskKeys } from "./rails";
-import { timeRecordPlaces } from "./recordPlaces";
+import { PLACE_LIMIT_CPU_MS, timeRecordPlaces } from "./recordPlaces";
 import { readSavedData } from "./savedData";
 import {
   FREEZE_BURST_TITLES,
@@ -51,7 +51,8 @@ import { typeInto } from "./windowKeys";
  * processor time, so the wait check in `pnpm check` covers it instead
  * (scripts/main-thread-waits.ts).
  *
- * Promised result: no recorded stall reaches the line. Data: the captain's
+ * Promised result: no recorded stall reaches the line, and no place the app
+ * repeats at rest reaches its own limit. Data: the captain's
  * readings (captainSizedRecord.ts), plus the reported nine-start burst and
  * one local-only project whose change merges with a required action.
  * Completion signals: every start and first report, retained window input,
@@ -82,7 +83,8 @@ type Step = { at: number; doing: string };
 
 /**
  * One stall in words: its processor time, what the journey was doing, its
- * call path, innermost first, and when the watchdog read that path.
+ * call path, innermost first, when the watchdog read that path, and how fast
+ * the computer ran.
  */
 const described = (line: FreezeLine, steps: readonly Step[]) =>
   `${line.cpuMs} ms of processor time in ${line.wallMs} ms, ${
@@ -92,7 +94,18 @@ const described = (line: FreezeLine, steps: readonly Step[]) =>
       .slice(0, 8)
       .map((frame) => `${frame.name} (${frame.file}:${frame.line})`)
       .join(" <- ") || "no call path"
-  }${readAt(line)}`;
+  }${readAt(line)}${speedAt(line)}`;
+
+/**
+ * How long the recorder's fixed speed probe took around the stall, so a reader
+ * of a failure tells a slower computer from more work.
+ */
+const speedAt = (line: FreezeLine) =>
+  line.speed
+    ? `, speed probe ${line.speed.beforeNs} ns before it${
+        line.speed.afterNs === undefined ? "" : ` and ${line.speed.afterNs} ns after`
+      }, ${line.speed.fastestNs} ns at its fastest`
+    : "";
 
 /**
  * When the watchdog asked for the stall's call path after the stall began,
@@ -107,9 +120,10 @@ const readAt = (line: FreezeLine) =>
       } ms later${line.uncertain ? ` (${line.uncertain})` : ""}`
     : "";
 
-/** The minute pass's step the stall fell in, as the recorder tagged it (docs/freeze-recorder.md). */
+/** The step the stall fell in and what set it off, as the recorder tagged them (docs/freeze-recorder.md). */
 const passStep = (line: FreezeLine) => {
-  const running = line.step?.running ? ` in step ${line.step.running}` : "";
+  const setOff = line.step?.triggers?.length ? `, set off by ${line.step.triggers.join(", ")}` : "";
+  const running = line.step?.running ? ` in step ${line.step.running}${setOff}` : "";
   const unsettled = line.step?.unsettled?.length
     ? ` with ${line.step.unsettled.join(", ")} unsettled`
     : "";
@@ -117,9 +131,9 @@ const passStep = (line: FreezeLine) => {
 };
 
 test("the main thread never spends 250 ms of its own processor time at once on a record the captain's size", async () => {
-  // Seeding 909,810 events and 21,205 tasks through the one writer takes
-  // about three minutes on a Mac and longer on a shared runner; the places
-  // at rest, passes, turns, starts and the merge take about two more.
+  // Seeding 909,810 events and 21,205 tasks takes about a minute on a Mac and
+  // up to three on a slow shared runner; the places at rest, passes, turns,
+  // starts and the merge take about two more.
   test.setTimeout(600_000);
   const userDataDir = scratchDir("infinitary-freeze-journey-");
   // The seed hands this worker's event loop a turn between its transactions,
@@ -149,7 +163,7 @@ test("the main thread never spends 250 ms of its own processor time at once on a
   );
   // The places the app repeats at rest, timed on the record before the app
   // opens it (recordPlaces.ts), printed on every run so a place that grows
-  // shows before it reaches the line.
+  // shows before it reaches its limit.
   const places = await timeRecordPlaces(userDataDir);
   for (const reading of places)
     console.log(
@@ -187,11 +201,17 @@ test("the main thread never spends 250 ms of its own processor time at once on a
   const steps: Step[] = [];
   const step = (doing: string) => steps.push({ at: Date.now(), doing });
   step("while the app started");
+  const launchedAt = Date.now();
   const app = await launchApp({
     userDataDir,
     withMockProvider: true,
     scenarios: [freezeMerge()],
     env: { ...SHORT_TICK, INFINITARY_FREEZE_RECORDER: "1" },
+  });
+  // Requests that arrived during the launch are replayed at once, stamped now.
+  let firstRequestAt: number | undefined;
+  app.mockProvider?.recordRequests(() => {
+    firstRequestAt ??= Date.now();
   });
   // A pass whose synchronous run reaches the freeze line names itself on the
   // app's own output (docs/architecture.md, "[ticker] <name>").
@@ -221,11 +241,31 @@ test("the main thread never spends 250 ms of its own processor time at once on a
       )
       .toBeGreaterThan(0);
 
+    // The mascot reads idle while a message still waits for the app's source
+    // facts, so each message waits for its own request to reach the provider:
+    // only then is its turn inside the steps it is timed under.
+    const provider = app.mockProvider;
+    if (!provider) throw new Error("The freeze journey needs its scripted provider");
     for (const piece of ["the history", "the open messages", "the board"]) {
       step(`in the first mate's turn about ${piece}`);
-      await say(page, `${REACT_PROMPT_MARKER}: how is ${piece} going?`);
+      const asked = `how is ${piece} going?`;
+      const saidAt = Date.now();
+      await say(page, `${REACT_PROMPT_MARKER}: ${asked}`);
+      await expect
+        .poll(() => provider.requestBodies().some((body) => body.includes(asked)), {
+          timeout: 60_000,
+        })
+        .toBe(true);
+      console.log(
+        `[freeze journey] the message about ${piece} reached the provider ${Date.now() - saidAt} ms after it was sent`,
+      );
       await waitForFirstmateIdle(page);
     }
+    console.log(
+      `[freeze journey] the first mate's first request went out ${
+        firstRequestAt === undefined ? "never" : `${firstRequestAt - launchedAt} ms`
+      } after the app started`,
+    );
     // Starting a crewmate and opening it (INF-2297, the captain's "Starting a
     // task froze the app for half a second"): every start-path stall the
     // captain's record held - preparing the first turn, the brief's inbox
@@ -418,8 +458,11 @@ test("the main thread never spends 250 ms of its own processor time at once on a
     expect({
       stalls: frozen.map((line) => described(line, steps)),
       atRest: places
-        .filter((reading) => reading.cpuMs >= FREEZE_LINE_CPU_MS)
-        .map((reading) => `${reading.place}: ${reading.cpuMs} ms; ${reading.did}`),
+        .filter((reading) => reading.cpuMs >= PLACE_LIMIT_CPU_MS[reading.place])
+        .map(
+          (reading) =>
+            `${reading.place}: ${reading.cpuMs} ms, its limit ${PLACE_LIMIT_CPU_MS[reading.place]} ms; ${reading.did}`,
+        ),
     }).toEqual({ stalls: [], atRest: [] });
   } finally {
     await app.close();

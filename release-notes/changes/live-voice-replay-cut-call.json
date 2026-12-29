@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "live-voice-replay-cut-call",
+      "reason": "This change makes the hand-run live voice replay fail a voice whose call the provider ended early and list the requests it never spoke; it does not change Infinitary's behavior for a person."
+    }
+  ]
+}

@@ -3,9 +3,11 @@ import { seedTask } from "@core/tasks/seedTask";
 import { TaskProtocol } from "@core/tasks/taskProtocol";
 import { TaskService } from "@core/tasks/taskService";
 import type { DeviceGrant } from "@shared/devices";
+import type { TaskBoard, TaskBoardRead } from "@shared/tasks";
 import { afterEach, describe, expect, it } from "vitest";
 import { home } from "../../../tests/helpers/connectionHome";
 import { pickFrom, seededRandom } from "../../../tests/helpers/seededRandom";
+import { taskProtocolFixture } from "../../../tests/helpers/taskProtocol";
 import { dialHome } from "../devices/dial";
 import { HomeLink } from "../devices/homeLink";
 import type { CoreDispatch } from "../dispatcher";
@@ -145,6 +147,62 @@ describe("a read the view already holds", () => {
     expect(again).toEqual(JSON.parse(JSON.stringify(detail("harbour"))));
   });
 
+  // INF-17207: a board carries the moment it was read, so no answer has the
+  // digest of the one before; keeping it wrote and digested a long record's
+  // whole board on the main thread at each read for nothing.
+  it("asks for the board whole each time, naming no digest of one it could never hear again", async () => {
+    const f = taskProtocolFixture();
+    f.tasks.create({
+      id: "harbour",
+      title: "Chart the harbour soundings",
+      prompt: "Match every sounding to the survey.",
+      repoId: "r1",
+    });
+    const dispatch = (async (channel, args) => {
+      if (channel === "inf:tasks:board") {
+        f.tick();
+        return f.protocol.boardRead((args as [TaskBoardRead?])[0]);
+      }
+      throw new Error(`Rejected ${channel}`);
+    }) as CoreDispatch;
+    const at = await home({ dispatch });
+    const view = viewLink(await at.join());
+    await inReach(view.link);
+
+    const first = await view.link.invoke("inf:tasks:board", []);
+    const again = await view.link.invoke("inf:tasks:board", []);
+    await view.link.invoke("inf:tasks:board", [{ closed: false }]);
+    await view.link.invoke("inf:tasks:board", [{ closed: false }]);
+
+    const asked = view.sent.filter((frame) => frame.t === "invoke");
+    expect(asked).toHaveLength(4);
+    for (const frame of asked) expect(frame).not.toHaveProperty("held");
+    // Nothing was written between the two, and the answers still differ.
+    expect(again).not.toEqual(first);
+    expect((again as TaskBoard).tasks).toEqual(JSON.parse(JSON.stringify(f.fresh().tasks)));
+    f.protocol.dispose();
+    f.db.close();
+  });
+
+  // docs/private-details.md, "Showing a secret": the window holds a shown value only until Esc.
+  it("keeps no hidden secret's value once the window has it", () => {
+    const answers = new HeldAnswers();
+    // A demo key file, long enough that any other read's answer would be kept.
+    const shown = {
+      ref: "q8Yt",
+      value: `-----BEGIN PRIVATE KEY-----\n${"ZGVtbyBrZXkgb25seQ".repeat(20)}\n-----END PRIVATE KEY-----`,
+      places: [],
+    };
+    const ask = ["harbour", { ref: "q8Yt" }];
+    answers.read("inf:tasks:crewmate:result", ask).answered({ value: { text: shown.value } });
+    expect(answers.texts()).toHaveLength(1);
+
+    expect(answers.read("inf:tasks:secret", ask).answered({ value: shown })).toEqual(shown);
+
+    expect(answers.texts()).toHaveLength(1);
+    expect(answers.read("inf:tasks:secret", ask).digest).toBeUndefined();
+  });
+
   it("names no digest to a home that does not list the change, which answers every read whole", async () => {
     const { detail } = records();
     const dispatch = (async (channel, args) => {
@@ -178,7 +236,8 @@ const READS_PER_CASE = 12;
  * An answer a read may get: shapes real answers take (records, rows, words),
  * widened to JSON's edges - keys that read as numbers, `__proto__`, characters
  * outside the basic plane and a lone surrogate, numbers JSON writes in
- * exponent form, an empty value and absent fields.
+ * exponent form, an empty value and absent fields. A record's own list is now
+ * and then as long as a busy task's timeline, which the home writes in pieces.
  */
 function answerFrom(next: () => number, depth = 0): unknown {
   const pick = Math.floor(next() * (depth > 2 ? 5 : 8));
@@ -187,6 +246,8 @@ function answerFrom(next: () => number, depth = 0): unknown {
   if (pick === 2) return pickFrom(next, [true, false, null]);
   if (pick === 3) return "x".repeat(Math.floor(next() * 2_000));
   if (pick === 4) return undefined;
+  if (pick === 5 && depth === 1 && next() < 0.2)
+    return Array.from({ length: 40 + Math.floor(next() * 80) }, () => answerFrom(next, 3));
   if (pick === 5)
     return Array.from({ length: Math.floor(next() * 6) }, () => answerFrom(next, depth + 1));
   const keys = ["id", "title", "2", "10", "__proto__", "notes", "été"];

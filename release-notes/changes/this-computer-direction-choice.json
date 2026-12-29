@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "this-computer-direction-choice",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Activity says which computer a standing direction chose in your language",
+      "body": "When a standing direction decides which computer a task starts on, its line in Activity is now in your app's language, with no Noted: in front. When the direction sends the task to the computer where your first mate lives, the line says this computer in lowercase instead of the English This computer in the middle of the sentence. Another computer's window still names it by that computer's name.",
+      "picture": {
+        "dark": "this-computer-direction-choice-dark.webp",
+        "light": "this-computer-direction-choice-light.webp",
+        "alt": "The Activity panel with a task's line shown whole beside it: Automatic chose this computer, following your standing direction, quoting the direction, with this computer in lowercase."
+      },
+      "noDocsSite": "The page on your other computers already says a task's Activity names the direction it followed, and no page quotes the line's words, so none needs to change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

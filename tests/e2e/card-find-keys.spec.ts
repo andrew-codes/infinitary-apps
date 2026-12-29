@@ -5,7 +5,7 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
 import { promptInput } from "./prompt";
-import { nowFrame } from "./rails";
+import { dockBody } from "./rails";
 import { showCard, shownEntry, stageAtRest } from "./stack";
 import { focusOn, pressWindowKey, typeInto } from "./windowKeys";
 
@@ -105,8 +105,15 @@ test("Vim's / opens Find, Enter leaves for the card, and n and ⇧N step", async
       await expect(promptInput(page)).toBeFocused();
       await pressWindowKey(app, "Escape");
       await expect(promptInput(page)).not.toBeFocused();
+      // The Tasks dock starts collapsed and the key opens it itself, so its
+      // page is read as it stands: `nowFrame` would click the dock's chevron
+      // in the window's page while the key is still on its way, and that
+      // click takes the focus the key gave the search.
+      const tasks = page.locator('[data-side-panel="now"]');
+      await expect(tasks).toHaveAttribute("data-side-panel-collapsed", "");
       await pressWindowKey(app, "/");
-      await expect(nowFrame(page).locator("[data-now-query]")).toBeFocused();
+      await expect(dockBody(page, "now").locator("[data-now-query]")).toBeFocused();
+      await expect(tasks).not.toHaveAttribute("data-side-panel-collapsed", "");
     });
   } finally {
     await close();

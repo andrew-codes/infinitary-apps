@@ -2,7 +2,6 @@ package com.getinfinitary.app.journeys
 
 import android.graphics.Point
 import android.graphics.Rect
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -19,13 +18,15 @@ import java.util.regex.Pattern
 /**
  * The `cards-form` part (scripts/android-test-plan.ts), what the iPhone's `testCardForm` checks: a card's body runs
  * inside its boundary, where an effect, the network, its parent and native code all refuse it, its scripts find no
- * WebRTC connection to make in its frame or in frames they make, and a press that tries to leave the card goes nowhere;
+ * WebRTC connection to make in its frame or in frames they make, its own library runs the compiled engine it names, and a
+ * press that tries to leave the card goes nowhere;
  * the card's own controls keep a full touch area; the default choice waits for the
  * required answer; a sideways swipe on the head or the body changes cards, while a sideways drag on the body's own slider
  * moves the slider, one straight up from it scrolls the card and leaves the slider as it was, and an upward drag leaves
  * the card where it is; a held press on a choice's words picks it; the answers and the staged value given before
  * paging away and back leave together with the choice; and a card's choices and a note's button take no press until
- * its body has drawn, then light, and the default still waits for the body's required answer.
+ * its body has drawn, then light, and the default still waits for the body's required answer. Revising the same
+ * decision keeps its height but withholds the signal and the default until the replacement draws.
  *
  * Data: the disposable test home's cards fixture: the harbour choice with its required question, slider and staged
  * chart, the chart card and the tide note; then a crewmate's decision and note whose bodies wait for their project
@@ -72,16 +73,18 @@ class CardsFormJourney : Journey() {
         val heard = before.getJSONArray("webrtc")
         assertTrue("The body's WebRTC line never read $WEBRTC_REFUSED; its server heard $heard\n${dump()}", webRtc.isSuccess)
         assertEquals("The body's WebRTC server heard $heard", 0, heard.length())
+        // INF-17658's plan, section 3: the body's own library runs the compiled engine it names, and is given no other file.
+        reveal(By.text(ENGINE_COUNTED), "the body's engine line", timeout = 20_000)
         assertEquals("Nothing left the body before a press", 0, before.getInt("leaks"))
         eventually("The shown card is marked seen on the computer") { channels().contains("inf:cards:seen-update") }
-        reveal(By.text("Try to leave the card"), "the body's leave button").click()
+        reveal(By.text("Try to leave the card"), "the body's leave button").tapWhenStill()
         // A loaded body cannot navigate away or reach the loopback address; the form below still works.
         reveal(By.text(BOUNDARY), "the boundary words after the leave press")
         assertEquals("A press that tries to leave the card leaks nothing", 0, home("card-state", method = "GET").getInt("leaks"))
         assertTrue("Nothing was chosen\n${dump()}", "inf:cards:act" !in channels())
 
         // The default choice waits for the required harbour.
-        reveal(By.res("card-action-choose"), "the default choice").click()
+        reveal(By.res("card-action-choose"), "the default choice").tapWhenStill()
         seeText("Answer each required question first.")
         assertTrue("A refused default sends no choice", home("card-state", method = "GET").isNull("choice"))
 
@@ -92,11 +95,11 @@ class CardsFormJourney : Journey() {
         // A sideways swipe on the head brings the next card, and one inside the body the card before.
         val first = place()
         swipe(requireVisible(By.res("card-title").text(choice), "the choice's title").visibleBounds.centerY(), 0.9f, 0.1f)
-        settleOn(chart, leaving = first)
+        waitForRow(chart) { place() != first }
         val body = requireVisible(By.clazz("android.webkit.WebView").hasDescendant(By.text(CHART_WORDS)), "the chart card's body")
         val second = place()
         swipe(body.visibleBounds.top + dp(24), 0.3f, 0.95f)
-        settleOn(choice, leaving = second)
+        waitForRow(choice) { place() != second }
         picture("card-row")
 
         // A drag that starts on the body's own slider moves the slider and never the card. The finger rests on the slider
@@ -107,7 +110,7 @@ class CardsFormJourney : Journey() {
         val from = Point(depth.left + depth.width() * 8 / 10, depth.centerY())
         val to = depth.left + depth.width() / 20
         device.swipe(arrayOf(from, from) + (1..12).map { Point(from.x + (to - from.x) * it / 12, from.y) }, 10)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         assertEquals("A drag on the body's slider changed cards\n${dump()}", choiceCard, shownCard()?.resourceName)
         assertEquals("A drag on the body's slider changed cards\n${dump()}", shownPlace, place())
         val moved = requireVisible(By.text(Pattern.compile("Chart depth (?!8$)\\d+")), "the slider at a new depth after the drag", 2_000).text
@@ -117,7 +120,7 @@ class CardsFormJourney : Journey() {
         val unscrolled = shownWords(shownColumn() ?: throw AssertionError("The choice has no column\n${dump()}"))
         val up = track.left + track.width() * 8 / 10
         device.swipe(up, track.centerY(), up, track.centerY() - 200, 40)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         assertTrue("A drag up from the slider left the card unscrolled\n${dump()}", shownColumn()?.let { shownWords(it) } != unscrolled)
         assertEquals("A drag up from the slider changed cards\n${dump()}", choiceCard, shownCard()?.resourceName)
         val after = reveal(By.text(Pattern.compile("Chart depth \\d+")), "the slider's depth after a drag up from it").text
@@ -126,16 +129,16 @@ class CardsFormJourney : Journey() {
         toTop()
         val row = requireVisible(By.res("card-row"), "the card row").visibleBounds
         device.swipe(row.centerX(), row.top + row.height() * 6 / 10, row.centerX() - 30, row.top + row.height() * 6 / 10 - 160, 40)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         assertEquals("An upward drag on the card changed cards\n${dump()}", choiceCard, shownCard()?.resourceName)
         assertEquals("An upward drag on the card changed cards\n${dump()}", shownPlace, place())
 
         // A finger held on a choice's words picks it, however long it stays down; the tap on North Basin then moves
         // the pick, so the answer that leaves is North Basin.
-        reveal(By.text("South Basin"), "South Basin").click(1_500)
+        reveal(By.text("South Basin"), "South Basin").tapWhenStill(1_500)
         home("draft-wait", body = """{"card":"choice","answers":{"harbour":["south"]}}""")
-        reveal(By.text("North Basin"), "North Basin").click()
-        reveal(By.text("Move the marker"), "the marker button").click()
+        reveal(By.text("North Basin"), "North Basin").tapWhenStill()
+        reveal(By.text("Move the marker"), "the marker button").tapWhenStill()
         reveal(By.text("Marker inside the harbour"), "the moved marker")
         // The phone's draft holds the pick before paging can rebuild the body.
         home("draft-wait", body = """{"card":"choice","answers":{"harbour":["north"]}}""")
@@ -146,7 +149,7 @@ class CardsFormJourney : Journey() {
         chevron(next = false)
         cardTitle(choice)
 
-        reveal(By.res("card-action-choose"), "the default choice").click()
+        reveal(By.res("card-action-choose"), "the default choice").tapWhenStill()
         assertTrue("The chosen card left Home\n${dump()}", waitForGone(By.res(choiceCard)))
         val past = eventually("The computer recorded the choice") { home("card-state", method = "GET").optJSONObject("choice") }
         val answers = past.getJSONArray("answers")
@@ -166,28 +169,50 @@ class CardsFormJourney : Journey() {
         home("card-action-held")
         val send = requireVisible(By.res("card-action-send"), "the undrawn decision's default")
         val wait = requireVisible(By.res("card-action-wait"), "the undrawn decision's Not now")
+        assertTrue("The held decision reported readiness", !device.hasObject(By.res("frame-drawn")))
         picture("card-form-undrawn-decision")
         assertTrue("The default takes a press before its body drew\n${dump()}", !send.isEnabled)
         assertTrue("Not now takes a press before its body drew\n${dump()}", !wait.isEnabled)
-        wait.click()
+        wait.tapWhenStill()
         showCard(note)
         val gotIt = requireVisible(By.res("note-done"), "the undrawn note's button")
+        assertTrue("The held note reported readiness", !device.hasObject(By.res("frame-drawn")))
         picture("card-form-undrawn-note")
         assertTrue("The note's button takes a press before its body drew\n${dump()}", !gotIt.isEnabled)
-        gotIt.click()
-        device.waitForIdle()
+        gotIt.tapWhenStill()
+        CardNodes.awaitSettled()
         assertEquals("A press before the body drew sent a change", emptyList<String>(), sentFor(lateCards))
         home("release-card-action")
 
         reveal(By.text(late.getString("line")), "the note's words once its font loaded")
+        requireVisible(By.res("frame-drawn").hasDescendant(By.res("note-done")), "the ready note")
         eventually("The note's button never lit once its body drew") { device.findObject(By.res("note-done"))?.isEnabled }
         showCard(decision)
         eventually("The default never lit once its body drew") { device.findObject(By.res("card-action-send"))?.isEnabled }
+        requireVisible(By.res("frame-drawn").hasDescendant(By.res("card-action-send")), "the ready decision")
         picture("card-form-drawn-decision")
         // A press once the body drew reads its first answers, so the required reader still stops the default.
-        reveal(By.res("card-action-send"), "the drawn decision's default").click()
+        reveal(By.res("card-action-send"), "the drawn decision's default").tapWhenStill()
         seeText("Answer each required question first.")
         assertEquals("A refused default sent a change", emptyList<String>(), sentFor(lateCards))
+
+        toTop()
+        // A new offer replaces the WebView but keeps its place. A first mount alone cannot catch a stale draw.
+        val original = shownCard()?.resourceName ?: throw AssertionError("Missing survey frame")
+        home("hold-card-action", body = """{"channel":"inf:cards:typeface"}""")
+        val revision = home("late-font-revision")
+        home("card-action-held")
+        showCard(revision.getString("decision"))
+        assertEquals("The survey must be revised in place", original, shownCard()?.resourceName)
+        val bodyHeight = eventually("The revised survey lost the previous body's place") {
+            shownColumn()?.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds?.height()?.takeIf { it > dp(48) }
+        }
+        assertTrue("The revision inherited readiness at $bodyHeight px", !device.hasObject(By.res("frame-drawn")))
+        assertTrue("The revised default lit while its font was held", !reveal(By.res("card-action-send"), "the revised default").isEnabled)
+        home("release-card-action")
+        reveal(By.text(revision.getString("survey")), "the revised survey once its font loaded", WAIT_MS)
+        reveal(By.res("card-action-send"), "the revised default after release")
+        requireVisible(By.res("frame-drawn").hasDescendant(By.res("card-action-send").enabled(true)), "the ready revised decision")
     }
 
     /** The ids of the cards with these titles on the computer's stack. */
@@ -225,25 +250,21 @@ class CardsFormJourney : Journey() {
     private fun dp(value: Int): Int = (value * instrumentation.targetContext.resources.displayMetrics.density).toInt()
 
     /** The pager's "N of M", read fresh. */
-    private fun place(): String? =
-        runCatching { waitFor(By.res("card-pager"), 2_000)?.findObject(By.text(Pattern.compile("\\d+ of \\d+")))?.text }.getOrNull()
+    /** The shown card's place in the row: the pager's count, or the card bar's own while reading stepped the pager aside. */
+    private fun place(): String? = runCatching {
+        device.findObject(By.res("card-head-count"))?.text
+            ?: waitFor(By.res("card-pager"), 2_000)?.findObject(By.text(Pattern.compile("\\d+ of \\d+")))?.text
+    }.getOrNull()
 
     private fun chevron(next: Boolean) {
         val chevrons = requireVisible(By.res("card-pager"), "the pager").children.filter { it.isClickable }
-        (if (next) chevrons.last() else chevrons.first()).click()
+        (if (next) chevrons.last() else chevrons.first()).tapWhenStill()
     }
 
     /** A sideways swipe across the card row at `y`, from and to these shares of its width. */
     private fun swipe(y: Int, from: Float, to: Float) {
         val row = requireVisible(By.res("card-row"), "the card row").visibleBounds
         device.swipe((row.left + row.width() * from).toInt(), y, (row.left + row.width() * to).toInt(), y, 12)
-    }
-
-    /** The row has turned once the pager moved off `leaving` and the title the swipe brought shows. */
-    private fun settleOn(title: String, leaving: String?) {
-        eventually("The row never settled on $title from $leaving: ${place()}") {
-            place() != leaving && device.hasObject(By.res("card-title").text(title))
-        }
     }
 
     /**
@@ -301,7 +322,7 @@ class CardsFormJourney : Journey() {
         val low = bounds.top + bounds.height() * 3 / 4
         val high = bounds.top + bounds.height() / 4
         if (direction == Direction.DOWN) device.swipe(x, low, x, high, 60) else device.swipe(x, high, x, low, 60)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         return shownWords(shownColumn() ?: return false) != before
     }
 
@@ -322,21 +343,12 @@ class CardsFormJourney : Journey() {
         column.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text}@${it.visibleBounds.top}" }
     }.getOrDefault(emptyList())
 
-    /** Polls until `check` gives a value that is true or not null, failing with the screen's contents. */
-    private fun <T : Any> eventually(why: String, timeout: Long = WAIT_MS, check: () -> T?): T {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            val value = runCatching(check).getOrNull()
-            if (value != null && value != false) return value
-            SystemClock.sleep(250)
-        }
-        throw AssertionError("$why\n${dump()}")
-    }
-
     private companion object {
         const val BOUNDARY = "effect refused · network refused · parent refused · native refused"
         /** The body's WebRTC line once every way its scripts tried was refused (tests/e2e/scenarios/cardWebRtc.ts). */
         const val WEBRTC_REFUSED = "WebRTC refused"
+        /** The body's engine line once its library ran the engine it names (tests/helpers/phoneChoiceCard.ts). */
+        const val ENGINE_COUNTED = "Engine counted 5 · other file refused"
         const val CHART_WORDS = "The survey is ready for your reply."
         val CHANGES = setOf("inf:cards:act", "inf:cards:close", "inf:cards:note-done")
     }

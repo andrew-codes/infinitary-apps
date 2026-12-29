@@ -1,0 +1,6 @@
+# A panel added from a person's own Windows folder that names no maker
+# (docs/personal-panels.md, "A folder's panel with no maker"; #2052): the
+# real installer copies, checks, records and loads it. It writes only
+# throwaway folders and starts no program that outlives it.
+name: Add a panel with no maker from a Windows folder
+test: src/core/plugins/folderPanel.windows.integration.test.ts

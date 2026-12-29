@@ -13,6 +13,7 @@ import {
 } from "@shared/plugins/frameVoteScript";
 import type { SharedCard } from "@shared/share/sharedCard";
 import { FRAME_SHELL_PATH, scriptHash, shareFrameCsp } from "@shared/share/shareFrame";
+import { PRESS_KEPT_SCRIPT } from "./pressKept";
 
 /**
  * The card in its frame (docs/card-links.md, "The card's frame"). The card is a stranger's page: it runs in an
@@ -21,6 +22,9 @@ import { FRAME_SHELL_PATH, scriptHash, shareFrameCsp } from "@shared/share/share
  * its hash - with fonts and pictures carried inside it. Nothing a person types goes into the frame: notes, names and
  * reports are typed on this page.
  */
+
+/** The page's own code in the card: the votes' drawing, and what keeps a press on them. */
+const CARD_SCRIPT = `${FRAME_VOTE_SCRIPT}\n${PRESS_KEPT_SCRIPT}`;
 
 /** Every browser feature a card could ask for, refused in the frame whatever the browser's defaults are. */
 const FRAME_FEATURES_REFUSED = [
@@ -200,12 +204,12 @@ export class CardFrame {
     // The policy names only the app's own scripts, never the card's: in every engine measured a framed script can
     // still reach another computer through WebRTC (tests/share-page/containment.spec.ts).
     const document = buildFrameDocument({
-      csp: shareFrameCsp([await scriptHash(FRAME_VOTE_SCRIPT)]),
+      csp: shareFrameCsp([await scriptHash(CARD_SCRIPT)]),
       theme: options.theme,
       title: card.title,
       style: await withFontsInside(card.style, options.fontBase),
       html,
-      script: FRAME_VOTE_SCRIPT,
+      script: CARD_SCRIPT,
       language: card.language,
     });
     return new CardFrame(options, document);

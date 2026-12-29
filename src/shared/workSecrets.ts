@@ -49,6 +49,10 @@ export const secretRecipientFactsSchema = z.strictObject({
   cwd: z.string().min(1),
   env: z.record(z.string(), z.string()),
   delivery: z.literal("environment"),
+  /** The task's own environment there (`secret-runs-inside.md`), and who keeps its machine when it is not the person's. */
+  environment: z
+    .strictObject({ name: z.string().min(1), provider: z.string().min(1).optional() })
+    .optional(),
 });
 
 /**
@@ -133,9 +137,11 @@ export const placedSecretUseAnswerSchema = z.union([
         firstInPlace: z.literal(true).optional(),
         /**
          * Every secret it names is set to Always allowed, so it runs with no
-         * card, only to a computer listing `secret-always-allowed`.
+         * card, only to a computer listing `secret-always-allowed`; or the
+         * asking task's allowance covers it, `task`, only to a computer that
+         * also lists `secret-task-any-program`.
          */
-        allowedBy: z.literal("setting").optional(),
+        allowedBy: z.enum(["setting", "task"]).optional(),
       }),
     ]),
   }),
@@ -212,8 +218,44 @@ export const placedSecretAskInputSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("cancel"), id: z.string().min(1) }),
   /** Reads a task's ask by its id, from a computer whose home lists `secret-ask-status`. */
   z.strictObject({ op: z.literal("status"), id: z.string().min(1) }),
+  /**
+   * Hands a kept secret to one of the home's connections (docs/secrets.md,
+   * "Handing a kept secret to a connection"), by references and names, its
+   * status read and its withdrawal, from a computer whose home lists
+   * `secret-gives-elsewhere`; to a key field by its place, only while the
+   * home lists `secret-give-places`.
+   */
+  z.strictObject({
+    op: z.literal("give"),
+    id: z.string().min(1),
+    reason: z.string().min(1),
+    secret: z.string().min(1),
+    to: z.union([
+      z.strictObject({
+        connection: z.string().min(1),
+        variable: z.string().min(1),
+        runs: z.string().min(1).optional(),
+      }),
+      z.strictObject({
+        place: z.string().min(1),
+        name: z.string().min(1).optional(),
+        field: z.string().min(1).optional(),
+        with: z.record(z.string(), z.string()).optional(),
+      }),
+    ]),
+  }),
+  z.strictObject({ op: z.literal("give-status"), id: z.string().min(1) }),
+  z.strictObject({ op: z.literal("give-cancel"), id: z.string().min(1) }),
 ]);
 export type PlacedSecretAskInput = z.infer<typeof placedSecretAskInputSchema>;
+const placedSecretGiveStatusSchema = z.strictObject({
+  give: z.string(),
+  state: z.enum(["waiting", "given", "not-given", "failed", "changed", "withdrawn", "unknown"]),
+  secret: z.string().optional(),
+  place: z.string().optional(),
+  connection: z.string().optional(),
+  variable: z.string().optional(),
+});
 /**
  * What the home answers at once: the ask waiting for the captain, already
  * kept with its references, or unavailable with the home's words; whether
@@ -248,6 +290,19 @@ export const placedSecretAskAnswerSchema = z.union([
       ])
       .nullable(),
   }),
+  /** A give waiting or ended, or why none was asked, in the home's words. */
+  z.strictObject({
+    give: z.union([
+      placedSecretGiveStatusSchema,
+      z.strictObject({
+        give: z.string(),
+        state: z.literal("unavailable"),
+        refused: z.string(),
+        help: z.string(),
+      }),
+    ]),
+  }),
+  z.strictObject({ giveStatus: placedSecretGiveStatusSchema.nullable() }),
 ]);
 export type PlacedSecretAskAnswer = z.infer<typeof placedSecretAskAnswerSchema>;
 
@@ -257,7 +312,9 @@ export type PlacedSecretAskAnswer = z.infer<typeof placedSecretAskAnswerSchema>;
  * real path and digest, the interpreter its `#!` line names, the arguments as
  * the asker wrote them and the folder by its real path; or the file by its
  * real path and digest. The home shows it on its card and hands it back for
- * the run, and that computer checks every digest again before it runs.
+ * the run, and that computer checks every digest again before it runs. For a
+ * page, `place` names what that computer's browser keeps of the element, and
+ * the page's words cross with the key hidden.
  */
 const placedBringSourceSchema = z.union([
   z.strictObject({
@@ -268,6 +325,15 @@ const placedBringSourceSchema = z.union([
     folder: z.string().min(1),
   }),
   z.strictObject({ kind: z.literal("file"), file: boundSecretFileSchema }),
+  /** A key that task's own browser there shows and hides, only to a home listing `secret-bring-pages`. */
+  z.strictObject({
+    kind: z.literal("page"),
+    place: z.string().min(1).max(64),
+    site: z.string().min(1).max(512),
+    frame: z.string().min(1).max(512).optional(),
+    title: z.string().max(512),
+    beside: z.string().min(1).max(512),
+  }),
 ]);
 const placedBringReadsSchema = z.enum(["value", "lines", "env0", "json"]);
 

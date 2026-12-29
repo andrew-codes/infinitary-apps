@@ -33,7 +33,7 @@ describe("a conversation held on a computer that runs work", () => {
       .poll(() => at.home.effects.map((effect) => effect.channel))
       .toEqual(["inf:work:job-exit"]);
     expect(at.home.effects[0]).toMatchObject({
-      callId: "job:job1",
+      callId: expect.stringMatching(/^job:job1:\d+$/),
       request: { task: TASK, exit: { jobId: "job1", exitCode: 0, tail: "passed" } },
     });
   });
@@ -63,6 +63,109 @@ describe("a conversation held on a computer that runs work", () => {
     expect(exit).toMatchObject({ jobId: "30d411a0" });
     if (stopped) expect(exit).toHaveProperty("stopped", stopped);
     else expect(exit).not.toHaveProperty("stopped");
+  });
+
+  // INF-19201 (#2320): a home that lists the change hears where the output is
+  // and that a client's task finished; an older one hears a plain exit.
+  it.each([
+    { home: "lists", changes: ["job-real-ends"] },
+    { home: "predates", changes: [] },
+  ])("tells a home that $home the change how a client's task really ended", async ({ changes }) => {
+    const at = await placed({ homeChanges: changes });
+    await at.open();
+    const plain = {
+      jobId: "a9e93eac",
+      command: "Survey the rivets",
+      exitCode: 0,
+      durationMs: 37_000,
+      tail: "Forty rivets.",
+    };
+    const real = {
+      startedAt: 1_798_000_000_000,
+      outcome: "completed" as const,
+      output: { path: "/private/tmp/claude-501/tasks/a9e93eac.output", transcript: true as const },
+    };
+    at.host().jobExit({ ...plain, ...real, ownerId: TASK });
+    await expect
+      .poll(() => at.home.effects.map((effect) => effect.request.exit))
+      .toEqual([changes.length > 0 ? { ...plain, ...real } : plain]);
+  });
+
+  // INF-19201 (#2320): a subagent its crewmate resumes runs again under its
+  // id, and its second end used to be dropped as the first told twice.
+  it("tells the home each run's end of a subagent its crewmate resumed, and one run's once", async () => {
+    const at = await placed({ homeChanges: ["job-real-ends"] });
+    await at.open();
+    const run = (startedAt: number, tail: string) => ({
+      jobId: "a9e93eac",
+      ownerId: TASK,
+      command: "Survey the rivets",
+      exitCode: 0,
+      durationMs: 37_000,
+      startedAt,
+      outcome: "completed" as const,
+      tail,
+    });
+    const port = run(1_798_000_000_000, "Forty rivets on the port hatch.");
+    const starboard = run(1_798_000_060_000, "Two rivets missing on the starboard hatch.");
+    for (const end of [port, port, starboard]) at.host().jobExit(end);
+    await expect
+      .poll(() => at.home.effects.map((effect) => (effect.request.exit as typeof port).tail))
+      .toEqual([port.tail, starboard.tail]);
+  });
+
+  // INF-19201 (#2320): this computer's own update holds the conversation, so
+  // a subagent its pause stops is told at once, and one its client says it
+  // stopped as this computer stops is told at the next start, each as it ended.
+  it("tells the home how each of a client's tasks ended when its update pauses, then stops, the conversation", async () => {
+    const claude = await scriptedClaudeWorld();
+    const at = await placed({ claude, homeChanges: ["job-real-ends"] });
+    const spec: PlacedSpec = { ...at.spec, binding: { backend: "claude" }, model: claude.model };
+    const tasks = new PlacedTasks(at.dataDir);
+    const told = () =>
+      at.home.effects
+        .filter((effect) => effect.channel === "inf:work:job-exit")
+        .map((effect) => effect.request.exit as { jobId: string });
+    const survey = { id: "a9e93eac", type: "local_agent", description: "Survey the rivets" };
+    const suite = { id: "bybac1mss", description: "Run the long suite" };
+    const lint = { id: "b7rk2q0zt", description: "Lint the project" };
+    const path = (id: string) => `/private/tmp/claude-501/tasks/${id}.output`;
+    try {
+      claude.answer({ text: "All three run in the background." });
+      await at.order("inf:session:open", [{ orderId: "open:tasks", task: TASK, spec }]);
+      await at.order("inf:session:prompt", [
+        { orderId: "rows:tasks", task: TASK, text: "Run all three in the background." },
+      ]);
+      await at.ended(1);
+      claude.listBackgroundTasks([survey, suite, lint]);
+      await expect.poll(() => tasks.jobs(TASK)).toHaveLength(3);
+      await at.order("inf:session:save-for-update", []);
+      claude.listBackgroundTasks([suite, lint]);
+      claude.endBackgroundTask({ id: survey.id, status: "completed", summary: "Forty rivets." });
+      await expect.poll(told).toEqual([
+        expect.objectContaining({
+          jobId: survey.id,
+          outcome: "completed",
+          tail: "Forty rivets.",
+          output: { path: path(survey.id), transcript: true },
+        }),
+      ]);
+
+      // As this computer stops it, the client stops the one and does not answer for the other.
+      claude.answerStops([suite.id]);
+      await at.restartComputer();
+      await expect.poll(() => told().length).toBe(3);
+      const end = (id: string) => told().find((exit) => exit.jobId === id);
+      expect(end(suite.id)).toMatchObject({
+        interrupted: "quit",
+        output: { path: path(suite.id) },
+      });
+      expect(end(suite.id)).not.toHaveProperty("unseen");
+      expect(end(lint.id)).toMatchObject({ interrupted: "quit", unseen: true });
+      await expect.poll(() => tasks.jobs(TASK)).toEqual([]);
+    } finally {
+      claude.endClient();
+    }
   });
 
   // Intent: INF-416 piece A (audit R6): a cut-off knowledge write is safe to
@@ -177,7 +280,7 @@ describe("a conversation held on a computer that runs work", () => {
       await at.ended(1);
       exits();
       await expect
-        .poll(() => at.home.asked.some((ask) => ask.callId === "job:9b2e4f61"))
+        .poll(() => at.home.asked.some((ask) => ask.callId?.startsWith("job:9b2e4f61:")))
         .toBe(true);
       expect(tasks.jobs(TASK).map((job) => job.id)).toEqual(["9b2e4f61"]);
       told.open();
@@ -236,7 +339,8 @@ describe("a conversation held on a computer that runs work", () => {
     const at = await placed();
     await at.open();
     const told = at.home.hold("inf:work:job-exit");
-    const asks = (id: string) => at.home.asked.filter((ask) => ask.callId === `job:${id}`).length;
+    const asks = (id: string) =>
+      at.home.asked.filter((ask) => ask.callId?.startsWith(`job:${id}:`)).length;
     // The rows a run keeps while its jobs run (`JobManager`): its stop marks
     // the one it kills, and an end without its stop leaves the other as is.
     const tasks = new PlacedTasks(at.dataDir);
@@ -321,8 +425,12 @@ describe("a conversation held on a computer that runs work", () => {
       ]);
       // The lint finished: the client tells its own model, and its row goes.
       claude.listBackgroundTasks([suite]);
+      claude.endBackgroundTask({ id: lint.id, status: "completed" });
+      claude.answer({ text: "The lint passed." });
+      claude.continueTurn();
       await expect.poll(rows).toEqual([{ id: suite.id, command: suite.description }]);
-      // The home hears how many, as before, and nothing of the tasks themselves
+      // The home hears how many each time the client's tasks change - the lint
+      // left the list, said how it ended, and was heard by its model - and nothing of the tasks themselves
       // (the client's attach says it runs none it knows of yet).
       await expect
         .poll(() =>
@@ -330,7 +438,7 @@ describe("a conversation held on a computer that runs work", () => {
             type === "background_work_changed" ? [said] : [],
           ),
         )
-        .toEqual([{}, { count: 2 }, { count: 1 }]);
+        .toEqual([{}, { count: 2 }, { count: 1 }, { count: 1 }, { count: 1 }]);
       expect(told()).toEqual([]);
 
       await at.restartComputer();
@@ -466,7 +574,8 @@ describe("a conversation held on a computer that runs work", () => {
       at.home.effects
         .filter((effect) => effect.channel === "inf:work:job-exit")
         .map((effect) => effect.request.exit);
-    const asks = (id: string) => at.home.asked.filter((ask) => ask.callId === `job:${id}`).length;
+    const asks = (id: string) =>
+      at.home.asked.filter((ask) => ask.callId?.startsWith(`job:${id}:`)).length;
     const endedWithClient = (id: string, description: string) => ({
       jobId: id,
       command: description,

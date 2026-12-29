@@ -1,17 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { errorLine } from "./github-errors.ts";
+import { git } from "./review-records.ts";
 
 /**
- * A merge batch regenerates the phone's generated files, the app parts list
- * and the published contract itself, before its checks run (docs/testing.md, "The swept batch";
- * the captain's pick in the daily velocity review, and the app parts list
- * since INF-6259's weekly audit). Each approved change regenerated them from
- * its own base, so changes combined in one batch can leave a generated file
- * out of step with the sources they changed together, which `pnpm check`
- * then fails. batch-checks.yml's first job runs this on the batch's
- * version:
+ * A merge batch regenerates the app parts list, the published contract, the
+ * seats' call templates, the record of the phone card bundles' modules, the
+ * migration order and the review fingerprints itself, before its checks run
+ * (docs/testing.md, "The swept batch"; the captain's pick in the
+ * daily velocity review, the app parts list since INF-6259's weekly audit
+ * the seats' call templates since INF-16913's, the review
+ * fingerprints since INF-17300's plan). Each approved change
+ * regenerated them from its own base, so changes combined in one batch can
+ * leave a generated file out of step with the sources they changed together,
+ * which `pnpm check` then fails. batch-checks.yml's first job runs this on
+ * the batch's version:
  *
  *   node scripts/batch-regenerate.ts --out <folder>
  *
@@ -32,31 +37,34 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * The generators the batch runs, in order, each writing only files the
+ * The generators the batch runs, in order, each changing only files the
  * project marks generated. The message compiler goes first: it writes the
- * phone's message files and the desktop's compiled messages, which the
- * generators after it read, as `pnpm check` builds them first. The app parts
- * list goes next: the phone's card bundle carries the app's parts, so its
- * generator reads what that one writes.
+ * desktop's compiled messages, which the generators after it read, as `pnpm
+ * check` builds them first. The app parts list goes next: the phone's card
+ * bundle carries the app's parts, so its generator reads what that one writes.
+ * The message compiler and the card generator write phone files too, which git
+ * ignores (scripts/phone-files.ts), so none reaches the batch's commit; the
+ * card generator runs for its committed record of the bundles' modules.
  */
 export const BATCH_GENERATORS = [
   "scripts/generate-messages.ts",
   "scripts/generate-runbook-parts.ts",
   "scripts/generate-contract.ts",
-  "scripts/generate-phone-contract.ts",
-  "scripts/generate-phone-theme.ts",
-  "scripts/generate-phone-scene.ts",
   "scripts/generate-phone-cards.ts",
-  "scripts/generate-phone-settings.ts",
+  "scripts/generate-seat-templates.ts",
+  "scripts/migration-order.ts",
+  "scripts/generate-review-fingerprints.ts",
 ] as const;
 
 /**
  * What the batch runs a generator with, beside its path. The message
  * compiler's bare run would also lay out the catalogs and glossaries, which
- * are each change's own and not marked generated.
+ * are each change's own and not marked generated; the migration order's only
+ * checks.
  */
 export const BATCH_GENERATOR_ARGUMENTS: Partial<Record<(typeof BATCH_GENERATORS)[number], readonly string[]>> = {
   "scripts/generate-messages.ts": ["--phone"],
+  "scripts/migration-order.ts": ["--write"],
 };
 
 /**
@@ -71,14 +79,6 @@ export const REGENERATED_SUBJECT = "chore(batch): regenerate the generated files
 
 /** The attribute the project marks its generated files with, as the app reads it. */
 const GENERATED_ATTRIBUTE = "linguist-generated";
-
-function git(root: string, args: string[]): string {
-  return execFileSync("git", ["-C", root, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
 
 /** Whether a commit's words carry the regenerated commit's trailer on a line of its own. */
 export function isRegenerated(message: string): boolean {
@@ -129,6 +129,42 @@ export function commitMessage(files: readonly string[]): string {
   ].join("\n");
 }
 
+/**
+ * Stages the regenerated files and writes what the job after this one commits
+ * into `out`: their difference from the batch's version and the commit's words.
+ * Git writes the difference to its file itself, since `git` here reads at most
+ * 64 MB into memory and a layout change to the phone's card pages is larger.
+ * The next job's `git apply` refuses a patch only from about 1 GB.
+ */
+export function handOver(root: string, files: readonly string[], out: string): void {
+  mkdirSync(out, { recursive: true });
+  git(root, ["add", "--", ...files]);
+  git(root, ["diff", "--cached", "--binary", `--output=${resolve(out, "regenerated.patch")}`]);
+  writeFileSync(join(out, "message.txt"), commitMessage(files));
+}
+
+/**
+ * Runs the batch's generators in `root` and returns the files they changed.
+ * Throws, naming them, when one is not marked generated.
+ */
+export function regenerate(root: string): string[] {
+  // What the install or anything before it left in the checkout is not the generators'.
+  const before = new Set(changedFiles(root));
+  for (const script of BATCH_GENERATORS)
+    execFileSync(process.execPath, [script, ...(BATCH_GENERATOR_ARGUMENTS[script] ?? [])], {
+      cwd: root,
+      stdio: "inherit",
+    });
+  const files = changedFiles(root).filter((file) => !before.has(file));
+  const outside = notGenerated(root, files);
+  if (outside.length > 0) {
+    const problem = `${outside.join(", ")}. Mark it generated in .gitattributes or keep the generator to files that are.`;
+    console.error(errorLine(problem, { title: "A generator changed a file not marked generated" }));
+    throw new Error(`A generator changed a file not marked generated: ${problem}`);
+  }
+  return files;
+}
+
 function output(changed: boolean): void {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
 }
@@ -143,30 +179,13 @@ function main(): void {
     output(false);
     return;
   }
-  // What the install or anything before it left in the checkout is not the generators'.
-  const before = new Set(changedFiles(ROOT));
-  for (const script of BATCH_GENERATORS)
-    execFileSync(process.execPath, [script, ...(BATCH_GENERATOR_ARGUMENTS[script] ?? [])], {
-      cwd: ROOT,
-      stdio: "inherit",
-    });
-  const files = changedFiles(ROOT).filter((file) => !before.has(file));
+  const files = regenerate(ROOT);
   if (files.length === 0) {
     console.log("The generated files agree with the batch's sources; nothing to regenerate.");
     output(false);
     return;
   }
-  const outside = notGenerated(ROOT, files);
-  if (outside.length > 0) {
-    console.log(
-      `::error title=A generator changed a file not marked generated::${outside.join(", ")}. Mark it generated in .gitattributes or keep the generator to files that are.`,
-    );
-    process.exit(1);
-  }
-  mkdirSync(out, { recursive: true });
-  git(ROOT, ["add", "--", ...files]);
-  writeFileSync(join(out, "regenerated.patch"), git(ROOT, ["diff", "--cached", "--binary"]));
-  writeFileSync(join(out, "message.txt"), commitMessage(files));
+  handOver(ROOT, files, out);
   console.log(`The generators changed ${files.length} file(s) on the batch: ${files.join(", ")}`);
   output(true);
 }

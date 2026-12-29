@@ -8,6 +8,20 @@
     "many": "{count} zadań w projekcie {project} jest teraz budowanych lokalnie, bez pull requesta.",
     "other": "{count} zadania w projekcie {project} jest teraz budowane lokalnie, bez pull requesta."
   },
+  "projectsFolderCopyStranded": "Kopia robocza {copy} należy do folderu projektu, którego nie ma już pod ścieżką {folder}, więc pozostała bez zmian. Jeśli folder został przeniesiony, podaj jego nowe położenie w Ustawienia → Projekty.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwarte zadanie.",
+    "few": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszły {count} otwarte zadania.",
+    "many": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwartych zadań.",
+    "other": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwartego zadania."
+  },
+  "projectsFolderHoldsSignIns": "{path} zawiera własne logowania lub klucze aplikacji, których nigdy się nie kopiuje: podaj folder, który ich nie zawiera.",
+  "projectsFolderIsFile": "{path} to plik, nie folder: podaj folder projektu.",
+  "projectsFolderLacksWork": "Ten folder nie zawiera pracy z zadań: {tasks}, więc nic się nie zmieniło. Wybierz folder, który został przeniesiony, a nie inną kopię projektu.",
+  "projectsFolderMoveFirst": "Najpierw przenieś folder projektu; zmiana folderu tutaj nigdy nie przenosi plików.",
+  "projectsFolderNotBundled": "Nie udało się spakować {path}: {reason}.",
+  "projectsForgeAccountUpdate": "Komputer {name} wymaga aktualizacji, zanim będzie mógł pracować nad projektem, który używa jednego z kilku kont na swoim hostingu kodu.",
   "projectsHost": "hosting projektu",
   "projectsMoveAfterNew": "Własny projekt ({key})",
   "projectsMoveAfterRevive": "Znowu własny projekt ({key})",
@@ -118,6 +132,9 @@
   "projectsSetupDeliveryDirectPr": "Pull requesty",
   "projectsSetupDeliveryLocalOnly": "Scalenie lokalne",
   "projectsSetupDeliveryQueuePr": "Zbiorcze pull requesty",
+  "projectsSetupFolderElsewhere": "Dodanie go kopiuje folder z {computer} do twojego folderu projektów: każdą gałąź i każdy tag oraz pliki zmienione od ostatniego commita. Pliki, które git pomija, takie jak .env, zostają tam. Folder na {computer} zostaje taki, jaki jest, i nie trafia do niego nic z pracy załogi.",
+  "projectsSetupFolderElsewherePlain": "Dodanie go kopiuje folder z {computer} do twojego folderu projektów, a jego pliki stają się pierwszym commitem kopii. Tam zostają tylko pliki wymienione w jego .gitignore. Folder na {computer} zostaje taki, jaki jest, i nie dostaje nic z pracy załogi.",
+  "projectsSetupFolderOrigin": "Jego origin, {address}, to folder na {computer}, więc kopia zachowuje go jako zdalne repozytorium {remote} i zaczyna od trybu Scalenie lokalne.",
   "projectsSetupLeftFolder": "Jego folder nadal jest w twoim folderze projektów, więc dodanie go połączy ten folder, zamiast klonować drugą kopię.",
   "projectsSetupPanels": {
     "plural": "count",

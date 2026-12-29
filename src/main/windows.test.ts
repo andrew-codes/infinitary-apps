@@ -3,6 +3,7 @@ import type { BrowserWindow } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import {
   appWindows,
+  confirmationWindow,
   markMainWindow,
   openMainWindows,
   pushWindows,
@@ -10,7 +11,9 @@ import {
 } from "./windows";
 
 const all = vi.hoisted(() => ({ windows: [] as unknown[] }));
-vi.mock("electron", () => ({ BrowserWindow: { getAllWindows: () => all.windows } }));
+vi.mock("electron", () => ({
+  BrowserWindow: { getAllWindows: () => all.windows, getFocusedWindow: () => null },
+}));
 vi.mock("./host/taskBrowser", () => ({ isTaskBrowserWindow: () => false }));
 vi.mock("./mediaProbe", () => ({ isMediaProbeWindow: () => false }));
 
@@ -37,6 +40,24 @@ describe("the windows a person uses", () => {
     markMainWindow(closing);
     all.windows = [capture, closing];
     expect(openMainWindows()).toEqual([]);
+  });
+});
+
+describe("the window a Windows confirmation belongs to", () => {
+  // Outside issues #791 and #2263: the prompt must be on screen. Windows hides a dialog with the
+  // minimized window it belongs to, so a minimized one is passed over.
+  it("is one on screen, never a minimized one", () => {
+    const shown = (handle: number, minimized: boolean) =>
+      ({
+        isDestroyed: () => false,
+        isVisible: () => true,
+        isMinimized: () => minimized,
+        getNativeWindowHandle: () => Buffer.from([handle, 0, 0, 0, 0, 0, 0, 0]),
+      }) as unknown as BrowserWindow;
+    all.windows = [shown(17, true), shown(42, false)];
+    expect(confirmationWindow()?.[0]).toBe(42);
+    all.windows = [shown(17, true)];
+    expect(confirmationWindow()).toBeUndefined();
   });
 });
 

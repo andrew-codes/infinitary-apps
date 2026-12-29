@@ -1,5 +1,11 @@
 import type { ProjectFileFault } from "@shared/projectFiles";
-import { panelFolderOf, ruleKeyOf, runbookFolderOf } from "@shared/projectFiles";
+import {
+  badRuleKeyOf,
+  KEY_MAX,
+  panelFolderOf,
+  ruleKeyOf,
+  runbookFolderOf,
+} from "@shared/projectFiles";
 
 type Of<K extends ProjectFileFault["kind"]> = Extract<ProjectFileFault, { kind: K }>;
 
@@ -17,7 +23,10 @@ const WHAT: { [K in ProjectFileFault["kind"]]: (fault: Of<K>) => string } = {
   passed: () => "names a moment that has passed",
   "empty-prompt": () => "is empty",
   unpaired: (fault) => `has no ${fault.missing} beside it`,
-  "bad-key": () => "has a name that is not lowercase words joined by hyphens",
+  "bad-key": (fault) =>
+    badRuleKeyOf(fault.path) === "long"
+      ? `has a name longer than ${KEY_MAX} characters; a shorter name passes`
+      : "has a name that is not lowercase words joined by hyphens",
   "unknown-file": () => "is not a file the app reads",
 };
 

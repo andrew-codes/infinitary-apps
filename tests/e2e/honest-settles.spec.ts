@@ -178,7 +178,10 @@ test("discarding a task that never opened a pull request asks GitHub nothing and
     await expect(header.locator("[data-project-path]")).toHaveText(repo.repoDir);
     await header.click();
     await expect(
-      projectSettings(page, "repo-hosted").getByText(PROJECT_POLICY_WORDS.delivery(false)),
+      projectSettings(page, "repo-hosted").getByRole("img", {
+        name: PROJECT_POLICY_WORDS.delivery(false),
+        exact: true,
+      }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
   } finally {

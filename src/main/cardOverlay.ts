@@ -6,10 +6,12 @@ import {
   type CardOverlayAbsence,
   type CardOverlayProblem,
   type CardOverlayRefusal,
+  callMuteKey,
   DEFAULT_CARD_OVERLAY,
   overlayAccelerator,
   overlayKeyAllowed,
   type SavedCardOverlay,
+  sameChord,
   savedCardOverlaySchema,
 } from "@shared/cardOverlay";
 import type { KeyChord } from "@shared/keyboardCommands";
@@ -23,6 +25,8 @@ import type { KeyChord } from "@shared/keyboardCommands";
 
 /** The overlay's one panel window, as the controller drives it. */
 export type OverlayPanel = {
+  /** Its page, which leaves as the panel goes out of sight (`CardOverlayDeps.left`). */
+  readonly page: object;
   /** Shown and given the keys, while the front app stays the front app (a nonactivating panel). */
   showWithKeys(): void;
   /** Shown without the keys: the brief word that no card waits. */
@@ -58,6 +62,13 @@ export type CardOverlayDeps = {
   now(): number;
   /** One line about an open, for the timing marks a check reads. */
   mark?(line: string): void;
+  /**
+   * The panel's page left as the panel went out of sight, before its window
+   * is destroyed: a call started in the overlay ends then (../pageLeft.ts).
+   */
+  left?(page: object): void;
+  /** The call's mute key was pressed, while a call is on and the switch is on. */
+  mute?(): void;
 };
 
 /** How long the page has to settle its words before the panel goes anyway. */
@@ -109,6 +120,11 @@ export class CardOverlayController {
   private registered: string | null = null;
   private problem: CardOverlayProblem | null = null;
   private phase: Phase = { kind: "closed" };
+  /** Whether a call is on in a page of this program: the mute key is held only then. */
+  private callOn = false;
+  private muteRegistered: string | null = null;
+  /** The system would not hold the mute key for the call on now. */
+  private muteTaken = false;
   private readonly listeners = new Set<(value: CardOverlay) => void>();
 
   constructor(
@@ -121,7 +137,13 @@ export class CardOverlayController {
 
   current(): CardOverlay {
     // A desktop without the overlay shows its switch off, whatever its file says.
-    return { ...this.saved, on: this.saved.on && !this.deps.absent, problem: this.problem };
+    return {
+      ...this.saved,
+      on: this.saved.on && !this.deps.absent,
+      muteKey: callMuteKey(this.saved),
+      problem: this.problem,
+      ...(this.muteTaken ? { muteTaken: true } : {}),
+    };
   }
 
   subscribe(listener: (value: CardOverlay) => void): () => void {
@@ -136,7 +158,25 @@ export class CardOverlayController {
    * switch and the key stay as they were and keep working.
    */
   set(next: SavedCardOverlay): { overlay: CardOverlay; refused: CardOverlayRefusal | null } {
-    if (!overlayKeyAllowed(next.key)) return { overlay: this.current(), refused: "not-allowed" };
+    const muteKey = callMuteKey(next);
+    if (!overlayKeyAllowed(next.key) || !overlayKeyAllowed(muteKey))
+      return { overlay: this.current(), refused: "not-allowed" };
+    if (sameChord(next.key, muteKey)) return { overlay: this.current(), refused: "same" };
+    // The mute key is checked first, so a refusal of either leaves both as they were.
+    // It is tried at every change, switch on or off: turning the switch on later
+    // checks only the overlay's key, so a mute key saved unchecked while off
+    // would be held during calls unchecked.
+    const mute = overlayAccelerator(muteKey);
+    if (
+      !this.deps.absent &&
+      mute !== this.muteRegistered &&
+      mute !== overlayAccelerator(callMuteKey(this.saved))
+    ) {
+      if (this.deps.systemShortcut(muteKey)) return { overlay: this.current(), refused: "system" };
+      // Held only during a call, so it is tried now, as the overlay's key is, and let go again.
+      if (!this.deps.register(mute, () => {})) return { overlay: this.current(), refused: "taken" };
+      this.deps.unregister(mute);
+    }
     if (next.on && !this.deps.absent) {
       const accelerator = overlayAccelerator(next.key);
       if (accelerator !== this.registered) {
@@ -155,8 +195,37 @@ export class CardOverlayController {
     }
     this.saved = next;
     this.store.write(next);
+    this.holdMute();
     this.tell();
     return { overlay: this.current(), refused: null };
+  }
+
+  /**
+   * A call came on or ended in some page of this program. The mute key is
+   * held only while one is on and the switch is on, so outside a call it is
+   * every other app's again.
+   */
+  calling(on: boolean): void {
+    if (this.callOn === on) return;
+    this.callOn = on;
+    const taken = this.muteTaken;
+    this.holdMute();
+    if (taken !== this.muteTaken) this.tell();
+  }
+
+  private holdMute(): void {
+    const wanted =
+      this.callOn && this.saved.on && !this.deps.absent
+        ? overlayAccelerator(callMuteKey(this.saved))
+        : null;
+    if (wanted === null) this.muteTaken = false;
+    if (wanted === this.muteRegistered) return;
+    if (this.muteRegistered) this.deps.unregister(this.muteRegistered);
+    this.muteRegistered = null;
+    this.muteTaken = false;
+    if (!wanted) return;
+    if (this.deps.register(wanted, () => this.deps.mute?.())) this.muteRegistered = wanted;
+    else this.muteTaken = true;
   }
 
   /**
@@ -270,6 +339,7 @@ export class CardOverlayController {
     // follows must find it already on its way out.
     const timer = this.deps.later(() => this.finish(), LEAVE_LIMIT_MS);
     this.phase = { kind: "leaving", panel: phase.panel, timer };
+    this.deps.left?.(phase.panel.page);
     phase.panel.hide();
     phase.panel.askToLeave();
   }
@@ -289,6 +359,7 @@ export class CardOverlayController {
   dispose(): void {
     this.finish();
     this.release();
+    this.calling(false);
   }
 
   private install(saved: SavedCardOverlay): void {
@@ -314,6 +385,7 @@ export class CardOverlayController {
     if (phase.kind === "leaving" || phase.kind === "nothing" || phase.kind === "warm")
       this.deps.cancel(phase.timer);
     this.phase = { kind: "closed" };
+    this.deps.left?.(phase.panel.page);
     phase.panel.destroy();
   }
 
@@ -324,6 +396,7 @@ export class CardOverlayController {
     if (phase.kind === "leaving" || phase.kind === "nothing" || phase.kind === "warm")
       this.deps.cancel(phase.timer);
     this.phase = { kind: "closed" };
+    this.deps.left?.(panel.page);
   }
 
   private tell(): void {

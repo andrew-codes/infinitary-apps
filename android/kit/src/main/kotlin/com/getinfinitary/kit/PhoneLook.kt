@@ -74,14 +74,30 @@ sealed class PhoneLook {
  * One of the person's own color themes as the computer worked it out (`inf:settings:own-themes:get`): its id and name,
  * the base it sits on and every color token, so the phone draws it with none of the math.
  */
-data class PhoneOwnTheme(val id: String, val name: String, val base: String, val tokens: Map<String, String>) {
+data class PhoneOwnTheme(
+    val id: String,
+    val name: String,
+    val base: String,
+    val tokens: Map<String, String>,
+    /**
+     * The theme's look (docs/themes.md, "A theme's look") as the same kind of tokens, for cards and panels alone: the
+     * app's own rows and sheets take only [tokens]. A theme with no look, and an older computer, send none.
+     */
+    val look: Map<String, String> = emptyMap(),
+) {
     val isDark: Boolean get() = base == "dark"
 
+    /** What a card's or panel's page takes: the colors, then the look over them. */
+    val frameTokens: Map<String, String> get() = tokens + look
+
     val json: JsonObject
-        get() = JsonObject(mapOf(
-            "id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "base" to JsonPrimitive(base),
-            "tokens" to JsonObject(tokens.mapValues { JsonPrimitive(it.value) }),
-        ))
+        get() = JsonObject(buildMap {
+            put("id", JsonPrimitive(id))
+            put("name", JsonPrimitive(name))
+            put("base", JsonPrimitive(base))
+            put("tokens", JsonObject(tokens.mapValues { JsonPrimitive(it.value) }))
+            if (look.isNotEmpty()) put("look", JsonObject(look.mapValues { JsonPrimitive(it.value) }))
+        })
 
     companion object {
         /** A theme as the read answers it; one missing its id, name or base is none. */
@@ -89,9 +105,11 @@ data class PhoneOwnTheme(val id: String, val name: String, val base: String, val
             val id = value["id"].text ?: return null
             val name = value["name"].text ?: return null
             val base = value["base"].text ?: return null
-            val tokens = (value["tokens"] as? JsonObject)?.mapNotNull { (key, token) -> token.text?.let { key to it } }?.toMap() ?: emptyMap()
-            return PhoneOwnTheme(id, name, base, tokens)
+            return PhoneOwnTheme(id, name, base, texts(value["tokens"]), texts(value["look"]))
         }
+
+        private fun texts(value: JsonElement?): Map<String, String> =
+            (value as? JsonObject)?.mapNotNull { (key, token) -> token.text?.let { key to it } }?.toMap() ?: emptyMap()
     }
 }
 

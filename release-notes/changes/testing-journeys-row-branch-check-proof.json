@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "testing-journeys-row-branch-check-proof",
+      "reason": "A wording change in docs/testing.md about which run counts as the journeys proof; nothing a person sees in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "handoff-journey-record-wait",
+      "reason": "Internal: the browser handoff journey waits for a task record's body to draw before it presses the record's Open; nothing in the app changes."
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type BrowserRules, NO_BROWSER_RULES } from "@shared/browserRules";
 import { HERE } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
+import { type Said, said } from "@shared/i18n/said";
 import { listsPrivateSite } from "@shared/privateSites";
 import {
   type OfferedSignIn,
@@ -16,6 +17,7 @@ import {
   type TaskBrowserInput,
   type TaskBrowserInputResult,
   type TaskBrowserPlaces,
+  type TaskBrowserReach,
   type TaskBrowserRequest,
   type TaskBrowserReturn,
   type TaskBrowserSize,
@@ -27,6 +29,7 @@ import {
   HostEngineRefused,
   type HostLoadOutcome,
 } from "../host";
+import type { PageKeys } from "../secrets/bringSource";
 import { auditDownload, auditSender } from "./browserAudit";
 import { BrowserControl } from "./browserControl";
 import { taskBrowserLimit, thisComputerSize } from "./browserLimit";
@@ -36,14 +39,16 @@ import {
   allowsHttp,
   type Browser,
   type BrowsersCore,
-  bareAddress,
   browserCountWord,
   heldRefusal,
-  loadOwn,
+  insideOnly,
+  keptAddress,
+  loadWithinBound,
   type PageEntry,
   pageAddress,
   Queues,
   sameSize,
+  servesPort,
   shown,
   signedIn,
   siteOf,
@@ -58,12 +63,15 @@ import { PageDiagnostics } from "./diagnostics";
 import { captainEngineRefusal } from "./engineRefusal";
 import { saveDownload } from "./evidenceFiles";
 import { onGoogleRefusal } from "./googleRefusal";
+import { HiddenKeys } from "./hiddenKeys";
 import { RefBook } from "./outline";
 import { PageActions } from "./pageActions";
+import { answerProbeOf } from "./pageAnswers";
 import { PageDialogs } from "./pageDialogs";
 import { PageEvents } from "./pageEvents";
 import { downloadsOffWords, PageNotices, refusalWords } from "./pageNotices";
 import { PageOutages } from "./pageOutages";
+import { type BrowserWatchWants, PageFeed, PLAIN_WATCH, togetherWants } from "./pagePictures";
 import { startAfterOpen, startBeforeOpen, startMissing } from "./pageStartSteps";
 import { pagePlaces } from "./places";
 import { type ProjectServer, serveProjectFolder } from "./projectServer";
@@ -172,15 +180,25 @@ const defaultTimer = (ms: number, fn: () => void): (() => void) => {
 
 /**
  * Whether a browser's crewmate opened a loopback origin at this host and
- * port, or a page's own move reached it: the guard asks this for any page's
- * socket, since it never knows which page asked.
+ * port, a page's own move reached it, or the captain let a page call it with
+ * Allow once: the guard asks this for any page's socket, since it never
+ * knows which page asked, so the engine's own request check is what keeps
+ * an allowed port to the page's origin, except for Chrome's websockets,
+ * which its pausing never sees: any page of that browser, or of any
+ * browser in the kept profile, whose shared guard asks every kept browser,
+ * may open one to an allowed port (docs/task-browser.md, "A program on the
+ * browser's computer").
  */
 function reachesOrigin(browser: Browser, host: string, port: number): boolean {
   // A name the address parser refuses is no origin anyone opened.
   return ["http:", "https:"].some((scheme) => {
     const url = URL.parse(`${scheme}//${host}:${port}`);
+    if (url === null) return false;
+    const key = originKey(url);
     return (
-      url !== null && (browser.origins.has(originKey(url)) || browser.reached.has(originKey(url)))
+      browser.origins.has(key) ||
+      browser.reached.has(key) ||
+      [...(browser.reachAllowed ?? [])].some((pair) => pair.endsWith(` ${key}`))
     );
   });
 }
@@ -234,7 +252,7 @@ export class TaskBrowsers {
    */
   readonly session: string;
   /** The captain's views of each task's browser, open or not. */
-  private readonly watchers = new Map<string, Set<BrowserFrameSink>>();
+  private readonly watchers = new Map<string, Map<BrowserFrameSink, BrowserWatchWants>>();
   /**
    * The room a maximized view gives each task's page, with the view that
    * asked: its pages lay out at it, open now or later, until that view
@@ -263,6 +281,7 @@ export class TaskBrowsers {
   private readonly captain: CaptainInput;
   private readonly control: BrowserControl;
   private readonly events: PageEvents;
+  private readonly keys: HiddenKeys;
   /** The private sites list as last read: what the guard and the policy check a name against. */
   private sites: readonly string[] = [];
   /**
@@ -335,6 +354,7 @@ export class TaskBrowsers {
     this.captain = new CaptainInput(core);
     this.control = new BrowserControl(core);
     this.events = new PageEvents(core);
+    this.keys = new HiddenKeys(core);
   }
 
   /**
@@ -434,6 +454,7 @@ export class TaskBrowsers {
       ...(browser.request ? { request: browser.request } : {}),
       ...(browser.returns > 0 ? { returned: true as const } : {}),
       ...(browser.captains ? { own: true as const } : {}),
+      ...(browser.control === "captain" && !browser.captains ? { canHide: true as const } : {}),
       ...(browser.saved.size > 0
         ? { saved: [...browser.saved.keys()].slice(-SAVED_SIGN_INS_PER_TASK) }
         : {}),
@@ -460,6 +481,7 @@ export class TaskBrowsers {
       ...(browser.control === "captain" && browser.told?.kind === "app"
         ? { toldApp: { site: browser.told.site } }
         : {}),
+      ...this.reachOf(browser),
       ...(this.outages.isUnanswered(taskId, browser)
         ? {
             unanswered: true as const,
@@ -473,6 +495,21 @@ export class TaskBrowsers {
       ...(this.rules().httpLocked ? { httpLocked: true as const } : {}),
       session: this.session,
       generation: browser.generation,
+    };
+  }
+
+  /** A refused call to a program on the browser's computer, as the fact carries it while the captain holds the browser. */
+  private reachOf(browser: Browser): { reach?: TaskBrowserReach } {
+    const reach = browser.reach;
+    if (browser.control !== "captain" || !reach) return {};
+    if (reach.kind === "app") return { reach: { id: reach.id, site: reach.site, app: reach.app } };
+    return {
+      reach: {
+        id: reach.id,
+        site: reach.site,
+        port: reach.port,
+        ...(reach.allowed ? { allowed: true as const } : {}),
+      },
     };
   }
 
@@ -534,39 +571,47 @@ export class TaskBrowsers {
    * now and each time it changes, across a stop and an Open again, until
    * the answered unwatch. While anyone watches, the browser does not stop
    * for being unused; its half hour starts again when the last view goes.
+   * `wants` says which pictures it gets; a sink that watches again takes the
+   * new ones in place of its last.
    */
-  watch(taskId: string, sink: BrowserFrameSink): () => void {
+  watch(
+    taskId: string,
+    sink: BrowserFrameSink,
+    wants: BrowserWatchWants = PLAIN_WATCH,
+  ): () => void {
     let sinks = this.watchers.get(taskId);
+    const first = !sinks;
     if (!sinks) {
-      sinks = new Set();
+      sinks = new Map();
       this.watchers.set(taskId, sinks);
     }
-    sinks.add(sink);
+    sinks.set(sink, wants);
     const browser = this.browsers.get(taskId);
     if (browser) {
       browser.cancelIdle?.();
       browser.cancelIdle = undefined;
       this.startWatching(taskId, browser);
+      if (wants.paced) browser.feed?.again();
       // The captain looks at its page: whether anything answers there.
-      if (sinks.size === 1) void this.outages.checkAnswers(taskId, browser, { wake: true });
+      if (first) void this.outages.checkAnswers(taskId, browser, { wake: true });
     }
     let watching = true;
     return () => {
       if (!watching) return;
       watching = false;
       const current = this.watchers.get(taskId);
-      current?.delete(sink);
+      if (!current?.delete(sink)) return;
       // A maximized view that goes gives the page back its own size.
       if (this.viewSizes.get(taskId)?.sink === sink) {
         this.viewSizes.delete(taskId);
         this.resizePages(taskId);
       }
-      if (current && current.size > 0) return;
+      if (current.size > 0) return;
       this.watchers.delete(taskId);
       const open = this.browsers.get(taskId);
       if (!open) return;
-      open.stopWatching?.();
-      open.stopWatching = undefined;
+      open.feed?.end();
+      open.feed = undefined;
       this.touch(taskId, open);
     };
   }
@@ -600,7 +645,7 @@ export class TaskBrowsers {
     }
     this.stop(taskId, "captain");
     this.stopped.set(taskId, "was stopped by the captain");
-    this.options.note?.(taskId, "you stopped its browser");
+    this.options.note?.(taskId, said("recordNoteHostBrowserStopped"));
     return { ok: true };
   }
 
@@ -629,7 +674,8 @@ export class TaskBrowsers {
       navigate: async ({ start: asked, ...input }) => {
         if (this.disabled()) return browserPolicyRefusal();
         const cancelled = this.policyCancellation();
-        const { starts, probe } = this.options;
+        const { starts } = this.options;
+        const probe = answerProbeOf(this.options, taskId);
         // A saved start runs before the queue: the captain's moves never wait behind a build.
         const before =
           asked && !this.control.held(taskId)
@@ -719,19 +765,21 @@ export class TaskBrowsers {
    */
   async places(taskId: string): Promise<TaskBrowserPlaces> {
     const browser = this.browsers.get(taskId);
-    if (!browser) return { ok: false };
+    // A mark on a page the captain hid leaves with no name from it, as the crewmate reads none.
+    if (!browser || browser.current.hidden) return { ok: false };
     try {
       const nodes = await browser.current.page.nodes();
       const size = { width: browser.size.width, height: browser.size.height };
       // A mark made while the captain holds the browser reads as its crewmate's next read will.
       const held = browser.control === "captain";
+      const hides = held || signedIn(browser);
       return {
         ok: true,
         ...size,
         // The address and title as the crewmate's own reads give them (`shown`, `titleOf`).
         url: shown(browser, addressOf(browser, browser.current), held).slice(0, 2_048),
         title: titleOf(browser, browser.current, held).slice(0, 240),
-        places: pagePlaces(nodes, size, { hideKeys: held || signedIn(browser) }),
+        places: pagePlaces(nodes, size, { typedOnly: hides, hideKeys: hides }),
       };
     } catch {
       return { ok: false };
@@ -743,7 +791,17 @@ export class TaskBrowsers {
    * on, and, when the caller can say, whether it shows a page's dialog
    * (docs/task-browser.md, "A page's dialog").
    */
-  captainAt(taskId: string, here: boolean, showsDialogs?: boolean): void {
+  captainAt(
+    taskId: string,
+    here: boolean,
+    showsDialogs?: boolean,
+    picker?: Browser["picker"],
+  ): void {
+    const browser = this.browsers.get(taskId);
+    if (browser && browser.picker?.deviceId !== picker?.deviceId) {
+      browser.picker = picker;
+      for (const entry of browser.pages) entry.captainChooser = undefined;
+    }
     this.asks.captainAt(taskId, here);
     if (showsDialogs !== undefined) this.dialogs.captainShows(taskId, showsDialogs);
   }
@@ -800,7 +858,7 @@ export class TaskBrowsers {
       const browser = await this.start(
         taskId,
         `${server.origin}/${page.path}`,
-        `you opened ${page.path} from its project in its browser`,
+        said("recordNoteHostBrowserProjectPageOpened", { path: page.path }),
         { captains: true, cancelled },
       );
       if (!browser) {
@@ -860,7 +918,7 @@ export class TaskBrowsers {
     const url = `${server.origin}/${page.path}`;
     browser.firstUrl = url;
     const entry = browser.current;
-    await loadOwn(entry, entry.page.load(url));
+    await loadWithinBound(this.timer, entry, entry.page.load(url));
     if (cancelled()) return browserPolicyResult();
     if (stopped()) return stoppedResult;
     this.options.onChange?.(taskId);
@@ -888,8 +946,12 @@ export class TaskBrowsers {
   }
 
   /** The captain's click on a request card's signed-in site. */
-  grantSavedSignIn(taskId: string, handle: TaskBrowserHandle): Promise<TaskBrowserCommandResult> {
-    return this.grants.grant(taskId, handle);
+  grantSavedSignIn(
+    taskId: string,
+    handle: TaskBrowserHandle,
+    offered?: string,
+  ): Promise<TaskBrowserCommandResult> {
+    return this.grants.grant(taskId, handle, offered);
   }
 
   /** The captain's Remove in Settings: the kept profile signs the site out. */
@@ -921,6 +983,11 @@ export class TaskBrowsers {
     browser.insecure.clear();
     browser.guard?.recheck?.();
     if (browser.kept) void this.keptGuard?.then((guard) => guard?.recheck?.());
+  }
+
+  /** The keys a task's own signed-in page hides, for a bring's card and press alone (docs/secrets.md, "Bringing a key a website shows"). */
+  get pageKeys(): PageKeys {
+    return this.keys;
   }
 
   /** A page this computer serves with no saved start for it: emit_card says so in one line. */
@@ -985,7 +1052,7 @@ export class TaskBrowsers {
           fact: {
             state: "stopped",
             site: fact.site,
-            url: signedIn(browser) ? bareAddress(pageAddress(browser)) : pageAddress(browser),
+            url: keptAddress(browser, pageAddress(browser)),
             stopped: "gone",
             at: Date.now(),
             quit: true,
@@ -1011,7 +1078,7 @@ export class TaskBrowsers {
   private async start(
     taskId: string,
     url: string,
-    opened: string,
+    opened: Said,
     options: {
       captains?: boolean;
       kept?: boolean;
@@ -1045,11 +1112,12 @@ export class TaskBrowsers {
   private async startClaimed(
     taskId: string,
     url: string,
-    opened: string,
+    opened: Said,
     options: { captains?: boolean; kept?: boolean; stillOpening?: () => boolean },
     claim: { held: boolean },
     cancelled: () => boolean,
   ): Promise<Browser | undefined> {
+    const inside = await this.options.inside?.(taskId);
     const allowed = this.allowanceOf(taskId);
     // A page the captain's own click opens is his, signed in to nothing of the task's.
     const saved = options.captains ? new Map<string, string>() : allowed;
@@ -1057,12 +1125,14 @@ export class TaskBrowsers {
     const browser: Browser = {
       pages: [first],
       size: this.pageSize(taskId),
+      ...(inside ? { contained: true as const } : {}),
       current: first,
       guard: undefined as unknown as ConnectionGuardHandle,
       firstUrl: url,
       generation: (this.generations.get(taskId) ?? 0) + 1,
       booksFrom: (this.books.get(taskId) ?? 0) + 1,
       origins: new Set(),
+      hiddenAddresses: new Set(),
       reached: new Set(),
       insecure: new Set(),
       heldPrivate: new Set(),
@@ -1083,11 +1153,15 @@ export class TaskBrowsers {
           notices.block(refusal.host, refusal.noRoute ? "no-route" : refusal.kind);
         },
         ...(this.options.lookup ? { lookup: this.options.lookup } : {}),
+        ...(this.options.localDialProcess
+          ? { localDialProcess: this.options.localDialProcess }
+          : {}),
         listed: (host) => listsPrivateSite(this.sites, host),
         // An engine that sends loopback here reaches only the origins its
         // crewmate opened, a live-reload socket on the same port included.
         local: (host, port) => reachesOrigin(browser, host, port),
         insecure: (host, port) => allowsHttp(browser, host, port),
+        inside: (port) => (servesPort(browser, port) ? undefined : inside?.connect(port)),
       });
     } catch {
       return undefined;
@@ -1151,6 +1225,7 @@ export class TaskBrowsers {
         }
       },
       ...(this.options.lookup ? { lookup: this.options.lookup } : {}),
+      ...(this.options.localDialProcess ? { localDialProcess: this.options.localDialProcess } : {}),
       listed: (host) => listsPrivateSite(this.sites, host),
       local: (host, port) => kept().some((browser) => reachesOrigin(browser, host, port)),
       insecure: (host, port) => kept().some((browser) => allowsHttp(browser, host, port)),
@@ -1198,6 +1273,7 @@ export class TaskBrowsers {
           password: guard.password,
         },
         ...(kept ? { kept: true as const } : {}),
+        ...(!kept && browser.contained ? { guardsLoopback: true as const } : {}),
         ...(installedOnly ? { installedOnly: true as const } : {}),
         allow: (request) => {
           if (cancelled()) return false;
@@ -1208,6 +1284,7 @@ export class TaskBrowsers {
             (host) => listsPrivateSite(this.sites, host),
             browser.insecure,
             this.rules(),
+            browser.reachAllowed,
           );
           // A top-level page is the audit stream's, but never one the captain holds.
           const page = (outcome: "opened" | "refused", refusal?: string) => {
@@ -1223,9 +1300,17 @@ export class TaskBrowsers {
           if (!decision.allowed) {
             page("refused", decision.kind);
             if (browser.control !== "captain") notices.block(decision.host, decision.kind);
-            else if (this.browsers.get(taskId) === browser && toldApp(browser, request.url)) {
+            else if (this.browsers.get(taskId) !== browser) return false;
+            else if (decision.kind === "local") this.asks.pageCalled(taskId, browser, request);
+            else if (toldApp(browser, request, this.options.host.openApp !== undefined)) {
               this.options.onChange?.(taskId);
             }
+            return false;
+          }
+          // The kept profile's pages reach loopback on this computer, which is not this task's.
+          if (kept && insideOnly(browser, request.url)) {
+            if (request.topLevel) this.grants.keptMayOpen(taskId, browser, request.url);
+            page("refused", "kept-profile");
             return false;
           }
           // A page of the kept profile goes only to the sites its task may use there.
@@ -1255,7 +1340,10 @@ export class TaskBrowsers {
             }
             return undefined;
           }
-          const saved = saveDownload(this.options.evidenceDir(taskId), offer, notices, {
+          // As it starts, too: what the captain starts, and what a page that may
+          // show their account starts, may hold a key ("A key in a download").
+          const mayHoldKey = browser.control === "captain" || signedIn(browser);
+          const saved = saveDownload(this.options.evidenceDir(taskId), offer, mayHoldKey, notices, {
             saved: (line) => this.options.note?.(taskId, line),
             ended: () => {
               if (this.browsers.get(taskId) === browser) this.options.onChange?.(taskId);
@@ -1323,8 +1411,8 @@ export class TaskBrowsers {
       browser.kept = undefined;
       browser.passed = undefined;
     }
-    browser.stopWatching?.();
-    browser.stopWatching = undefined;
+    browser.feed?.end();
+    browser.feed = undefined;
     if (this.watchers.has(taskId)) this.startWatching(taskId, browser);
     // A second page first; the first page's close ends an empty context's site data.
     for (const old of [...before].reverse()) {
@@ -1334,7 +1422,7 @@ export class TaskBrowsers {
         // A page that is already gone has nothing left to close.
       }
     }
-    const outcome = await loadOwn(entry, page.load(url)).catch(
+    const outcome = await loadWithinBound(this.timer, entry, page.load(url)).catch(
       (): HostLoadOutcome => ({ ok: false, code: "ERR_FAILED" }),
     );
     this.options.onChange?.(taskId);
@@ -1355,8 +1443,8 @@ export class TaskBrowsers {
   private select(taskId: string, browser: Browser, entry: PageEntry): void {
     if (browser.current === entry) return;
     browser.current = entry;
-    browser.stopWatching?.();
-    browser.stopWatching = undefined;
+    browser.feed?.end();
+    browser.feed = undefined;
     if (this.watchers.has(taskId)) this.startWatching(taskId, browser);
     this.options.onChange?.(taskId);
   }
@@ -1371,6 +1459,8 @@ export class TaskBrowsers {
     if (!browser) return;
     const fact = why ? this.fact(taskId) : undefined;
     this.browsers.delete(taskId);
+    this.keys.forget(taskId);
+    for (const release of browser.releasePicks ?? []) release();
     this.dialogs.end(browser);
     // The captain's Stop browser and the task's close end what it may use; any other stop
     // keeps it. A page the captain's own click opened used none of it, so its Return
@@ -1383,8 +1473,8 @@ export class TaskBrowsers {
     // A build the host started stops with its browser, after a running turn; a crewmate's own never does.
     this.options.starts?.stopWithBrowser(taskId);
     browser.cancelIdle?.();
-    browser.stopWatching?.();
-    browser.stopWatching = undefined;
+    browser.feed?.end();
+    browser.feed = undefined;
     if (browser.server) {
       browser.server.close();
       if (why) this.endedServers.set(taskId, this.servedOf(browser));
@@ -1405,8 +1495,7 @@ export class TaskBrowsers {
       const ended: Extract<TaskBrowserFact, { state: "stopped" }> = {
         state: "stopped",
         site: fact.site,
-        // Open again starts fresh, so it carries nothing of a sign-in's address.
-        url: signedIn(browser) ? bareAddress(fact.url) : fact.url,
+        url: keptAddress(browser, fact.url),
         stopped: why,
         at: Date.now(),
         session: this.session,
@@ -1499,12 +1588,18 @@ export class TaskBrowsers {
 
   /** Pictures of the task's current page to everyone watching it, once per page. */
   private startWatching(taskId: string, browser: Browser): void {
-    if (browser.stopWatching) return;
+    if (browser.feed) return;
     const entry = browser.current;
-    browser.stopWatching = entry.page.watch((frame) => {
-      if (this.browsers.get(taskId) !== browser || browser.current !== entry) return;
-      for (const sink of this.watchers.get(taskId) ?? []) sink(frame);
-    });
+    browser.feed = new PageFeed(
+      entry.page,
+      () => togetherWants(this.watchers.get(taskId)?.values() ?? []),
+      (picture, paced) => {
+        if (this.browsers.get(taskId) !== browser || browser.current !== entry) return;
+        for (const [sink, wants] of this.watchers.get(taskId) ?? [])
+          if (paced ? wants.paced : wants.plain) sink(picture, paced);
+      },
+      this.timer,
+    );
   }
 
   private async reopenNow(
@@ -1556,7 +1651,7 @@ export class TaskBrowsers {
     const browser = await this.start(
       taskId,
       check.url.href,
-      `you opened its browser again at ${check.url.origin}`,
+      said("recordNoteHostBrowserOpenedAgain", { origin: check.url.origin }),
       // A browser his own click started opens again as his.
       {
         captains: Boolean(server && served?.captains),
@@ -1586,7 +1681,7 @@ export class TaskBrowsers {
     browser.notices.notice = `${why ? `Your earlier browser ${why}. ` : ""}The captain opened this task's browser again at ${check.url.href}: a fresh one, ${browser.saved.size > 0 ? "where the captain's sign-ins this task may use stay" : "with nothing signed in"}.`;
     this.touch(taskId, browser);
     const entry = browser.current;
-    const outcome = await loadOwn(entry, entry.page.load(check.url.href));
+    const outcome = await loadWithinBound(this.timer, entry, entry.page.load(check.url.href));
     if (!outcome.ok) entry.moved = undefined;
     this.options.onChange?.(taskId);
     // The captain waits at its page: whether anything answers there.
@@ -1608,7 +1703,10 @@ export class TaskBrowsers {
       this.stop(taskId, "idle");
       const minutes = Math.round(this.idleMs / 60_000);
       this.stopped.set(taskId, `was stopped after ${minutes} minutes unused`);
-      this.options.note?.(taskId, `its browser stopped after ${minutes} minutes unused`);
+      this.options.note?.(
+        taskId,
+        said("recordNoteHostBrowserStoppedUnused", { minutes: String(minutes) }),
+      );
     });
   }
 

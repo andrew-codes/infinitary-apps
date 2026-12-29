@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "theme-look",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Give your own theme its own look",
+      "body": "A theme of your own can now set more than colors: how round corners are, how strong lines are, how much the window glows, how bright quiet text is, and the scroll bar's width and color. Tell your first mate what you want, such as “square corners, no glow, whiter card text”, and it keeps the look with the theme and puts it on at once. Cards on your iPhone, iPad and Android phone wear it too. Text, field outlines and the scroll bar stay easy to see whatever you ask, and removing the theme brings the usual look back.",
+      "picture": {
+        "dark": "theme-look-dark.webp",
+        "light": "theme-look-light.webp",
+        "alt": "A card worn in a theme of one's own with square corners, its paragraphs as bright as its title, and a square Got it button"
+      },
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

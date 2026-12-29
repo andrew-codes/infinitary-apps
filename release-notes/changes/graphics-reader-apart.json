@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "graphics-reader-apart",
+      "kind": "fix",
+      "area": "other",
+      "title": "Reading how busy your Mac’s graphics chip is can no longer stop Infinitary",
+      "body": "On a Mac with an Apple chip, a fault while Infinitary read how busy the graphics chip was could close the whole app, on your own Mac or on one that runs work for it. Those reads now happen in a small process of their own, so a fault costs that one reading and Infinitary keeps running.",
+      "noPicture": "Nothing looks different; Infinitary only keeps running through a fault that used to close it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

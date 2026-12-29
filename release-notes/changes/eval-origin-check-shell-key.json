@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "eval-origin-check-shell-key",
+      "reason": "The developer evaluation runner's read of origin's main now keeps the starting shell's git key, so a comparison started from a crewmate's shell no longer fails for want of a user name; the app's own children keep their environment unchanged."
+    }
+  ]
+}

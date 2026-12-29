@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-card-reply-ask-lines",
+      "reason": "The tasks query's timeline field, which only the first mate and crewmates read, now marks an unsafe data reader's card words, its pointed-at excerpts and option labels, in a reply typed under its card or an automation run's card on every task the reply reached; people's screens, the saved record and every other read stay as they were."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import koffi from "koffi";
+import type { ProcessRow } from "../../tests/helpers/processTable";
 
 /**
  * What macOS says about each of the app's processes, for the scoreboard's
@@ -35,8 +35,6 @@ const NANOSECONDS_PER_TICK = (() => {
   return info.numer / info.denom;
 })();
 
-export type ProcessRow = { pid: number; ppid: number; command: string };
-
 export type Snapshot = {
   at: number;
   rows: Map<number, { footprintBytes: number; cpuSeconds: number; wakeups: number }>;
@@ -49,18 +47,6 @@ export type ProcessReading = {
   cpuPercent: number;
   wakeupsPerSecond: number;
 };
-
-export function processTable(): ProcessRow[] {
-  const out = execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return out
-    .split("\n")
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
-    .filter((match): match is RegExpExecArray => match !== null)
-    .map((match) => ({ pid: Number(match[1]), ppid: Number(match[2]), command: match[3] ?? "" }));
-}
 
 /** Each root and every process under it, roots first. */
 export function treeOf(roots: readonly number[], table: readonly ProcessRow[]): ProcessRow[] {

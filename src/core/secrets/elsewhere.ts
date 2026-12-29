@@ -286,6 +286,19 @@ export function withoutRunFiles(answer: PlacedSecretUseAnswer): PlacedSecretUseA
 }
 
 /**
+ * The same answer for a computer whose build lists `secret-always-allowed` but
+ * no `secret-task-any-program`: its strict schema reads only `setting`, so a
+ * run the task's allowance covers is a plain `allow` there.
+ */
+export function withoutTaskAllowedBy(answer: PlacedSecretUseAnswer): PlacedSecretUseAnswer {
+  if ("check" in answer && "allowedBy" in answer.check && answer.check.allowedBy === "task") {
+    const { allowedBy: _allowedBy, ...check } = answer.check;
+    return { check };
+  }
+  return answer;
+}
+
+/**
  * The same answer for a computer whose build lists no `secret-always-allowed`:
  * its strict schema has no word that the setting allowed the run.
  */

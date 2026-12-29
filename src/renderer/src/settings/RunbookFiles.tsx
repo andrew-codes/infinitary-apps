@@ -8,7 +8,11 @@ import { Button } from "../design/core/Button";
 import { LABEL_GAP, ROW_GAP, SETTINGS_QUIET_TEXT, SettingError } from "./settingRows";
 
 /** No runbook file loads as a page: even HTML, SVG and panel source open as plain text. */
-async function readFile(id: string | undefined, file: string, signal: AbortSignal) {
+async function readFile(
+  id: string | undefined,
+  file: string,
+  signal: AbortSignal,
+): Promise<ReadFile> {
   const pieces: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
   let size: number | undefined;
@@ -27,59 +31,26 @@ async function readFile(id: string | undefined, file: string, signal: AbortSigna
   return { text: await new Blob(pieces).text(), size };
 }
 
+/** A file as the window shows it: a picture, or text. */
+export type ReadFile = { picture: Blob } | { text: string; size: number };
+
 export function RunbookFiles({ id, computer }: { id: string | undefined; computer: string }) {
   const [files, setFiles] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
-  const [shown, setShown] = useState<
-    { name: string; src: string } | { name: string; text: string; size: number } | null
-  >(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const request = useRef<AbortController | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
-    request.current = controller;
+    let live = true;
     void window.infinitary.settings.runbookFiles(id).then(
       (names) => {
-        if (!controller.signal.aborted) setFiles(names);
+        if (live) setFiles(names);
       },
       () => {
-        if (!controller.signal.aborted) setError(m.settingsRunbooksOpenFailed());
+        if (live) setError(m.settingsRunbooksOpenFailed());
       },
     );
-    return () => controller.abort();
+    return () => {
+      live = false;
+    };
   }, [id]);
-  useEffect(
-    () => () => {
-      if (shown && "src" in shown) URL.revokeObjectURL(shown.src);
-    },
-    [shown],
-  );
-
-  const open = async (name: string, button: HTMLButtonElement) => {
-    const signal = request.current?.signal;
-    if (!signal || pending) return;
-    opener.current = button;
-    setPending(name);
-    setError(null);
-    try {
-      const file = await readFile(id, name, signal);
-      if (!signal.aborted)
-        setShown(
-          file.picture
-            ? { name, src: URL.createObjectURL(file.picture) }
-            : { name, text: file.text, size: file.size },
-        );
-    } catch {
-      if (!signal.aborted) setError(m.settingsRunbooksFileFailed());
-    } finally {
-      if (!signal.aborted) setPending(null);
-    }
-  };
-  const back = () => {
-    setShown(null);
-    opener.current?.focus();
-  };
   const title = m.settingsRunbooksFilesOn({ computer });
   return (
     <section
@@ -109,52 +80,141 @@ export function RunbookFiles({ id, computer }: { id: string | undefined; compute
       {files?.length === 0 ? (
         <span>{m.settingsRunbooksFilesEmpty()}</span>
       ) : (
-        <div
-          aria-busy={!files && !error}
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: LABEL_GAP,
-            maxHeight: "30vh",
-            overflow: "auto",
-            padding: "var(--space-1)",
-          }}
-        >
-          {files?.map((name) => (
-            <Button
-              key={name}
-              size="sm"
-              variant="secondary"
-              pending={pending === name}
-              disabled={pending !== null}
-              style={{ whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" }}
-              onClick={(event) => void open(name, event.currentTarget)}
-            >
-              {name}
-            </Button>
-          ))}
-        </div>
+        <FileButtons
+          title={title}
+          names={files ?? []}
+          busy={!files && !error}
+          read={(name, signal) => readFile(id, name, signal)}
+        />
       )}
       <SettingError error={error} />
-      {shown &&
-        ("src" in shown ? (
-          <PictureViewer
-            title={title}
-            pictures={[{ src: shown.src, alt: shown.name, width: 0, height: 0 }]}
-            index={0}
-            onClose={back}
-          />
-        ) : (
-          <TextReader
-            marker="data-runbook-reader"
-            label={title}
-            name={shown.name}
-            size={fileSizeWords(shown.size)}
-            content={{ text: shown.text }}
-            closeLabel={m.uiPictureViewerClose()}
-            onClose={back}
-          />
-        ))}
     </section>
+  );
+}
+
+/**
+ * Opens one of a folder's files at a time in the window's own reader: text as
+ * text, a picture in the picture viewer. Draw `shown` once beside the buttons.
+ */
+export function useFileReader(
+  /** What the reader is called. */
+  title: string,
+  read: (name: string, signal: AbortSignal) => Promise<ReadFile>,
+) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [shown, setShown] = useState<
+    { name: string; src: string } | { name: string; text: string; size: number } | null
+  >(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    request.current = controller;
+    return () => controller.abort();
+  }, []);
+  useEffect(
+    () => () => {
+      if (shown && "src" in shown) URL.revokeObjectURL(shown.src);
+    },
+    [shown],
+  );
+
+  const open = async (name: string, button: HTMLButtonElement) => {
+    const signal = request.current?.signal;
+    if (!signal || pending) return;
+    opener.current = button;
+    setPending(name);
+    setError(null);
+    try {
+      const file = await read(name, signal);
+      if (!signal.aborted)
+        setShown(
+          "picture" in file
+            ? { name, src: URL.createObjectURL(file.picture) }
+            : { name, text: file.text, size: file.size },
+        );
+    } catch {
+      if (!signal.aborted) setError(m.settingsRunbooksFileFailed());
+    } finally {
+      if (!signal.aborted) setPending(null);
+    }
+  };
+  const back = () => {
+    setShown(null);
+    opener.current?.focus();
+  };
+  return {
+    open,
+    pending,
+    shown: (
+      <>
+        <SettingError error={error} />
+        {shown &&
+          ("src" in shown ? (
+            <PictureViewer
+              title={title}
+              pictures={[{ src: shown.src, alt: shown.name, width: 0, height: 0 }]}
+              index={0}
+              onClose={back}
+            />
+          ) : (
+            <TextReader
+              marker="data-runbook-reader"
+              label={title}
+              name={shown.name}
+              size={fileSizeWords(shown.size)}
+              content={{ text: shown.text }}
+              closeLabel={m.uiPictureViewerClose()}
+              onClose={back}
+            />
+          ))}
+      </>
+    ),
+  };
+}
+
+/** A folder's files as buttons, each opening its file. */
+export function FileButtons({
+  title,
+  names,
+  busy = false,
+  read,
+}: {
+  title: string;
+  names: readonly string[];
+  busy?: boolean;
+  read: (name: string, signal: AbortSignal) => Promise<ReadFile>;
+}) {
+  const reader = useFileReader(title, read);
+  return (
+    <>
+      <div
+        aria-busy={busy}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: LABEL_GAP,
+          maxHeight: "30vh",
+          overflow: "auto",
+          padding: "var(--space-1)",
+        }}
+      >
+        {names.map((name) => (
+          <Button
+            key={name}
+            size="sm"
+            variant="secondary"
+            pending={reader.pending === name}
+            disabled={reader.pending !== null}
+            style={{ whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" }}
+            onClick={(event) => void reader.open(name, event.currentTarget)}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+      {reader.shown}
+    </>
   );
 }

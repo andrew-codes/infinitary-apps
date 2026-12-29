@@ -13,6 +13,7 @@ import {
   RETRY_SILENT_MARKER,
   SILENT_ANSWER_MARKER,
 } from "../e2e/mockProvider";
+import { EARLIER_WORD, EARLIER_WORK } from "./earlierWork";
 
 /** The board as the phone reads it: each row with the moves its record's rule allows. */
 type BoardRead = {
@@ -117,7 +118,7 @@ export function seedTalkFixture(tasks: TaskService, heroId: string) {
  * INF-6620 piece 5: the talk task's project gets three tags and the task carries feature, so the phone's Tasks search
  * shows the tag row and its record the Tags row.
  */
-export function seedTalkTags(tasks: TaskService, taskId: string) {
+function seedTalkTags(tasks: TaskService, taskId: string) {
   const projectId = tasks.get(taskId)?.projectId ?? "";
   const tags: [name: string, description: string][] = [
     ["bug", "Something that used to work and is broken now."],
@@ -128,4 +129,24 @@ export function seedTalkTags(tasks: TaskService, taskId: string) {
     tasks.changeProjectTags({ op: "add", projectId, name, description });
   tasks.replaceTags(taskId, { names: ["feature"] }, "captain");
   return { tags: tasks.tagsOf(taskId) };
+}
+
+/**
+ * INF-8383's plan, part 2: a dropped task whose report alone holds a word, so the phone's Tasks search lists it under
+ * Earlier with where the word matched. Dropped, because the search leaves work finished in the last seven days to the
+ * board. Answers its id, the word and its title.
+ */
+function seedEarlierReport(tasks: TaskService) {
+  const { id, title, words } = EARLIER_WORK.report;
+  seedTask(tasks, { id, title, status: "idle" });
+  tasks.turns.recordReport(id, { text: words, summary: "Compared the formats" });
+  tasks.close(id, { status: "dropped", reason: "cancelled", actor: "captain" });
+  return { id, title, word: EARLIER_WORD };
+}
+
+/** One control request of the talk-tasks part's Tasks search, or undefined for one it does not own. */
+export function talkTasksCommand(tasks: TaskService, command: string): unknown {
+  if (command === "POST tags-fixture") return seedTalkTags(tasks, "phone-work");
+  if (command === "POST earlier-report-fixture") return seedEarlierReport(tasks);
+  return undefined;
 }

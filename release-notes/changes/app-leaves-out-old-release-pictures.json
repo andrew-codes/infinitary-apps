@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "app-leaves-out-old-release-pictures",
+      "kind": "improvement",
+      "area": "updates",
+      "title": "The app downloads and updates about 70 MB smaller",
+      "body": "The app no longer carries the pictures of every past release beside its own copy of its source. What's new still shows its pictures, and nothing else the app does has changed.",
+      "noPicture": "No view changes: only what the app carries on disk is smaller.",
+      "noDocsSite": "No docs site page says how large the download is or what the app's copy of its source holds.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

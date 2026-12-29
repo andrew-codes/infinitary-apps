@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { hostOfSignInKey } from "@shared/forgeAccounts";
 import {
   SERVER_INTEGRATION_KINDS,
   type ServerIntegrationKind,
@@ -7,9 +8,18 @@ import {
 import { type ForgesView, SERVER_VIEWS, serverHostName } from "@shared/forges";
 import { INTEGRATION_KIND_NAMES, INTEGRATIONS_SIGN_IN_HOST } from "@shared/integrations";
 import type { IntegrationBinding } from "../binding";
-import { GITHUB_ID, type GithubIntegrationOptions, githubIntegration } from "./github";
+import {
+  accountConnectionId,
+  GITHUB_ID,
+  type GithubIntegrationOptions,
+  githubIntegration,
+} from "./github";
 
-/** A stable per-host id within the published integration id shape. */
+/**
+ * A stable id per sign-in within the published integration id shape: a
+ * host's first account by its host, each further one by its key
+ * (`@shared/forgeAccounts`), which keeps the first one's id as it was.
+ */
 export function forgeIntegrationId(kind: ServerIntegrationKind, host: string): string {
   const facts = serverIntegrationHost(kind);
   if (facts.publicHostIsServerRow && host === facts.publicHost) return kind;
@@ -18,14 +28,16 @@ export function forgeIntegrationId(kind: ServerIntegrationKind, host: string): s
 }
 
 /**
- * Every integration id the sign-in to `host` can serve, for an automation
- * rule that names one: GitHub's own row for github.com, and the per-host row
- * each kind of server would give it.
+ * Every integration id the sign-in `key` (`@shared/forgeAccounts`) can
+ * serve, for an automation rule that names one: GitHub's own row for an
+ * account on github.com, and the per-account row each kind of server would
+ * give it.
  */
-export function forgeHostIntegrationIds(host: string): string[] {
+export function forgeHostIntegrationIds(key: string): string[] {
+  const host = hostOfSignInKey(key);
   return [
-    ...(host === INTEGRATIONS_SIGN_IN_HOST ? [GITHUB_ID] : []),
-    ...SERVER_INTEGRATION_KINDS.map((kind) => forgeIntegrationId(kind, host)),
+    ...(host === INTEGRATIONS_SIGN_IN_HOST ? [accountConnectionId(GITHUB_ID, host, key)] : []),
+    ...SERVER_INTEGRATION_KINDS.map((kind) => forgeIntegrationId(kind, key)),
   ];
 }
 
@@ -55,14 +67,20 @@ export function forgeHostIntegration(
     facts.publicHostIsServerRow && host === facts.publicHost
       ? INTEGRATION_KIND_NAMES[kind]
       : serverHostName(host, SERVER_VIEWS[facts.kind]);
+  const keyOf = (row: { host: string; key?: string }) => row.key ?? row.host;
+  // Each account on a host is a row of its own, named by its login once the host holds several.
+  const several = (host: string) => hosts().filter((row) => row.host === host).length > 1;
+  const accountName = (row: { host: string; login: string | null }) =>
+    several(row.host) && row.login ? `${rowName(row.host)} (${row.login})` : rowName(row.host);
   const binding = (id: string) => {
-    const row = hosts().find((host) => forgeIntegrationId(kind, host.host) === id);
-    if (!row) throw new Error("This host is no longer signed in.");
+    const row = hosts().find((each) => forgeIntegrationId(kind, keyOf(each)) === id);
+    if (!row) throw new Error("This account is no longer signed in.");
     return githubIntegration(
-      { signIns: options.signIns, gateway: options.gateway(row.host) },
+      { signIns: options.signIns, gateway: options.gateway(keyOf(row)) },
       {
         host: row.host,
-        name: rowName(row.host),
+        key: keyOf(row),
+        name: accountName(row),
         label: INTEGRATION_KIND_NAMES[kind],
         id,
         kind: facts.kind,
@@ -73,14 +91,14 @@ export function forgeHostIntegration(
     kind,
     connections: () =>
       hosts().flatMap((row) => {
-        const id = forgeIntegrationId(kind, row.host);
+        const id = forgeIntegrationId(kind, keyOf(row));
         // Each host is a service of its own: one GitLab server is not another's account.
         return binding(id)
           .connections()
           .map((connection) => ({
             ...connection,
             host: row.host,
-            name: rowName(row.host),
+            name: accountName(row),
             service: { key: row.host, name: rowName(row.host) },
           }));
       }),
@@ -98,7 +116,10 @@ export function forgeHostIntegration(
     remove: async (id) => {
       await binding(id).remove?.(id);
     },
+    hearsClicks: true,
     call: (id, action, input, caller) => binding(id).call(id, action, input, caller),
+    insteadOfAsking: async (id, action, input, taskId) =>
+      binding(id).insteadOfAsking?.(id, action, input, taskId),
     look: async (id, event, cursor, filter) => {
       const look = binding(id).look;
       if (!look) throw new Error("This host tells no events.");

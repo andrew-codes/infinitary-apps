@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "this-computer-lines-four-languages",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Lines that name this computer read correctly in Czech, Polish, Russian and Portuguese",
+      "body": "With Infinitary in Czech, Polish, Russian or Brazilian Portuguese, lines that name the computer you are using now read as correct sentences. They include a task moved, paused or resumed by hours, a computer that joined, and several Settings lines about your devices. Before, a paused task read Wstrzymano na ten komputer in Polish and Pausada em este computador in Portuguese. The iPhone, iPad and Android apps show the same corrected lines.",
+      "noPicture": "Each line keeps its place and look; only its words change.",
+      "noDocsSite": "No docs site page quotes these lines.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

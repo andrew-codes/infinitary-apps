@@ -47,6 +47,35 @@ function directives(csp: string): Map<string, string[]> {
   return map;
 }
 
+// INF-17658's plan, section 3: "add 'wasm-unsafe-eval' only for a card that names such a file;
+// panels, shared links and other cards keep today's policy; add no network, worker or eval source".
+describe("a card that names a binary file", () => {
+  it("may compile WebAssembly, and its policy is otherwise a card's", () => {
+    const usual = directives(frameCsp(["sha256-one"]));
+    const engine = directives(frameCsp(["sha256-one"], undefined, true));
+    expect(engine.get("script-src")).toEqual([
+      ...(usual.get("script-src") ?? []),
+      "'wasm-unsafe-eval'",
+    ]);
+    engine.delete("script-src");
+    usual.delete("script-src");
+    expect(engine).toEqual(usual);
+  });
+
+  it("is the only frame that may: a panel, a file viewer, a plain card and a srcdoc card may not", () => {
+    for (const csp of [
+      FRAME_CSP,
+      SRCDOC_FRAME_CSP,
+      frameCsp(["sha256-one"]),
+      panelFrameCsp(["sha256-importmap"], "panel-abc"),
+      ...(["video", "sound", "picture", "pdf"] as const).map((kind) =>
+        fileViewerCsp("sha256-importmap", kind, "app-frame://view-x/file"),
+      ),
+    ])
+      expect(csp).not.toMatch(/unsafe-eval/);
+  });
+});
+
 describe("the plugin frame boundary", () => {
   it("sandboxes with allow-scripts alone", () => {
     expect([...FRAME_SANDBOX_TOKENS]).toEqual(["allow-scripts"]);
@@ -56,12 +85,17 @@ describe("the plugin frame boundary", () => {
     }
   });
 
-  it("lets a frame's policy only take away, and takes away focus without the captain's gesture", () => {
+  it("lets a frame's policy only take away, and takes away focus without the captain's gesture and sound before a press in the frame", () => {
     // `allow` is a permissions policy: `<feature> <allowlist>` per directive.
     // Every directive is 'none', so the attribute grants a frame nothing it
-    // would not have, and focus without a gesture is the one it takes away.
+    // would not have. It takes away focus without a gesture, and sound on
+    // the strength of a press outside the frame: a card's or panel's script
+    // makes no sound until the captain presses in its own frame.
     const policy = FRAME_ALLOW.split(";").map((directive) => directive.trim().split(/\s+/));
-    expect(policy.map(([feature]) => feature)).toEqual(["focus-without-user-activation"]);
+    expect(policy.map(([feature]) => feature)).toEqual([
+      "focus-without-user-activation",
+      "autoplay",
+    ]);
     for (const [, ...allowlist] of policy) expect(allowlist).toEqual(["'none'"]);
     // The policy is honoured only with Chromium's feature on (src/main/app.ts).
     expect(FRAME_FOCUS_BLINK_FEATURE).toBe("BlockingFocusWithoutUserActivation");

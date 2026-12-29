@@ -1,11 +1,21 @@
 diff --git a/dist/chunk-artifact.js b/dist/chunk-artifact.js
-index 1f3db9bac2448d085c881ded1ec0f3a37cda6a13..1823b1cdc46f9ec635214dfd748c0b9d7e4e1f92 100644
+index 1f3db9bac2448d085c881ded1ec0f3a37cda6a13..3da17f85f941577f0c8721de707c0aee919706a6 100644
 --- a/dist/chunk-artifact.js
 +++ b/dist/chunk-artifact.js	
-@@ -2258,6 +2258,24 @@ async function runWithSuite(suite, fn) {
+@@ -1784,7 +1784,7 @@ function createSuiteCollector(name, factory = () => {}, mode, each, suiteOptions
+ 		const stackTraceError = new Error("STACK_TRACE_ERROR");
+ 		Error.stackTraceLimit = limit;
+ 		if (handler) {
+-			setFn(task, withTimeout(withCancel(withAwaitAsyncAssertions(withFixtures(handler, { context }), task), task.context.signal), timeout, false, stackTraceError, (_, error) => abortIfTimeout([context], error)));
++			setFn(task, withTimeout(withCancel(withAwaitAsyncAssertions(withFixtures(handler, { context }), task), task.context.signal), timeout, false, stackTraceError, (_, error) => abortIfTimeout([context], error), (used) => recordLimitUse(task, used, timeout)));
+ 		}
+ 		if (runner.config.includeTaskLocation) {
+ 			const error = stackTraceError.stack;
+@@ -2258,24 +2258,58 @@ async function runWithSuite(suite, fn) {
  	await fn();
  	collectorContext.currentSuite = prev;
  }
+-function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
 +// Infinitary (INF-4644): the browser runner gives each user event, such as a click,
 +// the time its test has left, read as `_currentTaskStartTime` plus the limit, less
 +// this same wall clock's reading. On the load clock the start reads later by every
@@ -24,10 +34,17 @@ index 1f3db9bac2448d085c881ded1ec0f3a37cda6a13..1823b1cdc46f9ec635214dfd748c0b9d
 +		set: (value) => Object.defineProperty(runner, "_currentTaskStartTime", { configurable: true, enumerable: true, writable: true, value })
 +	});
 +}
- function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
++// Infinitary (INF-19681): what a passing test used of its limit, on the clock that limit
++// reads, kept in its report for scripts/unit-repeats.ts. A report's own duration is wall
++// time and counts the test's hooks, whose limits are their own. A repeated test keeps its slowest.
++function recordLimitUse(task, usedMs, limitMs) {
++	const slowest = Math.max(usedMs, task.meta.infinitaryLimitUse?.usedMs ?? 0);
++	task.meta.infinitaryLimitUse = { usedMs: slowest, limitMs };
++}
++function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout, onPassed) {
  	if (timeout <= 0 || timeout === Number.POSITIVE_INFINITY) {
  		return fn;
-@@ -2265,17 +2283,26 @@ function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
+ 	}
  	const { setTimeout, clearTimeout } = getSafeTimers();
  	// this function name is used to filter error in test/cli/test/fails.test.ts
  	return (function runWithTimeout(...args) {
@@ -57,7 +74,7 @@ index 1f3db9bac2448d085c881ded1ec0f3a37cda6a13..1823b1cdc46f9ec635214dfd748c0b9d
  			function rejectTimeoutError() {
  				const error = makeTimeoutError(isHook, timeout, stackTraceError);
  				onTimeout?.(args, error);
-@@ -2284,11 +2311,11 @@ function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
+@@ -2284,20 +2318,22 @@ function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
  			function resolve(result) {
  				runner._currentTaskStartTime = undefined;
  				runner._currentTaskTimeout = undefined;
@@ -67,11 +84,14 @@ index 1f3db9bac2448d085c881ded1ec0f3a37cda6a13..1823b1cdc46f9ec635214dfd748c0b9d
  				// but we still need to fail the test, see
  				// https://github.com/vitest-dev/vitest/issues/2920
 -				if (now$2() - startTime >= timeout) {
-+				if ((clock ? clock.now() - loadStart : now$2() - startTime) >= timeout) {
++				const used = clock ? clock.now() - loadStart : now$2() - startTime;
++				if (used >= timeout) {
  					rejectTimeoutError();
  					return;
  				}
-@@ -2297,7 +2324,7 @@ function withTimeout(fn, timeout, isHook = false, stackTraceError, onTimeout) {
++				onPassed?.(used);
+ 				resolve_(result);
+ 			}
  			function reject(error) {
  				runner._currentTaskStartTime = undefined;
  				runner._currentTaskTimeout = undefined;

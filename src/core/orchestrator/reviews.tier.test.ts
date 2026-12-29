@@ -40,6 +40,7 @@ import { TaskService } from "../tasks/taskService";
 import { CardChoiceUnavailableError } from "./cardActions";
 import type { CrewmateSpec } from "./crewSession";
 import { NO_RECORDED_WORDS_LEAD, parseSpawnIntent } from "./intentBrief";
+import { withdrawnOutcome } from "./mergeOutcome";
 import { POLICY_GUIDANCE_HEADING } from "./noticeWakes";
 import { REVIEW_HANDOFF_NEXT } from "./reportWakes";
 import { renderWake } from "./wakes";
@@ -1104,7 +1105,7 @@ describe("the reviewed tier (delivery rigor phase 2)", () => {
       const { supervisor, tasks, repos, workspace } = setup(reviewer, {
         mergePullRequest: async (_task, _guard, boundary) => {
           const reason = boundary?.beforeDispatch(HEAD);
-          return { ok: !reason, text: reason ?? "Merged" };
+          return reason ? withdrawnOutcome(reason) : { ok: true, text: "Merged" };
         },
       });
       const { repo: view } = await repos.setup({ kind: "adopt", path: repo.dir, name: repo.name });

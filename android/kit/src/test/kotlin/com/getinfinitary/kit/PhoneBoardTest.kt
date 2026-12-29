@@ -1,5 +1,7 @@
 package com.getinfinitary.kit
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +55,136 @@ class PhoneBoardTest {
         assertEquals(listOf("c-chart"), PhoneBoard.minimized(shown.tasks.first(), cards).map { it.id })
     }
 
+    /**
+     * INF-17075: a step whose card waits on other work or a tag, and a merge card whose Merge waits on its crewmate's
+     * newer card, ask the captain nothing yet, so neither lists under Waiting on you.
+     */
+    @Test fun aStepHeldOnOtherWorkListsUnderQueuedAndOneThatAsksUnderWaitingOnYou() {
+        val rows = listOf("blocked", "ready", "deferred").mapIndexed { index, step ->
+            task("t-$step", "INF-3$index", "Set the harbour scheduler", "open").also {
+                it["requiredAction"] = mapOf("cardId" to "c-$step", "state" to step)
+            }
+        }
+        val groups = board(rows).groups
+        assertEquals(PhoneTaskGroup.queued, groups["t-blocked"])
+        assertEquals(PhoneTaskGroup.waiting, groups["t-ready"])
+        assertEquals(PhoneTaskGroup.waiting, groups["t-deferred"])
+    }
+
+    @Test fun aHeldMergeCardPutAsideLeavesItsTaskOffWaitingOnYou() {
+        val raw = board(listOf(task("t-jobs", "INF-14", "Keep the harbour jobs", "active", "idle")))
+        val held = PhoneCard.read(json(mapOf(
+            "id" to "c-jobs-merge", "title" to "Keep the harbour jobs", "author" to "crewmate", "taskId" to "t-jobs",
+            "minimized" to true,
+            "body" to """<p class="inf-panel" data-inf-merge-held="[]"><strong>A newer version was pushed after this card went up. Merge returns when this card shows the newer version.</strong></p><p>Kept jobs stay listed where they run.</p>""",
+            "actions" to listOf(mapOf("id" to "discard", "label" to "Discard")),
+        )))
+        assertEquals(PhoneTaskGroup.working, raw.presenting(listOf(held)).groups["t-jobs"])
+        val ready = card("c-jobs-merge", "Keep the harbour jobs", "t-jobs", true)
+        assertEquals(PhoneTaskGroup.waiting, raw.presenting(listOf(ready)).groups["t-jobs"])
+    }
+
+    /**
+     * The captain's approved plan from INF-18780, after INF-18779's report, "consistently crash when i switch to the
+     * tasks tab": Tasks searched every card put aside once for each task, on the UI thread, and every phone check had
+     * only small homes. Each list a main screen works out runs on a record of the size that froze, and a card's body is
+     * read only for what that list shows of it, however many tasks there are.
+     */
+    @Test fun aRecordOfRealSizeReadsEachCardsBodyOnlyForWhatAListShowsOfIt() {
+        val raw = largeBoard()
+        val reads = IntArray(25)
+        val cards = largeCards(reads)
+        val stack = cards.filterNot { it.minimized }
+        val asideOnce = List(25) { if (it < 11) 1 else 0 }
+        fun <T> reading(expected: List<Int>, list: String, work: () -> T): T {
+            reads.fill(0)
+            val result = work()
+            assertEquals(list, expected, reads.toList())
+            return result
+        }
+
+        // First, as the app words a pushed card before any screen reads it: the title and the one button.
+        reading(List(25) { 2 }, "Each card's words") { for (card in cards) card.wordAhead() }
+
+        val tasks = reading(asideOnce, "The Tasks list") { PhoneTaskList(raw, cards) }
+        val waiting = tasks.parts.first { it.section == PhoneTaskList.Section.group(PhoneTaskGroup.waiting) }
+        assertEquals(11, waiting.rows.count { it.task.minimizedCardId != null })
+
+        val shown = reading(List(25) { 0 }, "Home's stack and project filter") {
+            val focus = PhoneProjectFocus.held("proj-lighthouse", PhoneProjectFocus.pills(raw))
+            PhoneProjectFocus.shown(stack, focus, raw, PhoneProjectFocus.LetThrough())
+        }
+        assertEquals(stack.filterIndexed { at, _ -> at % 2 == 1 }.map { it.id }, shown.map { it.id })
+
+        // The record names the first four cards of Home's stack, each by its title.
+        val widget = reading(List(25) { if (it in 11..14) 1 else 0 }, "The widget's record") {
+            PhoneGlance.of(PhoneGlance.Computer("pin", "Harbour computer"), raw, cards, 1_793_000_000.0, null)
+        }
+        assertEquals(stack.take(4).map { it.id }, widget.cards.map { it.id })
+
+        val next = raw.applying(largeUpdate())!!
+        assertEquals("Sound the southern entrance", next.tasks.first { it.id == "t-1000" }.title)
+        reading(asideOnce, "The Tasks list after one task update") { PhoneTaskList(next, cards) }
+    }
+
+    /** 1,715 tasks of two projects, most of them done, as a long record holds them. */
+    private fun largeBoard(): PhoneBoard {
+        val start = 1_793_000_000_000
+        val rows = (0 until 1_715).map { n ->
+            val status = when {
+                n % 100 == 0 -> "open"
+                n % 10 < 7 -> "done"
+                n % 10 < 9 -> "open"
+                else -> "active"
+            }
+            val lighthouse = n % 2 == 1
+            val row = task("t-$n", "${if (lighthouse) "LGT" else "HBR"}-$n", "Chart sounding $n", status, "running".takeIf { n % 20 == 9 })
+            row["projectId"] = if (lighthouse) "proj-lighthouse" else "proj-harbour"
+            row["createdAt"] = start + n
+            if (status == "done") row["closedAt"] = start + n
+            row
+        }
+        val projects = listOf(Triple("proj-harbour", "HBR", "Harbour"), Triple("proj-lighthouse", "LGT", "Lighthouse")).map { (id, key, name) ->
+            mapOf("id" to id, "key" to key, "name" to name, "repo" to mapOf("name" to name, "kind" to "git"))
+        }
+        return PhoneBoard.read(json(mapOf("seq" to 41, "at" to start + 1_715, "tasks" to rows, "projects" to projects)))
+    }
+
+    /**
+     * 25 open cards: 11 long ones put aside, 448,800 characters between them, and 14 short ones on Home's stack, their
+     * projects taking turns. `reads` counts each card's body reads.
+     */
+    private fun largeCards(reads: IntArray): List<PhoneCard> {
+        val line = "<p>The northern entrance was sounded at low water and the chart shows each depth beside its buoy.</p>"
+        val long = line.repeat(40_800 / line.length)
+        return List(25) { n ->
+            val aside = n < 11
+            val at = if (aside) n * 100 else 1_200 + n - 11
+            val value = mutableMapOf<String, Any?>(
+                "id" to "c-$n", "title" to "Sounding $at is ready", "author" to "crewmate", "taskId" to "t-$at",
+                "body" to (if (aside) long else line), "actions" to listOf(mapOf("id" to "ok", "label" to "Got it")),
+                "createdAt" to 1_793_000_000_000 + at,
+            )
+            if (aside) value["minimized"] = true
+            val sent = json(value) as JsonObject
+            PhoneCard.read(JsonObject(object : Map<String, JsonElement> by sent {
+                override fun get(key: String): JsonElement? {
+                    if (key == "body") reads[n] += 1
+                    return sent[key]
+                }
+            }))
+        }
+    }
+
+    private fun largeUpdate(): PhoneBoardDelta {
+        val row = task("t-1000", "HBR-1000", "Sound the southern entrance", "open")
+        row["createdAt"] = 1_793_000_001_000
+        return PhoneBoardDelta.read(json(mapOf(
+            "baseSeq" to 41, "seq" to 42, "upserts" to listOf(row), "removed" to emptyList<Any>(), "projects" to emptyList<Any>(),
+            "links" to mapOf("added" to emptyList<Any>(), "removed" to emptyList<Any>()),
+        )))
+    }
+
     /** INF-1293's mask: while the author still works, putting its card aside does not give the captain the turn. */
     @Test fun aWorkingAuthorKeepsItsTaskUnderWorking() {
         val raw = board(listOf(task("t-chart", "INF-12", "Chart the northern entrance", "active", "running")))
@@ -74,10 +206,11 @@ class PhoneBoardTest {
 
     // INF-3588, the captain's report on INF-3586: a task's row should show its latest available card, and open the task
     // only when no card is up. The row follows the Mac's `openTask` order (src/renderer/src/plugins/point/openTask.ts).
-    private fun row(id: String, kind: String = "work", status: String, waiting: String? = null, step: String? = null): PhoneTask {
+    private fun row(id: String, kind: String = "work", status: String, waiting: String? = null, step: String? = null, away: String? = null): PhoneTask {
         val row = task(id, "INF-21", "Explain the harbour launch window", status, "idle")
         row["kind"] = kind
         if (waiting != null) row["waitingCardId"] = waiting
+        if (away != null) row["awayCardId"] = away
         if (step != null) row["requiredAction"] = mapOf("state" to step)
         return board(listOf(row)).tasks.first()
     }
@@ -143,6 +276,43 @@ class PhoneBoardTest {
         assertEquals(PhoneRowOpening.showCard, PhoneBoard.opening(task, cards, canChange = true))
         assertEquals(PhoneRowOpening.card("c-answer"), PhoneBoard.opening(task, cards, canChange = false))
         assertEquals(PhoneRowOpening.record, PhoneBoard.opening(row("t-harbour", status = "open", step = "blocked"), emptyList(), canChange = true))
+    }
+
+    /**
+     * INF-16580, the captain's "dismiss the plan card and let it come back when critique is done"; its plan: opening the
+     * card early from its task on a phone shows it. Its row asks the computer's show-card move, which brings it forward.
+     * Only the card its task names comes forward: another task's card held for its close-out stays held, as on the Mac.
+     */
+    @Test fun aPlanAwayForItsCritiqueComesForwardFromItsRow() {
+        val harbour = task("t-harbour", "INF-21", "Explain the harbour launch window", "active", "idle")
+        harbour["awayCardId"] = "c-plan"
+        val chart = task("t-chart", "INF-22", "Chart the northern entrance", "active", "running")
+        val tasks = board(listOf(harbour, chart))
+        val task = tasks.tasks.first { it.id == "t-harbour" }
+        val cards = listOf(
+            shown("c-plan", "t-harbour", 1_793_000_001_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+            shown("c-note", "t-harbour", 1_793_000_000_000),
+            shown("c-chart", "t-chart", 1_793_000_002_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+        )
+        assertEquals(listOf("c-plan"), cards.filter { it.comesForward(tasks) }.map { it.id })
+        assertEquals(PhoneRowOpening.showCard, PhoneBoard.opening(task, cards, canChange = true))
+        // Out of reach, the move cannot run, so the row shows what is on the stack.
+        assertEquals(PhoneRowOpening.card("c-note"), PhoneBoard.opening(task, cards, canChange = false))
+    }
+
+    /**
+     * The ask, an "advise" button "somewhat similar to critique": a finding card away for its advice comes forward early
+     * from the task it asks about, whose row is all that names it once the review closed and left the board.
+     */
+    @Test fun aFindingAwayForItsAdviceComesForwardFromTheTaskItAsksAbout() {
+        val harbour = task("t-harbour", "INF-21", "Post the tide board", "active", "idle")
+        harbour["awayCardId"] = "c-finding"
+        val tasks = board(listOf(harbour))
+        val cards = listOf(
+            shown("c-finding", "t-review", 1_793_000_001_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+            shown("c-other", "t-review", 1_793_000_002_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+        )
+        assertEquals(listOf("c-finding"), cards.filter { it.comesForward(tasks) }.map { it.id })
     }
 
     /**

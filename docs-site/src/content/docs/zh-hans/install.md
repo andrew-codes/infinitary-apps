@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: 安装
 description: 下载适用于 Mac、Linux 或 Windows 的 Infinitary 稳定版，或在 App Store 获取 iPhone 和 iPad 版。
 ---
@@ -61,7 +46,6 @@ Infinitary 让船员们的命令受一个内存上限约束，为应用和桌面
 ## 在 iPhone 和 iPad 上 {#on-iphone-and-ipad}
 
 在 [App Store](https://apps.apple.com/app/infinitary/id6838484382) 获取 iPhone 和 iPad 版 Infinitary。
-想提前试用新版本，请[发邮件到 help@getinfinitary.com 加入 TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request)。
 如何连接你的电脑，请参阅 [iPhone 和 iPad](/zh-hans/iphone-and-ipad/)。
 
 ## 你需要什么 {#what-you-need}
@@ -77,12 +61,17 @@ Infinitary 让船员们的命令受一个内存上限约束，为应用和桌面
 ## 首次启动 {#your-first-launch}
 
 1. 打开 Infinitary。
-   窗口会欢迎你，并为每个服务商显示一个按钮。
-2. 选择你的服务商，并按它要求的方式登录：在浏览器中登录、使用代码登录，或粘贴密钥登录。
-3. 当某个订阅能够作答时，消息框就会打开，你的大副也就准备好了。
+   你的大副会欢迎你，并问它应该住在哪里。
+2. 选择 **这台电脑**，让大副留在你正在使用的电脑上。
+   随后会为每个服务商显示一个按钮。
+3. 选择你的服务商，并按它要求的方式登录：在浏览器中登录、使用代码登录，或粘贴密钥登录。
+4. 当某个订阅能够作答时，消息框就会打开，你的大副也就准备好了。
 
 请把大副设置在一台尽量保持开机的电脑上。
 你的其他设备需要大副处于唤醒状态。
+如果想让它住在另一台保持开机的电脑上，请改选 **另一台电脑**。
+如果你的大副已经在另一台电脑上运行，请选择 **一台已在运行的电脑**，从你正在使用的电脑上控制它。
+每个选项的说明请参阅[首次启动](/zh-hans/first-launch/)。
 
 以后要更新或移除 Infinitary，请参阅[更新和移除 Infinitary](/zh-hans/update-and-remove/)。
 如果遇到问题，请参阅[获取帮助](/zh-hans/get-help/)。

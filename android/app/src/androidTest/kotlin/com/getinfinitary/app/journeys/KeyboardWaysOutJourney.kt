@@ -44,7 +44,7 @@ class KeyboardWaysOutJourney : KeyboardJourney() {
             drag(at.first, at.second, at.first, at.second + dp(160), millis = 400, holdMillis = 100, pressMillis = 100)
         }
         focus("card-reply")
-        wayOut("face, a tap on the head", "card-reply", "Hold the four builds", heads = HEAD) { at -> device.click(at.first, at.second) }
+        wayOut("face, a tap on the head", "card-reply", "Hold the four builds", heads = HEAD) { at -> device.tapWhenStill(at.first, at.second) }
 
         revealForProbe("thread-cue")
         press("thread-cue")
@@ -63,7 +63,7 @@ class KeyboardWaysOutJourney : KeyboardJourney() {
             drag(at.first, at.second, at.first, at.second + dp(160), millis = 400, holdMillis = 100, pressMillis = 100)
         }
         focus("card-reply")
-        wayOut("thread, a tap on the head", "card-reply", "Hold the four builds", heads = BACK_HEAD) { at -> device.click(at.first, at.second) }
+        wayOut("thread, a tap on the head", "card-reply", "Hold the four builds", heads = BACK_HEAD) { at -> device.tapWhenStill(at.first, at.second) }
         headDown()
         press("thread-return")
         waitForLook("the card's face with its thread's latest line, back from the thread") { it.part("thread-cue") != null && it.part("card-back") == null }
@@ -92,7 +92,7 @@ class KeyboardWaysOutJourney : KeyboardJourney() {
 
     private fun pressHide(): Boolean {
         val hide = look()?.part("hide-keyboard")?.shown?.takeIf { !it.isEmpty } ?: return false
-        device.click(hide.centerX(), hide.centerY())
+        device.tapWhenStill(hide.centerX(), hide.centerY())
         return true
     }
 

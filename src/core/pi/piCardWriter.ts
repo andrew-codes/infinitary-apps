@@ -41,6 +41,26 @@ export function rememberCustomEffort(reply: AssistantMessage, request: WireEffor
   customRequests.set(reply, request);
 }
 
+/** The level a reply's request ran at, which its card's model chip and its usage both name. */
+export function replyEffort(
+  reply: AssistantMessage,
+  runtime: Pick<ModelRuntime, "getModel">,
+  request: WireEffort | undefined,
+  local: boolean,
+): WritingModel["modelEffort"] {
+  const id = reply.responseModel || reply.model;
+  if (!id) return undefined;
+  if (reply.providerThinkingLevel !== undefined) return level(reply.providerThinkingLevel);
+  const sent = customRequests.get(reply) ?? request;
+  if (sent?.provider === reply.provider && sent.model === id && sent.level) return sent.level;
+  const def = runtime.getModel(reply.provider, id);
+  if (!def) return undefined;
+  // Native Ollama preserves its model's own setting; a generic local endpoint has no capability reading.
+  if (local) return def.api === "ollama-chat" ? (def.reasoning ? "default" : "off") : undefined;
+  if (isUnprofiledCustomModel(def)) return "default";
+  return def.reasoning ? undefined : "off";
+}
+
 export function piCardWriter(
   reply: AssistantMessage,
   runtime: Pick<ModelRuntime, "getModel">,
@@ -49,17 +69,9 @@ export function piCardWriter(
 ): WritingModel | undefined {
   const id = reply.responseModel || reply.model;
   if (!id) return undefined;
-  const def = runtime.getModel(reply.provider, id);
-  const effectiveLevel = (): WritingModel["modelEffort"] => {
-    if (reply.providerThinkingLevel !== undefined) return level(reply.providerThinkingLevel);
-    const sent = customRequests.get(reply) ?? request;
-    if (sent?.provider === reply.provider && sent.model === id && sent.level) return sent.level;
-    if (!def) return undefined;
-    // Native Ollama preserves its model's own setting; a generic local endpoint has no capability reading.
-    if (local) return def.api === "ollama-chat" ? (def.reasoning ? "default" : "off") : undefined;
-    if (isUnprofiledCustomModel(def)) return "default";
-    return def.reasoning ? undefined : "off";
+  const effort = replyEffort(reply, runtime, request, local);
+  return {
+    model: runtime.getModel(reply.provider, id)?.name ?? id,
+    ...(effort ? { modelEffort: effort } : {}),
   };
-  const effort = effectiveLevel();
-  return { model: def?.name ?? id, ...(effort ? { modelEffort: effort } : {}) };
 }

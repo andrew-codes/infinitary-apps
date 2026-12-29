@@ -1,38 +1,18 @@
 ---
-source:
-  start:
-    "d3d868fc33767f98"
-  "#a-subscription-needs-you-to-sign-in-again":
-    "f42f9260cfecf48f"
-  "#your-plans-allowance-ran-out":
-    "80737f491e714212"
-  "#your-first-mate-is-not-answering":
-    "5387c94a2c8542df"
-  "#a-crewmate-is-waiting":
-    "cc82fce1890bbc60"
-  "#the-checks-failed-on-a-pull-request":
-    "573940ba47c96c3d"
-  "#another-computer-is-out-of-reach":
-    "d9438a4e80f53599"
-  "#a-computer-is-listed-twice":
-    "289823aac24ea8ee"
-  "#the-window-stops-answering":
-    "a961dd55a956a04f"
-  "#infinitary-could-not-start":
-    "82b30c6b83923d17"
-  "#reset-from-a-terminal":
-    "196f96bf9df428dd"
-  "#macos-asks-about-other-apps-data":
-    "200e1559573a7d1b"
-  "#claude-code-is-missing":
-    "c6c5482eb9430d5e"
-  "#still-stuck":
-    "0226f3408ff7aff0"
 title: Khắc phục sự cố
 description: Các sự cố thường gặp trong Infinitary, những chữ ứng dụng hiển thị cho từng sự cố, và việc cần làm.
 ---
 
 Mỗi sự cố dưới đây bắt đầu bằng những chữ Infinitary hiển thị cho bạn.
+
+## Infinitary không phản hồi {#infinitary-is-not-answering}
+
+Hãy chờ nếu các bước vẫn thay đổi. Sau 30 giây ở một bước hoặc tổng cộng 3 phút, hãy thử khởi động lại. Nếu không được, hãy thử khởi động tại đây.
+Nếu cửa sổ báo kết nối cục bộ bị từ chối sau khi khởi động, hãy kiểm tra xem phần mềm bảo mật có cho phép Infinitary kết nối cục bộ không.
+Trên máy Mac, nếu cửa sổ này báo thuyền phó của bạn không thể tiếp tục chạy nền, hãy nhấn Khởi động tại đây để chạy trong cửa sổ này. Sau đó mở Cài đặt hệ thống › Cài đặt chung › Mục đăng nhập và bật Infinitary nếu đang tắt. Ứng dụng có thể hiện dưới tên Infinitary Labs, Inc.
+
+Sao chép chi tiết lấy tối đa 50 dòng từ run.log. Báo cáo vấn đề này mở bản nháp để bạn xem lại và gửi bằng tài khoản GitHub.
+Kiểm tra thông tin riêng tư trong nhật ký đã sao chép trước khi chia sẻ. Bản nháp báo cáo công khai trên GitHub không chứa nhật ký.
 
 ## Một gói đăng ký cần bạn đăng nhập lại {#a-subscription-needs-you-to-sign-in-again}
 
@@ -50,6 +30,8 @@ Một tác vụ chạy trên máy tính khác dùng thông tin đăng nhập ri�
 Thuyền phó của bạn hiển thị một thẻ có tiêu đề “Thuyền phó của bạn đã dùng hết hạn mức”.
 Một phản hồi gửi tới thủy thủ trên gói đăng ký đó hiển thị “Đã lưu, chưa gửi”, kèm thời điểm hạn mức được đặt lại.
 Công việc sẽ tự tiếp tục khi hạn mức được đặt lại.
+Khi còn lâu mới đặt lại, thuyền phó có thể cho công việc đã bắt đầu tiếp tục sớm hơn, bằng tài khoản khác hoặc mô hình khác cùng mức.
+Hãy bảo thuyền phó chờ, hoặc hỏi bạn trước, nếu bạn muốn vậy.
 
 Để tiếp tục sớm hơn:
 
@@ -59,7 +41,7 @@ Công việc sẽ tự tiếp tục khi hạn mức được đặt lại.
 - Nhờ thuyền phó của bạn chuyển công việc sang một mô hình khác, hoặc tự [đổi mô hình của tác vụ](/vi/tasks-and-crewmates/#switch-a-tasks-model).
 
 Cài đặt → **Trí tuệ** cho biết hạn mức của từng gói còn lại bao nhiêu, và khi nào được đặt lại.
-Với Claude và Codex, **Tiếp tục dùng tín dụng** cho phép một tài khoản tiếp tục bằng tín dụng đã thiết lập với nhà cung cấp của bạn.
+Với Claude, Codex và OpenCode Go, **Tiếp tục dùng tín dụng** cho phép một tài khoản tiếp tục bằng tín dụng đã thiết lập với nhà cung cấp của bạn.
 
 ## Thuyền phó của bạn không trả lời {#your-first-mate-is-not-answering}
 
@@ -69,6 +51,10 @@ Nhấn **Hỏi lại** để gửi lại một lần nữa, hoặc **Bỏ qua**.
 Nếu chính nhà cung cấp không trả lời, một thẻ sẽ cho biết nhà cung cấp đó “hiện không trả lời thuyền phó của bạn”.
 Nhấn **Thử lại Claude**, hoặc nút tương tự mang tên nhà cung cấp của bạn, hoặc **Mở cài đặt** để chọn một gói đăng ký khác.
 Khi nhà cung cấp gặp sự cố ngắn, Hoạt động sẽ cho biết, và ứng dụng tự thử lại.
+
+Nếu nhà cung cấp từ chối mô hình của thuyền phó ba lần với cùng một lý do, thuyền phó ngừng thử, và thẻ sẽ cho biết điều đó.
+Nhấn **Chuyển sang** kèm tên một mô hình khác của cùng tài khoản, hoặc **Mở cài đặt** để tự chọn một mô hình.
+Tin nhắn của bạn được giữ lại và được trả lời sau khi chuyển, và mô hình chỉ thay đổi khi bạn nhấn.
 
 ## Một thủy thủ đang chờ {#a-crewmate-is-waiting}
 
@@ -81,6 +67,7 @@ Những chữ khác trên một tác vụ cho biết điều gì đang giữ nó
 - “Đang thử lại ở nhà cung cấp”: nhà cung cấp đã thất bại, và ứng dụng tự thử lại.
 - “Đang bị kẹt ở nhà cung cấp”: nhà cung cấp đã từ chối cùng một yêu cầu ba lần, và thuyền phó của bạn đang chọn cách xử lý.
 - “Đang bị chặn bởi tác vụ khác”: tác vụ sẽ bắt đầu khi tác vụ kia hoàn tất.
+- “Đang chờ vì một tác vụ khác đang làm việc”: máy Mac đó còn ít bộ nhớ và mỗi lần chỉ bắt đầu một tác vụ, nên tác vụ này sẽ tự bắt đầu khi tác vụ đang làm việc ở đó tạm dừng hoặc hoàn tất.
 - “Đang chờ” kèm một điều gì đó bên ngoài ứng dụng, chẳng hạn bản phát hành của một dự án khác: một phần của kế hoạch đã duyệt sẽ bắt đầu khi điều đó đến.
 
 ## Các kiểm tra thất bại trên một pull request {#the-checks-failed-on-a-pull-request}
@@ -152,12 +139,21 @@ Trên Mac, hãy gõ `/Applications/Infinitary.app/Contents/MacOS/Infinitary` tha
 Máy tính của bạn xác nhận đó là bạn, và lệnh trả lời “Đã đặt lại Infinitary. Ứng dụng sẽ mở ở màn hình chào mừng vào lần tới.”
 Trong khi Infinitary đang mở trên máy tính đó, hoặc khi bạn không xác nhận, lệnh sẽ cho biết chưa có gì bị đặt lại.
 
-## macOS hỏi về dữ liệu của ứng dụng khác {#macos-asks-about-other-apps-data}
+## macOS hỏi về tệp hoặc thư mục {#macos-asks-about-files-or-folders}
 
-macOS có thể hỏi “Infinitary muốn truy cập dữ liệu từ các ứng dụng khác.”
-Việc này xảy ra khi một lần tìm kiếm của thủy thủ chạm tới các tệp do ứng dụng khác giữ.
-Công việc của Infinitary hiếm khi cần đến chúng, nên **Không cho phép** thường không sao.
-Hồ sơ của tác vụ hiển thị “Đang chờ macOS” cho đến khi bạn trả lời, rồi lần tìm kiếm tiếp tục.
+macOS có thể hỏi ngay trên màn hình của một máy Mac rằng Infinitary có được mở dữ liệu của ứng dụng khác, hoặc một thư mục như Tài liệu, hay không.
+Việc này xảy ra khi một chương trình do thủy thủ chạy chạm tới các tệp mà macOS bảo vệ.
+Công việc của Infinitary hiếm khi cần dữ liệu của ứng dụng khác, nên với câu hỏi đó, **Không cho phép** thường không sao.
+
+Chương trình chờ cho đến khi có người tại máy Mac đó trả lời.
+Nếu không có ai dùng máy Mac đó, Infinitary kết thúc chương trình sau hai phút hoặc lâu hơn một chút và cho thủy thủ biết lý do để làm theo cách khác.
+Thủy thủ chỉ hỏi bạn trên thẻ khi công việc cần thư mục đó.
+Tác vụ của nó ghi “Đang chờ macOS”, kèm tên máy Mac, chương trình và thứ nó muốn đọc.
+Trong thẻ **Thông tin** của tác vụ, **Dừng lệnh** kết thúc chương trình đó và không cho phép gì cả.
+Trên một máy Mac khác, **Mở Chia sẻ màn hình** mở màn hình của máy Mac đó để bạn trả lời, nếu máy đó cho phép Chia sẻ màn hình.
+Cài đặt → **Thiết bị** nêu tên từng máy Mac có câu hỏi vẫn đang chờ trả lời.
+
+Infinitary chỉ thấy những câu hỏi này trên tài khoản quản trị viên.
 
 ## Thiếu Claude Code {#claude-code-is-missing}
 

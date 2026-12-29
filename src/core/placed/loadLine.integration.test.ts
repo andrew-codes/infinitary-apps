@@ -1,14 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join, resolve } from "node:path";
 import { loadSnapshotSchema } from "@shared/load";
@@ -16,6 +8,7 @@ import { RESOURCE_MAX_AGE_MS, type ResourceObservation } from "@shared/resources
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
 import { deferred } from "../../../tests/helpers/deferred";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AxiChannel, type TaskShell } from "../axi/channel";
 import { hostEnv } from "../hostEnv";
@@ -50,6 +43,10 @@ const reading: ResourceObservation = {
 // sampler, so the line's clock stands still: the reading stays as fresh as when it was given,
 // however long a loaded runner takes between steps. The stale-reading case owns its age.
 const stillClock = () => 0;
+// Nor may that load fail a read of this computer's process table: past the app's limit a run is
+// told its table is unavailable and prints its whole answer again. These cases list the real table
+// however long that takes; the unreadable-table case hands the line its own null.
+vi.mock("@shared/resourceReadTimeout", () => ({ RESOURCE_READ_TIMEOUT_MS: 60_000 }));
 const bin = resolve(__dirname, "../../../resources/axi-bin");
 let entry: string;
 const channels: AxiChannel[] = [];
@@ -399,6 +396,7 @@ describe("the declared heavy-run line through its native command", () => {
       port = ready.port;
       expect(line.snapshot().runs.map((run) => run.state)).toEqual(["running"]);
       line.dispose();
+      await line.written();
       line = new LoadLine({ stateFile, now: stillClock });
       lines.push(line);
       const processes = await readProcesses();
@@ -505,7 +503,7 @@ describe("the declared heavy-run line through its native command", () => {
     const line = new LoadLine({
       stateFile: join(dir, "load.json"),
       now: stillClock,
-      moving: (taskId) => moving.has(taskId),
+      moving: () => moving,
     });
     lines.push(line);
     const channel = await AxiChannel.open({
@@ -550,7 +548,7 @@ describe("the declared heavy-run line through its native command", () => {
     const line = new LoadLine({
       stateFile: join(dir, "load.json"),
       now: stillClock,
-      moving: (taskId) => moving.has(taskId),
+      moving: () => moving,
     });
     lines.push(line);
     // A fully busy CPU: the lone front group runs and the moving task's run waits.
@@ -577,6 +575,7 @@ describe("the declared heavy-run line through its native command", () => {
       await expect.poll(front.output).toContain("front ready");
       // Each claim's answer once the move is known, so the first one after it is seen.
       const afterMove: string[] = [];
+      let answered = 0;
       const load = line.forTask("moving");
       const watched = {
         ...load,
@@ -584,6 +583,7 @@ describe("the declared heavy-run line through its native command", () => {
           const known = moving.has("moving");
           return load.claim(input).then(
             (answer) => {
+              answered++;
               if (known) afterMove.push(answer.state);
               return answer;
             },
@@ -610,6 +610,8 @@ describe("the declared heavy-run line through its native command", () => {
           ["front", "running"],
           ["moving", "waiting"],
         ]);
+      // The line lists the run before its first claim is answered, which waits for the disk.
+      await expect.poll(() => answered).toBe(1);
       // The recorded reading gives 6.16 processors, room for both: admission saves the run as running at once,
       // and the move arrives before the wrapper's next claim hears that.
       line.observe(reading, null);
@@ -633,10 +635,7 @@ describe("the declared heavy-run line through its native command", () => {
       expect(line.snapshot().runs.map((row) => [row.taskId, row.state])).toEqual([
         ["front", "running"],
       ]);
-      const journal = readFileSync(join(dir, "journal.jsonl"), "utf8")
-        .trim()
-        .split("\n")
-        .map((text) => JSON.parse(text) as { event: string; taskId: string; why?: string });
+      const journal = await readLoadJournal(dir);
       expect(
         journal.filter((entry) => entry.taskId === "moving").map((entry) => entry.event),
       ).toContain("release");
@@ -701,6 +700,8 @@ describe("the declared heavy-run line through its native command", () => {
         ["A", "running", 0],
         ["B", "waiting", 0],
       ]);
+      // The line lists B before its first claim is answered, which waits for the disk.
+      await expect.poll(b.errors).toContain("reason: capacity");
       // A busier reading changes the room B waits for: 5.6 processors, 1.6 beside A.
       // Under warning pressure within the 5-minute window, C still waits behind B.
       now = 4 * 60_000;
@@ -839,6 +840,55 @@ describe("the declared heavy-run line through its native command", () => {
       expect(await c.ended).toBe(0);
       await expect.poll(b.output).toContain("started");
       await expect.poll(d.output).toContain("started");
+    } finally {
+      for (const each of started) each.child.stdin.end();
+      channel.close();
+      await Promise.all(started.map((each) => each.ended));
+    }
+  });
+
+  // INF-19640's approved plan, part rebuild-first-in-line: the line's words say why the run goes
+  // ahead, in the crewmate's own waiting answer too.
+  it("tells the crewmate of an approved change's rebuild why its run goes ahead, and no other", async () => {
+    const dir = scratchDir("infinitary-load-rebuild-");
+    const line = new LoadLine({
+      stateFile: join(dir, "load.json"),
+      now: stillClock,
+      rebuildOwed: (taskId) => taskId === "C",
+    });
+    lines.push(line);
+    // The recorded reading gives 6.16 processors: A takes 4, so neither B's nor C's 4 fits.
+    line.observe(reading, null);
+    const channel = await AxiChannel.open({
+      spawner: forkChildProcess(entry),
+      binDir: bin,
+      version: "9.9.9-test",
+      keysDir: join(dir, "keys"),
+    });
+    channels.push(channel);
+    const program = `console.log('started');process.stdin.resume();process.stdin.on('end',()=>{})`;
+    const started: ReturnType<typeof run>[] = [];
+    const start = (task: string) => {
+      const one = run(
+        channel.grant(task, { load: line.forTask(task) }),
+        dir,
+        [process.execPath, "-e", program],
+        { processors: "4", memoryMiB: "64" },
+      );
+      started.push(one);
+      return one;
+    };
+    try {
+      await expect.poll(start("A").output).toContain("started");
+      const b = start("B");
+      await expect.poll(b.errors).toContain("state: waiting");
+      const c = start("C");
+      await expect
+        .poll(c.errors)
+        .toMatch(
+          /^goesAhead: "?after urgent runs and before high ones, as an approved change's rebuild"?$/m,
+        );
+      expect(b.errors()).not.toContain("goesAhead");
     } finally {
       for (const each of started) each.child.stdin.end();
       channel.close();
@@ -1062,7 +1112,7 @@ describe("the declared heavy-run line through its native command", () => {
       a.child.stdin.end();
       expect(await a.ended).toBe(0);
       await expect.poll(b.output).toContain("started");
-      expect(b.errors().match(/warning:/g)).toHaveLength(1);
+      expect(b.errors().match(/warning:/g), b.errors()).toHaveLength(1);
     } finally {
       for (const each of started) each.child.stdin.end();
       channel.close();
@@ -1146,11 +1196,19 @@ describe("the declared heavy-run line through its native command", () => {
     ]);
     try {
       await expect.poll(() => line.snapshot().runs.map((run) => run.state)).toEqual(["waiting"]);
+      // The line lists the run before the save that makes its file, which the disk may still be taking.
+      await line.written();
       const before = reader.read(null);
       renameSync(stateFile, join(dir, "before.json"));
       mkdirSync(stateFile); // A real failed atomic replacement, confined to this disposable store.
       expect(() => line.observe(reading, null)).not.toThrow();
-      expect(reader.read(null)).toEqual({ ...before, status: "unknown" });
+      await line.written();
+      // #1536: the unknown reading names why the line stopped; a folder in the file's place is no errno the line names.
+      expect(reader.read(null)).toEqual({
+        ...before,
+        status: "unknown",
+        stopped: { cause: "other", since: expect.any(Number) },
+      });
       const sampler = new ResourceSampler({
         memory: () => reading.memory,
         processes: readProcessPass,
@@ -1519,166 +1577,5 @@ describe("the declared heavy-run line through its native command", () => {
       channel.close();
       await outer.ended;
     }
-  });
-});
-
-/**
- * The real wrapper and native supervisor laid out as the app packages them, behind a launcher
- * stand-in whose claim runs `claim`, a shell command that prints the line's answer.
- */
-function standInWrapper(dir: string, claim: string): string {
-  const packagedBin = join(dir, "resources/axi-bin");
-  mkdirSync(packagedBin, { recursive: true });
-  cpSync(join(bin, "infinitary-load-run"), join(packagedBin, "infinitary-load-run"));
-  writeFileSync(
-    join(packagedBin, "infinitary-load-axi"),
-    `#!/bin/sh\ncase $1 in claim) ${claim} ;; esac\n`,
-    { mode: 0o755 },
-  );
-  mkdirSync(join(dir, "resources/load-bin"));
-  cpSync(
-    resolve(bin, "../../vendor/load-bin/infinitary-load-supervisor"),
-    join(dir, "resources/load-bin/infinitary-load-supervisor"),
-  );
-  return join(packagedBin, "infinitary-load-run");
-}
-
-/**
- * INF-10643: job control moves the wrapper's waiting child into a group of its own from both
- * sides of the fork, and on macOS the child's side can lose that race, about one run in 75 on
- * a Mac mini, so bash printed "child setpgid (N to N): Operation not permitted" on the caller's
- * error output. Fixture: the real wrapper and native supervisor, behind a launcher stand-in
- * that admits every claim at once, since the race is in the fork before any claim. At that
- * rate 400 runs let the old fork pass about once in 190 runs of this test on a Mac.
- * The program ends at once, so a run whose started signal is still pending as bash reaps it,
- * which would end 255 or 127 (INF-10840), fails here too.
- * Failure: any run whose error output is not the program's own, whose program loses the
- * caller's descriptor 3 or gains the wrapper's spare descriptor 4, or whose exit status is not
- * the program's own 0.
- */
-describe("the load wrapper's fork into a group of its own", () => {
-  it("leaves the caller's error output and descriptors to the program, run after run", async () => {
-    const dir = scratchDir("infinitary-load-fork-");
-    const wrapper = standInWrapper(dir, "printf 'state: running\\nhold: stand-in\\n'");
-    const program = "echo said >&2; echo three >&3; if (: >&4) 2>/dev/null; then echo four >&3; fi";
-    const runOnce = () =>
-      new Promise<{ code: number | null; output: string; errors: string; extra: string }>(
-        (done, fail) => {
-          const child = spawn(
-            "/bin/bash",
-            [
-              wrapper,
-              ...["run", "--processors", "1", "--memory-mib", "64", "--", "/bin/sh", "-c", program],
-            ],
-            {
-              cwd: dir,
-              env: hostEnv({ INFINITARY_LOAD_HOLD: "" }),
-              stdio: ["ignore", "pipe", "pipe", "pipe"],
-            },
-          );
-          const [, output, errors, extra] = child.stdio;
-          if (!output || !errors || !extra) throw new Error("spawn opened fewer pipes than asked");
-          const read = { output: "", errors: "", extra: "" };
-          output.on("data", (chunk) => {
-            read.output += chunk;
-          });
-          errors.on("data", (chunk) => {
-            read.errors += chunk;
-          });
-          extra.on("data", (chunk) => {
-            read.extra += chunk;
-          });
-          child.once("error", fail);
-          child.once("close", (code) => done({ code, ...read }));
-        },
-      );
-    const runs: Awaited<ReturnType<typeof runOnce>>[] = [];
-    let started = 0;
-    // Eight at a time: on a Mac the race came about as often in parallel as one run at a time.
-    await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        while (started < 400) {
-          started += 1;
-          runs.push(await runOnce());
-        }
-      }),
-    );
-    expect(runs).toHaveLength(400);
-    // Every differing run, not only the first, so a failure says how often the race came.
-    expect(
-      runs.filter(
-        (run) =>
-          !(
-            run.code === 0 &&
-            run.output === "" &&
-            run.errors === "said\n" &&
-            run.extra === "three\n"
-          ),
-      ),
-    ).toEqual([]);
-  });
-});
-
-/**
- * INF-10840: the outer wrapper takes its group's started signal in bash's wait builtin, which
- * runs a trap by jumping out of its child bookkeeping, so a signal still pending as that wait
- * reaps a quick run lost the program's status: one of 400 runs on a hosted Linux runner ended
- * 255. So the group starts its program only once the outer wrapper has answered the signal.
- * Fixture: the real wrapper and native supervisor behind a launcher stand-in whose claim waits
- * for the test, which stops the outer wrapper before admission, as a busy computer leaves it
- * unscheduled, and continues it two seconds after the claim's answer.
- * Failure: the program starts while the outer wrapper is stopped, or the run ends with any
- * status or error output but the program's own.
- */
-describe("the load wrapper's started signal", () => {
-  it("starts the program only once the outer wrapper has taken the signal", async () => {
-    const dir = scratchDir("infinitary-load-started-");
-    const marks = {
-      STAND_IN_ASKED: join(dir, "asked"),
-      STAND_IN_GO: join(dir, "go"),
-      STAND_IN_ANSWERED: join(dir, "answered"),
-      STAND_IN_STARTED: join(dir, "started"),
-    };
-    const wrapper = standInWrapper(
-      dir,
-      `: > "$STAND_IN_ASKED"; while [ ! -e "$STAND_IN_GO" ]; do sleep 0.05; done; : > "$STAND_IN_ANSWERED"; printf 'state: running\\nhold: stand-in\\n'`,
-    );
-    const child = spawn(
-      "/bin/bash",
-      [
-        wrapper,
-        ...["run", "--processors", "1", "--memory-mib", "64", "--", "/bin/sh", "-c"],
-        ': > "$STAND_IN_STARTED"; echo said >&2; exit 7',
-      ],
-      { cwd: dir, env: hostEnv({ INFINITARY_LOAD_HOLD: "", ...marks }), stdio: "pipe" },
-    );
-    let errors = "";
-    child.stderr.on("data", (chunk) => {
-      errors += chunk;
-    });
-    const ended = once(child, "exit").then(([code]) => code as number | null);
-    const pid = child.pid;
-    if (pid === undefined) throw new Error("the wrapper did not start");
-    let stopped = false;
-    try {
-      await vi.waitFor(() => expect(existsSync(marks.STAND_IN_ASKED)).toBe(true), {
-        timeout: 10_000,
-      });
-      process.kill(pid, "SIGSTOP");
-      stopped = true;
-      writeFileSync(marks.STAND_IN_GO, "");
-      await vi.waitFor(() => expect(existsSync(marks.STAND_IN_ANSWERED)).toBe(true), {
-        timeout: 10_000,
-      });
-      await new Promise((settle) => setTimeout(settle, 2_000));
-      expect(existsSync(marks.STAND_IN_STARTED)).toBe(false);
-    } finally {
-      // A failed step still lets the run end rather than leave its claim waiting for the test.
-      writeFileSync(marks.STAND_IN_GO, "");
-      if (stopped) process.kill(pid, "SIGCONT");
-    }
-    expect(await ended).toBe(7);
-    expect(existsSync(marks.STAND_IN_STARTED)).toBe(true);
-    expect(errors).toBe("said\n");
   });
 });

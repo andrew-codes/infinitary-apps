@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "withdrawn-work-stays-out-of-batches",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Work you withdrew no longer merges with another change",
+      "body": "When a crewmate built its change on an older version of a batch, and another change had since left that batch, approving the first change could put the withdrawn work into the next batch without saying so. The batch now takes only the change you approved, or leaves it out and tells its crewmate why.",
+      "noPicture": "This changes which work a batch carries, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

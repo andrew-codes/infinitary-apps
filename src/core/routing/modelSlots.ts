@@ -1,6 +1,7 @@
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import type { CrewSpeed } from "@shared/crewSpeed";
 import { isCustomApiProvider } from "@shared/customApi";
+import type { ModelCheckList } from "@shared/modelCheck";
 import { modelDisplayName } from "@shared/modelDisplayName";
 import { isTrackedProvider, listedIds } from "@shared/modelListing";
 import {
@@ -11,9 +12,11 @@ import {
   parseOfferingKey,
   type ReasoningCapabilities,
   type ReasoningChoice,
+  type ReasoningPick,
   SLOTS,
   type Slot,
   type SlotModelView,
+  savedPick,
   sortModelRows,
   starterMap,
   starterSlots,
@@ -92,6 +95,8 @@ export type AccountModels = {
     speeds?: readonly CrewSpeed[];
     /** What its last reply to a faster crew request served, while fresh (`ServedModels.servedSpeed`). */
     servedSpeed?: { speed: CrewSpeed; at: number };
+    /** Its account's list there names Persistent, while fresh (`ServedModels.persistent`). */
+    persistent?: true;
   }[];
   /** The computer these models run on, when they are not this Mac's. */
   place?: string;
@@ -113,6 +118,8 @@ export type ModelSlotsOptions = {
     ref: PiModelRef,
   ) => { speed: CrewSpeed; at: number } | undefined;
   reasoningCapabilities?: (ref: PiModelRef) => ReasoningCapabilities | undefined;
+  /** Whether each of this computer's accounts' list names Persistent for a model, while fresh. */
+  persistent?: (accountId: string, ref: PiModelRef) => boolean;
   accounts: () => AccountModels[];
   quotaModels: () => ModelsCatalogView | undefined;
   /**
@@ -129,6 +136,14 @@ export type ModelSlotsOptions = {
   canAnnounce?: (accountId: string) => boolean;
   /** The clock an arrival's "new" mark is stamped and aged on. */
   now?: () => number;
+};
+
+type RoutableLevels = {
+  models: SlottedRef[];
+  note: string;
+  placed?: true;
+  /** What routing stands on: the person's placed models, or the fallback rung when none is available. */
+  rung: RoutingRung;
 };
 
 /**
@@ -216,14 +231,25 @@ export class ModelSlots {
    * carries the slot routing will walk. `placed` is set only when the slots
    * are the person's own record, never a rung of the fallback: only models a
    * person placed take turns (INF-3782).
+   *
+   * `leftOut` is what else those sign-ins serve but Use on keeps from the
+   * work: the rung is chosen with those models in, so leaving out every
+   * placed one never brings in a model placed at no level, and they are
+   * answered apart, never among `models`.
    */
-  routable(available: PiModelRef[]): {
-    models: SlottedRef[];
-    note: string;
-    placed?: true;
-    /** What routing stands on: the person's placed models, or the fallback rung when none is available. */
-    rung: RoutingRung;
-  } {
+  routable(
+    available: PiModelRef[],
+    leftOut: readonly PiModelRef[] = [],
+  ): RoutableLevels & { leftOut?: SlottedRef[] } {
+    if (leftOut.length === 0) return this.ladder(available);
+    const levels = this.ladder([...available, ...leftOut]);
+    const usable = new Set(available.map(offeringKey));
+    const [models, out]: [SlottedRef[], SlottedRef[]] = [[], []];
+    for (const model of levels.models) (usable.has(offeringKey(model)) ? models : out).push(model);
+    return { ...levels, models, leftOut: out };
+  }
+
+  private ladder(available: PiModelRef[]): RoutableLevels {
     const assigned = this.slottedOf(available);
     if (assigned.length > 0) {
       return {
@@ -438,6 +464,18 @@ export class ModelSlots {
     return this.read().reasoning?.[offeringKey(ref)]?.[slot];
   }
 
+  /** Whether this computer's account's own list names Persistent for the model now. */
+  offersPersistent(accountId: string, ref: PiModelRef): boolean {
+    return this.options.persistent?.(accountId, ref) === true;
+  }
+
+  /** Whether that choice is Persistent: Max with its Persistent mark (docs/model-lists.md, "Persistent"). */
+  persistentChoice(ref: PiModelRef, slot: Slot): boolean {
+    const state = this.read();
+    const key = offeringKey(ref);
+    return state.reasoning?.[key]?.[slot] === "max" && isPersistent(state, key, slot);
+  }
+
   /**
    * The reasoning a coding session on `ref` asked for `requested` would open
    * at, as the session's own opening caps it (`openingReasoning`): the
@@ -473,22 +511,38 @@ export class ModelSlots {
     this.write(state);
   }
 
-  setReasoning(key: string, slot: Slot, level: ReasoningChoice | null): void {
+  /**
+   * Saves one offering's reasoning in one level. Persistent saves Max and
+   * the level's Persistent mark, which every other choice clears, so a
+   * version that knows no Persistent reads Max.
+   */
+  setReasoning(key: string, slot: Slot, pick: ReasoningPick | null): void {
     const model = [...this.view().models, ...this.view().byName].find(
       (row) => offeringKey(row) === key,
     );
     if (!model) throw new Error("This model is not available. Reopen Settings to try again.");
-    if (level !== null && !model.reasoningCapabilities?.levels.includes(level))
+    const saved = pick === null ? null : savedPick(pick);
+    if (
+      saved !== null &&
+      (!model.reasoningCapabilities?.levels.includes(saved.level) ||
+        (saved.persistent && model.reasoningCapabilities.persistent !== true))
+    )
       throw new Error(
         "This model no longer offers that reasoning level. Your saved choice has not changed.",
       );
     const state = this.read();
     state.reasoning ??= {};
     const choices = state.reasoning[key] ?? {};
-    if (level === null) delete choices[slot];
-    else choices[slot] = level;
+    if (saved === null) delete choices[slot];
+    else choices[slot] = saved.level;
     if (Object.keys(choices).length) state.reasoning[key] = choices;
     else delete state.reasoning[key];
+    const marked = (state.persistent?.[key] ?? []).filter((level) => level !== slot);
+    if (saved?.persistent) marked.push(slot);
+    state.persistent ??= {};
+    if (marked.length) state.persistent[key] = marked;
+    else delete state.persistent[key];
+    if (Object.keys(state.persistent).length === 0) delete state.persistent;
     this.write(state);
   }
 
@@ -503,6 +557,8 @@ export class ModelSlots {
       if (key.startsWith(prefix)) dropMark(state, key);
     for (const key of Object.keys(state.reasoning ?? {}))
       if (key.startsWith(prefix)) delete state.reasoning?.[key];
+    for (const key of Object.keys(state.persistent ?? {}))
+      if (key.startsWith(prefix)) delete state.persistent?.[key];
     this.write(state);
   }
 
@@ -549,9 +605,21 @@ export class ModelSlots {
           offer?.availability === "replies"
             ? (model.servedSpeed ?? this.options.servedSpeed?.(account.accountId, model))
             : undefined;
+        const persistent =
+          model.persistent === true || this.options.persistent?.(account.accountId, model) === true;
         const previous = byKey.get(key);
         if (previous) {
           if (speeds) previous.speeds = [...new Set([...(previous.speeds ?? []), ...speeds])];
+          // Any account whose list names Persistent offers it, as speeds are offered.
+          if (
+            persistent &&
+            previous.reasoningCapabilities &&
+            !previous.reasoningCapabilities.persistent
+          )
+            previous.reasoningCapabilities = {
+              ...previous.reasoningCapabilities,
+              persistent: true,
+            };
           if (served && served.at > (servedAt.get(key) ?? -1)) {
             previous.servedSpeed = served.speed;
             servedAt.set(key, served.at);
@@ -560,8 +628,12 @@ export class ModelSlots {
         }
         if (served) servedAt.set(key, served.at);
         const row = catalog.get(key);
+        const own = model.reasoningCapabilities ?? this.options.reasoningCapabilities?.(model);
+        // Persistent rides on Max: a model that cannot open at Max offers none.
         const capabilities =
-          model.reasoningCapabilities ?? this.options.reasoningCapabilities?.(model);
+          own && persistent && own.levels.includes("max")
+            ? { ...own, persistent: true as const }
+            : own;
         const choices = state.reasoning?.[key];
         const reasoning =
           capabilities || choices
@@ -572,9 +644,21 @@ export class ModelSlots {
                   const effective = capabilities
                     ? effectiveReasoning(capabilities, requested)
                     : undefined;
+                  const marked = chosen === "max" && isPersistent(state, key, slot);
                   return [
                     slot,
-                    { ...(chosen ? { chosen } : {}), ...(effective ? { effective } : {}) },
+                    {
+                      ...(chosen ? { chosen } : {}),
+                      ...(marked ? { persistent: true as const } : {}),
+                      ...(effective
+                        ? {
+                            effective:
+                              marked && capabilities?.persistent && effective.level === "max"
+                                ? { ...effective, persistent: true as const }
+                                : effective,
+                          }
+                        : {}),
+                    },
                   ];
                 }),
               )
@@ -609,6 +693,17 @@ export class ModelSlots {
       byName: rows.filter((row) => !listed.has(offeringKey(row))),
       usingDefaults: this.assignedInPool().size === 0,
     };
+  }
+
+  /**
+   * One provider's models that carry the board's "new" mark, as the board
+   * lists them: name and levels. A model reachable by name only shows no
+   * mark, so it is left out.
+   */
+  newModels(providerId: string): NonNullable<ModelCheckList["newModels"]> {
+    return this.view()
+      .models.filter((row) => row.isNew && row.provider === providerId)
+      .map((row) => ({ id: row.id, name: row.label, slots: [...row.slots] }));
   }
 
   /**
@@ -725,6 +820,11 @@ export class ModelSlots {
 function isMarked(state: ModelSlotsState, key: string, now: number): boolean {
   const at = state.arrived?.[key];
   return at !== undefined && now - at < NEW_MARK_MS;
+}
+
+/** Whether an offering's level carries the Persistent mark beside its Max choice. */
+function isPersistent(state: ModelSlotsState, key: string, slot: Slot): boolean {
+  return state.persistent?.[key]?.includes(slot) === true;
 }
 
 /** Takes one offering's "new" mark off, and the record's field once none is left. */

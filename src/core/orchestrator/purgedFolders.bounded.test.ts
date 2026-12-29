@@ -31,6 +31,7 @@ import {
 } from "../../../tests/helpers/crewHarness";
 import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { stopPoints } from "../../../tests/helpers/stopPoints";
 import { crewmateSessionsDir } from "../paths";
 import { SessionRecordStore } from "../storage/sessionRecordStore";
 import { SettingsStore } from "../storage/settingsStore";
@@ -183,7 +184,7 @@ const isLate = (close: Close) => close === "after the purge's wait" || close ===
  * session is still to close, and the last two quits differ from a quit as
  * the purge answers only when a session is still closing after its wait.
  */
-const restartCases = QUITS.flatMap((quit) =>
+const restartCases = stopPoints(QUITS).flatMap(({ step: quit }) =>
   cases
     .filter(([a, b]) =>
       quit === "during the purge's wait"

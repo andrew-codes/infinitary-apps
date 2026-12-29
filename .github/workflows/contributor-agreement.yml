@@ -29,7 +29,9 @@ permissions:
   contents: read
 
 # One run at a time for each pull request, so two acceptances never write
-# two entries; none is cancelled, since each may carry an acceptance.
+# two entries. A running one is never cancelled, but GitHub keeps only one
+# waiting and drops it when a newer one arrives, so each run reads every
+# comment for an acceptance, not only the one that started it.
 concurrency:
   group: contributor-agreement-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false

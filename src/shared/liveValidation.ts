@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CaptainAllowance, ListedCheck } from "./captainAllowances";
 import { STANDING_WORDS_FROM } from "./holds";
 import { reviewFindingSchema, reviewRiskSchema } from "./rigor";
 
@@ -200,6 +201,26 @@ export const validationForgeWriteSchema = z.object({
     .optional(),
 });
 export type ValidationForgeWrite = z.infer<typeof validationForgeWriteSchema>;
+
+/**
+ * A forge path is read from the API's address, so `repos/x` and `/repos/x`
+ * name one place and the gateway sends the second. Recording a validation
+ * write and checking it at sending both read the path through this, or a
+ * write asked as `repos/x` is refused at the gate after its clearance.
+ */
+export function sentForgePath(path: string): string {
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
+/** Whether two validation writes are the same call, by host, method, sent path and body. */
+export function sameForgeWrite(a: ValidationForgeWrite, b: ValidationForgeWrite): boolean {
+  return (
+    a.host === b.host &&
+    a.method === b.method &&
+    sentForgePath(a.path) === sentForgePath(b.path) &&
+    a.bodyDigest === b.bodyDigest
+  );
+}
 export const validationEffectSchema = z.object({
   kind: z.literal("effect"),
   id,
@@ -335,6 +356,12 @@ export const validationPermissionSchema = z.object({
     .optional(),
   answer: z.object({ at: z.number(), action: z.string(), label: z.string() }).optional(),
   outcome: words.optional(),
+  /**
+   * INF-16179: the version a validation write started at when it is not the
+   * one it was asked at, since its yes carries to later versions; the one
+   * run of a check it started is observed there.
+   */
+  startHead: head.optional(),
   /** Source of the approval, once granted: a kept card, standing override, or a direction the task's crew is served. */
   yes: z.string().min(1).max(200).optional(),
   /** The named source as of the request, never rebound to later words under the same id. */
@@ -343,6 +370,48 @@ export const validationPermissionSchema = z.object({
     .optional(),
 });
 export type ValidationPermission = z.infer<typeof validationPermissionSchema>;
+
+type EffectRequest = Extract<ValidationRequest, { kind: "effect" }>;
+// The guard names forgeWrite as present so that, where it answers false, an
+// effect request stays an effect request instead of narrowing to never.
+type CarriedWriteRequest = EffectRequest & {
+  forgeWrite: NonNullable<EffectRequest["forgeWrite"]>;
+};
+
+/**
+ * INF-16179: a validation write, bound to the exact call the forge gateway
+ * checks when it sends (host, method, path and body digest), that is not a
+ * prerequisite publication, a pre-change reproduction or a diagnostic,
+ * which keep their own versions. What it sends cannot change with the
+ * code, so the reviewer's clearance and the captain's yes stay with it at
+ * later versions, runs and plan revisions while its scenario reads as it
+ * was asked; a request id never names changed contents (`recordValidation`).
+ * On INF-16040 a commit and then another check's rewording each voided the
+ * same two environment writes, and the captain approved them four times.
+ */
+export function carriedWrite(request: ValidationRequest): request is CarriedWriteRequest {
+  return (
+    request.kind === "effect" &&
+    request.forgeWrite !== undefined &&
+    !request.prerequisitePublication &&
+    !request.preChange &&
+    request.diagnosticFor === undefined
+  );
+}
+
+/**
+ * Whether an effect acts at this version: a version-bound one only at the
+ * version it was asked at; a carried write once started where it started,
+ * and before that at whichever version it starts.
+ */
+export function validationEffectActsAt(permission: ValidationPermission, head: string): boolean {
+  const { request } = permission;
+  if (!carriedWrite(request) || ["declined", "expired"].includes(permission.state))
+    return request.head === head;
+  if (permission.state === "requested" || permission.state === "approved") return true;
+  return (permission.startHead ?? request.head) === head;
+}
+
 /** Private audit words; the allowance id remains in the typed record. */
 export function validationConsentWords(permission: ValidationPermission): string | undefined {
   const { yes, answer } = permission;
@@ -382,6 +451,29 @@ export const liveValidationSchema = z.object({
 export type LiveValidation = z.infer<typeof liveValidationSchema>;
 /** INF-1824: the host-drawn checklist's field, whose ticked values are the gaps the captain accepts. */
 export const VALIDATION_GAPS_FIELD = "inf-accepted-gaps";
+/**
+ * INF-18616: the Allow box on each row of the host-drawn check list. Each row
+ * is a question of its own, as an integration's rows are (`allowFieldOf`): a
+ * revised card gives a question its earlier picks back, so as options of one
+ * question a changed or added check came back unticked.
+ */
+export const CHECK_ROW_FIELD = "inf-approve-check-";
+/** What a ticked row sends; an unticked one sends no value. */
+export const CHECK_ROW_VALUE = "allow";
+export function checkRowField(request: string): string {
+  return `${CHECK_ROW_FIELD}${request}`;
+}
+/** The requests ticked on whichever list a validation card drew. */
+export function tickedRequests(
+  answers: readonly { name: string; values: string[] }[] | undefined,
+): string[] {
+  return (answers ?? []).flatMap(({ name, values }) => {
+    if (name === VALIDATION_GAPS_FIELD) return values;
+    return name.startsWith(CHECK_ROW_FIELD) && values.includes(CHECK_ROW_VALUE)
+      ? [name.slice(CHECK_ROW_FIELD.length)]
+      : [];
+  });
+}
 export const LIVE_VALIDATION_WORDS = {
   demonstrated: "Demonstrated for this version",
   noSurface: "No running surface",
@@ -437,10 +529,22 @@ export function plannedGapProblem(scenario: ValidationScenario): string | undefi
 }
 
 /**
+ * The run verdicts a gap from a run may be asked against. A no-go run is
+ * one: its failure is another scenario's, and it keeps the run no-go, while
+ * a scenario it left untested is still missing proof the proof-read hold
+ * asks a gap for (INF-16241, where both Nova voices could not run beside
+ * three failed voices). The gap itself covers only an untested scenario.
+ */
+export const GAP_RUN_VERDICTS: readonly ValidationRun["verdict"][] = ["inconclusive", "no-go"];
+
+/**
  * A gap request the captain's answer can still count for (INF-11899 parts F
  * and G), the one rule for binding its card, its click and the proof-read
  * hold. A planned gap, asked with the plan before any run, stands while its
- * check reads the same and still takes a planned gap. A gap from a run stands
+ * check reads the same, still takes a planned gap, and no run recorded since
+ * it was asked (up to `run`) observes the check failing: its card shows no
+ * run, so a click after a failure would accept the gap over a failure the
+ * captain never saw (INF-17756). A gap from a run stands
  * while its check reads the same and the run (the latest by default) leaves
  * it untested for the same missing capability and reason, whatever version
  * the request was asked at: a commit records no run, so a builder's fix while
@@ -457,11 +561,24 @@ export function standingGap(
   if (permission.request.kind !== "gap") return false;
   const scenario = state.scenarios.find((item) => item.id === permission.scenario.id);
   if (!scenario || !sameScenario(permission.scenario, scenario)) return false;
-  if (permission.request.planned) return plannedGapProblem(scenario) === undefined;
+  if (permission.request.planned) {
+    if (plannedGapProblem(scenario) !== undefined) return false;
+    const upTo = run ? state.runs.indexOf(run) + 1 : 0;
+    return !state.runs
+      .slice(0, upTo)
+      .some(
+        (item) =>
+          item.at >= permission.at &&
+          item.observations.some(
+            (observation) =>
+              observation.scenario === permission.scenario.id && observation.result === "fail",
+          ),
+      );
+  }
   const observation = run?.observations.find((item) => item.scenario === permission.scenario.id);
   return (
     run !== undefined &&
-    run.verdict === "inconclusive" &&
+    GAP_RUN_VERDICTS.includes(run.verdict) &&
     observation?.result === "untested" &&
     observation.missingCapability === permission.request.missingCapability &&
     observation.reason === permission.request.reason
@@ -495,7 +612,10 @@ export function gapPermission(
   return observation.result === "untested" ? acceptedGap(state, scenario.id) : undefined;
 }
 /** The same resources and cost per run, which is all a check approval covers. */
-export function sameCheckReach(a: ValidationScenario, b: ValidationScenario): boolean {
+export function sameCheckReach(
+  a: Pick<ValidationScenario, "resources" | "cost">,
+  b: Pick<ValidationScenario, "resources" | "cost">,
+): boolean {
   return a.resources === b.resources && a.cost === b.cost;
 }
 /**
@@ -516,9 +636,44 @@ export function changedShownCheck(
  * INF-1824: the approval kept on a check, current while it declares the same
  * reach and cost. INF-4446: and while the yes it rests on is still on the
  * task's Already allowed list (`kept`, the captain's yeses by card and when
- * each was given), so taking that yes back, or replacing it, ends it.
+ * each was given), so taking that yes back, or replacing it, ends it. A yes
+ * that lists its checks covers what it lists, whenever its card was last
+ * answered (INF-18616).
  */
-export type ValidationAllowance = { card: string; at: number; revision?: number };
+export type ValidationAllowance = {
+  card: string;
+  at: number;
+  revision?: number;
+  /** The checks this yes lists, when its card listed them; it covers no other. */
+  checks?: readonly ListedCheck[];
+};
+
+/** A check's facts as its approval card shows them and a kept yes lists them. */
+export function listedCheck(scenario: ValidationScenario): ListedCheck {
+  return {
+    id: scenario.id,
+    action: scenario.action,
+    resources: scenario.resources ?? "",
+    cost: scenario.cost ?? "",
+  };
+}
+
+/**
+ * INF-18616, the captain's pick "any other check asks you on a new card":
+ * whether a yes that lists checks lists this one, under its id or, for a
+ * retry or takeover that planned it under another id, under the same words
+ * for what it does. Either way only with the same resources and cost.
+ */
+export function yesListsCheck(
+  checks: readonly ListedCheck[],
+  scenario: ValidationScenario,
+): boolean {
+  return checks.some(
+    (listed) =>
+      (listed.id === scenario.id || listed.action === scenario.action) &&
+      sameCheckReach(listed, scenario),
+  );
+}
 
 export function checkApproval(
   state: LiveValidation,
@@ -535,9 +690,37 @@ export function checkApproval(
         kept.some(
           (entry) =>
             entry.card === permission.yes &&
-            entry.at === permission.answer?.at &&
-            entry.revision === permission.allowanceSnapshot?.revision,
+            (entry.checks
+              ? yesListsCheck(entry.checks, scenario)
+              : entry.at === permission.answer?.at &&
+                entry.revision === permission.allowanceSnapshot?.revision),
         )),
+  );
+}
+
+/**
+ * INF-18616: the planned checks that declare what they use, hold no yes the
+ * captain keeps now and are not among the requests a card asks about, so a
+ * card's words and its approval cannot part without anyone saying so. A check
+ * whose gap the captain accepted needs no yes: it may go without its run.
+ */
+export function checksLeftOut(
+  state: LiveValidation | undefined,
+  asked: readonly string[],
+  kept: readonly ValidationAllowance[],
+): ValidationScenario[] {
+  if (!state) return [];
+  const inAsk = new Set(
+    state.permissions
+      .filter((permission) => asked.includes(permission.request.id))
+      .map((permission) => permission.request.scenario),
+  );
+  return state.scenarios.filter(
+    (scenario) =>
+      scenario.resources !== undefined &&
+      !inAsk.has(scenario.id) &&
+      !acceptedGap(state, scenario.id) &&
+      !checkApproval(state, scenario, kept),
   );
 }
 /**
@@ -545,8 +728,53 @@ export function checkApproval(
  * record of the captain's yeses keeps it: the check's declared resources and
  * the cost of one run, the words its card showed.
  */
-export function checkYesCovers(scenario: ValidationScenario): string {
-  return `Runs of the check "${scenario.action}" that use only "${scenario.resources ?? ""}" and cost no more than "${scenario.cost ?? ""}" each`;
+export function checkYesCovers(
+  check: Pick<ValidationScenario, "action" | "resources" | "cost">,
+): string {
+  return `Runs of the check "${check.action}" that use only "${check.resources ?? ""}" and cost no more than "${check.cost ?? ""}" each`;
+}
+/**
+ * INF-18616: the captain's yeses once a click on a card of checks is recorded
+ * in `state`: one yes for that card, listing exactly the checks it approved,
+ * or undefined when it approved none. A card asked again under its own id
+ * keeps the checks its earlier yes listed too, so approving another check
+ * never ends those; taking the yes back ends all of them.
+ */
+export function yesesAfterChecks(
+  kept: readonly CaptainAllowance[],
+  state: LiveValidation,
+  click: Pick<CaptainAllowance, "words" | "card" | "at">,
+): CaptainAllowance[] | undefined {
+  const approved = state.permissions
+    .filter(
+      (permission) =>
+        permission.request.kind === "check" &&
+        permission.state === "approved" &&
+        permission.yes === click.card &&
+        permission.answer?.at === click.at,
+    )
+    .map((permission) => permission.scenario);
+  if (!approved.length) return undefined;
+  const earlier = kept.find((entry) => entry.card === click.card);
+  const before = (earlier?.checks ?? []).filter(
+    (listed) =>
+      !approved.some(
+        (scenario) =>
+          listed.id === scenario.id &&
+          listed.action === scenario.action &&
+          sameCheckReach(listed, scenario),
+      ),
+  );
+  const checks = [...before, ...approved.map(listedCheck)];
+  return [
+    ...kept.filter((entry) => entry !== earlier),
+    {
+      ...click,
+      words: earlier && before.length ? `${earlier.words}; ${click.words}` : click.words,
+      covers: checks.map(checkYesCovers).join("; "),
+      checks,
+    },
+  ];
 }
 /** Closed contradictions, not a judgment of whether the evidence proves the claim. */
 export function checkValidationRun(

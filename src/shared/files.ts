@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { commitSchema } from "./workIdentity";
 
 /**
  * Reading a file on another of the captain's computers (docs/files.md): the
@@ -23,7 +24,7 @@ export const fileListingSchema = z.object({
   entries: z.array(
     z.object({
       name: z.string(),
-      /** `protected`: the app's own sign-ins and keys, which nothing copies. */
+      /** `protected`: a place closed to the files command, not a claim about its contents. */
       kind: z.enum(["file", "folder", "link", "other", "protected"]),
       size: z.number().int().nonnegative().optional(),
       /** When it last changed, in ms since the epoch. */
@@ -49,10 +50,59 @@ export const fileSnapshotSchema = z.object({
 export type FileSnapshot = z.infer<typeof fileSnapshotSchema>;
 
 /**
+ * A folder on a computer, as that computer reads it for adding it as a
+ * project from there (docs/fleet.md, "A folder on another computer"),
+ * without writing anything into it.
+ */
+export const folderFactsSchema = z.object({
+  /** The folder as that computer resolved it, links followed. */
+  folder: z.string(),
+  /** Its last part, the name the project starts from. */
+  name: z.string().min(1),
+  /** It is the top of a git repository of its own. */
+  git: z.boolean(),
+  /** The branch it has checked out; null when detached, unborn or without git. */
+  branch: z.string().min(1).max(255).nullable(),
+  /** Its remotes, each address with any sign-in taken out; origin among them when it has one. */
+  remotes: z.array(z.object({ name: z.string().min(1).max(255), url: z.string().min(1) })),
+});
+export type FolderFacts = z.infer<typeof folderFactsSchema>;
+
+/**
+ * A folder bundled to be read as a set-aside copy (`inf:files:read`,
+ * `inf:files:release`): every branch and tag, and the files git does not
+ * ignore that differ from its checkout, as one commit on
+ * `FOLDER_WORKTREE_REF`. A folder without git is one commit on `branch`.
+ */
+export const folderBundleSchema = z.object({
+  /** The copy to read; absent when the folder holds nothing to bundle. */
+  copy: z
+    .object({
+      id: z.string().uuid(),
+      size: z.number().int().positive(),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .optional(),
+  facts: folderFactsSchema,
+  /** The branch the copy checks out; null when the folder is detached at `head`. */
+  branch: z.string().min(1).max(255).nullable(),
+  /** The commit it has checked out; null when it has none. */
+  head: commitSchema.nullable(),
+  /** The commit holding its changed files on `FOLDER_WORKTREE_REF`; null when nothing changed. */
+  worktree: commitSchema.nullable(),
+});
+export type FolderBundle = z.infer<typeof folderBundleSchema>;
+
+/** The ref a folder's bundle carries its changed files on, made only in the bundle. */
+export const FOLDER_WORKTREE_REF = "refs/infinitary/folder-worktree";
+
+/**
  * The orders a home asks a computer that runs work for one of its files,
  * on the current work major: list a folder, set a file aside, read it piece by
  * piece, and let it go. Each answers live; a computer quitting lets go of
- * everything it set aside.
+ * everything it set aside. A computer that lists `folder-bundle` also reads
+ * a folder, bundles it as a copy to read the same way, and finds folders by
+ * name.
  */
 export const fileOrders = {
   "inf:files:list": {
@@ -80,6 +130,24 @@ export const fileOrders = {
     effect: "change",
     request: z.tuple([z.object({ id: z.string().uuid() })]),
     response: z.object({ ok: z.literal(true) }),
+  },
+  /** A folder's facts, read without writing anything into it (`folder-bundle`). */
+  "inf:files:folder": {
+    effect: "read",
+    request: z.tuple([z.object({ path: pathSchema })]),
+    response: folderFactsSchema,
+  },
+  /** Bundles a folder as a copy set aside there, writing nothing into it (`folder-bundle`). */
+  "inf:files:bundle": {
+    effect: "change",
+    request: z.tuple([z.object({ path: pathSchema })]),
+    response: folderBundleSchema,
+  },
+  /** The folders there named like `name`, as locate_project finds them (`folder-bundle`). */
+  "inf:files:find": {
+    effect: "read",
+    request: z.tuple([z.object({ name: z.string().min(1).max(255) })]),
+    response: z.object({ folders: z.array(z.string()).max(16) }),
   },
 } as const satisfies Record<
   `inf:files:${string}`,

@@ -1,6 +1,9 @@
-import type { BrowserViewer } from "@core/browser/browserViews";
 import { parseInvokeRequest } from "@shared/ipc";
-import { type TaskBrowserSize, taskBrowserFrameSchema } from "@shared/taskBrowser";
+import {
+  type TaskBrowserFrame,
+  type TaskBrowserSize,
+  taskBrowserFrameSchema,
+} from "@shared/taskBrowser";
 
 /** The three requests a window's view of a task's browser makes. */
 export type BrowserWatchChannel = "inf:browser:watch" | "inf:browser:unwatch" | "inf:browser:size";
@@ -13,6 +16,12 @@ export function isBrowserWatchChannel(channel: string): channel is BrowserWatchC
   );
 }
 
+/** A window that draws a task's browser, gone once it closes or loads another page. */
+export type WatchingWindow = {
+  show(frame: TaskBrowserFrame): void;
+  onGone(listener: () => void): void;
+};
+
 /**
  * Every window here watching a task's browser through one connection
  * (docs/view.md, "A task's browser on a view"): the first mate hears one
@@ -22,8 +31,8 @@ export function isBrowserWatchChannel(channel: string): channel is BrowserWatchC
  */
 export class BrowserWatches {
   /** Each task watched here, with the room each window's maximized view last asked for. */
-  private readonly watching = new Map<string, Map<BrowserViewer, TaskBrowserSize | null>>();
-  private readonly viewers = new WeakSet<BrowserViewer>();
+  private readonly watching = new Map<string, Map<WatchingWindow, TaskBrowserSize | null>>();
+  private readonly viewers = new WeakSet<WatchingWindow>();
 
   constructor(
     private readonly invoke: (channel: BrowserWatchChannel, args: unknown[]) => Promise<unknown>,
@@ -35,7 +44,7 @@ export class BrowserWatches {
   async view(
     channel: BrowserWatchChannel,
     rawArgs: unknown[],
-    viewer: BrowserViewer,
+    viewer: WatchingWindow,
   ): Promise<unknown> {
     if (channel === "inf:browser:unwatch") {
       const [taskId] = parseInvokeRequest(channel, rawArgs);
@@ -55,7 +64,7 @@ export class BrowserWatches {
       this.viewers.add(viewer);
       viewer.onGone(() => this.gone(viewer));
     }
-    const viewers = this.watching.get(taskId) ?? new Map<BrowserViewer, TaskBrowserSize | null>();
+    const viewers = this.watching.get(taskId) ?? new Map<WatchingWindow, TaskBrowserSize | null>();
     const first = viewers.size === 0;
     if (!viewers.has(viewer)) viewers.set(viewer, null);
     this.watching.set(taskId, viewers);
@@ -95,7 +104,7 @@ export class BrowserWatches {
     this.watching.clear();
   }
 
-  private unwatch(viewer: BrowserViewer, taskId: string): void {
+  private unwatch(viewer: WatchingWindow, taskId: string): void {
     const viewers = this.watching.get(taskId);
     if (!viewers?.delete(viewer)) return;
     if (viewers.size > 0) return;
@@ -105,18 +114,18 @@ export class BrowserWatches {
     });
   }
 
-  private adopt(taskId: string, viewer: BrowserViewer, size: TaskBrowserSize | null): void {
+  private adopt(taskId: string, viewer: WatchingWindow, size: TaskBrowserSize | null): void {
     if (!this.viewers.has(viewer)) {
       this.viewers.add(viewer);
       viewer.onGone(() => this.gone(viewer));
     }
-    const viewers = this.watching.get(taskId) ?? new Map<BrowserViewer, TaskBrowserSize | null>();
+    const viewers = this.watching.get(taskId) ?? new Map<WatchingWindow, TaskBrowserSize | null>();
     viewers.set(viewer, size);
     this.watching.set(taskId, viewers);
   }
 
   /** A window that loaded another document or closed: its watches end. */
-  private gone(viewer: BrowserViewer): void {
+  private gone(viewer: WatchingWindow): void {
     this.viewers.delete(viewer);
     for (const taskId of [...this.watching.keys()]) this.unwatch(viewer, taskId);
   }

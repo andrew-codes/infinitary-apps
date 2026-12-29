@@ -1,6 +1,7 @@
-import { type Said, type SaidPart, said, saidLine } from "@shared/i18n/said";
+import { type Said, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
 import type { Slot } from "@shared/modelSlots";
-import type { ModelSwitch } from "@shared/modelSwitch";
+import type { ModelSwitch, SpentHold } from "@shared/modelSwitch";
+import { resetWhen } from "@shared/modelWhy";
 import type { WorkShape } from "@shared/routingPolicy";
 import type { MoveAsk } from "./crewRuntime";
 
@@ -13,6 +14,9 @@ export function askOf(waiting: ModelSwitch): MoveAsk {
     ...(waiting.from ? { from: waiting.from } : {}),
     ...(waiting.offered ? { offered: waiting.offered } : {}),
     ...(waiting.keepCrashHold ? { keepCrashHold: true as const } : {}),
+    ...(waiting.carryOn ? { carryOn: true as const } : {}),
+    ...(waiting.offRefused ? { offRefused: true as const } : {}),
+    ...(waiting.ranOut ? { ranOut: waiting.ranOut } : {}),
   };
 }
 
@@ -69,6 +73,11 @@ export function switchAskedLine(by: By, to: string | SaidPart): Line {
   );
 }
 
+/** The Activity line of a carry-on the first mate asked mid-turn that names no model yet. */
+export function carryOnAskedLine(): Line {
+  return saidLine(said("crewmateCarryOnAsked"));
+}
+
 /** The Activity line of Keep, which ended a waiting switch. */
 export function switchKeptLine(by: By, running: string, to: string | SaidPart): Line {
   return saidLine(
@@ -96,6 +105,45 @@ export function modelSwitchedLine(
       ? said("crewmateModelSwitchedCaptain", { from, to })
       : said("crewmateModelSwitchedFirstmate", { from, to });
   return saidLine(fact);
+}
+
+/** The spent allowance a carry-on moved off, as a clause of its line. */
+export function spentHoldPart(spent: SpentHold, now: number): SaidPart {
+  const { provider, resetsAt, model, limit } = spent;
+  if (resetsAt === undefined) return saidPart("crewmateSpentUnknown", { provider });
+  // A weekly or monthly reset names its day, so it never reads as today's.
+  const time = resetWhen(resetsAt, now);
+  if (limit !== undefined) return saidPart("crewmateSpentLimit", { provider, limit, time });
+  return model !== undefined
+    ? saidPart("crewmateSpentCredits", { provider, time })
+    : saidPart("crewmateSpentUntil", { provider, time });
+}
+
+/**
+ * A move's line with the spent allowance it moved off, both kept as facts, so
+ * the record still says why the task moved after the allowance is back. A
+ * move with none keeps its line. `whole` is a line that is a sentence of its
+ * own, which the allowance then follows as another.
+ */
+export function spentMoveLine(
+  line: Line,
+  spent: SpentHold | undefined,
+  now: number,
+  whole = false,
+): Line {
+  if (!spent) return line;
+  const { m, a = {} } = line.said;
+  // A fact holds messages one level deep (docs/i18n.md, "Saved facts"), so a
+  // line that already fills a blank with one cannot fill a blank itself.
+  const fills: SaidPart["a"] = {};
+  for (const [blank, value] of Object.entries(a)) {
+    if (typeof value === "object" && "m" in value) return line;
+    fills[blank] = value;
+  }
+  const parts = { move: { m, a: fills }, spent: spentHoldPart(spent, now) };
+  return saidLine(
+    whole ? said("crewmateSpentMoveSentence", parts) : said("crewmateSpentMove", parts),
+  );
 }
 
 /** Who asked a move, as its lines name them. */

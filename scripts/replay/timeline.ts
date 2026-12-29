@@ -9,6 +9,8 @@ import type {
   DeliveryActionKind,
   DeliveryNote,
 } from "../../src/core/orchestrator/answerDelivery.ts";
+import { type CardRowEnding, typedRowEnding } from "../../src/core/storage/cardRowEnding.ts";
+import { type CardAnswer, cardAnswersSchema } from "../../src/shared/cardAnswers.ts";
 import { taskIdFromSpawnResult } from "../extract-dispatch-corpus.ts";
 import {
   numberColumn,
@@ -28,6 +30,8 @@ import {
 
 export type TimelineEvent =
   | { at: number; order: number; type: "captain"; turn: RecordedFirstmateTurn }
+  /** The first mate's older turns were folded into a summary. */
+  | { at: number; order: number; type: "fold" }
   | { at: number; order: number; type: "crew-start"; alias: string }
   | {
       at: number;
@@ -41,6 +45,8 @@ export type TimelineEvent =
         | { kind: "other" };
     }
   | { at: number; order: number; type: "crew-cancel"; alias: string }
+  /** An account ran out of allowance (`./allowances.ts`), as its vault would tell the host. */
+  | { at: number; order: number; type: "allowance-spent" }
   | {
       at: number;
       order: number;
@@ -50,6 +56,10 @@ export type TimelineEvent =
       title: string;
       action: string;
       source: "chrome" | "frame";
+      /** The captain read a note or marked an answer done, rather than choosing `action`. */
+      read: boolean;
+      /** The answers the click sent, as the card's row saved them (`answers_json`). */
+      answers?: CardAnswer[];
     }
   | {
       at: number;
@@ -193,6 +203,39 @@ function recordedRetirement(card: TableRow, task: TableRow | undefined): boolean
 }
 
 /**
+ * What a row's typed ending plays (`cardRowEnding.ts`), so no spelling of
+ * `chosen_action` decides it: an author may declare an id spelled like a
+ * withdrawal reason or a task's close reason. The author's own ending (its
+ * withdrawal, sign-off or settle after the captain's reply) plays when its
+ * recorded call does; the host's or the first mate's (a task's retirement,
+ * a take-down, a duplicate flag, the app's own choice) is output the replay
+ * makes itself. Only the captain's choice or note read, and a card script's
+ * action, are inputs.
+ */
+function typedInput(
+  ending: CardRowEnding,
+): "author" | "host" | { source: "chrome" | "frame"; action: string; read: boolean } {
+  switch (ending.how) {
+    case "chose":
+      if (ending.by === "host") return "host";
+      return {
+        source: ending.by === "captain" ? "chrome" : "frame",
+        action: ending.choice,
+        read: false,
+      };
+    case "note-read":
+    case "answer-done":
+      return { source: "chrome", action: "close", read: true };
+    case "author-withdrawal":
+    case "signed-off":
+    case "settled":
+      return "author";
+    default:
+      return "host";
+  }
+}
+
+/**
  * The background-job notice a recorded crewmate input carries: the whole
  * input, or its tail where the host batched it behind another input with a
  * blank line between. The current host serves the notice on its own.
@@ -223,9 +266,13 @@ export type RecordedTimeline = {
   cardChoiceTurns: Set<RecordedFirstmateTurn>;
   /** Captain turns that were replies in a Firstmate card's thread: their reply plays them. */
   threadReplyTurns: Set<RecordedFirstmateTurn>;
-  /** Recorded resolutions that were their emitter's own withdrawal, by title. */
+  /** Recorded resolutions their emitter made itself (a withdrawal, a sign-off or a settle), by title. */
   withdrawnCards: string[];
-  /** Recorded resolutions written by task retirement, by title: host output, never choices. */
+  /**
+   * Recorded resolutions the host or first mate wrote, by title: a task's
+   * retirement, and in a recording with typed endings also a take-down, a
+   * duplicate flag or the app's own choice. Host output, never choices.
+   */
   retiredCards: string[];
   /** The captain's replies in card threads. */
   threadReplies: number;
@@ -234,10 +281,11 @@ export type RecordedTimeline = {
 export function recordedTimeline(recording: {
   captainTurns: readonly RecordedFirstmateTurn[];
   opTurns: readonly RecordedFirstmateTurn[];
+  folds: readonly number[];
   crew: ReadonlyMap<string, CrewRecording>;
   tables: RecordedTables;
 }): RecordedTimeline {
-  const { captainTurns, opTurns, crew, tables } = recording;
+  const { captainTurns, opTurns, folds, crew, tables } = recording;
   const timeline: RecordedTimeline = {
     events: [],
     begins: Number.POSITIVE_INFINITY,
@@ -274,28 +322,51 @@ export function recordedTimeline(recording: {
     const resolution = stringColumn(row, "chosen_action");
     if (!id || resolvedAt === null || !resolution) continue;
     const title = stringColumn(row, "title") ?? "";
-    // The emitter's own close_card is not the captain's input: it plays
-    // when its recorded call does. Its row holds the call's reason, or
-    // `closed` without one; only the recorded call tells that reason from
-    // an action id (FI3-287).
-    if (resolution === "closed" || withdrawals.has(withdrawalKey(id, resolution))) {
-      timeline.withdrawnCards.push(title);
-      continue;
-    }
     const taskAlias = stringColumn(row, "task_id");
-    // A settled task's retirement is host output, not a second captain
-    // input. The recorded close facts prove it even without tool evidence
-    // on the card itself (FI3-989).
-    if (taskAlias && recordedRetirement(row, recordedTasks.get(taskAlias))) {
-      timeline.retiredCards.push(title);
-      continue;
+    const typed = typedRowEnding({
+      chosen_action: resolution,
+      resolved_how: stringColumn(row, "resolved_how"),
+      resolved_by: stringColumn(row, "resolved_by"),
+    });
+    let source: "chrome" | "frame";
+    let action: string;
+    let read: boolean;
+    if (typed) {
+      const input = typedInput(typed);
+      if (input === "author") {
+        timeline.withdrawnCards.push(title);
+        continue;
+      }
+      if (input === "host") {
+        timeline.retiredCards.push(title);
+        continue;
+      }
+      ({ source, action, read } = input);
+    } else {
+      // A recording saved before the typed ending reads by the spelling.
+      // The emitter's own close_card is not the captain's input: it plays
+      // when its recorded call does. Its row holds the call's reason, or
+      // `closed` without one; only the recorded call tells that reason from
+      // an action id (FI3-287).
+      if (resolution === "closed" || withdrawals.has(withdrawalKey(id, resolution))) {
+        timeline.withdrawnCards.push(title);
+        continue;
+      }
+      // A settled task's retirement is host output, not a second captain
+      // input. The recorded close facts prove it even without tool evidence
+      // on the card itself (FI3-989).
+      if (taskAlias && recordedRetirement(row, recordedTasks.get(taskAlias))) {
+        timeline.retiredCards.push(title);
+        continue;
+      }
+      source = resolution.startsWith("script:") ? "frame" : "chrome";
+      action = source === "frame" ? resolution.slice("script:".length) : resolution;
+      read = source === "chrome" && action === "close";
     }
-    const source = resolution.startsWith("script:") ? "frame" : "chrome";
-    const action = source === "frame" ? resolution.slice("script:".length) : resolution;
     resolvedByTable.add(`${taskAlias ?? ""}|${title}`);
     // A new recording stores the footer click as captain speech. It is
     // replayed by this resolution, not a second converse with its label.
-    if (id.startsWith("card-fm-") && action !== "close" && source === "chrome") {
+    if (id.startsWith("card-fm-") && !read && source === "chrome") {
       const actions = JSON.parse(stringColumn(row, "actions_json") ?? "[]") as {
         id: string;
         label: string;
@@ -309,6 +380,8 @@ export function recordedTimeline(recording: {
       );
       if (turn) timeline.cardChoiceTurns.add(turn);
     }
+    const saved = stringColumn(row, "answers_json");
+    const answers = saved ? cardAnswersSchema.parse(JSON.parse(saved)) : [];
     events.push({
       at: resolvedAt,
       order: order++,
@@ -318,6 +391,8 @@ export function recordedTimeline(recording: {
       title,
       action,
       source,
+      read,
+      ...(answers.length > 0 ? { answers } : {}),
     });
   }
   for (const row of tables.card_messages) {
@@ -354,6 +429,11 @@ export function recordedTimeline(recording: {
     if (!timeline.cardChoiceTurns.has(turn) && !timeline.threadReplyTurns.has(turn))
       events.push({ at: turn.at, order: order++, type: "captain", turn });
   }
+  for (const row of tables.allowances) {
+    const at = numberColumn(row, "spent_at");
+    if (at !== null) events.push({ at, order: order++, type: "allowance-spent" });
+  }
+  for (const at of folds) events.push({ at, order: order++, type: "fold" });
   // A row is seeded only when it existed before the recording's first
   // moment (`seedBefore`). One created inside it by a crewmate the replay
   // holds no recording of is never seeded, so its own recorded crewmate

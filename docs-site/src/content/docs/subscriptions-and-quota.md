@@ -5,11 +5,14 @@ description: How to add your AI subscriptions, read how much of your plan's allo
 
 Your first mate and your crew work through the AI subscriptions you already have.
 You manage them in Settings, under **Intelligence**, in the **AI subscriptions** list.
+With a computer that runs work for you, the list shows one computer at a time: choose a computer's name at the top of the list to see its own accounts.
+A dot after a computer's name means an account there needs you to sign in, or that computer is out of reach.
 
 ## Add a subscription
 
 1. Open Settings and choose **Intelligence**.
 2. At the foot of **AI subscriptions**, under **Add account**, choose your provider: Codex, Grok, Claude, Kimi Code, Copilot, OpenCode Go, OpenRouter or Amazon Bedrock.
+   For a missing Claude Code or Codex CLI, choose **Install** beside the provider to start a task that runs the vendor’s installer on the named computer without administrator rights.
 3. Sign in the way the provider asks.
    Some open your browser, some show a code to enter on their site, and some take a key you paste.
 4. When the sign-in finishes, the new account appears in the list.
@@ -40,15 +43,19 @@ When you move your first mate to another provider from a pause card, a card offe
 If no account the project may use has allowance, the work waits for the reset.
 When your first mate offers on a card to move waiting Claude work to another account, the card counts the tasks stopped until the reset apart from idle tasks, which move with the same click.
 
+When you disconnect a Claude account, each started task keeps its conversation if another Claude account on that computer has allowance and can serve its project.
+If the disconnect interrupts a turn, Infinitary retries it there automatically.
+
 ## More than one Claude subscription
 
 On the computer where your first mate lives, add one Claude account for each Claude subscription you have: each signs in to a folder of its own, as above, so your crew can use them side by side.
 
 A computer that runs work for you holds its Claude accounts the same way.
-Under that computer in **Settings → Intelligence**, press **Claude** under **Add account**, open the link, sign in to Claude in your browser, and paste the code Claude shows into the box: it goes to that computer once.
+On that computer's tab in **Settings → Intelligence**, press **Claude** under **Add account**, open the link, sign in to Claude in your browser, and paste the code Claude shows into the box: it goes to that computer once.
 Each account keeps its login in a folder of its own there, so the Claude sign-in a terminal there uses stays as it is.
 To add another Claude subscription there, press **Add another Claude account** and sign in the same way.
 Work that runs on that computer uses its own Claude accounts, the account set to **Prefer for crew work** first, then the one with the most allowance to spend.
+There too, a preferred account with 10% or less left gives way to one with more.
 Work there uses only the accounts there whose **Use on** includes its project.
 When an account there runs out mid-task, the tasks on it move by themselves, between turns, to another Claude account there with allowance left that their project may use, and the work stays on that computer.
 **Disconnect** signs that account's folder out there.
@@ -139,6 +146,13 @@ Each window needs an `id` and a `left_percent` from 0 to 100; `resets_at`, `wind
 The ids `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet` and `monthly` keep their usual meaning, and any other id counts for the whole account.
 When the command fails or prints anything else, the row keeps its last reading with its age, never a zero.
 
+### Claude Code behind a company proxy
+
+When your own Claude Code settings file, `~/.claude/settings.json`, sets a proxy or a certificate authority under `env`, the work Infinitary runs on Claude uses them too.
+Infinitary reads `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` and `NODE_EXTRA_CA_CERTS`, and a change applies the next time Claude starts.
+Each computer that runs work uses the settings file on that computer.
+Infinitary's own requests, such as some allowance readings, do not go through this proxy.
+
 ## Amazon Bedrock through your organization
 
 When you add Amazon Bedrock, Infinitary asks where its requests should go: **Straight to AWS** or **My organization's address**.
@@ -156,6 +170,7 @@ Open an account's menu, the three dots on its row, for these choices.
 Its settings come first, each with a switch that shows whether it is on; picking one turns it on or off and leaves the menu open.
 
 - **Prefer for crew work** makes your crew use this account first.
+  When it has 10% or less left and another of your crew's accounts with that provider has more, new crew work uses the other one, and Activity says so once.
   A ✱ marks it.
 - **Paused** stops all work on this account while its switch is on.
 - **Use on** sets which projects may use this account: **All projects**, the default, or **Selected projects**, ticked in a list that opens under the row.
@@ -178,8 +193,13 @@ A check sends no prompt, so it uses none of your allowance.
 Amazon Bedrock and custom API connections are not checked this way.
 To check one account right away, open its **⋯** menu and choose **Check for new models**.
 It uses no allowance, and the row then says **Checked just now** or why the check could not run.
+It checks even while your first mate or crew work on that account; only while the account's sign-in is being updated does it wait, and then it checks again on its own.
 For a Codex or Grok account, it also gives the date of Infinitary's list of models it can run.
 For a Codex account, it names the Codex version Infinitary asked as, any model your account offers that Infinitary can't run yet, and any that never runs with a ChatGPT account, such as GPT-5.5.
+For a Claude account, it names the Claude Code version that answered.
+For every account, it names each model that is new on the **Models** board and where it sits, or says there are no new models.
+An account signed in on another of your computers that runs work offers the same item on that computer's tab, and the check runs on that computer.
+If that computer's Infinitary is older, the item says to update Infinitary there first.
 
 ## Crew speed
 
@@ -188,17 +208,45 @@ In **Models**, choose a Codex or Grok model, then pick its **Crew speed**: **Sta
 You can also ask your first mate to change the speed for one task.
 Crew work and its conversation summaries use the choice; your first mate and Decisions stay **Standard**.
 
-- **Codex** offers **Fast** and **Ultrafast**. Fast uses 2.5× your plan's allowance or 2× purchased credits, and Ultrafast 8× or 6×.
+- **Codex** offers **Fast** and **Ultrafast**. Fast uses 2× purchased credits, and 2× your plan's allowance on GPT-6.3 Astra and GPT-6.2 or 2.5× on older models. Ultrafast uses 6× allowance on GPT-6.2 or 8× on older models, and 6× credits, or 3× on GPT-6.2 through February 28, 2027.
 - **Grok** offers **Fast**, which asks Grok for priority service on the same model. Grok charges it at 2× its token rate, and on a Grok subscription it can use about 6× the weekly credits of **Standard** on Grok 4.5 to 4.7, and 2× on other models.
 
 Each Grok reply names the speed it served, and the model's panel says which speed Grok last served in the past day.
+Codex replies do not name the speed they ran at, so a task's Activity says only that the speed was requested and sent.
 When the chosen speed is unavailable, the task uses **Standard** on the same model and account and says why in its Activity.
+
+## Persistent reasoning
+
+Some GPT models on a ChatGPT sign-in offer **Persistent**, OpenAI's reasoning level above **Max** for long-running work, such as GPT-6.3 Astra.
+In **Models**, open that model's reasoning menu in a level and choose **Persistent**, after **Max**, or ask your first mate to give one task Persistent reasoning.
+Only you choose it: your first mate never picks Persistent on its own.
+
+A task at Persistent works for up to 24 hours from its first Persistent turn, and each turn tells its crewmate the deadline and the time now.
+After the deadline the task carries on at **Max**.
+Quick care runs a Persistent choice from **Models** at **Max**, while a task you named Persistent keeps it.
+Conversation summaries, your first mate and Decisions stay at the level they use now.
+When OpenAI refuses Persistent, or your account's list stops offering it, the task uses **Max** on the same model and account and says why in its Activity.
+An older version of Infinitary, or another computer that has not updated yet, runs the choice as **Max**.
+
+## Decision models
+
+Settings → **Intelligence** → **Decisions** picks the model that answers Infinitary's decision questions, such as what kind of work a task is.
+It lists every choice in the open: **Auto**, your cheapest placed model; **A specific model** from your placed models; **Jev** from TypeSafe and **Gemini Decision 1** from Google, each with your own key; and the decision models of **OpenRouter** and **OpenCode Go**, with how many each offers.
+A choice you can't use yet says what it needs, such as a key or a sign-in, and its button starts that step.
+When the choice you saved can't answer yet, the line at the top of the group says so and which model answers until then.
+See [What leaves your computer](/what-leaves-your-computer/#decision-models-you-turn-on) for what a model you turn on is sent.
 
 ## When an allowance runs out
 
 Your crew moves on by itself.
 New work goes to a model with allowance left.
 If none is left at that level, crew work drops to a weaker model or waits until the allowance resets.
+
+Work that has already started waits for its allowance to reset, unless your first mate carries it on.
+It weighs how far off the reset is against the work: a task facing days of waiting can go on with another account or another model at the same level, never a lower one, while a reset minutes away is usually worth the wait.
+A review still avoids the provider that built the work.
+The task keeps its branch, files and record, and its Activity names the allowance that ran out and when it resets.
+To decide this yourself, tell your first mate to wait for resets, or to ask you first.
 
 When your first mate's own account runs out, it first moves to another account of the same provider that still has some.
 If there is none, a card says **Your first mate has used up its allowance**.
@@ -207,9 +255,12 @@ On the card you can choose **Recheck allowance**, move your first mate to anothe
 If a recheck finds nothing changed, the card also offers to try your provider again, such as **Try Claude again**, for when your first mate reaches it on another sign-in; if the allowance is still used up, it pauses again.
 
 Some providers can keep answering on credits you set up with them.
-For a Claude or Codex account, the menu holds **Keep going on credits**.
+For a Claude, Codex or OpenCode Go account, the menu holds **Keep going on credits**.
 Your crew then spends credits only after every included allowance.
 Infinitary never buys credits or sets their limit; the provider's own site does.
+OpenCode Go spends your OpenCode balance, once **Use balance** is on at opencode.ai.
+OpenCode does not say whether it is on, so Infinitary finds out from its answer: if it is off, or your balance or budget is used up, OpenCode refuses and your crew stops using that account until its allowance resets.
+Once you have changed that on opencode.ai, press **Refresh** in Settings → **Intelligence** to try again.
 
 ### Saved Codex resets
 
@@ -270,7 +321,9 @@ If your server refuses the settings a model's **Reasoning profile** sends but an
 Press **Find when checking** there to let Save look for a setting the server follows instead; **Cache retention** then turns to **None**, since the answered request sent no cache setting.
 
 **Cache retention** offers only the options the model's protocol and **Reasoning profile** allow, and a line under it says why the others are off.
-On Chat Completions or Responses, **Short** and **Long** need a profile that caches there, though the server may still cache on its own; on Anthropic Messages, **Long** needs a profile with a one-hour cache; a picked profile that lacks an option says so.
+When a gateway serves Claude models over Chat Completions, pick **Short**: Claude caches only what a request marks, and **Short** sends those marks. It starts at **None**.
+**Save** checks that your server accepts the marks; if it refuses them, **Save** says so under **Cache retention**, and **Set to None** turns them off.
+On Responses, **Short** and **Long** need a profile that caches there, though the server may still cache on its own; on Chat Completions and Anthropic Messages, **Long** needs a profile with a one-hour cache; a picked profile that lacks an option says so.
 
 ### A custom API's allowance
 
@@ -322,7 +375,7 @@ See [Your other computers](/your-other-computers/).
 ## Usage
 
 Settings → **Usage** shows how much your first mate and your crew have used, across every project.
-It opens in **Estimated $**; under **Show usage as** you can switch to **Tokens**.
+It opens in **Estimated $**; the buttons beside **Wrapped** switch it to **Tokens**.
 Choose a **Period** and the kind of **Work** to count.
 Estimated dollars are a guide to value, not a bill.
 
@@ -365,6 +418,7 @@ Tab reaches each switch, and Space turns it on or off.
 Under the list, **Add search service** offers **Brave Search** and **Exa with your key**, for a search service you pay for with your own API key.
 Choose one, paste its API key and choose **Add**; the field never shows the key, and Escape cancels.
 Infinitary keeps the key in [Secrets](/secrets/) and sends it only to that service, with each search.
+If the key is already in Secrets, ask your first mate to [give it to the service](/secrets/#when-another-service-needs-one) instead.
 The service then shows in the list after your plans and before Exa Free, with its own switch.
 If the service refuses your key, its row says so: remove the service, then add it again with a working key.
 To remove a service, choose **Remove** on its row, then **Remove service**; Infinitary forgets its key.
@@ -386,12 +440,27 @@ Your crew makes Grok pictures only while the Grok meter shows shared credits lef
 Turn a switch off and your crew makes no pictures with it.
 Tab reaches each switch, and Space turns it on or off.
 
+## Video generation
+
+Under **Intelligence**, after **Image generation**, **Video generation** lets your crew make short videos with xAI's Grok Imagine through your Grok subscription.
+It shows while a Grok subscription is connected, on the computer where your first mate lives or on one that runs your work; a Grok API key never makes videos.
+
+It starts on.
+A crewmate makes a video only when its work needs one, such as a launch clip or a moving background, and saves it as a new MP4 in its working copy or task folder, never over a file.
+A video lasts from 1 to 15 seconds: 6 seconds at 720p with no sound, unless the work calls for something else.
+**Model** chooses what every video is made with, and each choice shows xAI's price for a second.
+Videos count on your Grok allowance and use far more of it than pictures do.
+Your crew starts a video only while the Grok meter shows at least 10% left, and makes one at a time on each subscription.
+A crewmate working on another of your computers makes its videos there, with the Grok subscription connected on that computer.
+Turn the switch off and your crew makes no videos.
+Tab reaches the switch and the model, and Space turns the switch on or off.
+
 ## Long conversations
 
 When a conversation grows long, your first mate and crew summarize it and carry on from the summary, so each message costs less and still fits the model.
 Under **Intelligence**, **Summarize long conversations at** sets where that happens.
 
-- **Automatic** summarizes at 300,000 tokens, or sooner where a model charges more past a lower point.
+- **Automatic** summarizes a crewmate's conversation at 300,000 tokens, and your first mate's later when its crew is large, up to 500,000. Both summarize sooner where a model charges more past a lower point.
 - **150,000 tokens**, **200,000 tokens**, **300,000 tokens** or **500,000 tokens** summarizes at that number, or at a model's own limit when it is smaller.
 - **Each model's limit** summarizes only near each model's own limit, which can be a million tokens.
 

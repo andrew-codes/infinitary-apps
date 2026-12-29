@@ -4,6 +4,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { ALLOW_UPDATES, DISALLOW_UPDATES_LINE, ROOT_UPDATER } from "@shared/passwordFreeUpdates";
 import { cutTextEnd } from "@shared/textCut";
 import type { UpdateChannel } from "@shared/update";
+import { sudoAsksPassword } from "../devices/ubuntuPackage";
 import { ROOT_INSTALL_MISMATCH } from "./rootInstall";
 import { UpdateInstallProblem } from "./updateDownload";
 
@@ -190,8 +191,7 @@ export function createRootUpdater(options: RootUpdaterOptions): RootUpdater {
           throw new UpdateInstallProblem(m.updateDownloadChecksum());
       }
       // sudo itself answers 1 when the rule is gone and it would need a password.
-      if (/password is required/i.test(ran.stderr))
-        throw new UpdateInstallProblem(m.updateRootAsksAgain());
+      if (sudoAsksPassword(ran.stderr)) throw new UpdateInstallProblem(m.updateRootAsksAgain());
       const said = saidLine(ran.stdout, "problem");
       throw new UpdateInstallProblem(
         said ? m.updateRootStopped({ said }) : stoppedLine(ran.stdout, ran.stderr),

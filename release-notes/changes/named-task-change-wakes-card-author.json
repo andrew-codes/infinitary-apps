@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "named-task-change-wakes-card-author",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "An open card is checked again when a task it names changes",
+      "body": "When a task named on a card waiting for your choice starts, pauses, is queued or unqueued, merges, finishes or is dropped after the card was last updated, the crewmate or first mate who wrote the card now hears about it. It reads the card again and updates it if what it says about that task no longer holds, so you choose on what is true now.",
+      "noPicture": "Nothing new is drawn: the card's own author updates its words when they no longer hold.",
+      "noDocsSite": "Cards and decisions already says an author revises a card in place; no page lists what prompts an author to revise one.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

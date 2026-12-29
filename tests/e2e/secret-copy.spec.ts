@@ -28,15 +28,16 @@ test("Copy value puts a secret on this computer's clipboard after confirmation a
   try {
     const { app, page, userDataDir } = launched;
     await app.evaluate(
-      async (_electron, { token, label }) => {
-        await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put({
-          label,
-          value: token,
-          expectedVersion: 0,
-          expectedRevision: null,
-          environment: "",
-        });
-      },
+      (_electron, { token, label }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put({
+            label,
+            value: token,
+            expectedVersion: 0,
+            expectedRevision: null,
+            environment: "",
+          });
+        }),
       { token: TOKEN, label: LABEL },
     );
     const fixture = () =>

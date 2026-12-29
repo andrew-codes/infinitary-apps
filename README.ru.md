@@ -113,6 +113,7 @@ Infinitary для iPhone и iPad доступен в [App Store](https://apps.ap
 - [Discord](https://discord.gg/Wsy2NpnZDu) — вопросы и работы сообщества.
 - [X](https://x.com/getinfinitary) — новости и новые выпуски.
 - [Выпуски](https://github.com/infinitary-labs/infinitary-apps/releases) — изменения в каждой версии.
+- [Реестр панелей и руководств](https://github.com/infinitary-labs/infinitary-apps/tree/registry) — панели и руководства, которыми делятся люди, и как добавить свои.
 
 ## Сборка из исходников
 

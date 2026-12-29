@@ -1,45 +1,4 @@
 ---
-source:
-  start:
-    "335b5731a5818aed"
-  "#getting-it":
-    "bdcf9aaa5370aeb3"
-  "#join-your-computer":
-    "cab3b9b0fefecd83"
-  "#look-around-a-sample":
-    "1b8a8ac29e9d0ee5"
-  "#more-than-one-computer":
-    "3a759e701433a8cc"
-  "#what-it-shows":
-    "d1dac04ffb8c65a6"
-  "#swipe-to-decide":
-    "e09f1059c2e57852"
-  "#open-a-cards-files":
-    "97fd70c6ffe7b5f2"
-  "#a-tasks-files-in-one-place":
-    "d9a763349f0e0c7a"
-  "#where-a-tasks-time-went":
-    "f7785ecd38503d70"
-  "#your-phones-own-theme":
-    "30937530742d2a87"
-  "#group-the-crew-animation":
-    "7716df78f3cf8f4c"
-  "#read-a-card-on-an-open-foldable-iphone":
-    "9259d8f54a0ee6a1"
-  "#talk-to-your-first-mate":
-    "de2a4bfff31ed2f5"
-  "#infinitary-on-your-home-screen":
-    "b204efba7410bbd9"
-  "#shortcuts-and-siri":
-    "87b7285fd69ba52f"
-  "#settings-on-the-phone":
-    "554e13f8183ecd46"
-  "#when-your-computer-is-out-of-reach":
-    "cf4c2031d74d70f7"
-  "#tailscale-in-this-app":
-    "12d0371968b9a16a"
-  "#leave-or-remove":
-    "3c0511c00174cc33"
 title: iPhone và iPad
 description: Tải Infinitary cho iPhone và iPad trên App Store, rồi tham gia máy tính của bạn để đọc thẻ và gửi tin nhắn.
 ---
@@ -55,7 +14,6 @@ Thuyền phó của bạn, các tác vụ của nó và công việc của chún
 ## Tải ứng dụng {#getting-it}
 
 Tải Infinitary cho iPhone và iPad trên [App Store](https://apps.apple.com/app/infinitary/id6838484382).
-Để dùng thử sớm các phiên bản mới, [gửi email tới help@getinfinitary.com để tham gia TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request).
 
 ## Tham gia máy tính của bạn {#join-your-computer}
 
@@ -104,14 +62,27 @@ Khi có từ hai dự án trở lên, **Lọc** ở bên phải thanh trên cùn
 
 - **Trang chủ** hiển thị thẻ của bạn, từng thẻ một; vuốt để sang thẻ tiếp theo.
   Trả lời thẻ trên điện thoại như bạn làm trên máy tính.
+  **Phản biện**, **Tư vấn** và **Rà soát kỹ** ở đó cũng có mũi tên nhỏ: chạm vào mũi tên, hoặc nhấn giữ nút, để chọn mô hình.
 - **Tác vụ** liệt kê tác vụ của bạn theo cùng các nhóm như trên máy tính, chẳng hạn **Đang chờ bạn**, **Đang làm** và **Đang xếp hàng**.
   Chạm vào một tác vụ để mở thẻ hoặc hồ sơ của nó, nơi bạn có thể bắt đầu hoặc tiếp tục tác vụ.
+  Ở trên cùng, **Yêu cầu của bạn** liệt kê từng tin nhắn của bạn đã bắt đầu công việc, mới nhất trước, kèm các tác vụ của nó bên dưới; chạm vào một tác vụ để mở hồ sơ, hoặc vào dòng đã xong để xem các tác vụ đã xong.
 - **Hoạt động** hiển thị những gì đã xảy ra, mới nhất ở dưới cùng.
 
 Khi các bảng của bạn đang bật, thẻ mục thứ tư, **Bảng**, hiển thị chúng lần lượt từ trên xuống.
 Các nút của bảng cũng hoạt động ở đó, chẳng hạn **Bắt đầu ngay** và **Tạm dừng** trong bảng **Lô**, hoặc nút của bảng để bắt đầu hay xếp hàng một tác vụ: chạm vào và việc đó diễn ra trên máy tính của bạn.
 Từ điện thoại, bảng không thể thay đổi giao diện riêng của máy tính, chẳng hạn chủ đề của nó.
 Khi **Lọc** đang giúp điện thoại tập trung vào một dự án, bảng bạn đặt chỉ hiện trong các dự án khác sẽ rời **Bảng**, và **Tất cả dự án** đưa nó về đúng chỗ cũ; xem [Chỉ hiện một bảng trong vài dự án](/vi/panels/#show-a-panel-only-in-some-projects).
+
+## Đọc thẻ với nhiều chỗ hơn {#read-a-card-with-more-room}
+
+Trên iPhone cầm dọc hoặc xoay ngang, khi **Trang chủ** hiện một thẻ, nút chuyển thẻ nằm ở góc dưới bên trái, cạnh ô tin nhắn ngắn hơn ghi **Hỏi thuyền phó**; trên iPad cũng vậy khi cửa sổ Infinitary hẹp.
+Chạm vào ô để gõ: ô chiếm cả hàng, và nút ảnh cùng các tin nhắn gần nhất quay lại.
+Cuộn xuống trong một thẻ dài, thanh trên cùng, nút chuyển thẻ, ô tin nhắn và các nút ở chân thẻ tránh sang một bên, để thẻ lấp đầy màn hình trong khi chữ bạn đang đọc vẫn ở nguyên chỗ.
+Gần cuối thẻ, các nút và ô tin nhắn trượt vào lại theo lần cuộn của bạn.
+Cuộn lên một chút, chạm vào hàng tiêu đề của thẻ, di chuyển tiêu điểm bàn phím hoặc tới cuối thẻ, và chúng quay lại.
+Khi chúng tránh đi, hàng tiêu đề của thẻ cho biết bạn đang ở thẻ nào.
+Khi bật VoiceOver hoặc Điều khiển bằng công tắc, hoặc trong cuộc gọi, chúng ở yên chỗ.
+**Bảng** cũng tránh thanh trên cùng như vậy khi bạn cuộn; **Tác vụ** và **Hoạt động** giữ nguyên thanh.
 
 ## Vuốt để quyết định {#swipe-to-decide}
 
@@ -146,7 +117,7 @@ Chúng nằm dưới thẻ mà chúng đến từ đó, thẻ mới nhất trư�
 ## Thời gian của một tác vụ đã đi đâu {#where-a-tasks-time-went}
 
 Trong thẻ của một tác vụ, **Dòng thời gian** đứng sau **Thông tin** và cho thấy thời gian của tác vụ đã đi đâu, từ lúc được tạo đến lúc đóng, hoặc đến bây giờ.
-Mỗi làn (Đang làm, Các kiểm tra, Rà soát, Đang chờ bạn, Đang xếp hàng, Gộp và Không có ghi nhận) hiện các khoảng của nó trên cùng một đồng hồ kèm tổng; chạm vào một làn để liệt kê các khoảng của nó.
+Mỗi làn (Đang làm, Các kiểm tra, Rà soát, Đang chờ bạn, Đang chờ công việc khác, Đang chờ Bắt đầu, Đang xếp hàng, Gộp và Không có ghi nhận) hiện các khoảng của nó trên cùng một đồng hồ kèm tổng; chạm vào một làn để liệt kê các khoảng của nó. Các khoảng chờ trước khi bắt đầu cho biết vì sao tác vụ chưa bắt đầu: nó cần công việc khác xong trước, chưa ai yêu cầu bắt đầu nó, hoặc nó đang xếp hàng đợi đến lượt.
 
 ## Chủ đề riêng của điện thoại {#your-phones-own-theme}
 
@@ -226,8 +197,10 @@ Không hành động nào trả lời thẻ hay thay đổi công việc của b
 ## Cài đặt trên điện thoại {#settings-on-the-phone}
 
 Cài đặt của điện thoại có hai phía, chọn ở trên cùng.
-**Thuyền phó** chứa cài đặt của máy tính bạn: hàng của máy, rồi **Dự án**, **Trí tuệ**, **Quy trình**, **Sử dụng**, **Tự động hóa** và **Tích hợp**, bằng chính ngôn từ của máy tính.
+**Thuyền phó** chứa cài đặt của máy tính bạn: hàng của máy, rồi **Dự án**, **Trí tuệ**, **Quy trình**, **Sử dụng**, **Tự động hóa**, **Tích hợp** và **Cộng đồng**, bằng chính ngôn từ của máy tính.
 Trang của máy tính bạn còn cho biết điện thoại này làm được gì ở đó, hiển thị Infinitary trên máy tính đó và chứa **Tailscale trong ứng dụng này**.
+**Cộng đồng** hiện các quy trình và bảng mọi người chia sẻ, và **Thêm** ở đó mở cùng một thẻ như trên máy tính của bạn.
+Để cập nhật hoặc gỡ một quy trình đã thêm, hãy mở **Quy trình** tại đây; với bảng, hãy dùng Cài đặt trên máy tính hoặc nhờ thuyền phó.
 **Điện thoại này** (**iPad này** trên iPad) chứa cài đặt của chính thiết bị: **Thông báo**, **Giao diện**, **Quyền duyệt Bí mật** và **Giới thiệu**, kèm phiên bản của ứng dụng và chính sách quyền riêng tư của chúng tôi.
 Khi điện thoại đã tham gia một máy tính, chính lời của điện thoại gọi máy tính đó bằng tên, như "Không kết nối được Studio Mac mini", thay vì nói "máy tính của bạn".
 Khi máy tính của bạn có bản cập nhật sẵn sàng, điện thoại có thể bắt đầu cập nhật, sau khi hỏi bạn trước.

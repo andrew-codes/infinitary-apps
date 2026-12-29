@@ -1,5 +1,6 @@
 import type { TaskView } from "@shared/tasks";
 import type { TaskRecord } from "../storage/taskRecords";
+import { liveGates } from "./taskHolds";
 
 export type WaitChain = NonNullable<TaskView["waitChain"]>;
 
@@ -75,6 +76,7 @@ const answered = (review: TaskRecord, change: TaskRecord) => {
 
 const isLive = (task: TaskRecord) => task.status === "open" || task.status === "active";
 
-const held = (task: TaskRecord) => task.status === "active" && task.gate?.kind === "at-time";
+const held = (task: TaskRecord) =>
+  task.status === "active" && liveGates(task).continuation !== null;
 
 const keyOf = (task: TaskRecord) => task.key || task.id;

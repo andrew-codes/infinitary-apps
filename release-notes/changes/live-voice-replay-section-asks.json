@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-voice-replay-section-asks",
+      "reason": "Internal: the call replay, a script run by hand to measure voice models, gains two calls that ask to see sections of real-sized cards and ask questions those sections answer, scores each ask with precision, recall, F1, accuracy, the wrong sections shown and the moves nobody asked for, and can hold a call without section moves to compare; nothing in the app changes."
+    }
+  ]
+}

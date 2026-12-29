@@ -9,6 +9,7 @@ import {
 } from "../../src/shared/secrets";
 import { resizeWindow } from "./layout";
 import { regionShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal, secretsArea } from "./secretsHarness";
 import { settingsSection } from "./settings";
 import { shownCard } from "./stack";
@@ -41,16 +42,16 @@ test("an enrolled Mac copies to its own clipboard and the first mate names it in
   const home = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: "MacBook Pro" } });
   try {
     await home.app.evaluate(
-      async (_electron, { label, value }) => {
-        const { core } = (globalThis as SecretsJourneyGlobal).secretsJourney;
-        await core.services.secrets.put({
-          label,
-          value,
-          expectedVersion: 0,
-          expectedRevision: null,
-          environment: "staging",
-        });
-      },
+      (_electron, { label, value }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put({
+            label,
+            value,
+            expectedVersion: 0,
+            expectedRevision: null,
+            environment: "staging",
+          });
+        }),
       { label: LABEL, value: VALUE },
     );
     const invite = await home.page.evaluate(() =>
@@ -58,9 +59,7 @@ test("an enrolled Mac copies to its own clipboard and the first mate names it in
     );
     const mac = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: MAC } });
     try {
-      await mac.page.evaluate((link) => {
-        void window.infinitary.devices.join(link);
-      }, invite.link);
+      await joinByLink(mac.page, invite.link);
       await expect(mac.page.locator("[data-remote-control]")).toHaveAttribute(
         "data-remote-control",
         "in-reach",

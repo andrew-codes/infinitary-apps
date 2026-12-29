@@ -13,9 +13,11 @@ import {
   heavyRunWords,
   journeyRunNeeds,
   LOCAL_RUN_MAX_PROCESSORS,
+  localMacJourneyNeeds,
   oneRunMostMib,
   takeHeavyRunPlace,
   vitestRunNeeds,
+  wholeCoreFiles,
 } from "../scripts/heavy-run-place";
 import { jobCores, jobMemory } from "../scripts/job-cores";
 import { recordProof, workingTree } from "../scripts/rebase-recheck";
@@ -31,6 +33,7 @@ import { E2E_MAX_WORKERS } from "./e2e/lanes";
 import { MIC_PREFLIGHT } from "./e2e/micPreflight";
 import { axiBin, computerLines, declared, repoRoot, start } from "./helpers/heavyRunLine";
 import { withoutLoadLine } from "./helpers/noLoadLine";
+import { processTable } from "./helpers/processTable";
 import { scratchDir } from "./helpers/scratchDirs";
 
 /**
@@ -52,10 +55,11 @@ import { scratchDir } from "./helpers/scratchDirs";
 vi.setConfig({ testTimeout: 25_000 });
 /**
  * The local vitest run starts a whole vitest from cold inside those
- * boundaries - the repository's config, its global setup and a worker - so it
- * has its own budget: five times its fastest run on the Linux check, 17.8 s
- * (docs/test-cohorts.md, "Budgets"). Beside the integration group's other
- * workers that start outgrows the file's budget.
+ * boundaries - the repository's config, its global setup and a worker, twice,
+ * since the first start only sizes the run and waits - so it has its own
+ * budget. Its fastest run on the Linux check is 19.5 s; the budget stays the
+ * 90 s an earlier 17.8 s gave (docs/test-cohorts.md, "Budgets"). Beside the
+ * integration group's other workers that start outgrows the file's budget.
  */
 const COLD_VITEST_BUDGET_MS = 90_000;
 
@@ -406,109 +410,165 @@ function checkChangedRepo() {
   return { dir, git, write, commit };
 }
 
-function processTable(columns: string): string {
-  // The whole table grows with the computer's process count: one with a few thousand
-  // processes printed about 1.1 MB, past execFileSync's default 1 MiB maxBuffer, and the
-  // read failed with ENOBUFS.
-  return execFileSync("ps", ["-axo", columns], {
-    encoding: "utf8",
-    maxBuffer: Number.POSITIVE_INFINITY,
-  });
-}
-
 // INF-9271 part 1 (captain choice `run_size = up-to-four`): repo check and test commands
 // ask the load line themselves within 4 processors, Vitest runs within 2 (INF-10863,
 // captain choice `vitest-two`), ride an outer hold without asking,
 // and leave CI, BORROWED_PLACE and no-line shells unchanged.
 /** Whether the process `pid` is now the bare waiter `takeHeavyRunPlace` becomes, and whether an esbuild service runs under it. */
 function waitingProcess(pid: number): { waiter: boolean; esbuild: boolean } {
-  const rows = processTable("pid=,ppid=,command=")
-    .split("\n")
-    .map((row) => row.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/))
-    .filter((row) => row !== null)
-    .map(([, id, parent, command]) => ({
-      id: Number(id),
-      parent: Number(parent),
-      command: command as string,
-    }));
+  const rows = processTable();
   const tree = new Set([pid]);
   for (let grew = true; grew; ) {
     grew = false;
     for (const row of rows)
-      if (tree.has(row.parent) && !tree.has(row.id)) {
-        tree.add(row.id);
+      if (tree.has(row.ppid) && !tree.has(row.pid)) {
+        tree.add(row.pid);
         grew = true;
       }
   }
-  const own = rows.find((row) => row.id === pid)?.command ?? "";
+  const own = rows.find((row) => row.pid === pid)?.command ?? "";
   return {
     waiter: own.includes(join("scripts", "heavy-run-place.ts")) && own.includes("--wait-as-hold"),
     esbuild: rows.some(
-      (row) => tree.has(row.id) && /[/\\]esbuild(\.exe)? --service/.test(row.command),
+      (row) => tree.has(row.pid) && /[/\\]esbuild(\.exe)? --service/.test(row.command),
     ),
   };
 }
 
+/**
+ * Counts the times a Vitest start runs vitest.config.ts: Vite imports each run's bundled copy, a new
+ * `vitest.config.ts.timestamp-*` file. The options go in the environment, which each start inherits.
+ */
+function configRunCounter() {
+  const dir = scratchDir("infinitary-heavy-config-runs-");
+  const log = join(dir, "runs.log");
+  writeFileSync(log, "");
+  const hook = join(dir, "count.mjs");
+  writeFileSync(
+    hook,
+    `import { appendFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+registerHooks({
+  load(url, context, next) {
+    if (/\\/vitest\\.config\\.ts\\.timestamp-/.test(url)) appendFileSync(${JSON.stringify(log)}, "run\\n");
+    return next(url, context);
+  },
+});
+`,
+  );
+  return {
+    NODE_OPTIONS: `--import=${pathToFileURL(hook).href}`,
+    runs: () => readFileSync(log, "utf8").split("\n").filter(Boolean).length,
+  };
+}
+
 describe("repo checks and local Vitest runs in this computer's load line", () => {
+  // INF-16200: check:changed asked 2048 MiB for one lane while a full check of a 4-file change measured 3557 MiB,
+  // so the line admitted other runs into memory the check already used; pnpm typecheck asked the same 2048 MiB.
+  describe("the memory check:changed and pnpm typecheck ask", () => {
+    // Peaks the line's end line named for bare runs in crew sessions on the Mac mini from 16 to 20 December 2026
+    // (INF-16200): what 19 runs in 20 of each place stayed within.
+    const measured = [
+      {
+        run: "a typecheck-only check:changed",
+        needs: checkChangedNeeds("typecheck", 0),
+        runs: 22,
+        p95Mib: 3899,
+      },
+      {
+        run: "a full check:changed linting 4 files",
+        needs: checkChangedNeeds("full", 4),
+        runs: 373,
+        p95Mib: 3824,
+      },
+      {
+        run: "a full check:changed linting 100 files",
+        needs: checkChangedNeeds("full", 100),
+        runs: 35,
+        p95Mib: 4398,
+      },
+      { run: "pnpm typecheck", needs: HEAVY_RUN_NEEDS.typecheck, runs: 15, p95Mib: 3510 },
+    ];
+
+    it.each(measured)(
+      "$run asks what 19 in 20 of $runs such runs used, within half again that",
+      ({ needs, p95Mib }) => {
+        expect(needs?.memoryMib).toBeGreaterThanOrEqual(p95Mib);
+        expect(needs?.memoryMib).toBeLessThanOrEqual(p95Mib * 1.5);
+      },
+    );
+  });
+
   it("sizes check:changed scopes within 4 processors and Vitest workers within 2", () => {
     expect(LOCAL_RUN_MAX_PROCESSORS).toBe(4);
     expect(checkChangedNeeds("none", 0)).toBeUndefined();
-    expect(checkChangedNeeds("typecheck", 0)).toEqual({ processors: 2, memoryMib: 2048 });
+    expect(checkChangedNeeds("typecheck", 0)).toEqual({ processors: 2, memoryMib: 4096 });
     // INF-10790 (INF-10719 fix 1): a full check linting few files asks one lane's place, so it
     // fits beside the runs a batch merge starts; a wide change keeps the 2-lane place.
     expect(FEW_LINT_FILES).toBe(40);
-    expect(checkChangedNeeds("full", 1)).toEqual({ processors: 2, memoryMib: 2048 });
-    expect(checkChangedNeeds("full", 40)).toEqual({ processors: 2, memoryMib: 2048 });
-    expect(checkChangedNeeds("full", 41)).toEqual({ processors: 4, memoryMib: 4096 });
+    expect(checkChangedNeeds("full", 1)).toEqual({ processors: 2, memoryMib: 4096 });
+    expect(checkChangedNeeds("full", 40)).toEqual({ processors: 2, memoryMib: 4096 });
+    expect(checkChangedNeeds("full", 41)).toEqual({ processors: 4, memoryMib: 5120 });
     expect(checkChangedLanes({ processors: 2, memoryMib: 2048 })).toBe(1);
     expect(checkChangedLanes({ processors: 4, memoryMib: 4096 })).toBe(2);
     expect(vitestRunNeeds(1)).toEqual({
       workers: 1,
-      needs: { processors: 1, memoryMib: 5632 },
+      needs: { processors: 1, memoryMib: 4096 },
     });
     expect(vitestRunNeeds(2)).toEqual({
       workers: 2,
-      needs: { processors: 2, memoryMib: 6656 },
+      needs: { processors: 2, memoryMib: 5120 },
     });
     expect(vitestRunNeeds(3)).toEqual({
       workers: 2,
-      needs: { processors: 2, memoryMib: 7424 },
+      needs: { processors: 2, memoryMib: 5632 },
     });
     expect(vitestRunNeeds(12)).toEqual({
       workers: 2,
-      needs: { processors: 2, memoryMib: 9472 },
+      needs: { processors: 2, memoryMib: 6656 },
     });
     expect(vitestRunNeeds(12, 1)).toEqual({
       workers: 1,
-      needs: { processors: 1, memoryMib: 7680 },
+      needs: { processors: 1, memoryMib: 5120 },
     });
     expect(vitestRunNeeds(12, 8)).toEqual({
       workers: 2,
-      needs: { processors: 2, memoryMib: 9472 },
+      needs: { processors: 2, memoryMib: 6656 },
     });
   });
 
   // INF-16170: pnpm test declared 1 GiB per worker and 1 GiB more, 3 GiB for two workers, while a run of
-  // 33 files on two measured 7850 MiB as the line counts it, so the line admitted other runs beside it.
+  // 33 files on two measured 7850 MiB, so the line admitted other runs beside it. The figures here were taken while the
+  // line still counted resident memory on a Mac.
   describe("a local Vitest run's memory", () => {
-    // Peaks on the Mac mini as the line's end line named them for `node scripts/vitest-run.ts`: over files drawn at
-    // random from the unit, integration and browser files (INF-16170), over INF-15404's selections of its readers,
-    // and INF-16166's run of 33 files it split.
+    // Peaks on the Mac mini since each start runs the test config once, of files that start no whole core, as the line's end
+    // line named them on Dec 24 or a sampler read the same way: other tasks' runs, a browser file and one with a 3.3 GiB
+    // worker among the single files, and INF-17803's runs of 8, 32, 32 and 128 files drawn at random and of 320 quick ones.
+    // The lightest runs stay out of the band, which leans to the heavier ones: 2,024 MiB for one file, 2,369 for 3 and
+    // 4,034 for 41 small unit files.
     const measured = [
-      { files: 1, workers: 1, peakMib: 4323 },
-      { files: 1, workers: 1, peakMib: 5110 },
-      { files: 1, workers: 1, peakMib: 5317 },
-      { files: 1, workers: 1, peakMib: 5487 },
-      { files: 1, workers: 1, peakMib: 8053 },
-      { files: 7, workers: 2, peakMib: 7723 },
-      { files: 8, workers: 2, peakMib: 6663 },
-      { files: 32, workers: 2, peakMib: 7327 },
-      { files: 32, workers: 2, peakMib: 9477 },
-      { files: 33, workers: 2, peakMib: 7850 },
-      { files: 64, workers: 2, peakMib: 12593 },
-      { files: 100, workers: 2, peakMib: 10131 },
-      { files: 300, workers: 2, peakMib: 7153 },
-      { files: 323, workers: 2, peakMib: 12898 },
+      { files: 1, workers: 1, peakMib: 2304 },
+      { files: 1, workers: 1, peakMib: 2681 },
+      { files: 1, workers: 1, peakMib: 2903 },
+      { files: 1, workers: 1, peakMib: 3212 },
+      { files: 1, workers: 1, peakMib: 3228 },
+      { files: 1, workers: 1, peakMib: 3772 },
+      { files: 1, workers: 1, peakMib: 3999 },
+      { files: 1, workers: 1, peakMib: 4006 },
+      { files: 1, workers: 1, peakMib: 4353 },
+      { files: 1, workers: 1, peakMib: 4961 },
+      { files: 3, workers: 2, peakMib: 4920 },
+      { files: 5, workers: 2, peakMib: 6263 },
+      { files: 6, workers: 2, peakMib: 5148 },
+      { files: 7, workers: 2, peakMib: 3627 },
+      { files: 8, workers: 1, peakMib: 5308 },
+      { files: 8, workers: 2, peakMib: 3923 },
+      { files: 12, workers: 2, peakMib: 4849 },
+      { files: 32, workers: 2, peakMib: 5612 },
+      { files: 32, workers: 2, peakMib: 5869 },
+      { files: 35, workers: 2, peakMib: 4746 },
+      { files: 128, workers: 2, peakMib: 6895 },
+      { files: 320, workers: 2, peakMib: 6141 },
     ];
 
     it.each(measured)(
@@ -516,8 +576,8 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
       ({ files, workers, peakMib }) => {
         const { needs } = vitestRunNeeds(files, workers);
         expect(needs.processors).toBe(workers);
-        // One command over one file measured 5 and 7.9 GiB on two runs, and runs of 64 to 323 files 7 to 12.6 GiB by
-        // which files ran; the declaration leans to the heavier runs without asking every run's highest.
+        // Runs of one file measured 2 to 4.8 GiB and runs of 3 to 12 files 2.3 to 6.1 GiB by which files ran; the
+        // declaration leans to the heavier runs without asking every run's highest.
         expect(needs.memoryMib).toBeGreaterThanOrEqual(peakMib * 0.65);
         expect(needs.memoryMib).toBeLessThanOrEqual(peakMib * 1.8);
       },
@@ -542,10 +602,90 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
       );
     });
 
-    // Formal verification, bounded check: every file count up to 2000 on one and two workers, on computers of 8 to
-    // 64 GiB, each with no crew ceiling, the crew's ceiling for a small app and for an app at its largest share.
+    // INF-17598: a run holding core.boot.test.ts or worktreeSeeds.integration.test.ts asks at least what it measures. The
+    // highest peak of each run on the Mac mini on Dec 24, each file passing; the last is a run of INF-17716's, and the two
+    // of its six files that start the whole core.
+    const BOOT = "src/core/core.boot.test.ts";
+    const WIRING = "src/core/core.wiring.test.ts";
+    const SEEDS = "src/core/workspace/worktreeSeeds.integration.test.ts";
+    const wholeCoreRuns = [
+      { files: 1, workers: 1, held: [BOOT], peakMib: 6298 },
+      { files: 1, workers: 1, held: [WIRING], peakMib: 6154 },
+      { files: 2, workers: 1, held: [BOOT, SEEDS], peakMib: 6197 },
+      {
+        files: 6,
+        workers: 2,
+        held: [
+          "src/core/core.lineWait.test.ts",
+          "src/core/core.loadSchedulerOff.integration.test.ts",
+        ],
+        peakMib: 9993,
+      },
+    ];
+
+    it.each(wholeCoreRuns)(
+      "asks at least the $peakMib MiB a run of $files files on $workers workers holding $held measured",
+      ({ files, workers, held, peakMib }) => {
+        const { needs } = vitestRunNeeds(files, workers, undefined, wholeCoreFiles(held));
+        expect(needs.processors).toBe(workers);
+        expect(needs.memoryMib).toBeGreaterThanOrEqual(peakMib);
+        expect(needs.memoryMib).toBeLessThanOrEqual(peakMib * 1.8);
+        // A folder or a name filter can match the same files, so it asks no less.
+        const folder = vitestArgsSize(["src/core", `--maxWorkers=${workers}`], repoRoot);
+        expect(
+          vitestRunNeeds(folder.files, folder.maxWorkers, undefined, folder.wholeCores).needs
+            .memoryMib,
+        ).toBeGreaterThanOrEqual(peakMib);
+      },
+    );
+
+    // INF-17598: new test files that start the whole core arrive with other changes (INF-17229's among them), so the
+    // sizing has to pick one up without being edited.
+    it("counts a new test file that starts the whole core, itself or through its helper, and none that only names its type or stands in for it", () => {
+      const folder = scratchDir("infinitary-heavy-vitest-file-");
+      const sourceOf = (path: string) => readFileSync(join(repoRoot, path), "utf8");
+      const counted = (like: string, named: string, form: string) => {
+        const source = sourceOf(like);
+        expect(source.split(named)).toHaveLength(2);
+        const file = join(folder, "new.test.ts");
+        writeFileSync(file, source.replace(named, form));
+        return wholeCoreFiles([file]);
+      };
+      const own = 'import { type Core, startCore } from "./index";';
+      for (const form of [
+        own,
+        'import { startCore } from "@core/index";',
+        'import {\n  type Core,\n  startCore,\n  type StartOptions,\n} from "./index";',
+        'import { startCore as start } from "./index";',
+      ])
+        expect(counted(WIRING, own, form), form).toBe(1);
+      for (const form of [
+        'import type { startCore } from "./index";',
+        'import { type Core, type startCore } from "./index";',
+        "const startCore = vi.fn();",
+      ])
+        expect(counted(WIRING, own, form), form).toBe(0);
+
+      const phone = "tests/phone-control-answer.test.ts";
+      const helped = 'import { startPhoneHome } from "./helpers/phoneHome";';
+      mkdirSync(join(folder, "helpers"));
+      writeFileSync(
+        join(folder, "helpers", "phoneHome.ts"),
+        sourceOf("tests/helpers/phoneHome.ts"),
+      );
+      expect(counted(phone, helped, helped)).toBe(1);
+      expect(counted(phone, helped, helped.replace("import", "import type"))).toBe(0);
+      expect(wholeCoreFiles(["src/main/shell.beside.test.ts", "tests/no-such.test.ts"])).toBe(0);
+    });
+
+    // Formal verification, bounded check: every file count up to 2000 on one and two workers, none, one or two of the
+    // files starting the whole core, and a run whose files are not known, on computers of 8 to 64 GiB, each with no crew
+    // ceiling, the crew's ceiling for a small app and for an app at its largest share.
     it("never asks past what the line gives one run, and asks its whole measure wherever it fits", () => {
       const MIB = 1024 ** 2;
+      const widest = vitestRunNeeds(Number.POSITIVE_INFINITY).needs.memoryMib;
+      const counts = [...Array.from({ length: 2000 }, (_, at) => at + 1), Number.POSITIVE_INFINITY];
+      const wrong: string[] = [];
       for (const gib of [8, 12, 16, 24, 32, 64]) {
         const total = gib * 1024 ** 3;
         for (const ceiling of [
@@ -558,22 +698,39 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
             emptyCapacity(8, total).memoryBytes,
             ceiling ?? Number.POSITIVE_INFINITY,
           );
-          for (const workers of [1, 2]) {
-            for (let count = 1; count <= 2000; count++) {
-              const whole = vitestRunNeeds(count, workers).needs.memoryMib;
-              const sized = vitestRunNeeds(count, workers, mostMib);
-              const fits = whole * MIB <= most;
-              const at = `${count} files on ${workers} workers, ${gib} GiB, ceiling ${ceiling}`;
-              expect(sized.needs.memoryMib * MIB, at).toBeLessThanOrEqual(most);
-              // The line's words name whole 256 MiB steps.
-              expect(sized.needs.memoryMib, at).toBe(
-                fits ? whole : Math.floor(most / MIB / 256) * 256,
-              );
-              expect(sized.measuredMib, at).toBe(fits ? undefined : whole);
+          for (const cores of [0, 1, 2]) {
+            for (const workers of [1, 2]) {
+              for (const count of counts) {
+                if (cores > count) continue;
+                const fewer = Math.max(0, cores - 1);
+                const less = vitestRunNeeds(count, workers, undefined, fewer).needs.memoryMib;
+                const whole = vitestRunNeeds(count, workers, undefined, cores).needs.memoryMib;
+                // The second worker's whole core counts as much as the first's, to the step the ask is rounded to.
+                const none = vitestRunNeeds(count, workers).needs.memoryMib;
+                const inFull =
+                  cores < 2 || workers < 2 || Math.abs(whole - less - (less - none)) <= 256;
+                const sized = vitestRunNeeds(count, workers, mostMib, cores);
+                const fits = whole * MIB <= most;
+                const asks = sized.needs.memoryMib;
+                // The line's words name whole 256 MiB steps.
+                const stepsBelow = Math.floor(most / MIB / 256) * 256;
+                if (
+                  whole < less ||
+                  !inFull ||
+                  whole > widest ||
+                  asks * MIB > most ||
+                  asks !== (fits ? whole : stepsBelow) ||
+                  sized.measuredMib !== (fits ? undefined : whole)
+                )
+                  wrong.push(
+                    `${count} files on ${workers} workers holding ${cores} whole cores, ${gib} GiB, ceiling ${ceiling}: asks ${asks} MiB of ${whole}`,
+                  );
+              }
             }
           }
         }
       }
+      expect(wrong).toEqual([]);
     });
   });
 
@@ -601,7 +758,7 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
     repo.commit("chore: main moves");
     repo.git("checkout", "-q", "work");
     repo.git("rebase", "-q", "main");
-    const needs = { processors: 2, memoryMib: 2048 };
+    const needs = checkChangedNeeds("typecheck", 0);
     const run = start(
       process.execPath,
       [join(repoRoot, "scripts", "check-changed.ts")],
@@ -659,8 +816,8 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
 
   // INF-10790 (INF-10719 fix 1): the place follows the files the check lints, counted by the script.
   it.each([
-    { branchFiles: 1, needs: { processors: 2, memoryMib: 2048 } },
-    { branchFiles: 41, needs: { processors: 4, memoryMib: 4096 } },
+    { branchFiles: 1, needs: checkChangedNeeds("full", 1) },
+    { branchFiles: 41, needs: checkChangedNeeds("full", 41) },
   ])(
     "check:changed --full linting $branchFiles file(s) asks $needs.processors processors and leaves the line when stopped",
     async ({ branchFiles, needs }) => {
@@ -698,9 +855,11 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
   }, async () => {
     const { line, shell, runs } = await computerLine();
     const needs = vitestRunNeeds(1).needs;
+    const configRuns = configRunCounter();
     const env: NodeJS.ProcessEnv = {
       ...shell("vitest-one"),
       TMPDIR: scratchDir("infinitary-heavy-vitest-tmp-"),
+      NODE_OPTIONS: configRuns.NODE_OPTIONS,
     };
     delete env.INFINITARY_UNIT_TEMP_ROOT_OWNED;
     const run = start(
@@ -716,15 +875,65 @@ describe("repo checks and local Vitest runs in this computer's load line", () =>
       await expect
         .poll(() => waitingProcess(run.child.pid as number))
         .toEqual({ waiter: true, esbuild: false });
+      // INF-17470: every project ran the whole config again, seven runs a start that each compiled
+      // every language's catalog, so this case outgrew its limit as the languages grew.
+      expect(configRuns.runs()).toBe(1);
       line.observe(reading, null);
       expect(await run.exited).toBe(0);
       await expect.poll(runs).toEqual([]);
+      expect(configRuns.runs()).toBe(2);
       expect(run.output()).toContain(heavyRunWords.asking("vitest", needs));
       expect(run.output()).toContain(heavyRunWords.admitted("vitest", needs));
     } finally {
       run.child.kill("SIGKILL");
     }
   });
+
+  // INF-17598: either way to start it, a run of two files that start the whole core asks at least the 9993 MiB two of
+  // them at once measured, or the most this computer's line gives one run.
+  it.each([
+    { name: "pnpm test", program: join("scripts", "vitest-run.ts"), args: [] },
+    {
+      name: "a direct vitest run",
+      program: join("node_modules", "vitest", "vitest.mjs"),
+      args: ["run"],
+    },
+  ])(
+    "$name of two files that start the whole core asks the line for at least the memory two measured",
+    {
+      timeout: COLD_VITEST_BUDGET_MS,
+    },
+    async ({ program, args }) => {
+      const { shell, runs } = await computerLine();
+      const env: NodeJS.ProcessEnv = {
+        ...shell("whole-cores"),
+        TMPDIR: scratchDir("infinitary-heavy-vitest-tmp-"),
+      };
+      delete env.INFINITARY_UNIT_TEMP_ROOT_OWNED;
+      const run = start(
+        process.execPath,
+        [
+          join(repoRoot, program),
+          ...args,
+          "src/core/core.lineWait.test.ts",
+          "src/core/core.loadSchedulerOff.integration.test.ts",
+        ],
+        env,
+      );
+      try {
+        // The line is given no reading, so the run waits and starts none of the file's cores.
+        await expect.poll(runs).toHaveLength(1);
+        const [asked] = runs();
+        expect(asked).toMatchObject({ taskId: "whole-cores", state: "waiting" });
+        expect(asked?.demand.memoryBytes).toBeGreaterThanOrEqual(
+          Math.min(9993, oneRunMostMib()) * 1024 ** 2,
+        );
+      } finally {
+        run.child.kill("SIGKILL");
+        await run.exited;
+      }
+    },
+  );
 
   // INF-11500: a self-placing run held its place with a group that ran only `cat`, so the line
   // measured about 3 MB there and reserved the whole declaration beside work it already read as
@@ -814,15 +1023,12 @@ console.log("ran with", selection.length);
     };
     delete env.INFINITARY_UNIT_TEMP_ROOT_OWNED;
     const vitestIn = (group: number) =>
-      processTable("pgid=,command=")
-        .split("\n")
-        .map((row) => row.trim().split(/\s+(.*)/s))
-        .some(
-          ([pgid, command]) =>
-            Number(pgid) === group &&
-            command?.startsWith(`${process.execPath} `) &&
-            command.includes("vitest.mjs run"),
-        );
+      processTable().some(
+        (row) =>
+          row.pgid === group &&
+          row.command.startsWith(`${process.execPath} `) &&
+          row.command.includes("vitest.mjs run"),
+      );
     const run = start(
       process.execPath,
       [join(repoRoot, "scripts", "vitest-run.ts"), "tests/job-cores.test.ts"],
@@ -880,6 +1086,14 @@ console.log("ran with", selection.length);
       maxWorkers: 1,
     });
     expect(vitestArgsSize(["--maxWorkers=50%"], repoRoot).maxWorkers).toBeUndefined();
+    // INF-17598: a file that starts the whole core is known from any folder and beside others.
+    expect(vitestArgsSize(["core.boot.test.ts"], join(repoRoot, "src", "core"))).toEqual({
+      files: 1,
+      wholeCores: 1,
+    });
+    expect(
+      vitestArgsSize(["tests/job-cores.test.ts", "src/core/core.boot.test.ts"], repoRoot),
+    ).toEqual({ files: 2, wholeCores: 1 });
   });
 
   it("a nested repo check or vitest run rides INFINITARY_LOAD_HOLD without asking the line, saying when an outside wrapper holds it", async () => {
@@ -980,7 +1194,7 @@ vitest.close();
         .split("\n")
         .filter((text) => text.includes("takes its own place"));
       expect(said).toEqual([
-        "pnpm check:changed takes its own place in this computer's load line (2 processors and 2048 MiB at most); " +
+        `pnpm check:changed takes its own place in this computer's load line (2 processors and ${checkChangedNeeds("typecheck", 0)?.memoryMib} MiB at most); ` +
           `run it directly, without ${LOAD_COMMAND} run, whose hold it rides now and which declares more than it needs.`,
       ]);
       expect(run.output()).not.toContain("Asking this computer's load line");
@@ -1098,4 +1312,16 @@ process.stdin.once("data", () => console.log("runner went on"));
       run.child.kill("SIGKILL");
     }
   });
+});
+
+// INF-17773: the selected Mac journeys build the app inside their hold, so the hold
+// must cover the build's needs, not only the journeys' that follow it.
+it("sizes a selected Mac journey run to the larger of its build and its journeys", () => {
+  const build = HEAVY_RUN_NEEDS.build;
+  for (const workers of [1, 2, 4, 8]) {
+    const journeys = journeyRunNeeds(workers);
+    const needs = localMacJourneyNeeds(workers);
+    expect(needs.memoryMib).toBe(Math.max(build.memoryMib, journeys.memoryMib));
+    expect(needs.processors).toBe(Math.max(build.processors, journeys.processors));
+  }
 });

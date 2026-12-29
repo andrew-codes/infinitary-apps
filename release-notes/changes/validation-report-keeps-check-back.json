@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "validation-report-keeps-check-back",
+      "reason": "A crewmate's report that records live validation facts and names a check-back now keeps that check-back, so its version waits for the crewmate's next report before going to its reviewer; this changes when a review round starts, not anything a person sees on screen."
+    }
+  ]
+}

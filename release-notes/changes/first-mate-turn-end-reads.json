@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "first-mate-turn-end-reads",
+      "reason": "Internal: the end of a first mate turn reads again only the open messages whose work may have moved since the last turn, instead of every open message, so it holds the main thread for less time on a record the size of a busy person's. Every answer, retry and missing-answer notice stays the same, and the pauses were too short for most people to notice."
+    }
+  ]
+}

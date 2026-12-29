@@ -18,3 +18,6 @@ export const STEP_WAITS =
 
 export const STEP_OWN_CARD =
   "Each step later shows on a card of its own with only its own fields and the declaring card's files, so its instructions carry every value, command and file name verbatim (a terminal command in terminal) and never point at this or another card.";
+
+export const STEP_CHECK_FIRST =
+  "Check available access and tools first, and whether the criterion already holds: declare no step already done.";

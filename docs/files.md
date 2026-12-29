@@ -2,10 +2,11 @@
 
 A crewmate reads a file on another of the captain's computers by copying it into its own task's hand-over folder with `infinitary-files-axi` (INF-2468).
 It is a plain file transport between the computers Infinitary already connects, in every direction: from the computer where the first mate lives to a computer that runs work, back, and from one computer that runs work to another through the first.
-It only reads: nothing writes onto another computer.
+It only reads: nothing writes onto another computer beyond the copy it sets aside in the app's own folder.
 
 The captain chose its reach and its consent on INF-2468.
-It reaches any file that computer's user can read, except the app's own sign-ins and keys.
+It reaches files that computer's user can read outside protected places.
+Inside the app's data and work folders only declared working data is readable.
 A computer that runs as another macOS user on the home's own Mac reaches the home's files only as that user, outside the captain's private folders (below, "Another user on this Mac").
 A copy needs no click: each one adds one line to its task's record.
 
@@ -14,11 +15,11 @@ A copy needs no click: each one adds one line to its task's record.
 `infinitary-files-axi` (`src/core/axi/fileCommands.ts`) is a task command (`docs/axi-commands.md`, "The files command").
 
 - The bare command names each computer, with its role, whether it is in reach, and which one this task runs on.
-- `ls <computer>:<folder>` lists one folder, each name with its kind, size and when it changed; the app's own sign-ins and keys show as `protected`.
+- `ls <computer>:<folder>` lists one folder, each name with its kind, size and when it changed; closed places show as `protected`.
 - `get <computer>:<path>` copies one file into the task's hand-over folder, checks it by its sha256, and prints its path there, where it came from, its size and its sha256.
 
 A computer is named as the crewmate's computers paragraph names it, or, when the person chose another name for it, by its own name, or its user for another user on this Mac (`docs/devices.md`, "A name the person chooses"), compared without case, spaces or punctuation, or as `home` for the computer where the first mate lives.
-A path is absolute, or starts with `~` for that computer's home folder.
+A path is absolute, on Windows too (`docs/files/windows-paths.md`), or starts with `~` for that computer's home folder.
 A file on the computer the task runs on is refused with words that say to read it there with the crewmate's own tools.
 
 A crewmate whose shell has the command reads one sentence about it in its computers paragraph (`crewmateComputersNote`, `src/core/pi/piResources.ts`), which also says that a file the command refuses, and a program or action on another computer, stays out of its reach; on the first mate's computer, a step its brief names on a computer that computer reaches over SSH is the one exception (`docs/devices.md`, "What the first mate knows of SSH").
@@ -60,33 +61,56 @@ Neither computer keeps its own copy once the file is delivered.
 The app also delivers one file unasked through the same `deliverHandover`: an automation rule's notes, into the hand-over folder of a crewmate the rule's run started (`docs/automation.md`, "A rule's notes").
 A copy left in `file-reach/` when the app stopped goes before the next one, and a set-aside copy nobody read for ten minutes is let go, since the home that asked for it stopped.
 
+## A folder added as a project
+
+A computer whose `FileReach` lists the `folder-bundle` contract change also answers three orders for adding one of its folders as a project at the home (`docs/fleet.md`, "A folder on another computer"):
+
+- `inf:files:folder` reads a folder's facts with git's read-only commands.
+- `inf:files:bundle` bundles the folder into a copy set aside in the app's own `file-reach/`, which the home reads with `inf:files:read` and lets go with `inf:files:release` as it does a file's copy.
+  The git folder it is made in is the app's own, so nothing is written into the folder.
+- `inf:files:find` names up to 16 folders there named like a project, as `locate_project` finds them.
+
+Each checks the folder as a listing is.
+A folder that is, or holds, one of the app's own sign-ins or keys is refused, since its bundle would carry them, and so is a folder inside another git repository.
+The home's side is `deviceFolders` over the work link and `homeFolders` on the home (`src/core/computers/folders.ts`), behind the computer port's `folders`; `FileRouter.fetchCopy` reads the copy into the home's staging folder, emptied at each start, and checks its sha256 with the same loop a copied file uses (`readCopy`, `src/core/files/fileRouter.ts`).
+
 ## Files on a card
 
 A crewmate's file for the captain is kept with its task's card copies on the computer it runs on, and the card carries only its reference (`docs/card-authoring.md`, "Files for the captain").
 The captain's Save on a computer, or Open on the iPhone or iPad (`docs/ios.md`, "Files on a card"), reads it then, and only then: the home reads its own copy in pieces, and a copy on a computer that runs work is set aside there with `inf:files:snapshot`, checked against the card's size and sha256, read with `inf:files:read` and let go with `inf:files:release` once the last piece is served or after two minutes with no piece asked (`CardFileReads`, `src/core/files/cardFileReads.ts`).
 The home keeps nothing of it: each piece goes on to the window that asked, which saves it into Downloads on its own computer, or to the phone that asked, which shows it while its viewer is open.
-The home asks only for a copy whose name is that file's kept name.
+The home asks only for a copy whose name is that file's kept name, by the path rules of the computer that keeps it.
 The copy there goes with that task's folder (`docs/task-retention.md`), so a Save or Open after that answers that the app no longer keeps the file.
 
 ## What is refused
 
-The command follows that computer's own file permissions, and refuses the app's own sign-ins and keys by place, with links followed, so a link elsewhere that points into one is refused too (`protectedPlaces`).
-A place is matched through the folders on it as their links resolve, so one made after the first look is refused too, under a linked folder as well.
-It is matched by device and inode too, for the path and every folder above it, so the same folder or file reached by another name is refused: a Mac reaches every folder on its data volume under `/System/Volumes/Data` as well.
-A hard link to a refused file, such as `home.json`, is refused the same way, but a hard link to a file inside a refused folder is not, since no folder above it is the refused one.
+The command refuses each app data folder and each folder a computer runs work from, including their own listings (`protectedPlaces`).
+This covers both flavors under every name the app has had (`USER_DATA_FOLDERS`), including older folders a one-time move leaves behind, and a work folder of its own.
+A new file or folder starts closed.
+This includes keys such as the local door and git endpoint keys, browser profiles, and any unfinished display key.
+Copies stay closed in full, even for a record or working file readable at its original path.
+This includes moves under `moved-away/` and `home-arriving/` and every state of a standby copy.
 
-- In each app data folder, of either flavor under every name the app has had (`USER_DATA_FOLDERS`), the Firstmate 3000 folders the one-time move leaves in place included: `auth`, `accounts`, `forges`, `integrations`, `devices`, `sign-in`, `web-sign-ins`, `task-channel`, the phone's door folder, `pi-agent`, `joined`, `decisions`, `display.auth`, the key a run with no window keeps to its own display on Linux (`docs/run.md`), the kept browser profiles, which hold the captain's website sign-ins: `Partitions/task-browser-kept`, `task-browser-chrome-kept` and `task-browser-edge-kept` (`KEPT_PROFILE_FOLDERS`, `src/core/keptProfiles.ts`), where a hand-over moves the work folder's (`docs/devices.md`, "The work already there"), and `task-browser-profiles`, where each browser under the organization's policy keeps the sites the captain signs in to there in a profile of its own until it stops (`FRESH_PROFILES_FOLDER`; `docs/task-browser.md`, "Under the organization's policy").
-- In the folder a computer runs work from: `home.json`, `accounts`, `claude-login.json`, `claude-accounts`, `forges`, `web-sign-ins`, `sign-ins-made-since`, `pi-agent`, `task-channel`, `display.auth` and `chromium`; its `web-sign-ins` holds the sites signed in to there and those it takes from a first mate that left, and `sign-ins-made-since` what an undone take found made again at the app data folder's sign-in places (`docs/devices.md`, "The computer it leaves").
-  In the copy of the first mate's record it keeps in `standby/` (`docs/devices.md`, "On the computer that keeps it"): the app data folder's places above in `copy/`, in a full copy being built in `incoming/` and in the copy one replaces in `copy-old/`, each laid out as the data folder, `devices` with the home's key and `integrations` among them; and the whole of `blobs/` and `redo.json`, which hold the record's files by their hash, whole or in pieces, or inside a change before they reach their places (`STANDBY_LAID_OUT`, `STANDBY_UNPLACED`).
-- In each move's record waiting in that work folder, `home-arriving/<move>/files/`, laid out as the app data folder it came from (`docs/devices.md`, "Moving the first mate"): the app data folder's places above, among them `devices` with the home's key and `integrations`.
-  A move made after the command started is refused too, by name and by device and inode.
-- In each move's folder under an app data folder's `moved-away/`, where a move, a hand-over, a join or a step-down sets files aside (`docs/devices.md`, "Moving the first mate"), the same places as they came from: the app data folder's in the move's folder itself, in its `made-since/` and in `handed-over/record-before/`, and the work folder's in its `work/`; and the whole of its `sign-ins-left/` and `handed-over/made-since/`, which hold sign-ins left behind or what an undo found, named by step rather than place.
-  A move made after the command started is refused too, by name and by device and inode.
-- Beside each of those display keys, any `display.auth.<process>.part`, which a start writes its key to before linking it into place and leaves behind when it ends before removing it (`isDisplayKeyPart`, `src/core/displayKey.ts`): matched by its name and by its folder, by path, links resolved, or by device and inode, so only one beside a display key is refused.
-- Pi's own folder (`~/.pi`), the system's saved passwords (`~/Library/Keychains`, `~/.local/share/keyrings`), and any file named `.credentials.json`.
+`readableAppPath` and `readableWorkPath` in `src/core/paths.ts` declare the exceptions relative to each root:
 
-On a Mac, names compare without case, as its own disk does.
-The record and the crewmates' folders stay readable.
+- The active record (`firstmate.db`, its `-wal` and `-shm` files), projects in `fleet/` and task folders in `crewmates/` on the home.
+- The redacted update failure record (`logs/update-failures.jsonl`, `docs/mac-installation.md`), not its containing folder.
+- Task folders in `tasks/` on a computer that runs work.
+  On both sides a task's `sessions/antigravity/` stays closed because that program links to the account token there,
+  by a hard link on Windows,
+  and so does `evidence/.held-downloads/`,
+  a download kept whole for the captain because it holds a key (`docs/task-browser.md`,
+  "A key in a download").
+- Working copies in `worktrees/`, the local `default-workspace/` and retained working files in `kept-files/` on both sides, except a `.held-downloads/` kept with a closed task's evidence.
+  A card can still take a file from a working copy and its saved copy can still travel from a task folder.
+
+Pi's own folder (`~/.pi`), the system's saved passwords (`~/Library/Keychains`, `~/.local/share/keyrings`) and any file named `.credentials.json` stay closed independently.
+The command checks names and resolved paths, so a link to a protected place is refused too.
+On a Mac the guard compares names without case; only the declared spellings open a path.
+It checks the file and each parent against the roots by device and inode too, so a second path such as `/System/Volumes/Data` cannot hide a root, even one made after the first look.
+For a hard link it also checks loose files directly in the closed roots, such as `home.json`.
+A hard link elsewhere to a file deeper in a closed tree has no such parent and is not found by this check.
+Cards and files kept by panels use the same guard (`isProtectedFile`).
 A task that is not running has no hand-over folder and is refused, as is a computer out of reach and one whose Infinitary must be updated first.
 Every refusal says what to do, never an error code, and nothing is set aside for it.
 
@@ -94,7 +118,7 @@ Every refusal says what to do, never an error code, and nothing is set aside for
 
 A computer that runs work as another macOS user on the home's own Mac (`DevicePairing.onThisMac`: as it joined, or for one listed before the list kept that, from where its connection dials from now) reaches the home's files only as that user, as the words for adding that user say: like every user on the Mac, it reads the captain's home folder outside private folders such as Desktop and Documents (`docs/devices.md`, "Asking the first mate" and "Threats and what meets them").
 So a home file one of its tasks lists or copies is read on that computer, by its own `FileReach`, which runs as that user: the home asks it the same orders it asks any computer that runs work, with `~` named as the captain's home folder, and that user's own permissions decide what it reaches.
-The home refuses it, before asking and again on the path as that user resolved it, anything in the captain's Desktop, Documents, Library and `~/.ssh`, whatever their permissions and by whatever name (`privateFolders`), and the home's own sign-ins and keys (`FileReach.closedToAnotherUser`); a listing shows them as `protected`.
+The home refuses it, before asking and again on the path as that user resolved it, anything in the captain's Desktop, Documents, Library and `~/.ssh`, whatever their permissions and by whatever name (`privateFolders`), and the home's closed places (`FileReach.closedToAnotherUser`); a listing shows them as `protected`.
 The copy then travels as any other does, and its record line names the home.
 Every other computer, and every task on the home or on another Mac, keeps the full reach the captain chose.
 
@@ -113,14 +137,16 @@ A copy cut off by a lost connection answers that the copy may already be in the 
 
 ## Tests
 
-- `src/core/files/fileReach.test.ts`: one computer's files - a listing with a protected entry, a file set aside and read in pieces that match its sha256 at 0600 and let go, a database in use copied through its backup with every row, the sign-ins refused in any case and through a link with nothing set aside, the sign-ins in an app data folder under the app's older name, and in one made after the first look, refused, a sign-in reached by a second name for the same file refused by its device and inode, and on a Mac the sign-ins and private folders reached under `/System/Volumes/Data` (so the Mac lane runs this file too, `scripts/mac-unit-tests.ts`), a link swapped in after the check refused for a file, a folder on its path, a database and a listing, a database with a link beside it refused, the work folder's signed-in sites and what an undone take found made again refused and listed as protected, the refusal words, and the protected places of every name and flavor.
+- `src/core/files/fileReach.test.ts`: listings, snapshots and database backups, outside stores, late and linked files, private folders, changes during a read and the second path through `/System/Volumes/Data` on macOS.
+- `src/core/files/closedReach.bounded.test.ts`: the app path inventory, every app spelling and work layout, the endpoint and door owners’ keys before and after first use, readable working files and the record roots in each move and standby layout.
 - `src/core/files/workSignInsReach.test.ts`: a bounded check over the real take of the sign-ins a first mate left (`takeSignInsLeftHere`) - whole, and with the app ending before each of its steps and signing in again where those steps emptied before the next start takes them back - that every file refused before stays refused wherever it went outside `moved-away/`, to a copy and to a card's files.
-- `src/core/files/movedAwayReach.test.ts`: a bounded check that each way the app sets files aside under `moved-away/` - an arrive's set-aside and hand-over, a work half taking the sign-ins a first mate left, an undone move and an undone hand-over with paths made again, and a join cut short - leaves every file the command refused in its own place refused where it went, by a reach that looked before the move and by a card's files, while the set-aside record and a crewmate's evidence still copy; and a set-aside place refused by its name before anything is read.
-- `src/core/files/arrivingReach.bounded.test.ts`: a bounded check over two real moves that fail before the stop, the second taking what the first left into a folder of its own, that every file of a record waiting in `home-arriving/` is refused exactly when the app data folder it came from refuses it, by the work run's reach and the computer's own first mate's, by a card's files beside each, named as it is and through a link, by reaches that looked before either move, and every other file of the app data folder refused by its name at its place in each record, where the move carried nothing; and a listing of a move's record marking its sign-ins and keys protected.
-- `src/core/files/keptCopyReach.bounded.test.ts`: a bounded check, for a work folder in the app data folder and one of its own, that the home's own sender crossing a record to a real keeper leaves every file under `standby/` refused exactly when the data folder refuses the file at the same place, in every disk state the keeper passes through - blobs whole and part written, the copy, a full copy a restart stopped part built, a stop between the swap's two renames and an apply stopped after its redo file, each recovered at the next start - with `blobs/` and `redo.json` refused whole; each file asked by its name and as a card's file, each refused one also through a link, by a reach that looked before the copy existed, and each listing marking the refused names protected.
-- `src/core/files/keptProfilesReach.test.ts`: a bounded check that every file in each kept browser profile, in an app data folder of every name and flavor, is refused to a copy, a card's files and another user on the Mac, with each profile listed as protected and the crewmates' folders still copied; and that the real hand-over, over every mix of which kept profiles the work folder and the home hold, moves each profile the home lacks and leaves every file refused before refused wherever it went outside `moved-away/`.
-- `src/core/files/freshProfilesReach.test.ts`: a bounded check that every file in each browser's own profile under the organization's policy, for both installed browsers, in an app data folder of every name and flavor and in the folder a computer runs work from, made before or after the first look, is refused to a copy, a card's files and another user on the Mac, with the folder listed as protected and the crewmates' folders still copied.
+- `src/core/files/movedAwayReach.test.ts`: a bounded check that each way the app sets files aside under `moved-away/` - an arrive's set-aside and hand-over, a work half taking the sign-ins a first mate left, an undone move and an undone hand-over with paths made again, and a join cut short - leaves every file the command refused in its own place refused where it went, by a reach that looked before the move and by a card's files, with the set-aside record and evidence also refused.
+- `src/core/files/keptProfilesReach.test.ts`: a real hand-over over every mix of kept profiles on either side keeps each profile protected as it moves.
 - `src/core/files/fileReachLocks.integration.test.ts`: the app's own process, holding a record open as the app does, copies its database, log and shared memory through the real set-aside process, and keeps reading and writing after a fresh program opens the record while it writes; and a refusal and a file whole through that process.
+- `src/core/files/folderBundle.test.ts`: a real folder bundled and copied - every branch and tag, the changed files as uncommitted changes, ignored files left and the folder's digest unchanged; remotes kept without a sign-in; a folder without git, a detached checkout and a repository with no commit; no bundle ref or git folder of the app's left behind; and a folder inside another repository refused with nothing made.
+- `src/core/files/folderBundle.bounded.test.ts`: a bounded check that every folder shape - on a branch, detached or with no commit, times every set of an edit, a new file, a deleted file and a staged new file, and a folder without git - arrives with the same branches, tags, checkout and files git does not ignore, nothing staged and its ignored file left, and that the folder is not written.
+- `tests/helpers/computerContract.ts`, run on both adapters by `src/core/computers/computerPort.contract.test.ts`: a folder on a computer bundled, read whole at the home and found by name, with nothing written into it.
+- `src/core/workspace/repoRegistry.folderElsewhere.test.ts`: adding a folder on another computer over a link that carries JSON - the copy and the folder there unchanged, an origin kept and a project with that origin answered, and a computer out of reach or on an older Infinitary refused with nothing made.
 - `src/core/files/fileRouter.test.ts`: the home's side over real readers on scratch homes - the computers' rows, a copy from a computer that runs work into a home task's hand-over folder with its record line, the home's database copied for a task elsewhere, every refusal copying nothing, a copy that did not arrive whole delivering nothing, and a computer that runs as another user on this Mac refused a home file only the captain can read and the captain's private folders, while a task on another computer copies the same file.
 - `src/core/devices/pairingRecords.test.ts`, "finds whether a computer listed before that runs on this Mac from where it dials now".
 - `src/core/axi/channel.test.ts`, "the infinitary-files-axi command": the real launcher and command process reaching only the granted task's files, and a copy kept past the shell's limit and read with the next look.

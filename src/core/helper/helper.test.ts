@@ -13,7 +13,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import { LOCAL_YES_DOOR_FILE } from "@shared/localYes";
 import { WORK_UPDATE_ORDER } from "@shared/workUpdate";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { claimedPort } from "../../../tests/helpers/claimedPort";
 import { claudeOnComputer } from "../../../tests/helpers/computerClaude";
 import { followCrewWatches } from "../../../tests/helpers/crewWatches";
@@ -36,7 +36,7 @@ import { cleanUp, LEFT_CLAUDE_ACCOUNTS } from "./cleanUp";
 import type { Conversations } from "./conversations";
 import { onHomeMac } from "./homePlace";
 import { type HelperIO, homeDialAddress, joinHome } from "./join";
-import { helperStatus, startHelper } from "./run";
+import { helperStatus, type StartHelperOptions, startHelper } from "./run";
 import type { HeldSignIns } from "./signIns";
 import { afterInstall, helperWords, INSTALLED_STAYS } from "./words";
 
@@ -943,15 +943,48 @@ describe("running work for a home", () => {
   // INF-15013: the crew memory watch a run starts looks every five seconds
   // until it is stopped, so a run that ends stops it.
   it("stops the crew memory watch it started when it stops", async () => {
-    const watches = followCrewWatches();
+    const watches = await followCrewWatches();
+    try {
+      const at = await joined();
+      const { started } = start(at.dataDir);
+      if (!started.ok) throw new Error(started.reason);
+      expect(watches.started()).toBe(1);
+      expect(watches.running()).toBe(1);
+      started.run.stop();
+      expect(await started.run.ended).toBe("stopped");
+      expect(watches.running()).toBe(0);
+    } finally {
+      // The leak check after each test runs before onTestFinished does.
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // A run Task Scheduler started again held its folder for two minutes with
+  // nothing in its log to say where its start had stopped
+  // (docs/helper/a-start-that-goes-no-further.md).
+  it("has the usage reporting step in its log before that step's work, and dialing its home as the last", async () => {
     const at = await joined();
-    const { started } = start(at.dataDir);
+    const steps = () =>
+      [
+        ...readFileSync(join(at.dataDir, "work.log"), "utf8").matchAll(
+          / \[start\] (\S+) \(\d+ ms\)$/gm,
+        ),
+      ].map(([, step]) => step);
+    let atReporting: (string | undefined)[] = [];
+    const started = startHelper({
+      dataDir: at.dataDir,
+      say: () => {},
+      retryMs: [20],
+      orgTelemetry: () => {
+        atReporting = steps();
+        return {} as ReturnType<NonNullable<StartHelperOptions["orgTelemetry"]>>;
+      },
+    });
     if (!started.ok) throw new Error(started.reason);
-    expect(watches.started()).toBe(1);
-    expect(watches.running()).toBe(1);
-    started.run.stop();
-    expect(await started.run.ended).toBe("stopped");
-    expect(watches.running()).toBe(0);
+    runs.push(started.run);
+    expect(atReporting.at(-1)).toBe("usage-reporting");
+    await expect.poll(() => steps().at(-1)).toBe("dialing-home");
+    expect(steps()).toContain("crew-job");
   });
 
   it("closes the work socket under managed policy and finishes an admitted local update", async () => {
@@ -1234,6 +1267,48 @@ describe("a home on this Mac while this Mac's network address changes", () => {
     await expect.poll(() => said.at(-1)).toBe(quit);
     await at.reopen();
     await expect.poll(() => said.at(-1)).toBe(inReach);
+  });
+
+  // Intent: outside issue #1585. A computer that runs work inside WSL 2
+  // under mirrored networking was added at the Windows PC's tailnet address,
+  // where only a port forward to its home listens. That address is on its
+  // interface list, so each start dialed loopback instead and stayed out of
+  // reach, though the home had said the computer runs elsewhere.
+  it("keeps dialing the address it was added at when its home says it runs on another computer, though this computer lists that address (#1585)", async () => {
+    // The report's tailnet address, which mirrored networking lists inside WSL 2.
+    const tailnet = "100.84.175.67";
+    const interfaces = () => network(tailnet);
+    const at = await home({ joinsFromAnotherMac: true });
+    // Nothing listens on this computer's loopback at the forward's port.
+    const forwardPort = await claimedPort();
+    const forward = `${tailnet}:${forwardPort}`;
+    // The network: only the forward answers, carrying each dial to the home,
+    // and the address the dial reached is the forward's.
+    const realDial = dial.dialHome;
+    const throughForward = vi
+      .spyOn(dial, "dialHome")
+      .mockImplementation((grant, options) =>
+        realDial(
+          { ...grant, at: grant.at === forward ? at.at : grant.at },
+          { ...options, reached: (where) => options?.reached?.(where === at.at ? forward : where) },
+        ),
+      );
+    onTestFinished(() => throughForward.mockRestore());
+
+    const dataDir = scratchDir("infinitary-helper-");
+    const outcome = await join_(await at.link(), dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(outcome.grant.onHomeMac).toBe(false);
+    // As a link naming the forward's address would have kept it.
+    new JoinedHome(dataDir).dialAt(forward);
+
+    const elsewhere = { thisMac: false, host: tailnet };
+    for (const run of [1, 2]) {
+      const { said, run: started } = start(dataDir, interfaces);
+      await expect.poll(() => said).toEqual(helperWords.inReach(elsewhere, "MacBook Pro"));
+      expect(new JoinedHome(dataDir).read()?.grant.at, `run ${run}`).toBe(forward);
+      await started.stop();
+    }
   });
 
   it("leaves a grant dialing another Mac, a name or loopback where it did", () => {

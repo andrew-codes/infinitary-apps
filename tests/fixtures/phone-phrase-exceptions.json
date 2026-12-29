@@ -98,7 +98,6 @@
       "phrases": [
         "nowPanelTags",
         "phoneComposerConversationHint",
-        "phoneNoticeDismiss",
         "phoneNoticeDismissHint",
         "phoneNoticeLabel",
         "phoneNoticeOpenHint",
@@ -106,16 +105,23 @@
         "phoneSceneHint",
         "phoneSettingsBackTo",
         "phoneWorkspaceShow",
-        "shellConversationShow",
         "shellProjectPillWords"
       ]
     },
     {
       "reason": "iPhone and iPad list Share and From the link among the View menu's key commands, which a hardware keyboard's Command hold shows; Android reaches the same card bar buttons by Tab and keeps no command list row for them.",
       "phrases": ["commandCardsLinkInput", "commandCardsShare"]
+    },
+    {
+      "reason": "An iPad's Command hold lists the key that opens the review button's model menu; Android reaches the menu's arrow by Tab and gives it no key.",
+      "phrases": ["commandCardsReviewModel"]
     }
   ],
   "android": [
+    {
+      "reason": "Android's review model menu says it is reading the models; iOS's system menu draws its own loading row.",
+      "phrases": ["recordModelMenuReading"]
+    },
     {
       "reason": "Android’s native biometric and device-credential prompt supplies a title and names Android’s authentication options.",
       "phrases": [

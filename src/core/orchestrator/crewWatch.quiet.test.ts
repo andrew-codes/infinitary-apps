@@ -609,7 +609,7 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     ).run();
   }
 
-  it("a failed turn with nothing to retry, and a sign-in failure", async () => {
+  it("a failed turn the retry does not take, and a sign-in failure", async () => {
     const crewmate = fakeCrewmate();
     const { supervisor, ops } = setup(crewmate);
     const { taskId } = await supervisor.intake.commission({
@@ -621,13 +621,15 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     crewmate.finishPrompt();
     await tick();
     const before = ops.length;
+    // A turn the client began by itself whose report is set aside: a
+    // provider's failure there takes the retry instead (docs/inbox.md).
     crewmate.emit({ type: "continuation_started" });
-    crewmate.emit({ type: "turn_failed", taskId, error: "Background command failed." });
+    crewmate.emit({ type: "assistant_delta", taskId, text: "Done" });
     crewmate.emit({ type: "turn_end", taskId });
-    crewmate.emit({ type: "continuation_ended", error: "Background command failed." });
+    crewmate.emit({ type: "continuation_ended" });
     await tick();
     expect(ops.slice(before)).toEqual([
-      `[fm-op] crewmate 1's turn on task ${taskId} "Checks" failed: Background command failed.. The crewmate is still steerable; you can retry, steer, or interrupt it.`,
+      `[fm-op] crewmate 1's turn on task ${taskId} "Checks" failed: its report was set aside because it has fewer than 2 words. The crewmate is still steerable; you can retry, steer, or interrupt it.`,
     ]);
 
     const auth = fakeCrewmate();
@@ -666,7 +668,7 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     await tick();
     await reportTurn(crewmate, taskId, "Meter fixed; two follow-ups filed.");
     expect(ops).toEqual([
-      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (not blocking), SCR-3 "Unblock" (blocks this task). Each waits on request, discovered from this task. It waits on SCR-3 "Unblock" (not started); nothing starts that work by itself. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
+      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (normal priority, not blocking), SCR-3 "Unblock" (high priority, blocks this task). Each waits on request, discovered from this task. It waits on SCR-3 "Unblock" (not started); nothing starts that work by itself. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
     ]);
 
     const plain = fakeCrewmate();

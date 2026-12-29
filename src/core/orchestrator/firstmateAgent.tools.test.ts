@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runsHereOnly } from "@shared/repos";
 import { describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import {
   decodeContext,
   fakeClockEachTest,
@@ -16,11 +16,13 @@ import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { readTaskQueryText } from "../../../tests/helpers/taskQueryText";
 import { crewmateHandoverDir } from "../paths";
 import { toolsFingerprint } from "../pi/piResources";
+import { READ_PROJECT_FILE_TOOL, SEARCH_PROJECT_TOOL } from "../pi/projectReadTools";
 import { piToolsOf } from "../pi/toolSpec";
+import { READ_MORE_TOOL_NAME } from "../session/answerPages";
 import { FIRSTMATE_TOOLS } from "../session/tools";
 import { CardStore } from "../storage/cardStore";
 import { keepHandoverFiles } from "../tasks/handoverFiles";
-import { queryTasks, taskResolutionBody } from "../tasks/taskQuery";
+import { queryTasks } from "../tasks/taskQuery";
 import { formatFlagshipError } from "./firstmateSeat";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -48,7 +50,12 @@ async function startedBehind(
 describe("the Firstmate's served tool surface", () => {
   it("serves the Pi seat the whole tool set", async () => {
     const served = piToolsOf(await firstmateTools());
-    expect(served.map((tool) => tool.name)).toEqual(FIRSTMATE_TOOLS.map((tool) => tool.name));
+    expect(served.map((tool) => tool.name)).toEqual([
+      // `firstmateTools` leaves out read_more, which is served beside the command tool.
+      ...FIRSTMATE_TOOLS.map((tool) => tool.name).filter((name) => name !== READ_MORE_TOOL_NAME),
+      READ_PROJECT_FILE_TOOL,
+      SEARCH_PROJECT_TOOL,
+    ]);
   });
 
   it("stamps a fingerprint that moves with any tool's name, description or schema", async () => {
@@ -120,7 +127,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("stores what the Firstmate declares about a step at creation, and infers nothing", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("fix the meter");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const tool = (name: string) => tools.find((entry) => entry.name === name) as GraphTool;
     const text = async (name: string, params: Record<string, unknown>) =>
       (await tool(name).execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
@@ -150,7 +157,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("executes separate grounding recovery and a reachable clarification/hold through native tools", async () => {
     const { agent, specs, tasks, supervisor, cards } = setup();
     await agent.converse("Implement the handoff correction");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -247,7 +254,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       seedTasks: [{ id: "old-draft", title: "Finish the draft", status: "cancelled" }],
     });
     await agent.converse("start the dropped draft again");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const update = tools.find((tool) => tool.name === "update_task");
     if (!update) throw new Error("missing update_task");
     const answer = await update.execute(
@@ -282,7 +289,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("starts a filed task on the model the captain named through native tools, never a replacement (FI3-436)", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("start FI3-431 with a fable crewmate");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -333,7 +340,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("ends a waiting switch with an empty model on started work and keeps the model the task names", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("start the color work with a fable crewmate");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -360,7 +367,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("names a reasoning effort on started work and hands it to the open conversation", async () => {
     const { agent, specs, tasks, supervisor } = setup();
     await agent.converse("start the color work with a fable crewmate");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -375,7 +382,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const answer = await text("update_task", { task: "SCR-1", reasoning: "low" });
     expect(answer).toContain("Updated SCR-1: reasoning low.");
     expect(tasks.get(id)?.shape?.override_reasoning).toBe("low");
-    expect(asked).toHaveBeenCalledWith(id, "firstmate", undefined);
+    expect(asked).toHaveBeenCalledWith(id, "firstmate", undefined, undefined);
   });
 
   // The approved plan for outside request #1964, part 2: "A model switch asked
@@ -383,7 +390,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("hands a model switch and an effort named in one call to one switch, answering with the switch's words alone", async () => {
     const { agent, specs, tasks, supervisor } = setup();
     await agent.converse("start the color work with a fable crewmate");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -415,7 +422,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       reasoning: "low",
     });
     expect(move).toHaveBeenCalledWith(id, { by: "firstmate", model: "claude-fable-5-1" });
-    expect(asked).toHaveBeenCalledWith(id, "firstmate", undefined);
+    expect(asked).toHaveBeenCalledWith(id, "firstmate", undefined, undefined);
     expect(order).toEqual(["move", "effort"]);
     expect(tasks.get(id)?.shape?.override_reasoning).toBe("low");
     expect(answer).toContain("moves to Fable 5.1 once its crewmate's turn ends.");
@@ -427,7 +434,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     // nothing confirms the one the captain named.
     const { agent, session, specs, tasks } = setup();
     await agent.converse("start the color lesson with a fable crewmate");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const spawn = tools.find((entry) => entry.name === "spawn_crewmate");
     if (!spawn) throw new Error("missing spawn_crewmate");
     const answer =
@@ -468,7 +475,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("answers spawn_crewmate and start_now while the start itself is still running", async () => {
     const { agent, specs, tasks, supervisor } = setup();
     await agent.converse("start the color work");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -526,7 +533,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     writeFileSync(picture, "the meter as it stood");
     await keepHandoverFiles([picture], crewmateHandoverDir(paths, "t-blocked"));
     await agent.converse("take over the meter fix");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -600,7 +607,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       key: "INF",
     });
     await agent.converse("open infinitary's first pull request");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -636,10 +643,11 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     });
   });
 
-  // INF-61's F2: runs_on was judged in the project a task was leaving.
+  // INF-61's F2: runs_on was judged in the project a task was leaving. A
+  // project with no origin runs on any computer now (INF-15297's approved
+  // plan, part B), so the task that leaves where it runs only here has no project.
   it("judges where a task runs in the project the same update_task moves it to", async () => {
     const { agent, specs, tasks, repos } = setup();
-    const notes = await repos.setup({ kind: "init", name: "notes", key: "NOTE" });
     const dir = scratchDir("infinitary-move-infinitary-");
     execFileSync("git", ["init", "--initial-branch=main", dir], { stdio: "pipe" });
     execFileSync(
@@ -648,8 +656,8 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       { stdio: "pipe" },
     );
     await repos.setup({ kind: "adopt", path: dir, name: "infinitary", key: "INF" });
-    await agent.converse("write the release checklist and run it on this Mac");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    await agent.converse("write the release checklist and run it anywhere");
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -659,24 +667,35 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       title: "Write the release checklist",
       goal: "The release checklist is written",
       user_words: "write the release checklist",
-      repo_id: notes.repo.id,
     });
-    const id = tasks.byKey("NOTE-1")?.id as string;
-    const keptHere = runsHereOnly(notes.repo) as string;
-    expect(await text("update_task", { task: "NOTE-1", runs_on: "this-mac" })).toContain(keptHere);
+    const id = tasks.byKey("SCR-1")?.id as string;
+    const needsProject = "Automatic needs a project that can run on another computer.";
+    expect(await text("update_task", { task: "SCR-1", runs_on: "automatic" })).toContain(
+      needsProject,
+    );
 
     const moved = await text("update_task", {
-      task: "NOTE-1",
+      task: "SCR-1",
       project: "INF",
-      runs_on: "this-mac",
+      runs_on: "automatic",
     });
     expect(moved).toMatch(/^Updated INF-1: moved to infinitary as INF-1, Runs on: /);
-    expect(tasks.get(id)).toMatchObject({ key: "INF-1", shape: { runs_on_ask: "this-mac" } });
+    expect(tasks.get(id)).toMatchObject({ key: "INF-1", shape: { runs_on_ask: "automatic" } });
 
+    // A move whose runs_on is refused where the task lands changes nothing,
+    // the move included: the refusal names the key the move gave it, so it
+    // was judged after the move, inside the same transaction.
+    const personal = repos.ensurePersonal(scratchDir("infinitary-personal-"));
     const before = tasks.get(id);
     expect(
-      await text("update_task", { task: "INF-1", project: "NOTE", runs_on: "this-mac" }),
-    ).toContain(keptHere);
+      await text("update_task", {
+        task: "INF-1",
+        project: tasks.projects.forRepo(personal.id)?.key,
+        runs_on: "automatic",
+      }),
+    ).toBe(
+      'PERS-1 "Write the release checklist" builds in your personal workspace, which stays on this computer.',
+    );
     expect(tasks.get(id)).toEqual(before);
   });
 
@@ -686,7 +705,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const notes = await repos.setup({ kind: "init", name: "notes", key: "NOTE" });
     await repos.setup({ kind: "init", name: "website", key: "WEB" });
     await agent.converse("plan the launch, and write its checklist");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -708,7 +727,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const before = tasks.get(id);
 
     expect(await text("update_task", { task: "NOTE-2", project: "WEB" })).toBe(
-      `Refused: NOTE-2 is a part of NOTE-1, which stays in notes, and a part lives in its parent's project. Move NOTE-1 instead, and its parts go with it, or clear NOTE-2's parent in the same update_task (parent "") to move it on its own; NOTE-1 then no longer waits for it.`,
+      `Refused: NOTE-2 is a part of NOTE-1, which stays in notes, and a part lives in its parent's project. Move NOTE-1 instead, and its parts go with it, or clear NOTE-2's parent in the same infinitary-task-axi update (parent "") to move it on its own; NOTE-1 then no longer waits for it.`,
     );
     expect(tasks.get(id)).toEqual(before);
 
@@ -721,7 +740,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("plans, edits, links and queries records, attaching the turn's ask to each task it acts on", async () => {
     const { agent, specs, tasks, supervisor, db } = setup();
     await agent.converse("plan the ADR, then the implementation behind it");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const tool = (name: string) => tools.find((entry) => entry.name === name) as GraphTool;
     const text = async (name: string, params: Record<string, unknown>) =>
       (await tool(name).execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
@@ -781,9 +800,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       queryTasks(tasks, { key: impl?.id }, () => undefined).rows[0]?.waiting,
     );
     // A list row is compact (INF-9156); the parent and children are a key read away.
-    expect(await text("tasks", { key: "SCR-2" })).toContain('"parent": "SCR-1"');
-    expect(await text("tasks", { key: "SCR-1" })).toContain('"children": "1 open of 1"');
-    expect(await text("tasks", { key: "SCR-2" })).toContain('"title": "Build it"');
+    expect(readTaskQueryText(await text("tasks", { key: "SCR-2" }))).toEqual([
+      expect.objectContaining({ parent: "SCR-1", title: "Build it" }),
+    ]);
+    expect(readTaskQueryText(await text("tasks", { key: "SCR-1" }))).toEqual([
+      expect.objectContaining({ children: "1 open of 1" }),
+    ]);
     expect(await text("tasks", { project: "NOPE" })).toBe("No tasks match.");
 
     // Recovery through the real Firstmate tasks tool sees actual saved welcome
@@ -810,13 +832,15 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const recovered = await text("tasks", { key: "SCR-1" });
     const recoveredRow = readTaskQueryText(recovered)[0]!;
     expect(recoveredRow.resolution).toMatchObject({ action: "agree", answers });
-    expect(taskResolutionBody(recoveredRow, "card")).toBe("Agreement records design only.");
+    expect(recoveredRow.card_words).toBe("Agreement records design only.");
     expect(recoveredRow.outcome).toBe("Copy and race still unresolved.");
     expect(await text("tasks", { status: "open" })).not.toContain('"resolution"');
     expect(tasks.get(impl?.id as string)?.status).toBe("open");
     expect(await text("update_task", { task: "SCR-2", basis: "SCR-1" })).toContain("basis SCR-1");
     expect(tasks.get(impl?.id as string)?.shape?.basis).toBe("SCR-1");
-    expect(await text("tasks", { key: "SCR-2" })).toContain('"basis": "SCR-1"');
+    expect(readTaskQueryText(await text("tasks", { key: "SCR-2" }))).toEqual([
+      expect.objectContaining({ basis: "SCR-1" }),
+    ]);
     expect(await text("update_task", { task: "SCR-2", basis: "SCR-2" })).toContain("own basis");
     expect(await text("update_task", { task: "SCR-2", basis: "NOPE-1" })).toContain(
       "Unknown basis",
@@ -828,9 +852,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     // Unstarted, both are the backlog's count (INF-1712); the tasks read
     // names the graph: the parent's open child, and the child's waits.
     const context = decodeContext(agent.buildContextBlock());
-    expect(context.backlog?.projects).toEqual([
-      expect.objectContaining({ project: "SCR", unstarted: 2 }),
-    ]);
+    expect(context.backlog).toEqual([expect.objectContaining({ project: "SCR", unstarted: 2 })]);
     expect(readTaskQueryText(await text("tasks", { key: "SCR-1" }))[0]).toMatchObject({
       children: "1 open of 1",
     });
@@ -851,7 +873,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     await agent.converse(
       "file the ADR and its implementation; enable automatic work after linking",
     );
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -942,7 +964,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("sets, shows and clears the start-at-approval mark on a filed part", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("file the two parts and mark the second to start at approval");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -993,7 +1015,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("files, shows, changes and clears the waits a task needs merged", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("file the release behind the feature");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1059,7 +1081,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("files, shows and changes a side-effect task, refusing a start at a wait's approval", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("close the work item once the fix merges");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1115,7 +1137,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("files, shows and changes a side-effect task's moment, refusing it on other work", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("reply on the issue once the fix is in a release");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1159,7 +1181,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("files a tag-moment side-effect task with its tag expression, refusing one that does not compile", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("reply on the issue once the fix is in a desktop release");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1205,7 +1227,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("files a waiting task that starts as a reader in one call, refusing the mark on work that is not an answer", async () => {
     const { agent, specs, tasks, repos } = setup();
     await agent.converse("fix the issue a stranger opened and tell it once the fix ships");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1253,7 +1275,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("keeps queued work unstarted when one call adds an approved wait it needs merged", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("queue the release behind the approved feature");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) =>
       (
         await tools
@@ -1319,7 +1341,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("moves started work back to the backlog with update_task start_policy on-request, and start_now picks it up", async () => {
     const { agent, specs, tasks, supervisor } = setup();
     await agent.converse("pause the color work");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -1361,7 +1383,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("records the captain's stop with update_task captain_stop, on started work it parks and on open work", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("pause the color work");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -1421,7 +1443,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("records the captain's wait at filing with create_task captain_stop", async () => {
     const { agent, specs, tasks } = setup();
     await agent.converse("file it as its own task for later");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const text = async (name: string, params: Record<string, unknown>) => {
       const tool = tools.find((entry) => entry.name === name);
       if (!tool) throw new Error(`missing ${name}`);
@@ -1458,7 +1480,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
   it("names the filed wait while an independent when-ready task starts immediately", async () => {
     const { agent, specs, tasks, supervisor } = setup();
     await agent.converse("fix the meter");
-    const tools = piToolsOf(specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(specs[0])) as unknown as GraphTool[];
     const create = tools.find((entry) => entry.name === "create_task") as GraphTool;
     const filing = vi.spyOn(supervisor.intake, "plan");
     const planned = await create.execute(

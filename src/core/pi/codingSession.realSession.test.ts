@@ -65,8 +65,9 @@ const spec = {
 function openCodingSession(
   input: typeof spec & {
     model?: { provider: string; id: string };
-    thinkingLevel?: "low" | "medium" | "high" | "xhigh";
+    thinkingLevel?: "low" | "medium" | "high" | "xhigh" | "max";
     quick?: boolean;
+    persistentOpens?: boolean;
     sessionFile?: string;
     toolNames?: string[];
     runBash?: (input: { ownerId: string; command: string; cwd: string }) => Promise<BashOutcome>;
@@ -100,6 +101,15 @@ function openCodingSession(
       ),
     }),
     ...(input.fenced ? { fenced: true as const } : {}),
+    ...(input.persistentOpens !== undefined
+      ? {
+          persistent: {
+            ask: () => undefined,
+            record: () => {},
+            ...(input.persistentOpens ? { opens: true as const } : {}),
+          },
+        }
+      : {}),
   });
 }
 
@@ -384,6 +394,32 @@ describe("the Pi coding session's production contract", () => {
     }
   });
 
+  it("says a crew session opened with Persistent in force runs at Persistent, and one opened at Max runs at Max", async () => {
+    // Plan part persistent-level, item 7: the session's reasoning, which the task record and crew status read.
+    const runtime = {
+      getModel: () => ({
+        reasoning: true,
+        thinkingLevelMap: {
+          low: "low",
+          medium: "medium",
+          high: "high",
+          xhigh: "xhigh",
+          max: "max",
+        },
+      }),
+    } as unknown as ModelRuntime;
+    const opened = (persistentOpens: boolean) =>
+      openCodingSession({
+        ...spec,
+        modelRuntime: runtime,
+        model: { provider: "openai-codex", id: "gpt-6.3-astra" },
+        thinkingLevel: "max",
+        persistentOpens,
+      });
+    expect((await opened(true)).reasoning()).toEqual({ level: "max", persistent: true });
+    expect((await opened(false)).reasoning()).toEqual({ level: "max" });
+  });
+
   it("clamps unavailable effort and disables reasoning for non-reasoning models", async () => {
     const runtime = {
       getModel: () => ({
@@ -420,11 +456,26 @@ describe("the Pi coding session's production contract", () => {
   });
 
   it("opens an existing session file when resuming", async () => {
-    await openCodingSession({ ...spec, sessionFile: "/tmp/existing.jsonl" });
+    const existing = join(scratchDir("crew-record-"), "existing.jsonl");
+    writeFileSync(existing, "");
+    await openCodingSession({ ...spec, sessionFile: existing });
     expect(piMocks.sessionManagerOpen).toHaveBeenCalledWith(
-      "/tmp/existing.jsonl",
+      existing,
       "/tmp/crewmates/task-1/sessions",
       "/tmp/worktrees/task-1",
+    );
+  });
+
+  // Pi's own open would start an empty conversation under the lost file's name (INF-19193).
+  it("opens a new conversation in its sessions folder when the recorded file is gone", async () => {
+    const gone = join(scratchDir("crew-record-"), "gone.jsonl");
+    piMocks.sessionManagerOpen.mockClear();
+    piMocks.sessionManagerCreate.mockClear();
+    await openCodingSession({ ...spec, sessionFile: gone });
+    expect(piMocks.sessionManagerOpen).not.toHaveBeenCalled();
+    expect(piMocks.sessionManagerCreate).toHaveBeenCalledWith(
+      "/tmp/worktrees/task-1",
+      "/tmp/crewmates/task-1/sessions",
     );
   });
 

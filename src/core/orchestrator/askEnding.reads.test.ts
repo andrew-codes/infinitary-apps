@@ -1,6 +1,6 @@
 import type { Card } from "@shared/cards";
 import type Database from "better-sqlite3";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { outsideCensus } from "../../../tests/helpers/statementCheck";
 import { statementsDuring } from "../../../tests/helpers/statementRuns";
@@ -121,6 +121,72 @@ it("lists each unended message as its own thread, and an open turn only while it
     f.tasks.capture.markAnswered("plan", "card-plan");
     f.tasks.capture.closeAsk("newest", "closed");
     expect(f.ending.openThreads()).toEqual([f.ending.thread("newest")]);
+  } finally {
+    f.db.close();
+  }
+});
+
+it("walks only the messages whose work moved since the last turn's end", () => {
+  const f = fixture();
+  try {
+    for (let n = 0; n < 6; n += 1) {
+      seedTask(f.tasks, { id: `work-${n}`, title: `Work ${n}`, status: "running" });
+      f.message(`first-${n}`, `work-${n}`, "Trace the stall.");
+      f.message(`second-${n}`, `work-${n}`, "Show the timing.");
+    }
+    const walks = vi.spyOn(f.tasks.capture, "askCoverage");
+    const walkedAtTurnEnd = () => {
+      walks.mockClear();
+      f.check.endTurn({ asks: [], held: false, unread: [] });
+      return walks.mock.calls.flatMap(([ids]) => [...ids]).toSorted();
+    };
+    expect(walkedAtTurnEnd()).toHaveLength(12);
+    expect(walkedAtTurnEnd()).toEqual([]);
+    f.tasks.note("work-2", "Still tracing", { news: false, feed: false });
+    expect(walkedAtTurnEnd()).toEqual(["first-2", "second-2"]);
+    f.tasks.close("work-4", { status: "done", reason: "answered", actor: "host" });
+    expect(walkedAtTurnEnd()).toEqual(["first-4", "second-4"]);
+    expect(f.tasks.capture.getAsk("first-4")?.delivery).toBe("retrying");
+    expect(f.tasks.capture.getAsk("second-4")?.delivery).toBe("retrying");
+    // Attaching a message writes its task, so the task's other messages are read again too.
+    f.message("newest", "work-0", "Name the cause.");
+    expect(walkedAtTurnEnd()).toEqual(["first-0", "newest", "second-0"]);
+  } finally {
+    f.db.close();
+  }
+});
+
+// The choice's work leaves the message's thread by a write to a task the
+// thread never held, so only the card tells the turn's end to read it again.
+it("reads a message again when the card its work was chosen on goes up on other work", () => {
+  const f = fixture();
+  try {
+    const raise = (task: string) =>
+      f.tasks.capture.recordCardRaised(task, { cardId: "plan", kind: "decision", title: "Plan" });
+    seedTask(f.tasks, { id: "study", title: "Study the stall", status: "running" });
+    seedTask(f.tasks, { id: "other", title: "Other work", status: "running" });
+    f.message("m1", "study", "Find out why it stalls.");
+    raise("study");
+    seedTask(f.tasks, {
+      id: "fix",
+      title: "Fix the stall",
+      status: "running",
+      shape: { kind: "implement", basis: f.tasks.get("study")?.key },
+    });
+    f.tasks.capture.saveOrigin("fix", {
+      kind: "chose",
+      cardId: "plan",
+      card: "Plan",
+      choice: "Fix it",
+    });
+    f.tasks.close("study", { status: "done", reason: "answered", actor: "host" });
+    const turnEnds = () => {
+      f.check.endTurn({ asks: [], held: false, unread: [] });
+      return f.tasks.capture.getAsk("m1")?.delivery;
+    };
+    expect(turnEnds()).toBe("covered");
+    raise("other");
+    expect(turnEnds()).toBe("retrying");
   } finally {
     f.db.close();
   }

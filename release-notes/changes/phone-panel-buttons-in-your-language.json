@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "phone-panel-buttons-in-your-language",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Panel buttons on your phone speak its language",
+      "body": "On the iPhone, iPad and Android apps, the buttons in the headers of Infinitary's own panels on the Panels tab, such as Open Automation and Show your batches, are named in the phone's language to VoiceOver and TalkBack, and the cards they open, such as Batches and Knowledge, are titled in that language. Before, they were always in English.",
+      "noPicture": "Only the buttons' spoken names and the card titles change; the panels and cards keep their place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

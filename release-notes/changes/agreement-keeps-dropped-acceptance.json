@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "agreement-keeps-dropped-acceptance",
+      "reason": "Internal: the contributor agreement check on GitHub finds the author's acceptance in any of the pull request's comments, so one whose own run GitHub dropped still counts; nothing in the app changes."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import * as m from "@shared/i18n/messages.generated";
 import type React from "react";
 import { useState } from "react";
+import { phoneLayoutNow } from "../../phone/phoneLayout";
 import { useRestLabelWith } from "./restLabel";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -112,6 +113,27 @@ const keyLine: React.CSSProperties = {
   pointerEvents: "none",
 };
 
+/**
+ * Room above and below a pending-capable label for its letters. At the
+ * button's line height of 1 a face's letters stand taller than their line,
+ * Space Grotesk's by 0.14em each side, and a label's box without this room
+ * overflows by that much, which the window's language check refuses
+ * (docs/i18n.md, "The checks"). It fits faces up to 1.5em tall. The cell's
+ * negative margin gives the same room back, so a pending-capable button is as
+ * tall as a plain one.
+ */
+const PENDING_LABEL_AIR = "0.25em";
+
+const pendingCell: React.CSSProperties = {
+  display: "grid",
+  marginBlock: `calc(-1 * ${PENDING_LABEL_AIR})`,
+};
+
+const pendingLabelBox: React.CSSProperties = {
+  gridArea: "1 / 1",
+  paddingBlock: PENDING_LABEL_AIR,
+};
+
 const keyStyle: React.CSSProperties = {
   fontFamily: "var(--font-mono)",
   fontSize: "var(--text-sm)",
@@ -128,7 +150,7 @@ export function Button({
   icon,
   children,
   style,
-  keys,
+  keys: namedKeys,
   off = false,
   note,
   ref,
@@ -143,6 +165,8 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const [hover, setHover] = useState(false);
+  // A phone's screen has no keys to teach, and no room for them.
+  const keys = phoneLayoutNow() ? undefined : namedKeys;
   const unavailable = disabled || pending;
   // The note on rest, the pointer's or the keyboard's focus (./restLabel).
   const restLabel = useRestLabelWith(
@@ -197,16 +221,16 @@ export function Button({
       ) : (
         // The shown label inherits, never "visible": a parent put aside, such
         // as the notices under a maximized card, keeps it hidden and unpressed.
-        <span style={{ display: "grid" }}>
+        <span style={pendingCell}>
           <span
             aria-hidden={pending || undefined}
-            style={{ gridArea: "1 / 1", visibility: pending ? "hidden" : "inherit" }}
+            style={{ ...pendingLabelBox, visibility: pending ? "hidden" : "inherit" }}
           >
             {children}
           </span>
           <span
             aria-hidden={!pending || undefined}
-            style={{ gridArea: "1 / 1", visibility: pending ? "inherit" : "hidden" }}
+            style={{ ...pendingLabelBox, visibility: pending ? "inherit" : "hidden" }}
           >
             {pendingLabel}
           </span>

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-sender-case-dates",
+      "reason": "Repo rule: the evaluation cases for outside intake's thank-you senders publish their releases after their issues opened, and their shell can read a commit's date. Nothing in the app changes."
+    }
+  ]
+}

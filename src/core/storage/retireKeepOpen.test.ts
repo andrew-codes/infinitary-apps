@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { REVERSE_PROJECT_CONTRIBUTIONS } from "../../../tests/helpers/migrations";
+import {
+  REVERSE_PROJECT_CONTRIBUTIONS,
+  REVERSE_TASK_SEARCH_INDEX,
+} from "../../../tests/helpers/migrations";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { taskRecordRetirementReverseSql } from "../../../tests/helpers/taskRecordRetirement";
 import { renderWake } from "../orchestrator/wakes";
@@ -61,6 +64,7 @@ describe("migration 73 retires saved keep-open choices", () => {
     const history = cards.history("open");
     const observations = cards.observations("open");
     dropViews(before);
+    before.exec(REVERSE_TASK_SEARCH_INDEX);
     before.exec(taskRecordRetirementReverseSql());
     before.exec(REVERSE_PROJECT_CONTRIBUTIONS);
     before.exec(`

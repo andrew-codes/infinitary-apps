@@ -14,12 +14,11 @@ import { withoutAwsEnvironment } from "../../src/shared/awsEnvironment";
 import { markActiveToday } from "../helpers/activeMark";
 import { budgetTimer } from "../helpers/budgets";
 import { claimedPort } from "../helpers/claimedPort";
-import { standInDnsSd } from "../helpers/dnsSdStandIn";
+import { CHROMIUM_HOST_RULES, closedRunEnv, liveLane, NETWORK_FENCE } from "../helpers/closedRun";
 import { withoutRunnerSession } from "../helpers/runnerSession";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedMockModelCatalog } from "./accountFixtures";
 import { keysWaitForCards } from "./cardArrival";
-import { CLOSED_PROVIDERS_ENV, closedProvidersScript } from "./closedProviders";
 import { launchDiagnostics } from "./launchDiagnostics";
 import { readInMain, rememberApp } from "./mainProcess";
 import { type MockClaudeTurns, writeMockClaudeClient } from "./mockClaudeClient";
@@ -127,9 +126,10 @@ export function packagedEntry(appDir = builtAppDir(), devFlavor = false, version
     app.getAppPath = () => ${JSON.stringify(metadataDir)};
     ${version === undefined ? "" : `app.getVersion = () => ${JSON.stringify(version)};`}
     BrowserWindow.prototype.show = function () {};
-    // A packaged app reads no stand-in address, so its made-up sign-ins'
-    // requests move to the closed port here (tests/e2e/closedProviders.ts).
-    ${closedProvidersScript()}
+    // A packaged app reads no stand-in address, so the fence that closes every
+    // other address is loaded here, as NODE_OPTIONS loads it for any other launch
+    // (tests/helpers/networkFence.cjs).
+    (await import("node:module")).createRequire(import.meta.url)(${JSON.stringify(NETWORK_FENCE)});
     await import(${JSON.stringify(pathToFileURL(join(appDir, "out/main/index.js")).href)});
   `,
   );
@@ -163,8 +163,10 @@ export function shippedChromiumEntry(appDir = builtAppDir()): string {
 /**
  * The app's one-minute tick shortened to two seconds, for a journey that
  * waits on one of its passes - a redelivery after a restart, a check's
- * reread, a placement sweep (docs/architecture.md, "One clock"). A spec
- * spreads it into `env`; a packaged launch ignores it.
+ * reread, a placement sweep (docs/architecture.md, "One clock") - or that
+ * reads the wake a crewmate's plain report sends
+ * (docs/testing/slow-scripted-commands.md). A spec spreads it into `env`; a
+ * packaged launch ignores it.
  */
 export const SHORT_TICK = { INFINITARY_TICK_PERIOD_MS: "2000" };
 
@@ -232,6 +234,12 @@ export type LaunchOptions = {
    * library lists then decides where speech runs (`voice-freeze.check`).
    */
   useAppVoiceHelper?: boolean;
+  /**
+   * A folder the stand-in voice helper records each process it runs in, and
+   * whose first recording it never answers, as a pass that never ends
+   * (`writeVoiceHelperStandIn`'s `stuckOnce`).
+   */
+  voiceHelperStuckOnce?: string;
   /** Keep the fake device but use the app permission handlers instead of Chromium auto-grant. */
   useAppMediaPermissions?: boolean;
   /**
@@ -327,9 +335,21 @@ const CLOSE_GRACE_MS = 20_000;
  * Linux a program the app started inherits the app's own descriptors, those
  * pipes and that connection among them, so a program left running, such as
  * an approved Secrets run (docs/secrets.md, "Journal and reconciliation"),
- * would hold the close until it ended by itself.
+ * would hold the close until it ended by itself. A Mac's pipes are let go
+ * sooner (`MAC_PIPES_MS`).
  */
 const AFTER_EXIT_MS = 2_000;
+
+/**
+ * How long a Mac app's pipes may stay open once its process has ended, on the
+ * wall clock. A program the app leaves running keeps the app's crash handler
+ * alive (src/main/crashFile.ts), and the handler holds the pipes but never the
+ * debugging connection, so closing the harness's ends finishes Playwright's
+ * close. The process has ended and writes nothing more, so the pause only
+ * lets the harness read what is already in the pipes: a busy Mac needs no
+ * longer one, and load time would stretch it several times over.
+ */
+const MAC_PIPES_MS = 250;
 
 /**
  * How a close ended: `quit` when the app's process ended within the grace,
@@ -406,23 +426,57 @@ async function quit(app: ElectronApplication, child: ChildProcess): Promise<Clos
   await within(Promise.race([graceful, exited]), CLOSE_GRACE_MS);
   if (settled) return "quit";
   if (ended(child)) {
-    await within(graceful, AFTER_EXIT_MS);
-    if (!settled) {
-      console.warn(
-        `[e2e] the app quit, but another process still held its pipes or connection ${AFTER_EXIT_MS}ms later; going on without them`,
-      );
-      // Closing the harness's ends of the pipes fires the process's close
-      // event, so Playwright stops counting the app as running and does not
-      // close it again as the worker exits. The debugging connection stays
-      // held until that other process ends, and Playwright's close finishes then.
-      for (const pipe of child.stdio) pipe?.destroy();
-    }
+    await finishAfterExit(child, graceful);
     return "quit";
   }
   console.warn(`[e2e] the app did not quit within ${CLOSE_GRACE_MS}ms; killing it`);
   child.kill("SIGKILL");
   await exited;
   return "killed";
+}
+
+/**
+ * Waits for Playwright's close once the app's process has ended, and lets go
+ * of the pipes another process still holds: a Mac's after `MAC_PIPES_MS`,
+ * every other platform's after `AFTER_EXIT_MS`.
+ */
+export async function finishAfterExit(
+  child: ChildProcess,
+  graceful: Promise<void>,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  let settled = false;
+  const finished = graceful.then(() => {
+    settled = true;
+  });
+  // Closing the harness's ends of the pipes fires the process's close
+  // event, so Playwright stops counting the app as running and does not
+  // close it again as the worker exits.
+  const letGo = () => {
+    for (const pipe of child.stdio) pipe?.destroy();
+  };
+  if (platform === "darwin") {
+    await Promise.race([
+      finished,
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, MAC_PIPES_MS);
+        void finished.finally(() => clearTimeout(timer));
+      }),
+    ]);
+    if (settled) return;
+    console.warn(
+      `[e2e] the app quit, but another process still held its pipes ${MAC_PIPES_MS}ms later; closing the harness's ends`,
+    );
+    letGo();
+  }
+  await within(finished, AFTER_EXIT_MS);
+  if (settled) return;
+  console.warn(
+    `[e2e] the app quit, but another process still held its pipes or connection ${AFTER_EXIT_MS}ms later; going on without them`,
+  );
+  // The debugging connection stays held until that other process ends, and
+  // Playwright's close finishes then.
+  letGo();
 }
 
 /** Waits for `work`, or for `ms` of load time, whichever comes first. */
@@ -532,96 +586,25 @@ export function hermeticEnv(input: {
     // the live pi.dev model catalog (docs/architecture.md §16.3); e2e must
     // stay hermetic, so the suite runs the static-fallback path instead.
     PI_OFFLINE: "1",
-    // Every made-up sign-in's turns and allowance reads go to a port nothing
-    // listens on (9, discard), never to the provider (`closedProviders.ts`).
-    ...CLOSED_PROVIDERS_ENV,
-    // A decision asked of Gemini Decision 1 goes there too, never to Google
-    // with a made-up key; a spec that serves it names its own stub in `env`.
-    INFINITARY_GEMINI_DECISIONS_URL: "http://127.0.0.1:9/gemini-decisions",
-    // So does a decision asked of OpenCode Go's decision models.
-    INFINITARY_OPENCODE_GO_DECISIONS_BASE_URL: "http://127.0.0.1:9/inference/go/systemone/v1",
-    // The served starter list is asked of the same unused port, so every
-    // journey starts on the shipped starter map (docs/model-lists.md).
-    INFINITARY_STARTERS_URL: "http://127.0.0.1:9/infinitary-starters.json",
-    // Phone card pushes, withdrawals and letter reads go to the same unused
-    // port, never to Infinitary's real relay (docs/phone-push.md); a spec that
-    // tests pushes names its own stand-in in `env`.
-    INFINITARY_PUSH_RELAY_URL: "http://127.0.0.1:9/v1/push",
-    // A card menu's sharing read and every card link go to the same unused port, never to
-    // Infinitary's share service (docs/card-links.md); a spec that shares a card serves its stand-in in `env`.
-    INFINITARY_SHARE_SERVICE_URL: "http://127.0.0.1:9",
-    // Git the app's git endpoint passes on to a code host goes to the same
-    // unused port, never to the host with a made-up sign-in; a spec that
-    // serves a stand-in host names it in `env` (docs/forge.md, "Crew git
-    // through the app").
-    INFINITARY_GIT_UPSTREAM_URL: "http://127.0.0.1:9",
-    // A task browser resolves only the names a spec gives it, so no page
-    // reaches a real network (docs/task-browser.md, "Where a page may go").
-    INFINITARY_TASK_BROWSER_HOSTS: "{}",
-    // An unsafe data reader's web_read finds only the pages a spec serves,
-    // so no read reaches a real network (docs/agents-reach.md, "Web pages").
-    INFINITARY_WEB_READ_HOSTS: "{}",
-    // Exa Free's searches go to a closed port unless a spec serves a stand-in
-    // in `env`, so no query reaches Exa (docs/web-search.md).
-    INFINITARY_EXA_URL: "http://127.0.0.1:9/mcp?tools=web_search_exa",
-    // So do the searches with a service the person adds, and its key with them.
-    INFINITARY_BRAVE_SEARCH_URL: "http://127.0.0.1:9/res/v1/web/search",
-    INFINITARY_EXA_SEARCH_URL: "http://127.0.0.1:9/search",
-    // A call's live voice and a Gemini key's model list go to the same
-    // unused port, never to a provider; a spec that holds a call names
-    // the stand-in voice in `env` (docs/live-voice.md, "Stand-ins").
-    INFINITARY_LIVE_VOICE_GROK_URL: "ws://127.0.0.1:9/v1/realtime",
-    INFINITARY_LIVE_VOICE_GEMINI_URL: "http://127.0.0.1:9",
-    INFINITARY_LIVE_VOICE_OPENAI_URL: "ws://127.0.0.1:9/v1",
-    INFINITARY_LIVE_VOICE_OPENROUTER_URL: "ws://127.0.0.1:9/api/alpha/realtime",
+    // Every reach the app reads as a setting, and every address nobody listed (the
+    // fence), is closed by the one owner (tests/helpers/closedRun.ts); a spec that
+    // serves an answer names its own setting in `env`, which wins.
+    ...closedRunEnv({ dir: userDataDir }),
     // A journey's call waits on the window and the first mate, so a quiet
     // close at the real 30 s could land between its steps; an hour never does.
     INFINITARY_LIVE_VOICE_QUIET_MS: "3600000",
+    // A routine report waits seconds, not two minutes, for the first mate's
+    // next turn (docs/inbox.md, "Routine reports ride along"). A spec that
+    // reads the shipped wait names an empty setting.
+    INFINITARY_REPORT_HOLD_MS: "3000",
     // Only an explicit Chrome trial may use an installed browser.
     INFINITARY_TASK_BROWSER_ENGINE:
       process.env.INFINITARY_TASK_BROWSER_ENGINE === "chrome" ? "chrome" : "built-in",
-    // Macs nearby listen through a stand-in that finds none unless the spec
-    // names its own, so no test listens on this Mac's own network
-    // (docs/devices.md, "Macs nearby").
-    INFINITARY_DNS_SD: standInDnsSd([]),
-    // The privacy watch reads a log reader that prints nothing and ends
-    // unless the spec names its own, so no test reads this Mac's own
-    // privacy log (docs/macos-privacy.md).
-    INFINITARY_PRIVACY_LOG: "/usr/bin/true",
-    // macOS's memory pressure is the spec's, never this Mac's own
-    // (src/main/host/resourceMemory.ts): a loaded runner's pressure wakes
-    // the first mate, which with no signed-in model puts up a sign-in card
-    // the journey never asked for. A spec names another level in `env`.
-    INFINITARY_MEMORY_PRESSURE: "normal",
-    // Every runtime's crewmates and first mate are served the app's tools, not
-    // commands, unless the spec names another setting (docs/axi-commands.md,
-    // "The switch"): a journey runs at a release version, where Claude crewmates
-    // are served commands, and the stand-in models script tool calls. A spec
-    // that reads the shipped switch names an empty setting.
-    INFINITARY_APP_TOOL_COMMANDS: "none",
-    // Every disk's free space is the spec's 200 GiB, never this computer's
-    // own (docs/heavy-runs.md, "A disk filling"): a nearly full runner's Disk
-    // low line lands among the lines a journey counts in Activity. A spec
-    // names another amount in `env`.
-    INFINITARY_DISK_FREE_GIB: "200",
     // The computer's size is the common 16 GB, eight-processor one's, never
     // the runner's own (src/core/browser/browserLimit.ts): it runs four task
     // browsers, where a small runner would run one or two. A spec names
     // another size in `env`.
     INFINITARY_COMPUTER_SIZE: "16gb/8",
-    // No GitHub CLI unless the spec names its own stand-in, so no test finds
-    // or asks the one installed on this Mac (docs/forge.md, "GitHub CLI's sign-in").
-    INFINITARY_GITHUB_CLI: "none",
-    // No built-in Tailscale binary unless a spec names its own stand-in.
-    INFINITARY_TAILSCALE_BIN: "none",
-    // No start entry is in place unless the spec names its own stand-in
-    // file, so no test reads this computer's own (docs/run.md, "When the
-    // command stops").
-    INFINITARY_RUN_START_ENTRY: join(userDataDir, "no-start-entry"),
-    // An administrator's policy is read from a folder no source is in unless
-    // the spec names its own, so no test reads this computer's own profiles,
-    // policy folder or registry (docs/managed-policy.md, "In a journey").
-    INFINITARY_MANAGED_POLICY_DIR: join(userDataDir, "no-managed-policy"),
     // The app speaks English unless the spec names another language, so a
     // runner whose own computer asks for another one still reads the words
     // the journeys expect (docs/i18n.md, "The language choice").
@@ -663,6 +646,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     if (!mockProvider) {
       mockProvider = await startMockProvider({ scenarios: options.scenarios });
     }
+    mockProvider.tellsJobsInTurn(options.env?.INFINITARY_TICK_PERIOD_MS !== undefined);
     seedMockModelCatalog(userDataDir, (options.modelsJson ?? mockModelsJson)(mockProvider.port));
   }
 
@@ -712,6 +696,9 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
       "--use-fake-device-for-media-stream",
       ...(options.useAppMediaPermissions ? [] : ["--use-fake-ui-for-media-stream"]),
       ...(options.gpuBenchmarking ? ["--enable-gpu-benchmarking"] : []),
+      // Chromium resolves names itself, so the Node fence never sees a page, a
+      // renderer's fetch or the app's own network requests (tests/helpers/closedRun.ts).
+      ...(liveLane(process.env) ? [] : [`--host-resolver-rules=${CHROMIUM_HOST_RULES}`]),
       ...(options.deviceScaleFactor !== undefined
         ? [`--force-device-scale-factor=${options.deviceScaleFactor}`]
         : []),
@@ -734,6 +721,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
       // macOS's microphone answer is the spec's, never this Mac's own
       // (src/main/voice/micAccess.ts); a spec names another in `env`.
       INFINITARY_MIC_ACCESS: "granted",
+      INFINITARY_CAMERA_ACCESS: "granted",
       // So is whether this computer has a graphics card for speech
       // (src/main/voice/graphicsCard.ts): the hosted Linux runner has none.
       INFINITARY_GRAPHICS_CARD: "present",
@@ -745,7 +733,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
       ...(options.useAppVoiceHelper
         ? {}
         : {
-            INFINITARY_VOICE_HELPER_ENTRY: writeVoiceHelperStandIn(options.voiceTranscript ?? ""),
+            INFINITARY_VOICE_HELPER_ENTRY: writeVoiceHelperStandIn(
+              options.voiceTranscript ?? "",
+              options.voiceHelperStuckOnce,
+            ),
           }),
       // The Claude transport runs the client the MACHINE has installed (F14),
       // and a developer's real one must never be spawned by a test. Every

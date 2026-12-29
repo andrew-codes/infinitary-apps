@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "docs-site-check-time",
+      "reason": "The project's own docs site check works out each past release's changes once and fetches only main, the release tags and the checked commit on a pull request, so it finishes well inside its time limit; the site's pages and the app stay the same."
+    }
+  ]
+}

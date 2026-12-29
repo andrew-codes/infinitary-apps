@@ -273,6 +273,9 @@ describe("Check for new models on a Codex account", () => {
     expect(answer).toEqual({
       outcome: "checked",
       list: {
+        // INF-16348's approved plan, part 2: the answer names which program
+        // the version belongs to, since a Claude account's now names one too.
+        client: "codex",
         clientVersion: CODEX_MODELS_CLIENT_VERSION,
         catalogAt: Date.parse(CATALOG_LAST_MODIFIED),
         cannotRun: [{ id: PUBLISHED_LATER, name: "Published-later stand-in" }],

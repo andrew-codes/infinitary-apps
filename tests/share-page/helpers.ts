@@ -117,6 +117,14 @@ export async function pause(shared: Shared): Promise<void> {
   }
 }
 
+/** Sends the end of each later `frame.html` this many milliseconds after its script, as a slow connection does; 0 sends it whole. */
+export async function frameEndLate(milliseconds: number): Promise<void> {
+  const answer = await fetch(`${SHARE_TEST.page}/stand-in/frame-end-late/${milliseconds}`, {
+    method: "POST",
+  });
+  expect(answer.status).toBe(204);
+}
+
 export type KeptReport = { link: string; key: string; reason: string };
 
 /**

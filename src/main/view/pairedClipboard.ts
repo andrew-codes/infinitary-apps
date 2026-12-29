@@ -1,5 +1,11 @@
-import { SECRET_COPY_SECONDS, SECRET_COPY_WORDS, type SecretsView } from "@shared/secrets";
+import {
+  SECRET_COPY_SECONDS,
+  SECRET_COPY_WORDS,
+  type SecretAction,
+  type SecretsView,
+} from "@shared/secrets";
 import type { SecretClipboard } from "../../core/secrets/clipboard";
+import type { MacApprover } from "./macApprover";
 
 type Copied = NonNullable<SecretsView["copied"]>;
 
@@ -15,6 +21,21 @@ export class PairedClipboard {
 
   get copied(): Copied | undefined {
     return this.kept?.copied;
+  }
+
+  async copy(
+    approver: MacApprover,
+    input: Extract<SecretAction, { kind: "copy" }>,
+    paired: string,
+    read: () => Promise<SecretsView>,
+  ) {
+    const view = await read();
+    if (!(await approver.canCopy(view, paired))) return undefined;
+    const message = await approver.copy(input, view, paired, (value) =>
+      this.write(input.ref, value),
+    );
+    // A failed refresh cannot change what the local clipboard already did.
+    return { ...(await read().catch(() => view)), message };
   }
 
   write(ref: string, value: Buffer): Promise<string | null> {

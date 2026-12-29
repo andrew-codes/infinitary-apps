@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "panel-pictures-test-koffi-in-place",
+      "reason": "Internal: the Windows test of a docked panel's pictures loads koffi from node_modules, as the app does, instead of bundling it; nothing in the app changes."
+    }
+  ]
+}

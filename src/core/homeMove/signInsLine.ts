@@ -1,5 +1,6 @@
 import type { HomeMoveGap, SignInsMissing } from "@shared/homeMove";
 import type { OutgoingHost } from "./outgoing";
+import { forgeAccountId } from "./signInAgain";
 import { HOME_MOVE_WORDS } from "./words";
 
 /**
@@ -38,7 +39,7 @@ export async function signInsLine(
     providers: host.providers().filter((p) => !there?.providers.includes(p.id)),
     forges: host
       .forges()
-      .filter((f) => !there?.forges.includes(f.host))
+      .filter((f) => !there?.forges.includes(forgeAccountId(f.host, f.user)))
       .map((f) => ({ host: f.host, name: f.name.slice(0, 64) })),
   };
   const signIns = [...lacking.providers, ...lacking.forges].map((held) => held.name);

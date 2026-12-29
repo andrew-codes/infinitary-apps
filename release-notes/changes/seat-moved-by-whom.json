@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "seat-moved-by-whom",
+      "reason": "The operational message a moved first mate reads now says whether the captain or the app moved it; only what the first mate is told changes, and no window, card or feed line does."
+    }
+  ]
+}

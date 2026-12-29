@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "card-overlay-rows-see-through",
+      "kind": "fix",
+      "area": "settings",
+      "title": "No pale band between two Keyboard settings in the see-through window",
+      "body": "In Settings, Keyboard, Show cards over other apps and Mute a call from any app now meet at one line in the see-through window on a Mac, as other settings rows do. Before, the second row covered the bottom of the first, which showed as a pale band in the light theme.",
+      "picture": {
+        "dark": "card-overlay-rows-see-through-dark.webp",
+        "light": "card-overlay-rows-see-through-light.webp",
+        "alt": "Settings, Keyboard in the see-through window: Show cards over other apps and Mute a call from any app in one box, parted by a hairline."
+      },
+      "noDocsSite": "The docs site's Keyboard and Settings pages name these settings but show no picture of them; only their spacing changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

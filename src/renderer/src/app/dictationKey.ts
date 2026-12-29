@@ -1,6 +1,6 @@
 import { dictationKeyHoldsShortcuts } from "@shared/dictation";
 import { flushSync } from "react-dom";
-import { callOn, useCallStore } from "../call/callController";
+import { anyCallOn } from "../call/callController";
 import { CallKey } from "../call/callKey";
 import { useShellStore } from "./store";
 
@@ -86,7 +86,7 @@ export function followDictationKey(): () => void {
     }
     if (event.code !== store.dictation.key) return;
     event.preventDefault();
-    if (callOn(useCallStore.getState())) {
+    if (anyCallOn()) {
       forget();
       if (!event.repeat) callKey.down(dictationKeyHoldsShortcuts(store.dictation.key));
       return;

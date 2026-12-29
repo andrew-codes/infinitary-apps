@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "linux-check-images-daily-fill",
+      "reason": "The Linux package checks and the Android emulator journeys install from images and SDK packages a daily fill keeps in the Actions cache, so a slow mirror or registry no longer holds a release's checks; only how the project checks its Linux packages and Android app changes."
+    }
+  ]
+}

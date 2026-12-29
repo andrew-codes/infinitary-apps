@@ -12,6 +12,10 @@ import { readHome } from "./helpers/browserFreshHome";
 import type { FreshHomeAnswers } from "./helpers/browserProvided";
 import { scratchDir } from "./helpers/scratchDirs";
 
+// Five times the slowest case's fastest run on the Linux check machine
+// (3.5 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 20_000 });
+
 /**
  * The browser layer's homes (docs/testing.md, "The browser layer") read the
  * same on a computer with Claude Code as on one without: each boot finds no
@@ -102,4 +106,4 @@ test("a Chromium a browser command starts during a seeded home's boot keeps out 
   const browser = await chromium.launch(seen.options);
   await browser.close();
   expect(existsSync(seen.bootHome ?? "")).toBe(false);
-}, 10_000);
+});

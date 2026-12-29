@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CREW_FIT, sceneBox } from "./CrewOrbit";
+import { sceneBox } from "./crewCanvas";
+import { CREW_FIT } from "./sceneFrame";
 
 /**
  * The captain's ask (INF-5726): no box holds a crewmate in, so with one

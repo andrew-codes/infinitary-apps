@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -122,7 +121,7 @@ class ProjectFilterCardsJourney : Journey() {
         tap(By.res("project-filter"))
         requireVisible(By.res("filter-sheet"), "Filter opens")
         val row = By.res("filter-$id")
-        sheetRow(row, "the Filter sheet's row for $id").click()
+        sheetRow(row, "the Filter sheet's row for $id").tapWhenStill()
         requireGone(row, "A pick closes the sheet")
     }
 
@@ -143,8 +142,8 @@ class ProjectFilterCardsJourney : Journey() {
             val shown = shownTitle()
             if (shown != null && which(shown)) return shown
             val pager = waitFor(By.res("card-pager"), 2_000) ?: return@repeat
-            pager.children.lastOrNull { it.isClickable }?.click()
-            device.waitForIdle()
+            pager.children.lastOrNull { it.isClickable }?.tapWhenStill()
+            CardNodes.awaitSettled()
         }
         fail("$why\n${dump()}")
         error("unreachable")
@@ -161,13 +160,9 @@ class ProjectFilterCardsJourney : Journey() {
 
     /** True once the new-card notice, the iPhone's `phone-notice`, names `title`. */
     private fun notice(title: String, timeout: Long = WAIT_MS): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching { exists(By.res("phone-notice").hasDescendant(By.textContains(title))) || exists(By.res("phone-notice").textContains(title)) }
-                    .getOrDefault(false)) return true
-            SystemClock.sleep(200)
+        return CardNodes.waitUntil(timeout) {
+            exists(By.res("phone-notice").hasDescendant(By.textContains(title))) || exists(By.res("phone-notice").textContains(title))
         }
-        return false
     }
 
     /** The words a control says: the NEW count keeps its words as its description, read whole (HomeScreen.kt, `NewCards`). */

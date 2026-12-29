@@ -67,6 +67,15 @@ export const contributionStateSchema = z.strictObject({
 });
 export type ContributionState = z.infer<typeof contributionStateSchema>;
 
+/** Whom a contribution's own commits credit, at the version they were read. */
+export type ContributionCredit = {
+  head: string;
+  /** Own commits whose author or committer address links to no person (`creditable`). */
+  uncredited: number;
+  /** Those addresses, lowercased, each once, in the order the oldest commit shows them. */
+  addresses: string[];
+};
+
 export function waitingForMaintainers(
   delivery:
     | {

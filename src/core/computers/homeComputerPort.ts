@@ -3,6 +3,7 @@ import { providerViewsOf } from "../accounts/providerViews";
 import type { ClaudeAuthBackend } from "../claude/claudeAuth";
 import type { HomeDevices } from "../devices/homeDevices";
 import type { CoreEventSink } from "../events";
+import type { FileReach } from "../files/fileReach";
 import type { FirstRunService } from "../firstRun";
 import type { ForgeSignIns } from "../forge/signIns";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
@@ -17,6 +18,8 @@ import type { SettingsStore } from "../storage/settingsStore";
 import type { TaskService } from "../tasks/taskService";
 import type { WorkspaceService } from "../workspace/workspaceService";
 import { computerPortOf, homeCopiesOf } from "./computers";
+import type { DeviceComputerOptions } from "./deviceComputer";
+import { homeFolders } from "./folders";
 
 /**
  * The home's computer port over this computer and paired computers that run
@@ -42,8 +45,10 @@ export function startHomeComputerPort({
   homeDevices,
   placedCopies,
   saidPolicies,
+  ownFiles,
+  newModels,
 }: {
-  own: Pick<OwnAccounts, "vault" | "served" | "antigravity" | "allowance">;
+  own: Pick<OwnAccounts, "vault" | "served" | "antigravity" | "allowance" | "checkAccount">;
   auth: PiAuthService;
   claudeBackend: ClaudeAuthBackend;
   forgeSignIns: ForgeSignIns;
@@ -61,6 +66,10 @@ export function startHomeComputerPort({
   homeDevices: Pick<HomeDevices, "signIns" | "reachOf" | "work">;
   placedCopies: PlacedSessions["copies"];
   saidPolicies: SaidPolicies;
+  /** The home's own files reach, which reads and bundles its folders. */
+  ownFiles: () => FileReach;
+  /** The models the home's board marks new for a provider, once the news took every list in. */
+  newModels: NonNullable<DeviceComputerOptions["newModels"]>;
 }) {
   const { vault, served, antigravity } = own;
   const { quota } = homeQuota;
@@ -78,9 +87,11 @@ export function startHomeComputerPort({
         },
       },
       upkeep: { served, settings, slots, firstmate, sessions: supervisor.sessions, emit },
+      checkModels: own.checkAccount,
       firstRun,
       now,
       copies: homeCopiesOf(tasks, workspace),
+      folders: homeFolders(ownFiles),
       policy,
       antigravityMoved: () => antigravity.moved(),
     },
@@ -90,6 +101,8 @@ export function startHomeComputerPort({
       versions: homeDevices.work,
       copies: placedCopies,
       policies: saidPolicies,
+      orders: homeDevices.work,
+      newModels,
     },
   );
   return { providerViews, computerPort };

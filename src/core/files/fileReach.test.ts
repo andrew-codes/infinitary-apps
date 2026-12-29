@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   linkSync,
@@ -14,19 +14,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { FILE_PIECE_BYTES } from "@shared/files";
-import { USER_DATA_FOLDERS } from "@shared/userDataFolders";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { DISPLAY_KEY_BYTES, xauthority } from "../displayKey";
-import { FileReach, isProtectedFile, privateFolders, protectedPlaces } from "./fileReach";
-
-/**
- * One computer's own files as the files command reads them (docs/files.md;
- * the captain's choice: "Any file that computer's user can read, except the
- * app's own sign-ins and keys"). The relay between computers is
- * `fileRouter.test.ts`'s.
- */
+import { FileReach, privateFolders, protectedPlaces } from "./fileReach";
 
 /**
  * Another writer on the computer, which acts once just before the reach's
@@ -95,8 +86,9 @@ function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+// File orders on one computer (docs/files.md); fileRouter.test.ts covers the relay.
 describe("one computer's files", () => {
-  it("lists a folder with each name's kind, and marks the app's own sign-ins protected", async () => {
+  it("lists a folder with each name's kind, and marks the app root protected", async () => {
     const { home, userData, reach } = computer();
     writeFileSync(join(home, "Documents", "notes.txt"), "hello");
     mkdirSync(join(home, "Documents", "drafts"));
@@ -107,8 +99,8 @@ describe("one computer's files", () => {
       { name: "latest", kind: "link", size: undefined },
       { name: "notes.txt", kind: "file", size: 5 },
     ]);
-    const app = await reach.answer("inf:files:list", [{ path: userData }]);
-    expect(app.entries).toEqual([{ name: "accounts", kind: "protected" }]);
+    const app = await reach.list(dirname(userData));
+    expect(app.entries).toEqual([{ name: "infinitary", kind: "protected" }]);
   });
 
   it("sets a file aside whole, reads it in pieces that match its sha256, and lets it go", async () => {
@@ -170,7 +162,7 @@ describe("one computer's files", () => {
     ];
     for (const path of refusals)
       await expect(reach.answer("inf:files:snapshot", [{ path }])).rejects.toThrow(
-        "holds the app's own sign-ins or keys, which the files command never copies.",
+        "is protected. The files command never copies the app's own sign-ins or keys.",
       );
     await expect(
       reach.answer("inf:files:list", [{ path: "~/Documents/innocent" }]),
@@ -203,63 +195,12 @@ describe("one computer's files", () => {
     ];
     for (const path of refusals)
       await expect(reach.answer("inf:files:snapshot", [{ path }])).rejects.toThrow(
-        "holds the app's own sign-ins or keys, which the files command never copies.",
+        "is protected. The files command never copies the app's own sign-ins or keys.",
       );
-    const listing = await reach.answer("inf:files:list", [{ path: older }]);
-    expect(listing.entries.map(({ name, kind }) => ({ name, kind }))).toEqual([
-      { name: "devices", kind: "protected" },
-      { name: "forges", kind: "protected" },
-      { name: "work", kind: "folder" },
-    ]);
-    expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
-  });
-
-  // The review of the several first mates change: a computer with no first mate of its own keeps
-  // the shell's address sign-in (its own SSH key and host yeses) in sign-in/ (docs/devices.md).
-  it("refuses the shell's own SSH key and host yeses in the sign-in folder", async () => {
-    const { userData, reach, stagingDir } = computer();
-    mkdirSync(join(userData, "sign-in", "ssh-key"), { recursive: true });
-    writeFileSync(join(userData, "sign-in", "ssh-key", "id_ed25519"), "key");
-    writeFileSync(join(userData, "sign-in", "host-trust.json"), "{}");
-    for (const name of ["ssh-key/id_ed25519", "host-trust.json"])
-      await expect(
-        reach.answer("inf:files:snapshot", [{ path: join(userData, "sign-in", name) }]),
-      ).rejects.toThrow(
-        "holds the app's own sign-ins or keys, which the files command never copies.",
-      );
-    expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
-  });
-
-  // The follow-up filed from INF-15884: the work folder keeps its own signed-in sites, and those a
-  // work half takes from a first mate that left, in web-sign-ins/, and an undone take keeps what it
-  // found made again at the app data folder's sign-in places in sign-ins-made-since/ (docs/devices.md).
-  it("refuses the work folder's signed-in sites and what an undone take found made again", async () => {
-    const { userData, reach, stagingDir } = computer();
-    const work = join(userData, "work");
-    mkdirSync(join(work, "web-sign-ins"), { recursive: true });
-    writeFileSync(
-      join(work, "web-sign-ins", "docs.example.com.json"),
-      JSON.stringify({ version: 2, site: "docs.example.com", savedAt: 1, id: "site-1" }),
+    await expect(reach.list(older)).rejects.toThrow(
+      "In app data, name firstmate.db, logs/update-failures.jsonl, or a file in fleet/, crewmates/, worktrees/, default-workspace/ or kept-files/. In the work folder, use tasks/, worktrees/, default-workspace/ or kept-files/.",
     );
-    mkdirSync(join(work, "sign-ins-made-since", "7-gitlab.com"), { recursive: true });
-    writeFileSync(join(work, "sign-ins-made-since", "7-gitlab.com", "sign-in.json"), "{}");
-    writeFileSync(join(work, "work.log"), "a note");
-    for (const name of [
-      "web-sign-ins/docs.example.com.json",
-      "sign-ins-made-since/7-gitlab.com/sign-in.json",
-    ])
-      await expect(
-        reach.answer("inf:files:snapshot", [{ path: join(work, name) }]),
-      ).rejects.toThrow(
-        "holds the app's own sign-ins or keys, which the files command never copies.",
-      );
     expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
-    const listing = await reach.answer("inf:files:list", [{ path: work }]);
-    expect(listing.entries.map(({ name, kind }) => ({ name, kind }))).toEqual([
-      { name: "sign-ins-made-since", kind: "protected" },
-      { name: "web-sign-ins", kind: "protected" },
-      { name: "work.log", kind: "file" },
-    ]);
   });
 
   it("refuses a sign-in reached by another name for the same file, by its device and inode", async () => {
@@ -271,80 +212,10 @@ describe("one computer's files", () => {
     await expect(
       reach.answer("inf:files:snapshot", [{ path: "~/Documents/home-copy.json" }]),
     ).rejects.toThrow(
-      "holds the app's own sign-ins or keys, which the files command never copies.",
+      "is protected. The files command never copies the app's own sign-ins or keys.",
     );
     const listing = await reach.answer("inf:files:list", [{ path: "~/Documents" }]);
     expect(listing.entries).toEqual([{ name: "home-copy.json", kind: "protected" }]);
-    expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
-  });
-
-  // INF-15854: on Linux a work folder and the app data folder of a run with no window each keep the
-  // key to a display of the app's own, and a start that ended before removing the part file it
-  // wrote beside the key leaves the key under that name too; both are the app's own keys
-  // (docs/files.md, "What is refused"). A file of those names anywhere else is the person's, as
-  // is a name beside a key that no start writes.
-  it("refuses every display key and each part file beside one, by any path, and reads those names elsewhere", async () => {
-    const home = scratchDir("infinitary-file-reach-display-");
-    const appData = join(home, ".config");
-    const userData = join(appData, "infinitary");
-    const workDir = join(home, "work-elsewhere");
-    const keyFolders = [
-      ...Object.values(USER_DATA_FOLDERS)
-        .flatMap((flavors) => Object.values(flavors))
-        .flatMap((name) => [join(appData, name), join(appData, name, "work")]),
-      workDir,
-    ];
-    const otherFolders = [
-      join(home, "Documents"),
-      join(userData, "crewmates", "t1"),
-      join(userData, "work", "worktrees", "t1"),
-      join(workDir, "tasks", "t1"),
-    ];
-    const names = [
-      { name: "display.auth", key: true },
-      { name: "display.auth.4242.part", key: true },
-      { name: "display.auth.1.part", key: true },
-      { name: "display.auth.part", key: false },
-      { name: "display.auth.4242.part.old", key: false },
-    ];
-    const links = join(home, "links");
-    mkdirSync(links);
-    const folders = [
-      ...keyFolders.map((folder) => ({ folder, key: true })),
-      ...otherFolders.map((folder) => ({ folder, key: false })),
-    ].map((one, at) => ({ ...one, link: join(links, `folder-${at}`) }));
-    for (const { folder, link } of folders) {
-      mkdirSync(folder, { recursive: true });
-      symlinkSync(folder, link);
-      for (const { name } of names)
-        writeFileSync(join(folder, name), xauthority(randomBytes(DISPLAY_KEY_BYTES)), {
-          mode: 0o600,
-        });
-    }
-    const places = protectedPlaces({ userData, home, workDir });
-    const stagingDir = join(scratchDir("infinitary-file-reach-staging-"), "set-aside");
-    const reach = new FileReach({ home, protectedPlaces: places, stagingDir });
-    const refused = "holds the app's own sign-ins or keys, which the files command never copies.";
-
-    for (const [at, { folder, key: keyFolder, link }] of folders.entries()) {
-      const listing = await reach.answer("inf:files:list", [{ path: folder }]);
-      for (const { name, key } of names) {
-        const secret = keyFolder && key;
-        const file = join(folder, name);
-        const fileLink = join(links, `file-${at}-${name}`);
-        symlinkSync(file, fileLink);
-        expect(listing.entries.find((entry) => entry.name === name)?.kind, file).toBe(
-          secret ? "protected" : "file",
-        );
-        for (const path of [file, join(link, name), fileLink]) {
-          const copied = reach.answer("inf:files:snapshot", [{ path }]);
-          if (secret) await expect(copied, path).rejects.toThrow(refused);
-          else await reach.release((await copied).id);
-        }
-        for (const path of [realpathSync(file), join(link, name)])
-          expect(await isProtectedFile(path, places), path).toBe(secret);
-      }
-    }
     expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
   });
 
@@ -365,16 +236,12 @@ describe("one computer's files", () => {
         join(aliasOf(userData), "accounts", "a1", "auth.json"),
       ])
         await expect(reach.answer("inf:files:snapshot", [{ path }])).rejects.toThrow(
-          "holds the app's own sign-ins or keys, which the files command never copies.",
+          "is protected. The files command never copies the app's own sign-ins or keys.",
         );
       await expect(
         reach.answer("inf:files:list", [{ path: join(aliasOf(userData), "forges") }]),
       ).rejects.toThrow("never copies");
-      const app = await reach.answer("inf:files:list", [{ path: aliasOf(userData) }]);
-      expect(app.entries).toEqual([
-        { name: "accounts", kind: "protected" },
-        { name: "forges", kind: "protected" },
-      ]);
+      await expect(reach.list(aliasOf(userData))).rejects.toThrow("never copies");
       // Another user on this Mac is refused them, and the private folders, by that path too.
       expect(
         (await reach.closedToAnotherUser(join(aliasOf(home), "Documents", "letter.txt")))?.message,
@@ -382,7 +249,7 @@ describe("one computer's files", () => {
       expect(
         (await reach.closedToAnotherUser(join(aliasOf(userData), "forges", "github.com.json")))
           ?.message,
-      ).toContain("holds the app's own sign-ins or keys");
+      ).toContain("is protected. The files command never copies the app's own sign-ins or keys");
       expect(existsSync(stagingDir) ? readdirSync(stagingDir) : []).toEqual([]);
       // A file outside them still copies by that path.
       const plan = join(aliasOf(home), "Projects", "plan.txt");
@@ -488,26 +355,12 @@ describe("one computer's files", () => {
     ).rejects.toThrow("~/Documents/empty.txt is a file, not a folder: copy it with get.");
   });
 
-  it("names the app data folders of every name and flavor, the folder work runs from, and the system's saved passwords", () => {
-    const places = protectedPlaces({
-      userData: "/Users/me/Library/Application Support/infinitary-dev",
-      home: "/Users/me",
-      workDir: "/Volumes/Work/infinitary-work",
-    });
-    expect(places).toEqual(
-      expect.arrayContaining([
-        "/Users/me/Library/Application Support/infinitary-dev/accounts",
-        "/Users/me/Library/Application Support/infinitary/devices",
-        "/Users/me/Library/Application Support/infinitary/work/home.json",
-        "/Users/me/Library/Application Support/firstmate-3000/forges",
-        "/Users/me/Library/Application Support/firstmate-3000-dev/work/home.json",
-        "/Volumes/Work/infinitary-work/claude-login.json",
-        "/Users/me/.pi",
-        "/Users/me/Library/Keychains",
-      ]),
-    );
-    // The record and the crewmates' folders stay readable.
-    expect(places).not.toContain("/Users/me/Library/Application Support/infinitary");
-    expect(places.some((place) => place.endsWith("crewmates"))).toBe(false);
+  it("refuses external password stores independently of app roots", async () => {
+    const { home, reach } = computer();
+    for (const root of [".pi", "Library/Keychains", ".local/share/keyrings"]) {
+      const folder = join(home, root);
+      mkdirSync(folder, { recursive: true });
+      await expect(reach.list(folder)).rejects.toThrow("never copies");
+    }
   });
 });

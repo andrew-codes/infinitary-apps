@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "call-voice-view",
+      "kind": "feature",
+      "area": "firstmate",
+      "title": "Switch between the list, stack and conversation by voice",
+      "body": "On a call from your computer, say “Show my cards as a list” or “Back to the stack” to switch views right away. You can also ask to see the conversation. When views stand side by side, the keyboard moves to the one you ask for. This works with every live voice model except GPT-Live.",
+      "noPicture": "The switch looks the same. A picture cannot show that a spoken request pressed it.",
+      "docsSite": [
+        "the-first-mate"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

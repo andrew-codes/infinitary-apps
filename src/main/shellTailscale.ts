@@ -1,5 +1,6 @@
 import { claimLink, type DialOptions } from "@core/devices/dial";
 import type { Core } from "@core/index";
+import { restClock } from "@core/restClock";
 import type { ClientTailscaleDialer } from "@core/tailscale/clientDialer";
 import { DEFAULT_TAILSCALE_STATUS, type TailscaleStatus } from "@shared/tailscale";
 import type { ViewBackendOptions } from "./view/viewBackend";
@@ -58,13 +59,23 @@ export class ShellTailscale {
     return claimLink(text, device, { ...this.claimDialOption(), ...(signal ? { signal } : {}) });
   }
 
-  viewOptions(): Pick<ViewBackendOptions, "dialTailscale" | "localTailscale"> {
+  /**
+   * The window's Tailscale for a link to another first mate. Where this
+   * computer's own core runs, the window follows the core's Tailscale and
+   * looks at this computer's private network on the process's rest clock,
+   * which the core keeps stepping (docs/architecture.md, "The rest clock").
+   */
+  viewOptions(): Pick<
+    ViewBackendOptions,
+    "dialTailscale" | "localTailscale" | "privateNetworkLook"
+  > {
     const mode = this.getMode();
     if (mode?.kind === "home" && "core" in mode) {
       const ts = mode.core.services.tailscale;
       return {
         dialTailscale: (at, timeoutMs, signal) => ts.dial(at, timeoutMs, signal),
         localTailscale: ts,
+        privateNetworkLook: restClock.every,
       };
     }
     const dialer = this.source.dialTailscale;

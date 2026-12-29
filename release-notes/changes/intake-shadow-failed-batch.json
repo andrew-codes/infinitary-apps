@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-shadow-failed-batch",
+      "reason": "Internal: when one batch of this repository's own intake shadow run fails, the next run reads only that batch again; the app and its users see no change."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "docs-facts-own-files",
+      "reason": "Changes only how the project is documented and checked: more docs pages take a new fact as a file of its own, and a long docs line a change edits is broken at its punctuation, which renders the same. Nothing a person sees in the app changes."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "own-build-channel",
+      "reason": "Internal: the first mate's own facts now name the update channel its copy follows and any newer version offered on it, with a served note on answering from them. No screen, setting or word in the app changes."
+    }
+  ]
+}

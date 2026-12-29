@@ -44,6 +44,8 @@ const MODELS = ["gpt-5.5", "claude-opus-5-5", "qwen3-coder:30b", "モデル-日�
 /** Token counts from none to past 2^32, where a 32-bit slip would show. */
 const TOKENS = [null, 0, 1, 12, 340, 40_000, 1_048_577, 2 ** 33 + 7];
 const COSTS = [null, 0, 0.0000015, 0.0123, 0.41, 12.5, 1234.5678];
+const EFFORTS = [null, "off", "default", "minimal", "low", "xhigh", "max"] as const;
+const PROVIDER_NAMES = [undefined, "anthropic", "openai", "baseten", "ベンダー"];
 const ROLES: UsageRole[] = ["firstmate", "crewmate", "other"];
 const TEXTS = [
   "",
@@ -61,10 +63,15 @@ function caseOf(random: () => number) {
         .toString(16)
         .padStart(2, "0"),
     ).join("");
+  const uuid = () => {
+    const digits = hex(16);
+    return `${digits.slice(0, 8)}-${digits.slice(8, 12)}-4${digits.slice(13, 16)}-a${digits.slice(17, 20)}-${digits.slice(20)}`;
+  };
   const start = Date.parse("2026-12-07T18:00:00Z") + Math.floor(random() * 86_400_000);
   const rows: ReportedRow[] = Array.from({ length: Math.floor(random() * 6) }, (_, index) => {
     const parent =
       random() < 0.5 ? { traceId: hex(16), spanId: hex(8), since: start + index } : undefined;
+    const providerName = pick(PROVIDER_NAMES);
     return {
       taskId: pick(["task-1", "task-2", "firstmate"]),
       accountId: pick(["acct-codex", "acct-claude", null]),
@@ -76,9 +83,13 @@ function caseOf(random: () => number) {
       cacheRead: pick(TOKENS),
       cacheWrite: pick(TOKENS),
       cost: pick(COSTS),
+      effort: pick(EFFORTS),
       at: start + 1_000 * (index + 1),
       role: pick(ROLES),
       workKind: random() < 0.3 ? null : pick<UsageWorkKind>(USAGE_WORK_KINDS),
+      sessionId: uuid(),
+      promptId: uuid(),
+      ...(providerName ? { providerName } : {}),
       ...(parent ? { parent } : {}),
     };
   });
@@ -109,6 +120,8 @@ function caseOf(random: () => number) {
             role: pick(ROLES),
             workKind: pick<UsageWorkKind>(USAGE_WORK_KINDS),
             runs: new Map([[`call_${hex(4)}`, { failed: random() < 0.5, ms: 1_234 }]]),
+            promptId: uuid(),
+            sessionId: uuid(),
           },
         ];
   const turn: ReportedSpan = {

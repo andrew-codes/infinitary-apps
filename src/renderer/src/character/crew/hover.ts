@@ -1,5 +1,6 @@
 import { CREW_HOVER } from "./hoverMeasures";
 import type { CrewmateFrame, OrbitFrame } from "./orbit";
+import { MASSIVE_FLEET } from "./orbitalPlanes";
 
 export { CREW_HOVER } from "./hoverMeasures";
 
@@ -9,7 +10,8 @@ export { CREW_HOVER } from "./hoverMeasures";
 // against the frames the orbit already hands the painter. Pure geometry in
 // screen pixels measured from the formation's centre; no clock, no DOM.
 
-type Target = Pick<CrewmateFrame, "id" | "x" | "y" | "size" | "depth" | "phase" | "unfold">;
+type Target = Pick<CrewmateFrame, "id" | "x" | "y" | "size" | "depth" | "phase" | "unfold"> &
+  Partial<Pick<CrewmateFrame, "web">>;
 
 /** A departing crewmate, or a spark not yet unfolded, is not there to point at. */
 const pointable = (c: Pick<CrewmateFrame, "phase" | "unfold">) =>
@@ -71,7 +73,10 @@ export function crewHit(
   for (const c of crew) {
     if (!pointable(c)) continue;
     const distance = Math.hypot(x - c.x * scale, y - c.y * scale);
-    const radius = crewHitRadius(c.size, scale);
+    // A light in the crew web sits a few px from its neighbours: its own small
+    // reach lets the pointer move from light to light.
+    const radius =
+      (c.web?.blend ?? 0) >= 0.5 ? MASSIVE_FLEET.nodes.hitPx * scale : crewHitRadius(c.size, scale);
     if (c.id === held) {
       heldDistance = distance;
       heldRadius = radius;

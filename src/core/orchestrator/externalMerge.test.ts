@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { softHoldWords } from "../../shared/holds";
+import { inSeatCommands } from "../axi/appToolWords";
 import type { Forge, ForgePull } from "../forge";
 import { appPathsFor } from "../paths";
 import { PI_CONTROL_PROFILE } from "../pi/controlProfile";
@@ -108,6 +109,7 @@ function fixture() {
     drawsMergedLine: () => false,
     hostCards: { withdrawHostCard: vi.fn() },
     values: () => [],
+    asking: { listOpen: () => [] },
     stored: () => undefined,
     shownAt: () => 0,
     scheduleBroadcast: vi.fn(),
@@ -678,7 +680,7 @@ describe("external merge reconciliation", () => {
     expect(asked.contention).toBeUndefined();
     expect(asked).toMatchObject({
       ok: false,
-      text: expect.stringContaining(softHoldWords("asks-first", "firstmate")),
+      text: expect.stringContaining(inSeatCommands(softHoldWords("asks-first", "firstmate"))),
     });
     // A settle holding the task when the read answers merged keeps it.
     const settling = h.locks.claim("meter", "merge-pr");

@@ -1,0 +1,7 @@
+/* The call's chip over other apps (docs/live-voice/chip-over-other-apps.md): a clear window
+   holding the chip alone, centred at its top. */
+html[data-call-chip-page],
+html[data-call-chip-page] body {
+  background: transparent;
+  overflow: hidden;
+}

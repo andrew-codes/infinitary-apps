@@ -1,6 +1,6 @@
 import type { Card } from "@shared/cards";
 import { softHoldWords } from "@shared/holds";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import { FIRSTMATE_RECIPIENT, type InboxStore } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -141,7 +141,7 @@ export function cardHeldStartRefusal(
         : facts.edit === "waits-ended"
           ? "Not updated, since the edit ends every wait of work set to start when ready"
           : "Not started";
-  const hold = seatWords(softHoldWords("card-question", "firstmate"));
+  const hold = inSeatCommands(softHoldWords("card-question", "firstmate"));
   const card = openCardAskingAbout(record.id, facts.open, facts.tasks);
   if (card)
     return withReaderDataReminder(

@@ -1,7 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { shellWord } from "../../src/core/devices/joinCommand";
-import { POLICY_DENIED } from "../../src/core/devices/nearby";
+import { POLICY_DENIED } from "../../src/core/devices/bonjourCodes";
+import { shellWord } from "../../src/core/devices/shellWord";
 import { scratchDir } from "./scratchDirs";
 
 /**
@@ -19,9 +19,13 @@ import { scratchDir } from "./scratchDirs";
  */
 export function standInDnsSd(
   macs: readonly { name: string; at: string }[],
-  options: { denied?: boolean; untilStopped?: boolean } = {},
+  options: { denied?: boolean; untilStopped?: boolean; inDir?: string } = {},
 ): string {
-  const path = join(scratchDir("infinitary-dns-sd-"), "dns-sd");
+  // `inDir` is for a run's own setup, before any worker exists to clean a scratch directory up.
+  const folder = options.inDir
+    ? mkdtempSync(join(options.inDir, "dns-sd-"))
+    : scratchDir("infinitary-dns-sd-");
+  const path = join(folder, "dns-sd");
   const announced = options.denied
     ? [`12:00:00.000  Error code ${POLICY_DENIED}`]
     : macs.map(

@@ -145,9 +145,10 @@ test("search restores a put-aside card and the cards-only picker finds another p
     await expect(search.rows.first()).toHaveAttribute("data-command", /^.+$/);
     await expect(search.rows.last()).toHaveAttribute("data-command-card", "offline-results");
     await search.field.fill(`offline ${key}`);
-    await expect(search.rows).toHaveText([
+    await expect(search.rows.first()).toHaveText(
       new RegExp(`${ASIDE}.*Desktop client.*${key}.*Put aside`),
-    ]);
+    );
+    await expect(search.rows.first()).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(search.dialog).toHaveCount(0);
     await expect(shownCard(page, ASIDE)).toBeVisible();

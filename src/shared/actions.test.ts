@@ -214,6 +214,35 @@ describe("action permissions and channel parity", () => {
       ),
     ).toThrow("already added");
   });
+  // Part 1 of the approved Discord plan: the first mate's integration-add of Discord opens
+  // Discord's setup on a card, which takes the bot's token there and never from the first mate.
+  it("integration-add for Discord opens Discord's setup, also beside a bot already connected", () => {
+    const add = ACTIONS["integration-add"];
+    const view = { integrations: [], addable: [{ kind: "discord", name: "Discord" }] };
+    const offer = add.offer?.({ kind: "discord" }, view, { platform: "darwin" });
+    expect(offer).toMatchObject({
+      cardId: "app-integration-add-discord",
+      title: "Connect Discord",
+      paragraphs: [
+        "Discord connects through a Discord bot you make in Discord's Developer Portal. Its tools then ask you on a card until you choose Always allow.",
+        "Open Integrations: Discord's setup opens, and nothing starts until you press Connect.",
+      ],
+      label: "Open Integrations",
+      arrival: { section: "integrations", item: "discord" },
+    });
+    expect(offer?.arrival).not.toHaveProperty("signIn");
+    const connected = { ...view, integrations: [{ kind: "discord", name: "Discord" }] };
+    expect(add.offer?.({ kind: "discord" }, connected, { platform: "darwin" })?.arrival).toEqual({
+      section: "integrations",
+      item: "discord",
+    });
+    expect(() =>
+      add.offer?.({ kind: "discord" }, { integrations: [], addable: [] }, { platform: "darwin" }),
+    ).toThrow("cannot be connected in this version");
+    expect(() =>
+      add.offer?.({ kind: "discord", host: "discord.com" }, view, { platform: "darwin" }),
+    ).toThrow("takes no host");
+  });
   // INF-8274's part 1: the first mate's integration-add of Slack opens Slack's setup on a card and never starts a sign-in.
   it("integration-add for Slack's address opens Slack's setup by the name asked, never the MCP form or a sign-in", () => {
     const add = ACTIONS["integration-add"];

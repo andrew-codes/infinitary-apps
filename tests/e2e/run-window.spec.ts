@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { HOST_CARD_PRIORITY } from "../../src/core/orchestrator/hostCards";
@@ -16,9 +16,10 @@ import {
 } from "../../src/main/runCommand";
 import { LocalWindow } from "../../src/main/view/localWindow";
 import { COMMAND_NOTICE_WORDS, type CommandNotice } from "../../src/shared/commandNotice";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedMockModelCatalog } from "./accountFixtures";
-import { endCommands, run, runEnv } from "./commandRun";
+import { endCommands, run, runEnv, waitForRunListener } from "./commandRun";
 import { type LaunchedApp, launchApp } from "./launch";
 import { mockModelsJson } from "./mockModels";
 import { type MockProviderServer, startMockProvider } from "./mockProvider";
@@ -312,14 +313,57 @@ test("a start entry that does not start the command again in its time ends in St
   }
 });
 
+/** First setup: a start moving between steps gets time to finish, not a force stop. */
+test("a slow start shows the current step until the window connects", async () => {
+  test.setTimeout(120_000);
+  const provider = await startMockProvider();
+  try {
+    const userDataDir = seededDataDir(provider);
+    const controls = scratchDir("infinitary-start-holds-");
+    const first = join(controls, "before-core");
+    const last = join(controls, "before-door");
+    // e2e-fixture: input -- the built run holds both sides of core startup until released
+    writeFileSync(first, "");
+    // e2e-fixture: input -- keep the last step visible for a window reading
+    writeFileSync(last, "");
+    const ran = run(
+      await runEnv(userDataDir, {
+        INFINITARY_RUN_START_HOLD: first,
+        INFINITARY_RUN_STARTED_HOLD: last,
+      }),
+    );
+    await expect.poll(() => existsSync(`${first}.reached`), { timeout: 30_000 }).toBe(true);
+    const opened = await launchApp({ userDataDir });
+    try {
+      const over = noticeOver(opened.page);
+      await expect(over).toContainText(m.commandNoticeStepLaunch(), { timeout: 30_000 });
+      rmSync(first);
+      await expect(over).toContainText(m.commandNoticeStepDoor(), { timeout: 30_000 });
+      await expect(over).toHaveAttribute("data-command-stopped", "waiting");
+      await expect(over.getByRole("button", { name: COMMAND_NOTICE_WORDS.startHere })).toHaveCount(
+        0,
+      );
+      await expect(over.getByRole("button", { name: m.commandNoticeCopy() })).toBeVisible();
+      rmSync(last);
+      await ran.started();
+      await expect(over).toHaveCount(0, { timeout: 60_000 });
+      await showCard(opened.page, RUN_CARD_TITLE);
+    } finally {
+      await opened.close();
+    }
+  } finally {
+    await provider.close();
+  }
+});
+
 /**
  * INF-4622: after an update from an old version, a person's window never
  * opened beside a command that ran and did not answer. Promised result: a
  * window opened beside a command that is alive and does not answer still
  * draws, says over itself that the first mate is not answering, and offers
  * Start it here; once the command answers, the notice goes and the window
- * shows its card. Data: a command frozen with SIGSTOP, the stand-in for one
- * stuck on its way to opening its door, and a one-second answer wait.
+ * shows its card. Freeze the command only after its listener is open: a
+ * silent listener must not be mistaken for a refused connection.
  * Completion: the notice in its own words, then the card with no notice.
  */
 test("a window opened beside a command that does not answer draws under a notice, which goes once it answers", async () => {
@@ -330,6 +374,7 @@ test("a window opened beside a command that does not answer draws under a notice
     const userDataDir = seededDataDir(provider);
     const ran = run(await runEnv(userDataDir));
     await ran.started();
+    await waitForRunListener(userDataDir);
     ran.child.kill("SIGSTOP");
     const opened = await launchApp({
       userDataDir,
@@ -338,6 +383,14 @@ test("a window opened beside a command that does not answer draws under a notice
     try {
       const { page } = opened;
       await expectNotice(page, { state: "stopped", ending: "not-answering" });
+      await expect(noticeOver(page)).not.toContainText(m.commandNoticeUnreachable());
+      await expect(noticeOver(page)).not.toContainText(m.commandNoticeStepConnected());
+      await expect(
+        noticeOver(page).getByRole("button", { name: m.commandNoticeCopy() }),
+      ).toBeVisible();
+      await expect(
+        noticeOver(page).getByRole("button", { name: m.commandNoticeReport() }),
+      ).toBeVisible();
       ran.child.kill("SIGCONT");
       await expect(noticeOver(page)).toHaveCount(0, { timeout: 60_000 });
       await showCard(page, RUN_CARD_TITLE);

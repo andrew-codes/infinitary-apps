@@ -1,7 +1,8 @@
 import * as m from "@shared/i18n/messages.generated";
 import type { UpdateChannel } from "@shared/update";
-import { UPDATE_CHANNEL_NAMES, UPDATE_WORDS } from "@shared/updateWords";
+import { UPDATE_CHANNEL_NAMES, UPDATE_WORDS, updateWorded } from "@shared/updateWords";
 import { useEffect } from "react";
+import { followPolicyChanges } from "../app/followPolicy";
 import { chooseHomeChannel, useHomeUpdateState } from "../app/homeUpdateState";
 import {
   channelLocked,
@@ -42,7 +43,7 @@ export function UpdateChannelRow() {
   const followedHere = useFollowedHere();
   const { status, channelProblem } = state;
   // A policy that locks or lets go of the channel shows here at once.
-  useEffect(() => window.infinitary.policy.onChange(() => void refreshUpdateStatus()), []);
+  useEffect(() => followPolicyChanges(() => void refreshUpdateStatus()), []);
   const lock = status?.channelLock;
   // A channel the organization locks shows on every kind of copy, a
   // Homebrew or Linux one too, with what that copy follows.
@@ -85,7 +86,7 @@ export function UpdateChannelRow() {
           ? `${m.settingsUpdateChannelAbout()} ${m.settingsUpdateChannelFollowsHere()}`
           : m.settingsUpdateChannelAbout()
       }
-      error={channelProblem}
+      error={channelProblem && updateWorded(channelProblem)}
       control={
         <GroupedPills<UpdateChannel>
           name={UPDATE_WORDS.channel}

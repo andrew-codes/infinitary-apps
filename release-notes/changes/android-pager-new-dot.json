@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "android-pager-new-dot",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Your Android phone's card arrows show where new cards are",
+      "body": "While you read a card on an Android phone or tablet, the previous and next arrows under it now each carry a small blue dot while a new card lies that way, as they already do on iPhone, iPad and the desktop. Before, the count of new cards said how many there were but not which way to go.",
+      "picture": {
+        "dark": "android-pager-new-dot-dark.webp",
+        "light": "android-pager-new-dot-light.webp",
+        "alt": "The foot of an Android phone's card view: the pager pill with arrows around 1 of 3, a small blue dot beside the next arrow and a 1 new badge, beside the message box"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "purge-command-output-there",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data also deletes long command output on your other computers",
+      "body": "When a crewmate runs on another of your computers, the app there keeps the full output of its long commands in files. Purge task data left those files behind. They now sit in the task's own folder on that computer and go with it, and output left there by earlier versions is removed when the updated app starts its work.",
+      "noPicture": "Nothing on screen changed; only where these files are kept and when they go did.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

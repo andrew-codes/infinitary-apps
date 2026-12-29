@@ -3,18 +3,19 @@ import {
   chmodSync,
   cpSync,
   existsSync,
-  type FSWatcher,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  watch,
   writeFileSync,
 } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import type { AddedItem } from "@shared/addedItems";
+import { projectHoldsFile } from "@shared/fileNamePatterns";
+import { HEARTBEAT_RULE_ID, HEARTBEAT_WAKE } from "@shared/heartbeat";
 import * as m from "@shared/i18n/messages.generated";
 import {
   type EffectivePolicy,
@@ -22,9 +23,11 @@ import {
   PolicyLocked,
   type PolicyLocks,
 } from "@shared/managedPolicy";
+import { type RunbookRule, runbookRuleId } from "@shared/runbookRules";
 import { runbookName } from "@shared/runbookWords";
 import {
   crewSectionsOf,
+  guideMoment,
   projectRunbookOf,
   type RunbookFacts,
   type RunbookManifest,
@@ -39,13 +42,15 @@ import {
   type ServedRunbook,
 } from "../../shared/runbooks";
 import { renderAppToolMentions } from "../axi/appToolWords";
+import { type FolderWatcher, watchFolder } from "../folderWatch";
 import type { ProjectRunbooks } from "../projectFiles/projectRunbooks";
 import { skillFolders } from "../session/projectResources";
 import type { SettingsStore } from "../storage/settingsStore";
+import { watchTree } from "../treeWatch";
 import { readRunbookPiece, runbookFiles } from "./browse";
 import { type CardSectionDefinition, readCardSections } from "./cardSections";
 import { type ReaderOfferDefinition, readReaderOffers } from "./readerOffers";
-import { checkRunbookFiles } from "./runbookFiles";
+import { checkRunbookFiles, panelTitle, runbookRulesOf } from "./runbookFiles";
 
 /**
  * How the runbook guide index opens. It names the read the first mate's
@@ -92,6 +97,8 @@ type Entry = {
   manifest: RunbookManifest;
   dir: string;
   source: "builtin" | "installed" | "personal";
+  /** The rules its `rules` folder brings: a built-in's or a personal runbook's alone. */
+  rules?: RunbookRule[];
 };
 
 /**
@@ -112,7 +119,7 @@ export type ProjectRunbookSource = Pick<
   "serving" | "views" | "set" | "folderOf" | "subscribe" | "projectOf"
 >;
 const entryName = ({ manifest, source }: Entry): string =>
-  runbookName({ id: manifest.id, name: manifest.name, description: manifest.description, source });
+  runbookName({ id: manifest.id, name: manifest.name, source });
 /** The list field naming the runbook a policy lock keeps in this built-in's place, if any. */
 const replacedBy = (replaced: Map<string, Entry>, id: string): { policyReplacedBy?: string } => {
   const entry = replaced.get(id);
@@ -130,6 +137,7 @@ export const BUILTIN_RUNBOOK_ORDER = [
   "testing",
   "care",
   "naming",
+  "clean-ui",
   "programs",
   "casual-projects",
   "lessons",
@@ -137,10 +145,12 @@ export const BUILTIN_RUNBOOK_ORDER = [
   "pull-comments",
   "outside-work-items",
   "heartbeat",
+  "self-improvement",
   "computer-cleanup",
   "bring-secrets",
   "from-firstmate",
   "feedback",
+  "share",
   "architecture",
   "formal-verification",
 ] as const;
@@ -174,6 +184,8 @@ export type RunbookCrewPart = {
   name: string;
   enabled: boolean;
   projects?: string[];
+  /** The file names that bring the runbook to a project (`files`); absent, its crew part needs none. */
+  files?: string[];
   sections: { when?: RunbookSection["when"]; text: string }[];
   skills: string[];
 };
@@ -199,8 +211,9 @@ export class Runbooks {
    */
   private scanned: { installed: string; scan: Scan } | undefined;
   /** Watches the personal folder, or its parent until the folder exists. */
-  private personalWatch: { watcher: FSWatcher; on: "folder" | "parent" } | undefined;
+  private personalWatch: { watcher: FolderWatcher; on: "folder" | "parent" } | undefined;
   private projects: ProjectRunbookSource | undefined;
+  private readonly reaches = new WeakMap<readonly string[], Map<string, boolean>>();
   /** Whether the home's policy lets runbooks from a project's own folder serve (`disableRepositorySkills`). */
   private repositoryAllowed: () => boolean = () => true;
   constructor(
@@ -233,6 +246,15 @@ export class Runbooks {
      * row offers only Remove.
      */
     private readonly blocked: (computer?: ManagedPolicy) => ReadonlySet<string> = () => new Set(),
+    /**
+     * What the record of added runbooks says of each: the ids a harmful
+     * withdrawal stopped, which serve nowhere as a blocked one does, and what
+     * its row shows (docs/personal-panels.md, "Updates and withdrawals").
+     */
+    private readonly added: {
+      stopped: () => ReadonlySet<string>;
+      view: (id: string) => AddedItem | undefined;
+    } = { stopped: () => new Set(), view: () => undefined },
   ) {
     this.bundled = readdirSync(root)
       .sort()
@@ -244,7 +266,7 @@ export class Runbooks {
         // A built-in's sections are checked once here: a bad one fails every test that starts the app.
         readCardSections(dir, manifest);
         readReaderOffers(dir, manifest);
-        return { manifest, dir, source: "builtin" as const };
+        return { manifest, dir, source: "builtin" as const, rules: runbookRulesOf(dir, zone()) };
       });
     const order = new Map<string, number>(BUILTIN_RUNBOOK_ORDER.map((id, index) => [id, index]));
     for (const { manifest } of this.bundled) {
@@ -298,6 +320,14 @@ export class Runbooks {
   policyChanged(): void {
     this.changed();
   }
+  /** An added runbook was stopped or turned back on. */
+  servingChanged(): void {
+    this.changed();
+  }
+  /** Every added runbook kept from serving, by a policy or by a harmful withdrawal. */
+  private unserved(computer?: ManagedPolicy): ReadonlySet<string> {
+    return new Set([...this.blocked(computer), ...this.added.stopped()]);
+  }
   private changed(): void {
     for (const listener of this.listeners) listener();
   }
@@ -338,6 +368,12 @@ export class Runbooks {
     if (!architecture) return undefined;
     return readFile(join(architecture.dir, MAP_PART_FILE), "utf8").catch(() => undefined);
   }
+  /** Stops watching the personal folder, so a reader that is done holds no watch open. */
+  close(): void {
+    this.personalWatch?.watcher.close();
+    this.personalWatch = undefined;
+    this.scanned = undefined;
+  }
   /** Reads the added and personal folders again at the next read, as after an added runbook's files are replaced. */
   reread(): void {
     this.scanned = undefined;
@@ -346,10 +382,11 @@ export class Runbooks {
     const installed = this.installed();
     const key = installed.join("\0");
     if (kept && this.scanned?.installed === key) return this.scanned.scan;
-    const watched = this.watchPersonal();
-    const scan = this.scanFolders(installed);
     const root = this.personalRoot;
-    if (root && this.personalWatch && existsSync(root) !== (this.personalWatch.on === "folder")) {
+    const present = root !== undefined && existsSync(root);
+    const watched = this.watchPersonal(present);
+    const scan = this.scanFolders(installed);
+    if (root && this.personalWatch && present !== (this.personalWatch.on === "folder")) {
       // The folder was made or removed since its watch began: the next read watches it the other way.
       this.personalWatch.watcher.close();
       this.personalWatch = undefined;
@@ -359,8 +396,8 @@ export class Runbooks {
     if (watched) this.scanned = { installed: key, scan };
     return scan;
   }
-  /** Whether a change to the personal folder will drop the kept scan. */
-  private watchPersonal(): boolean {
+  /** Whether a change to the personal folder will drop the kept scan; `present` is whether that folder is there. */
+  private watchPersonal(present: boolean): boolean {
     const root = this.personalRoot;
     if (!root) return true;
     if (this.personalWatch) return true;
@@ -371,20 +408,22 @@ export class Runbooks {
     };
     // A watch starts listening a moment after it returns; an edit in that moment
     // is missed until the next fresh read, such as Settings' list or a crew session's sections.
-    try {
-      const watcher = watch(root, { recursive: true }, () => {
-        this.scanned = undefined;
-      });
-      watcher.on("error", dropped);
-      watcher.unref();
-      this.personalWatch = { watcher, on: "folder" };
-      return true;
-    } catch {
-      // No personal folder yet: its parent hears it made, and the folder's own watch follows at the next read.
-    }
+    // Asked before the watch, since a watch on its own thread says a missing folder only later.
+    if (present)
+      try {
+        const watcher = watchTree(root, () => {
+          this.scanned = undefined;
+        });
+        watcher.on("error", dropped);
+        watcher.unref();
+        this.personalWatch = { watcher, on: "folder" };
+        return true;
+      } catch {
+        // Gone since it was asked: its parent hears it made again, and the folder's own watch follows at the next read.
+      }
     try {
       // Any event: macOS can report a child's making under the watched folder's own name.
-      const watcher = watch(dirname(root), () => {
+      const watcher = watchFolder(dirname(root), {}, () => {
         this.scanned = undefined;
       });
       watcher.on("error", dropped);
@@ -404,13 +443,22 @@ export class Runbooks {
     ];
     for (const { dir, source } of folders) {
       try {
-        const manifest = checkRunbookFiles(dir);
+        const { rules, ...manifest } = checkRunbookFiles(
+          dir,
+          undefined,
+          source === "personal" ? { rulesZone: zone() } : {},
+        );
         // An added runbook is its record's, whose folder bears its id: files
         // changed to name another never borrow that one's grants or data.
         if (source === "installed" && manifest.id !== basename(dir))
           throw new Error("This runbook's files now name another runbook. Add it again.");
         if (entries.some((entry) => entry.manifest.id === manifest.id)) continue;
-        entries.push({ manifest, dir, source });
+        entries.push({
+          manifest,
+          dir,
+          source,
+          ...(rules ? { rules } : {}),
+        });
       } catch (error) {
         unreadable.push({
           id: `unreadable:${dir}`,
@@ -507,7 +555,7 @@ export class Runbooks {
   private personalFolders(strict = false): string[] {
     const root = this.personalRoot;
     if (!root || !existsSync(root)) return [];
-    if (lstatSync(root).isSymbolicLink() || !lstatSync(root).isDirectory()) {
+    if (!lstatSync(root).isDirectory()) {
       if (strict) throw new Error("Your runbooks folder must be a plain folder.");
       return [];
     }
@@ -540,7 +588,7 @@ export class Runbooks {
     try {
       cpSync(source.dir, dir, { recursive: true });
       writeFileSync(join(dir, "runbook.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-      checkRunbookFiles(dir);
+      checkRunbookFiles(dir, undefined, { rulesZone: zone() });
       this.settings.setRunbookStates({ ...this.settings.getRunbookStates(), [copyId]: false });
     } catch (error) {
       rmSync(dir, { recursive: true, force: true });
@@ -566,6 +614,11 @@ export class Runbooks {
     const sourceBlocked = this.blocked();
     const locks = this.locks();
     const replaced = this.replacedByLock(entries);
+    // An unreadable folder's row keeps its Remove, by the id its folder bears.
+    const added = (id: string) => {
+      const view = this.added.view(id);
+      return view ? { added: view } : {};
+    };
     return [
       ...entries.map(({ manifest, dir, source }) => ({
         id: manifest.id,
@@ -585,12 +638,16 @@ export class Runbooks {
           ? {
               panels: manifest.panels.map((folder) => ({
                 id: runbookPanelId(manifest, folder),
-                title: panelTitle(dir, folder),
+                title: panelTitle(contained(dir, folder)),
               })),
             }
           : {}),
+        ...(source === "installed" ? added(manifest.id) : {}),
       })),
-      ...unreadable,
+      ...unreadable.map((book) => ({
+        ...book,
+        ...(book.source === "installed" ? added(book.name) : {}),
+      })),
       ...(this.projects?.views(this.repositoryAllowed()) ?? []),
     ];
   }
@@ -637,6 +694,8 @@ export class Runbooks {
       throw new PolicyLocked("disablePersonalResources", m.settingsRunbooksPersonalPolicy());
     if (enabled && entry.source === "installed" && this.blocked().has(id))
       throw new PolicyLocked("allowedInstallSources", m.settingsRunbooksBlockedPolicy());
+    if (enabled && entry.source === "installed" && this.added.stopped().has(id))
+      throw new Error(m.settingsAddedStopped());
     const before = this.settings.getRunbookStates();
     const states = { ...before, [id]: enabled };
     if (enabled && entry.manifest.replaces) states[entry.manifest.replaces] = false;
@@ -691,7 +750,7 @@ export class Runbooks {
     entries: Entry[],
     personal = this.personalAllowed(),
     locks = this.locks(),
-    blocked = this.blocked(),
+    blocked = this.unserved(),
   ): Map<string, Entry> {
     const kept = new Map<string, Entry>();
     for (const entry of entries) {
@@ -716,7 +775,7 @@ export class Runbooks {
   private servedStates(entries: Entry[], serving: CrewServing = {}): Record<string, boolean> {
     const locks = this.servingLocks(serving);
     const allowed = serving.personal !== false && this.personalAllowed();
-    const blocked = this.blocked(serving.computer);
+    const blocked = this.unserved(serving.computer);
     const states = { ...this.settings.getRunbookStates(), ...locks };
     const kept = this.replacedByLock(entries, allowed, locks, blocked);
     for (const replaced of kept.keys()) states[replaced] = false;
@@ -768,7 +827,7 @@ export class Runbooks {
     const personal = serving.personal !== false && this.personalAllowed();
     return (
       !Object.hasOwn(locks, id) &&
-      !this.replacedByLock(this.entries, personal, locks, this.blocked(serving.computer)).has(id)
+      !this.replacedByLock(this.entries, personal, locks, this.unserved(serving.computer)).has(id)
     );
   }
   /**
@@ -812,12 +871,12 @@ export class Runbooks {
       const { manifest } = entry;
       if (entry.source === "project")
         // i18n-exempt: served to the first mate, a model, never shown
-        return `${runbookIndexEntry(manifest)}for project ${entry.project.name}${manifest.replaces && this.projectMayReplace(manifest.replaces) ? `, in place of ${manifest.replaces} there` : ""}; ${manifest.firstmateWhen ?? manifest.description}`;
+        return `${runbookIndexEntry(manifest)}for project ${entry.project.name}${manifest.replaces && this.projectMayReplace(manifest.replaces) ? `, in place of ${manifest.replaces} there` : ""}; ${guideMoment(manifest)}`;
       // A read of the replaced id answers the copy only while the replaced runbook is off; with both on it answers the built-in.
       const stands =
         manifest.replaces && !on.has(manifest.replaces) ? manifest.replaces : undefined;
       // i18n-exempt: served to the first mate, a model, never shown
-      return `${runbookIndexEntry(manifest)}${stands ? `in place of ${stands}, so a read of ${stands} answers it; ` : ""}${manifest.firstmateWhen ?? manifest.description}`;
+      return `${runbookIndexEntry(manifest)}${stands ? `in place of ${stands}, so a read of ${stands} answers it; ` : ""}${guideMoment(manifest)}`;
     });
     const text = lines.length > 0 ? [RUNBOOK_GUIDES_LEAD, ...lines].join("\n") : "";
     return { text, sha: createHash("sha256").update(text).digest("hex") };
@@ -864,17 +923,58 @@ export class Runbooks {
       sections.map((section) => renderAppToolMentions(this.read(entry, section.file))),
     );
   }
+  /**
+   * The crew sections a review is served for the files its change touches
+   * (`when.changes`), which ride its brief rather than its prompt, since a
+   * later round may touch a file the first did not (docs/review-handoffs.md).
+   */
+  reviewSections(
+    facts: RunbookFacts & { changes: readonly string[] },
+    serving: CrewServing = {},
+  ): string[] {
+    return this.sectionTexts(
+      this.crewEntries(facts, serving).map(({ entry, sections }) => ({
+        entry,
+        sections: sections.filter((section) => section.when?.changes),
+      })),
+    );
+  }
+  /**
+   * Whether a runbook on for the project names `files`, so its file names are
+   * worth reading before `crew`. Answered from the last walk.
+   */
+  asksProjectFiles(project: string, serving: CrewServing = {}): boolean {
+    return this.active(project, true, serving).some(({ manifest }) => manifest.files);
+  }
   /** Each on runbook for the facts with the crew sections they select, in runbook then manifest order. */
   private crewEntries(
     facts: RunbookFacts,
     serving: CrewServing,
   ): { entry: Entry | ProjectEntry; sections: ReturnType<typeof crewSectionsOf> }[] {
-    return this.active(facts.project, false, serving).map((entry) => ({
-      entry,
-      sections: crewSectionsOf(entry.manifest).filter((section) =>
-        runbookMatches(section.when, facts),
-      ),
-    }));
+    return this.active(facts.project, false, serving)
+      .filter(
+        ({ manifest }) =>
+          !manifest.files || this.reachesProject(facts.projectFiles, manifest.files),
+      )
+      .map((entry) => ({
+        entry,
+        sections: crewSectionsOf(entry.manifest).filter((section) =>
+          runbookMatches(section.when, facts),
+        ),
+      }));
+  }
+  /** Whether the project's files bring a runbook naming `patterns`, kept per listing, which is one array per commit. */
+  private reachesProject(
+    files: readonly string[] | undefined,
+    patterns: readonly string[],
+  ): boolean {
+    if (!files) return false;
+    const answers = this.reaches.get(files) ?? new Map<string, boolean>();
+    this.reaches.set(files, answers);
+    const key = patterns.join("\n");
+    const known = answers.get(key) ?? projectHoldsFile(files, patterns);
+    answers.set(key, known);
+    return known;
   }
   crew(
     facts: RunbookFacts,
@@ -911,7 +1011,17 @@ export class Runbooks {
     );
     const skills = skillFolders(roots).map(({ name, dir }) => ({ name, files: textFiles(dir) }));
     const served = chosen
-      .filter(({ entry, sections }) => sections.length > 0 || entry.manifest.skills)
+      .filter(
+        ({ entry, sections }) =>
+          sections.length > 0 ||
+          entry.manifest.skills ||
+          // Its section may ride a review's brief in any later round, so the session names it from the start.
+          crewSectionsOf(entry.manifest).some(({ when }) => {
+            if (!when?.changes || facts.kind !== "review") return false;
+            const { changes: _changes, ...rest } = when;
+            return runbookMatches(rest, facts);
+          }),
+      )
       .map(({ entry }) => ({ id: entry.manifest.id, source: entry.source }));
     return {
       text,
@@ -927,6 +1037,8 @@ export class Runbooks {
    * (docs/runbooks.md, "Reading a runbook's crew part"): its served
    * first-mate section is only half of what the runbook says. Read by id or
    * name whether it is on or off, since a question may be about turning it on.
+   * One stopped as harmful answers none of its text: it serves nothing until
+   * its owner turns it back on.
    */
   crewPart(name: string): RunbookCrewPart {
     const fromProject = this.projects?.folderOf(name.trim());
@@ -942,6 +1054,7 @@ export class Runbooks {
         id: manifest.id,
         name: manifest.name,
         enabled: fromProject.on && this.repositoryAllowed(),
+        ...(manifest.files ? { files: manifest.files } : {}),
         sections: crewSectionsOf(manifest).map((section) => ({
           ...(section.when ? { when: section.when } : {}),
           text: renderAppToolMentions(this.read(entry, section.file)),
@@ -961,12 +1074,18 @@ export class Runbooks {
         `No runbook "${name}". Runbooks: ${entries.map(({ manifest }) => `${manifest.name} (${manifest.id})`).join(", ")}.`,
       );
     const { manifest } = entry;
+    if (entry.source === "installed" && this.added.stopped().has(manifest.id))
+      throw new Error(
+        // i18n-exempt: answered to the first mate's read, a model, never shown
+        `${manifest.name} is stopped: it was withdrawn from Community as harmful, so none of its text is read until its owner turns it back on in Settings, Runbooks.`,
+      );
     const states = this.servedStates(entries);
     return {
       id: manifest.id,
       name: manifest.name,
       enabled: states[manifest.id] ?? !manifest.startsOff,
       ...(manifest.projects ? { projects: manifest.projects } : {}),
+      ...(manifest.files ? { files: manifest.files } : {}),
       sections: crewSectionsOf(manifest).map((section) => ({
         ...(section.when ? { when: section.when } : {}),
         text: renderAppToolMentions(this.read(entry, section.file)),
@@ -975,6 +1094,43 @@ export class Runbooks {
         ? skillFolders([this.path(entry, manifest.skills)]).map(({ name }) => name)
         : [],
     };
+  }
+  /**
+   * The runbooks that may keep automations and the rules they bring
+   * (docs/automation.md, "Rules a runbook brings"): each built-in or
+   * personal runbook that serves, by the id it serves under - the built-in
+   * a copy replaces, or its own - and each rule its folder brings. A copy of
+   * Heartbeat made before runbooks brought rules names the `heartbeat` wake
+   * and holds no rule file for it, so it brings the built-in's rule. When
+   * two that serve under one id both bring a key, the first in list order
+   * gives it. Answered from the last walk, since every tick asks.
+   */
+  rules(): {
+    serving: Map<string, { name: string; builtin: boolean }>;
+    rules: { id: string; runbook: string; rule: RunbookRule }[];
+  } {
+    const serving = new Map<string, { name: string; builtin: boolean }>();
+    const rules = new Map<string, { id: string; runbook: string; rule: RunbookRule }>();
+    const heartbeat = this.bundled.find(({ manifest }) => manifest.id === HEARTBEAT_RULE_ID);
+    for (const entry of this.enabled(true)) {
+      if (entry.source !== "builtin" && entry.source !== "personal") continue;
+      const lineage = entry.manifest.replaces ?? entry.manifest.id;
+      if (!serving.has(lineage))
+        serving.set(lineage, { name: entry.manifest.name, builtin: entry.source === "builtin" });
+      const own = entry.rules ?? [];
+      const older =
+        entry.source === "personal" &&
+        lineage === HEARTBEAT_RULE_ID &&
+        entry.manifest.wakes?.includes(HEARTBEAT_WAKE) &&
+        !own.some((rule) => rule.key === HEARTBEAT_RULE_ID)
+          ? (heartbeat?.rules ?? []).filter((rule) => rule.key === HEARTBEAT_RULE_ID)
+          : [];
+      for (const rule of [...own, ...older]) {
+        const id = runbookRuleId(lineage, rule.key);
+        if (!rules.has(id)) rules.set(id, { id, runbook: lineage, rule });
+      }
+    }
+    return { serving, rules: [...rules.values()] };
   }
   /**
    * Every host wake an enabled runbook asks for (docs/runbooks.md,
@@ -1101,17 +1257,9 @@ export function offerInUse(offer: RunbookOffer, projects: string[]): string {
   return `${names} still ${projects.length === 1 ? "uses" : "use"} ${OFFER_NAMES[offer]}. Choose another way for changes to go in Settings, under Projects, then turn this runbook off.`;
 }
 
-/** A runbook panel's title as its manifest names it, or its folder's name. */
-function panelTitle(dir: string, folder: string): string {
-  try {
-    const raw = JSON.parse(readFileSync(join(contained(dir, folder), "manifest.json"), "utf8")) as {
-      title?: unknown;
-    };
-    if (typeof raw.title === "string" && raw.title) return raw.title;
-  } catch {
-    // An unreadable manifest is named by its folder; the panel says why it does not show.
-  }
-  return basename(folder);
+/** The zone of the computer that reads a rule file, which a daily or weekly rule naming none takes. */
+function zone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 function contained(root: string, file: string): string {

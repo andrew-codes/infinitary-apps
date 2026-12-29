@@ -95,6 +95,24 @@ describe("a start a spent allowance stops", () => {
     expect(spentWakes()[0]).toContain('"Port the settings screen"');
   });
 
+  // INF-17071's approved plan: the captain's Wait on that provider's card wins over carrying work on.
+  it("says the captain chose Wait for that provider at that level, until its reset", async () => {
+    const { commission, supervisor, resetsAt } = world();
+    const { spent } = supervisor.starts;
+    const provider = "anthropic-claude";
+    const stopped = await commission("Rework the sync engine");
+    await stopped.started;
+    await tick();
+    expect(spent.waitChosen("local", "high", provider)).toBe(false);
+    supervisor.cardActions.act(CARD, "wait");
+    await tick();
+    expect(spent.waitChosen("local", "high", provider)).toBe(true);
+    expect(spent.waitChosen("local", "medium", provider)).toBe(false);
+    expect(spent.waitChosen("local", "high", "xai")).toBe(false);
+    await vi.advanceTimersByTimeAsync(resetsAt - Date.now() + 1);
+    expect(spent.waitChosen("local", "high", provider)).toBe(false);
+  });
+
   it("starts every stopped task on the captain's model and holds it for later starts until the reset", async () => {
     const { commission, supervisor, sessionSpecs, card, tasks, spentWakes } = world();
     const first = await commission("Rework the sync engine");
@@ -368,7 +386,7 @@ describe("a start a spent allowance stops", () => {
     await first.started;
     await tick();
     expect(() => supervisor.cards.close(CARD, { kind: "firstmate" })).toThrow(
-      /app_change spent-start/,
+      /infinitary-app-axi change spent-start/,
     );
     expect(card()).toBeDefined();
   });

@@ -1,4 +1,5 @@
 import { readingQuestion } from "../../../src/core/decisions/mergeQuestion";
+import { wordsQuestion } from "../../../src/core/decisions/mergeWords";
 import { completionCardBody } from "../../helpers/completionCard";
 import { MOCK_STANDARD_CARD_BODY } from "../crewCards";
 import type { Scenario } from "../mockProvider";
@@ -21,12 +22,11 @@ export const AUTONOMY_ASKS_FIRST_MARKER = "ship, a direction asks first";
 export const MOCK_ASKS_FIRST_REASON =
   "A standing direction says the captain merges every change to the meter.";
 export const MOCK_AUTONOMY_CARD_TITLE = (title: string) => `Ready to merge - ${title}`;
-/** The reading question's opening for d-meter, so the stand-in follows the served wording. */
-const METER_READING_INSTRUCTIONS = readingQuestion({ id: "d-meter" }).instructions;
-const METER_READING_OPENING = METER_READING_INSTRUCTIONS.slice(
-  0,
-  METER_READING_INSTRUCTIONS.indexOf("\n"),
-);
+/** Each reading question's opening for d-meter, so the stand-in follows the served wording. */
+const opening = ({ instructions }: { instructions: string }) =>
+  instructions.slice(0, instructions.indexOf("\n"));
+const METER_READING_OPENING = opening(readingQuestion({ id: "d-meter" }));
+const METER_WORDS_OPENING = opening(wordsQuestion({ id: "d-meter" }));
 export const MOCK_AUTONOMY_REPORT =
   "Intent: the meter reads on the first paint. What changed: the panel awaits the snapshot. Verified: pnpm test on the final commit; the PR is green. Risk: low. Not done: nothing.";
 
@@ -47,6 +47,8 @@ function meterScenario(directed: boolean): Scenario {
         return { text: "merge:d:d-meter" };
       // The reading request for d-meter, read ahead of the offer and kept: its words name no risk radar reading.
       if (directed && body.includes(METER_READING_OPENING)) return { text: "none" };
+      // The other one: its words let a change to the meter merge.
+      if (directed && body.includes(METER_WORDS_OPENING)) return { text: "permits" };
       if (
         isFirstmate ||
         !wantsStream ||

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-diagram-swipe-finger-times",
+      "reason": "A repair of one Android emulator journey: its swipe down over the card diagram now carries a finger's own times, since Android read the slow emulator's stamps as a stopped finger and lost the fling. The app itself does not change."
+    }
+  ]
+}

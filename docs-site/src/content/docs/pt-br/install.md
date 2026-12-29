@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: Instalar
 description: Baixe a versão estável do Infinitary para Mac, Linux ou Windows, ou baixe-o para iPhone e iPad na App Store.
 ---
@@ -61,7 +46,6 @@ Quando um comando pede mais memória além desse limite, o Windows recusa, e o c
 ## No iPhone e no iPad {#on-iphone-and-ipad}
 
 Baixe o Infinitary para iPhone e iPad na [App Store](https://apps.apple.com/app/infinitary/id6838484382).
-Para experimentar as versões novas antes, [envie um e-mail para help@getinfinitary.com para entrar no TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request).
 Veja [iPhone e iPad](/pt-br/iphone-and-ipad/) para saber como conectar-se ao seu computador.
 
 ## Do que você precisa {#what-you-need}
@@ -77,12 +61,17 @@ Veja [iPhone e iPad](/pt-br/iphone-and-ipad/) para saber como conectar-se ao seu
 ## Sua primeira abertura {#your-first-launch}
 
 1. Abra o Infinitary.
-   A janela dá as boas-vindas e mostra um botão para cada provedor.
-2. Escolha seu provedor e faça login do jeito que ele pedir: no navegador, com um código ou com uma chave que você cola.
-3. Quando uma assinatura consegue responder, a caixa de mensagem se abre e seu imediato está pronto.
+   Seu imediato dá as boas-vindas e pergunta onde ele deve morar.
+2. Escolha **Este computador** para manter seu imediato no computador que você está usando.
+   Aparece um botão para cada provedor.
+3. Escolha seu provedor e faça login do jeito que ele pedir: no navegador, com um código ou com uma chave que você cola.
+4. Quando uma assinatura consegue responder, a caixa de mensagem se abre e seu imediato está pronto.
 
 Configure seu imediato em um computador que fique ligado o máximo possível.
 Seus outros dispositivos precisam do seu imediato acordado.
+Para que ele more em outro computador que fica ligado, escolha **Outro computador**.
+Se seu imediato já roda em outro computador, escolha **Um que já está rodando** para controlá-lo do computador que você está usando.
+Veja [Primeira abertura](/pt-br/first-launch/) para cada escolha.
 
 Para atualizar ou remover o Infinitary depois, veja [Atualizar e remover o Infinitary](/pt-br/update-and-remove/).
 Se algo não funcionar, veja [Obter ajuda](/pt-br/get-help/).

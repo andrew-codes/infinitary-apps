@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2518-czech-words",
+      "reason": "Adds the Czech words for 159 messages that main and three batched changes added while the Czech language waited, which the Czech language's own note covers, and brings one first mate test, the language sweep's ledger and the command process's test build up to date with the batch's other changes."
+    }
+  ]
+}

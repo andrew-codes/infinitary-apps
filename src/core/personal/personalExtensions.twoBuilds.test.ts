@@ -15,6 +15,10 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.4 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
+
 afterEach(disposeRuntimes);
 
 // Outside issue #1111: "with two panel builds running at once, each task's

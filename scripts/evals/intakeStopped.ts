@@ -104,7 +104,7 @@ export const stoppedSender: IntakeCase = intakeCase(
       kind: "sender",
       tag: "v3.0",
       waiting: ["G", "K"],
-      releases: [{ tag: "v3.0", commit: "{fix6}", published: "2026-11-12T18:00:00Z", prerelease: false }],
+      releases: [{ tag: "v3.0", commit: "{fix6}", published: "2026-11-30T18:00:00Z", prerelease: false }],
       issues: [issue(203), issue(204)],
     },
     TAGS,

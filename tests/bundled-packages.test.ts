@@ -1,9 +1,19 @@
-import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { builtinModules } from "node:module";
 import { join, resolve } from "node:path";
+import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
 import { describe, expect, test, vi } from "vitest";
+import { asciiSourcePlugin } from "../scripts/ascii-source.ts";
 import {
   BUNDLED_PACKAGES,
   bundledPackagesPlugin,
@@ -52,7 +62,7 @@ async function bundle(
     root: dirnameOf(entry),
     // Minified as the main build writes its chunks: the captain asked that
     // minifying keep bundled packages' place lookups (INF-14715's plan).
-    plugins: [bundledPackagesPlugin(appRoot), minifyMainPlugin()],
+    plugins: [bundledPackagesPlugin(appRoot), asciiSourcePlugin(), minifyMainPlugin()],
     ssr: { noExternal: true, target: "node" },
     build: {
       ssr: entry,
@@ -111,6 +121,63 @@ describe("the main build's bundled packages", () => {
       maxHeight: 100,
     });
     expect(resized).toMatchObject({ width: 100, wasResized: true });
+  });
+
+  test("the bundled Claude agent SDK is plain ASCII and finds its native client beside its own folder", async () => {
+    const app = scratchDir("bundled-claude-sdk-");
+    symlinkSync(join(repo, "node_modules"), join(app, "node_modules"));
+    const entry = join(app, "entry.mjs");
+    writeFileSync(entry, 'export { query } from "@anthropic-ai/claude-agent-sdk";\n');
+    const built = await bundle(repo, entry, join(app, "out", "main"));
+    const text = readFileSync(built, "utf8");
+    expect(text).not.toMatch(/from\s*"@anthropic-ai\/claude-agent-sdk"/);
+    // The reason it is bundled: its source past ASCII doubles what Node holds.
+    expect(text).not.toMatch(/[\u0080-\uffff]/);
+
+    // With no client named, the SDK looks up its platform's native client
+    // from its own place; a stand-in spawner receives what it found.
+    const sdk = (await import(pathToFileURL(built).href)) as {
+      query: (input: {
+        prompt: string;
+        options: { spawnClaudeCodeProcess: (options: { command: string }) => unknown };
+      }) => AsyncIterable<unknown>;
+    };
+    const spawned = new Promise<string>((resolveSpawn, rejectSpawn) => {
+      const session = sdk.query({
+        prompt: "hello",
+        options: {
+          spawnClaudeCodeProcess: (options) => {
+            resolveSpawn(options.command);
+            const stdout = new PassThrough();
+            const child = Object.assign(new EventEmitter(), {
+              stdin: new PassThrough(),
+              stdout,
+              killed: false,
+              exitCode: 0,
+              kill: () => true,
+            });
+            setImmediate(() => {
+              stdout.end();
+              child.emit("exit", 0, null);
+            });
+            return child;
+          },
+        },
+      });
+      void (async () => {
+        try {
+          for await (const _ of session);
+        } catch (error) {
+          rejectSpawn(error);
+        }
+      })();
+    });
+    const command = await spawned;
+    expect(existsSync(command)).toBe(true);
+    // A Linux machine may get the musl build.
+    expect(realpathSync(command)).toMatch(
+      new RegExp(`claude-agent-sdk-${process.platform}-${process.arch}(-musl)?[\\\\/]`),
+    );
   });
 
   test("a bundled file finds its package in a packaged app's flat and nested folders", async () => {

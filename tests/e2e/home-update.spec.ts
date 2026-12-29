@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { PROTOCOL_VERSION } from "../../src/shared/ipc";
-import { UPDATE_NOTICES, UPDATE_STEP_WORDS } from "../../src/shared/updateWords";
+import { UPDATE_NOTICES, UPDATE_PROBLEMS } from "../../src/shared/updateWords";
 import { UPDATE_SAVE_LIMIT_MS } from "../../src/shared/workUpdate";
 import { scratchDir } from "../helpers/scratchDirs";
 import { endCommands, run, runEnv } from "./commandRun";
@@ -11,6 +11,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { regionShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { HELD_CALL_MARKER, heldCall, heldCallPipe, releaseHeldCall } from "./scenarios/heldCall";
 import { pressKey, runFromSearch, untilFocused } from "./windowKeys";
 
@@ -46,10 +47,7 @@ const OFFERED = "99.0.0";
 async function viewJoining(home: LaunchedApp): Promise<LaunchedApp> {
   const invite = await home.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
   const view = await launchApp({ env: { INFINITARY_DEVICE_NAME: VIEW } });
-  // Joining starts the window over, so its answer may never return to this page.
-  await view.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(view.page, invite.link);
   await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",
@@ -74,9 +72,7 @@ async function armFromView(view: LaunchedApp, shots: string): Promise<Locator> {
     UPDATE_NOTICES.available(OFFERED),
   );
   await runFromSearch(view.app, view.page, "updates.check");
-  await expect(row.locator("[data-home-update-line]")).toContainText(
-    UPDATE_STEP_WORDS.checked("now"),
-  );
+  await expect(row.locator("[data-home-update-line]")).toContainText(m.updateCheckedNow());
   await expect(row.locator(`[data-home-follower-here]`)).toContainText(VIEW);
   // The captain's pick on INF-14651 (others_shown=rows): each computer that
   // follows shows its own step, here connected on the same version.
@@ -261,6 +257,45 @@ test("a first mate a command started opens its closed window to install a view's
     await restarting(row, "closed-view");
     await homeSaysWhoAsked(reopened, "closed-reopened-notice.png");
     expect(ran.child.exitCode).toBeNull();
+  } finally {
+    for (const app of opened.reverse()) await app.close().catch(() => {});
+  }
+});
+
+/**
+ * #1605: a first mate whose copy cannot confirm how it was installed, such as
+ * one started from a copy a computer that runs work kept, offers no update
+ * of its own, and a Mac reading it says why on the row, never that it is up
+ * to date (docs/view.md, "Updating the first mate's computer"). Data: a
+ * throwaway data folder, the home's update stood in with a receipt no
+ * installation has (`INFINITARY_MAC_UPDATE_STAND_IN_RECEIPT`).
+ */
+test("a first mate whose copy is unconfirmed says why on a Mac's row instead of up to date", async () => {
+  test.setTimeout(180_000);
+  const opened: LaunchedApp[] = [];
+  try {
+    const home = await launchApp({
+      userDataDir: scratchDir("infinitary-home-update-unconfirmed-"),
+      env: {
+        INFINITARY_DEVICE_NAME: HOME,
+        INFINITARY_MAC_UPDATE_STAND_IN: OFFERED,
+        INFINITARY_MAC_UPDATE_STAND_IN_RECEIPT: "none",
+      },
+    });
+    opened.push(home);
+    const view = await viewJoining(home);
+    opened.push(view);
+    await runFromSearch(view.app, view.page, "updates.home");
+    const row = view.page.locator("[data-home-update]");
+    await expect(row.locator("[data-home-update-line]")).not.toBeEmpty();
+    await regionShot(row, test.info().outputPath("unconfirmed-row.png"));
+    await expect(row).toHaveAttribute("data-home-update", "elsewhere");
+    await expect(row.locator("[data-home-update-line]")).toContainText(
+      UPDATE_PROBLEMS.unknownInstallation,
+    );
+    await expect(
+      row.getByRole("button", { name: m.viewHomeUpdateButton({ name: HOME }) }),
+    ).toHaveCount(0);
   } finally {
     for (const app of opened.reverse()) await app.close().catch(() => {});
   }

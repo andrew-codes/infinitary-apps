@@ -6,6 +6,8 @@ import { recentFeed } from "../tasks/taskFeed";
 import { TaskService } from "../tasks/taskService";
 import { RepoRegistry } from "../workspace/repoRegistry";
 import { ActivityStore } from "./activityStore";
+import { CardStore } from "./cardStore";
+import { CardThreadStore } from "./cardThreadStore";
 import {
   type AppDatabase,
   openDatabase,
@@ -58,6 +60,42 @@ const PINNED: Record<(typeof SQL_VIEWS)[number], string[]> = {
     "basis",
   ],
   v_task_events_v1: ["task_id", "key", "at", "kind", "text", "feed"],
+  v_task_links_v1: [
+    "from_task_id",
+    "from_key",
+    "to_task_id",
+    "to_key",
+    "type",
+    "actor",
+    "created_at",
+  ],
+  v_task_tags_v1: ["task_id", "key", "tag", "state", "at"],
+  v_cards_v1: [
+    "card_id",
+    "task_id",
+    "key",
+    "author",
+    "title",
+    "status",
+    "created_at",
+    "resolved_at",
+    "chosen_action",
+    "action_label",
+    "replies",
+    "model",
+  ],
+  v_card_answers_v1: [
+    "card_id",
+    "key",
+    "resolved_at",
+    "question",
+    "value",
+    "label",
+    "changed",
+    "written",
+  ],
+  v_card_threads_v1: ["card_id", "key", "at", "who", "text"],
+  v_captain_messages_v1: ["message_id", "at", "task_id", "key", "text"],
   v_usage_v1: [
     "id",
     "at",
@@ -257,7 +295,7 @@ function migratedFixture(): AppDatabase {
 }
 
 describe("the published views", () => {
-  it("publishes exactly the nine names, each with its pinned columns", () => {
+  it("publishes exactly the pinned names, each with its pinned columns", () => {
     const db = openInMemoryDatabase();
     const views = all<{ name: string }>(
       db,
@@ -387,6 +425,159 @@ describe("the published views", () => {
     expect(all(db, "SELECT key, archived FROM v_projects_v1 ORDER BY key")).toEqual(
       expect.arrayContaining([expect.objectContaining({ archived: 0 })]),
     );
+  });
+
+  // Views 1.5 (docs/ui-plugins.md): the captain's cards, each answered value, each
+  // thread line and each message attached to a task, with no card body and
+  // none of the first mate's own conversation.
+  it("reads the captain's cards, answers, threads and attached messages as the stores wrote them", () => {
+    const db = openInMemoryDatabase();
+    let now = T0;
+    const tasks = new TaskService({ db, now: () => now, strict: true });
+    const task = seedTask(tasks, { id: "t-plan", title: "Plan the export", status: "running" });
+    const cards = new CardStore(db);
+    cards.upsert({
+      id: "card-plan",
+      taskId: task.id,
+      author: "crewmate",
+      priority: 30,
+      title: "Approve the export plan",
+      meta: "crewmate",
+      body: "<p>The plan body.</p>",
+      actions: [
+        { id: "approve", label: "Approve and build", variant: "primary" },
+        { id: "later", label: "Save and defer", variant: "ghost" },
+      ],
+      status: "ready",
+      createdAt: T0,
+      model: "claude-opus-5-5",
+    });
+    const thread = new CardThreadStore(db, { messageById: () => undefined });
+    thread.appendMessage({ cardId: "card-plan", who: "captain", text: "Why CSV?", at: T0 + MIN });
+    thread.appendMessage({
+      cardId: "card-plan",
+      who: "crewmate",
+      text: "Spreadsheets open it.",
+      at: T0 + 2 * MIN,
+    });
+    cards.resolve("card-plan", "approve", [
+      { name: "format", values: ["csv", "json"], labels: ["CSV", "JSON"], changed: true },
+      { name: "anything_else", values: [], changed: true, written: "Keep the old export too" },
+    ]);
+    now = T0 + 5 * MIN;
+    tasks.capture.openAsk({ id: "ask-attached", text: "Plan an export", at: T0 + 5 * MIN });
+    tasks.capture.attachAsk("ask-attached", task.id, "tool:create_task");
+    tasks.capture.openAsk({ id: "ask-loose", text: "How are you?", at: T0 + 6 * MIN });
+
+    const resolvedAt = all<{ resolved_at: number }>(
+      db,
+      "SELECT resolved_at FROM cards WHERE id = 'card-plan'",
+    )[0]?.resolved_at;
+    expect(all(db, "SELECT * FROM v_cards_v1")).toEqual([
+      {
+        card_id: "card-plan",
+        task_id: "t-plan",
+        key: task.key,
+        author: "crewmate",
+        title: "Approve the export plan",
+        status: "ready",
+        created_at: T0,
+        resolved_at: resolvedAt,
+        chosen_action: "approve",
+        action_label: "Approve and build",
+        replies: 2,
+        model: "claude-opus-5-5",
+      },
+    ]);
+    expect(JSON.stringify(all(db, "SELECT * FROM v_cards_v1"))).not.toContain("plan body");
+    expect(all(db, "SELECT * FROM v_card_answers_v1 ORDER BY question, value")).toEqual([
+      {
+        card_id: "card-plan",
+        key: task.key,
+        resolved_at: resolvedAt,
+        question: "anything_else",
+        value: null,
+        label: null,
+        changed: 1,
+        written: "Keep the old export too",
+      },
+      {
+        card_id: "card-plan",
+        key: task.key,
+        resolved_at: resolvedAt,
+        question: "format",
+        value: "csv",
+        label: "CSV",
+        changed: 1,
+        written: null,
+      },
+      {
+        card_id: "card-plan",
+        key: task.key,
+        resolved_at: resolvedAt,
+        question: "format",
+        value: "json",
+        label: "JSON",
+        changed: 1,
+        written: null,
+      },
+    ]);
+    expect(all(db, "SELECT * FROM v_card_threads_v1 ORDER BY at")).toEqual([
+      { card_id: "card-plan", key: task.key, at: T0 + MIN, who: "captain", text: "Why CSV?" },
+      {
+        card_id: "card-plan",
+        key: task.key,
+        at: T0 + 2 * MIN,
+        who: "crewmate",
+        text: "Spreadsheets open it.",
+      },
+    ]);
+    expect(all(db, "SELECT * FROM v_captain_messages_v1")).toEqual([
+      {
+        message_id: "ask-attached",
+        at: T0 + 5 * MIN,
+        task_id: "t-plan",
+        key: task.key,
+        text: "Plan an export",
+      },
+    ]);
+    db.close();
+  });
+
+  // Views 1.5: `action_label` is the label of the action a close names,
+  // whether the captain pressed it, the app chose it (`host:<id>`) or a
+  // script closed on it (`script:<id>`, docs/cards.md).
+  it("labels a card's closing action in every form the record stores it", () => {
+    const db = openInMemoryDatabase();
+    const cards = new CardStore(db);
+    const closes = ["approve", "host:later", "script:later", "script:settled-by-reply", "close"];
+    for (const [i, action] of closes.entries()) {
+      cards.upsert({
+        id: `card-${i}`,
+        author: "crewmate",
+        priority: 30,
+        title: "Approve the export plan",
+        meta: "crewmate",
+        body: "<p>The plan body.</p>",
+        actions: [
+          { id: "approve", label: "Approve and build", variant: "primary" },
+          { id: "later", label: "Save and defer", variant: "ghost" },
+        ],
+        status: "ready",
+        createdAt: T0 + i,
+      });
+      cards.resolve(`card-${i}`, action);
+    }
+    expect(
+      all(db, "SELECT chosen_action, action_label FROM v_cards_v1 ORDER BY created_at"),
+    ).toEqual([
+      { chosen_action: "approve", action_label: "Approve and build" },
+      { chosen_action: "host:later", action_label: "Save and defer" },
+      { chosen_action: "script:later", action_label: "Save and defer" },
+      { chosen_action: "script:settled-by-reply", action_label: null },
+      { chosen_action: "close", action_label: null },
+    ]);
+    db.close();
   });
 
   // Part 3 of INF-8221's plan: a repository's own .infinitary/settings.json

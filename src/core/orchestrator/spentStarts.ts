@@ -462,6 +462,18 @@ export class SpentStarts {
   }
 
   /**
+   * Whether the captain chose Wait on the card for this computer and level
+   * while this provider's allowance is what is spent there, and that answer
+   * still holds.
+   */
+  waitChosen(deviceId: string, bucket: Slot, provider: string): boolean {
+    const group = this.groups.get(`${deviceId}|${bucket}`);
+    return (
+      group?.left === true && group.facts.spent.providers.includes(provider) && !this.ended(group)
+    );
+  }
+
+  /**
    * A card left from before a restart: its group and answer are gone, so its
    * buttons would do nothing and no reset would take it down. Run once the
    * cards are restored.

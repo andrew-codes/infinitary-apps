@@ -1,9 +1,11 @@
+import { setCurrentLanguage } from "@shared/i18n/current";
 import * as m from "@shared/i18n/messages.generated";
 import type { UpdateInstallOptions, UpdateInstallResult, UpdateStatus } from "@shared/update";
 import { UPDATE_PROBLEMS } from "@shared/updateWords";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { createHomeUpdates, type UpdatingWindow } from "./homeUpdate";
-import type { UpdateChecker } from "./updateChecker";
+import { createInstalledUpdateChecker, type UpdateChecker } from "./updateChecker";
 
 // INF-4012's direction 1, which the captain chose with "1 and 2 together": a paired phone or Mac
 // sees the first mate's computer's update and presses Update or Update later. It offers only what
@@ -55,6 +57,8 @@ function updater(initial: UpdateStatus) {
 const stops = () => ({ tasks: ["Fix the flaky test"], jobs: 2 });
 
 describe("the first mate's computer's update, as a paired view sees it", () => {
+  afterEach(() => setCurrentLanguage("en"));
+
   it("offers only what that computer's own Version row offers", async () => {
     // Homebrew: the updater offers no install, so the view is told it happens at the computer.
     const brew = createHomeUpdates({
@@ -89,6 +93,21 @@ describe("the first mate's computer's update, as a paired view sees it", () => {
     });
   });
 
+  // The ask: the update's problems read in the app's language. A view or a phone shows the
+  // problem as it comes, so the computer that updates words it.
+  it("tells a view why it cannot update from afar in this computer's language", async () => {
+    setCurrentLanguage("de");
+    const unknown = createHomeUpdates({
+      updates: updater(
+        macStatus({ install: undefined, problem: UPDATE_PROBLEMS.unknownInstallation }),
+      ).updates,
+      stops,
+    });
+    expect((await unknown.status()).problem).toMatch(
+      /^Infinitary konnte nicht feststellen, wie diese Kopie installiert wurde\./,
+    );
+  });
+
   it("calls a check that could not reach the releases no failed update", async () => {
     const offline = createHomeUpdates({
       updates: updater(macStatus({ phase: "error", problem: UPDATE_PROBLEMS.checkFailed })).updates,
@@ -107,6 +126,35 @@ describe("the first mate's computer's update, as a paired view sees it", () => {
       stops,
     });
     expect(await nothingKnown.status()).toMatchObject({ step: "current", offered: null });
+  });
+
+  it("says why a computer whose copy is unconfirmed offers nothing, never that it is up to date (#1605)", async () => {
+    const unconfirmed = createInstalledUpdateChecker({
+      app: {
+        version: "0.7.2-alpha.577",
+        packaged: true,
+        userDataDir: scratchDir("infinitary-home-update-unconfirmed-"),
+        platform: "darwin",
+      },
+      macDriver: {
+        installation: { kind: "unknown" },
+        check: async () => ({
+          version: "0.7.2-alpha.590",
+          releaseUrl: "https://example.invalid/590",
+        }),
+        checkVersion: async (version) => ({ version, releaseUrl: "https://example.invalid" }),
+        download: async () => {},
+        install: async () => {},
+      },
+      openExternal: () => {},
+    });
+    const home = createHomeUpdates({ updates: unconfirmed, stops });
+    expect(await home.status()).toMatchObject({
+      step: "elsewhere",
+      offered: null,
+      problem: UPDATE_PROBLEMS.unknownInstallation,
+    });
+    expect(await home.install("the phone")).toMatchObject({ step: "elsewhere", offered: null });
   });
 
   it("starts nothing when nothing newer is offered", async () => {

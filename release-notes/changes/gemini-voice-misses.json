@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "call-asks-which-card",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "On a call, the first mate checks a card before it opens it",
+      "body": "Ask for a card on a call and the first mate checks it against your words before it comes forward, so a loosely worded request can take a moment longer. It brings up fewer wrong cards, and is told to say it pressed a button only once it has. Gemini 4 Live can still bring up the nearest card when none fits.",
+      "noPicture": "The change is in what the first mate says on a call; nothing on screen looks different.",
+      "noDocsSite": "The first mate page already says it asks which card you mean when several fit, and names the closest when none does; this makes the live voices keep to it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "live-voice-replay-claimed-press",
+      "reason": "Internal: the call replay, a script run by hand to measure voice models, fails a voice that claims a press it never made and accepts tab as well as tabs for one ask; nothing in the app changes."
+    }
+  ]
+}

@@ -1,32 +1,35 @@
-import { type Card, isReadyDecision } from "@shared/cards";
-import { overridePasses } from "@shared/holds";
+import { type Card, isReadyDecision, mergeHeldOn } from "@shared/cards";
 import type { Slot } from "@shared/modelSlots";
+import { waitsOnCaptain } from "@shared/nowPanel";
 import { captainActionResult } from "@shared/requiredActions";
 import { assignedToFirstmate } from "@shared/routingPolicy";
 import type { ProjectTagView } from "@shared/tags";
 import { cardMerges, taskMovesOf } from "@shared/taskMoves";
-import {
-  BOARD_RECENT_MS,
-  type CrewStop,
-  type CrewStopView,
-  type ProjectView,
-  type StartNotice,
-  type TaskPlace,
-  type TaskView,
+import type {
+  CrewStop,
+  CrewStopView,
+  ProjectView,
+  StartNotice,
+  TaskPlace,
+  TaskView,
 } from "@shared/tasks";
 import { goesIntoOwnBranch } from "@shared/workingBranch";
 import type { WorkPosture } from "@shared/workPosture";
+import { secondReadHolds } from "../orchestrator/critiqueHold";
 import { withoutReaderMarksIn } from "../orchestrator/readerData";
+import { reviewedTaskOf } from "../orchestrator/reviewCard";
 import type { ProjectRecord } from "../storage/projectStore";
-import type { TaskLink } from "../storage/taskLinkStore";
+import type { ClosedBlocker, TaskLink } from "../storage/taskLinkStore";
 import type { PartCounts, TaskRecord } from "../storage/taskRecords";
 import { outcomeHeadline } from "./boardRecords";
 import { boardDeliveryOf } from "./deliveryView";
 import { standingDependencyWaits } from "./dependencyWaits";
+import { GraphIndex, type Lookup } from "./graphIndex";
 import { holdingWaits, waitsSince } from "./holdingWaits";
 import { crewFilingStateOf, queueWaitOf } from "./queueWait";
 import { savedStartNotice } from "./roomRetry";
 import { stepWayBack } from "./stepWaits";
+import { askingDecision, liveGate, liveGates, taskHolds } from "./taskHolds";
 import type { TaskProtocolOptions } from "./taskProtocolOptions";
 import { TaskService } from "./taskService";
 import { type TaskWaitFacts, taskWaitsOf } from "./taskWaits";
@@ -56,21 +59,25 @@ export type LiveFacts = {
 };
 
 export type Graph = {
-  byId: Map<string, TaskRecord>;
-  /** Each row's children among `byId`, in the rows' order: the parts a start wait reads. */
-  parts: Map<string, TaskRecord[]>;
-  links: TaskLink[];
+  byId: ReadonlyMap<string, TaskRecord>;
+  /** A start wait reads its parts’ dates, including an off-board blocker that is also a part. */
+  parts: Lookup<readonly (TaskRecord | ClosedBlocker)[]>;
   /** Row-local edges: wait dates and queue waits never walk the whole board. */
-  linksInto: Map<string, TaskLink[]>;
-  blockersOf: Map<string, TaskRecord[]>;
-  blockingOf: Map<string, TaskRecord[]>;
-  children: Map<string, PartCounts>;
-  filedFrom: Map<string, TaskLink>;
+  linksInto: Lookup<readonly TaskLink[]>;
+  blockersOf: Lookup<readonly (TaskRecord | ClosedBlocker)[]>;
+  blockingOf: Lookup<readonly TaskRecord[]>;
+  children: ReadonlyMap<string, PartCounts>;
+  /** Each task's first crewmate-filed discovered-from edge. */
+  filedFrom: Lookup<TaskLink | undefined>;
   decisionCards: Map<string, Card>;
   openCardIds: Set<string>;
+  /** Plan and Review finding cards away for their critique or advice (`secondReadHolds`). */
+  awayCardIds: Set<string>;
+  /** Each task's card away for its critique or advice, by task id; a Review finding card's under its builder too. */
+  awayCards: Map<string, string>;
   durableDecisions: Set<string>;
   /** What carries each dropped or superseded row's work on (`TaskService.graph.replacementsOf`). */
-  replacedBy: Map<string, string>;
+  replacedBy: ReadonlyMap<string, string>;
   /**
    * The rows whose every edge the graph holds, when it was read around a
    * few rows (`graphFor`); absent, every row's edges are held (the board).
@@ -78,8 +85,6 @@ export type Graph = {
    */
   edgesOf?: ReadonlySet<string>;
 };
-
-const NO_COUNTS = { needsYou: 0, waitingOnYou: 0, open: 0, active: 0, doneRecent: 0 } as const;
 
 export function factsKey(facts: LiveFacts): string {
   return JSON.stringify([
@@ -100,11 +105,19 @@ export function factsKey(facts: LiveFacts): string {
  */
 export function cardFactsOf(record: TaskRecord, graph: Graph): string {
   const card = TaskService.isClosed(record) ? undefined : graph.decisionCards.get(record.id);
-  const gateUp =
-    record.gate?.kind === "captain" && record.gate.ref
-      ? graph.openCardIds.has(record.gate.ref)
-      : false;
+  const ref = liveGates(record).decision?.ref;
+  const gateUp = ref ? graph.openCardIds.has(ref) : false;
   return `${card?.id ?? ""}\0${card ? cardMerges(card) : false}\0${graph.durableDecisions.has(record.id)}\0${gateUp}`;
+}
+
+/**
+ * Every row a card says something of (`cardFactsOf`): a kept row in neither
+ * this read's set nor the last one's has the card facts it was built with.
+ */
+export function rowsWithCards(graph: Graph, index: GraphIndex): Set<string> {
+  const rows = new Set([...graph.decisionCards.keys(), ...graph.durableDecisions]);
+  for (const card of graph.openCardIds) for (const { id } of index.gatedBy(card)) rows.add(id);
+  return rows;
 }
 
 /**
@@ -115,7 +128,7 @@ export function cardFactsOf(record: TaskRecord, graph: Graph): string {
  * work), or the rows' own standing waits (`detail`) or none (closed rows).
  */
 export function graphFor(
-  options: Pick<TaskProtocolOptions, "tasks" | "cards">,
+  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now">,
   rows: readonly TaskRecord[],
   cards: readonly Card[] = options.cards.snapshot(),
 ): Graph {
@@ -132,66 +145,46 @@ export function graphFor(
   // What replaced each dropped row, read for all of them at once; one at
   // a time, each read its task's whole timeline (INF-2070).
   const replacedBy = tasks.graph.replacementsOf(rows.filter(replaced).map((record) => record.id));
-  const graph = graphOf(options, all, links, replacedBy, tasks.childCounts(ids), cards);
+  tasks.readProjection(() => undefined, all);
+  const index = new GraphIndex(all, links);
+  const graph = graphOf(options, index, replacedBy, tasks.childCounts(ids), cards);
   graph.edgesOf = known;
   return graph;
 }
 
+/**
+ * The graph an index holds, with what the open cards say of its rows. The
+ * index answers as it stands when asked, so a graph is read only until the
+ * index next changes.
+ */
 export function graphOf(
-  options: Pick<TaskProtocolOptions, "tasks" | "cards">,
-  all: readonly TaskRecord[],
-  links: TaskLink[],
-  replacedBy: Map<string, string>,
-  childCounts: Map<string, PartCounts> | undefined,
+  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now">,
+  index: GraphIndex,
+  replacedBy: ReadonlyMap<string, string>,
+  children: ReadonlyMap<string, PartCounts>,
   cards: readonly Card[],
 ): Graph {
-  // The graph owns these current records, including the other tasks a posture reads.
-  options.tasks.readProjection(() => undefined, all);
-  const byId = new Map(all.map((record) => [record.id, record]));
-  // Each row's children among these rows, in their order: the parts a
-  // start wait reads, found once rather than by a walk of every row per view.
-  const parts = new Map<string, TaskRecord[]>();
-  for (const record of all) if (record.parentId) push(parts, record.parentId, record);
-  const linksInto = new Map<string, TaskLink[]>();
-  const blockersOf = new Map<string, TaskRecord[]>();
-  const blockingOf = new Map<string, TaskRecord[]>();
-  for (const link of links) {
-    const incoming = linksInto.get(link.toId);
-    if (incoming) incoming.push(link);
-    else linksInto.set(link.toId, [link]);
-    if (link.type !== "blocks") continue;
-    const from = byId.get(link.fromId);
-    const to = byId.get(link.toId);
-    if (!from || !to) continue;
-    push(blockersOf, link.toId, from);
-    push(blockingOf, link.fromId, to);
-  }
-  const children = childCounts ?? new Map<string, PartCounts>();
-  if (!childCounts) {
-    for (const record of all) {
-      if (!record.parentId) continue;
-      const entry = children.get(record.parentId) ?? { total: 0, closed: 0 };
-      entry.total += 1;
-      if (TaskService.isClosed(record)) entry.closed += 1;
-      children.set(record.parentId, entry);
-    }
-  }
-  // Each task's first crewmate-filed discovered-from edge, read once per view build.
-  const filedFrom = new Map<string, TaskLink>();
-  for (const link of links) {
-    if (link.type !== "discovered-from" || link.actor !== "crewmate") continue;
-    if (!filedFrom.has(link.fromId)) filedFrom.set(link.fromId, link);
-  }
+  const byId = index.records;
   const decisionCards = new Map<string, Card>();
-  const gateTasks = new Map<string, TaskRecord[]>();
-  for (const record of all) {
-    if (TaskService.isClosed(record) || record.gate?.kind !== "captain" || !record.gate.ref)
-      continue;
-    push(gateTasks, record.gate.ref, record);
-  }
   const durableDecisions = new Set<string>();
   const openCardIds = new Set<string>();
+  const awayCardIds = new Set<string>();
+  const awayCards = new Map<string, string>();
+  // A Review finding card outlives its review, so its closed reviewer may be off this index.
+  const records = { get: (id: string) => byId.get(id) ?? options.tasks.get(id) };
   for (const card of options.cards.listOpen()) {
+    // A card away for its critique or advice is not the captain's turn - as
+    // its task, a gate or a captain wait naming it - until it returns.
+    if (card.taskId && secondReadHolds(records, card, false, (options.now ?? Date.now)())) {
+      awayCardIds.add(card.id);
+      awayCards.set(card.taskId, card.id);
+      const reviewed = reviewedTaskOf(card, records);
+      if (reviewed) awayCards.set(reviewed, card.id);
+      continue;
+    }
+    // A merge card whose Merge is held waits on its crewmate's next card, so
+    // it neither asks the captain nor stands for the gate's card (`mergeHeldOn`).
+    if (mergeHeldOn(card)) continue;
     openCardIds.add(card.id);
     if (card.actions.length > 0 && card.taskId) durableDecisions.add(card.taskId);
   }
@@ -201,22 +194,28 @@ export function graphOf(
     if (!isReadyDecision(card)) continue;
     const direct = card.taskId ? byId.get(card.taskId) : undefined;
     if (card.taskId && (!direct || TaskService.isClosed(direct))) continue;
-    for (const task of [...(direct ? [direct] : []), ...(gateTasks.get(card.id) ?? [])]) {
+    for (const task of [...(direct ? [direct] : []), ...index.gatedBy(card.id)]) {
       if (!decisionCards.has(task.id)) decisionCards.set(task.id, card);
     }
   }
   return {
     byId,
-    parts,
-    links,
-    linksInto,
-    blockersOf,
-    blockingOf,
+    parts: { get: (id) => index.partsOf(id) },
+    linksInto: { get: (id) => index.linksInto(id) },
+    blockersOf: { get: (id) => index.blockersOf(id) },
+    blockingOf: { get: (id) => index.blockedBy(id) },
     children,
-    filedFrom,
+    filedFrom: {
+      get: (id) =>
+        index
+          .linksOutOf(id)
+          .find((link) => link.type === "discovered-from" && link.actor === "crewmate"),
+    },
     decisionCards,
     durableDecisions,
     openCardIds,
+    awayCardIds,
+    awayCards,
     replacedBy,
   };
 }
@@ -242,12 +241,13 @@ export function viewOf(
   tiers: ReadonlyMap<string, Slot>,
   facts: LiveFacts,
 ): TaskView {
-  const blockers = graph.blockersOf.get(record.id) ?? [];
+  const blockers = graph.blockersOf.get(record.id);
   const untagged = options.tasks.graph.awaitingTag(record);
-  const waiting = [
-    ...blockers.filter((blocker) => !TaskService.blockerCleared(blocker)),
-    ...untagged,
-  ];
+  const start =
+    record.status === "open"
+      ? options.tasks.graph.requestedStartHolds(record, "tool", blockers)
+      : undefined;
+  const waiting = [...(start?.blockers ?? []), ...untagged];
   const liveBlockers = blockers.filter(TaskService.blockerHoldsClose);
   const { repo, posture, place, startAttempt, computerMove } = facts;
   const baseline = TaskService.isClosed(record)
@@ -257,11 +257,16 @@ export function viewOf(
   // rule the tasks reader shares (./holdingWaits.ts, INF-999). Dropped
   // edges remain in the graph and still gate STARTING, but closed work is
   // never presented as something still underway.
-  const holding = holdingWaits({ record, blockers, tasks: graph.byId, baseline });
+  const holding = holdingWaits({
+    record,
+    blockers: start?.blockers ?? blockers,
+    tasks: graph.byId,
+    baseline,
+  });
   const blockedSince = waitsSince({
     record,
     holding,
-    links: graph.linksInto.get(record.id) ?? [],
+    links: graph.linksInto.get(record.id),
     tasks: graph.byId,
     baseline,
   });
@@ -275,7 +280,7 @@ export function viewOf(
       : waitsSince({
           record,
           holding: startHolding,
-          links: graph.linksInto.get(record.id) ?? [],
+          links: graph.linksInto.get(record.id),
           tasks: graph.byId,
           baseline,
         });
@@ -289,31 +294,33 @@ export function viewOf(
     ? waiting.length > 0
     : record.status === "active" &&
       liveBlockers.length > 0 &&
-      !overridePasses(record.delivery, "waits", record.delivery?.headSha);
-  // A gate holds an active row as it holds an open one (TaskService.graph.flagsOf).
-  const held = (open || record.status === "active") && record.gate !== null;
+      !taskHolds(record, "close").waitsPassed;
+  const held = liveGate(record) !== null;
   const deadBlocker = open && waiting.some((blocker) => blocker.status === "dropped");
   const awaitsGo = open && options.tasks.graph.awaitsFirstmateGo(record);
   // The decision card the captain must answer: one raised on this task,
   // or the card its captain gate names - a decision row's own card, a
   // host card's operation row, or the card holding a crewmate's task.
-  const gateCard =
-    record.gate?.kind === "captain" && record.gate.ref && graph.openCardIds.has(record.gate.ref)
-      ? record.gate.ref
-      : null;
+  const decision = liveGates(record).decision;
+  const gateCard = decision?.ref && graph.openCardIds.has(decision.ref) ? decision.ref : null;
   const waitingCard = TaskService.isClosed(record) ? undefined : graph.decisionCards.get(record.id);
   // A row on a run card is reached through that card, which the views draw in its place.
   const waitingCardId = waitingCard
     ? (options.cards.shownAs?.(waitingCard.id) ?? waitingCard.id)
     : null;
   const answerNote = options.cards.answerNoteForTask?.(record.id);
+  const awayCard = graph.awayCards.get(record.id);
   const crewStop =
     record.status === "active" && record.backlogSince != null
       ? options.tasks.starts.crewStopOf(record)
       : undefined;
   // A declaration remains an operational hold, not proof that a ready
   // decision is available to the captain (FI3-702).
-  const captainWait = record.status === "active" && Boolean(record.delivery?.captainWait);
+  const wait = record.delivery?.captainWait;
+  const captainWait =
+    record.status === "active" &&
+    wait !== undefined &&
+    !(wait.cardId !== undefined && graph.awayCardIds.has(wait.cardId));
   const needsYou =
     !TaskService.isClosed(record) &&
     (answerNote !== undefined ||
@@ -321,9 +328,9 @@ export function viewOf(
       captainWait ||
       graph.durableDecisions.has(record.id) ||
       gateCard !== null ||
-      (open && record.gate?.kind === "captain") ||
+      (open && askingDecision(record) !== null) ||
       deadBlocker);
-  const filing = crewFilingStateOf(record, crewFilingOrigin(record, graph) !== undefined, () =>
+  const filing = crewFilingStateOf(record, crewFilingOrigin(record, graph), () =>
     options.tasks.starts.stoppedByCaptain(record),
   );
   const view = withMoves({
@@ -370,9 +377,9 @@ export function viewOf(
       ? undefined
       : queueWaitOf(
           record,
-          blockers,
-          graph.linksInto.get(record.id) ?? [],
-          graph.parts.get(record.id) ?? [],
+          start?.queueWaits ?? [],
+          graph.linksInto.get(record.id),
+          graph.parts.get(record.id),
           awaitsGo,
           untagged,
           filing,
@@ -386,7 +393,7 @@ export function viewOf(
     blockedBy: holding.map((blocker) => blocker.key || blocker.id),
     ...(Object.keys(blockedSince).length > 0 ? { blockedSince } : {}),
     ...(waitChain ? { waitChain } : {}),
-    blocks: (graph.blockingOf.get(record.id) ?? []).map((blocked) => blocked.key || blocked.id),
+    blocks: graph.blockingOf.get(record.id).map((blocked) => blocked.key || blocked.id),
     children: graph.children.get(record.id) ?? { total: 0, closed: 0 },
     assignee: record.assignee,
     model: record.model,
@@ -404,6 +411,7 @@ export function viewOf(
     ),
     outcomeSummary: outcomeHeadline(record),
     waitingCardId,
+    ...(awayCard && !TaskService.isClosed(record) ? { awayCardId: awayCard } : {}),
     ...(answerNote ? { answerNoteId: answerNote.id, answerSince: answerNote.createdAt } : {}),
     ...(record.delivery?.captainAction
       ? {
@@ -439,39 +447,62 @@ export function viewOf(
   return withoutReaderMarksIn(view);
 }
 
+type Counts = ProjectView["counts"];
+
+const NO_COUNTS: Counts = { needsYou: 0, waitingOnYou: 0, open: 0, active: 0, doneRecent: 0 };
+
+/** Which of its project's counts a shown row adds one to. */
+function countedAs(record: TaskRecord, view: TaskView, cutoff: number): (keyof Counts)[] {
+  if (TaskService.isClosed(record))
+    return record.status === "done" && (record.closedAt ?? 0) >= cutoff ? ["doneRecent"] : [];
+  const as: (keyof Counts)[] = [record.status === "open" ? "open" : "active"];
+  if (view.flags.needsYou) as.push("needsYou");
+  if (waitsOnCaptain(view)) as.push("waitingOnYou");
+  return as;
+}
+
 /**
- * Each project's counts (the project index); `viewed` answers each live
- * row's view, from the views already built for this read where it can.
+ * Each project's counts over the shown rows, kept by what each row adds
+ * (`countedAs`), so a push counts again only the rows it rebuilt. A
+ * project's counts are a new object whenever they move: a board already
+ * built, and perhaps not yet sent, holds the ones before.
  */
+export class ProjectCounts {
+  private readonly shares = new Map<string, { projectId: string; as: (keyof Counts)[] }>();
+  private readonly totals = new Map<string, Counts>();
+
+  of(projectId: string): Counts {
+    return this.totals.get(projectId) ?? NO_COUNTS;
+  }
+
+  count(record: TaskRecord, view: TaskView, cutoff: number): void {
+    this.forget(record.id);
+    const share = { projectId: record.projectId, as: countedAs(record, view, cutoff) };
+    this.shares.set(record.id, share);
+    this.move(share, 1);
+  }
+
+  private forget(id: string): void {
+    const share = this.shares.get(id);
+    if (!share) return;
+    this.shares.delete(id);
+    this.move(share, -1);
+  }
+
+  private move(share: { projectId: string; as: (keyof Counts)[] }, by: 1 | -1): void {
+    if (share.as.length === 0) return;
+    const counts = { ...this.of(share.projectId) };
+    for (const name of share.as) counts[name] += by;
+    this.totals.set(share.projectId, counts);
+  }
+}
+
+/** Each project with its counts (the project index). */
 export function projectViews(
   options: Pick<TaskProtocolOptions, "tasks" | "repos">,
-  all: readonly TaskRecord[],
-  now: number,
-  viewed: (record: TaskRecord) => TaskView,
+  counts: ProjectCounts,
 ): ProjectView[] {
-  const cutoff = now - BOARD_RECENT_MS;
-  const counts = new Map<string, ProjectView["counts"]>();
   const tags = options.tasks.projects.tags.views();
-  for (const record of all) {
-    const entry = counts.get(record.projectId) ?? {
-      needsYou: 0,
-      waitingOnYou: 0,
-      open: 0,
-      active: 0,
-      doneRecent: 0,
-    };
-    counts.set(record.projectId, entry);
-    if (record.status === "open") entry.open += 1;
-    else if (record.status === "active") entry.active += 1;
-    else if (record.status === "done" && (record.closedAt ?? 0) >= cutoff) entry.doneRecent += 1;
-    // Closed work never needs the captain or waits on him (viewOf), so only
-    // live rows are viewed: a long record is mostly closed rows.
-    if (TaskService.isClosed(record)) continue;
-    const view = viewed(record);
-    if (view.flags.needsYou) entry.needsYou += 1;
-    if (view.answerNoteId || view.waitingCardId || (view.requiredAction && view.status === "open"))
-      entry.waitingOnYou += 1;
-  }
   // Scratch first, then repo projects oldest first: a stable order a
   // panel can rely on (the store orders by creation, where Scratch and a
   // repo registered in the same millisecond would tie).
@@ -483,7 +514,9 @@ export function projectViews(
         a.createdAt - b.createdAt ||
         a.id.localeCompare(b.id),
     )
-    .map((project) => projectView(options, project, counts, tags.get(project.id) ?? []));
+    .map((project) =>
+      projectView(options, project, counts.of(project.id), tags.get(project.id) ?? []),
+    );
 }
 
 function tagsOf<T>(tags: readonly T[]): { tags?: T[] } {
@@ -493,7 +526,7 @@ function tagsOf<T>(tags: readonly T[]): { tags?: T[] } {
 function projectView(
   options: Pick<TaskProtocolOptions, "tasks" | "repos">,
   project: ProjectRecord,
-  counts: Map<string, ProjectView["counts"]>,
+  counts: Counts,
   tags: readonly ProjectTagView[],
 ): ProjectView {
   const repos = options.tasks.projects.repositoriesOf(project.id).flatMap((member) => {
@@ -518,7 +551,7 @@ function projectView(
     ...(repos.length > 0 ? { repos } : {}),
     archived: project.archivedAt !== null,
     ...tagsOf(tags),
-    counts: counts.get(project.id) ?? NO_COUNTS,
+    counts,
   };
 }
 
@@ -538,7 +571,7 @@ export function waitChainIn(
   // further along the line is read from the store, as the board holds it.
   const held = (task: TaskRecord) => !graph.edgesOf || graph.edgesOf.has(task.id);
   const blockersOf = (task: TaskRecord) => {
-    if (held(task)) return graph.blockersOf.get(task.id) ?? [];
+    if (held(task)) return graph.blockersOf.get(task.id);
     const from = options.tasks.graph
       .linksTouching([task.id])
       .filter((link) => link.type === "blocks" && link.toId === task.id)
@@ -565,7 +598,7 @@ export function waitChainIn(
   });
 }
 
-export function reviewBuilderOf(record: TaskRecord): string | null {
+export function reviewBuilderOf(record: Pick<TaskRecord, "shape" | "parentId">): string | null {
   return record.shape?.kind === "review" && record.shape.kind_source === "host:review"
     ? record.parentId
     : null;
@@ -601,12 +634,6 @@ function filingMarks(
     foundOn: origin.key || origin.id,
     filingNew: record.captainOpenedAt == null && !TaskService.isClosed(record),
   };
-}
-
-function push(map: Map<string, TaskRecord[]>, key: string, value: TaskRecord): void {
-  const list = map.get(key);
-  if (list) list.push(value);
-  else map.set(key, [value]);
 }
 
 function backlogStopOf(stop: CrewStop | undefined): { backlogStop?: CrewStopView } {

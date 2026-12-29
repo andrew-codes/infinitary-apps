@@ -5,6 +5,9 @@ import { defineConfig } from "@playwright/test";
  * (docs/card-links.md, "Testing the page"). One worker: the containment tests read one collector.
  */
 const engines = ["chromium", "firefox", "webkit"] as const;
+const selected = process.env.SHARE_PAGE_BROWSER;
+const browsers = selected === undefined ? engines : engines.filter((engine) => engine === selected);
+if (browsers.length === 0) throw new Error(`Unknown shared card page browser: ${selected}`);
 const widths = [
   { name: "phone", viewport: { width: 390, height: 844 } },
   { name: "desktop", viewport: { width: 1280, height: 900 } },
@@ -22,7 +25,7 @@ export default defineConfig({
     : [["list"]],
   outputDir: "out/share-page-results",
   use: { trace: "retain-on-failure" },
-  projects: engines.flatMap((engine) =>
+  projects: browsers.flatMap((engine) =>
     widths.map((width) => ({
       name: `${engine}-${width.name}`,
       use: { browserName: engine, viewport: width.viewport },

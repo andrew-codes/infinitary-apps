@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "batch-writes-during-long-pass",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Work for a batch no longer waits while the batch is being put together",
+      "body": "When a project merges in batches and the computer is busy, putting a batch together or reading its checks could take many minutes. Until it ended, a crewmate could not confirm its change, show its merge card or declare a held batch's fix, and gave up after two minutes. Those now go through while the batch reads or combines, and so do your approvals and Pause. A change you approve while a batch is being put together goes in the next one, and a change you withdraw then is left out.",
+      "noPicture": "Nothing on screen changes: what a crewmate or you ask of a batch is recorded sooner.",
+      "noDocsSite": "No docs site page describes the order in which a batch takes the work asked of it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

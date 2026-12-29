@@ -5,9 +5,9 @@ import { openInMemoryDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
 import type { AutomationOrigin } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
-import { withAskAttribution } from "./askAttribution";
+import { callSource, withAskAttribution } from "./askAttribution";
 import { AskCapture, type TurnOrigin } from "./askCapture";
-import { creditedAsks } from "./takeBack";
+import { takenBackOf } from "./takeBack";
 
 // INF-2010: unrelated work in the same turn must not acquire the captain's
 // prototype request. Exercise the shared action boundary, not text matching.
@@ -332,8 +332,7 @@ describe("a filing's one source", () => {
 // "" is saved in no captain message's delivery record": an action is saved
 // for the messages its ask_id names; for none when it gives ask_id "", or an
 // origin and no ask_id; and for every message the turn read only when it
-// names neither. The take-back gate counts a call for the same messages, a
-// list-form ask_id's included. Checked in every combination of three tools,
+// names neither. Checked in every combination of three tools,
 // up to two read messages, one run or one card choice read, seven ask_id
 // forms and four origin forms.
 describe("the messages an action's delivery is saved for", () => {
@@ -358,6 +357,7 @@ describe("the messages an action's delivery is saved for", () => {
     const capture = new AskCapture(tasks, undefined, () => sources);
     const first = capture.open({ text: "where are we on the phone layout?" });
     const second = capture.open({ text: "and the tablet one?" });
+    expect(tasks.capture.takeBack(second.id)).toBe(true);
     let cases = 0;
     const ran = { empty: 0, loneOrigin: 0, omitted: 0, named: 0 };
     let refused = 0;
@@ -420,7 +420,11 @@ describe("the messages an action's delivery is saved for", () => {
                 const expected =
                   named.length > 0 ? named : asks === "empty" || origin ? [] : [...readSet];
                 expect(credited, label).toEqual(expected);
-                expect(creditedAsks(params, readSet), label).toEqual(credited);
+                const before = capture.credited(readSet, callSource(params));
+                expect(before, label).toEqual(credited);
+                expect(takenBackOf(tasks, before), label).toBe(
+                  expected.includes(second.id) ? second.id : undefined,
+                );
                 if (read.length === 0) continue;
                 if (named.length > 0) ran.named += 1;
                 else if (asks === "empty") ran.empty += 1;

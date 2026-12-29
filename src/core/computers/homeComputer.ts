@@ -10,15 +10,18 @@ import type {
   ForgeSignInFlow,
   ForgesView,
 } from "@shared/forges";
+import type { ModelCheck } from "@shared/modelCheck";
 import type { ProviderView } from "@shared/providers";
 import { CLAUDE_PROVIDER_ID, isOneActiveProvider, keepsOneAccount } from "@shared/providers";
 import type { QuotaSnapshotView, RoutingSettings } from "@shared/quota";
 import type { AntigravityMoved, LimitRefusal } from "@shared/signIns";
+import { installClient, missingClients } from "../accounts/clientSetup";
 import type { AccountVault } from "../pi/accountVault";
 import type { ManagedPolicyOwner } from "../policy/managedPolicy";
 import { customTokenConnectionsWithoutReader } from "../quota/readerless";
 import type { AccountChange, Computer, SignInBridge, SignInsNow } from "./computers";
 import type { ComputerCopiesSide } from "./copies";
+import type { ComputerFoldersSide } from "./folders";
 import { computerForgesOf, type ServedLists, servedLists, signInsReport } from "./signInsReport";
 
 /**
@@ -79,11 +82,15 @@ export type HomeComputerOptions = {
     refusedForLimit: () => readonly LimitRefusal[];
   };
   upkeep: HomeUpkeep;
+  /** Check for new models on one of its own accounts (`AccountStore.checkAccount`). */
+  checkModels: (accountId: string) => Promise<ModelCheck>;
   /** Read at each change: the first-run gate starts after the port does. */
   firstRun: () => { reconcile: () => unknown };
   now: () => number;
   /** Its own working copies (`homeCopies`). */
   copies: ComputerCopiesSide;
+  /** Its own folders, read by its files reach (`homeFolders`). */
+  folders: ComputerFoldersSide;
   /** Its own administrator's policy, read where it lives. */
   policy: Pick<ManagedPolicyOwner, "current">;
   /** What this start's move onto one Antigravity account did (`AntigravityHome.moved`). */
@@ -110,12 +117,14 @@ export function homeComputer(options: HomeComputerOptions): Computer {
     reach: () => "here",
     supports: () => true,
     signIns: {
+      clients: { missing: missingClients, install: installClient },
       now: () => nowHere(options),
       said,
       // Its own sign-ins are read in place, so asking now is reading them.
       fresh: said,
       set: (change) => setHere(options, change),
       checkReader: (command) => options.homeQuota.checkReader(command),
+      checkModels: (accountId) => options.checkModels(accountId),
       add: (providerId, type, addOptions, bridge) =>
         addHere(options, providerId, type, addOptions, bridge),
       signIn: (accountId, signInOptions, bridge) =>
@@ -149,6 +158,7 @@ export function homeComputer(options: HomeComputerOptions): Computer {
     },
     policy: () => options.policy.current(),
     copies: options.copies,
+    folders: options.folders,
   };
 }
 
@@ -161,18 +171,23 @@ function nowHere(options: HomeComputerOptions): SignInsNow {
       const claude = account.providerId === CLAUDE_PROVIDER_ID;
       const antigravity = account.providerId === ANTIGRAVITY_PROVIDER_ID;
       const organization = claude ? vault.organizationSync(account.id) : undefined;
+      let onTerminalLogin: boolean | undefined;
       return {
         id: account.id,
         providerId: account.providerId,
         label: account.label,
         enabled: account.enabled,
         kind: account.kind,
-        onTerminalLogin:
-          (claude && vault.binding(account.id).via === "default-login") ||
-          // With one account there is no folder of its own to move into.
-          (antigravity &&
-            !keepsOneAccount(ANTIGRAVITY_PROVIDER_ID) &&
-            vault.binding(account.id).via === "antigravity-login"),
+        // Read when a rule asks, once: a Claude account's binding opens its folder record on disk.
+        get onTerminalLogin() {
+          onTerminalLogin ??=
+            (claude && vault.binding(account.id).via === "default-login") ||
+            // With one account there is no folder of its own to move into.
+            (antigravity &&
+              !keepsOneAccount(ANTIGRAVITY_PROVIDER_ID) &&
+              vault.binding(account.id).via === "antigravity-login");
+          return onTerminalLogin;
+        },
         onAccess: claude && vault.accessSync(account.id) !== undefined,
         spent: vault.heldSpent(account.id),
         ...(organization ? { organization } : {}),

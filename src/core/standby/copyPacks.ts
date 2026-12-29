@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { constants, mkdirSync, rmSync } from "node:fs";
-import { copyFile, open, readFile } from "node:fs/promises";
+import { mkdirSync, rmSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HOME_MOVE_ORDERS_IN_FLIGHT } from "@shared/homeMove";
 import {
@@ -11,6 +11,7 @@ import {
   standbyOrders,
 } from "@shared/standby";
 import { Inflight, PACK_BYTES, packBytes } from "../homeMove/packs";
+import { privateCopyApart } from "../storage/privateCopyApart";
 import { type Known, knownFile, knownOf } from "./known";
 
 /** One file of a full copy: where the home reads it, and what the copy is told it is. */
@@ -72,7 +73,7 @@ export class CopySender {
         const own = join(this.way.dir, "clones", randomUUID());
         mkdirSync(join(this.way.dir, "clones"), { recursive: true, mode: 0o700 });
         try {
-          await copyFile(file.abs, own, constants.COPYFILE_FICLONE);
+          await privateCopyApart(file.abs, own);
         } catch {
           return { abs: null };
         }

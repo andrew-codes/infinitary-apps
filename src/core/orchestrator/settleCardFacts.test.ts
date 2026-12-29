@@ -1,3 +1,4 @@
+import { BATCH_CHECK } from "@shared/batches";
 import {
   type Card,
   RISK_DIMENSIONS,
@@ -7,6 +8,7 @@ import {
   type TaskFactsPart,
 } from "@shared/cards";
 import type { ChangePresentation } from "@shared/changePresentation";
+import { namedCheck, redChecks } from "@shared/checkNames";
 import { checkSnapshotState, checkSnapshotSummary } from "@shared/checkSnapshot";
 import {
   checksDuration,
@@ -16,12 +18,14 @@ import {
   checksSpanWords,
 } from "@shared/checksSpan";
 import { inLanguage } from "@shared/i18n/current";
+import { formatTime } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
-import { wordSaidBody } from "@shared/i18n/said";
+import { wordedCardText, wordSaidBody } from "@shared/i18n/said";
 import type { ProjectSettingChange } from "@shared/projectFiles";
 import { projectRunbookId } from "@shared/runbooks";
 import { BATCH_CHECK_WORDS, CHECK_WORDS, REVIEW_WORDS, RUN_WATCH_WORDS } from "@shared/vocabulary";
 import { describe, expect, it } from "vitest";
+import batch3211 from "../../../tests/fixtures/batches/batch-checks-3211.json";
 import {
   SHORT_VALIDATION_MANIFEST,
   SHORT_VALIDATION_SECTION,
@@ -39,7 +43,7 @@ import { seedProject } from "../workspace/seedProject";
 import { CardService } from "./cardService";
 import { CHECK_VERDICT_WORDS } from "./checkVerdicts";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
-import { RUN_WATCH_TICK_MS, type RunReading, RunWatcher } from "./runWatch";
+import { type RunReading, RunWatcher } from "./runWatch";
 import {
   emittedSettleFacts,
   heldLine,
@@ -49,6 +53,8 @@ import {
   settleFactsTargetOf,
 } from "./settleCardFacts";
 import { filledSections } from "./storySections";
+
+const MINUTE = 60_000;
 
 /**
  * INF-3220: a merge card's Checks state read passed while the crewmate held
@@ -67,6 +73,14 @@ const HEAD = "5b69b7e32257d7e49adb27d02ea21019ca45d3f4";
 const EARLIER = "9c551a6d0b2f4e1a8c3d5b7e9f1a2c4e6b8d0f13";
 const RUN = 42_556_230_196;
 const PAGE = `https://github.com/infinitary-labs/infinitary/actions/runs/${RUN}`;
+
+/** The strip's text as a window in `language` draws it. */
+const drawn = (language: string, html: string) =>
+  inLanguage(language, () => wordSaidBody(html).body)
+    .replace(/<template[^>]*><\/template>/g, "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 function phoneRun(head: string, iPhone: string): RunReading {
   const job = (id: number, name: string, status: string, conclusion: string | null) =>
@@ -152,8 +166,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
 
     await watcher.poll(now);
     // Read every minute while the device jobs wait: the wait keeps its start.
-    for (now += RUN_WATCH_TICK_MS; now < iPhoneStarted; now += RUN_WATCH_TICK_MS)
-      await watcher.poll(now);
+    for (now += MINUTE; now < iPhoneStarted; now += MINUTE) await watcher.poll(now);
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -166,7 +179,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
     reading = phoneRun(HEAD, "in_progress");
     const started = now;
     await watcher.poll(now);
-    now += 5 * RUN_WATCH_TICK_MS;
+    now += 5 * MINUTE;
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -228,7 +241,7 @@ describe("a merge card's status line (INF-3709)", () => {
           name: "phone",
           attempt: 1,
           since: readAt,
-          nextAt: now + RUN_WATCH_TICK_MS,
+          nextAt: now + MINUTE,
           reading: { head: HEAD, url: PAGE, state: "queued", since: readAt, at: now - 60_000 },
         },
       ],
@@ -299,8 +312,10 @@ describe("a merge card's status line (INF-3709)", () => {
     // In the open the state says one word and its age, never the counts.
     expect(state?.words).not.toContain("skipped");
     // The same words stand on the line a keyboard's focus shows under the states.
-    expect(html).toContain(
-      `<span class="inf-foot-rest" data-rest="checks" aria-hidden="true">${rest}</span>`,
+    expect(html).toMatch(
+      new RegExp(
+        `<span class="inf-foot-rest" data-rest="checks" aria-hidden="true" data-inf-said-sentence="[^"]+">${rest}</span>`,
+      ),
     );
   });
 
@@ -331,7 +346,168 @@ describe("a merge card's status line (INF-3709)", () => {
     expect(tag("review")).toContain('tabindex="0"');
     // The run's words are a link to its page, which is the Tab stop.
     expect(tag("run")).not.toContain("tabindex");
-    expect(strip()).toContain(`<a href="${PAGE}">${RUN_WATCH_WORDS.queued} for`);
+    expect(strip()).toMatch(
+      new RegExp(`<a href="${PAGE}"><span data-inf-said="[^"]+">${RUN_WATCH_WORDS.queued} for`),
+    );
+  });
+
+  // INF-17000: the times, the words on rest and the Review state show in the
+  // reader's language too; the English saved beside them is unchanged.
+  it("words its times, its words on rest and the Review state in German and Japanese", () => {
+    const html = strip();
+    const time = (at: number) => formatTime(at, { hour: "numeric", minute: "2-digit" });
+    const de = drawn("de", html);
+    expect(de).toContain("Review Anmerkungen");
+    expect(de).toContain("Anmerkungen 5b69b7e · Risiko mittel. one production line moves.");
+    expect(de).toContain("phone seit 4 Min. eingereiht");
+    expect(de).toContain(
+      "Angeforderter Lauf 42556230196 bei 5b69b7e, den die App beobachtet; gelesen vor 1 Min.",
+    );
+    expect(de).toContain("Überprüfungen erfolgreich · vor 10 Min.");
+    expect(de).toContain(
+      inLanguage(
+        "de",
+        () =>
+          `3 übersprungen · 1 erfolgreich in 7 Min. · gestartet ${time(startedAt)} · gelesen ${time(readAt)}`,
+      ),
+    );
+    const titles = inLanguage("de", () => wordSaidBody(html).body);
+    expect(titles).toContain(
+      'title="Anmerkungen 5b69b7e · Risiko mittel. one production line moves."',
+    );
+    const ja = drawn("ja", html);
+    expect(ja).toContain("レビュー 指摘あり");
+    expect(ja).toContain("phone 4分待機中");
+    expect(ja).toContain("チェック 合格 · 10分前");
+    expect(ja).toContain("指摘あり 5b69b7e · リスク 中。 one production line moves.");
+  });
+
+  it("keeps every word's English as saved, the words the crew and an English window read", () => {
+    const html = inLanguage("de", () => strip());
+    expect(inLanguage("en", () => wordSaidBody(html).body)).toBe(html);
+    expect(drawn("en", html)).toContain("phone queued for 4m");
+    expect(drawn("en", html)).toContain("Checks passed · 10m ago");
+  });
+});
+
+// INF-17000: the strip's other states and the line under a check main fails
+// too show in the reader's language. The reading is a queued change the
+// captain's words let past its checks for this version, its batch check
+// failed with the batch's own words, a review open, and its checks failing
+// on main as well.
+describe("a merge card's other states in the reader's language", () => {
+  const now = Date.parse("2026-12-23T18:00:00Z");
+  const check = "unit-tests";
+  const strip = (fields: Parameters<typeof seedDelivery>[2] = {}) => {
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, strict: true, now: () => now });
+    seedTask(tasks, { id: "t1", title: "Read dates with a time zone", status: "completed" });
+    seedDelivery(tasks, "t1", {
+      mode: "queue-pr",
+      headSha: HEAD,
+      ci: "red",
+      ciAt: now - 60_000,
+      checks: {
+        headSha: HEAD,
+        absenceDeclared: false,
+        items: [
+          { name: check, state: "failure" as const },
+          { name: BATCH_CHECK, state: "failure" as const },
+        ],
+      },
+      mainChecks: {
+        head: HEAD,
+        sha: EARLIER,
+        at: now - 5 * 60_000,
+        items: [{ name: check, state: "failure" as const }],
+      },
+      ciRepair: { failures: [{ headSha: HEAD, checks: [check] }], diagnoses: [], repairs: [] },
+      queueStatus: {
+        head: HEAD,
+        kind: "failed",
+        words: "The batch's checks failed on its own version.",
+        link: "https://github.com/acme/meter/pull/40",
+      },
+      override: {
+        words: "Merge it once the batch passes.",
+        holds: ["checks"],
+        until: "version",
+        head: HEAD,
+        at: now - 60_000,
+      },
+      ...fields,
+    });
+    const facts = new SettleFacts(
+      { tasks, repos: { get: () => undefined } } as unknown as CrewSupervisorOptions,
+      { now: () => now, taskDelivery: () => "queue-pr", reviewOpen: () => true },
+    );
+    return facts.strip("t1") ?? "";
+  };
+
+  it("words the batch check, the open review and the override in German and Japanese", () => {
+    const html = strip();
+    const de = drawn("de", html);
+    expect(de).toContain("Sammelprüfung fehlgeschlagen Ausnahme die Überprüfungen");
+    expect(de).toContain("The batch's checks failed on its own version. Lauf öffnen");
+    expect(de).toContain("Review offen");
+    expect(de).toContain(
+      "Wegen deiner Worte halten diese Punkte diese Version nicht mehr zurück: die Überprüfungen. Sie lauten: „Merge it once the batch passes.“",
+    );
+    const ja = drawn("ja", html);
+    expect(ja).toContain("一括チェック 失敗 保留の解除 チェック");
+    expect(ja).toContain("The batch's checks failed on its own version. 実行を開く");
+    expect(ja).toContain("レビュー 進行中");
+  });
+
+  it("words the line under a check main fails too in German and Japanese", () => {
+    const html = strip();
+    expect(drawn("de", html)).toContain(
+      "Der neueste Lauf dieser Überprüfung auf dem Hauptbranch ist ebenfalls fehlgeschlagen, bei 9c551a6, gelesen vor 5 Min.;",
+    );
+    expect(drawn("ja", html)).toContain(
+      "メインブランチでのこのチェックの最新の実行も 9c551a6 で失敗しました（取得：5分前）。",
+    );
+  });
+
+  it("says a reading of another version is not read for this one, in German and Japanese", () => {
+    const html = strip({ headSha: EARLIER, override: undefined, queueStatus: undefined });
+    expect(drawn("en", html)).toContain("not read for this version");
+    expect(drawn("de", html)).toContain("für diese Version nicht gelesen");
+    expect(drawn("ja", html)).toContain("このバージョンでは未取得");
+  });
+
+  it("says how long a run has waited in its CI's queue, in German and Japanese", () => {
+    const queuedAt = now - 40 * 60_000;
+    const html = strip({
+      ci: "pending",
+      checks: {
+        headSha: HEAD,
+        absenceDeclared: false,
+        items: [{ name: check, state: "pending" as const, queued: true as const, queuedAt }],
+      },
+      mainChecks: undefined,
+      ciRepair: undefined,
+      queueStatus: undefined,
+      override: undefined,
+    });
+    expect(drawn("en", html)).toContain("Checks waiting in its CI's queue for 40m");
+    expect(drawn("de", html)).toContain(
+      "Überprüfungen wartet seit 40 Min. in der Warteschlange seiner CI",
+    );
+    expect(drawn("ja", html)).toContain("チェック CI のキューで40分待機中");
+    const time = (at: number) => formatTime(at, { hour: "numeric", minute: "2-digit" });
+    expect(drawn("de", html)).toContain(
+      inLanguage("de", () => `Gestartet ${time(queuedAt)} · gelesen ${time(now - 60_000)}`),
+    );
+  });
+
+  it("keeps every word's English as saved", () => {
+    const html = inLanguage("de", () => strip());
+    expect(inLanguage("en", () => wordSaidBody(html).body)).toBe(html);
+    expect(drawn("en", html)).toContain("Batch check failed Override the checks");
+    expect(drawn("en", html)).toContain(
+      "Your words pass the checks for this version: &quot;Merge it once the batch passes.&quot;",
+    );
   });
 });
 
@@ -540,7 +716,8 @@ describe("a merge card's review draft (INF-8759 piece 2)", () => {
 // ran there in its details.
 describe("a merge card's batch check for a change sent back before (INF-5097)", () => {
   const now = Date.parse("2026-11-19T09:00:00Z");
-  const strip = () => {
+  type QueueStatus = NonNullable<Parameters<typeof seedDelivery>[2]["queueStatus"]>;
+  const strip = (status: Partial<QueueStatus> = {}) => {
     const db = openInMemoryDatabase();
     const tasks = new TaskService({ db, strict: true, now: () => now });
     seedTask(tasks, { id: "t1", title: "Read dates with a time zone", status: "completed" });
@@ -552,7 +729,10 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
       checks: {
         headSha: HEAD,
         absenceDeclared: false,
-        items: [{ name: "typecheck-lint-build", state: "success" as const }],
+        items: [
+          { name: "typecheck-lint-build", state: "success" as const },
+          ...(status.kind ? [{ name: BATCH_CHECK, state: "failure" as const }] : []),
+        ],
       },
       queueStatus: {
         head: HEAD,
@@ -580,6 +760,7 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
             change: "#35",
           },
         ],
+        ...status,
       },
     });
     const facts = new SettleFacts(
@@ -594,11 +775,153 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
     expect(html).toMatch(
       new RegExp(`data-fact="batch" data-level="warn"[^>]*>.*?${BATCH_CHECK_WORDS.sentBack(3)}`),
     );
-    expect(html).toContain(
-      `<details class="inf-foot-why" data-history="batch"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
-        `<li><a href="https://github.com/acme/meter/pull/31">#31</a>: Its date test fails on the batch's version. ${BATCH_CHECK_WORDS.neverRan(["journeys", "browser-tests"])}</li>` +
+    // Each of the app's own words carries its fact, so a window words it in its own language.
+    expect(html.replace(/ data-inf-said="[^"]*"/g, "")).toContain(
+      `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
+        `<li><a href="https://github.com/acme/meter/pull/31">#31</a>: Its date test fails on the batch's version. <span>${BATCH_CHECK_WORDS.neverRan(["journeys", "browser-tests"])}</span></li>` +
         "<li>#33: Its repair still fails the leap-year &lt;date&gt; test.</li>" +
-        `<li>#35: Its repair breaks the export of dates. ${BATCH_CHECK_WORDS.neverRanUnknown}</li></ul></details>`,
+        `<li>#35: Its repair breaks the export of dates. <span>${BATCH_CHECK_WORDS.neverRanUnknown}</span></li></ul></details>`,
+    );
+    expect(drawn("de", html)).toContain(
+      "3-mal aus seinem Bündel zurückgeschickt #31 : Its date test fails on the batch's version. Dort nie gelaufen: journeys, browser-tests.",
+    );
+  });
+
+  it("says which check of a batch of one failed first, and its whole name on rest", () => {
+    const [first = "", second = ""] = batch3211.failed;
+    const html = strip({
+      kind: "failed",
+      words: `The batch's checks failed: ${batch3211.failed.join(", ")}`,
+      checks: namedCheck(redChecks([first, second], [], first)),
+    });
+    const [, line = ""] = /data-why="batch">(.*?)<\/p>/s.exec(html) ?? [];
+    expect(line.replace(/<[^>]+>/g, "")).toBe("Code checks and build (Linux) failed first");
+    expect(html).toContain(
+      `<span class="inf-foot-rest" data-rest="batch" aria-hidden="true">${first}</span>`,
+    );
+  });
+});
+
+// Intent: the batch check's kept words are served to the crew in English (INF-16706,
+// docs/i18n.md, "What stays English"), while a person keeps reading the next batch's time
+// on the merge card in their own form, and since INF-17000 the whole line in their own
+// language.
+describe("a merge card's batch check for a change waiting in line under the batch gap", () => {
+  const now = new Date(2026, 11, 22, 12, 40).getTime();
+  const startsAt = new Date(2026, 11, 22, 14, 5).getTime();
+  const strip = () => {
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, strict: true, now: () => now });
+    seedTask(tasks, { id: "t1", title: "Read dates with a time zone", status: "completed" });
+    seedDelivery(tasks, "t1", {
+      mode: "queue-pr",
+      headSha: HEAD,
+      ci: "pending",
+      ciAt: now,
+      checks: {
+        headSha: HEAD,
+        absenceDeclared: false,
+        items: [
+          { name: "typecheck-lint-build", state: "success" as const },
+          { name: BATCH_CHECK, state: "pending" as const },
+        ],
+      },
+      queueStatus: {
+        head: HEAD,
+        kind: "waiting",
+        words: "Waiting for the batch check; the next batch starts at 2:05 PM",
+        startsAt,
+      },
+    });
+    const facts = new SettleFacts(
+      { tasks, repos: { get: () => undefined } } as unknown as CrewSupervisorOptions,
+      { now: () => now, taskDelivery: () => "queue-pr", reviewOpen: () => false },
+    );
+    return facts.strip("t1") ?? "";
+  };
+
+  it("says the time on rest as the person's language writes it", () => {
+    const html = strip();
+    const drawn = inLanguage("de", () => wordSaidBody(html).body);
+    expect(drawn).toMatch(
+      /<span class="inf-foot-rest" data-rest="batch" aria-hidden="true" data-inf-said-sentence="[^"]+">Wartet auf die Sammelprüfung; das nächste Bündel startet um 14:05<\/span>/,
+    );
+    expect(drawn).toContain(
+      'title="Wartet auf die Sammelprüfung; das nächste Bündel startet um 14:05"',
+    );
+    expect(drawn).not.toContain("2:05 PM");
+  });
+});
+
+// Intent: on a merge card in any catalog language, the host's Not now, Review
+// carefully and Merge anyway buttons and its strip's words (Checks failed, Not
+// diagnosed yet, Quick rigor) show in the reader's language (INF-16965), while
+// the strip as saved and served keeps the English the crew reads (docs/i18n.md,
+// "Saved facts"). The reading is a real merge card's: the Linux branch check
+// failed at the offered version, not yet diagnosed, on a Quick task.
+describe("a merge card's strip in the reader's language", () => {
+  const now = Date.parse("2026-12-23T18:00:00Z");
+  const check = "Branch push · Code, build, affected tests and critical path (Linux)";
+  const strip = () => {
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, strict: true, now: () => now });
+    seedTask(tasks, {
+      id: "t1",
+      title: "Translate the merge card's other host buttons",
+      status: "completed",
+    });
+    tasks.updateFields("t1", { policies: { rigor: "quick" } }, "firstmate");
+    seedDelivery(tasks, "t1", {
+      mode: "queue-pr",
+      headSha: HEAD,
+      ci: "red",
+      ciAt: now - 60_000,
+      checks: {
+        headSha: HEAD,
+        absenceDeclared: false,
+        items: [{ name: check, state: "failure" as const }],
+      },
+      ciRepair: { failures: [{ headSha: HEAD, checks: [check] }], diagnoses: [], repairs: [] },
+    });
+    const facts = new SettleFacts(
+      { tasks, repos: { get: () => undefined } } as unknown as CrewSupervisorOptions,
+      { now: () => now, taskDelivery: () => "queue-pr", reviewOpen: () => false },
+    );
+    return facts.strip("t1") ?? "";
+  };
+  it("words the checks, the missing diagnosis and the rigor level in German and Japanese", () => {
+    const html = strip();
+    expect(drawn("de", html)).toContain("Überprüfungen fehlgeschlagen");
+    expect(drawn("de", html)).toContain(`Noch nicht diagnostiziert ${check}`);
+    expect(drawn("de", html)).toContain("Sorgfalt: Schnell");
+    expect(drawn("ja", html)).toContain("チェック 失敗");
+    expect(drawn("ja", html)).toContain(`未診断 ${check}`);
+    expect(drawn("ja", html)).toContain("慎重さ：クイック");
+  });
+
+  it("keeps the English as saved, the words the crew reads", () => {
+    const html = inLanguage("de", strip);
+    expect(drawn("en", html)).toContain("Checks failed");
+    expect(drawn("en", html)).toContain(`Not diagnosed yet ${check}`);
+    expect(drawn("en", html)).toContain("Quick rigor");
+    expect(html).not.toContain("Überprüfungen");
+  });
+
+  it("carries the facts the host's own buttons are worded from", () => {
+    const html = strip();
+    const labels = ["Not now", "Review carefully", "Merge anyway"];
+    expect(inLanguage("de", () => labels.map((label) => wordedCardText(label, html)))).toEqual([
+      "Nicht jetzt",
+      "Sorgfältig prüfen",
+      "Trotzdem zusammenführen",
+    ]);
+    expect(inLanguage("ja", () => labels.map((label) => wordedCardText(label, html)))).toEqual([
+      "今はしない",
+      "慎重にレビュー",
+      "そのままマージ",
+    ]);
+    expect(inLanguage("en", () => labels.map((label) => wordedCardText(label, html)))).toEqual(
+      labels,
     );
   });
 });
@@ -1388,7 +1711,7 @@ describe("SettleFacts.strip per-target facts (issue #619)", () => {
 // lines; the Lines cell counts generated files apart and still names them.
 describe("a merge card's Lines cell", () => {
   const now = Date.parse("2026-12-08T20:00:00Z");
-  const linesCell = (generated?: { added: number; deleted: number }) => {
+  const stripOf = (generated?: { added: number; deleted: number }) => {
     const db = openInMemoryDatabase();
     const tasks = new TaskService({ db, strict: true, now: () => now });
     seedTask(tasks, { id: "t1", title: "Greet in French", status: "completed" });
@@ -1408,11 +1731,17 @@ describe("a merge card's Lines cell", () => {
       { tasks, repos: { get: () => undefined } } as unknown as CrewSupervisorOptions,
       { now: () => now, taskDelivery: () => "queue-pr", reviewOpen: () => false },
     );
-    const cell = (facts.strip("t1") ?? "").match(
-      /<span data-fact="lines"(?: title="([^"]*)")?>(.*?<\/span>)<\/span>/,
-    );
+    return inLanguage("en", () => facts.strip("t1") ?? "");
+  };
+  const linesCell = (generated?: { added: number; deleted: number }) => {
+    const strip = stripOf(generated).replace(/ data-inf-said-title="[^"]*"/, "");
+    const cell = strip.match(/<span data-fact="lines"(?: title="([^"]*)")?>(.*?<\/span>)<\/span>/);
     return { open: cell?.[2]?.replace(/<[^>]*>/g, ""), rest: cell?.[1] };
   };
+  const germanRest = (generated?: { added: number; deleted: number }) =>
+    inLanguage("de", () => wordSaidBody(stripOf(generated)).body).match(
+      /<span data-fact="lines" title="([^"]*)"/,
+    )?.[1];
 
   it("names lines in generated files after the written ones", () => {
     expect(linesCell({ added: 602375, deleted: 2906 })).toEqual({
@@ -1423,5 +1752,12 @@ describe("a merge card's Lines cell", () => {
 
   it("shows the written lines alone when no generated file changed", () => {
     expect(linesCell()).toEqual({ open: "+1,530 −214", rest: "+1,530 added · −214 deleted" });
+  });
+
+  it("words the lines on rest in the reader's language", () => {
+    expect(germanRest()).toBe("+1,530 hinzugefügt · −214 gelöscht");
+    expect(germanRest({ added: 602375, deleted: 2906 })).toBe(
+      "+1,530 hinzugefügt · −214 gelöscht · +602,375 hinzugefügt · −2,906 gelöscht in generierten Dateien",
+    );
   });
 });

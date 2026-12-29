@@ -1,5 +1,7 @@
 import { DECISION_CARDS_ENGLISH, decisionCardsFor } from "@shared/decisionCards";
 import { fixedHoldWords } from "@shared/holds";
+import { said, saidLine } from "@shared/i18n/said";
+import { savedPick } from "@shared/modelSlots";
 import { placementRequirementsSchema } from "@shared/placement";
 import { reasoningWordInEnglish } from "@shared/reasoning";
 import { tagExpressionRefusal } from "@shared/tagExpression";
@@ -150,13 +152,14 @@ export function updateTaskFields(
         }),
         updatedAt: at,
       });
+      const line = saidLine(said("recordNoteTaskConfirmationCorrected"));
       writer.addEvent({
         taskId: id,
         at,
         actor,
         kind: "note",
-        text: "The captain corrected the earlier confirmation. This does not reverse work that already continued.",
-        data: { previous: action },
+        text: line.text,
+        data: { previous: action, said: line.said },
         feed: true,
       });
       changes.push("required action reopened; previous confirmation kept in history");
@@ -513,12 +516,22 @@ export function updateTaskFields(
       changes.push(`${words}${from}`);
     }
     if (patch.reasoning !== undefined) {
-      const reasoning = patch.reasoning ?? undefined;
+      // Persistent is kept as Max with its mark, so a version that knows no Persistent runs Max.
+      const saved = patch.reasoning ? savedPick(patch.reasoning) : undefined;
       const current = update.shape ?? record.shape;
-      if (reasoning !== current?.override_reasoning) {
-        update.shape = withShapeKey(current, "override_reasoning", reasoning || undefined);
-        const words = reasoning
-          ? `reasoning ${reasoningWordInEnglish({ level: reasoning }).toLowerCase()}`
+      const wasPersistent =
+        current?.override_persistent === true && current.override_reasoning === "max";
+      if (
+        saved?.level !== current?.override_reasoning ||
+        (saved?.persistent ?? false) !== wasPersistent
+      ) {
+        let shape = withShapeKey(current, "override_reasoning", saved?.level);
+        shape = withShapeKey(shape, "override_persistent", saved?.persistent ? true : undefined);
+        // Naming Persistent anew starts a new time budget; any other effort ends it.
+        shape = withShapeKey(shape, "persistent_since", undefined);
+        update.shape = shape;
+        const words = saved
+          ? `reasoning ${reasoningWordInEnglish({ level: saved.level, ...(saved.persistent ? { persistent: true as const } : {}) }).toLowerCase()}`
           : "reasoning follows Models";
         changes.push(`${words}${from}`);
       }
@@ -709,14 +722,22 @@ export function updateTaskFields(
       if (ref) recordReference(writer, writer.mustGet(id), kind, ref, target, actor, at);
       else writer.references.delete(id, kind);
     }
+    // A verdict is the first mate's own words; any other edit names its changes.
+    const line = update.verdict
+      ? { text: update.verdict }
+      : saidLine(said("recordNoteTaskUpdated", { changes: changes.join(", ") }));
     writer.addEvent({
       taskId: id,
       at,
       actor,
       kind: "note",
-      text: update.verdict ? update.verdict : `updated: ${changes.join(", ")}`,
+      text: line.text,
       data: {
         changes: patch,
+        // `changes` is the whole patch, which can carry the start policy the
+        // task already had; this marks an edit that moved it
+        // (`TaskEventStore.startMoves`).
+        ...("startPolicy" in update ? { startPolicyChanged: true } : {}),
         ...(("goal" in update || "prompt" in update || "intent" in update) &&
         writer.store.specifications.exists()
           ? {
@@ -726,6 +747,7 @@ export function updateTaskFields(
           : {}),
         ...(update.verdict ? { ledger: "verdict" } : {}),
         news: true,
+        ...("said" in line ? { said: line.said } : {}),
       },
       feed: Boolean(update.verdict || patch.policies || patch.runsOn),
     });

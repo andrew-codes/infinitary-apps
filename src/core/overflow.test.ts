@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import {
   initOverflowDir,
   type MessageFile,
   overflowFilePath,
+  removeOverflowFiles,
   withPastedFiles,
 } from "./overflow";
 
@@ -128,4 +129,25 @@ describe("appendOverflow / overflowFilePath", () => {
     appendOverflow(path, "second chunk\n");
     expect(readFileSync(path, "utf8")).toBe("first chunk\nsecond chunk\n");
   });
+});
+
+/**
+ * The ask (INF-17536): a purge leaves no task text here. As for a task's
+ * folder (INF-15303), what refuses removal leaves the rest to go.
+ */
+it("removes every other file past one that refuses, and answers its refusal", async () => {
+  const dir = scratchDir("fm-overflow-test-");
+  initOverflowDir(dir);
+  const held = join(dir, "job-output-held");
+  mkdirSync(held);
+  writeFileSync(join(held, "output.txt"), "48 rivets");
+  chmodSync(held, 0o500);
+  try {
+    capWithOverflow("48 rivets", "crew-status-report", { limit: 2 });
+    capWithOverflow("48 rivets", "task-report", { limit: 2 });
+    expect(await removeOverflowFiles()).toEqual([expect.objectContaining({ code: "EACCES" })]);
+    expect(readdirSync(dir)).toEqual(["job-output-held"]);
+  } finally {
+    chmodSync(held, 0o700);
+  }
 });

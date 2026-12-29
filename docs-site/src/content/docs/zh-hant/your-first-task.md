@@ -1,21 +1,4 @@
 ---
-source:
-  start:
-    "63f61c5cb7a186c3"
-  "#1-say-what-you-want":
-    "b50c11d9c34edf40"
-  "#2-your-first-mate-takes-it":
-    "d40fcd89239331ef"
-  "#3-a-crewmate-does-the-work":
-    "974293cbde085de0"
-  "#4-the-merge-card":
-    "e2cebaa298c2fa5b"
-  "#5-merge-it":
-    "a002dae10d49ad94"
-  "#6-after-the-merge":
-    "77229c584df7e6f0"
-  "#merging-without-asking":
-    "9370703c65490bd4"
 title: 你的第一項任務
 description: 從輸入你想要的東西到合併變更，一步步走完一項任務。
 ---
@@ -49,6 +32,7 @@ description: 從輸入你想要的東西到合併變更，一步步走完一項�
 船員在它自己的專案工作副本裡工作，所以你自己的檔案會保持原樣。
 它工作時，會繞著視窗中央的大副轉。
 船員超過 48 名時，兩條軌道會舒展成一個緩緩旋轉的星系。
+超過 96 名時，星系會變成一張緩緩旋轉的光點網路，每名船員與同一專案中最近的同伴相連。
 關於它正在做什麼的簡短文字，會出現在左側的「動態」裡。
 
 你不需要一直盯著。

@@ -134,10 +134,11 @@ export function batchRunCheckFiles(checkFiles, without) {
 // touches a file it is made of (scripts/windows-paths.ts), and nothing else of
 // the run reads it.
 const WINDOWS_CHECK = ".github/workflows/windows.yml";
+const WINDOWS_TEST_ENTRIES = ".github/windows-tests/";
 
 /**
- * The check files only the Windows check drives: its workflow and the
- * actions that workflow uses by a step's `uses`, which no other file the
+ * The check files only the Windows check drives: its workflow, its test
+ * entries and the actions that workflow uses by a step's `uses`, which no other file the
  * batch's run reads names. A batch that changes only these ran the Windows
  * check on its own version and chose no other part of its check, so main's
  * full check and the alpha's journeys have nothing to redo for it. A file the
@@ -155,7 +156,11 @@ export function windowsOnlyCheckFiles(checkFiles) {
   const own = new Set();
   for (const path of all) {
     if (others.has(path)) continue;
-    if (path === WINDOWS_CHECK || [...used].some((folder) => path === folder || path.startsWith(folder)))
+    if (
+      path === WINDOWS_CHECK ||
+      path.startsWith(WINDOWS_TEST_ENTRIES) ||
+      [...used].some((folder) => path === folder || path.startsWith(folder))
+    )
       own.add(path);
   }
   return own;

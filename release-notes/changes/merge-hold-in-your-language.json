@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "merge-hold-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Activity gives the reason a merge was held in your language",
+      "body": "When the app holds back its own merge of a pull request, Activity now gives the reason in the language you use. Before, the reason was in English in every language. More reasons are named for a project kept on your computer too, such as a crewmate that is still working, where Activity read \"Cannot merge: something went wrong - try again\".",
+      "noPicture": "Only the words of one Activity line change; no layout changes.",
+      "noDocsSite": "No docs site page lists the reasons Activity gives when a merge is refused.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

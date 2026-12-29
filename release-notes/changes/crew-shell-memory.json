@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "crew-shell-memory",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Infinitary no longer runs out of memory on a Mac after many crew commands",
+      "body": "On a Mac, Infinitary used to hold on to a little more memory with every command a Claude crewmate ran, until the task closed. With many busy tasks open, that could fill its memory and close the app within hours. It now lets that memory go after each command, also on a Mac that runs work for another computer once that Mac is updated.",
+      "noPicture": "Nothing on screen changes: the app stays open where it used to close.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

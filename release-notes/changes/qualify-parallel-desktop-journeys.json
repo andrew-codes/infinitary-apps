@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "qualify-parallel-desktop-journeys",
+      "reason": "Changes only the repository's CI journey placement and lane review, not the app."
+    }
+  ]
+}

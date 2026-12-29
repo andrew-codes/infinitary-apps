@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "git-and-door-keys-refused",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates can no longer copy the app's git and connection keys from your other computers",
+      "body": "The files command now blocks the app's own folders by default, including backup and move copies. Crewmates can still read the active record, task files and projects, but can no longer browse other app data.",
+      "noPicture": "No screen changes: a crewmate is refused these files when it asks to copy them.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

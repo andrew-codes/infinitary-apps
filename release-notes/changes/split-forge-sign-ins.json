@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-forge-sign-ins",
+      "reason": "Internal reorganization of the code that keeps sign-ins where projects live; behavior is unchanged."
+    }
+  ]
+}

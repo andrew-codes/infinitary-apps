@@ -43,7 +43,7 @@ internal class PhoneSessionDial(
                 deliver(address, false, runCatching { dialer.open(address) })
             }
         } + if (route == null || tailnet.isEmpty()) emptyList() else listOf(scope.launch {
-            delay(PhoneTailscaleRoutePolicy.TAILSCALE_LEAD_MS)
+            route.lead()
             val proxy = route.proxy(DIAL_LIMIT_MS - PhoneTailscaleRoutePolicy.TAILSCALE_LEAD_MS)
             if (proxy == null) { tailnet.forEach { deliver(it, true, Result.failure(PhoneError.Unavailable)) }; return@launch }
             for (address in tailnet) launch { deliver(address, true, runCatching { dialer.open(address, proxy) }) }

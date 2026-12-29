@@ -5,10 +5,20 @@ import { expect, type Page, test } from "@playwright/test";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import { EARLIER_WORD, EARLIER_WORK, LIVE_WORK, seedEarlierWork } from "../helpers/earlierWork";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
-import { dockBody, expandDock, nowFrame, nowRow, nowRowGroup } from "./rails";
+import { dockBody, expandDock, nowFrame, nowRow, nowRowGroup, recordCard } from "./rails";
+import {
+  boardEntry,
+  boardFocusOn,
+  boardTile,
+  boardViewTab,
+  focusedTileKey,
+  laneKeys,
+  pressInBoard,
+} from "./taskBoard";
 import { focusOn, pressWindowKey } from "./windowKeys";
 
 /**
@@ -24,6 +34,10 @@ import { focusOn, pressWindowKey } from "./windowKeys";
  * A panel whose only tasks are answered questions, as a new profile's
  * welcome is, lists no row, so its page draws nothing: Search tasks still
  * opens the search there, and the words find those answers (FI3-1547).
+ *
+ * Typed words also find finished work by any part of its record, each row
+ * saying where they matched, on the panel and on the task board's Find
+ * (INF-8383's approved plan, part 2).
  */
 
 /** One word of an answered question's title, which the search finds it by. */
@@ -222,6 +236,83 @@ test("Search tasks opens the search in a panel that lists no row, and its words 
     await query.fill(ANSWER_WORD);
     await expect(nowRow(page, key)).toHaveCount(1);
     expect(await nowRowGroup(page, key)).toBe("earlier");
+  } finally {
+    await launched.close();
+  }
+});
+
+test("typed words find finished work by any part of its record, each row saying where, on the panel and the board", async () => {
+  test.setTimeout(120_000);
+  const userDataDir = scratchDir("infinitary-tasks-search-words-");
+  const db = openDatabase(userDataDir);
+  let at = Date.now() - 12 * 24 * 60 * 60_000;
+  const now = () => (at += 1_000);
+  const tasks = new TaskService({ db, strict: true, now });
+  seedEarlierWork(db, tasks, now);
+  const keyOf = (id: string) => tasks.get(id)?.key ?? "";
+  const keys = Object.fromEntries(
+    Object.entries(EARLIER_WORK).map(([place, { id }]) => [place, keyOf(id)]),
+  );
+  const liveKey = keyOf(LIVE_WORK.id);
+  db.close();
+  const launched = await launchApp({ userDataDir });
+  const { app, page } = launched;
+  const lines: Record<string, RegExp> = {
+    goal: /^In its goal · Pick between parquet/,
+    report: /^In a report · …Columnar parquet came out/,
+    card: /^In a card · .*parquet files on the storage box/,
+    "card answer": /^In your answer · .*Use parquet, one file/,
+    "captain's message": /^In your message · .*old parquet exports/,
+    "thread reply": /^In a reply · Count the parquet files/,
+  };
+  try {
+    await expandDock(page, "now");
+    await pressWindowKey(app, "f", ["meta", "shift"]);
+    const query = nowFrame(page).locator("[data-now-query]");
+    await expect(query).toBeFocused();
+
+    await test.step("the panel lists each finished task with where its words matched, and no live task", async () => {
+      await query.fill(EARLIER_WORD);
+      await expect.poll(async () => (await listedKeys(page)).length).toBe(7);
+      expect(new Set(await listedKeys(page))).toEqual(new Set(Object.values(keys)));
+      expect(await nowRow(page, liveKey).count()).toBe(0);
+      for (const [place, line] of Object.entries(lines)) {
+        const row = nowRow(page, keys[place] ?? "");
+        await expect(row.locator("[data-now-match]")).toHaveText(line);
+        expect(await nowRowGroup(page, keys[place] ?? "")).toBe("earlier");
+      }
+      await expect(nowRow(page, keys.title ?? "").locator("[data-now-match]")).toHaveCount(0);
+    });
+
+    await test.step("the keyboard goes from the words to the rows, and Enter opens one", async () => {
+      const [first, second] = await listedKeys(page);
+      await focusOn(query);
+      await page.keyboard.press("ArrowDown");
+      await expect(nowRow(page, first ?? "")).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(nowRow(page, second ?? "")).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(recordCard(page)).toBeVisible();
+    });
+
+    await test.step("Find on the task board lists the same finds in Earlier matches", async () => {
+      await pressWindowKey(app, "b", ["meta"]);
+      const find = boardEntry(page).locator("[data-board-find]");
+      await focusOn(find);
+      await expect.poll(() => boardFocusOn(page, find)).toBe(true);
+      await find.fill(EARLIER_WORD);
+      await expect(boardViewTab(page, "earlier")).toBeVisible();
+      await pressInBoard(boardViewTab(page, "earlier"));
+      await expect.poll(async () => (await laneKeys(page, "earlier")).length).toBe(7);
+      for (const [place, line] of Object.entries(lines))
+        await expect(boardTile(page, keys[place] ?? "").locator("[data-board-match]")).toHaveText(
+          line,
+        );
+      const [first] = await laneKeys(page, "earlier");
+      await focusOn(find);
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(() => focusedTileKey(page)).toBe(first);
+    });
   } finally {
     await launched.close();
   }

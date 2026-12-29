@@ -57,6 +57,18 @@ test("every Activity line reads in full beside the panel; keys and collapsed hea
       (line) => line.taskKey === task.key && line.event === "report",
     );
     if (!recorded) throw new Error("The task's report did not reach the feed");
+    // The captain's pick of lines that say what happened (candidate 11 of the practice audit):
+    // the report's own words from their start, on two lines.
+    expect(recorded.text).toMatch(/^The release notes now group/);
+    const lines = await line.locator("[data-feed-line]").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        (el.clientHeight - Number.parseFloat(style.paddingTop)) /
+        Number.parseFloat(style.lineHeight)
+      );
+    });
+    expect(lines).toBeGreaterThan(1.5);
+    expect(lines).toBeLessThan(2.1);
     const summary = page.locator("[data-line-summary]:not([aria-hidden])");
     await restOnWords(page, line);
     await expect(summary.locator("[data-line-summary-text]")).toHaveText(recorded.text);

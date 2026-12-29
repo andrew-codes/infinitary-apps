@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-words-weak-link-test",
+      "reason": "Adds iPhone and Android tests that speak on a call while a long card list arrives; nothing in the apps changes."
+    }
+  ]
+}

@@ -9,8 +9,8 @@ import {
   parsePairingLink,
   splitDialAddress,
 } from "@shared/devices";
-import * as m from "@shared/i18n/messages.generated";
 import { REMOTE_ACCESS_DISABLED_REASON } from "@shared/managedPolicy";
+import { remoteAllowsLine } from "@shared/remoteAccessWords";
 import type { WebSocket } from "ws";
 import { isLoopback, isThisMachine, LOOPBACK_ADDRESS } from "../connection/addresses";
 import {
@@ -24,7 +24,7 @@ import {
 } from "../devices/dial";
 import { HomeLink } from "../devices/homeLink";
 import { type Joined, JoinedHome } from "../devices/joinedHome";
-import { readInstalled } from "./background";
+import { automaticStartupOf, readInstalled } from "./background";
 import type { CleanUpResult } from "./cleanUp";
 import { adoptWindowGrant } from "./fromWindow";
 import { homePlace } from "./homePlace";
@@ -646,15 +646,13 @@ async function inBackground(options: JoinOptions, kept: string | null): Promise<
   )
     await hearHome(grant, {
       ...joinHearing(options),
-      automaticStartup: result === "running" ? "available" : result,
+      automaticStartup: automaticStartupOf(result),
     });
   return result;
 }
 
 function restricted(io: HelperIO): Refused {
-  return refuser(io)(REMOTE_ACCESS_DISABLED_REASON, [
-    `${m.settingsPolicyHeading()} · ${m.settingsPolicyRemote()}: ${m.settingsPolicyRemoteOff()}`,
-  ]);
+  return refuser(io)(REMOTE_ACCESS_DISABLED_REASON, [remoteAllowsLine([])]);
 }
 
 function linkRefused(io: HelperIO, error: unknown, place: HomePlace): Refused {

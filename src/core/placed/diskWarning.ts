@@ -25,6 +25,11 @@ export type DiskComputerSample = {
   resourceOnlyEpoch?: string;
 };
 export type DiskWarningVolume = DiskResources["volumes"][number];
+/** The disks to warn of, each as its pressure found it: a disk with too few samples yet reads `unknown`, and is none. */
+export const disksUnderPressure = (volumes: readonly DiskWarningVolume[]): DiskWarningVolume[] =>
+  volumes
+    .map((volume) => (volume.qualifying ? { ...volume, ...volume.qualifying } : volume))
+    .filter(({ state }) => state === "low" || state === "filling");
 const clearName = (id: string) => `${CLEAR}${id.slice(WARNING.length)}`;
 
 /** The home tells one episode per computer, including across a restart. */
@@ -105,9 +110,7 @@ export class DiskWarning {
       if (open && (!last || last.epoch !== sample.epoch || at - last.at > MAX_SAMPLE_GAP))
         open.quietSince = undefined;
       this.last.set(computerId, { epoch: sample.epoch, sequence: sample.sequence, at });
-      const pressure = sample.disk.volumes
-        .map((volume) => (volume.qualifying ? { ...volume, ...volume.qualifying } : volume))
-        .filter(({ state }) => state === "low" || state === "filling");
+      const pressure = disksUnderPressure(sample.disk.volumes);
       const acknowledge = () => {
         const volumes = sample.disk?.volumes
           .filter((volume) => volume.qualifying && !volume.diagnosing)

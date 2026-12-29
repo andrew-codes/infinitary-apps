@@ -30,6 +30,7 @@ import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { presentationCardBody, presentationContentHash, presentationMarkdown } from "../forge";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
+import { TIMELINE_CAP } from "../tasks/timelineCompaction";
 import { seedProject } from "../workspace/seedProject";
 import type { WatchedReading } from "./checkWatch";
 import { SUPERVISOR_STEER } from "./crewRuntime";
@@ -259,6 +260,35 @@ function merges(card: Card | undefined) {
   return (card?.actions ?? []).filter((action) => mergeEffectOf(action));
 }
 
+/** Reports, which compaction never folds, past the cap: every other line folds in the write that adds it. */
+function longTimeline(tasks: TaskService, taskId: string) {
+  for (let index = 0; index <= TIMELINE_CAP; index += 1)
+    tasks.turns.recordReport(taskId, { text: `Night reading ${index + 1} of the meter is in.` });
+}
+
+/** Every order of one to `longest` of these, repeats included. */
+function ordersOf<T>(values: readonly T[], longest: number): T[][] {
+  let ending: T[][] = [[]];
+  const orders: T[][] = [];
+  for (let length = 1; length <= longest; length += 1) {
+    ending = ending.flatMap((order) => values.map((value) => [...order, value]));
+    orders.push(...ending);
+  }
+  return orders;
+}
+
+/** Counts the rechecks, and ends a run of them that would never end. */
+function boundedRechecks(cards: { recheckHeld(reason?: "idle"): void }): () => number {
+  const original = cards.recheckHeld.bind(cards);
+  let rechecks = 0;
+  vi.spyOn(cards, "recheckHeld").mockImplementation((reason) => {
+    rechecks += 1;
+    if (rechecks > 50) throw new Error("recheckHeld runs in a loop");
+    original(reason);
+  });
+  return () => rechecks;
+}
+
 describe("a reworked merge card's return (INF-6241)", () => {
   // INF-6224's record: the captain asked for a change under the merge card;
   // the crewmate answered in the thread, pushed from its shell and ended its
@@ -304,7 +334,7 @@ describe("a reworked merge card's return (INF-6241)", () => {
     // its strip reads the new version's checks as running.
     const halfWay = at.onStage();
     expect(halfWay?.body).toMatch(
-      /data-fact="checks" data-level="waiting"[^>]*>.*?<span class="inf-foot-v">running<\/span>/,
+      /data-fact="checks" data-level="waiting"[^>]*>.*?<span class="inf-foot-v"><span data-inf-said="[^"]+">running<\/span>/,
     );
     expect(halfWay?.body).toContain(
       `Requested run 42551000001 at ${PUSHED.slice(0, 7)}, which the app watches`,
@@ -373,6 +403,80 @@ describe("a reworked merge card's return (INF-6241)", () => {
     expect(at.reads).toEqual([PUSHED]);
     expect(rechecks).toBeLessThan(10);
     expect(at.held()).toBe(true);
+  });
+
+  // The captain's report of Dec 25, 2026 and #1784: once the lines
+  // compaction never folds fill a timeline past its cap, it folded the hold's
+  // note in the write that added it, so each recheck wrote it again, 118,000
+  // times, and nothing else in the app ran.
+  it("notes the hold once on a timeline past the compaction cap", async () => {
+    const at = await shown();
+    longTimeline(at.tasks, at.taskId);
+    const rechecks = boundedRechecks(at.supervisor.cards);
+    await at.replyAndAnswer("make it read true at night too", "On it.");
+    at.remote.head = PUSHED;
+    at.remote.checks = "pending";
+    await endTurn(at.crewmate, at.taskId);
+    await tick();
+    expect(at.held()).toBe(true);
+    expect(at.holdNotes()).toHaveLength(1);
+    at.tasks.note(at.taskId, "An unrelated line on the timeline.", { news: false });
+    await at.minute();
+    expect(at.held()).toBe(true);
+    expect(at.holdNotes()).toHaveLength(1);
+    expect(rechecks()).toBeLessThan(20);
+  });
+
+  // The captain's ask of Dec 25, 2026: "stop a recheck from re-triggering
+  // itself without yielding". The rule, whatever writes the record: each turn
+  // of the event loop runs at most one recheck of the held cards, so a timer
+  // or a socket always gets its turn between two. A bounded check: every
+  // order of up to four record changes, each landing in the current turn, in
+  // a microtask or in the event loop's next turn, while each recheck itself
+  // writes the record, as one whose note never read back would.
+  it("runs at most one recheck in each turn of the event loop, whatever writes the record", async () => {
+    const at = await shown();
+    await at.replyAndAnswer("make it read true at night too", "On it.");
+    at.remote.head = PUSHED;
+    at.remote.checks = "pending";
+    await endTurn(at.crewmate, at.taskId);
+    await tick();
+    expect(at.held()).toBe(true);
+    const change = () => at.tasks.noteProgress(at.taskId, "Read the night meter.");
+    let ran = 0;
+    let rewrites = false;
+    const original = at.supervisor.cards.recheckHeld.bind(at.supervisor.cards);
+    vi.spyOn(at.supervisor.cards, "recheckHeld").mockImplementation((reason) => {
+      ran += 1;
+      if (ran > 200) throw new Error("recheckHeld runs in a loop");
+      original(reason);
+      if (rewrites) change();
+    });
+    const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+    for (const order of ordersOf(["now", "microtask", "next turn"] as const, 4)) {
+      rewrites = true;
+      for (const when of order) {
+        if (when === "now") change();
+        else if (when === "microtask") queueMicrotask(change);
+        else setImmediate(change);
+      }
+      const perTurn: number[] = [];
+      for (let count = 0; count < 4; count += 1) {
+        ran = 0;
+        await turn();
+        perTurn.push(ran);
+      }
+      expect(Math.max(...perTurn), `${order.join(", ")}: ${perTurn}`).toBe(1);
+      // The last rewrite's recheck still runs, and writes nothing more.
+      rewrites = false;
+      await turn();
+      await turn();
+      ran = 0;
+      await turn();
+      expect(ran, `${order.join(", ")}: settled`).toBe(0);
+    }
+    expect(at.held()).toBe(true);
+    expect(at.holdNotes()).toHaveLength(1);
   });
 
   // A crewmate may push from a background job that outlives its turn: a
@@ -664,6 +768,34 @@ describe("a reworked merge card's return (INF-6241)", () => {
     expect(at.held()).toBe(false);
     expect(at.onStage()?.minimized).toBeUndefined();
     expect(at.raised()).toHaveLength(2);
+  });
+
+  // Outside request #1748's plan: past the two-hour bound no watch stands, and the new version's
+  // checks still run, so the card still waits for them.
+  it("stays aside while the new version's checks run on past their watch's bound", async () => {
+    const at = await answeredWhileChecksRun(true);
+    const readAt = at.tasks.get(at.taskId)?.delivery?.ciAt ?? 0;
+    seedDelivery(at.tasks, at.taskId, {
+      runWatches: [],
+      checks: {
+        headSha: PUSHED,
+        items: [{ name: "linux", state: "pending" }],
+        absenceDeclared: false,
+      },
+      ciWatch: undefined,
+      ciToldRunning: {
+        head: PUSHED,
+        since: readAt - 2 * 60 * 60_000,
+        at: readAt,
+        checks: [{ name: "linux", state: "pending" }],
+      },
+    });
+    await at.minute();
+    await endTurn(at.crewmate, at.taskId);
+    await tick();
+    expect(at.tasks.get(at.taskId)?.delivery?.ciWatch).toBeUndefined();
+    expect(at.held()).toBe(true);
+    expect(at.onStage()?.minimized).toBe(true);
   });
 
   it("stays aside across a restart while held, then returns once when its checks end", async () => {

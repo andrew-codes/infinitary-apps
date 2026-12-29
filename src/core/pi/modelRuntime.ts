@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { InMemoryCredentialStore, type ThinkingLevelMap } from "@earendil-works/pi-ai";
+import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { BEDROCK_PROVIDER_ID, PROVIDER_CATALOG } from "@shared/providers";
@@ -7,7 +8,6 @@ import type { BedrockClaudeSetup } from "../claude/claudeAccess";
 import { bedrockAccountProvider } from "./bedrock";
 import type { BedrockResolver } from "./bedrockConnection";
 import { googleAiPlanGuards } from "./googleAiPlanGuard";
-import { atProviderStandIn } from "./providerAddress";
 import { storedKeyOnly } from "./storedKeyOnly";
 
 /**
@@ -150,19 +150,22 @@ export async function createModelRuntime(options: ModelRuntimeOptions): Promise<
   // provider fires one), and it calls them through this property, so it is
   // wrapped before any registration below and every refresh is tracked.
   const refresh = runtime.refresh?.bind(runtime);
-  let registering: Promise<unknown>[] | undefined;
+  let registering = false;
   if (refresh)
-    runtime.refresh = (refreshOptions) => {
-      const work = tracked(
-        refresh(
-          options.connectionProvider
-            ? { ...refreshOptions, allowNetwork: false, providers: [options.connectionProvider] }
-            : refreshOptions,
-        ),
-      );
-      registering?.push(work);
-      return work;
-    };
+    runtime.refresh = (refreshOptions) =>
+      registering
+        ? Promise.resolve({ aborted: false, errors: new Map() })
+        : tracked(
+            refresh(
+              options.connectionProvider
+                ? {
+                    ...refreshOptions,
+                    allowNetwork: false,
+                    providers: [options.connectionProvider],
+                  }
+                : refreshOptions,
+            ),
+          );
   const snapshot = runtime.getAvailableSnapshot.bind(runtime);
   const allows = (model: ModelDef) =>
     options.bedrockAccount
@@ -173,21 +176,24 @@ export async function createModelRuntime(options: ModelRuntimeOptions): Promise<
   // Until an availability pass runs, a provider just registered is listed
   // without its own narrowing (a Bedrock account's checked list, a key only
   // from the store): as the provider it replaces last passed its check, or
-  // whole when none did. Registering fires an unscoped refresh whose pass
-  // applies that narrowing, and from then on Pi's rebuilds keep a provider
+  // whole when none did. Registering fires an unscoped offline refresh whose
+  // pass applies that narrowing, and from then on Pi's rebuilds keep a provider
   // that narrows its own list to its last pass
-  // (patches/@earendil-works__pi-coding-agent@1.10.0.patch). So exactly the
-  // refreshes the registrations fire are awaited and no other starts beside
-  // them: a pass started later supersedes theirs and can land only after this
-  // returns. Every runtime kind registers the Google AI plan guards first; a
-  // Bedrock account's runtime serves no other provider, so beside the guards
-  // it registers only its own.
+  // (patches/@earendil-works__pi-coding-agent@1.10.0.patch). Each refresh
+  // rebuilds every provider, so the ones a batch of registrations fires are
+  // held back and one after the last stands for them all. It is awaited and
+  // no other starts beside it: a pass started later supersedes it and can
+  // land only after this returns. Every runtime kind registers the Google AI
+  // plan guards first; a Bedrock account's runtime serves no other provider,
+  // so beside the guards it registers only its own.
   const settleRegistrations = async (register: () => void) => {
-    registering = [];
-    register();
-    const fired = registering;
-    registering = undefined;
-    await Promise.all(fired);
+    registering = true;
+    try {
+      register();
+    } finally {
+      registering = false;
+    }
+    await runtime.refresh?.({ allowNetwork: false });
   };
   await settleRegistrations(() => {
     for (const guard of googleAiPlanGuards()) runtime.registerNativeProvider(guard);
@@ -240,20 +246,65 @@ export async function createModelRuntime(options: ModelRuntimeOptions): Promise<
   return runtime;
 }
 
+let builtInIds: ReadonlySet<string> | undefined;
+
+function builtInProviderIds(): ReadonlySet<string> {
+  builtInIds ??= new Set(builtinProviders().map((provider) => provider.id));
+  return builtInIds;
+}
+
 /**
- * Every offered Pi provider signed in with a key takes it from the account's
- * own store alone (`storedKeyOnly`), and every one is served at the stand-in
- * origin when a run names one (`atProviderStandIn`). Pi keeps its own
- * registration of a provider neither changes, such as Codex in an installed
- * app. Amazon Bedrock is left out: its account runtime registers its own
- * sign-in and address (`bedrock.ts`), and no other runtime serves it.
+ * Whether models.json defines a provider `keepKeysInTheStore` registered, as
+ * the runtime last read the file. Pi serves a registration untouched until
+ * models.json adds to it, so serving anything else in its place is that
+ * definition. A file Pi could not read defines nothing here; `getError` says so.
+ */
+function definedInModelsJson(runtime: ModelRuntime, id: string): boolean {
+  return runtime.getProvider(id) !== runtime.getRegisteredNativeProvider(id);
+}
+
+/**
+ * Whether nothing but a key set on the computer could ever have served the
+ * provider here: Pi builds it in, no sign-in to it is stored, and models.json
+ * was read and does not define it. That a provider serves no model now says
+ * less: a definition whose variable is unset, a stored key that cannot be
+ * worked out and a file that cannot be read for one start are still the
+ * person's own.
+ */
+export function onlyComputerKeyServed(runtime: ModelRuntime, id: string): boolean {
+  return (
+    runtime.getRegisteredNativeProvider(id) !== undefined &&
+    !definedInModelsJson(runtime, id) &&
+    runtime.getProviderAuthStatus(id).source !== "stored" &&
+    runtime.getError() === undefined
+  );
+}
+
+/**
+ * Every provider Pi builds in takes its key from the account's own store
+ * alone (`storedKeyOnly`), the ones Infinitary does not offer included: a key
+ * such as OPENAI_API_KEY set on the computer would otherwise put OpenAI's
+ * models in every account's list and in the first mate's automatic pick,
+ * billed to a key the person never gave the app. Pi keeps its own
+ * registration of a provider that does not change, such as Codex in an
+ * installed app. Amazon Bedrock is left out: its account runtime registers
+ * its own sign-in and address (`bedrock.ts`), and no other runtime serves it.
+ *
+ * A provider Infinitary does not offer may still take the computer's key
+ * while the person's models.json defines it, asked at each check because
+ * every refresh rereads the file.
  */
 function keepKeysInTheStore(runtime: ModelRuntime): void {
-  for (const entry of PROVIDER_CATALOG) {
-    if (entry.backend !== "pi" || entry.id === BEDROCK_PROVIDER_ID) continue;
-    const stock = runtime.getProvider(entry.id);
+  const offered = new Set(
+    PROVIDER_CATALOG.filter((entry) => entry.backend === "pi").map((entry) => entry.id),
+  );
+  for (const id of builtInProviderIds()) {
+    if (id === BEDROCK_PROVIDER_ID) continue;
+    const stock = runtime.getProvider(id);
     if (!stock) continue;
-    const served = storedKeyOnly(atProviderStandIn(stock));
+    const served = offered.has(id)
+      ? storedKeyOnly(stock)
+      : storedKeyOnly(stock, () => definedInModelsJson(runtime, id));
     if (served !== stock) runtime.registerNativeProvider(served);
   }
 }

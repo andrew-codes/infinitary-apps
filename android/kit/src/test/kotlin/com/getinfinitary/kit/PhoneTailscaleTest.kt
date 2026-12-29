@@ -2,6 +2,7 @@ package com.getinfinitary.kit
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -138,14 +139,14 @@ class PhoneTailscaleTest {
 
     // MARK: the dial round
 
-    private inner class Dials(val directAnswers: Boolean) : PhoneDialer {
+    private inner class Dials(val directAnswers: Boolean, val answersAfterMs: Long = 0) : PhoneDialer {
         val computer = StandInComputer()
         val direct = mutableListOf<String>()
         val through = mutableListOf<Pair<String, PhoneTailscaleProxy>>()
 
         override suspend fun open(address: String): PhoneSocket {
             direct += address
-            if (directAnswers && address.startsWith("192.168.")) return computer
+            if (directAnswers && address.startsWith("192.168.")) { delay(answersAfterMs); return computer }
             awaitCancellation()
         }
 
@@ -187,8 +188,12 @@ class PhoneTailscaleTest {
         assertEquals("hello", dials.computer.sent.first()["t"].text)
     }
 
+    /**
+     * The lead is 1.5 s (docs/android.md, "Tailscale in this app"). An address outside Tailscale's range is dialed
+     * 0.25 s into the round, so this one answers at 1.4 s, just within the lead.
+     */
     @Test fun aDirectAnswerWithinTheLeadWinsAndTheDeviceIsNeverAsked() = runTest {
-        val dials = Dials(directAnswers = true)
+        val dials = Dials(directAnswers = true, answersAfterMs = 1_150)
         val route = Route(enabled = true)
         val session = session(dials, route)
         session.start()

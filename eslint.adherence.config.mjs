@@ -19,11 +19,13 @@ delete skillConfig["x-omelette"];
 
 const compat = new FlatCompat({ baseDirectory: here });
 
+// FlatCompat turns each of the skill's `overrides` into a config with its own
+// `files` (the `**/index.js` exemption from no-restricted-imports); giving that
+// config the renderer's files would switch the rule off on every renderer file.
 export default [
-  ...compat.config(skillConfig).map((config) => ({
-    ...config,
-    files: ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"],
-  })),
+  ...compat.config(skillConfig).map((config) =>
+    config.files ? config : { ...config, files: ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"] },
+  ),
   {
     files: ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"],
     languageOptions: {

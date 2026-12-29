@@ -223,7 +223,7 @@ test("a crowded last-known fleet retains all 64 inspectable crew at minimum widt
 
 /**
  * The arrows the near crew layer drew, as the stage names each one it paints
- * (`data-crew-arrows`, `kind:from>to`, CrewOrbit.tsx), sorted. Which color
+ * (`data-crew-arrows`, `kind:from>to`, stageReadings.ts), sorted. Which color
  * each kind is drawn in is `drawDependencyLink`'s, held by its unit test in
  * `crewmate.test.ts`; this journey holds which arrows the stage draws
  * between computers (INF-2456, in place of counting canvas pixel hues).

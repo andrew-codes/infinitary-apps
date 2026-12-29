@@ -10,7 +10,6 @@ import { CoreEventBus } from "../../src/core/events";
 import { type HelperIO, joinHome } from "../../src/core/helper/join";
 import type { HelperRun } from "../../src/core/helper/run";
 import { claimedPort } from "./claimedPort";
-import { keepCrewGroupsOff } from "./crewGroupsOff";
 import { scratchDir } from "./scratchDirs";
 import type { SocketForward } from "./socketForward";
 
@@ -34,7 +33,6 @@ export function helperHomeFixture() {
   const pairings: DevicePairing[] = [];
   const runs: HelperRun[] = [];
   const forwards: SocketForward[] = [];
-  keepCrewGroupsOff();
   afterEach(async () => {
     for (const run of runs.splice(0)) run.stop();
     await Promise.all(forwards.splice(0).map((forward) => forward.close()));

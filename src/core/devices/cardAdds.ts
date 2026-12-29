@@ -71,7 +71,7 @@ export class CardAdds {
       this.began.delete(address);
       const lines =
         error instanceof RemoteLoginRefusedError
-          ? [...error.lines]
+          ? [...error.english]
           : [error instanceof Error ? error.message : String(error)];
       this.tell({ facts: { kind: "device-add", address, outcome: "refused", lines } });
       throw error;

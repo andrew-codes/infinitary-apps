@@ -37,6 +37,8 @@ export type CommandEnd = {
   of: JoinedRun | null;
   /** When its own record says it stopped; null for an end that left none. */
   at: number | null;
+  /** Its record says too many stop signals nobody asked for came, so it stays stopped. */
+  held?: true;
 };
 
 /**
@@ -76,7 +78,7 @@ export function startsOverOnStop(
 /**
  * How the command ended, or null while one runs or none ever did. The
  * command records why it stopped only on a clean stop, so a record that
- * names another command than the one the window joined means the joined
+ * names an earlier command than the one the window joined means the joined
  * one left none: it crashed.
  */
 export function runEnd(
@@ -93,11 +95,19 @@ export function runEnd(
   });
   const stop = status.lastStop;
   if (!stop) return joined ? crashed(joined) : null;
-  if (joined && !sameRun(stop, joined)) return crashed(joined);
+  // A run that ended before the window joined it is still the last one here, and its record says how.
+  const later = (run: JoinedRun) => Date.parse(stop.startedAt) > Date.parse(run.startedAt);
+  if (joined && !sameRun(stop, joined) && !later(joined)) return crashed(joined);
   const of = { pid: stop.pid, startedAt: stop.startedAt };
   if (stop.reason === "unrecorded") return crashed(of);
   const at = Date.parse(stop.stoppedAt);
-  return { ending: stop.reason, exitCode: stop.exitCode, of, at: Number.isNaN(at) ? null : at };
+  return {
+    ending: stop.reason,
+    exitCode: stop.exitCode,
+    of,
+    at: Number.isNaN(at) ? null : at,
+    ...(stop.reason === "signal" && stop.unasked?.held ? { held: true } : {}),
+  };
 }
 
 function sameRun(a: JoinedRun, b: JoinedRun): boolean {
@@ -109,7 +119,8 @@ function sameRun(a: JoinedRun, b: JoinedRun): boolean {
  * end. The Linux unit restarts on a failure and never after a code it keeps
  * stopped (`BOOT_UNIT_KEEPS_STOPPED`): a settings file to fix, or a folder
  * this version refuses; a Mac's entry and agent restart every failed exit,
- * those included. None restarts a clean stop, and Windows' task restarts
+ * those included, though a run the agent started ends those with 0
+ * (`agentRunExit`). None restarts a clean stop, and Windows' task restarts
  * nothing: Task Scheduler starts it only at sign-in and when asked.
  */
 export function entryRestarts(entry: StartEntry, end: CommandEnd): boolean {
@@ -134,7 +145,11 @@ export function commandNotice(input: {
   const { end } = input;
   if (!end) return null;
   const waits = entryRestarts(input.entry, end) && input.goneFor < input.waitMs;
-  return { state: waits ? "waiting" : "stopped", ending: end.ending };
+  return {
+    state: waits ? "waiting" : "stopped",
+    ending: end.ending,
+    ...(end.held ? { held: true } : {}),
+  };
 }
 
 /**
@@ -162,8 +177,9 @@ export const START_HERE_ARG = "--start-here";
 
 /**
  * The argument beside Start it here once the window ended its own agent's
- * run by force: the agent's job may start that run again, so the window
- * starting here lets the job go once it holds the folder, and only then.
+ * run by force, or its service manager would not let the job go: the job
+ * may start a run again, so the window starting here lets it go once it
+ * holds the folder, and only then.
  */
 export const LET_GO_JOB_ARG = "--let-go-job";
 

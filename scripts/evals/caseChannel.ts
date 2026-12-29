@@ -10,9 +10,8 @@ import { AXI_KEY_HEADER } from "../../src/core/axi/protocol.ts";
 import type { TaskShell } from "../../src/core/session/session.ts";
 
 /**
- * Where an evaluated seat's own shell reaches the app (docs/account-evaluation.md, "Tools or
- * commands"): never the app that runs the evaluation, and in the commands arm only its case's own
- * isolated host.
+ * Where an evaluated seat's own shell reaches the app (docs/account-evaluation.md, "The app's
+ * tools as commands"): never the app that runs the evaluation, only its case's own isolated host.
  */
 
 /**

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "reply-links-named-tasks",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Tasks your first mate lists as related in a reply are now linked",
+      "body": "When your first mate answers under a card and lists other tasks as related, each of those tasks now says so in its Activity. Before, the reply was written and the link was left out.",
+      "noPicture": "The Activity line for a related task looks as it did; only which replies add one changed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

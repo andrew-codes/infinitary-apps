@@ -1,23 +1,24 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
-  constants,
-  copyFileSync,
   existsSync,
   fsyncSync,
   ftruncateSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   STANDBY_APPLY_ORDER,
   STANDBY_DROP_ORDER,
+  STANDBY_FILES_PER_ORDER,
   STANDBY_FULL_ORDER,
   STANDBY_HELLO_ORDER,
   STANDBY_HOME_ORDER,
@@ -35,9 +36,14 @@ import {
 } from "@shared/standby";
 import { z } from "zod";
 import { writePrivate } from "../devices/identity";
+import { clearSignInsIn } from "../homeMove/ownSignIns";
 import { splitPack, unpackBytes } from "../homeMove/packs";
 import { hashFile } from "../homeMove/record";
+import { lstat, mkdir, readdir, rm, rmdir } from "../plainFs";
+import { privateCopy } from "../storage/privateCopy";
+import { privateCopyApart } from "../storage/privateCopyApart";
 import { CopyAccess } from "./copyAccess";
+import { removeTree } from "./removeTree";
 
 /** The folder in the work folder where a computer keeps its copy of the first mate's record. */
 export const STANDBY_DIR = "standby";
@@ -53,20 +59,8 @@ const FULL_FILE = "full.json";
 const BLOBS = "blobs";
 const INCOMING = "incoming";
 const OLD_COPY = "copy-old";
-
-/**
- * The folders in `STANDBY_DIR` that hold the record laid out as the home's
- * data folder: the copy, a full copy being built, and the copy it replaces
- * while it is swapped in.
- */
-export const STANDBY_LAID_OUT = [STANDBY_COPY, INCOMING, OLD_COPY] as const;
-
-/**
- * What in `STANDBY_DIR` holds the record's files away from their places:
- * each file of a full copy or a change kept whole or in pieces by its hash,
- * and an apply's changes, their content among them, until it finished.
- */
-export const STANDBY_UNPLACED = [BLOBS, REDO_FILE] as const;
+/** What each folder on its way out is named, before a name of its own: a restart removes any left. */
+const GOING = "going-";
 
 const stateSchema = z.object({
   version: z.literal(1),
@@ -164,6 +158,17 @@ export class StandbyKeeper {
   /** The files of a full copy named so far, by its stream. */
   private incoming: { stream: string; part: number } | null = null;
   /**
+   * Each file this process put whole in the full copy being built, by its
+   * path, with the attempt that last named it. An attempt the home gave up
+   * leaves them, so the next one puts in place only what changed since.
+   */
+  private readonly placed = new Map<string, { sha256: string; attempt: number }>();
+  private attempt = 0;
+  /** Every blob the home named or sent since its last hello: a full copy needs no other. */
+  private readonly named = new Set<string>();
+  /** Folders being removed, one after another, while orders go on. */
+  private going: Promise<void> = Promise.resolve();
+  /**
    * Set by a drop until the home's next hello. A home from before keeps
    * sending a stopped copy's pieces, packs and full parts after its drop,
    * which would fill the emptied folder again; a home always says hello
@@ -176,6 +181,12 @@ export class StandbyKeeper {
     this.dir = join(options.workDir, STANDBY_DIR);
     this.access = options.access ?? new CopyAccess();
     this.recover();
+    this.sweepLeft();
+    // Ahead of every order and other reader: a sign-in is no part of a copy (`signInStays`).
+    void this.inTurn(async () => {
+      for (const folder of [STANDBY_COPY, INCOMING])
+        await clearSignInsIn(this.at(folder), options.log);
+    });
   }
 
   answer(channel: StandbyOrderChannel, args: unknown): Promise<unknown> {
@@ -184,6 +195,7 @@ export class StandbyKeeper {
         standbyOrders[STANDBY_HELLO_ORDER].request.parse(args);
         return this.inTurn(() => {
           this.dropped = false;
+          this.named.clear();
           return this.hello();
         });
       case STANDBY_PIECE_ORDER:
@@ -225,11 +237,15 @@ export class StandbyKeeper {
         standbyOrders[STANDBY_DROP_ORDER].request.parse(args);
         return this.inTurn(async () => {
           const had = existsSync(this.dir);
-          rmSync(this.dir, { recursive: true, force: true });
-          this.hashes.clear();
-          this.trusted.clear();
-          this.incoming = null;
           this.dropped = true;
+          this.incoming = null;
+          // What says a copy is here goes first: a drop cut short leaves none that reads as whole.
+          for (const file of [STATE_FILE, HOME_FILE, REDO_FILE, FULL_FILE])
+            rmSync(this.at(file), { force: true });
+          for (const folder of [STANDBY_COPY, OLD_COPY, INCOMING, BLOBS]) this.setAside(folder);
+          this.forget();
+          await this.going;
+          await rm(this.dir, { recursive: true, force: true });
           this.tell("dropped");
           return { dropped: had };
         });
@@ -265,6 +281,43 @@ export class StandbyKeeper {
 
   private at(...parts: string[]): string {
     return join(this.dir, ...parts);
+  }
+
+  private forget(): void {
+    this.hashes.clear();
+    this.trusted.clear();
+    this.placed.clear();
+    this.named.clear();
+  }
+
+  /**
+   * Takes one of the copy's folders out of the way at once and removes it
+   * while orders go on: a large record's folder takes a minute to remove, and
+   * the home drops a computer that misses its ping meanwhile.
+   */
+  private setAside(folder: string): void {
+    if (!existsSync(this.at(folder))) return;
+    const aside = this.at(`${GOING}${randomUUID()}`);
+    renameSync(this.at(folder), aside);
+    this.removeAside(aside);
+  }
+
+  private removeAside(dir: string): void {
+    this.going = this.going
+      .then(() => removeTree(dir))
+      .catch((error: unknown) => {
+        // i18n-exempt: a developer log line.
+        this.options.log(
+          `could not remove ${dir}, tried again at the next start: ${String(error)}`,
+        );
+      });
+  }
+
+  /** Removes the folders a stop left on their way out. */
+  private sweepLeft(): void {
+    if (!existsSync(this.dir)) return;
+    for (const name of readdirSync(this.dir))
+      if (name.startsWith(GOING)) this.removeAside(this.at(name));
   }
 
   private copyPath(path: string): string {
@@ -346,6 +399,7 @@ export class StandbyKeeper {
   }): Promise<{ complete: boolean }> {
     const blobs = this.at(BLOBS);
     const done = join(blobs, order.sha256);
+    this.named.add(order.sha256);
     if (this.trusted.has(order.sha256) && existsSync(done)) return { complete: true };
     mkdirSync(blobs, { recursive: true, mode: 0o700 });
     const part = `${done}.part`;
@@ -391,6 +445,7 @@ export class StandbyKeeper {
     let kept = 0;
     for (const [index, file] of files.entries()) {
       const done = join(blobs, file.sha256);
+      this.named.add(file.sha256);
       if (this.trusted.has(file.sha256) && existsSync(done)) continue;
       const part = `${done}.part`;
       const fd = openSync(part, "w", 0o600);
@@ -426,6 +481,8 @@ export class StandbyKeeper {
     } catch {
       return null;
     }
+    // A folder where the record now has a file.
+    if (!facts.isFile()) return null;
     const known = this.hashes.get(abs);
     if (known && known.size === facts.size && known.mtimeMs === facts.mtimeMs) return known.sha256;
     const sha256 = await hashFile(abs);
@@ -436,11 +493,26 @@ export class StandbyKeeper {
   private async lacks(files: StandbyFile[]): Promise<{ lacks: number[] }> {
     const lacks: number[] = [];
     for (const [index, file] of files.entries()) {
+      this.named.add(file.sha256);
       if (await this.blobHolds(file.sha256)) continue;
       if ((await this.hashOf(this.copyPath(file.path))) === file.sha256) continue;
       lacks.push(index);
     }
+    // An order that is not full ends the home's list, so every blob it still needs was named.
+    if (files.length < STANDBY_FILES_PER_ORDER) await this.pruneBlobs();
     return { lacks };
+  }
+
+  /** Lets go of the blobs only an attempt given up before needed, whole or part way. */
+  private async pruneBlobs(): Promise<void> {
+    const blobs = this.at(BLOBS);
+    if (!existsSync(blobs)) return;
+    for (const name of await readdir(blobs)) {
+      const sha256 = name.replace(/\.part$/, "");
+      if (this.named.has(sha256)) continue;
+      await rm(join(blobs, name), { force: true });
+      this.trusted.delete(sha256);
+    }
   }
 
   private async full(order: {
@@ -451,10 +523,13 @@ export class StandbyKeeper {
     last: boolean;
     files: StandbyFile[];
   }): Promise<{ ok: boolean; swapped?: true }> {
-    const incoming = this.at(INCOMING);
     if (order.part === 0) {
-      rmSync(incoming, { recursive: true, force: true });
-      mkdirSync(incoming, { recursive: true, mode: 0o700 });
+      // A list that filled its last order said nothing of its end (`lacks`).
+      await this.pruneBlobs();
+      // Files another run of the app put there: nothing vouches for their bytes.
+      if (this.placed.size === 0) this.setAside(INCOMING);
+      await mkdir(this.at(INCOMING), { recursive: true, mode: 0o700 });
+      this.attempt += 1;
       this.incoming = { stream: order.stream, part: 0 };
     } else if (
       !this.incoming ||
@@ -463,48 +538,96 @@ export class StandbyKeeper {
     )
       return { ok: false };
     this.incoming.part = order.part;
-    for (const file of order.files) {
-      const to = join(incoming, ...file.path.split("/"));
-      mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
-      const blob = join(this.at(BLOBS), file.sha256);
-      if (await this.blobHolds(file.sha256)) {
-        copyFileSync(blob, to, constants.COPYFILE_FICLONE);
-        continue;
-      }
-      const there = this.copyPath(file.path);
-      if ((await this.hashOf(there)) !== file.sha256) {
-        this.incoming = null;
+    try {
+      for (const file of order.files)
+        if (!(await this.place(file))) {
+          this.incoming = null;
+          return { ok: false };
+        }
+      if (!order.last) return { ok: true };
+      this.incoming = null;
+      if (!(await this.removeUnnamed())) {
+        this.placed.clear();
         return { ok: false };
       }
-      copyFileSync(there, to, constants.COPYFILE_FICLONE);
+    } catch (error) {
+      // Such as a folder where a file now goes: the next attempt builds in an empty folder.
+      this.incoming = null;
+      this.placed.clear();
+      throw error;
     }
-    if (!order.last) return { ok: true };
-    this.incoming = null;
     const marked: State = { version: 1, stream: order.stream, seq: order.seq, at: order.at };
     writePrivate(this.at(FULL_FILE), `${JSON.stringify(marked)}\n`);
     this.swapIn(marked);
     return { ok: true, swapped: true };
   }
 
+  /** Puts one file in the full copy being built, unless an attempt before already did; false when its bytes are not here. */
+  private async place(file: StandbyFile): Promise<boolean> {
+    const to = join(this.at(INCOMING), ...file.path.split("/"));
+    const before = this.placed.get(file.path);
+    if (before?.sha256 === file.sha256 && (await sizeOf(to)) === file.size) {
+      before.attempt = this.attempt;
+      return true;
+    }
+    let from = join(this.at(BLOBS), file.sha256);
+    if (!(await this.blobHolds(file.sha256))) {
+      from = this.copyPath(file.path);
+      if ((await this.hashOf(from)) !== file.sha256) return false;
+    }
+    await mkdir(dirname(to), { recursive: true, mode: 0o700 });
+    await rm(to, { force: true });
+    // Only now: what an attempt refused above leaves there is still known, and let go in turn.
+    this.placed.delete(file.path);
+    await privateCopyApart(from, to);
+    this.placed.set(file.path, { sha256: file.sha256, attempt: this.attempt });
+    return true;
+  }
+
+  /**
+   * Removes what only an attempt given up before named, with each folder that
+   * leaves empty. False when such a path differs from one named now only in
+   * the case or form of its letters: a Mac or Windows disk holds the two as
+   * one file, so the full copy is built again in an empty folder.
+   */
+  private async removeUnnamed(): Promise<boolean> {
+    const unnamed = [...this.placed].filter(([, { attempt }]) => attempt !== this.attempt);
+    if (!unnamed.length) return true;
+    const folded = new Set(unnamed.map(([path]) => foldPath(path)));
+    for (const [path, { attempt }] of this.placed)
+      if (attempt === this.attempt && folded.has(foldPath(path))) return false;
+    for (const [path] of unnamed) {
+      this.placed.delete(path);
+      const parts = path.split("/");
+      await rm(join(this.at(INCOMING), ...parts), { force: true });
+      for (parts.pop(); parts.length; parts.pop())
+        try {
+          await rmdir(join(this.at(INCOMING), ...parts));
+        } catch {
+          // Another file is still in it.
+          break;
+        }
+    }
+    return true;
+  }
+
   /** Puts the full copy in place of the old one, whichever step a restart stopped at. */
   private swapIn(marked: State): void {
     const incoming = this.at(INCOMING);
     const copy = this.at(STANDBY_COPY);
-    const old = this.at(OLD_COPY);
     if (existsSync(incoming)) {
       if (existsSync(copy)) {
-        rmSync(old, { recursive: true, force: true });
-        renameSync(copy, old);
+        this.setAside(OLD_COPY);
+        renameSync(copy, this.at(OLD_COPY));
       }
       renameSync(incoming, copy);
     }
     rmSync(this.at(REDO_FILE), { force: true });
     this.writeState(marked);
-    rmSync(old, { recursive: true, force: true });
-    rmSync(this.at(BLOBS), { recursive: true, force: true });
+    this.setAside(OLD_COPY);
+    this.setAside(BLOBS);
     rmSync(this.at(FULL_FILE), { force: true });
-    this.hashes.clear();
-    this.trusted.clear();
+    this.forget();
   }
 
   private apply(order: ApplyOrder): { ok: boolean; stream: string | null; seq: number } {
@@ -540,7 +663,11 @@ export class StandbyKeeper {
     for (const change of order.changes) this.applyOne(change, used);
     this.writeState({ version: 1, stream: order.stream, seq: order.through, at: order.at });
     rmSync(this.at(REDO_FILE), { force: true });
-    for (const sha256 of used) rmSync(join(this.at(BLOBS), sha256), { force: true });
+    for (const sha256 of used) {
+      rmSync(join(this.at(BLOBS), sha256), { force: true });
+      this.trusted.delete(sha256);
+      this.named.delete(sha256);
+    }
   }
 
   private blobOf(sha256: string, used: string[]): Buffer {
@@ -584,13 +711,22 @@ export class StandbyKeeper {
         return;
       }
       case "file": {
-        const data =
-          change.data !== undefined
+        const blob = join(this.at(BLOBS), change.sha256);
+        const clones =
+          change.data === undefined && this.trusted.has(change.sha256) && existsSync(blob);
+        const data = clones
+          ? null
+          : change.data !== undefined
             ? Buffer.from(change.data, "base64")
             : this.blobOf(change.sha256, used);
-        if (data.length !== change.size)
+        if ((data?.length ?? statSync(blob).size) !== change.size)
           throw new Refused(`${change.path} arrived at another size`);
-        writeWhole(file, data);
+        replaceWhole(file, (temp) => {
+          if (data) writeFileSync(temp, data, { mode: 0o600 });
+          else privateCopy(blob, temp);
+        });
+        // Let go only once the whole apply is done, since a restart asks for it again.
+        if (clones) used.push(change.sha256);
         return;
       }
       case "append": {
@@ -621,17 +757,34 @@ export class StandbyKeeper {
   }
 }
 
-function writeWhole(file: string, data: Buffer): void {
+/** Puts a file in place whole: written beside it, flushed to disk, then renamed over it. */
+function replaceWhole(file: string, write: (temp: string) => void): void {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.standby-tmp`;
-  const fd = openSync(temp, "w", 0o600);
+  // A clone needs a new path, and an apply cut short may have left this one.
+  rmSync(temp, { force: true });
+  write(temp);
+  const fd = openSync(temp, "r+");
   try {
-    writeSync(fd, data, 0, data.length, 0);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
   }
   renameSync(temp, file);
+}
+
+async function sizeOf(abs: string): Promise<number | null> {
+  try {
+    const facts = await lstat(abs);
+    return facts.isFile() ? facts.size : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A path as a disk that ignores the case and form of letters holds it. */
+function foldPath(path: string): string {
+  return path.normalize("NFC").toLowerCase();
 }
 
 /** Pages packed as each page's number in four bytes, then its image. */

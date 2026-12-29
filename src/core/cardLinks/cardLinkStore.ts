@@ -54,7 +54,15 @@ export type CardLinkRow = {
   decided: string | null;
   /** The service has not yet heard that the author decided, so the next call to it tells it again. */
   decidePending: boolean;
+  /**
+   * Whether the service holds the link's own preview: `unsure` from before one is sent or removed until the service
+   * answers, so an answer that never came leaves a preview that is still owed its removal.
+   */
+  preview: LinkPreviewKept;
 };
+
+export type LinkPreviewKept = "none" | "kept" | "unsure";
+const PREVIEW_KEPT: readonly LinkPreviewKept[] = ["none", "kept", "unsure"];
 
 type Row = {
   id: string;
@@ -71,6 +79,7 @@ type Row = {
   show_decision: number;
   decided: string | null;
   decide_pending: number;
+  preview: number | null;
 };
 
 function fromRow(row: Row): CardLinkRow {
@@ -90,6 +99,7 @@ function fromRow(row: Row): CardLinkRow {
     showDecision: row.show_decision === 1,
     decided: row.decided,
     decidePending: row.decide_pending === 1,
+    preview: PREVIEW_KEPT[row.preview ?? 0] ?? "unsure",
   };
 }
 
@@ -125,8 +135,8 @@ export class CardLinkStore {
     prepared(
       this.db,
       `INSERT INTO card_links (id, card_id, owner, link_key, title, choices_json, shared_digest, created_at,
-         updated_at, expires_at, version, show_decision, decided, decide_pending)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         updated_at, expires_at, version, show_decision, decided, decide_pending, preview)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       link.id,
       link.cardId,
@@ -142,6 +152,7 @@ export class CardLinkStore {
       link.showDecision ? 1 : 0,
       link.decided,
       link.decidePending ? 1 : 0,
+      PREVIEW_KEPT.indexOf(link.preview),
     );
   }
 
@@ -189,19 +200,59 @@ export class CardLinkStore {
     prepared(this.db, "UPDATE card_links SET show_decision = ? WHERE id = ?").run(on ? 1 : 0, id);
   }
 
+  preview(id: string, kept: LinkPreviewKept): void {
+    // i18n-exempt: SQL, never shown to a person
+    prepared(this.db, "UPDATE card_links SET preview = ? WHERE id = ?").run(
+      PREVIEW_KEPT.indexOf(kept),
+      id,
+    );
+  }
+
+  /** The switch Preview in posts and chats as the person last left it; on until they move it. */
+  previewsOn(): boolean {
+    // i18n-exempt: SQL, never shown to a person
+    const row = prepared(
+      this.db,
+      "SELECT switched_on FROM card_link_preview_switch WHERE one = 1",
+    ).get() as { switched_on: number } | undefined;
+    return row?.switched_on !== 0;
+  }
+
+  switchPreviews(on: boolean): void {
+    // i18n-exempt: SQL, never shown to a person
+    prepared(
+      this.db,
+      `INSERT INTO card_link_preview_switch (one, switched_on) VALUES (1, ?)
+       ON CONFLICT (one) DO UPDATE SET switched_on = excluded.switched_on`,
+    ).run(on ? 1 : 0);
+  }
+
   remove(id: string): void {
     // i18n-exempt: SQL, never shown to a person
     prepared(this.db, "DELETE FROM card_links WHERE id = ?").run(id);
   }
 
-  /** The saved fingerprint and when this first mate's first link was made, if it has one. */
-  fingerprint(): { fingerprint: string; firstLinkAt: number | null } | undefined {
+  /**
+   * The saved fingerprint, when this first mate's first link was made, if it has one, and whether the share service
+   * counts no open links for it.
+   */
+  fingerprint():
+    | { fingerprint: string; firstLinkAt: number | null; unlimited: boolean }
+    | undefined {
     // i18n-exempt: SQL, never shown to a person
     const row = prepared(
       this.db,
-      "SELECT fingerprint, first_link_at FROM card_link_fingerprint WHERE one = 1",
-    ).get() as { fingerprint: string; first_link_at: number | null } | undefined;
-    return row ? { fingerprint: row.fingerprint, firstLinkAt: row.first_link_at } : undefined;
+      "SELECT fingerprint, first_link_at, unlimited FROM card_link_fingerprint WHERE one = 1",
+    ).get() as
+      | { fingerprint: string; first_link_at: number | null; unlimited: number | null }
+      | undefined;
+    return row
+      ? {
+          fingerprint: row.fingerprint,
+          firstLinkAt: row.first_link_at,
+          unlimited: row.unlimited === 1,
+        }
+      : undefined;
   }
 
   /** Saves the fingerprint unless one is saved: the saved one wins. */
@@ -212,6 +263,14 @@ export class CardLinkStore {
       "INSERT INTO card_link_fingerprint (one, fingerprint) VALUES (1, ?) ON CONFLICT (one) DO NOTHING",
     ).run(fingerprint);
     return this.fingerprint()?.fingerprint ?? fingerprint;
+  }
+
+  /** What the share service's newest answer about a new link said of this first mate's count of open links. */
+  countLifted(lifted: boolean): void {
+    // i18n-exempt: SQL, never shown to a person
+    prepared(this.db, "UPDATE card_link_fingerprint SET unlimited = ? WHERE one = 1").run(
+      lifted ? 1 : 0,
+    );
   }
 
   firstLinkMade(at: number): void {

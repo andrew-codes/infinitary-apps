@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { mkdir, utimes } from "node:fs/promises";
+import { lstat, mkdir, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import koffi, { type KoffiFunc } from "koffi";
 import { clonesFrom } from "../folderMove/copy";
 import { hostPlatform } from "../platform";
 import { git } from "./git";
+import { cloneEntry } from "./macFiles";
 import { commonDir, ownCheckout, repoKey, repoOf } from "./worktreePool";
 
 // Issue #276: `git worktree add` writes every tracked file again, so where the
@@ -20,33 +20,14 @@ export type WorktreeSeedsOptions = {
 
 const MAX_IDLE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** clonefile(2)'s flag: a symbolic link is cloned as the link, never followed. */
-const CLONE_NOFOLLOW = 0x0001;
-
-let clonefile: KoffiFunc<(src: string, dst: string, flags: number) => number> | undefined;
-
 /**
- * One clonefile(2) of a folder clones everything under it, so a checkout of
- * tens of thousands of files clones in well under a second where `cp -c -R`
- * clones file by file; Node cannot clone on a Mac. It runs on koffi's worker
- * thread: about half a second on this repository would freeze the main process.
+ * One clone of a folder clones everything under it, so a checkout of tens of
+ * thousands of files clones in well under a second where `cp -c -R` clones
+ * file by file; Node cannot clone on a Mac.
  */
 async function cloneEntries(from: string, to: string): Promise<void> {
-  clonefile ??= koffi
-    .load("/usr/lib/libSystem.B.dylib")
-    // i18n-exempt: a C declaration koffi binds, never shown to a person
-    .func("int clonefile(const char *src, const char *dst, uint32_t flags)") as KoffiFunc<
-    (src: string, dst: string, flags: number) => number
-  >;
-  const call = clonefile;
   for (const entry of readdirSync(from)) {
-    if (entry === ".git") continue;
-    const result = await new Promise<number>((resolve, reject) =>
-      call.async(join(from, entry), join(to, entry), CLONE_NOFOLLOW, (err, res) =>
-        err ? reject(err) : resolve(res),
-      ),
-    );
-    if (result !== 0) throw new Error(`clonefile of ${entry} failed`);
+    if (entry !== ".git") await cloneEntry(join(from, entry), join(to, entry));
   }
 }
 
@@ -109,6 +90,18 @@ export class WorktreeSeeds {
     }
     await this.drop(repoDir, target);
     return false;
+  }
+
+  /**
+   * The clean checkout kept for the repository of the checkout `dir`, when
+   * there is one on the same volume to share files with. The caller reads it
+   * outside the queue, so a file there may change or go at any moment.
+   */
+  async seedFor(dir: string): Promise<string | null> {
+    if (!clonesFrom(this.seedsDir, dir, this.options.platform ?? hostPlatform())) return null;
+    const common = await commonDir(dir).catch(() => null);
+    const seed = common && join(this.seedsDir, repoKey(common));
+    return seed && (await lstat(seed).catch(() => null))?.isDirectory() ? seed : null;
   }
 
   /** Boot: retires each seed whose repository is gone, that is not a checkout of its own, or that sat unused past the age limit. Never throws. */

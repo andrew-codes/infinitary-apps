@@ -232,7 +232,7 @@ describe("an unsafe data reader's integrations", () => {
     const reader = f.service.forReader("reader");
     const forge = await reader.call("GitHub", "read", { path: "/user" }, undefined, reason);
     expect(forge.refused).toBe("refused");
-    expect(forge.text).toContain("github_read alone");
+    expect(forge.text).toContain("infinitary-forge-axi read alone");
     expect((await reader.show("GitHub")).refused).toBe("refused");
     const file = await reader.call("Stand-in", "fetch_file", {}, undefined, reason);
     expect(file.refused).toBe("refused");

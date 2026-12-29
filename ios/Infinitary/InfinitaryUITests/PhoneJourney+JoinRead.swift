@@ -274,8 +274,7 @@ extension PhoneJourney {
         XCTAssertEqual(app.staticTexts["phone-text-size"].label,
                        "Infinitary follows this \(device)'s Text Size. For Infinitary alone, use Text Size in Control Center.")
         // INF-6888's part 3: the built-in color themes follow Device, Dark and Light under their makers' names.
-        XCTAssertEqual(theme.buttons.allElementsBoundByIndex.map(\.label),
-                       ["Device", "Dark", "Light"] + Self.builtInThemes.map(\.name))
+        XCTAssertEqual(try phoneLabels(of: .button, in: theme), ["Device", "Dark", "Light"] + Self.builtInThemes.map(\.name))
         XCTAssertTrue(theme.buttons["Device"].isSelected, "A new install matches the device")
         tapOnPhone(theme.buttons["Dark"])
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "selected == true"), object: theme.buttons["Dark"], timeout: 10), .completed)
@@ -317,7 +316,7 @@ extension PhoneJourney {
         XCTAssertTrue(terminal.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertEqual(yours.label, "Yours")
         // The tile added later can come first in the accessibility tree, so where it sits is read from its frame.
-        let labels = theme.buttons.allElementsBoundByIndex.map(\.label)
+        let labels = try phoneLabels(of: .button, in: theme)
         XCTAssertEqual(labels.filter { $0 != "Old terminal" }, ["Device", "Dark", "Light"] + Self.builtInThemes.map(\.name))
         XCTAssertEqual(labels.filter { $0 == "Old terminal" }.count, 1, "The own theme is one tile, under its own name")
         XCTAssertLessThan(theme.buttons["Tokyo Night"].frame.maxY, yours.frame.minY, "Yours follows the built-in themes")
@@ -515,7 +514,7 @@ extension PhoneJourney {
 }
 
 /// A screenshot's pixels in sRGB, the space the themes' colors are written in.
-private struct SRGBRaster {
+struct SRGBRaster {
     let width: Int, height: Int, bytes: [UInt8]
 
     init?(_ image: CGImage) {
@@ -530,6 +529,12 @@ private struct SRGBRaster {
         }
         guard drawn else { return nil }
         (self.width, self.height, self.bytes) = (width, height, bytes)
+    }
+
+    /// The red, green and blue at a pixel, each 0 to 255, held to the picture's edges.
+    func color(x: Int, y: Int) -> [Int] {
+        let at = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
+        return (0..<3).map { Int(bytes[at + $0]) }
     }
 
     /// Pixels inside `frame` (in pixels, the whole picture for nil) within one step per channel of `color`, the rounding a

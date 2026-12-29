@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grant.schema.json",
+  "title": "Grant",
+  "description": "One thing a task may reach. Anything without a grant is not there.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind"],
+  "properties": {
+    "kind": {
+      "enum": ["network", "credential", "service"]
+    },
+    "host": {
+      "description": "The network host a network or credential grant is for.",
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "description": "The credential's or the service's name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "delivery": {
+      "description": "brokered: the value never enters. command: a variable of one exec. environment: every command can read it.",
+      "enum": ["brokered", "command", "environment"]
+    },
+    "expiresAt": {
+      "description": "Enforced by the credential's issuer, not the driver.",
+      "type": "string"
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["host"],
+      "properties": {
+        "kind": {
+          "const": "network"
+        }
+      }
+    },
+    {
+      "required": ["name", "delivery"],
+      "properties": {
+        "kind": {
+          "const": "credential"
+        }
+      }
+    },
+    {
+      "required": ["name"],
+      "properties": {
+        "kind": {
+          "const": "service"
+        }
+      }
+    }
+  ]
+}

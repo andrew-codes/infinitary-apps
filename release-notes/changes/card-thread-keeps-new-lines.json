@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "card-thread-keeps-new-lines",
+      "kind": "fix",
+      "area": "cards",
+      "title": "An answer under a card no longer goes missing",
+      "body": "When your first mate or a crewmate answered your reply under a card right away, their line could vanish from the card's thread and stay away until the next message. It now stays.",
+      "noPicture": "A card's thread looks as it did; a line that could vanish from it now stays.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

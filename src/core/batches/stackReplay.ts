@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { BatchChange } from "@shared/batches";
+import { fetchFailureKind } from "../workspace/fetchFailure";
 import { APP_GIT_IDENTITY, generatedPaths, git, REMOTE_TIMEOUT_MS } from "../workspace/git";
 
 const CONFLICT = 1;
@@ -11,19 +12,37 @@ export type StackReplay = { original: Endpoint; steps: Endpoint[] };
 /**
  * A commit with `ours`'s tree whose only parent is `base`, so merging a
  * branch built on `base` onto it applies just that branch's difference from
- * `base`, as a cherry-pick does: their merge base is `base` itself. It needs
- * no newer git than `merge-tree --write-tree` does.
+ * `base`, as a cherry-pick does: their merge base is `base` itself. Each of
+ * `more` is a parent beside it. It needs no newer git than
+ * `merge-tree --write-tree` does.
  */
-export async function rebased(repoDir: string, ours: string, base: string): Promise<string> {
+export async function rebased(
+  repoDir: string,
+  ours: string,
+  base: string,
+  ...more: string[]
+): Promise<string> {
   return git(repoDir, [
     ...APP_GIT_IDENTITY,
     "commit-tree",
     `${ours}^{tree}`,
-    "-p",
-    base,
+    ...[base, ...more].flatMap((parent) => ["-p", parent]),
     "-m",
     "batch",
   ]);
+}
+
+/**
+ * `ours` as a commit that holds `base` too, so merging a branch built on
+ * `base` onto it applies just the work that is the branch's own. `rebased`
+ * says `base` is all the two share, which is wrong once the branch was brought
+ * up to date after `base`: the default branch's commits it merged then count
+ * as its own, clash with what that branch made of the same lines later, and
+ * bring back what it took out. `ours` stays a parent, so git reads every
+ * commit both hold as shared.
+ */
+export async function holdingBase(repoDir: string, ours: string, base: string): Promise<string> {
+  return rebased(repoDir, ours, base, ours);
 }
 
 export async function mergedTree(
@@ -37,6 +56,44 @@ export async function mergedTree(
     if ((caught as { code?: unknown }).code === CONFLICT) return null;
     throw caught;
   }
+}
+
+/** `mergedTree`, where a clash is no refusal: git's own tree, its clash markers left in the clashing files. */
+export async function markedTree(repoDir: string, ours: string, theirs: string): Promise<string> {
+  return (await markedMerge(repoDir, ours, theirs)).tree;
+}
+
+/** A file as one version holds it. */
+export type VersionFile = { mode: string; object: string };
+
+/**
+ * A file two sides' merge clashed in, as the version they share and each side holds it. Git
+ * follows a file a side moved, so each may hold it at a path of its own.
+ */
+type Clash = { shared?: VersionFile; ours?: VersionFile; theirs?: VersionFile };
+
+/** `markedTree`, with each file that clashed, by its path there. */
+export async function markedMerge(
+  repoDir: string,
+  ours: string,
+  theirs: string,
+): Promise<{ tree: string; clashing: Map<string, Clash> }> {
+  const args = ["merge-tree", "--write-tree", "--no-messages", "-z", ours, theirs];
+  const output = await git(repoDir, args, { trim: false }).catch((caught: unknown) => {
+    const { code, stdout } = caught as { code?: unknown; stdout?: unknown };
+    if (code !== CONFLICT) throw caught;
+    return String(stdout);
+  });
+  const [tree, ...entries] = output.split("\0").filter(Boolean);
+  const clashing = new Map<string, Clash>();
+  for (const entry of entries) {
+    const at = entry.indexOf("\t");
+    const [mode = "", object = "", stage] = entry.slice(0, at).split(" ");
+    const path = entry.slice(at + 1);
+    const side = stage === "1" ? "shared" : stage === "2" ? "ours" : "theirs";
+    clashing.set(path, { ...clashing.get(path), [side]: { mode, object } });
+  }
+  return { tree: tree as string, clashing };
 }
 
 /** A merge's tree, and the clashing files it settled by keeping `ours`'s copy (`settledTree`). */
@@ -219,6 +276,51 @@ export function unread(caught: unknown): null {
   return null;
 }
 
+/**
+ * One read from where the project lives, tried once more when the time limit cut it: a single
+ * slow answer otherwise ended a whole pass, and the pass after it read everything again.
+ */
+export async function readRemote(
+  repoDir: string,
+  args: readonly string[],
+  timeoutMs = REMOTE_TIMEOUT_MS,
+): Promise<string> {
+  const read = () => git(repoDir, [...args], { env: { GIT_TERMINAL_PROMPT: "0" }, timeoutMs });
+  return read().catch((caught: unknown) => {
+    if (fetchFailureKind(caught) !== "timeout") throw caught;
+    return read();
+  });
+}
+
+/**
+ * The commit `ref` names where the project lives, fetched into `into`, or null once that
+ * place says it holds no such ref. git fails a dropped connection and a missing ref with the
+ * same exit code, so only a listing that leaves the ref out reads it gone: a ref still listed
+ * is fetched once more, and a failed listing or second fetch fails the pass.
+ */
+export async function fetchedCommit(input: {
+  repoDir: string;
+  remote: string;
+  ref: string;
+  into: string;
+  timeoutMs?: number | undefined;
+}): Promise<string | null> {
+  const { repoDir, remote, ref, into, timeoutMs } = input;
+  const read = async () => {
+    await readRemote(
+      repoDir,
+      ["fetch", "--quiet", "--no-tags", remote, `+${ref}:${into}`],
+      timeoutMs,
+    );
+    return git(repoDir, ["rev-parse", "--verify", `${into}^{commit}`]);
+  };
+  return read().catch(async (caught: unknown) => {
+    unread(caught);
+    const listed = await readRemote(repoDir, ["ls-remote", "--refs", "--", remote, ref], timeoutMs);
+    return listed ? read() : null;
+  });
+}
+
 /** One remote advertisement rechecks the exact carrier refs together, including a fork's pull ref. */
 export async function stackRefsStand(
   dir: string,
@@ -229,17 +331,12 @@ export async function stackRefsStand(
   const refs = entries.map((c) =>
     c.fork === undefined ? `refs/heads/${c.branch}` : `refs/pull/${c.number}/head`,
   );
-  try {
-    const rows = (
-      await git(dir, ["ls-remote", "--refs", "--", remote, ...refs], {
-        env: { GIT_TERMINAL_PROMPT: "0" },
-        timeoutMs,
-      })
-    ).split("\n");
-    const advertised = new Set(rows);
-    return entries.every((c, i) => advertised.has(`${c.head}\t${refs[i]}`));
-  } catch (caught) {
+  const list = () => readRemote(dir, ["ls-remote", "--refs", "--", remote, ...refs], timeoutMs);
+  // A listing answers a missing ref with no row, so a failure says nothing about any ref.
+  const listed = await list().catch((caught: unknown) => {
     unread(caught);
-    return false;
-  }
+    return list();
+  });
+  const advertised = new Set(listed.split("\n"));
+  return entries.every((c, i) => advertised.has(`${c.head}\t${refs[i]}`));
 }

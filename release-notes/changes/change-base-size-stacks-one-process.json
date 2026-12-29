@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "change-base-size-stacks-one-process",
+      "reason": "Test only: the check of the size headroom's base over 132 stacks of versions runs the script in one Python process instead of 132, so it ends well inside its 10-second limit on hosted Linux. Nothing in the app changes."
+    }
+  ]
+}

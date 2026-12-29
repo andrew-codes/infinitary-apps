@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-here-past-a-stuck-background-start",
+      "kind": "fix",
+      "area": "other",
+      "title": "Start it here works when your first mate gets stuck while starting",
+      "body": "When your first mate in the background gets stuck on a step while it starts, Start it here now runs it in the window. Before, the background run could start again and get stuck on the same step, bringing the same notice back.",
+      "noPicture": "The notice looks the same; only what Start it here does after the press changed.",
+      "noDocsSite": "The troubleshooting page already says to try Start it here when the start is stuck on a step.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

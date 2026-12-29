@@ -1,3 +1,4 @@
+import type { VoiceStandIn } from "../../src/core/call/voiceStandIn";
 import type { AccountRecord } from "../../src/core/pi/accountVault";
 import { openDatabase } from "../../src/core/storage/db";
 import { SettingsStore } from "../../src/core/storage/settingsStore";
@@ -45,3 +46,32 @@ export function seedGrokVoicePicked(userDataDir: string): void {
   settings.setFirstmateModel({ provider: MOCK_PROVIDER_ID, id: MOCK_MODEL_ID });
   db.close();
 }
+
+/**
+ * The card note's own title line (`cardNoteText` in `src/core/prompts/liveVoiceCall.ts`):
+ * a call in a window that runs moves also gets the cards list, which names every open
+ * card, so a title alone in the instructions no longer says which card is in front.
+ */
+export const cardInFront = (title: string): string => `Title: "${title}"`;
+
+/**
+ * The handle the cards list in the voice's newest instructions gives the card
+ * titled `title`, as a real voice reads it there; empty until the list names it.
+ * The list reaches the voice in an update after the call's tools do.
+ */
+export const cardHandle = (voice: VoiceStandIn, title: string): string =>
+  (voice.instructions() ?? "")
+    .split("\n")
+    .find((one) => one.includes(` "${title}" (`))
+    ?.split(" ")[0] ?? "";
+
+/** The result the app gave the voice for one press, once given. */
+export const resultOf = (voice: VoiceStandIn, callId: string): string | undefined =>
+  voice.received.flatMap((message) => {
+    const item = message.item as { type?: string; call_id?: string; output?: string } | undefined;
+    return message.type === "conversation.item.create" &&
+      item?.type === "function_call_output" &&
+      item.call_id === callId
+      ? [item.output ?? ""]
+      : [];
+  })[0];

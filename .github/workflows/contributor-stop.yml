@@ -2,10 +2,23 @@ name: Stop failed contributor checks
 
 # A fork's token stays read-only. The stop uses Actions' concurrency groups,
 # not a write token, and the observer runs from main even on a failed-jobs rerun.
+# GitHub documents no event for a rerun that a workflow's own token asked for, so
+# outside-start.yml starts this with that attempt. A run it approves needs no
+# such start: GitHub raises the event.
 on:
   workflow_run:
     workflows: [contributors]
     types: [in_progress]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The contributors run to watch
+        required: true
+        type: number
+      attempt:
+        description: The attempt of that run
+        required: true
+        type: number
 
 permissions:
   contents: read
@@ -14,10 +27,11 @@ permissions:
 jobs:
   watch:
     if: >-
-      github.event.workflow_run.path == '.github/workflows/contributors.yml' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name != '' &&
-      github.event.workflow_run.head_repository.full_name != github.repository
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.path == '.github/workflows/contributors.yml' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name != '' &&
+       github.event.workflow_run.head_repository.full_name != github.repository)
     name: Pull request · Watch the contributor's checks
     runs-on: ubuntu-24.04
     outputs:
@@ -25,11 +39,13 @@ jobs:
     steps:
       - id: read
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+          ATTEMPT: ${{ inputs.attempt || github.event.workflow_run.run_attempt }}
         with:
           retries: 3
           script: |
-            const {id: run_id, run_attempt: attempt_number} = context.payload.workflow_run;
-            const attempt = {...context.repo, run_id, attempt_number};
+            const attempt = {...context.repo, run_id: Number(process.env.RUN), attempt_number: Number(process.env.ATTEMPT)};
             for (;;) {
               const {data} = await github.rest.actions.getWorkflowRunAttempt({...attempt, exclude_pull_requests: true});
               if (data.status === 'completed') return false;
@@ -52,7 +68,7 @@ jobs:
       matrix:
         call: [sweep, journeys, startup, windows, android]
     concurrency:
-      group: contributors-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ matrix.call }}
+      group: contributors-${{ inputs.run || github.event.workflow_run.id }}-${{ inputs.attempt || github.event.workflow_run.run_attempt }}-${{ matrix.call }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "batches-resume-right-after-pause",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Resume in the Batches panel works when you press it right after Pause",
+      "body": "When you press Pause in the Batches panel and then Resume as soon as it shows, the panel now asks your computer to resume. Before, Resume could show while Pause was still being confirmed, and a press on it then did nothing, so new batches stayed paused. The same holds for Start now and the panel's other controls, on the Mac and on your phone.",
+      "noPicture": "The panel looks the same; a press that used to be lost now goes through.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "android-merge-journey-scroll-end",
+      "reason": "Test-only: the Android merge card journey stops swiping a card that is already at its end, which left the card stretched and lost the swipe back; the app does not change."
+    }
+  ]
+}

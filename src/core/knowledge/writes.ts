@@ -422,7 +422,7 @@ export class KnowledgeWrites {
         `${ref} has no card the captain resolved with a choice, so there is no approval to stand on. Retire one entry at a time, or ask them first.`,
       );
     }
-    if (approval.action === "close") {
+    if (approval.action === undefined) {
       refuse(
         `The captain dismissed ${approval.key}'s card without choosing; a dismissal approves nothing.`,
       );

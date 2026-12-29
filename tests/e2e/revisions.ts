@@ -1,6 +1,9 @@
 /**
  * INF-2394: fixture ownership follows the product reader.
  * @journey-area src/core/orchestrator/cardService.ts
+ * @journey-area src/core/orchestrator/cardBroadcast.ts
+ * @journey-area src/core/orchestrator/cardStageView.ts
+ * @journey-area src/core/orchestrator/cardThreadLines.ts
  * @journey-area src/core/orchestrator/cardEmit.ts
  * @journey-area src/core/orchestrator/cardEvidence.ts
  * @journey-area src/core/orchestrator/cardThreads.ts

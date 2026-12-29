@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "short-ages-in-your-language",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Short times such as 3m and 2h read in your language",
+      "body": "On your computer, the short times beside Activity's lines, a task's Now and Progress, and finished checks now read in the language you chose for the app, such as 3 Min. in German or 3分 in Japanese. So does when the app last checked for updates. Before, they read now, 3m, 2h and 1d in every language. In Activity, a longer time stays on one line and the line's words give way to it.",
+      "picture": {
+        "dark": "short-ages-in-your-language-dark.webp",
+        "light": "short-ages-in-your-language-light.webp",
+        "alt": "The Activity panel in German, its lines' times reading 999 Tg., 23 Std., 59 Min. and jetzt, each on one line"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

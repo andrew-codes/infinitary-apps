@@ -19,7 +19,25 @@ export const taskWaitSchema = z.object({
 });
 export type TaskWait = z.infer<typeof taskWaitSchema>;
 
-/** Self-contained so the sandboxed record uses exactly the same local-clock formatter. */
+/** The sandboxed record and the board use exactly the same local-clock formatter. */
+function waitClock(at: number, now: number, zone?: string): string {
+  const day = (value: number) =>
+    dateTimeFormat({
+      timeZone: zone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }).format(value);
+  // Always include the zone: the repeated daylight-saving hour must identify an instant.
+  return dateTimeFormat({
+    timeZone: zone,
+    ...(day(at) !== day(now) ? { month: "short" as const, day: "numeric" as const } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(at));
+}
+
 export function taskWaitText(
   wait: TaskWait,
   now: number,
@@ -27,41 +45,18 @@ export function taskWaitText(
   zone?: string,
   line?: NonNullable<TaskStatusInput["waitChain"]>,
 ): string {
-  const clock = (at: number) => {
-    const date = new Date(at);
-    const day = (value: number) =>
-      dateTimeFormat({
-        timeZone: zone,
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-      }).format(value);
-    // Always include the zone: the repeated daylight-saving hour must identify an instant.
-    return dateTimeFormat({
-      timeZone: zone,
-      ...(day(at) !== day(now) ? { month: "short" as const, day: "numeric" as const } : {}),
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    }).format(date);
-  };
-  const words = {
-    "next-read": "next read",
-    "check-back": "check-back",
-    reset: "reset",
-    start: "start time",
-  };
+  const clock = (at: number) => waitClock(at, now, zone);
   // A wait with no next event says nothing of time (INF-6805's plan, item 3), and no
   // line estimates an end. The one exception is below: background work says when it
   // began, a fact that already happened.
-  const event = wait.next
-    ? `${words[wait.next.kind]}${wait.next.at <= now ? " was due" : ""} ${clock(wait.next.at)}`
-    : null;
-  const recorded =
-    detail && wait.since !== undefined ? ` · wait recorded ${clock(wait.since)}` : "";
+  const event = wait.next ? waitEventWords(wait.next.kind, wait.next.at, now, clock) : null;
+  const recorded = detail && wait.since !== undefined ? clock(wait.since) : null;
   // A lone task wait whose line goes further, or ends in a hold, says where
   // it stops in place of its label, as the tile does (INF-5578).
-  if (line) return `${waitChainWords(line, now)}${recorded}`;
+  if (line) {
+    const words = waitChainWords(line, now);
+    return recorded ? m.taskWaitLabelRecorded({ label: words, time: recorded }) : words;
+  }
   if (!detail) return event ?? "";
   // A task wait's label is the key it waits on, with its mark (`waitedTaskWords`).
   const label = wait.kind === "dependency" ? m.taskWaitOn({ on: wait.label }) : wait.label;
@@ -70,7 +65,38 @@ export function taskWaitText(
   // language is left with the English label.
   if (wait.kind === "job" && !event && wait.since !== undefined)
     return m.taskWaitBackgroundRunningSince({ time: clock(wait.since) });
-  return `${[label, event].filter(Boolean).join(" · ")}${recorded}`;
+  if (event && recorded) return m.taskWaitLineRecorded({ label, event, time: recorded });
+  if (event) return m.taskWaitLine({ label, event });
+  if (recorded) return m.taskWaitLabelRecorded({ label, time: recorded });
+  return label;
+}
+
+type WaitEventKind = NonNullable<TaskWait["next"]>["kind"] | "events";
+
+const WAIT_EVENT_WORDS: Record<WaitEventKind, (time: string) => string> = {
+  "next-read": (time) => m.taskWaitNextRead({ time }),
+  "check-back": (time) => m.taskWaitNextCheckBack({ time }),
+  reset: (time) => m.taskWaitNextReset({ time }),
+  start: (time) => m.taskWaitNextStart({ time }),
+  events: (time) => m.taskWaitNextEvents({ time }),
+};
+
+const WAIT_DUE_WORDS: Record<WaitEventKind, (time: string) => string> = {
+  "next-read": (time) => m.taskWaitDueRead({ time }),
+  "check-back": (time) => m.taskWaitDueCheckBack({ time }),
+  reset: (time) => m.taskWaitDueReset({ time }),
+  start: (time) => m.taskWaitDueStart({ time }),
+  events: (time) => m.taskWaitDueEvents({ time }),
+};
+
+/** A wait's next event at the local clock; `events` names several kinds due at once. */
+function waitEventWords(
+  kind: WaitEventKind,
+  at: number,
+  now: number,
+  clock: (at: number) => string,
+): string {
+  return (at <= now ? WAIT_DUE_WORDS : WAIT_EVENT_WORDS)[kind](clock(at));
 }
 
 /**
@@ -102,13 +128,12 @@ export function taskWaitSummary(
   if (!first) return { names, event: null };
   const tied = events.filter((wait) => wait.next.at === first.next.at);
   const kinds = new Set(tied.map((wait) => wait.next.kind));
-  const event =
-    kinds.size === 1
-      ? taskWaitText(first.wait, now, false)
-      : taskWaitText(first.wait, now, false).replace(
-          /^(next read|check-back|reset|start time)/,
-          "next events",
-        );
+  const event = waitEventWords(
+    kinds.size === 1 ? first.next.kind : "events",
+    first.next.at,
+    now,
+    (at) => waitClock(at, now),
+  );
   return { names, event };
 }
 

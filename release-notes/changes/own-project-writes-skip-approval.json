@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "own-project-writes-skip-approval",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A crewmate no longer asks for what it may already do on GitHub",
+      "body": "When a crewmate started one of its own project's checks, it could raise an Allow a change card, because it wrote the project's path the way the documents do. Reads and changes it may make at once with its own GitHub command also asked when it went through the integration. Now that path means the task's own project, and the integration answers with the command to use, so no card comes up. It asks you only for what the crewmate's own command would ask for or refuse, such as a change to another project.",
+      "docsSite": ["integrations"],
+      "noPicture": "A card that should not have come up no longer does, so there is nothing new to see.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

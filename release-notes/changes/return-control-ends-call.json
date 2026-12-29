@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "return-control-ends-call",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Return control ends a site's camera and microphone",
+      "body": "When you give a task's browser back to your crewmate, the camera and microphone you let a site use end at once, with every copy the page made of them. The page is told they ended, so a call can say so. On the built-in browser, a site that used them loads again if a page had opened a window.",
+      "noPicture": "The view's buttons and rows are unchanged; only the site's own page can show that its camera ended.",
+      "noDocsSite": "The crew's browser page already says Return control takes back what you allowed.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

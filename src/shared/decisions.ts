@@ -380,12 +380,29 @@ export function decisionConsent(row: DecisionModelCatalogRow): DecisionConsentTe
   ];
 }
 
+/** The approval screen's row names, in the order `DecisionConsentText` holds their text. */
+export function decisionDisclosureLabels(): readonly [string, string, string] {
+  return [
+    m.settingsDecisionsDisclosureShared(),
+    m.settingsDecisionsDisclosureChoice(),
+    m.settingsDecisionsDisclosureCost(),
+  ];
+}
+
+/** A native model's whole approval screen as named rows. */
+export function decisionConsentRows(
+  row: DecisionModelCatalogRow,
+): { name: string; value: string }[] {
+  const text = decisionConsent(row);
+  return decisionDisclosureLabels().map((name, index) => ({ name, value: text[index] ?? "" }));
+}
+
 /** A native model's row state on the Models board (report section 5.2). */
 export const decisionRowStateSchema = z.enum(["absent", "off", "ready", "key-rejected"]);
 export type DecisionRowState = z.infer<typeof decisionRowStateSchema>;
 
 /**
- * What a pinned offering ("Use a specific model") comes to right now:
+ * What a pinned offering ("A specific model") comes to right now:
  * `ready` while it can answer, `fallback` when it cannot and the cheapest
  * slotted model answers in its place, `held` when it cannot and nothing
  * does - a named custom connection never moves to another account.
@@ -554,6 +571,32 @@ export const decisionProviderViewSchema = z.strictObject({
 });
 export type DecisionProviderView = z.infer<typeof decisionProviderViewSchema>;
 
+/**
+ * Why a decision provider offers no model to pick, read from its accounts
+ * alone: none at all, every one turned off, one turned on but not signed in,
+ * or signed in with a catalog that lists no decision model.
+ */
+export const decisionProviderLockSchema = z.enum([
+  "no-account",
+  "paused",
+  "signed-out",
+  "no-models",
+]);
+export type DecisionProviderLock = z.infer<typeof decisionProviderLockSchema>;
+
+/**
+ * One decision provider the app can ask (`DECISION_PROVIDERS`), signed in or
+ * not: `ready` exactly when `providers` carries it, else `locked` with why.
+ * `models` counts the decision models its catalog lists, signed in or not.
+ */
+export const decisionCatalogEntrySchema = z.strictObject({
+  provider: z.string(),
+  state: z.enum(["ready", "locked"]),
+  reason: decisionProviderLockSchema.optional(),
+  models: z.number().int().nonnegative(),
+});
+export type DecisionCatalogEntry = z.infer<typeof decisionCatalogEntrySchema>;
+
 /** The Decisions group's derived availability and last answer, never credentials. */
 export const decisionsViewSchema = z.strictObject({
   settings: decisionsSettingsSchema,
@@ -587,6 +630,12 @@ export const decisionsViewSchema = z.strictObject({
     .optional(),
   /** Each enabled, signed-in provider whose catalog lists decision models; absent on an older home. */
   providers: z.array(decisionProviderViewSchema).optional(),
+  /**
+   * Every decision provider in a fixed order, ready or locked, with its model
+   * count (`decision-catalog`); absent on an older home, and left out for a
+   * view whose hello does not list that change (`decisionsFor`).
+   */
+  catalog: z.array(decisionCatalogEntrySchema).optional(),
   natives: z.array(
     z.strictObject({
       id: decisionModelIdSchema,
@@ -691,6 +740,27 @@ export function decisionsViewBeforeProviders(view: DecisionsView): DecisionsView
           last: null,
         },
   };
+}
+
+/** The view as a home before `decision-catalog` drew it: no `catalog`. */
+export function decisionsViewBeforeCatalog(view: DecisionsView): DecisionsView {
+  if (!view.catalog) return view;
+  const { catalog: _catalog, ...rest } = view;
+  return rest;
+}
+
+/**
+ * Every provider row the Decisions list draws. A home from before
+ * `decision-catalog` names only the providers its sign-ins reach, so only
+ * those show, each ready with the models it lists.
+ */
+export function decisionCatalogOf(view: DecisionsView): DecisionCatalogEntry[] {
+  if (view.catalog) return view.catalog;
+  return decisionProvidersOf(view).map((row) => ({
+    provider: row.provider,
+    state: "ready",
+    models: row.models.length,
+  }));
 }
 
 /**

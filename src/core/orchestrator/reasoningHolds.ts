@@ -2,6 +2,7 @@ import { levelModels } from "@shared/levelWords";
 import { tierFor } from "../routing/policy";
 import type { RouteResult } from "../routing/router";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
+import { liveGates } from "../tasks/taskHolds";
 import type { CrewCore } from "./crewCore";
 import { reasoningWaitGate } from "./intake";
 
@@ -16,7 +17,7 @@ export class ReasoningHolds {
   /**
    * A queued premium ask or escalation rung that nothing can serve waits on
    * its level's quota reset (P7 + R1), with one wake the first time that gate
-   * is set (`gate` is the row's gate before this dispatch). When no model is
+   * is set (`allowance` is the live allowance gate before dispatch). When no model is
    * placed at the level (`RouteResult.emptyBucket`), or every model placed
    * there reads text only and the task carries pictures
    * (`RouteResult.picturesUnread`), the gate carries that cause, which the
@@ -26,12 +27,12 @@ export class ReasoningHolds {
   holdForReasoning(
     taskId: string,
     title: string,
-    gate: TaskGate | null,
+    allowance: TaskGate | null,
     routed: RouteResult,
   ): void {
     const cause = routed.emptyBucket ? "empty" : routed.picturesUnread ? "pictures" : undefined;
     const waitGate: TaskGate = { ...reasoningWaitGate(routed.bucket), ...(cause ? { cause } : {}) };
-    if (gate?.kind === waitGate.kind && gate.ref === waitGate.ref && gate.cause === cause) return;
+    if (allowance?.ref === waitGate.ref && allowance?.cause === cause) return;
     this.core.options.tasks.placement.setGate(
       taskId,
       waitGate,
@@ -55,8 +56,7 @@ export class ReasoningHolds {
       shape && (shape.premium_ask || shape.escalation) ? tierFor(shape).bucket : undefined;
     return (
       bucket !== undefined &&
-      record.gate?.kind === "quota-reset" &&
-      record.gate.ref === reasoningWaitGate(bucket).ref &&
+      liveGates(record).allowance?.ref === reasoningWaitGate(bucket).ref &&
       this.core.placement.automaticFor(record)
     );
   }

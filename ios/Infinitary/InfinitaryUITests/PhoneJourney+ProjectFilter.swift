@@ -75,7 +75,6 @@ extension PhoneJourney {
 
         narrowed()
         tab("Activity")
-        // Activity words a report's line as "Reported: <its words>", so each line is found inside its label.
         func activityLine(_ words: String) -> XCUIElement {
             app.staticTexts.matching(NSPredicate(format: "identifier == 'activity-text' AND label CONTAINS %@", words)).firstMatch
         }

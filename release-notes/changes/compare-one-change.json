@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-one-change",
+      "reason": "Internal: the evaluation that compares development runs with plain Claude Code can run and score one change, and the prompt budget tests count real tokens. Nothing in the app changes."
+    }
+  ]
+}

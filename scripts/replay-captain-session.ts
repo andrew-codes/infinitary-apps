@@ -244,7 +244,7 @@ export function exportFixture(sources: ReplaySources, outDir: string): string[] 
 // --------------------------------------------------------------------------
 
 export type Engine = {
-  replaySession: (sources: ReplaySources, firstmateCommands?: boolean) => Promise<SessionReport>;
+  replaySession: (sources: ReplaySources) => Promise<SessionReport>;
   /** Releases the module runner; the engine is unusable afterwards. */
   close?: () => Promise<void>;
 };
@@ -254,7 +254,7 @@ export async function loadEngine(): Promise<Engine> {
   const runner = await openModuleRunner();
   const module = await runner.import<Engine>(ENGINE_PATH);
   return {
-    replaySession: (sources, commands) => module.replaySession(sources, commands),
+    replaySession: (sources) => module.replaySession(sources),
     close: runner.close,
   };
 }
@@ -282,8 +282,6 @@ export type ReplayReport = {
     >;
   })[];
   baseline: { path: string; pass: boolean; regressions: Regression[] } | null;
-  /** `--commands`: the same recordings with the first mate served commands, against the same baseline. */
-  commands?: Pick<ReplayReport, "sessions" | "baseline">;
 };
 
 export function gitState(cwd: string = REPO_ROOT): ReplayReport["code"] {
@@ -329,17 +327,9 @@ const BASELINE_NOTE =
   "The replay gate's committed scores (docs/replay-harness.md). Updated only by a PR that explains every change; regenerate with pnpm replay:gate --write-baseline.";
 
 export function summarize(report: ReplayReport): string {
-  return [
+  const lines = [
     `code: ${report.code.head ?? "unknown"}${report.code.dirty ? " (dirty)" : ""}`,
-    ...summarizeRun(report),
-    ...(report.commands
-      ? ["the same recordings, the first mate served commands:", ...summarizeRun(report.commands)]
-      : []),
-  ].join("\n");
-}
-
-function summarizeRun(report: Pick<ReplayReport, "sessions" | "baseline">): string[] {
-  const lines: string[] = [];
+  ];
   for (const session of report.sessions) {
     const f = session.fidelity;
     const delivered = f.recorded_thread_replies - f.skipped_thread_replies;
@@ -374,7 +364,7 @@ function summarizeRun(report: Pick<ReplayReport, "sessions" | "baseline">): stri
       lines.push(`  REGRESSION ${regression.session} ${regression.metric}: ${regression.reason}`);
     }
   }
-  return lines;
+  return lines.join("\n");
 }
 
 export type CliArgs = {
@@ -382,7 +372,6 @@ export type CliArgs = {
   fixtures: string | null;
   baseline: string | null;
   writeBaseline: boolean;
-  commands: boolean;
   exportFixture: string | null;
   out: string | null;
   help: boolean;
@@ -401,7 +390,6 @@ export function parseArgs(argv: string[]): CliArgs {
   let fixtures: string | null = null;
   let baseline: string | null = null;
   let writeBaseline = false;
-  let commands = false;
   let exportTo: string | null = null;
   let out: string | null = null;
   let help = false;
@@ -426,7 +414,6 @@ export function parseArgs(argv: string[]): CliArgs {
     else if (arg === "--fixtures") fixtures = next();
     else if (arg === "--baseline") baseline = next();
     else if (arg === "--write-baseline") writeBaseline = true;
-    else if (arg === "--commands") commands = true;
     else if (arg === "--export-fixture") exportTo = next();
     else if (arg === "--out" || arg === "-o") out = next();
     else if (arg === "--help" || arg === "-h") help = true;
@@ -458,7 +445,7 @@ export function parseArgs(argv: string[]): CliArgs {
       ...(dbPath ? { dbPath } : {}),
     };
   }
-  return { source, fixtures, baseline, writeBaseline, commands, exportFixture: exportTo, out, help };
+  return { source, fixtures, baseline, writeBaseline, exportFixture: exportTo, out, help };
 }
 
 const USAGE = `Replay recorded Infinitary captain sessions against the current code and score them
@@ -483,8 +470,6 @@ const USAGE = `Replay recorded Infinitary captain sessions against the current c
   --fixtures <dir>        replay every recording under <dir> instead of one
   --baseline <file>       compare against committed scores; any regression exits 1
   --write-baseline        write the current scores to --baseline instead
-  --commands              then replay each recording again with the first mate served
-                          commands, against the same baseline
   --export-fixture <dir>  copy the one recording, scrubbed and trimmed to --from/--to,
                           into an output directory outside the checkout for private data
   --out, -o <file>        write the JSON report here (default: stdout)
@@ -536,45 +521,29 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
   const code = deps.git();
   const engine = await deps.loadEngine();
   const reports: ReplayReport["sessions"] = [];
-  const commandReports: ReplayReport["sessions"] = [];
   try {
-    for (const firstmateCommands of args.commands ? [false, true] : [false])
-      for (const sources of recorded) {
-        const session = await engine.replaySession(sources, firstmateCommands);
-        (firstmateCommands ? commandReports : reports).push({
-          ...session,
-          scored: annotate(session.metrics),
-        });
-      }
+    for (const sources of recorded) {
+      const session = await engine.replaySession(sources);
+      reports.push({ ...session, scored: annotate(session.metrics) });
+    }
   } finally {
     await engine.close?.();
   }
-  const scoresOf = (sessions: ReplayReport["sessions"]) =>
-    Object.fromEntries(sessions.map((session) => [session.session, session.metrics]));
-  const graded = (path: string, sessions: ReplayReport["sessions"]): ReplayReport["baseline"] => {
-    const regressions = compareToBaseline(scoresOf(sessions), readBaseline(path).sessions);
-    return {
-      path: relative(process.cwd(), resolve(path)) || path,
-      pass: regressions.length === 0,
-      regressions,
-    };
-  };
+  const scores = Object.fromEntries(reports.map((session) => [session.session, session.metrics]));
 
   let baseline: ReplayReport["baseline"] = null;
   if (args.baseline && args.writeBaseline) {
-    const file: BaselineFile = { note: BASELINE_NOTE, sessions: baselineFrom(scoresOf(reports)) };
+    const file: BaselineFile = { note: BASELINE_NOTE, sessions: baselineFrom(scores) };
     writeFileSync(args.baseline, `${JSON.stringify(file, null, 2)}\n`);
     deps.stderr(`wrote baseline ${args.baseline}\n`);
   } else if (args.baseline) {
-    baseline = graded(args.baseline, reports);
+    const regressions = compareToBaseline(scores, readBaseline(args.baseline).sessions);
+    baseline = {
+      path: relative(process.cwd(), resolve(args.baseline)) || args.baseline,
+      pass: regressions.length === 0,
+      regressions,
+    };
   }
-  // The commands run is held to the baseline the typed one keeps, a just-written one included.
-  const commands = args.commands
-    ? {
-        sessions: commandReports,
-        baseline: args.baseline ? graded(args.baseline, commandReports) : null,
-      }
-    : undefined;
 
   const report: ReplayReport = {
     harness: "replay-captain-session",
@@ -586,13 +555,12 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     },
     sessions: reports,
     baseline,
-    ...(commands ? { commands } : {}),
   };
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (args.out) writeFileSync(args.out, json);
   else deps.stdout(json);
   deps.stderr(`${summarize(report)}\n`);
-  return baseline?.pass === false || commands?.baseline?.pass === false ? 1 : 0;
+  return baseline?.pass === false ? 1 : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

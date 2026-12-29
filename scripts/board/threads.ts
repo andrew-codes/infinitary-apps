@@ -14,7 +14,8 @@ import { SHOWN_ENTRY } from "../../tests/e2e/stack";
 import { showTabByKeys, taskTabs } from "../../tests/e2e/taskBrowser";
 import { seedCrewTranscript } from "../../tests/e2e/transcriptFixtures";
 import { focusOn, pressKey } from "../../tests/e2e/windowKeys";
-import { type ProcessRow, processTable, roleOf, snapshot, treeOf } from "./processes";
+import { type ProcessRow, processTable } from "../../tests/helpers/processTable";
+import { roleOf, snapshot, treeOf } from "./processes";
 import { seedRepoProject } from "./project";
 
 /**

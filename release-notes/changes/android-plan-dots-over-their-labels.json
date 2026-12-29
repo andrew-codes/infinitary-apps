@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-plan-dots-over-their-labels",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A plan's dots stand over their own labels on an Android phone in Arabic",
+      "body": "In the Android app in Arabic, the row of dots for a crewmate's plan now runs right to left with its labels, as on the iPhone. Before, the dots ran the other way, so the step the crewmate was working on sat under the dot of a finished one.",
+      "picture": {
+        "dark": "android-plan-dots-over-their-labels-dark.webp",
+        "light": "android-plan-dots-over-their-labels-light.webp",
+        "alt": "Part of a crewmate's summary on an Android phone in Arabic. The plan runs right to left: filled dots over Brief and Port, a ringed dot over Draw, the current step, and an empty dot over Photograph."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out a crewmate's plan; only the direction its dots run in Arabic changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

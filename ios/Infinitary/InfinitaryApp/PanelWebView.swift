@@ -17,7 +17,7 @@ import SwiftUI
         case drawn
         /// Its files could not be used: the sentence after "This panel could not be opened."
         case couldNotOpen(String)
-        /// Its page stopped answering, or its process ended.
+        /// Its page stopped again in view, so the panel offers Retry (`PhonePanelStops`).
         case unresponsive
     }
 
@@ -27,6 +27,8 @@ import SwiftUI
     private(set) var contentHeight: CGFloat = 48
     /// A panel whose own code decides whether it shows (`rail.show`) hides until it says so.
     private(set) var decidedShown = false
+    /// Its code has said whether it shows, one way or the other.
+    private var said = false
     /// Counts the panel's pages, so the column makes a new view for a remounted one.
     private(set) var generation = 0
     private(set) var panel: PhonePanel
@@ -60,16 +62,33 @@ import SwiftUI
     private var textScale = 1.0
     private var collapsed: Bool
     private var shown = false
+    /// Whether the app is active, which the page itself never hears: WebKit hides it from the page as it hides the app.
+    private var active = false
     /// The presses of its header buttons that ask the panel, counted per button.
     private var asks: [String: Int] = [:]
     /// INF-2820 piece 2: the phone's project focus, which a page that reads the board hears as `view.focusedProjectId`.
     private var focusedProjectId: String?
-    /// This page was mounted again on its own after a stop: a second stop shows Retry (the desktop's FrameMount, INF-936).
-    /// It clears on Retry and once the page has answered as many pings in a row as a stop misses (INF-3798).
-    private var reloaded = false
+    /// What a stop of its page comes to: drawn afresh now or once it shows, or Retry.
+    private var stops = PhonePanelStops()
+    /// The pushes its page has not heard while nobody saw it.
+    private var hold = PhonePanelHold()
+    @ObservationIgnored private lazy var handover = PhonePanelHandover { [weak self] list in
+        guard let self, stand == .drawn, let view else { return }
+        // One call however many there are, so the page's reads run once for them all. Text, not a value: WebKit copies a
+        // value's every member on the main thread.
+        view.callAsyncJavaScript("window.phonePanel.pushes(JSON.parse(list))", arguments: ["list": list], in: nil, in: .page, completionHandler: nil)
+    }
+    /// What its page last said it holds, and whether that may still show.
+    private var words = PhonePanelSaid()
+    /// What its folded header shows now: nothing once the words are too old to count as current.
+    private(set) var summary: PhonePanelSummary?
+    private var summaryEnds: Task<Void, Never>?
     /// The granted settings its page was mounted with (`PhonePanel.grantedChanges`): a page holds them in its frame's
     /// config, so a change of grant mounts it again; nil before its first load.
     private var granted: [String]?
+    /// The captain's tap in its page went to the computer as the panel's press, so a page sends it once; a send that
+    /// failed, as one out of reach does, lets the next tap send it again.
+    private var pressSent = false
 
     init(panel: PhonePanel, card: PhonePanelCardEntry? = nil, session: ReadOnlySession, collapsed: Bool,
          appFiles: @escaping (String, String) async throws(PhonePanelFailure) -> PhonePanelFiles,
@@ -86,7 +105,10 @@ import SwiftUI
         self.colorTheme = colorTheme
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // A panel the captain has pressed in before may start sound on its page with no tap, as the desktop hands such a
+        // panel's frame the window's press (docs/live-prototype-security.md, "Sound"). WebKit reads the rule only as the
+        // view is made, so a press counts from the panel's next page on, and the page tapped keeps its own rule.
+        configuration.mediaTypesRequiringUserActionForPlayback = panel.playsUntapped(card: card != nil) ? [] : .all
         let assets = PanelAssets(mount: mount)
         self.assets = assets
         configuration.setURLSchemeHandler(assets, forURLScheme: "app-frame")
@@ -109,9 +131,13 @@ import SwiftUI
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.scrollView.minimumZoomScale = 1; view.scrollView.maximumZoomScale = 1
         view.accessibilityIdentifier = card.map { "panel-card-body-\(panel.id)-\($0.id)" } ?? "panel-body-\(panel.id)"
+        // A collapsed panel's view stays in the column, since WebKit pauses the page of a view outside a window. UIKit
+        // keeps a hidden view from VoiceOver, touches and the keyboard's focus while its page runs on.
+        view.isHidden = collapsed
         // INF-1337: the column's scroller moves this whole view with the finger, which the page cannot tell.
-        view.addGestureRecognizer(PressMoveWatch { [weak self] in self?.pressMoved() })
+        view.addGestureRecognizer(PressMoveWatch(moved: { [weak self] in self?.pressMoved() }, tapped: { [weak self] in self?.tapped() }))
         self.view = view
+        stops.made()
         load()
         return view
     }
@@ -143,8 +169,9 @@ import SwiftUI
                 assets?.serve(library: library.files, files: files.files)
                 var fields: [String: PhoneJSON] = [
                     "mount": .string(mount),
+                    "language": .string(PhoneWords.language),
                     "panel": .object([
-                        "id": .string(panel.id), "source": .string(panel.filesSource), "title": .string(panel.title),
+                        "id": .string(panel.id), "source": .string(panel.filesSource), "title": .string(panel.shownTitle),
                         "size": .string(panel.size), "reads": .array(panel.reads.map(PhoneJSON.string)),
                         "sql": .array(panel.sql.map(PhoneJSON.string)), "moves": .bool(panel.moves),
                         "server": .bool(panel.server != nil), "decides": .bool(panel.ownPresence),
@@ -169,17 +196,18 @@ import SwiftUI
         }
     }
 
-    /// The parent page: it runs only the bundled runtime and frames only the panel's own host.
+    /// The parent page: it runs only the bundled catalog file and runtime, and frames only the panel's own host.
     private static let page = """
     <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src app-frame://runtime; style-src 'unsafe-inline'; frame-src app-frame:; base-uri 'none'; form-action 'none'">
     <style>html,body{margin:0;padding:0;background:transparent;height:100%}</style>
+    <script src="app-frame://runtime/CardCatalog.generated.js"></script>
     <script src="app-frame://runtime/PanelHost.generated.js"></script></head><body></body></html>
     """
 
     /// The panel's own Try again after its page stopped: a fresh page, from the files read again.
     func retry() {
-        reloaded = false
+        stops.retry()
         remount()
     }
 
@@ -188,12 +216,23 @@ import SwiftUI
         generation += 1
     }
 
-    /// Its page stopped answering or its process ended: the first stop after a start mounts it again on its own, as
-    /// the desktop does, since iOS ends a page's process out of sight; a second shows Retry.
-    private func stopped() {
-        if reloaded { stand = .unresponsive; return }
-        reloaded = true
-        remount()
+    private func follow(_ next: PhonePanelStops.Next) {
+        switch next {
+        case .redraw: remount()
+        // The ended page's view keeps its place and height in the column, drawing nothing, until a new one takes it.
+        case .wait: close()
+        case .offerRetry: stand = .unresponsive
+        }
+    }
+
+    /// Where the panel stands to the person now: a page that ended out of sight draws afresh once it shows.
+    private func look() {
+        let sight: PhonePanelStops.Sight = if !active { .hidden }
+            else if card == nil, panel.ownPresence, !decidedShown { .deciding }
+            else if !shown { .hidden }
+            else { collapsed ? .header : .inView }
+        // Before any later push, so the page hears them in order.
+        if stops.see(sight) { remount() } else { catchUp(); confirm() }
     }
 
     /// The panel changed on the computer (a new version, a stop): a new version draws from its own files.
@@ -201,6 +240,7 @@ import SwiftUI
         let reload = next.frame != panel.frame || (granted.map { $0 != next.grantedChanges(on: session.panelChangesOn) } ?? false)
         panel = next
         if reload { remount() }
+        look()
     }
 
     /// The computer's welcome gave or took away a panel's setting changes: a page whose grant that changes mounts again.
@@ -217,7 +257,8 @@ import SwiftUI
         assets?.cancel(); assets = nil
         view?.stopLoading(); view?.navigationDelegate = nil; view?.uiDelegate = nil; view = nil
         // What a self-deciding panel said stays through a remount, as the desktop keeps it until the panel leaves.
-        input = nil; stand = .loading
+        input = nil; stand = .loading; hold.clear(); handover.clear()
+        words.clear(); showSummary()
     }
 
     func updateTheme(_ theme: String, colorTheme: PhoneDrawnTheme?) {
@@ -235,6 +276,18 @@ import SwiftUI
         view?.evaluateJavaScript("window.phonePanel?.pressMoved()", completionHandler: nil)
     }
 
+    /// The captain tapped the panel's page: the panel's first tap goes to the computer, which keeps it as the panel's
+    /// press (`inf:plugins:pressed`) and serves it on the panel's entry, so its later pages are drawn with sound.
+    private func tapped() {
+        guard stand == .drawn, !pressSent, panel.sendsPress(card: card != nil, kept: session.keepsPanelPresses) else { return }
+        pressSent = true
+        let session = session
+        let id = panel.id
+        Task { [weak self] in
+            do { _ = try await session.panelAsk(.pluginsPressed, [.string(id)]) } catch { self?.pressSent = false }
+        }
+    }
+
     /// The device's Text Size: a page not yet mounted takes it with its mount, and a shown one redraws at it in place.
     func updateTextScale(_ scale: Double) {
         guard scale != textScale else { return }
@@ -243,9 +296,17 @@ import SwiftUI
     }
 
     /// Folded, or on a tab that is not showing: its page keeps running and is never stopped for missed pings.
-    func setState(collapsed: Bool, shown: Bool) {
-        guard collapsed != self.collapsed || shown != self.shown else { return }
-        self.collapsed = collapsed; self.shown = shown
+    func setState(collapsed: Bool, shown: Bool, active: Bool) {
+        guard collapsed != self.collapsed || shown != self.shown || active != self.active else { return }
+        // Its view stays in the column out of view: no keyboard stays up for a field nobody sees.
+        if collapsed, !self.collapsed { view?.endEditing(true) }
+        let opened = !collapsed && self.collapsed
+        self.collapsed = collapsed; self.shown = shown; self.active = active
+        view?.isHidden = collapsed
+        // WebKit tells VoiceOver where a page's words stood at the page's last frame, and the column may have moved since.
+        if opened { view?.evaluateJavaScript("requestAnimationFrame(() => {}); 0", completionHandler: nil) }
+        look()
+        // Told on the app's return too: the page's answer says its process is still running.
         tellState()
     }
 
@@ -273,25 +334,80 @@ import SwiftUI
         guard stand == .drawn, let view else { return }
         view.callAsyncJavaScript("window.phonePanel.state(value)", arguments: ["value": [
             "collapsed": collapsed, "shown": shown, "asks": asks, "focusedProjectId": focusedProjectId ?? NSNull(),
-        ] as [String: Any]], in: nil, in: .page, completionHandler: nil)
+        ] as [String: Any]], in: nil, in: .page) { [weak self] result in
+            if case .success = result, let self, view === self.view { self.stops.answered() }
+        }
     }
 
-    /// A push from the computer the page may hear.
-    func push(_ channel: String, _ payload: PhoneJSON) {
-        guard stand == .drawn, let view, let value = try? payload.foundation else { return }
-        view.callAsyncJavaScript("window.phonePanel.push(channel, payload)", arguments: ["channel": channel, "payload": value],
-                                 in: nil, in: .page, completionHandler: nil)
+    private var hearsNow: Bool { PhonePanelHold.hears(stops.sight, said: said) }
+    private var takesTurns: Bool { card == nil && PhonePanelHold.takesTurns(stops.sight, actsOutOfSight: panel.actsOutOfSight) }
+
+    /// The computer's pushes, one live or a replay's in order: the ones its panel hears reach the page now, or its hold
+    /// notes them.
+    func hear(_ pushes: [PhonePanelPush]) {
+        guard stand == .drawn else { return }
+        let own = pushes.filter(panel.hears)
+        guard !own.isEmpty else { return }
+        if hearsNow { words.handed(); handover.pushes(own) } else { hold.miss(own, keep: takesTurns) }
     }
 
-    /// A replay's pushes, each `channel` and `payload`, in order in one call, so the page's reads run once for them all.
-    func pushes(_ list: [[String: Any]]) {
-        guard stand == .drawn, let view else { return }
-        view.callAsyncJavaScript("window.phonePanel.pushes(list)", arguments: ["list": list], in: nil, in: .page, completionHandler: nil)
+    /// One of the panels' turns (`PhonePanelHold.turnSeconds`): a page in view takes any reread that waited for reach.
+    func take(turn: Int) {
+        let keepsItselfOff = panel.ownPresence && said && !decidedShown
+        if hearsNow || PhonePanelHold.handsOver(turn: turn, keepsItselfOff: keepsItselfOff, in: stops.sight) { catchUp() }
+        confirm()
     }
 
-    /// The phone reloaded what it held: every read the page made runs again.
+    /// Hands the page what it missed.
+    private func catchUp() {
+        guard stand == .drawn else { return }
+        switch hold.take(hears: hearsNow, takesTurns: takesTurns, inReach: session.contact == "in-reach") {
+        case .nothing: break
+        case .pushes(let missed): words.handed(); handover.pushes(missed)
+        case .reread: words.handed(); handover.then { [weak self] in self?.reread() }
+        }
+    }
+
+    /// Holds what the page said as current, or asks it to say when all it was handed is drawn (`PhonePanelSaid`).
+    private func confirm() {
+        guard card == nil, stand == .drawn else { return }
+        if let mark = words.confirm(in: stops.sight, current: session.readsCurrent, heard: session.heard) {
+            // Behind the pushes still being written, or the page would answer before it hears them.
+            handover.then { [weak self] in
+                self?.view?.evaluateJavaScript("window.phonePanel?.settle(\(mark))", completionHandler: nil)
+            }
+        }
+        showSummary()
+    }
+
+    private func showSummary() {
+        let now = ContinuousClock.now
+        let next = words.shown(at: now)
+        if next != summary { summary = next }
+        summaryEnds?.cancel()
+        summaryEnds = next == nil ? nil : words.until.map { until in
+            Task { [weak self] in
+                guard (try? await Task.sleep(until: until, clock: .continuous)) != nil else { return }
+                self?.showSummary()
+            }
+        }
+    }
+
+    /// The phone reloaded what it held: every read the page made runs again, once it shows.
     func resync() {
         guard stand == .drawn else { return }
+        hold.missReload()
+        if hearsNow { catchUp() }
+    }
+
+    /// What the phone holds became the computer's now again, as after it was out of reach: a folded header takes what its
+    /// page missed at once, since its words may have run out meanwhile.
+    func current() {
+        guard stops.sight == .header else { return }
+        catchUp(); confirm()
+    }
+
+    private func reread() {
         view?.evaluateJavaScript("window.phonePanel?.resync()", completionHandler: nil)
     }
 
@@ -306,15 +422,16 @@ import SwiftUI
                 if case .failure = result { self.stand = .couldNotOpen(PhonePanelFailure.unreadable.sentence); return }
                 self.stand = .drawn
                 self.tellState()
+                self.confirm()
             }
         } catch { stand = .couldNotOpen(PhonePanelFailure.unreadable.sentence) }
     }
 
-    /// The channels the parent page may ask on: what the panel reads and does, never the files, the list or the status
-    /// mark's buttons, which native code asks for itself.
+    /// The channels the parent page may ask on: what the panel reads and does, never the files, the list, the status
+    /// mark's buttons or the captain's press, which native code asks for itself.
     private static let pageAsks = Set(PhonePanelRequest.allCases).subtracting([
         .pluginsFiles, .pluginsLibrary, .pluginsRetry, .pluginsUpdate, .pluginsAllow, .pluginsAskAgain, .pluginsAskFirstmate, .pluginsPersonalList,
-        .shellPreferences, .pluginsAppPanels, .pluginsAppPanelFiles, .pluginsKeptFile,
+        .shellPreferences, .pluginsAppPanels, .pluginsAppPanelFiles, .pluginsKeptFile, .pluginsPressed,
     ])
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
@@ -341,13 +458,24 @@ import SwiftUI
             contentHeight = max(1, min(20_000, payload["height"].numeric ?? 1))
             replyHandler(true, nil)
         case "shown":
-            decidedShown = payload["shown"] == .bool(true)
+            let shown = payload["shown"] == .bool(true)
+            // A panel may say it again after each of its reads, which moves nothing and asks for no hand-over of its own.
+            if !said || shown != decidedShown {
+                decidedShown = shown; said = true
+                look()
+            }
+            replyHandler(true, nil)
+        case "summary":
+            words.say(PhonePanelSummary.read(payload["parts"].list)); showSummary()
+            replyHandler(true, nil)
+        case "settled":
+            if let mark = payload["mark"].numeric { words.answered(Int(mark)); showSummary() }
             replyHandler(true, nil)
         case "unresponsive":
-            stopped()
+            follow(stops.stopped())
             replyHandler(true, nil)
         case "steady":
-            reloaded = false
+            stops.steady()
             replyHandler(true, nil)
         case "cards":
             guard let onCards else { replyHandler(nil, PhoneMessages.phonePanelWebCannotDo()); return }
@@ -401,7 +529,7 @@ import SwiftUI
         let allowed = main ? url == "about:blank" && navigationAction.navigationType == .other : url == "app-frame://panel-\(mount)/"
         decisionHandler(allowed ? .allow : .cancel)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === view { stopped() } }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === view { follow(stops.ended()) } }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -452,8 +580,9 @@ import SwiftUI
         guard !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return nil }
         let script = ["Content-Type": "text/javascript"]
         switch host {
-        case "runtime" where path == "PanelHost.generated.js":
-            guard let file = Bundle.main.url(forResource: "PanelHost.generated", withExtension: "js"),
+        // The catalog file first, which the host reads the catalog and the language it sets from.
+        case "runtime" where path == "CardCatalog.generated.js" || path == "PanelHost.generated.js":
+            guard let file = Bundle.main.url(forResource: String(path.dropLast(3)), withExtension: "js"),
                   let data = try? Data(contentsOf: file) else { return nil }
             return (data, script)
         case "fonts" where path.range(of: "^[a-z0-9-]+\\.woff2$", options: .regularExpression) != nil:

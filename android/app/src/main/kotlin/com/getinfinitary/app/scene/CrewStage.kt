@@ -82,6 +82,8 @@ import com.getinfinitary.app.PhoneFonts
 import com.getinfinitary.app.PhoneIcons
 import com.getinfinitary.app.PhoneSheet
 import com.getinfinitary.app.PhoneTheme
+import com.getinfinitary.app.ownDirection
+import com.getinfinitary.app.ownDirectionFromLeading
 import com.getinfinitary.kit.PhoneCrewGrouping
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneReach
@@ -380,7 +382,7 @@ fun CrewStage(
                             .clickable(role = Role.Button) { preview = null; computerPreview = computer.id },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(computer.name, style = PhoneFonts.caption, color = palette.secondary, textAlign = TextAlign.Center)
+                        Text(computer.name, style = PhoneFonts.caption.ownDirection(), color = palette.secondary, textAlign = TextAlign.Center)
                     }
                     if (!computer.reachable) Text(PhoneMessages.`phoneSceneActivityUnknown`(), style = PhoneFonts.caption, color = palette.muted)
                 }
@@ -412,7 +414,7 @@ fun CrewStage(
 private data class Opened(val task: String, val computer: String)
 
 /** The group a task without a glyph would sit in: the computer it runs on. */
-private fun groupOf(task: PhoneTask): String = task.executionDeviceId ?: task.place?.let { "legacy:" + (it.name ?: it.where) } ?: "home"
+private fun groupOf(task: PhoneTask): String = task.executionDeviceId ?: task.place?.let { "legacy:" + it.key } ?: "home"
 
 /** Lays the content out with its center at (`x`, `y`) points from the parent's top left. */
 private fun Modifier.centeredAt(x: Double, y: Double): Modifier = layout { measurable, constraints ->
@@ -436,7 +438,7 @@ private fun ComputerCard(computer: PhoneSceneRoster.Computer, close: () -> Unit,
         verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(computer.name, style = PhoneFonts.headline, color = palette.text)
+            Text(computer.name, style = PhoneFonts.headline.ownDirectionFromLeading(), color = palette.text)
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(44.dp).clickable(role = Role.Button, onClick = close), contentAlignment = Alignment.Center) {
                 Icon(PhoneIcons.close, contentDescription = PhoneMessages.`phoneSceneCloseComputerPreview`(), tint = palette.secondary, modifier = Modifier.size(18.dp))
@@ -449,7 +451,7 @@ private fun ComputerCard(computer: PhoneSceneRoster.Computer, close: () -> Unit,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(task.key, style = PhoneFonts.mono, color = palette.secondary)
-                Text(task.title, style = PhoneFonts.body, color = palette.text)
+                Text(task.title, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text)
                 Text(PhoneSceneRoster.words(task, computer), style = PhoneFonts.caption, color = palette.secondary)
             }
         }

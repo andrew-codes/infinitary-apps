@@ -1,0 +1,148 @@
+{
+  "communityAbout": "Giới thiệu",
+  "communityAdd": "Thêm",
+  "communityAddNamed": "Thêm {name}",
+  "communityAdded": "Đã thêm",
+  "communityAddedNoPanels": "Bạn chưa thêm bảng nào.",
+  "communityAddedNoRunbooks": "Bạn chưa thêm quy trình nào.",
+  "communityAllFiles": "Tất cả tệp",
+  "communityAllKinds": "Tất cả",
+  "communityAwayAdd": "{computer} đang ngoài tầm với nên hiện chưa thể thêm gì.",
+  "communityAwayRead": "{computer} đang ngoài tầm với. Những gì mọi người chia sẻ sẽ hiện khi máy trở lại.",
+  "communityBackTo": "Quay lại {tab}",
+  "communityBy": "của {author} · v{version}",
+  "communityByAuthor": "của {author}",
+  "communityCrewCare": "Độ kỹ lưỡng",
+  "communityCrewChanges": "Rà soát một thay đổi ở {files}",
+  "communityCrewCondition": "{what}: {values}",
+  "communityCrewEvery": "Mọi thuyền viên",
+  "communityCrewFiles": "Chỉ trong dự án mới, hoặc dự án có tệp tên {files}",
+  "communityCrewInProject": "Dự án",
+  "communityCrewKind": "Loại tác vụ",
+  "communityCrewNone": "Không thuyền viên nào",
+  "communityCrewPersonal": "Không gian làm việc cá nhân của bạn",
+  "communityCrewPlace": "Nơi làm",
+  "communityCrewProject": "Một dự án",
+  "communityCrewProjects": "Chỉ trong các dự án này: {projects}",
+  "communityCrewSkills": "Mọi thuyền viên đều mở được các kỹ năng này.",
+  "communityCrewWho": "Thuyền viên nhận được",
+  "communityDoorPanels": "Bảng mọi người chia sẻ",
+  "communityDoorPanelsLine": "Tìm một bảng người khác đã tạo và thêm vào.",
+  "communityDoorRunbooks": "Quy trình mọi người chia sẻ",
+  "communityDoorRunbooksLine": "Tìm một quy trình người khác đã viết và thêm vào.",
+  "communityFileCount": {
+    "plural": "count",
+    "other": "{count} tệp"
+  },
+  "communityFind": "Tìm quy trình hoặc bảng",
+  "communityGuideWhen": "Thuyền phó dùng khi",
+  "communityInside": "Có gì bên trong",
+  "communityLicense": "Giấy phép",
+  "communityMine": "Của tôi",
+  "communityMineFailed": "Không thể đọc những gì bạn đã tạo.",
+  "communityMineGone": "Các tệp không còn trong kho lưu trữ của bạn, nên Cộng đồng không cung cấp nữa.",
+  "communityMineHarmful": "Đã bị rút khỏi Cộng đồng vì gây hại.",
+  "communityMineNoPanels": "Bạn chưa tạo bảng nào. Hãy nhờ thuyền phó tạo một bảng.",
+  "communityMineNoRunbooks": "Bạn chưa tạo quy trình nào. Hãy nhờ thuyền phó tạo một quy trình.",
+  "communityMineNotShared": "Chưa chia sẻ.",
+  "communityMineShared": "Đã chia sẻ phiên bản {version}.",
+  "communityMineSharing": "Đang chia sẻ. Một thẻ sẽ hỏi bạn trước khi có gì được công khai.",
+  "communityMineSignedOut": "Đăng nhập GitHub trong Cài đặt để xem mục này đã được chia sẻ chưa.",
+  "communityMineTakenBack": "Bạn đã rút lại. Những người đã thêm vẫn giữ bản của họ.",
+  "communityMineTakingBack": "Đang rút lại. Một thẻ sẽ hỏi bạn trước khi có gì thay đổi.",
+  "communityMoreBy": "Mục khác của {author}",
+  "communityNewestPanels": "Bảng mới nhất",
+  "communityNewestRunbooks": "Quy trình mới nhất",
+  "communityNoMatch": "Không có mục nào được chia sẻ khớp với \"{words}\".",
+  "communityNoMatchPanels": "Không có bảng nào khớp với \"{words}\".",
+  "communityNoMatchRunbooks": "Không có quy trình nào khớp với \"{words}\".",
+  "communityNoPanels": "Chưa có bảng nào được chia sẻ.",
+  "communityNoRunbooks": "Chưa có quy trình nào được chia sẻ.",
+  "communityNotRead": "Chưa đọc.",
+  "communityNothing": "Không có gì",
+  "communityOtherFiles": "Không hiển thị dạng văn bản: {files}.",
+  "communityOutOfReach": "Không truy cập được danh sách. Lần đọc gần nhất: {ago}.",
+  "communityOutOfReachNever": "Không truy cập được danh sách. Hãy kiểm tra kết nối internet rồi thử lại.",
+  "communityPanelCount": {
+    "plural": "count",
+    "other": "{count} bảng"
+  },
+  "communityPanels": "Bảng",
+  "communityPanelsBest": {
+    "plural": "count",
+    "other": "{count} bảng, khớp nhất trước"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "other": "{count} bảng, mới nhất trước"
+  },
+  "communityPanelsPlace": "Bảng được chia sẻ",
+  "communityPartCount": {
+    "plural": "count",
+    "other": "{count} thành phần thẻ"
+  },
+  "communityPlaceWords": "tìm, thêm, duyệt, người khác",
+  "communityReading": "Đang đọc danh sách…",
+  "communityReadingFiles": "Đang đọc các tệp…",
+  "communityReport": "Báo cáo",
+  "communityReportNamed": "Báo cáo {name}",
+  "communityRepository": "Kho lưu trữ",
+  "communityRunbooks": "Quy trình",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "other": "{count} quy trình, khớp nhất trước"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "other": "{count} quy trình, mới nhất trước"
+  },
+  "communityRunbooksPlace": "Quy trình được chia sẻ",
+  "communityShareNewVersion": "Chia sẻ phiên bản mới",
+  "communityShareNewVersionNamed": "Chia sẻ phiên bản mới của {name}",
+  "communityShared": "Quy trình và bảng mọi người chia sẻ",
+  "communityShowAllCount": {
+    "plural": "count",
+    "other": "Hiện tất cả {count} mục"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "other": "Hiện tất cả {count} bảng"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "other": "Hiện tất cả {count} quy trình"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "other": "Hiện tất cả {count} phiên bản"
+  },
+  "communityShowMore": "Xem thêm",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "other": "Xem thêm {count}"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "other": "{count} kỹ năng"
+  },
+  "communityTabFind": "Tìm",
+  "communityTabMine": "Của tôi",
+  "communityTabsUpdateThere": "Cập nhật Infinitary trên {computer} để xem những gì bạn đã thêm và tạo.",
+  "communityTakeBack": "Rút lại",
+  "communityTakeBackFailed": "Không thể bắt đầu rút lại. Hãy thử lại.",
+  "communityTakeBackNamed": "Rút lại {name}",
+  "communityTryAgain": "Thử lại",
+  "communityUnreadable": "Phiên bản Infinitary này không đọc được danh sách mới nhất. Hãy cập nhật Infinitary để xem.",
+  "communityUpdateThere": "Cập nhật Infinitary trên {computer} để xem những gì mọi người chia sẻ.",
+  "communityVersionShared": "{version}, chia sẻ ngày {day}",
+  "communityVersions": {
+    "plural": "count",
+    "other": "Phiên bản"
+  },
+  "communityWhichKind": "Loại",
+  "communityWhyGone": "Mục này không còn được chia sẻ.",
+  "communityWhyMoved": "Danh sách hiện nêu các tệp khác cho phiên bản này nên không thể thêm.",
+  "communityWhyTaken": "Đã có mục trùng tên ở đây. Hãy xóa mục đó trước rồi thêm mục này.",
+  "communityWhyUnfetched": "Không lấy được các tệp. Hãy thử lại sau.",
+  "communityWhyUnusable": "Phiên bản Infinitary này không thể thêm mục đó."
+}

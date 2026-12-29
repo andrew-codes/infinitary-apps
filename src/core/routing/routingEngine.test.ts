@@ -575,6 +575,47 @@ describe("route - reviewer placement away from the builder's provider (R9, deliv
   });
 });
 
+// The approved plan for Advise on review findings: "Auto prefers a provider other than both the
+// reviewer's and the builder's, then one other than the reviewer's."
+describe("route - advice placement away from the reviewer's provider and the builder's", () => {
+  // Three providers at high: the reviewer ran on xai and the builder on codex.
+  const three = [
+    ...slotted,
+    { provider: "anthropic-claude", id: "gpt-4.1", slot: "high" as const },
+  ];
+  const advice = {
+    catalog,
+    available,
+    pins: [],
+    bucket: "high" as const,
+    avoidProvider: "xai",
+    avoidAlso: "openai-codex",
+  };
+
+  it("takes the provider neither ran on, though the builder's ranks ahead of it", () => {
+    expect(route({ ...advice, slotted: three, avoidAlso: undefined }).choice).toEqual({
+      provider: "openai-codex",
+      id: "gpt-5.5",
+    });
+    expect(route({ ...advice, slotted: three }).choice).toEqual({
+      provider: "anthropic-claude",
+      id: "gpt-4.1",
+    });
+  });
+
+  it("falls back to the builder's provider, never the reviewer's, when there is no third", () => {
+    const two = slotted.filter(
+      (model) => model.slot !== "high" || ["xai", "openai-codex"].includes(model.provider),
+    );
+    const fallen = route({ ...advice, slotted: two, avoids: "reviewer" });
+    expect(fallen.choice).toEqual({ provider: "openai-codex", id: "gpt-5.5" });
+    // The saved reason names whose provider it left: here it runs on the builder's.
+    expect(fallen.reasons).toContain(
+      "rule R9: preferred a provider other than xai (the reviewer's) at high",
+    );
+  });
+});
+
 // INF-5021's plan: the reviewer pick is a checked preference, never a pin.
 describe("route - a review's preferred model (INF-5021)", () => {
   const review = {

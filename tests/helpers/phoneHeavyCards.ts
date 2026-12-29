@@ -1,6 +1,7 @@
 import { RELOAD_READS } from "@core/connection/connection";
 import { type JournalEntry, replayBytes, replayOf } from "@core/connection/journal";
 import type { Core } from "@core/index";
+import { phoneFullList } from "./phoneFullList";
 
 /** What the test home lends the heavy cards: its away cards, which `away-cleanup` closes, and its wait. */
 export type HeavyCardsHome = {
@@ -21,6 +22,7 @@ export function phoneHeavyCards(core: Core, home: HeavyCardsHome) {
   const { awayCards, until } = home;
   /** The open `heavy-archive` card. */
   let archive: string | undefined;
+  const fullList = phoneFullList(core);
   const reloadWeight = async (board: [] | [{ closed: false }]) => {
     let total = 0;
     for (const read of RELOAD_READS)
@@ -114,7 +116,7 @@ export function phoneHeavyCards(core: Core, home: HeavyCardsHome) {
           return { ok: true };
         }
         default:
-          return undefined;
+          return fullList.command(command);
       }
     },
   };

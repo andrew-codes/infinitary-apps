@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "project-without-remote-runs-elsewhere",
+      "kind": "feature",
+      "area": "devices",
+      "title": "Run a project that lives only on one computer on your other computers",
+      "body": "A project that lives only on the computer where your first mate lives can now run its tasks on your other computers. In Settings → Projects, its Runs on offers every computer that runs work. Infinitary sends that computer only the project's history it lacks, and each task's work comes back to merge into the project's folder.",
+      "picture": {
+        "dark": "project-without-remote-runs-elsewhere-dark.webp",
+        "light": "project-without-remote-runs-elsewhere-light.webp",
+        "alt": "Settings, Projects: a project with no remote, its Runs on set to a computer that runs work"
+      },
+      "docsSite": ["your-other-computers"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,5 +1,5 @@
 The shared host sign-in pieces Settings -> Integrations draws in the first mate's computer's group and in each other computer's group alike: the host chip, the code aside, the key aside and GitLab's browser aside (`src/renderer/src/settings/ForgeSection.tsx`, `ForgeBrowserAside.tsx`).
-The tab's intro, the "Where your projects live" box and its computer groups, each code-host row ("GitHub · octo" over "clones and pushes · 2 actions"), its Commits as row, the order of a group's foot chips and Connections' quiet line "Nothing connected yet." are `components/integrations/IntegrationRow`'s; this page describes none of them.
+The tab's intro, the "Where your projects live" box and its computer groups, each code-host row ("GitHub · octo" over "clones and pushes · 2 actions"), its Commits as row, the order of a group's foot chips and what shows before anything is connected are `components/integrations/IntegrationRow`'s; this page describes none of them.
 Another computer's own code step is `components/devices/SignInOnAMac`'s, and Settings -> Projects holds no sign-in.
 ```jsx
 <HostChip host={{host:"github.com",name:"GitHub"}} busy={false} onConnect={signIn}/>  // "+ GitHub"
@@ -10,7 +10,7 @@ Another computer's own code step is `components/devices/SignInOnAMac`'s, and Set
 <KeyAside form={{host:"bitbucket.org",server:{kind:"bitbucket",name:"Bitbucket"}}} githubCli={false}/>  // Bitbucket's API token
 <ForgeBrowserAside address="gitlab.com" server={{kind:"gitlab",name:"GitLab",browser:true}} ended={null}/>  // GitLab before a code
 ```
-A host chip is the `ConnectChips` chip: a plus and a name, "+ GitHub", "+ github.example.com" for a host on the person's own server the app knows from a project there, or one per kind of server, "+ GitHub Enterprise", "+ GitLab" and "+ Bitbucket".
+A host chip is the `ConnectChips` chip: a plus, or the service's own logo where its owner allows it (`core/ConnectChips.prompt.md`, "Logos"), and a name, "+ GitLab", "+ github.example.com" for a host on the person's own server the app knows from a project there, or one per kind of server, "GitHub Enterprise", "GitLab" and "Bitbucket".
 A host's chip is hidden once that host is signed in; a kind of server's chip stays, so another server can be added.
 A host's chip reads "Connecting..." and is disabled while its code is asked for.
 Its accessible name is "Sign in to GitHub", or "Sign in to GitHub Enterprise on Mac mini" in another computer's group, whose chip words never name the computer.

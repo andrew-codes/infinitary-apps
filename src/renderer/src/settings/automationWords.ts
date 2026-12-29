@@ -6,7 +6,7 @@ import type {
   AutomationSave,
   AutomationSpec,
 } from "@shared/automation";
-import { fillScheduleDetails } from "@shared/automation";
+import { automationTimes, fillScheduleDetails } from "@shared/automation";
 import {
   automationClockWords,
   automationDateWords,
@@ -14,7 +14,9 @@ import {
   automationZoneOf,
   automationZoneWords,
 } from "@shared/automationWords";
+import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
+import { runbookName } from "@shared/runbookWords";
 
 /**
  * The form conversions and the sheet's own words of Settings → Automation
@@ -23,6 +25,55 @@ import * as m from "@shared/i18n/messages.generated";
  */
 
 export const AUTOMATION_MIN_MINUTES = 15;
+
+/**
+ * Every integration's watch (docs/automation.md, "Watches") tells under one
+ * event name with the same fields, so its words are kept once, not per kind.
+ */
+export const ANSWER_CHANGED = "answer_changed";
+
+/**
+ * The most runs a watch under `wait-15` makes in an hour: its next look
+ * comes 15 minutes after a run (`WATCH_REST_MS`, `answerWatch.ts`).
+ */
+const WATCH_WAIT_RUNS_AN_HOUR = 4;
+
+/**
+ * What a rule costs in first mate turns, from its schedule alone
+ * (docs/automation.md, "What a rule costs"): every clock run is a turn,
+ * even when nothing changed, while a watch's looks are the app's own and
+ * only a change is a turn. Null for another event rule, a watch whose
+ * integration is not listened to, and a clock rule rarer than once a week.
+ */
+export function automationCostWords(
+  spec: AutomationSpec,
+  listened: Pick<ListenedEvent, "every"> | undefined,
+): string | null {
+  if (spec.kind === "once") return m.settingsAutomationCostOnce();
+  if (spec.kind === "event") {
+    if (spec.event !== ANSWER_CHANGED || !listened) return null;
+    const every = Math.max(1, listened.every);
+    const looks = Math.max(1, Math.floor(60 / every));
+    const perHour =
+      (spec.filter?.burst ?? "wait-15") === "every"
+        ? looks
+        : Math.min(WATCH_WAIT_RUNS_AN_HOUR, looks);
+    return m.settingsAutomationCostWatch({ count: every, perHour: formatNumber(perHour) });
+  }
+  if (spec.kind === "weekly") {
+    return m.settingsAutomationCostWeek({
+      count: spec.days.length * automationTimes(spec).length,
+    });
+  }
+  if (spec.kind === "daily") {
+    return m.settingsAutomationCostDay({ count: automationTimes(spec).length });
+  }
+  if (spec.minutes <= 24 * 60) {
+    return m.settingsAutomationCostDay({ count: Math.round((24 * 60) / spec.minutes) });
+  }
+  const perWeek = Math.round((7 * 24 * 60) / spec.minutes);
+  return perWeek >= 1 ? m.settingsAutomationCostWeek({ count: perWeek }) : null;
+}
 
 export type RuleForm = {
   id?: string;
@@ -398,6 +449,27 @@ export const AUTOMATION_SHEET_WORDS = {
   },
 } as const;
 
+/**
+ * What a rule a runbook comes with says (docs/automation.md, "Rules a runbook
+ * brings"): a brought one, that the runbook owns it; a tied one, that it
+ * goes when the runbook is turned off.
+ */
+export function automationRunbookNote(runbook: NonNullable<AutomationRule["runbook"]>): string {
+  const name = automationRunbookName(runbook);
+  return runbook.brought
+    ? m.settingsAutomationBroughtNote({ runbook: name })
+    : m.settingsAutomationTiedNote({ runbook: name });
+}
+
+/** The name of the runbook a rule comes with as Settings, Runbooks shows it: a built-in's in the app's words. */
+export function automationRunbookName(runbook: NonNullable<AutomationRule["runbook"]>): string {
+  return runbookName({
+    id: runbook.id,
+    name: runbook.name,
+    source: runbook.builtin ? "builtin" : "personal",
+  });
+}
+
 /** A stopped event rule's note: why, then what saving it does, which only a lost connection's save changes. */
 export function automationStoppedNote(rule: Pick<AutomationRule, "stopped" | "stoppedBy">): string {
   return rule.stoppedBy === "use-on"
@@ -418,7 +490,12 @@ export type ListenedEvent = {
   when: string;
   /** How often, in minutes, the app looks for it. */
   every: number;
-  filters?: { name: string; label: string; defaultValue?: string }[];
+  filters?: {
+    name: string;
+    label: string;
+    defaultValue?: string;
+    choices?: { value: string; label: string }[];
+  }[];
 };
 
 /**
@@ -480,6 +557,8 @@ export function reviewFacts(
   { zoneNote: withZoneNote = false }: { zoneNote?: boolean } = {},
 ): ReviewFact[] {
   const { spec, listened } = review;
+  // A watch's cost says how often it looks, so it takes the Runs line's place.
+  const cost = automationCostWords(spec, listened);
   const zone = automationZoneOf(spec);
   const next = review.dates.map((at) => automationDateWords(at, zone));
   const zoneFact = (): ReviewFact => {
@@ -496,23 +575,29 @@ export function reviewFacts(
     { term: m.settingsAutomationWhen(), value: automationWhenWords(spec, listened?.when) },
     ...(spec.kind === "daily" || spec.kind === "weekly" ? [zoneFact()] : []),
     ...(spec.kind === "event"
-      ? (listened?.filters ?? []).map((field) => ({
-          term: field.label,
-          value:
-            spec.filter?.[field.name] || field.defaultValue || m.settingsAutomationNotSpecified(),
-        }))
+      ? (listened?.filters ?? []).map((field) => {
+          const value = spec.filter?.[field.name] || field.defaultValue;
+          return {
+            term: field.label,
+            value:
+              field.choices?.find((choice) => choice.value === value)?.label ??
+              value ??
+              m.settingsAutomationNotSpecified(),
+          };
+        })
       : []),
     ...(spec.kind === "event" && spec.waitsFor
       ? [{ term: m.automationWaitsFor(), value: `${spec.waitsFor}. ${m.automationWaitsForNote()}` }]
       : []),
     { term: m.settingsAutomationProject(), value: ruleProjectWords(review.projectId, projects) },
     spec.kind === "event"
-      ? { term: m.settingsAutomationRuns(), value: eventRunsWords(listened?.every) }
+      ? { term: m.settingsAutomationRuns(), value: cost ?? eventRunsWords(listened?.every) }
       : {
           term: spec.kind === "once" ? m.settingsAutomationRuns() : m.settingsAutomationNextRuns(),
           value: next.length === 0 ? m.settingsAutomationPassed() : next.join(" · "),
           ...(next.length > 1 ? { lines: next } : {}),
         },
+    ...(spec.kind !== "event" && cost ? [{ term: m.settingsAutomationCost(), value: cost }] : []),
     { term: m.settingsAutomationFirstMateGets(), value: review.prompt, prompt: true },
     {
       term: m.settingsAutomationWhatItSends(),

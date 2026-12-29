@@ -4,8 +4,8 @@ import { DEFAULT_ORBIT, type OrbitFrame } from "./orbit";
 /**
  * Framing the crew scene to the room the rails' reservations leave
  * (INF-8767's approved plan). docs/crew-orbits.md, "The room the panels leave", says
- * what each rail reserves. The caller gives the fit to the window's height;
- * the width comes from the room.
+ * what each rail reserves. `sceneHeightFit` gives the fit to the window's
+ * height; the width comes from the room.
  */
 
 /** How far the scene reaches each side of the first mate's center, scene px, clear air included. */
@@ -124,3 +124,72 @@ export const FRAME_SCENE_OFFSET_CSS = (() => {
   // to the middle makes the crossed case the room's middle, as frameScene does.
   return `clamp(min(${lo}, ${middle}), 0px, max(${hi}, ${middle}))`;
 })();
+
+/** The home formation's square, and the window height it keeps for the activity line and input. */
+export const CREW_FIT = { extentPx: 560, reservePx: 224 } as const;
+
+/**
+ * How far a short window shrinks the crowded formation (CSS): 1 down to a
+ * window CREW_FIT.reservePx taller than the formation, then less.
+ */
+export function crewWindowFit(extent: number = CREW_FIT.extentPx): string {
+  return `min(1, (100vh - ${CREW_FIT.reservePx}px) / ${extent}px)`;
+}
+
+/**
+ * How far the scene shrinks for the window's height (`OrbitFrame.scene`
+ * with several computers): the short-window fit as at home, and less when
+ * the window is shorter than the wings, never under the floor. With one
+ * computer the original small ring stays at scale 1 and the crowded
+ * formation takes the short-window fit as it blends in. The width is the
+ * room the open panels leave (`frameScene`).
+ */
+export function sceneHeightFit(
+  frame: Pick<OrbitFrame, "scene" | "planeBlend">,
+  height: number,
+  extent: number = CREW_FIT.extentPx,
+): number {
+  const room = height - CREW_FIT.reservePx;
+  const need = frame.scene;
+  if (!need) return 1 + frame.planeBlend * (Math.min(1, room / extent) - 1);
+  return Math.max(
+    CLUSTER_LAYOUT.minFit,
+    Math.min(1, room / extent, room / (2 * Math.max(1, need.halfHeight))),
+  );
+}
+/** `sceneHeightFit` for the stylesheet, so a still frame keeps fitting as the window changes. */
+export function sceneHeightFitCss(
+  need: OrbitFrame["scene"],
+  extent: number = CREW_FIT.extentPx,
+): string {
+  if (!need) return `calc(1 + var(--crew-plane-blend, 0) * (${crewWindowFit(extent)} - 1))`;
+  const room = `(100vh - ${CREW_FIT.reservePx}px)`;
+  const height = Math.round(2 * Math.max(1, need.halfHeight));
+  return `max(${CLUSTER_LAYOUT.minFit}, min(1, ${room} / ${extent}px, ${room} / ${height}px))`;
+}
+
+/**
+ * The room and the reach as the scene's own glide has reached them
+ * (./scene.css): the px each rail holding an expanded panel takes, and how
+ * far the scene reaches each side. The stylesheet fits and slides the scene
+ * from the same values, so the hit tests read what is drawn.
+ */
+export function sceneGlide(wrap: HTMLElement | null): { rails: SceneReach; reach: SceneReach } {
+  if (!wrap) return { rails: { left: 0, right: 0 }, reach: { left: 0, right: 0 } };
+  const styles = getComputedStyle(wrap);
+  const read = (name: string) => {
+    const value = Number.parseFloat(styles.getPropertyValue(name));
+    return Number.isFinite(value) ? value : 0;
+  };
+  return {
+    rails: { left: read("--crew-room-left"), right: read("--crew-room-right") },
+    reach: { left: read("--crew-reach-left"), right: read("--crew-reach-right") },
+  };
+}
+
+/** The rails' room as the stylesheet sets it, before the scene's glide. */
+export function roomKeyOf(wrap: HTMLElement | null): string {
+  if (!wrap) return "";
+  const styles = getComputedStyle(wrap);
+  return `${styles.getPropertyValue("--crew-stage-rail-left")}:${styles.getPropertyValue("--crew-stage-rail-right")}`;
+}

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "local-conflict-repair",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Local merge conflicts go back to the crew",
+      "body": "If newer work conflicts with a local change, Activity names the branch and files. The crewmate gets the conflict to resolve instead of asking you to merge the same version again. Your earlier click does not approve the repair.",
+      "picture": {
+        "dark": "local-conflict-repair-dark.webp",
+        "light": "local-conflict-repair-light.webp",
+        "alt": "Activity names the conflict in meter.ts on main and says the crewmate is bringing the change up to date."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

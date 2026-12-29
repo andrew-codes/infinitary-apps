@@ -1,16 +1,5 @@
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  type FSWatcher,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  watch,
-} from "node:fs";
-import { open } from "node:fs/promises";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdir, open, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { HOME_MOVE_MANIFEST, type HomeMoveManifest } from "@shared/homeMove";
 import {
@@ -32,7 +21,9 @@ import type { PhoneOffer } from "@shared/standbyPhone";
 import { z } from "zod";
 import { writePrivate } from "../devices/identity";
 import { handedOver, readNames } from "../devices/pairingNames";
+import { type FolderWatcher, watchFolder } from "../folderWatch";
 import { hashFile } from "../homeMove/record";
+import { privateCopyApart } from "../storage/privateCopyApart";
 import { readStandbyHome, readStandbyState, STANDBY_COPY, STANDBY_DIR } from "./keeper";
 import { TAKE_OVER_WORDS } from "./words";
 
@@ -46,8 +37,8 @@ export const TAKE_OVER_ANSWER = "take-over-answer.json";
  */
 export const TAKE_OVER_LOOK_MS = 1_000;
 
-export type FolderWatch = (dir: string, changed: () => void) => FSWatcher;
-export const folderWatch: FolderWatch = (dir, changed) => watch(dir, () => changed());
+export type FolderWatch = (dir: string, changed: () => void) => FolderWatcher;
+export const folderWatch: FolderWatch = (dir, changed) => watchFolder(dir, {}, () => changed());
 /** Which takeover made this home, in its record (`standbyTakeOverSchema`). */
 export const TAKE_OVER_RECORD = "devices/take-over.json";
 /** The identity an old home keeps to find the home that took over, named in its record. */
@@ -253,7 +244,7 @@ export type TakeOverHereOptions = {
  * home number. A refusal or a failure leaves the copy as it was.
  */
 export class TakeOverHere {
-  private watcher: FSWatcher | null = null;
+  private watcher: FolderWatcher | null = null;
   private running: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private disposed = false;
@@ -351,7 +342,7 @@ export class TakeOverHere {
       signal.throwIfAborted();
       const brought = newer ? await this.bringIn(newer, ownCopy, files) : null;
       signal.throwIfAborted();
-      const paths = brought ? brought.paths : lay(ownCopy, files);
+      const paths = brought ? brought.paths : await layCopy(ownCopy, files);
       const at = (path: string) => join(files, ...path.split("/"));
       // The new home keeps no copy of itself, and names the old one's way back a copy to keep.
       keepCopiesBut(at(STANDBYS_RECORD), own.deviceId, at(RETURNING_RECORD));
@@ -495,14 +486,14 @@ export class TakeOverHere {
     const paths: string[] = [];
     for (const file of listed) {
       const dest = join(to, ...file.path.split("/"));
-      mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
+      await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
       const here = join(ownCopy, ...file.path.split("/"));
       if (
         existsSync(here) &&
         statSync(here).size === file.size &&
         (await hashFile(here)) === file.sha256
       )
-        copyFileSync(here, dest, constants.COPYFILE_FICLONE);
+        await privateCopyApart(here, dest);
       else await this.fetch(from.deviceId, file, dest);
       if ((await hashFile(dest)) !== file.sha256) throw moved();
       paths.push(file.path);
@@ -553,24 +544,25 @@ class Refused extends Error {}
 
 /**
  * Lays the copy out in `to` as a move's files, file by file, cloned on a
- * disk that can and copied where not, and answers each record path.
+ * disk that can and copied where not, and answers each record path. Every
+ * step waits off this thread, so a large record holds up nothing else.
  */
-function lay(from: string, to: string): string[] {
+export async function layCopy(from: string, to: string): Promise<string[]> {
   const paths: string[] = [];
-  const walk = (dir: string, prefix: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       const abs = join(dir, entry.name);
-      if (entry.isDirectory()) walk(abs, path);
+      if (entry.isDirectory()) await walk(abs, path);
       else if (entry.isFile()) {
         const dest = join(to, ...path.split("/"));
-        mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
-        copyFileSync(abs, dest, constants.COPYFILE_FICLONE);
+        await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
+        await privateCopyApart(abs, dest);
         paths.push(path);
       }
     }
   };
-  walk(from, "");
+  await walk(from, "");
   return paths;
 }
 

@@ -2,7 +2,7 @@ import type { FrameTheme } from "@shared/plugins/frameDocument";
 import { useContext, useEffect, useSyncExternalStore } from "react";
 import { cardReadyForCommands } from "../app/cardStage";
 import { escapeToMaximizedCard } from "../app/notTypingKeys";
-import { type PanelCardEntry, panelCardEntryId, shownEntry } from "../app/stack";
+import { type PanelCardEntry, panelCardEntryId, panelCardTitle, shownEntry } from "../app/stack";
 import { useShellStore } from "../app/store";
 import { CardCorner, CardSizeContext } from "../design/cards/CardSize";
 import { CARD_MAX_HEIGHT, ResponseCard } from "../design/cards/ResponseCard";
@@ -51,18 +51,25 @@ export function PanelCardView({
     if (!Body) onDrawn();
   }, [Body, onDrawn]);
   const fill = card.height === "fill";
+  const title = panelCardTitle(card);
   return (
     <ResponseCard
       width="100%"
       minHeight={0}
-      title={card.title}
+      title={title}
       {...(fill
         ? {
             style: { height: CARD_MAX_HEIGHT },
-            bodyStyle: { marginTop: 0, padding: 0, overflow: "hidden", scrollbarGutter: "auto" },
+            bodyStyle: {
+              marginTop: 0,
+              paddingBlock: 0,
+              paddingInline: 0,
+              overflow: "hidden",
+              scrollbarGutter: "auto",
+            },
           }
         : {})}
-      chrome={<PanelCardChrome title={card.title} attribution={panel?.attribution ?? null} />}
+      chrome={<PanelCardChrome title={title} attribution={panel?.attribution ?? null} />}
     >
       <div
         data-panel-card={`${card.panel}/${card.id}`}

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "detached-review-copy-moves",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A review keeps going when its builder sends a new version",
+      "body": "When a reviewer had opened the version it was checking in a way that left its working copy off its branch, the next version from the builder could fail the whole review with a message that the working copy could not be reused. The review's copy now moves to the new version as usual. A copy holding the reviewer's own edits or another version is still left untouched.",
+      "noPicture": "No screen changes: a review that used to fail goes on to the builder's new version.",
+      "noDocsSite": "No docs site page describes how a review's working copy moves between a builder's versions.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

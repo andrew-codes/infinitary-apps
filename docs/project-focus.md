@@ -58,6 +58,8 @@ A project with nothing waiting, nothing working and nothing idle reads dimmer.
 
 Focused, the pill names the project, wears the accent border and has a × beside it, Show all projects.
 A quiet mono tail after it says how many tasks wait on the captain in other projects ("2 waiting elsewhere"), and a press on it opens the row.
+It counts an archived project's waiting tasks too, and never the row for a card put aside about no task, such as the first mate's own, since the focus lets that card through (#1690).
+Put every card aside or bring them back follows the focus: it brings back the focused project's cards and those about no task, and leaves other projects' cards put aside (`docs/keyboard.md`).
 
 ## Panels and the focus
 
@@ -68,7 +70,12 @@ The focus the rule reads is the held one, so an id of an archived or removed pro
 - **Off its rail.**
   A panel off for the focus leaves its rail as a panel its own code takes off it does (`data-side-panel-off-rail`), and stays out of the More row: its page runs out of sight until it is let go (`docs/ui-plugins.md`, "A panel let go"), and its place, its collapse and the More pick stay, so it comes back where it was; a rail left empty closes.
 - **Settings → Panels.**
-  A row on Selected projects carries a quiet tag counting them, naming them on rest; its Projects button, or P on the row, opens the projects picker under it (the design skill's `ProjectsPicker`), and a row off for the focus reads "Off in" the project.
+  A row on Selected projects carries a quiet tag counting them,
+  naming them on rest;
+  Projects in its ⋯ menu,
+  or P on the row,
+  opens the projects picker under it (the design skill's `ProjectsPicker`),
+  and a row off for the focus reads "Off in" the project.
   Reset to defaults keeps every panel's projects.
 - **The first mate.**
   The `app_change` `panel` action takes `projects`, a list of project names, keys or ids, or `"all"` (`src/shared/panelActions.ts`, resolved by `panelProjectIds` in `src/core/pi/appTools.ts`), and its feed line names the projects.
@@ -79,7 +86,7 @@ The focus the rule reads is the held one, so an id of an archived or removed pro
 
 ## The first mate
 
-Every message from a window says the window's filter to the first mate, as the `project_filter` line on each input: the focused project, or All projects while the pill shows.
+Every message from a window says the window's filter to the first mate, as the context's `project_filter` line: the focused project, or All projects while the pill shows; it goes in a complete context and again when it changes, so a message under the same filter sends nothing new.
 A window with one project has nothing to pick, so its message says no filter.
 A reply under a first mate card says it too; a crewmate's card ignores it.
 A message from the phone says the phone's own focus (below): the project it is focused on, said as the filter on the captain's phone, or at All projects that it came from the phone, which then shows every project (the captain's answers to INF-6860's question 2 and INF-2820's "messages: focus").

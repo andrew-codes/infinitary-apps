@@ -12,7 +12,6 @@ import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import { ACTIONS } from "../../src/shared/actions";
 import { INBOX_WORDS } from "../../src/shared/integrations";
-import { KEPT_ITEM_PREFIX } from "../../src/shared/keptJobs";
 import { SECRETS_AREAS } from "../../src/shared/secrets";
 import { connectClient } from "../helpers/connectionClient";
 import { scratchDir } from "../helpers/scratchDirs";
@@ -30,7 +29,7 @@ import {
 } from "./scenarios/askedWithoutEvidence";
 import { launchSecrets } from "./secretsHarness";
 import { settingsSection } from "./settings";
-import { expectNoCard, shownCard } from "./stack";
+import { expectNoCard, showCard, shownCard } from "./stack";
 import { focusOn, pressKey } from "./windowKeys";
 
 /**
@@ -303,22 +302,25 @@ test("the phone and kept-job cards, a panel's calls and the asked lines point at
         return joined;
       });
 
-    await test.step("the kept-job card opens Automation at its row, where only Forget takes it off", async () => {
+    await test.step("the kept-job card's Forget takes the job off the list, with one Activity line", async () => {
       const id = "task-9-s1";
-      const current = await page.evaluate(() => window.infinitary.automation.kept());
-      const offer = offeredCard("kept-job-forget", { id }, current);
+      const title = m.devicesPressForgetTitle({ job: "Weekly photo sync" });
       await ask(page, "kept-job-forget", { id });
-      const card = await handoverCard(page, offer);
-      await pressKey(card.getByRole("button", { name: offer.label, exact: true }), "Enter");
-      const row = settingsSection(page, "automation").locator(`[data-kept-job="${id}"]`);
-      // It arrives on the row's Check, the first of its own buttons, with Forget beside it.
-      await expect(row.locator("[data-kept-check]")).toBeFocused();
-      await expect(row.locator("[data-kept-forget]")).toBeVisible();
-      // Still kept: the card only opened the row. A reader of its own sees
-      // what the app wrote, since a `KeptJobs` answers from memory once read.
+      await showCard(page, title);
+      const card = shownCard(page, title);
+      // Asking alone forgets nothing.
       expect(new KeptJobs(keptFile).list().map((job) => job.label)).toEqual(["Weekly photo sync"]);
-      expect(offer.arrival).toEqual({ section: "automation", item: `${KEPT_ITEM_PREFIX}${id}` });
-      await leaveSettings(page);
+      await pressKey(
+        card.getByRole("button", { name: m.devicesPressForgetIt(), exact: true }),
+        "Enter",
+      );
+      // A reader of its own sees what the app wrote, since a `KeptJobs` answers from memory once read.
+      await expect.poll(() => new KeptJobs(keptFile).list()).toEqual([]);
+      const lines = (await page.evaluate(() => window.infinitary.feed.recent())).filter((line) =>
+        line.text.includes('Forgot the kept job "Weekly photo sync"'),
+      );
+      expect(lines).toHaveLength(1);
+      await expect(page.locator("[data-settings-column]")).toHaveCount(0);
     });
 
     const { repo } = await page.evaluate(() =>

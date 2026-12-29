@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { takesWork } from "@shared/contractFeatures";
 import { PROTOCOL_VERSION } from "@shared/ipc";
@@ -10,13 +11,16 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { statementsDuring } from "../../../tests/helpers/statementRuns";
 import type { WorkDeviceContact, WorkDeviceVersion } from "../connection/connection";
 import { openDatabase } from "../storage/db";
+import { KeptTaskRecords } from "../storage/keptTaskRecords";
 import { keptLoadRunOf } from "../tasks/keptLoadRuns";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads, placedPriorities } from "./computerLoads";
 import { LoadLine, workLoadLine } from "./loadLine";
+import { RESTART_PLACES_FILE } from "./loadRestartPlaces";
 import { processesFromPs } from "./processResources";
 
 // INF-1621 piece 2: the home's reader must not invent completion when contact is lost.
@@ -102,7 +106,35 @@ function fixture() {
   };
 }
 
+// Recorded Mac rows: a crewmate's wrapper (parent 4210) leading a run's group.
+const leaderRows = (pid: number) =>
+  processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
+  ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
+`) ?? [];
+
 describe("a computer's declared runs at the home", () => {
+  // INF-18976's goal: a contained task's container counts in the line for as long as it is open.
+  it("reads a task's open container on another computer as no running command", async () => {
+    const f = fixture();
+    const [run] = snapshot.runs;
+    if (!run) throw new Error("The recorded run is missing");
+    const seen = (runs: LoadSnapshot["runs"]) => {
+      f.ask.mockResolvedValueOnce({ runs });
+      return f.reader.refresh("mini").then(() => ({
+        busy: f.reader.hasTask("first", "mini"),
+        listed: f.reader.readProjection(() => f.reader.hasTask("first", "mini")),
+        job: f.reader.oldestLineJob("first", { id: "mini", label: "Mac mini" }, 0) !== undefined,
+      }));
+    };
+    const container = { ...run, ageMs: 60_000, container: true as const };
+    const none = { busy: false, listed: false, job: false };
+    const some = { busy: true, listed: true, job: true };
+    expect(await seen([container])).toEqual(none);
+    expect(await seen([{ ...container, state: "waiting" }])).toEqual(some);
+    const command = { ...run, id: "0d9c1b52-41a7-4c54-9f0b-7f7a4b1b6c1e", ageMs: 1_000 };
+    expect(await seen([container, command])).toEqual(some);
+  });
+
   // INF-2186: crewStatus's job check rebuilt the local declared-run queue per row.
   it("shares declared-run facts across one roster read without carrying freshness across reads", async () => {
     const f = fixture();
@@ -390,6 +422,8 @@ describe("a computer's line ranked by the home's priorities", () => {
     let work = start();
     // The home's record: each task's priority, every task placed on the computer "mini".
     const priorities = new Map<string, number>();
+    // Its tasks that owe an approved change's rebuild.
+    const rebuilds = new Set<string>();
     const ask = vi.fn(async (_device: string, _channel: string, args: unknown) =>
       work.answer(args),
     );
@@ -400,6 +434,7 @@ describe("a computer's line ranked by the home's priorities", () => {
       moving: () => [],
       priority: (taskId) => priorities.get(taskId),
       priorities: () => Object.fromEntries([...priorities].filter(([, level]) => level !== 2)),
+      rebuilds: () => [...rebuilds],
       work: {
         ask,
         inReach: () => true,
@@ -413,14 +448,16 @@ describe("a computer's line ranked by the home's priorities", () => {
       work.line.forTask(taskId).claim({ pid, demand: { cpu, memoryBytes: gib } });
     const order = () =>
       work.line.snapshot().runs.map((run) => [run.taskId, run.state, run.ahead, run.priority]);
-    const restart = () => {
+    const restart = async () => {
       work.line.dispose();
+      await work.line.written();
       work = start();
     };
     return {
       home,
       ask,
       priorities,
+      rebuilds,
       reconsider,
       claim,
       order,
@@ -457,7 +494,7 @@ describe("a computer's line ranked by the home's priorities", () => {
 
     // The record raises B to urgent too: the order goes again, and B, which joined first, leads.
     f.priorities.set("B", 0);
-    f.home.prioritiesChanged(["B"]);
+    f.home.levelsChanged(["B"]);
     await vi.waitFor(() => expect(f.ask).toHaveBeenCalledTimes(2));
     expect(f.ask.mock.calls[1]?.[2]).toEqual([
       { overrides: [], moving: [], priorities: { B: 0, C: 0 } },
@@ -470,7 +507,7 @@ describe("a computer's line ranked by the home's priorities", () => {
       ]),
     );
     // A change that leaves every placed task's priority as sent sends nothing.
-    f.home.prioritiesChanged(["elsewhere"]);
+    f.home.levelsChanged(["elsewhere"]);
     expect(f.ask).toHaveBeenCalledTimes(2);
 
     // An older home's order names no priorities: the line goes back to the order runs joined.
@@ -480,6 +517,49 @@ describe("a computer's line ranked by the home's priorities", () => {
       ["B", "waiting", 0, undefined],
       ["C", "waiting", 1, undefined],
     ]);
+  });
+
+  // INF-19640's approved plan: "The same rank holds on the first mate's computer and on every
+  // computer that runs work, through the home's load order, and after a restart."
+  it("sends the tasks there that owe an approved change's rebuild, whose runs start before high ones, also after a restart", async () => {
+    const f = computer();
+    f.priorities.set("high", 1);
+    f.priorities.set("rebuild", 3);
+    f.rebuilds.add("rebuild");
+    await f.home.refresh("mini");
+    expect(f.ask.mock.calls.map(([, , args]) => args)).toEqual([
+      [{ overrides: [], moving: [], priorities: { high: 1, rebuild: 3 }, rebuilds: ["rebuild"] }],
+    ]);
+    // A takes 4 of 7.6 processors; the high run and then the rebuild wait for 6 each.
+    expect((await f.claim("A", 4302, 4)).state).toBe("running");
+    await f.claim("high", 4403, 6);
+    await f.claim("rebuild", 4503, 6);
+    const rebuildFirst = [
+      ["A", "running", 0, undefined],
+      ["high", "waiting", 1, 1],
+      ["rebuild", "waiting", 0, 3],
+    ];
+    const byPriority = [
+      ["A", "running", 0, undefined],
+      ["high", "waiting", 0, 1],
+      ["rebuild", "waiting", 1, 3],
+    ];
+    expect(f.order()).toEqual(rebuildFirst);
+
+    await f.restart();
+    await f.home.refresh("mini");
+    expect(f.order()).toEqual(rebuildFirst);
+
+    // An older home's order names no rebuilds.
+    f.answer([{ overrides: [], moving: [], priorities: { high: 1, rebuild: 3 } }]);
+    expect(f.order()).toEqual(byPriority);
+    await f.home.refresh("mini");
+    expect(f.order()).toEqual(rebuildFirst);
+
+    // The repair is declared: the order goes again at once and the run ranks by its priority.
+    f.rebuilds.delete("rebuild");
+    f.home.levelsChanged(["rebuild"]);
+    await vi.waitFor(() => expect(f.order()).toEqual(byPriority));
   });
 
   it("ranks a low task's first run there when it asks, so it never passes a normal first in line", async () => {
@@ -517,7 +597,7 @@ describe("a computer's line ranked by the home's priorities", () => {
     ]);
 
     // The computer restarts; until the home's next order every run there reads as normal.
-    f.restart();
+    await f.restart();
     await f.home.refresh("mini");
     // V, urgent too, would fit beside A, but U's window ended with the restart: V waits behind it.
     expect(await f.claim("V", 4603, 1.5)).toMatchObject({
@@ -535,14 +615,14 @@ describe("a computer's line ranked by the home's priorities", () => {
 
   it("reconsiders this computer's own line when a task in it changes priority, and only then", async () => {
     const f = computer();
-    f.home.prioritiesChanged(["elsewhere"]);
+    f.home.levelsChanged(["elsewhere"]);
     expect(f.reconsider).not.toHaveBeenCalled();
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).not.toHaveBeenCalled();
     f.priorities.set("here", 1);
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).toHaveBeenCalledTimes(1);
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).toHaveBeenCalledTimes(1);
   });
 
@@ -555,7 +635,7 @@ describe("a computer's line ranked by the home's priorities", () => {
 
     // The computer restarts. A ends before the home's order arrives, so N1, first before
     // the restart, starts, and N2 becomes first in line with a window of its own.
-    f.restart();
+    await f.restart();
     f.end(4302);
     expect(f.order()).toEqual([
       ["N1", "running", 0, undefined],
@@ -588,7 +668,14 @@ describe("a computer's line ranked by the home's priorities", () => {
     seeded("urgent-closed-here", "mini", 0);
     tasks.close("urgent-closed-here", { status: "dropped", reason: "cancelled", actor: "host" });
     seeded("urgent-elsewhere", "studio", 0);
-    expect(placedPriorities(tasks.listLive(), "mini")).toEqual({ "urgent-here": 0, "low-here": 3 });
+    expect(placedPriorities(tasks, "mini")).toEqual({ "urgent-here": 0, "low-here": 3 });
+    // INF-17248: every task change asks this, so it reads no other computer's task, also after
+    // another connection's commit dropped every kept record.
+    KeptTaskRecords.of(db).forgetAll();
+    const { runs } = statementsDuring(db, () => placedPriorities(tasks, "mini"));
+    const read = JSON.stringify(runs.map((run) => run.rows));
+    expect(read).toContain("urgent-here");
+    expect(read).not.toContain("urgent-elsewhere");
   });
 
   it("follows a priority written to the task record: waiting runs reorder, a running run keeps running", async () => {
@@ -791,5 +878,89 @@ describe("whether a line still needs the feed's rounds", () => {
     await loads.refresh(null);
     expect(local).toEqual([]);
     expect(loads.keepsAsking()).toBe(false);
+  });
+
+  // INF-16387's approved plan: the home keeps each computer's System resource scheduler switch
+  // and sends it in the line's order; with it off that computer's line starts a claim at once, and
+  // the first answer an updated home hears decides a computer that ran work before the update:
+  // "Off at the update, except a computer whose line holds runs then" (the captain's answer).
+  const schedulerPair = (folder: string) => {
+    const rows = [...leaderRows(5302)];
+    const work = workLoadLine({
+      stateFile: join(folder, "holds.json"),
+      now: () => 0,
+      processes: async () => rows,
+      groupExists: () => true,
+    });
+    cleanups.push(() => work.line.dispose());
+    const switches = new Map<string, boolean | undefined>([["mini", undefined]]);
+    const heard = vi.fn((computerId: string, holdsRun: boolean) => {
+      switches.set(computerId, holdsRun);
+    });
+    const ask = vi.fn(async (_device: string, _channel: string, args: unknown) =>
+      work.answer(args),
+    );
+    const home = new ComputerLoads({
+      local: { snapshot: () => ({ runs: [] }), taskIds: () => [], reconsider: () => {} },
+      overrides: () => [],
+      moving: () => [],
+      scheduler: { on: (computerId) => switches.get(computerId), heard },
+      work: {
+        ask,
+        inReach: () => true,
+        takesCurrentWork: () => true,
+        onWorkDevice: () => () => {},
+      },
+      now: () => 0,
+    });
+    cleanups.push(() => home.dispose());
+    return { work, home, ask, heard };
+  };
+  /** More than any computer has, so only a line that is off starts it. */
+  const tooBig = { cpu: 64, memoryBytes: 512 * 1024 ** 3 };
+
+  it("sends a work computer its scheduler switch, whose line then starts a claim at its first claim", async () => {
+    const { work, home, ask, heard } = schedulerPair(scratchDir("scheduler-order-"));
+    // Undecided: no switch goes, so the computer's line stays on, and its empty answer decides it.
+    await home.refresh("mini", true);
+    expect(ask.mock.calls[0]?.[2]).toEqual([{ overrides: [], moving: [] }]);
+    expect(heard).toHaveBeenCalledExactlyOnceWith("mini", false);
+    await home.refresh("mini", true);
+    expect(ask.mock.calls[1]?.[2]).toEqual([{ overrides: [], moving: [], scheduler: false }]);
+    const run = await work.line.forTask("there").claim({ pid: 5302, demand: tooBig });
+    expect(run.state).toBe("running");
+    expect(work.line.snapshot().scheduler).toBe("off");
+  });
+
+  it("keeps a work computer's switch on when its line holds only a place an app restart ended, and its line on while the order says so or says nothing", async () => {
+    const folder = scratchDir("scheduler-kept-place-");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, RESTART_PLACES_FILE),
+      JSON.stringify([
+        {
+          hold: "a3f1c2d4-5b6e-4f70-8a91-b2c3d4e5f607",
+          taskId: "there",
+          demand: { cpu: 4, memoryBytes: 8 * 1024 ** 3 },
+          joined: Date.now() - 600_000,
+          until: Date.now() + 600_000,
+        },
+      ]),
+    );
+    const { work, home, ask, heard } = schedulerPair(folder);
+    await home.refresh("mini", true);
+    expect(work.line.snapshot().runs).toEqual([]);
+    expect(heard).toHaveBeenCalledExactlyOnceWith("mini", true);
+    // The answer's `holds` is the update rule's alone: the reading windows and phones get has none.
+    expect(home.read("mini")).toBeDefined();
+    expect(home.read("mini")).not.toHaveProperty("holds");
+    await home.refresh("mini", true);
+    expect(ask.mock.calls[1]?.[2]).toEqual([{ overrides: [], moving: [], scheduler: true }]);
+    const onRun = await work.line.forTask("other").claim({ pid: 5302, demand: tooBig });
+    expect(onRun.state).not.toBe("running");
+    expect(work.line.snapshot().scheduler).toBeUndefined();
+    // An older first mate sends no switch: the line stays on.
+    work.answer([{ overrides: [], moving: [] }]);
+    expect(work.line.snapshot().scheduler).toBeUndefined();
   });
 });

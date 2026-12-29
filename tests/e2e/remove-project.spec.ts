@@ -12,7 +12,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { seedGitHubSignIn, startGitHubStub } from "./githubStub";
 import { redirectGitClone } from "./homeFixtures";
 import { launchApp } from "./launch";
-import { openProject, projectLine } from "./projects";
+import { openAddProject, openProject, projectLine } from "./projects";
 
 // Optional task evidence export is outside the working copy, like the host's evidence folder.
 const evidence = process.env.INFINITARY_TASK_EVIDENCE;
@@ -45,7 +45,7 @@ test("removes a project from its page after one question, leaves its folder, and
     await expect(page.getByRole("button", { name: `Remove ${repo.name}` })).toHaveCount(0);
     const row = await openProject(page, repo.id);
     const line = row.locator("[data-remove-project]");
-    await expect(line).toContainText(REPO_REMOVAL_LINE);
+    await expect(line.locator("[data-info-mark]")).toHaveAccessibleName(REPO_REMOVAL_LINE);
     if (evidence) await row.screenshot({ path: join(evidence, "remove-line-resting.png") });
     await line.getByRole("button", { name: `Remove ${repo.name}` }).click();
     await expect(line).toContainText(repoRemovalQuestion(repo.name, repo.path));
@@ -54,7 +54,7 @@ test("removes a project from its page after one question, leaves its folder, and
     if (evidence) await row.screenshot({ path: join(evidence, "remove-line-asking.png") });
     // Enter lands on Cancel: it takes the question back and removes nothing.
     await page.keyboard.press("Enter");
-    await expect(line).toContainText(REPO_REMOVAL_LINE);
+    await expect(line.locator("[data-info-mark]")).toHaveAccessibleName(REPO_REMOVAL_LINE);
     expect((await page.evaluate(() => window.infinitary.repos.list())).map((r) => r.id)).toContain(
       repo.id,
     );
@@ -161,7 +161,7 @@ test("adds a removed project back from its address by linking the folder it left
     const { page } = launched;
     const notice = page.locator("[data-repository-notice]");
     const addFromGitHub = async () => {
-      const add = page.locator("[data-add-project]");
+      const add = await openAddProject(page);
       await add.getByRole("button", { name: "GitHub repo", exact: true }).click();
       await expect(add.getByText("octo/field-notes", { exact: true })).toBeVisible();
       await add.getByRole("button", { name: "Add", exact: true }).first().click();

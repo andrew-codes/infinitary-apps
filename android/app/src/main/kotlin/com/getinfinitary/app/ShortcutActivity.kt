@@ -314,7 +314,7 @@ fun ShortcutPanel(
                         enabled = state == ShortcutPanel.Asking, label = PhoneMessages.`phoneShortcutMessageWords`(),
                     )
                     problem?.let {
-                        Text(it, style = PhoneFonts.caption, color = palette.danger, modifier = Modifier.testTag("shortcut-problem"))
+                        Text(it, style = PhoneFonts.caption.ownDirectionFromLeading(), color = palette.danger, modifier = Modifier.testTag("shortcut-problem"))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2), verticalAlignment = Alignment.CenterVertically) {
                         if (state == ShortcutPanel.Sending) {
@@ -338,7 +338,7 @@ fun ShortcutPanel(
                 )
                 is ShortcutPanel.Answered -> {
                     Text(
-                        state.words, style = PhoneFonts.body, color = palette.text,
+                        state.words, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text,
                         modifier = Modifier.testTag("shortcut-answer"),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

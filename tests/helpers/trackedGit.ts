@@ -51,6 +51,11 @@ let tracked = false;
  * still runs. The check and the removal run in one synchronous step, so no
  * git starts between them, and a git that starts later finds no folder to
  * write into.
+ *
+ * A case that closes a task on a real workspace waits for its
+ * `poolSettled()` first: the close hands the working copy to the warm pool,
+ * whose reset runs several gits in the background, and this wait can end
+ * between two of them, which fails the return.
  */
 export async function removeOnceGitEnds(dir: string): Promise<void> {
   if (!tracked) {

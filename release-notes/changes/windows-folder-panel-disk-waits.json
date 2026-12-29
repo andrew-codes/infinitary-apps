@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-folder-panel-disk-waits",
+      "reason": "Test-only: the Windows check that adds a panel from a folder keeps its files on the checkout's disk, so a slow system disk on a hosted Windows machine no longer runs out its limit; no app behavior changes."
+    }
+  ]
+}

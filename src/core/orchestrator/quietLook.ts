@@ -2,12 +2,16 @@ import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import type { InboxStore } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { CacheReading } from "../storage/usageStore";
+import { checksFollowed } from "../tasks/checksFollowed";
+import { liveGates } from "../tasks/taskHolds";
 import { COLD_CACHE_SHARE, cacheShare, inLookWindow, LOOK_UNTIL_MINUTES } from "./cacheHour";
+import { replacedRunWords } from "./deliveryWakes";
 import type { KindWords, TypedWake } from "./wakes";
 
 /**
  * The quiet look (docs/report-sort.md, "The quiet look"): while a Claude
- * crewmate waits for a wake the app already times, the host sends it one
+ * crewmate waits for a wake the app already times, or a reviewer for its
+ * builder's answer, which the app itself brings, the host sends it one
  * short turn inside its prompt cache's hour, so the wake that comes later
  * reads the conversation from the cache instead of writing it again. The
  * first mate's quiet beat does the same for its own conversation
@@ -30,19 +34,24 @@ export const LOOKS_IN_A_ROW = 4;
  */
 export const LOOK_READINGS = 40;
 
-/** The wake a crewmate waits for that the app times, read off its record. */
+/** What a reviewer's newest verdict left its builder to do (`Reviews.builderWait`). */
+export type BuilderOwes = "findings" | "blocked" | "proof";
+
+/** The wake a crewmate waits for that the app times or brings, read off its record. */
 export type QuietLookWait =
-  /** Its change's checks, which the check watch reads (`delivery.ciWatch`). */
+  /** Its change's checks, which the check watch reads (`checksFollowed`). */
   | { kind: "checks" }
   /** A workflow run the app watches for it (`delivery.runWatches`). */
-  | { kind: "run"; name: string; runId: number }
+  | { kind: "run"; name: string; runId: number; replaced?: number }
   /** Its own check-back, whose time the at-time gate keeps. */
   | { kind: "check-back"; waitingFor: string; until: number }
   /** The first mate's hold on it until a time. */
-  | { kind: "hold"; reason?: string; until: number };
+  | { kind: "hold"; reason?: string; until: number }
+  /** A reviewer's wait for its builder to hand its work back. */
+  | { kind: "builder"; builder: string; owes: BuilderOwes };
 
 export type QuietLookFacts = {
-  /** The wait the app times, if the record holds one. */
+  /** The wait the app times or brings, if there is one. */
   wait?: QuietLookWait;
   /**
    * Something else moves or holds the task, so a look would be news or
@@ -62,8 +71,8 @@ export type QuietLookFacts = {
 export type QuietLookAnswer = "look" | "wait" | "rest";
 
 /**
- * Whether a look is due now. One goes while the record holds a wait the app
- * times and nothing else moves or holds the task, when the conversation's
+ * Whether a look is due now. One goes while the crewmate has a wait the app
+ * times or brings and nothing else moves or holds the task, when the conversation's
  * last request was served by Claude, its newest cache write was the
  * one-hour lifetime, and that request began 50 to under 58 minutes ago. A
  * check-back or hold due before the window closes needs no look: its own
@@ -121,12 +130,18 @@ function lookRun(readings: readonly CacheReading[]): "rest" | "go" {
 export function quietLookWait(record: TaskRecord): QuietLookWait | undefined {
   if (record.status !== "active") return undefined;
   const delivery = record.delivery;
-  const watch = delivery?.ciWatch;
+  const watch = checksFollowed(delivery);
   if (watch && watch.head === delivery?.headSha) return { kind: "checks" };
   const run = delivery?.runWatches?.[0];
-  if (run) return { kind: "run", name: run.name, runId: run.runId };
-  const gate = record.gate;
-  if (gate?.kind !== "at-time" || gate.until === undefined) return undefined;
+  if (run)
+    return {
+      kind: "run",
+      name: run.name,
+      runId: run.runId,
+      ...(run.replaced ? { replaced: run.replaced.runId } : {}),
+    };
+  const gate = liveGates(record).continuation;
+  if (!gate || gate.until === undefined) return undefined;
   const back = delivery?.checkBack;
   if (back && back.until === gate.until)
     return { kind: "check-back", waitingFor: back.waitingFor, until: gate.until };
@@ -166,6 +181,13 @@ export const QUIET_LOOK_WORDS: KindWords<QuietLookFactsKind> = {
   },
 };
 
+// i18n-exempt: served to the crewmate's model, as the look's words are
+const BUILDER_OWES: Record<BuilderOwes, string> = {
+  findings: "answer the findings of your review",
+  blocked: "clear what blocked your review",
+  proof: "run its live proof, since its code passed your review",
+};
+
 function lookFills(facts: QuietLookFactsKind): { what: string; when: string } {
   const minutes = Math.max(1, Math.round((facts.dueMs ?? 0) / 60_000));
   const wait = facts.wait;
@@ -175,7 +197,7 @@ function lookFills(facts: QuietLookFactsKind): { what: string; when: string } {
       return { what: "the checks on your change, which the app watches", when: "when they finish" };
     case "run":
       return {
-        what: `${wait.name} (run ${wait.runId}), which the app watches`,
+        what: `${wait.name} (run ${wait.runId}${wait.replaced === undefined ? "" : `, ${replacedRunWords(wait.replaced)}`}), which the app watches`,
         when: "when that run ends",
       };
     case "check-back":
@@ -187,6 +209,11 @@ function lookFills(facts: QuietLookFactsKind): { what: string; when: string } {
       return {
         what: `the first mate's hold${wait.reason ? `: "${wait.reason}"` : ""}`,
         when: `in about ${minutes} minutes, when the hold ends`,
+      };
+    case "builder":
+      return {
+        what: `${wait.builder} to ${BUILDER_OWES[wait.owes]}`,
+        when: "when it hands its work back",
       };
   }
 }
@@ -222,20 +249,23 @@ export type QuietLookHost = {
    * no wake is coming that a look could keep the cache for.
    */
   rests(taskId: string): boolean;
-  /** A review task bypasses supervision and keeps no wait of its own. */
+  /** A review task bypasses supervision: the one wait it has is for its builder. */
   bypassesSupervision(taskId: string): boolean;
+  /** That wait, as the reviews' owner reads it (`Reviews.builderWait`). */
+  builderWait(review: TaskRecord): QuietLookWait | undefined;
   /** The host's own steer on the task's lane. */
   steer(taskId: string, wake: TypedWake): Promise<unknown>;
 };
 
 /** The facts `quietLookDue` reads for one task, from its record, lane and ledger. */
 export function quietLookFacts(host: QuietLookHost, record: TaskRecord): QuietLookFacts {
-  const wait = quietLookWait(record);
+  const wait = host.bypassesSupervision(record.id)
+    ? host.builderWait(record)
+    : quietLookWait(record);
   const runtime = host.runtime(record.id);
   const held =
     record.kind !== "work" ||
     record.backlogSince != null ||
-    host.bypassesSupervision(record.id) ||
     runtime?.turn.busy === true ||
     (runtime?.queuedSteers.length ?? 0) > 0 ||
     (runtime?.unreadSteers.length ?? 0) > 0 ||

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "voice-presses-only-asked-button",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, your first mate presses a card's button only when you ask for exactly what it does",
+      "body": "When you ask on a call for something no button or option on the card in front does, such as moving only two of the tasks a button would move, your first mate no longer presses the nearest button. It puts your words in the card's thread instead, and the first mate or crewmate whose card it is acts on them as you said them.",
+      "noPicture": "The card looks the same; what changes is which spoken words press a button, and a still picture cannot show what was said on a call.",
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

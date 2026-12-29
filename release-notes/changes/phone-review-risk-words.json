@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-review-risk-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A review's risk level reads in the phone's language",
+      "body": "In the iPhone and Android apps, a task's review now says its risk level in the phone's language, such as risque faible in French or risco baixo in Portuguese (Brazil), as the desktop's Activity says it. Before, the level stayed in English.",
+      "picture": {
+        "dark": "phone-review-risk-words-dark.webp",
+        "light": "phone-review-risk-words-light.webp",
+        "alt": "A task's details on an Android phone in French: its review reads constats · risque élevé, beside pull request #612."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -9,8 +9,11 @@ import {
 
 // Readings and windows the release launch check took on an emulator (tests/fixtures/android-release-launch/README.md).
 const FIXTURES = join(import.meta.dirname, "fixtures/android-release-launch");
-const reading = (name: string): LaunchReading =>
-  JSON.parse(readFileSync(join(FIXTURES, `${name}-reading.json`), "utf8"));
+// The readings of Dec 20 did not keep uiautomator's starts, so they read as if the device log named none.
+const reading = (name: string): LaunchReading => ({
+  uiautomator: "",
+  ...JSON.parse(readFileSync(join(FIXTURES, `${name}-reading.json`), "utf8")),
+});
 const window = (name: string) => readFileSync(join(FIXTURES, `${name}.xml`), "utf8");
 
 // The ask: the Android release bundle starts and stays running on a device, and a check launches that bundle before
@@ -54,6 +57,68 @@ describe("the release launch check's findings", () => {
         "12-20 09:09:32.146  2917  2948 E WM-WorkerWrapper: Could not create Input Merger androidx.work.OverwritingInputMerger",
       ].join("\n"),
     ]);
+  });
+});
+
+// INF-19224's ask: the check fails for a crash of any of the app's own processes, never lets one pass, and no longer
+// fails for a crash of uiautomator, which it runs itself to read the screen.
+describe("the crashes in the release launch check's reading", () => {
+  const lines = (crash: string) =>
+    crash.split("\n").filter((line) => line && !line.startsWith("--------- beginning of"));
+  const kept = (name: string): Pick<LaunchReading, "crash" | "uiautomator"> =>
+    JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8"));
+  const reader = reading("uiautomator-crash");
+  const start = lines(reading("no-keep-rules").crash);
+  // Each real crash, and the process ids it is written under or names.
+  const crashes = [
+    { of: "app", pids: ["3030"], lines: start.filter((line) => line.includes(" 3030  3030 ")) },
+    { of: "app", pids: ["4285"], lines: start.filter((line) => line.includes(" 4285  4285 ")) },
+    { of: "app", pids: ["3095", "15530"], lines: lines(kept("app-native-crash").crash) },
+    { of: "app", pids: ["3453"], lines: lines(kept("web-view-crash").crash) },
+    { of: "uiautomator", pids: ["3916"], lines: lines(reader.crash) },
+    { of: "uiautomator", pids: ["15640"], lines: lines(kept("uiautomator-native-crash").crash) },
+  ];
+  const started = (pid: string) =>
+    kept("uiautomator-native-crash").uiautomator.replaceAll("15640", pid);
+
+  it("holds nothing against the app when uiautomator crashed as it shut down", () => {
+    expect(launchFindings(reader)).toEqual([]);
+  });
+
+  // Each crash alone, and each written whole after every line of each other one, with every choice of the two
+  // uiautomator runs in the device log, and with the app's own ids there too: a reused id must not hide its crash.
+  it("always include the app's, and leave out uiautomator's only for a process the device log shows starting it", () => {
+    type Crash = (typeof crashes)[number];
+    const written = (crash: Crash) => crash.lines.map((line) => ({ crash, line }));
+    const buffers = crashes.flatMap((first) => [
+      written(first),
+      ...crashes
+        .filter((second) => second !== first)
+        .flatMap((second) =>
+          first.lines.map((_, at) => written(first).toSpliced(at + 1, 0, ...written(second))),
+        ),
+    ]);
+    const apps = crashes.filter(({ of }) => of === "app").flatMap(({ pids }) => pids);
+    const logs = [[], ["3916"], ["15640"], ["3916", "15640"]].flatMap((runs) => [
+      runs,
+      [...runs, ...apps],
+    ]);
+    for (const buffer of buffers)
+      for (const log of logs) {
+        const held = buffer.filter(
+          ({ crash }) => crash.of === "app" || !crash.pids.some((pid) => log.includes(pid)),
+        );
+        const quoted = held.slice(0, 40).map(({ line }) => line);
+        const found = launchFindings({
+          ...reader,
+          crash: ["--------- beginning of crash", ...buffer.map(({ line }) => line), ""].join("\n"),
+          uiautomator: log.map(started).join("\n"),
+        });
+        const crashed = [...new Set(buffer.map(({ crash }) => crash.pids[0]))].join(", ");
+        expect(found, `crashed: ${crashed}; uiautomator starts: ${log}`).toEqual(
+          held.length ? [["The crash buffer is not empty:", ...quoted].join("\n")] : [],
+        );
+      }
   });
 });
 

@@ -2,6 +2,7 @@ import { HERE } from "@shared/deviceNames";
 import type { InvokeRequest, InvokeResponse, WorkInvokeChannel } from "@shared/ipc";
 import { browserRuleValues, NO_POLICY } from "@shared/managedPolicy";
 import type { PlacedEventRecord } from "@shared/work";
+import { StaleStay } from "@shared/workStay";
 import { errorText } from "../personal/errorText";
 import type { SecretUsesElsewhere } from "../session/tools";
 import { TaskService } from "../tasks/taskService";
@@ -12,6 +13,7 @@ import { metCutOff, type PlacedSession } from "./placedSession";
 import type { PlacedSessionsOptions } from "./placedSessions";
 import { type Device, heldSession, type Placed } from "./placedState";
 import { NO_PLACED_TASK } from "./placedWork";
+import { heardStay } from "./stays";
 
 /**
  * The work requests a computer that runs work asks about a task it holds
@@ -45,6 +47,8 @@ export type RequestsReach = {
    * the batch when it is an earlier conversation's (`PlacedSessions.recount`).
    */
   recount(placed: Placed, first: number, wholly: boolean): Promise<void>;
+  /** That computer keeps and names each task's stay (`stay-numbers.md`). */
+  numbersStays(deviceId: string): boolean;
 };
 
 export class PlacedRequests {
@@ -59,7 +63,7 @@ export class PlacedRequests {
   constructor(
     private readonly options: Pick<
       PlacedSessionsOptions,
-      "tasks" | "devices" | "browsers" | "refreshSignIns" | "beforeKept" | "now"
+      "tasks" | "devices" | "browsers" | "refreshSignIns" | "beforeKept" | "onDisk" | "now"
     >,
     private readonly reach: RequestsReach,
   ) {}
@@ -69,9 +73,7 @@ export class PlacedRequests {
     channel: C,
     request: InvokeRequest<C>[0],
   ): Promise<InvokeResponse<C>> {
-    const asked = request as { task: string; callId?: string };
-    const record = this.options.tasks.get(asked.task);
-    if (record?.deviceId !== deviceId) throw new Error(NO_PLACED_TASK);
+    const asked = request as { task: string; callId?: string; stay?: number };
     // A browser that stops as its task closes copies a saved sign-in back
     // after the close (docs/task-browser.md, "On another computer").
     const copyBack =
@@ -81,8 +83,12 @@ export class PlacedRequests {
     const secretEnded =
       channel === "inf:work:secret-use" &&
       (request as InvokeRequest<"inf:work:secret-use">[0]).input.op === "ended";
-    if (TaskService.isClosed(record) && !copyBack && !secretEnded)
-      throw new Error(`That task is closed on ${HERE.this}.`);
+    const afterClose = copyBack || secretEnded;
+    const refusal = this.refusalOf(deviceId, asked.task, asked.stay, afterClose);
+    if (refusal) {
+      if (channel !== "inf:work:events") throw refusal;
+      return dropped((request as InvokeRequest<"inf:work:events">[0]).events) as InvokeResponse<C>;
+    }
     // A browser's fact and pictures are said once, and the next says it whole.
     if (channel === "inf:work:browser") {
       const { fact, unstarted } = request as InvokeRequest<"inf:work:browser">[0];
@@ -90,8 +96,8 @@ export class PlacedRequests {
       return { ok: true } as InvokeResponse<C>;
     }
     if (channel === "inf:work:browser-frame") {
-      const { frame } = request as InvokeRequest<"inf:work:browser-frame">[0];
-      this.options.browsers?.()?.heardFrame(asked.task, frame);
+      const { frame, paced } = request as InvokeRequest<"inf:work:browser-frame">[0];
+      this.options.browsers?.()?.heardFrame(asked.task, frame, paced);
       return { ok: true } as InvokeResponse<C>;
     }
     // An audit event is never kept in the call ledger: each one would cost
@@ -115,9 +121,11 @@ export class PlacedRequests {
     // A Secrets use there is decided here; its values go once and are never kept
     // in the call ledger (docs/secrets.md, "On a computer that runs work").
     if (channel === "inf:work:secret-use" || channel === "inf:work:secret-take") {
-      const uses = TaskService.isClosed(record)
-        ? this.secretUses.get(asked.task)
-        : (await this.live(this.reach.load(asked.task, deviceId))).callbacks?.secretUses;
+      const record = this.options.tasks.get(asked.task);
+      const uses =
+        record && TaskService.isClosed(record)
+          ? this.secretUses.get(asked.task)
+          : (await this.live(this.reach.load(asked.task, deviceId))).callbacks?.secretUses;
       if (!uses) throw new Error("That tool is not this task's.");
       this.secretUses.set(asked.task, uses);
       const computer = { id: deviceId, label: this.reach.nameOf(deviceId) };
@@ -178,10 +186,16 @@ export class PlacedRequests {
       return run as Promise<InvokeResponse<C>>;
     }
     const callId = asked.callId as string;
+    // Whether it was answered is decided below in one step, with nothing
+    // awaited between it and the call's start, so one asked twice is done once.
+    await placed.ledger.indexed();
+    const since = this.refusalOf(deviceId, placed.task, placed.stay || undefined, afterClose);
+    if (since) throw since;
     const kept = placed.ledger.answered(callId);
     if (kept) {
-      if (kept.error !== undefined) throw new Error(kept.error);
-      return kept.answer as InvokeResponse<C>;
+      const line = await kept;
+      if (line.error !== undefined) throw new Error(line.error);
+      return line.answer as InvokeResponse<C>;
     }
     // Asked again while the first is still being done: one effect, one answer.
     const running = placed.calling.get(callId);
@@ -197,17 +211,20 @@ export class PlacedRequests {
       channel,
       request as Record<string, unknown>,
     );
-    // One asked again meanwhile waits for the answer's keep too, whose sync
-    // waits off the main thread, so it is never answered before it is kept.
+    // One asked again meanwhile waits for the answer's keep too, which waits
+    // on the disk off the main thread, so it is never answered before it is kept.
     const answering = (async () => {
       try {
         const answer = await work;
+        // Before its line, which outlives a power cut: a change lost there
+        // after its answer was kept would be answered as done ever after.
+        await this.options.onDisk?.();
         await placed.ledger.keep({
           callId,
           channel,
           after: placed.through,
           answer,
-          ...reportOf(channel, request),
+          ...reportOf(channel, request, () => this.reach.host()?.reportHeard?.(placed.task)),
         });
         return answer as InvokeResponse<C>;
       } catch (caught) {
@@ -226,6 +243,33 @@ export class PlacedRequests {
     })();
     placed.calling.set(callId, answering);
     return answering;
+  }
+
+  /**
+   * The one judgment of whether `deviceId` may still ask about the task:
+   * refused, thrown, when the task is not on it or closed, and returned for
+   * a stay that is not the task's (`heardStay`), whose events the caller
+   * drops so that computer lets them go. Asked at the door and again after
+   * each wait for the ledger, during which a move or a close can commit: an
+   * ask let in before a close still goes on where `afterClose` says so.
+   */
+  private refusalOf(
+    deviceId: string,
+    task: string,
+    stay: number | undefined,
+    afterClose: boolean,
+  ): StaleStay | undefined {
+    const record = this.options.tasks.get(task);
+    if (record?.deviceId !== deviceId) throw new Error(NO_PLACED_TASK);
+    const verdict = heardStay(this.options.tasks.placement.stayOf(task).stay, stay);
+    if (verdict.kind === "earlier" || verdict.kind === "later") {
+      const refusal = new StaleStay(task, verdict);
+      this.reach.log(`${this.reach.nameOf(deviceId)}: ${refusal.message}`);
+      return refusal;
+    }
+    if (TaskService.isClosed(record) && !afterClose)
+      throw new Error(`That task is closed on ${HERE.this}.`);
+    return undefined;
   }
 
   /** The task's conversation, open on this Mac: opened by the supervisor when nothing holds it. */
@@ -265,18 +309,62 @@ export class PlacedRequests {
     placed: Placed,
     records: readonly PlacedEventRecord[],
   ): Promise<{ through: number; kept: number }> {
+    await placed.ledgerRead;
+    // A callback asked before these events may wait for its answers' file to be
+    // read again (`PlacedLedger.indexed`), so these wait for that read too: it
+    // starts first. They need no answer themselves, so they start no read.
+    await placed.ledger.indexUnderWay();
+    // A batch the door let in before its task closed is still taken.
+    if (this.refusalOf(placed.deviceId, placed.task, placed.stay || undefined, true))
+      return dropped(records);
     const first = records[0]?.seq;
+    // A stay's place that has taken nothing yet starts at that stay's first
+    // event, which a computer that held the task unnumbered may count past 1.
+    if (
+      first !== undefined &&
+      placed.through === 0 &&
+      placed.stay > 0 &&
+      placed.placeFrom === "disk" &&
+      this.reach.numbersStays(placed.deviceId)
+    )
+      placed.through = first - 1;
     if (first !== undefined && first !== placed.through + 1 && placed.placeFrom !== "events")
       await this.reach.recount(
         placed,
         first,
         !records.some((record) => record.seq > placed.through),
       );
-    if (!records.some((record) => record.seq > placed.through))
-      return { through: placed.through, kept: placed.kept };
+    if (!records.some((record) => record.seq > placed.through)) return this.taken(placed);
     const session = await this.live(placed);
     await placed.replaying;
+    await placed.taking;
+    // A callback asked before these events starts before they are taken, though it waits for its mark.
+    await placed.ledger.allBegun();
+    // The first event taken clears the mark that stands in for this place
+    // while it is being saved (`keepCounted`).
+    if (placed.placeFrom === "count") await placed.ledger.written();
     const keptBefore = placed.kept;
+    // Each is started at its turn's end and none is waited for before the next
+    // event is taken: a long catch-up would wait for the disk at every turn in it.
+    const saves: Promise<void>[] = [];
+    try {
+      await this.take(placed, session, records, saves);
+    } finally {
+      await Promise.all(saves);
+    }
+    if (!placed.released) this.reach.release(placed.deviceId);
+    // What the computer forgets once told it was kept is in every copy in reach first.
+    if (placed.kept > keptBefore) await this.options.beforeKept?.();
+    return this.taken(placed);
+  }
+
+  /** Takes each event that follows on from the place, starting a save of the place (`saves`) at each turn's end. */
+  private async take(
+    placed: Placed,
+    session: PlacedSession,
+    records: readonly PlacedEventRecord[],
+    saves: Promise<void>[],
+  ): Promise<void> {
     for (const record of records) {
       if (record.seq <= placed.through) continue;
       // A gap: the computer sends on from the number after `through`.
@@ -302,16 +390,13 @@ export class PlacedRequests {
         // A continuation still needs its final tail, even when its client exited.
         if (type !== "continuation_ended") placed.record.cancelLive();
       }
-      if (type === "tool_observation" && placed.observationsLost)
+      if (type === "tool_observation" && placed.resumeObservations)
         this.options.tasks.resumeObservations(placed.task, event.stream, event.sequence);
       await session.take(event);
       placed.through = record.seq;
       if (placed.placeFrom === "count") placed.ledger.keepCounted(false);
       placed.placeFrom = "events";
-      if (type === "tool_observation" && placed.observationsLost) {
-        placed.observationsLost = false;
-        placed.ledger.keepObservationsLost(false);
-      }
+      if (type === "tool_observation") placed.resumeObservations = false;
       await this.reach.settleSaid(placed);
       if (type === "turn_ended" || type === "continuation_ended") this.reach.reopenIfOwed(placed);
       if (
@@ -323,20 +408,31 @@ export class PlacedRequests {
       )
         placed.record.duringTurn();
       if (type === "turn_end" || type === "turn_ended") {
-        placed.kept = placed.through;
         if (type === "turn_ended") {
           placed.ended = placed.through;
           placed.replays = [];
         }
-        this.writeKept(placed);
+        saves.push(this.savePlace(placed));
       }
       for (const line of placed.replays.filter((replay) => replay.after === placed.through))
-        await replayReport(session, line);
+        await replayReport(session, line, placed.task, this.reach.host());
     }
-    if (!placed.released) this.reach.release(placed.deviceId);
-    // What the computer forgets once told it was kept is in every copy in reach first.
-    if (placed.kept > keptBefore) await this.options.beforeKept?.();
-    return { through: placed.through, kept: placed.kept };
+  }
+
+  /**
+   * What a batch is answered with. That computer lets go of every event it is
+   * told is kept, so it is told of none whose place is not on the disk; one the
+   * disk does not say so of stays there until a later batch's answer.
+   */
+  private async taken(placed: Placed): Promise<{ through: number; kept: number }> {
+    let onDisk = 0;
+    try {
+      onDisk = await placed.ledger.keptOnDisk();
+    } catch (caught) {
+      // i18n-exempt: a log line, never shown to a person
+      this.reach.log(`could not read ${placed.task}'s place back: ${errorText(caught)}`);
+    }
+    return { through: placed.through, kept: Math.min(placed.kept, onDisk) };
   }
 
   /**
@@ -348,11 +444,24 @@ export class PlacedRequests {
     this.secretUses.get(taskId)?.gone({ id: deviceId, label: this.reach.nameOf(deviceId) });
   }
 
-  private writeKept(placed: Placed): void {
+  /**
+   * The place counts as kept only once it is on the disk: that computer is told
+   * so and lets go of the events, which a restart here would then never hear.
+   * After a save that failed they stay there until a later one works.
+   */
+  private async savePlace(placed: Placed): Promise<void> {
+    const { through } = placed;
     try {
-      placed.ledger.keepPlace(placed.kept, placed.ended);
+      await placed.ledger.keepPlace(through, placed.ended);
+      placed.kept = through;
     } catch (caught) {
       this.reach.log(`could not keep ${placed.task}'s place: ${errorText(caught)}`);
     }
   }
+}
+
+/** An ended stay's events answered as kept, so the computer that sent them lets them go. */
+function dropped(records: readonly PlacedEventRecord[]): { through: number; kept: number } {
+  const through = Math.max(...records.map((record) => record.seq));
+  return { through, kept: through };
 }

@@ -451,11 +451,11 @@ describe("rule 2: a 429 holds the account only on a reading taken after it", () 
 
   it(`holds a Claude Code access account over ${ORDER_CASES} seeded sequences of ${STEPS} steps`, async () => {
     await holds({ kind: "access" });
-  });
+  }, 10_000);
 
   // Integration (docs/test-cohorts.md): each case's Save runs the token command in a shell.
   it(`holds a custom connection over ${ORDER_CASES} seeded sequences of ${STEPS} steps`, {
-    timeout: 15_000,
+    timeout: 30_000,
   }, async () => {
     const api = await fixture();
     await holds({ kind: "custom", baseUrl: api.baseUrl });

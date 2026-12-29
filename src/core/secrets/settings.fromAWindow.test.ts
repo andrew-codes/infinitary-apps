@@ -132,7 +132,7 @@ describe("Secrets from a window on another computer", () => {
       { kind: "start-over" },
       { kind: "save-rules", rules: [] },
       { kind: "ask-phone", paired: "a-phone" },
-      // INF-15946's plan, part 1: Always allowed is turned on only in the first mate's computer's own window.
+      // This window has no enrolled signing key.
       { kind: "always-on", ref: entry.ref },
     ];
     for (const action of refused) {
@@ -208,6 +208,20 @@ describe("Secrets from a window on another computer", () => {
     expect(kept.entries.map((one) => one.ref)).toEqual([INPUT.ref]);
     expect((await f.settings.view()).question).toEqual(home);
     expect(f.elsewhere).toEqual([]);
+  });
+
+  // docs/secrets.md, "Asking in place": each window asks its own question, and
+  // only that window spends its passes, even when both ask about one secret.
+  it("keeps the first mate's own question answerable after another window asked and kept the same secret", async () => {
+    const f = fixture();
+    await f.settings.put(INPUT);
+    const home = (await f.settings.action({ kind: "forget", ref: INPUT.ref })).question;
+    const air = (await fromAir(() => f.settings.action({ kind: "forget", ref: INPUT.ref })))
+      .question;
+    await fromAir(() => f.answer(SECRET_QUESTION_WORDS.keepSecret, air));
+    const forgotten = await f.answer(SECRET_QUESTION_WORDS.forget, home);
+    expect(forgotten.entries).toEqual([]);
+    expect(forgotten.message).toBe(SECRET_QUESTION_WORDS.forgotten);
   });
 
   it("cancels a waiting use and deletes history from another window, naming each in the feed", async () => {

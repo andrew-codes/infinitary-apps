@@ -1,6 +1,6 @@
-import { openInMemoryDatabase } from "@core/storage/db";
 import type { WorkShape } from "@shared/routingPolicy";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { freshDatabase } from "../../../tests/helpers/database";
 import { renderDirections } from "../knowledge/directions";
 import { KnowledgeService } from "../knowledge/knowledgeService";
 import type { TaskClosedReason } from "../storage/taskRecordTypes";
@@ -35,7 +35,11 @@ const RELEASE_WAIT: WorkShape = {
 };
 
 function fixture(shape?: WorkShape) {
-  const tasks = new TaskService({ db: openInMemoryDatabase(), strict: true });
+  const db = freshDatabase();
+  onTestFinished(() => {
+    db.close();
+  });
+  const tasks = new TaskService({ db, strict: true });
   const knowledge = new KnowledgeService({
     projects: { get: (id) => (id === HARBOR.id ? HARBOR : undefined), list: () => [HARBOR] },
   });

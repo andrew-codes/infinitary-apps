@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "version-name-in-your-language",
+      "kind": "fix",
+      "area": "updates",
+      "title": "Settings names the version's channel in your language",
+      "body": "Settings → General → Version, the list of release notes you were shown and the first mate's computer's version row now name each version with your language's word for its channel, such as Stabil 0.1.30 in German. Before, they said Stable or Alpha in English in every language.",
+      "picture": {
+        "dark": "version-name-in-your-language-dark.webp",
+        "light": "version-name-in-your-language-light.webp",
+        "alt": "Settings' Version row in German, naming the version running as Stabil 0.1.30 above three release notes"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

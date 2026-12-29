@@ -1,6 +1,7 @@
 import type { FmEvent } from "@shared/events";
 import type { ObserveLive } from "@shared/observe";
 import { cutTextEnd } from "@shared/textCut";
+import { shortCallId } from "../session/shortCallId";
 
 /**
  * A session's in-flight turn, kept between the event stream and the
@@ -38,19 +39,21 @@ export class ObserveLiveBuffer {
       }
       case "tool_start": {
         const current = this.sessions.get(event.taskId) ?? EMPTY;
-        const tools = [...current.tools, { callId: event.callId, toolName: event.toolName }].slice(
-          -LIVE_TOOLS_MAX,
-        );
+        const tools = [
+          ...current.tools,
+          { callId: shortCallId(event.callId), toolName: event.toolName },
+        ].slice(-LIVE_TOOLS_MAX);
         this.sessions.set(event.taskId, { text: current.text, tools });
         return;
       }
       case "tool_end": {
         const current = this.sessions.get(event.taskId);
         if (!current) return;
+        const callId = shortCallId(event.callId);
         this.sessions.set(event.taskId, {
           text: current.text,
           tools: current.tools.map((tool) =>
-            tool.callId === event.callId ? { ...tool, isError: event.isError } : tool,
+            tool.callId === callId ? { ...tool, isError: event.isError } : tool,
           ),
         });
         return;

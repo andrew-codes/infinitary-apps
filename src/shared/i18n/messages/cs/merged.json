@@ -1,0 +1,20 @@
+{
+  "mergedAt": "Sloučeno v {at}",
+  "mergedChangeNewerOn": "Sloučeno {change} ve službě {place}, včetně pushe provedeného po schválené verzi",
+  "mergedChangeOn": "Sloučeno {change} ve službě {place}",
+  "mergedChangeOnHost": "Sloučeno {change} u hostitele projektu",
+  "mergedChangeSkippedReview": "Sloučeno {change} ve službě {place}. Služba {place} vašemu přihlášení dovolila přeskočit posouzení, o které byl požádán {who}",
+  "mergedChangeSkippedReviewUnnamed": "Sloučeno {change} ve službě {place}. Služba {place} vašemu přihlášení dovolila přeskočit posouzení, které vyžaduje",
+  "mergedChangeSkippingRules": "Sloučeno {change} ve službě {place} s obejitím pravidel větve",
+  "mergedChangeWhereItLives": "Sloučeno {change} tam, kde projekt sídlí",
+  "mergedChangeWithFailedChecks": "Sloučeno {change} ve službě {place} i přes selhané kontroly",
+  "mergedFiledNoShownStep": "Vámi použitá karta ke sloučení uváděla kroky na dobu po sloučení, ale sloučení žádný z nich nezařadilo do backlogu: {steps}. Váš první důstojník o tom ví.",
+  "mergedInCommit": "Sloučeno v commitu {commit}",
+  "mergedInPull": "Sloučeno v pull requestu {change}",
+  "mergedOn": "Sloučeno ve službě {place}",
+  "mergedOnItsOwnAt": "Sloučeno samostatně v {at}",
+  "mergedOutsideNewerOpen": "Sloučena schválená verze {change} ve službě {place}; pull request zůstává otevřený s pozdějším pushem, který potřebuje nové posouzení",
+  "mergedWhereItLives": "Sloučeno tam, kde projekt sídlí",
+  "mergedWithBatchOn": "Sloučeno s dávkou {change} ve službě {place}",
+  "mergedWithBatchWhereItLives": "Sloučeno s dávkou {change} tam, kde projekt sídlí"
+}

@@ -1,5 +1,12 @@
 import type { AccountView } from "@shared/accounts";
-import type { ProviderView } from "@shared/providers";
+import { OPENROUTER_PROVIDER_ID } from "@shared/budgetProviders";
+import * as m from "@shared/i18n/messages.generated";
+import {
+  BEDROCK_PROVIDER_ID,
+  BEDROCK_SIGN_IN,
+  CODEX_PROVIDER_ID,
+  type ProviderView,
+} from "@shared/providers";
 import { createRoot } from "react-dom/client";
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -9,6 +16,7 @@ import { type AccountActions, AccountGroup } from "../../src/renderer/src/settin
 import { HOME_GROUP } from "../../src/renderer/src/settings/accountArrival";
 import { fakeBridge } from "./bridge";
 import { shown } from "./devicesTab";
+import { freshHome } from "./freshHome";
 
 // INF-8749: every card asking to sign in to a model account lands on that
 // account's row in this computer's own group, or for a new account on its
@@ -87,7 +95,7 @@ function recorded() {
   return { actions, signIns, adds };
 }
 
-function mountGroup(actions: AccountActions) {
+function mountGroup(actions: AccountActions, providers: ProviderView[] = PROVIDERS) {
   const mount = document.createElement("div");
   document.body.append(mount);
   const root = createRoot(mount);
@@ -96,13 +104,13 @@ function mountGroup(actions: AccountActions) {
       <AccountGroup
         group={HOME_GROUP}
         accounts={[CODEX, CLAUDE]}
-        providers={PROVIDERS}
+        providers={providers}
         quotaRow={() => undefined}
         flows={flows}
         busyProviderId={null}
         busyAccountId={busyAccountId}
         actions={actions}
-        foot={{ providers: PROVIDERS }}
+        foot={{ providers }}
       />,
     );
   draw([]);
@@ -224,6 +232,82 @@ test("focus the landing fell back to while Sign in is pending moves to the step 
     const step = await shown('[data-sign-in-step="openai-codex"]');
     await expect.poll(() => step.contains(document.activeElement)).toBe(true);
     expect(mount.querySelector("[data-arrived]")).not.toBeNull();
+  } finally {
+    close();
+  }
+});
+
+// INF-16741: the Add account foot holds every new account's open sign-in, so
+// a second landing in a row, such as the next card asking for a sign-in, must
+// take its own provider's step or chip, never the step still open above it.
+// The providers are the ones a real core lists, so OpenRouter offers two ways
+// in and Bedrock one, as in Settings.
+function listedProviders(): ProviderView[] {
+  const listed = freshHome()["inf:auth:providers"];
+  if (!Array.isArray(listed)) throw new Error("The fresh home gave no provider list.");
+  return listed.filter((provider) =>
+    [BEDROCK_PROVIDER_ID, OPENROUTER_PROVIDER_ID, CODEX_PROVIDER_ID].includes(provider.id),
+  );
+}
+
+/** Bedrock's new account at its first question, as its sign-in asks it (src/core/pi/bedrock.ts). */
+const BEDROCK_STEP: SignInView = {
+  key: "bedrock-sign-in:connect",
+  providerId: BEDROCK_PROVIDER_ID,
+  prompt: {
+    promptId: "connect",
+    providerId: BEDROCK_PROVIDER_ID,
+    kind: "select",
+    message: "How do you want to connect to Amazon Bedrock?",
+    options: [
+      { id: "profile", label: BEDROCK_SIGN_IN.profile },
+      { id: "key", label: BEDROCK_SIGN_IN.key },
+      { id: "none", label: m.bedrockSignInNoKey() },
+    ],
+  },
+};
+
+test("a landing on a provider with two ways in focuses its own chip while another provider's step is still open", async () => {
+  const bridge = fakeBridge({});
+  Object.defineProperty(window, "infinitary", { configurable: true, value: bridge.api });
+  const { actions, adds } = recorded();
+  const { mount, draw, close } = mountGroup(actions, listedProviders());
+  try {
+    draw([BEDROCK_STEP]);
+    const bedrock = await shown(`[data-sign-in-step="${BEDROCK_PROVIDER_ID}"]`);
+    useShellStore.setState({
+      accountArrival: { group: HOME_GROUP, providerId: OPENROUTER_PROVIDER_ID },
+    });
+    await shown(`[data-connect-method="${OPENROUTER_PROVIDER_ID}"]`);
+    await expect
+      .poll(() => document.activeElement?.getAttribute("data-connect-provider"))
+      .toBe(OPENROUTER_PROVIDER_ID);
+    expect(bedrock.contains(document.activeElement)).toBe(false);
+    // Asking which way in starts nothing yet.
+    expect(adds).toEqual([]);
+    expect(mount.querySelector(".fm-subs-add[data-arrived]")).not.toBeNull();
+  } finally {
+    close();
+  }
+});
+
+test("a landing on a provider with one way in moves focus to its own step, not another provider's step above it", async () => {
+  const bridge = fakeBridge({});
+  Object.defineProperty(window, "infinitary", { configurable: true, value: bridge.api });
+  const { actions, adds } = recorded();
+  const { draw, close } = mountGroup(actions, listedProviders());
+  try {
+    draw([BEDROCK_STEP]);
+    const bedrock = await shown(`[data-sign-in-step="${BEDROCK_PROVIDER_ID}"]`);
+    useShellStore.setState({
+      accountArrival: { group: HOME_GROUP, providerId: CODEX_PROVIDER_ID },
+    });
+    await expect.poll(() => adds).toEqual([CODEX_PROVIDER_ID]);
+    // Codex's step shows a round trip later, below Bedrock's.
+    draw([BEDROCK_STEP, { key: "codex-new:1", providerId: CODEX_PROVIDER_ID }]);
+    const codex = await shown(`[data-sign-in-step="${CODEX_PROVIDER_ID}"]`);
+    await expect.poll(() => codex.contains(document.activeElement)).toBe(true);
+    expect(bedrock.contains(document.activeElement)).toBe(false);
   } finally {
     close();
   }

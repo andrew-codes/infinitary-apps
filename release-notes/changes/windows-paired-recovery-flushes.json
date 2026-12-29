@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "windows-paired-recovery-flushes",
+      "reason": "Test-only: the paired recovery tests run each altered approval as a test of its own and keep their files on the checkout's disk, so a slow system disk on a hosted Windows machine no longer runs out their limit; no app behavior changes."
+    }
+  ]
+}

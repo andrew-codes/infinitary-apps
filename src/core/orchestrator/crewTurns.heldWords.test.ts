@@ -11,13 +11,13 @@
  * a real CrewSupervisor through the crew harness (tests/helpers/crewHarness.ts),
  * playing the session's reads as a real session reports them (`input_read`).
  */
-import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import {
   type FakeCrewmate,
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  readPrompt,
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
@@ -29,17 +29,6 @@ const GOAL = "read every log part and report";
 const GUIDANCE = "include the second log folder too";
 /** An outage as Codex words it: no refusal, so the honest retry backs off forever. */
 const OUTAGE = "Codex error: An error occurred while processing your request. Please try again.";
-
-/** The session reads the prompt it was last handed, naming its order, as Pi does once its conversation holds it. */
-function readPrompt(crewmate: FakeCrewmate): void {
-  const text = crewmate.promptCalls.at(-1) ?? "";
-  const order = crewmate.promptOrders.at(-1);
-  crewmate.emit({
-    type: "input_read",
-    textSha256: createHash("sha256").update(text).digest("hex"),
-    ...(order ? { order } : {}),
-  });
-}
 
 /** The provider fails the running turn after the conversation took its input. */
 async function failAtProvider(crewmate: FakeCrewmate, taskId: string): Promise<void> {

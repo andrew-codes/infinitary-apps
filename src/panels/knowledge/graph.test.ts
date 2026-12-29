@@ -95,14 +95,43 @@ describe("the layout", () => {
   });
 
   it("keeps connected concepts nearer each other than unconnected ones", () => {
-    const places = layoutGraph(concepts, connections);
-    const gap = (a: string, b: string) => {
-      const p = places.get(a);
-      const q = places.get(b);
-      if (!p || !q) throw new Error("missing");
-      return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
-    };
-    expect(gap("c-aaaaaa", "c-bbbbbb")).toBeLessThan(gap("c-aaaaaa", "c-eeeeee"));
+    // Separate groups, each a chain of connected concepts.
+    const collections = [
+      [3, 2],
+      [3, 3, 2],
+      [4, 4, 4],
+      [5, 5],
+    ].map((sizes) => {
+      let next = "a".charCodeAt(0);
+      const chains = sizes.map((size) =>
+        Array.from({ length: size }, () => `c-${String.fromCharCode(next++).repeat(6)}`),
+      );
+      return {
+        ids: chains.flat(),
+        links: chains.flatMap((chain) =>
+          chain.slice(1).map((to, i) => ({ from: chain[i] as string, to })),
+        ),
+      };
+    });
+    for (const { ids, links } of collections) {
+      const places = layoutGraph(
+        ids.map((id) => ({ id })),
+        links,
+      );
+      const linked: number[] = [];
+      const apart: number[] = [];
+      for (const [i, a] of ids.entries())
+        for (const b of ids.slice(i + 1)) {
+          const p = places.get(a);
+          const q = places.get(b);
+          if (!p || !q) throw new Error("missing");
+          const joined = links.some((link) => link.from === a && link.to === b);
+          (joined ? linked : apart).push(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z));
+        }
+      expect(linked).toHaveLength(links.length);
+      // Every connected pair, against every pair with no connection.
+      expect(Math.max(...linked), ids.join()).toBeLessThan(Math.min(...apart));
+    }
   });
 });
 

@@ -145,7 +145,7 @@ export function taskMovesOf(task: TaskMovesInput): TaskMoves | undefined {
     "drop-task": drop,
     "queue-task": queue,
     "unqueue-task": unqueue,
-    "show-card": task.waitingCardId ? OK : no("It has no card to show."),
+    "show-card": task.waitingCardId || task.awayCardId ? OK : no("It has no card to show."),
   };
 }
 

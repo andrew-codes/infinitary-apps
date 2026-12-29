@@ -6,8 +6,8 @@ export const AUTOMATIC_SUMMARY_TOKENS = 300_000;
 /**
  * Where long conversations summarize, the captain's Settings choice
  * (INF-6693's plan, piece 2): `automatic` is the app's own rule (300,000
- * tokens, or before the model's first usable price step when that comes
- * sooner); a number is the person's own point, which wins over price steps
+ * tokens, later for a first mate whose context is large, or before the
+ * model's first usable price step when that comes sooner); a number is the person's own point, which wins over price steps
  * (the captain's answer on that plan); `model` leaves each model's own
  * limit.
  */

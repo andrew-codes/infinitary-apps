@@ -156,6 +156,15 @@
           "listing",
           "pl.md"
         ]
+      },
+      {
+        "locale": "cs",
+        "sourcePath": [
+          "packaging",
+          "app-store",
+          "listing",
+          "cs.md"
+        ]
       }
     ],
     "screenshotSpecs": [

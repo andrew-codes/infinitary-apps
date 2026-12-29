@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "wake-undeclared-repair-runs",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate no longer sits idle after the checks it waits for pass",
+      "body": "When a crewmate pushed a repair to a change you had approved and waited for its checks, the app could keep the good news to itself, and the change stood still for hours. The crewmate now goes on as soon as those checks pass. A change that only waits its turn to merge still stays quiet.",
+      "noPicture": "Nothing on screen looks different: the crewmate goes on sooner.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

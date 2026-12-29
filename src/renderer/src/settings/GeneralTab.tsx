@@ -1,13 +1,5 @@
 import { isCustomApiProvider } from "@shared/customApi";
-import { HERE } from "@shared/deviceNames";
-import {
-  DICTATION_KEY_PICKING,
-  type DictationSettings,
-  dictationKeyCap,
-  dictationKeyChoices,
-  dictationKeyLabel,
-  dictationKeySchema,
-} from "@shared/dictation";
+import { type DictationSettings, dictationKeyCap, dictationKeySchema } from "@shared/dictation";
 import * as m from "@shared/i18n/messages.generated";
 import { catalogEntry, catalogServesRole } from "@shared/providers";
 import type { PiModelRefView } from "@shared/quota";
@@ -23,13 +15,15 @@ import { CrewActionsRow } from "./CrewActionsRow";
 import { purgedTasksText, YOUR_PANELS_WORDS } from "./generalWords";
 import { HomeUpdateRow } from "./HomeUpdateRow";
 import { HooksRow } from "./HooksRow";
+import { InfoMark } from "./InfoMark";
 import { KeptFilesRow } from "./KeptFilesRow";
 import { LocalSeatSection } from "./LocalSeatSection";
 import { OffPanelList } from "./OffPanelList";
 import { OrganizationSection } from "./OrganizationSection";
 import { ResetRow } from "./ResetRow";
+import { SetAsideRow } from "./SetAsideRow";
 import { SharingSection } from "./SharingSection";
-import { ROW_GAP, SECTION_GAP, SectionLabel, SettingRow } from "./settingRows";
+import { ROW_GAP, SECTION_GAP, SettingRow } from "./settingRows";
 import { HomeChannelRow, UpdateChannelRow } from "./UpdateChannelRow";
 import { useSettingSave } from "./useSettingSave";
 import { VersionRow } from "./VersionRow";
@@ -42,6 +36,28 @@ export { SectionLabel, SettingRow } from "./settingRows";
  * presence, D-13 purge), registered through the built-in plugin manifest
  * like every other settings section.
  */
+
+/**
+ * Whether emails, network addresses and keys show on screen
+ * (docs/private-details.md). Off from the start; kept in this window's look.
+ */
+function PrivateDetailsRow() {
+  const shown = useShellStore((s) => s.privateDetailsShown);
+  const setShown = useShellStore((s) => s.setPrivateDetailsShown);
+  const error = useShellStore((s) =>
+    s.appearanceError?.choice === "privateDetailsShown" ? s.appearanceError.message : null,
+  );
+  return (
+    <SettingRow
+      id="private-details"
+      error={error}
+      title={m.settingsGeneralPrivateDetails()}
+      titleTag={<InfoMark words={m.settingsGeneralPrivateDetailsNote()} />}
+      description={m.settingsGeneralPrivateDetailsDescription()}
+      control={<Switch checked={shown} onChange={setShown} />}
+    />
+  );
+}
 
 /**
  * The host-owned switch over the captain's panels (talk-to-personalize
@@ -152,7 +168,7 @@ export const FIRSTMATE_SELECT_STYLE = {
   fontSize: "var(--text-sm)",
   color: "var(--fg-1)",
   background: "var(--bg-2)",
-  border: "1px solid var(--line-1)",
+  border: "1px solid var(--field-line, var(--line-1))",
   borderRadius: "var(--radius-m)",
   padding: "var(--space-2) var(--space-3)",
   maxWidth: "calc(var(--space-9) * 3)",
@@ -393,7 +409,7 @@ export function FirstmateModelRow({ account }: { account?: FirstmateAccountSlot 
   );
 }
 
-function DictationRow() {
+function DictationRow({ remote }: { remote: boolean }) {
   const desktop = thisDesktop();
   const key = useShellStore((s) => s.dictation?.key) ?? desktop.dictationKey;
   const dictation = useShellStore((s) => s.dictation);
@@ -445,10 +461,14 @@ function DictationRow() {
       description={
         picking
           ? m.settingsGeneralDictationPicking({
-              choices: dictationKeyChoices(desktop.keys),
-              key: dictationKeyLabel(key, desktop.keys),
+              first: dictationKeyCap("AltRight", desktop.keys),
+              second: dictationKeyCap("MetaRight", desktop.keys),
+              third: dictationKeyCap("ControlRight", desktop.keys),
+              key: dictationKeyCap(key, desktop.keys),
             })
-          : m.settingsGeneralDictationDescription({ place: HERE.this })
+          : remote
+            ? m.settingsGeneralDictationOnView()
+            : m.settingsGeneralDictationDescription({ place: m.placeThisComputer() })
       }
       control={
         <div
@@ -462,7 +482,7 @@ function DictationRow() {
             onClick={() => useShellStore.setState({ pickingDictationKey: true })}
           >
             {picking ? (
-              DICTATION_KEY_PICKING
+              m.settingsGeneralDictationPickingKey()
             ) : (
               <>
                 {m.settingsGeneralDictationRight()}{" "}
@@ -565,6 +585,23 @@ function HomeLoginRow({ computer }: { computer: string }) {
   );
 }
 
+/** Rows that belong together, a section's gap above and below them. */
+function SettingGroup({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-setting-group=""
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: ROW_GAP,
+        marginBlock: `calc(${SECTION_GAP} - ${ROW_GAP})`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function GeneralTab() {
   const thisMac = useShellStore((s) => s.thisMac);
   const remote = isView(thisMac);
@@ -648,7 +685,6 @@ export function GeneralTab() {
 
   return (
     <div>
-      <SectionLabel>{m.settingsGeneralHeading()}</SectionLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: ROW_GAP }}>
         {byCommand && <StopCommandRow />}
         {remote && thisMac.homeSettings && <HomeLoginRow computer={thisMac.name} />}
@@ -657,11 +693,7 @@ export function GeneralTab() {
             id="start-at-login"
             error={presenceField === "startAtLogin" ? presenceSave.error : null}
             title={m.settingsGeneralStartAtLogin()}
-            description={
-              byCommand
-                ? m.settingsCommandStartAtLogin()
-                : m.settingsGeneralStartAtLoginDescription()
-            }
+            description={byCommand ? m.settingsCommandStartAtLogin() : null}
             control={
               <Switch
                 checked={presence?.startAtLogin ?? false}
@@ -679,7 +711,7 @@ export function GeneralTab() {
             id="show-in-dock"
             error={presenceField === "showInDock" ? presenceSave.error : null}
             title={m.settingsGeneralShowInDock()}
-            description={m.settingsGeneralShowInDockDescription()}
+            description={null}
             control={
               <Switch
                 checked={presence?.showInDock ?? true}
@@ -695,7 +727,8 @@ export function GeneralTab() {
           id="notifications"
           error={notificationSave.error}
           title={m.settingsGeneralNotify()}
-          description={m.settingsGeneralNotifyDescription()}
+          titleTag={<InfoMark words={m.settingsGeneralNotifyDescription()} />}
+          description={null}
           control={
             <Switch
               checked={notifications ?? true}
@@ -704,11 +737,15 @@ export function GeneralTab() {
             />
           }
         />
-        <CrewActionsRow />
-        <HooksRow />
-        {!remote && <DictationRow />}
-        {(!remote || thisMac.homeSettings) && <YourPanelsRow />}
-        <KeptFilesRow remote={remote} purges={purges} />
+        <PrivateDetailsRow />
+        {!thisDesktop().inBrowser && <DictationRow remote={remote} />}
+        <SettingGroup>
+          <CrewActionsRow />
+          <HooksRow />
+          {(!remote || thisMac.homeSettings) && <YourPanelsRow />}
+          <KeptFilesRow remote={remote} purges={purges} />
+          <SetAsideRow />
+        </SettingGroup>
         <SettingRow
           id="purge-task-data"
           title={m.settingsGeneralPurge()}

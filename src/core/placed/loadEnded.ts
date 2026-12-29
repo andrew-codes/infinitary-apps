@@ -1,11 +1,11 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import {
   LOAD_ENDINGS,
   type LoadDemand,
   type LoadEndedRun,
   type LoadEnding,
   loadDemandSchema,
+  peakFootprintSchema,
 } from "@shared/load";
 import { z } from "zod";
 
@@ -26,6 +26,7 @@ const endedSchema = z.object({
   how: z.enum(LOAD_ENDINGS),
   demand: loadDemandSchema,
   peakBytes: z.number().int().nonnegative().optional(),
+  peakFootprint: peakFootprintSchema,
   readings: z.number().int().nonnegative(),
   /** The app restarted while it ran (`LoadEndedRun.countedSinceRestart`). */
   countedSinceRestart: z.literal(true).optional(),
@@ -39,7 +40,9 @@ const endedSchema = z.object({
 /** A run that left its line, on that computer's wall clock, until its home keeps it. */
 export type LineEnded = z.infer<typeof endedSchema>;
 /** A running hold's peak as its release entry writes it; a waiting hold has none. */
-export type LinePeak = Pick<LineEnded, "peakBytes" | "countedSinceRestart"> & { readings?: number };
+export type LinePeak = Pick<LineEnded, "peakBytes" | "peakFootprint" | "countedSinceRestart"> & {
+  readings?: number;
+};
 
 /**
  * What a line keeps of a hold as it leaves: never its command, arguments,
@@ -65,6 +68,7 @@ export function lineEndedOf(
     how,
     demand: held.demand,
     ...(peak.peakBytes === undefined ? {} : { peakBytes: peak.peakBytes }),
+    ...(peak.peakFootprint ? { peakFootprint: true } : {}),
     readings: peak.readings ?? 0,
     ...(peak.countedSinceRestart ? { countedSinceRestart: true } : {}),
     ...(held.joined === undefined ? {} : { joined: held.joined }),
@@ -91,6 +95,7 @@ export function endedRunOf(ended: LineEnded, now: number): LoadEndedRun {
     how: ended.how,
     demand: ended.demand,
     ...(ended.peakBytes === undefined ? {} : { peakBytes: ended.peakBytes }),
+    ...(ended.peakFootprint ? { peakFootprint: true } : {}),
     readings: ended.readings,
     ...(ended.countedSinceRestart ? { countedSinceRestart: true } : {}),
     endedAgoMs: Math.max(0, now - ended.ended),
@@ -111,7 +116,10 @@ export function endedRunOf(ended: LineEnded, now: number): LoadEndedRun {
 export class EndedRuns {
   private list: LineEnded[];
 
-  constructor(private readonly file: string) {
+  constructor(
+    file: string,
+    private readonly write: (text: string) => void,
+  ) {
     this.list = EndedRuns.load(file);
   }
 
@@ -149,13 +157,6 @@ export class EndedRuns {
   }
 
   private save(): void {
-    try {
-      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.new`;
-      writeFileSync(temporary, JSON.stringify(this.list), { mode: 0o600 });
-      renameSync(temporary, this.file);
-    } catch {
-      // Kept in memory; the next change to the list saves it again.
-    }
+    this.write(JSON.stringify(this.list));
   }
 }

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "call-press-without-card-version",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call with Gemini 2.5, a card button press no longer says the card changed",
+      "body": "On a call with Gemini 2.5 Flash Native Audio, asking your first mate to press a card's button, such as \"Press Not now\", pressed nothing, and your first mate said the card had changed when it had not. Now your first mate can try the press again and press the button.",
+      "noPicture": "The change is in what the call's voice is told when it presses a button, not in anything on screen.",
+      "noDocsSite": "Calls and Live voice are in alpha builds only; the docs site covers them once they are public.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

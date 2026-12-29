@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "clashing-changes-told-before-batch",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Fewer approved changes are left out of a batch over clashes",
+      "body": "While approved changes wait for a batch, each one that clashes with another is asked to rebuild before the batch forms. One slow change could hold back that request for every change after it, and so could one whose approval was still being checked or ended meanwhile, so many changes were left out when the batch formed and had to be redone. Now a change waits for an earlier one only when both edited the same lines, and one whose approval is missing or ends meanwhile holds back only the changes that depend on it.",
+      "noPicture": "The Batches panel looks the same; more waiting changes read as rebuilding before the batch forms.",
+      "noDocsSite": "The Projects page already says the panel counts which waiting changes fit, are rebuilding or wait; this changes which ones they are, and what the page says stays true.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

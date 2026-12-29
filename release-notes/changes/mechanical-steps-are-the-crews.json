@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "mechanical-steps-are-the-crews",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "The crew asks for your permission, not for manual steps",
+      "body": "Your first mate and crew are now told never to hand you a mechanical step, such as copying and pasting a value, walking through settings or sending a message whose words are settled. They ask for your yes and do it themselves. Where the app has no way for them to do it yet, they say so and ask you only for the smallest step.",
+      "noPicture": "The change is in what the crew asks for; no screen looks different.",
+      "noDocsSite": "No page describes which steps the crew may hand to a person beyond website work, which stays as described.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

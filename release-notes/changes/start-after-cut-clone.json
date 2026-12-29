@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-after-cut-clone",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task whose start a restart cut short starts again on a Mac",
+      "body": "When the app quit or restarted while a task's working copy was still being made on a Mac, the task could no longer start: each try said its working copy was not on its branch. The next start now finishes that copy and goes on. A copy that holds any change, file or commit of its own is still left exactly as it is.",
+      "noPicture": "No screen changes: the task starts where it used to stop with an error.",
+      "noDocsSite": "The docs site does not describe how a task's working copy is made or recovered.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

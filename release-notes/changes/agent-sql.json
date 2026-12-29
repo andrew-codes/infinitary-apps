@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "agent-sql",
+      "kind": "feature",
+      "title": "Crewmates count across your tasks in one query",
+      "body": "Crewmates, and the first mate in alpha builds, can now count, group and sum across your task record in one read-only query, such as how many tasks merged last week in each project, instead of reading tasks one at a time. A crewmate can also write every row of a larger answer to a file in its working copy. Words from tasks that read outside issues or pull requests stay out of these answers, as they do in every other read. Panels you add can read two more views of the record: the links between tasks and each task's tags.",
+      "area": "tasks",
+      "noPicture": "Nothing new on screen: crewmates and the first mate answer with counts they read in one query.",
+      "noDocsSite": "No docs site page describes the crew's own commands or the record's published views.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

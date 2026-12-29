@@ -101,6 +101,34 @@ export const CARD_DATA_HOST = "data";
 export const CARD_DATA_TYPE = "application/json";
 
 /**
+ * Where a card's code libraries and binary files are named
+ * (docs/card-authoring.md, "Code and binary files by reference"): a classic
+ * `<script src>` names a JavaScript file, and a data block of
+ * `CARD_BINARY_TYPE` with a `src` names a binary file such as an engine or a
+ * model. The host keeps each copy beside the pictures under a name its own
+ * bytes give it. No host of the frame scheme serves either: a library's text
+ * is put into the page that names it (`guardFrameScripts`), and a binary
+ * file's bytes reach the page's script through the bridge (`inf.bytes`).
+ */
+export const CARD_CODE_HOST = "code";
+export const CARD_BINARY_HOST = "binary";
+
+/** The type of the data block that names a binary file. */
+export const CARD_BINARY_TYPE = "application/octet-stream";
+
+/** The only cap on a card's pictures, recordings and other files: their total size. There is no count cap. */
+export const MAX_CARD_PICTURE_BYTES = 64 * 1024 * 1024;
+
+/** The largest library or binary file a card may name; it counts toward the card's total with its pictures. */
+export const MAX_CARD_LIBRARY_BYTES = 16 * 1024 * 1024;
+
+/** A library's code and a binary file, by the one extension each copy is stored under. */
+export const CARD_LIBRARY_KINDS = ["js", "bin"] as const;
+export type CardLibraryKind = (typeof CARD_LIBRARY_KINDS)[number];
+
+const CARD_LIBRARY_HOSTS = { js: CARD_CODE_HOST, bin: CARD_BINARY_HOST } as const;
+
+/**
  * The host of a kept proof log's address (docs/card-authoring.md, "Proof
  * logs"): a text transcript a live validation run kept, which a merge card
  * names by one line and the log reader shows over the card. Its file is named
@@ -140,6 +168,7 @@ const FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})\.(png|jpg|webp)$/;
 const MEDIA_FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})\.(mp4|gif|m4a|mp3|wav)$/;
 const TYPEFACE_FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})\.(woff2|woff|ttf|otf)$/;
 const DATA_FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})\.json$/;
+const LIBRARY_FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})\.(js|bin)$/;
 const LOG_FILE_NAME = /^([A-Za-z0-9_-]{1,64})-([0-9a-f]{64})\.(txt|log|json)$/;
 
 /** Whether a task id can name a picture (it becomes part of a file and a URL). */
@@ -357,6 +386,48 @@ export function cardDataNames(body: string): string[] {
     if (parseCardDataFileName(name) && !names.includes(name)) names.push(name);
   }
   return names;
+}
+
+/** The file name a library's or binary file's copy is stored under. */
+export function cardLibraryFileName(id: string, kind: CardLibraryKind): string {
+  return `${id}.${kind}`;
+}
+
+/** The address a card body names a kept library or binary file by, in its `<script>`'s `src`. */
+export function cardLibraryUrl(id: string, kind: CardLibraryKind): string {
+  return `${APP_FRAME_SCHEME}://${CARD_LIBRARY_HOSTS[kind]}/${cardLibraryFileName(id, kind)}`;
+}
+
+/** Parses a kept library's or binary file's name; anything not exactly a minted one is `undefined`. */
+export function parseCardLibraryFileName(
+  name: string,
+):
+  | { taskId: string; id: string; hex: string; kind: CardLibraryKind; fileName: string }
+  | undefined {
+  const match = LIBRARY_FILE_NAME.exec(name);
+  if (!match) return undefined;
+  const [, taskId, hex, kind] = match;
+  if (!taskId || !hex || !kind) return undefined;
+  return { taskId, id: `${taskId}-${hex}`, hex, kind: kind as CardLibraryKind, fileName: name };
+}
+
+/**
+ * Whether a body's text holds a library's address at all, so the many bodies
+ * that name none are not parsed to find that out. Only a parse says what a
+ * body names (`cardLibraryNames`).
+ */
+export function mayNameCardLibrary(body: string): boolean {
+  return Object.values(CARD_LIBRARY_HOSTS).some((host) =>
+    body.includes(`${APP_FRAME_SCHEME}://${host}/`),
+  );
+}
+
+/** The kept file of this kind an address names, when it is one exactly as minted (`cardLibraryUrl`). */
+export function cardLibraryName(src: string, kind: CardLibraryKind): string | undefined {
+  const prefix = `${APP_FRAME_SCHEME}://${CARD_LIBRARY_HOSTS[kind]}/`;
+  if (!src.startsWith(prefix)) return undefined;
+  const name = src.slice(prefix.length);
+  return parseCardLibraryFileName(name)?.kind === kind ? name : undefined;
 }
 
 /**

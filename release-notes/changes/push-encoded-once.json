@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "push-encoded-once",
+      "reason": "Performance only: a list pushed to several windows is encoded once and measured once instead of again for each window. Every window receives the same bytes."
+    }
+  ]
+}

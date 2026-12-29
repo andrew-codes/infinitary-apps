@@ -1,0 +1,170 @@
+{
+  "projectsAddressDiffers": "Aplikace našla ve složce tohoto projektu jinou adresu, než jakou má uloženou.",
+  "projectsAddressKept": "Dokud změnu nepoužijete, projekt si ponechá uloženou adresu.",
+  "projectsContributionBuildLocally": {
+    "plural": "count",
+    "one": "{count} úkol v projektu {project} se teď zpracuje lokálně, bez pull requestu.",
+    "few": "{count} úkoly v projektu {project} se teď zpracují lokálně, bez pull requestu.",
+    "many": "{count} úkolu v projektu {project} se teď zpracuje lokálně, bez pull requestu.",
+    "other": "{count} úkolů v projektu {project} se teď zpracuje lokálně, bez pull requestu."
+  },
+  "projectsFolderCopyStranded": "Pracovní kopie {copy} patří ke složce projektu, která už není na místě {folder}, takže zůstala beze změny. Pokud se složka přesunula, zadejte její nové umístění v Nastavení → Projekty.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "Projekt {project} teď používá přesunutou složku. Přešel s ní {count} otevřený úkol.",
+    "few": "Projekt {project} teď používá přesunutou složku. Přešly s ní {count} otevřené úkoly.",
+    "many": "Projekt {project} teď používá přesunutou složku. Přešlo s ní {count} otevřeného úkolu.",
+    "other": "Projekt {project} teď používá přesunutou složku. Přešlo s ní {count} otevřených úkolů."
+  },
+  "projectsFolderHoldsSignIns": "{path} obsahuje vlastní přihlášení nebo klíče aplikace, které se nikdy nekopírují: zadejte složku, která je neobsahuje.",
+  "projectsFolderIsFile": "{path} je soubor, ne složka: zadejte složku projektu.",
+  "projectsFolderLacksWork": "Tato složka neobsahuje práci z úkolů: {tasks}, takže se nic nezměnilo. Vyberte složku, která se přesunula, ne jinou kopii projektu.",
+  "projectsFolderMoveFirst": "Nejdřív přesuňte složku projektu; změna složky tady nikdy nepřesouvá soubory.",
+  "projectsFolderNotBundled": "{path} se nepodařilo zabalit: {reason}.",
+  "projectsForgeAccountUpdate": "Počítač {name} je třeba aktualizovat, než bude moct pracovat na projektu, který u svého hostitele používá jeden z několika účtů.",
+  "projectsHost": "hostitel projektu",
+  "projectsMoveAfterNew": "Samostatný projekt ({key})",
+  "projectsMoveAfterRevive": "Znovu samostatný projekt ({key})",
+  "projectsMoveApply": "Provést přesun",
+  "projectsMoveAsks": {
+    "plural": "count",
+    "one": "Váš první důstojník žádá o přesun tohoto repozitáře. Nic se nepřesune, dokud nekliknete na „Provést přesun“.",
+    "few": "Váš první důstojník žádá o přesun těchto repozitářů. Nic se nepřesune, dokud nekliknete na „Provést přesun“.",
+    "many": "Váš první důstojník žádá o přesun těchto repozitářů. Nic se nepřesune, dokud nekliknete na „Provést přesun“.",
+    "other": "Váš první důstojník žádá o přesun těchto repozitářů. Nic se nepřesune, dokud nekliknete na „Provést přesun“."
+  },
+  "projectsMoveAutomations": {
+    "plural": "count",
+    "one": "{count} automatizace týkající se projektů, které opustí seznam, se pak bude týkat projektu {project}.",
+    "few": "{count} automatizace týkající se projektů, které opustí seznam, se pak budou týkat projektu {project}.",
+    "many": "{count} automatizace týkající se projektů, které opustí seznam, se pak bude týkat projektu {project}.",
+    "other": "{count} automatizací týkajících se projektů, které opustí seznam, se pak bude týkat projektu {project}."
+  },
+  "projectsMoveColumnAfter": "Po vašem kliknutí",
+  "projectsMoveColumnNow": "Projekt teď",
+  "projectsMoveColumnRepository": "Repozitář",
+  "projectsMoveDirections": "Zásady uložené pro kterýkoli repozitář v projektu {project} pak budou platit pro všechny, včetně těchto.",
+  "projectsMoveFileRules": {
+    "plural": "count",
+    "one": "{count} automatizace ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; tam ji znovu zapněte.",
+    "few": "{count} automatizace ze souborů přesouvaných repozitářů přejdou do projektu {project} ve vypnutém stavu; tam každou znovu zapněte.",
+    "many": "{count} automatizace ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; tam každou znovu zapněte.",
+    "other": "{count} automatizací ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; tam každou znovu zapněte."
+  },
+  "projectsMoveFinishedTasks": {
+    "plural": "count",
+    "one": "{count} dokončený úkol přejde také, zkratka zůstane.",
+    "few": "{count} dokončené úkoly přejdou také, zkratky zůstanou.",
+    "many": "{count} dokončeného úkolu přejde také, zkratky zůstanou.",
+    "other": "{count} dokončených úkolů přejde také, zkratky zůstanou."
+  },
+  "projectsMoveKeeps": "Každý si ponechá svůj název, složku a nastavení.",
+  "projectsMoveLeaves": {
+    "plural": "count",
+    "one": "Tento projekt opustí seznam projektů a jeho zkratku už nikdo nebude moct znovu použít:",
+    "few": "Tyto {count} projekty opustí seznam projektů a jejich zkratky už nikdo nebude moct znovu použít:",
+    "many": "Těchto {count} projektu opustí seznam projektů a jejich zkratky už nikdo nebude moct znovu použít:",
+    "other": "Těchto {count} projektů opustí seznam projektů a jejich zkratky už nikdo nebude moct znovu použít:"
+  },
+  "projectsMoveListMore": {
+    "plural": "count",
+    "one": "{first} a {count} další",
+    "few": "{first} a {count} další",
+    "many": "{first} a {count} dalšího",
+    "other": "{first} a {count} dalších"
+  },
+  "projectsMoveListTwo": "{first} a {second}",
+  "projectsMoveNoOpenTask": "Žádný otevřený úkol se nepřesune.",
+  "projectsMoveNoTask": "Žádný úkol se nepřesune.",
+  "projectsMoveNotNow": "Teď ne",
+  "projectsMoveOpenTasks": {
+    "plural": "count",
+    "one": "{count} otevřený úkol přejde do projektu {project}, zkratka zůstane:",
+    "few": "{count} otevřené úkoly přejdou do projektu {project}, zkratky zůstanou:",
+    "many": "{count} otevřeného úkolu přejde do projektu {project}, zkratky zůstanou:",
+    "other": "{count} otevřených úkolů přejde do projektu {project}, zkratky zůstanou:"
+  },
+  "projectsMovePanels": {
+    "plural": "count",
+    "one": "{count} panel ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li ho zobrazit, přidejte ho tam znovu.",
+    "few": "{count} panely ze souborů přesouvaných repozitářů přejdou do projektu {project} ve vypnutém stavu; chcete-li je zobrazit, přidejte tam každý znovu.",
+    "many": "{count} panelu ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li je zobrazit, přidejte tam každý znovu.",
+    "other": "{count} panelů ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li je zobrazit, přidejte tam každý znovu."
+  },
+  "projectsMoveRunbooks": {
+    "plural": "count",
+    "one": "{count} postup ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li ho používat, přidejte ho tam znovu.",
+    "few": "{count} postupy ze souborů přesouvaných repozitářů přejdou do projektu {project} ve vypnutém stavu; chcete-li je používat, přidejte tam každý znovu.",
+    "many": "{count} postupu ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li je používat, přidejte tam každý znovu.",
+    "other": "{count} postupů ze souborů přesouvaných repozitářů přejde do projektu {project} ve vypnutém stavu; chcete-li je používat, přidejte tam každý znovu."
+  },
+  "projectsMoveTitleInto": "Přesunout {repositories} do projektu {project}?",
+  "projectsMoveTitleOwn": "Přesunout {repositories} do samostatného projektu?",
+  "projectsPickerAll": "Všechny projekty",
+  "projectsPickerCancel": "Zrušit",
+  "projectsPickerClear": "Zrušit výběr",
+  "projectsPickerCount": {
+    "plural": "count",
+    "one": "Vybráno {count} z {total}",
+    "few": "Vybráno {count} z {total}",
+    "many": "Vybráno {count} z {total}",
+    "other": "Vybráno {count} z {total}"
+  },
+  "projectsPickerList": "Projekty",
+  "projectsPickerNoMatch": "Žádný odpovídající projekt",
+  "projectsPickerNone": "Vyberte alespoň jeden projekt",
+  "projectsPickerSave": "Uložit",
+  "projectsPickerSearch": "Hledat podle názvu nebo zkratky",
+  "projectsPickerSelectShown": "Vybrat všechny zobrazené",
+  "projectsPickerSelected": "Vybrané projekty",
+  "projectsSetupBatchAdd": "Přidat projekty",
+  "projectsSetupBatchLead": "Váš první důstojník žádá o přidání těchto projektů. U těch, které chcete vynechat, zrušte zaškrtnutí, nebo otevřete řádek a změňte jeho nastavení. Nic se nezmění, dokud nekliknete na „Přidat projekty“.",
+  "projectsSetupBatchListLegend": "Projekty k přidání",
+  "projectsSetupBatchSuggested": "Navrženo",
+  "projectsSetupBatchTitle": {
+    "plural": "count",
+    "one": "Přidat {count} projekt?",
+    "few": "Přidat {count} projekty?",
+    "many": "Přidat {count} projektu?",
+    "other": "Přidat {count} projektů?"
+  },
+  "projectsSetupBatchWork": "Jakmile budou přidány, váš první důstojník zahájí tuto práci: {work}",
+  "projectsSetupDeliveryDirectPr": "Pull requesty",
+  "projectsSetupDeliveryLocalOnly": "Lokální sloučení",
+  "projectsSetupDeliveryQueuePr": "Hromadné pull requesty",
+  "projectsSetupFolderElsewhere": "Přidáním se složka z počítače {computer} zkopíruje do vaší složky projektů: každá větev a každý tag a soubory změněné od posledního commitu. Soubory, které git ignoruje, například .env, zůstanou tam. Složka na počítači {computer} zůstane tak, jak je, a nedostane nic z práce posádky.",
+  "projectsSetupFolderElsewherePlain": "Přidáním se složka z počítače {computer} zkopíruje do vaší složky projektů a její soubory se stanou prvním commitem kopie. Tam zůstanou jen soubory uvedené v jejím .gitignore. Složka na počítači {computer} zůstane tak, jak je, a nedostane nic z práce posádky.",
+  "projectsSetupFolderOrigin": "Jeho origin, {address}, je složka na počítači {computer}, takže si ho kopie ponechá jako vzdálený repozitář {remote} a začne s Lokálním sloučením.",
+  "projectsSetupLeftFolder": "Jeho složka je stále ve vaší složce projektů, takže se při přidání tato složka propojí, místo aby se klonovala druhá kopie.",
+  "projectsSetupPanels": {
+    "plural": "count",
+    "one": "Jeho soubory přinášejí {count} panel ve vypnutém stavu; zapnete ho v Nastavení v části Panely.",
+    "few": "Jeho soubory přinášejí {count} panely ve vypnutém stavu; každý zapnete v Nastavení v části Panely.",
+    "many": "Jeho soubory přinášejí {count} panelu ve vypnutém stavu; každý zapnete v Nastavení v části Panely.",
+    "other": "Jeho soubory přinášejí {count} panelů ve vypnutém stavu; každý zapnete v Nastavení v části Panely."
+  },
+  "projectsSetupRunbooks": {
+    "plural": "count",
+    "one": "Jeho soubory přinášejí {count} postup ve vypnutém stavu; zapnete ho v Nastavení v části Postupy.",
+    "few": "Jeho soubory přinášejí {count} postupy ve vypnutém stavu; každý zapnete v Nastavení v části Postupy.",
+    "many": "Jeho soubory přinášejí {count} postupu ve vypnutém stavu; každý zapnete v Nastavení v části Postupy.",
+    "other": "Jeho soubory přinášejí {count} postupů ve vypnutém stavu; každý zapnete v Nastavení v části Postupy."
+  },
+  "projectsSetupWorkLead": "„Spustit“ přidá {name} mezi vaše projekty a člen posádky začne pracovat. Nic se nezmění, dokud nekliknete na „Spustit“.",
+  "projectsSetupWorkLeadInto": "„Spustit“ přidá repozitář {name} do projektu {project} (zkratka {key}) a člen posádky začne pracovat. Nic se nezmění, dokud nekliknete na „Spustit“.",
+  "projectsSetupWorkStart": "Spustit",
+  "projectsSetupWorkSuggested": "Navržené nastavení · {delivery} · {autonomy} · {care}",
+  "projectsSetupWorkTitleClone": "{work} v klonu repozitáře {name}?",
+  "projectsSetupWorkTitleFolder": "{work} ve složce {name}?",
+  "projectsSetupWorkTitleNew": "{work} v novém projektu?",
+  "projectsTagCount": {
+    "plural": "count",
+    "one": "{count} projekt",
+    "few": "{count} projekty",
+    "many": "{count} projektu",
+    "other": "{count} projektů"
+  },
+  "projectsTagTitle": "Zobrazuje se jen pro {projects}",
+  "projectsWorkingBranchMissing": "Větev {branch} tam, kde tento projekt sídlí, neexistuje, takže z ní nemůže začít práce.",
+  "projectsWorkingBranchUpdate": "Než z větve {branch} bude moct začít nová práce, je třeba aktualizovat {name}."
+}

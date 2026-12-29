@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-data-from-other-computer",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A merge card's drawing gets its data when the work ran on another computer",
+      "body": "When a crewmate working on another of your computers drew a merge card whose drawing reads a data file, the file stayed on that computer and the drawing came up empty. The data file now arrives before the merge card, as it already did for other cards.",
+      "noPicture": "No view changes: the merge card's drawing shows the data it already asked for.",
+      "noDocsSite": "No page says which files reach the home before a merge card; the card authoring page already says a card's data files do.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

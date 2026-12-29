@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "project-read-leaves-batch-text",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Fewer short pauses in a project with many approved changes waiting",
+      "body": "In a project that merges approved changes in batches, the app copied the project's whole saved batch record out of its database each time it looked at the project, which it does many times a second. With dozens of changes waiting, those copies held the window for short pauses all day. The app now reads that record only when it changed, so each look takes a small fraction of the time.",
+      "noPicture": "Nothing on screen changes: the window pauses less.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

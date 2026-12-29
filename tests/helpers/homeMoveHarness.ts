@@ -141,7 +141,11 @@ export function destination(
     started.push(homeData);
     return true;
   };
-  const incomingAt = (start = startHome, atLogin = homeAtLogin) =>
+  const incomingAt = (
+    start = startHome,
+    atLogin = homeAtLogin,
+    selfUpdate?: () => Promise<boolean | undefined>,
+  ) =>
     new IncomingHomeMove({
       homeData,
       remoteAccessSignal,
@@ -160,6 +164,7 @@ export function destination(
       },
       ...(handOver ? { handOver: handOver(homeData) } : {}),
       ...(atLogin ? { homeAtLogin: atLogin(homeData, homeDir) } : {}),
+      ...(selfUpdate ? { selfUpdate } : {}),
       log: () => {},
     });
   return {
@@ -241,7 +246,6 @@ export function move(
     sshComputers: () => [],
     secretsKept: () => false,
     integrationsSignedIn: () => [],
-    dictationOn: () => false,
     quiesce: async () => {},
     hold: (why) => held.push(why),
     tellMoved: async () => {},

@@ -137,17 +137,17 @@ extension PhoneJourney {
     private func shareAndCloseViewer(_ viewerClose: XCUIElement) async throws {
         let share = app.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForPresence(timeout: 10), app.debugDescription)
-        tapOnPhone(share)
+        tapOnPhone(whereSteady: share, in: app)
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForPresence(timeout: 20), "Share brought up no share sheet\n\(app.debugDescription)")
         picture("panel-file-share")
-        // As in `testCardFiles`: the iPhone's sheet has its own close just above its list; the iPad's popover goes at a
-        // tap on the left of the page, where the popover under Share never reaches.
+        // As in `testCardFiles`: a sheet with a close of its own just above its list goes at that, and a popover at a
+        // drag on the left of the page, where the popover never reaches and the page, at its top, stays put.
         let header = sheet.frame.minY - 120...sheet.frame.minY
         let sheetClose = app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).allElementsBoundByIndex
             .first { header.contains($0.frame.minY) && $0.frame.maxX > sheet.frame.minX }
         if let sheetClose { tapOnPhone(sheetClose) } else {
-            tapOnPhone(app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+            dragOutsidePopoverOnPhone(app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
         }
         XCTAssertTrue(sheet.waitForAbsence(timeout: 10), app.debugDescription)
         tapOnPhone(viewerClose)

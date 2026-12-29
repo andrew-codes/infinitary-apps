@@ -18,22 +18,23 @@ import { jobCores, jobMemory } from "./job-cores.ts";
 import { rebaseRecheck, recordProof, workingTree } from "./rebase-recheck.ts";
 
 /**
- * The quick check a crewmate runs before every push (INF-2588's report, fix 1;
- * INF-2674's typecheck fix; INF-2970's fix to run the pull request check's
- * lints here too): Biome on only the files this branch changed, the adherence
- * lint on its renderer files, every node script `pnpm check` runs (the
- * project lints and the generated-file checks), the release-notes check the
- * pull request runs first, the size headroom, the phone contract flag, and the whole-project
- * typecheck. Each step measures from the base the branch check would
- * (`changeBase`). After a rebase that brought in only others' changes since its
- * last pass it re-checks only what that rebase changed (`rebase-recheck.ts`).
- * Together they take
- * seconds, so they run side by side, as many at once as the job has cores and
- * the computer's memory holds (`quickCheckLanes`), and print in order. It is
- * not gated by CI mode, so the Mac mini can
- * run it; the full lint and the typecheck also stay in the branch check's
- * `code-checks` job (INF-2074, docs/testing.md "Where the heavy checks
- * run").
+ * A local run of the branch check's code checks on the files this branch
+ * changed (INF-2588's report, fix 1; INF-2674's typecheck fix; INF-2970's fix
+ * to run the pull request check's lints here too): Biome on only those files,
+ * the adherence lint on its renderer files, every node script `pnpm check`
+ * runs (the project lints and the generated-file checks), the release-notes
+ * check, the size headroom, the phone contract flag, and the whole-project
+ * typecheck. It is optional: a push's proof is the branch check's own
+ * `code-checks` job on GitHub, which runs every step here that can fail
+ * (INF-16644's answer; docs/testing.md, "A push's proof"). Each step measures
+ * from the base the branch check would (`changeBase`), except that the branch
+ * check's size headroom leaves out the lines of a change this one is started
+ * on, which only GitHub's record can name. After a rebase that
+ * brought in only others' changes since its last pass it re-checks only what
+ * that rebase changed (`rebase-recheck.ts`). Together they take seconds, so
+ * they run side by side, as many at once as the job has cores and the
+ * computer's memory holds (`quickCheckLanes`), and print in order. It is not
+ * gated by CI mode, so it runs on a CI-mode computer too.
  */
 // Its stderr rides a failure's message, so a probe that misses prints nothing.
 const git = (args: string[], cwd?: string) =>
@@ -62,7 +63,7 @@ export function baseRef(cwd?: string): string {
 /**
  * How long the listing of origin's batch and practice versions may take. It
  * answers in about a second; a network that never answers must not hold the
- * check before every push.
+ * check.
  */
 const LIST_TIMEOUT_MS = 10_000;
 
@@ -188,7 +189,7 @@ export function biomeStep(files: string[]): Step | undefined {
   };
 }
 
-function run(
+export function runStep(
   step: Step,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ step: Step; ok: boolean; output: string }> {
@@ -213,10 +214,10 @@ function run(
  * has: on the two-processor Linux runner the kernel ended the largest test
  * beside the test that runs this command.
  */
-export async function sideBySide<Result>(
-  steps: readonly Step[],
+export async function sideBySide<Input, Result>(
+  steps: readonly Input[],
   atOnce: number,
-  start: (step: Step) => Promise<Result>,
+  start: (step: Input) => Promise<Result>,
 ): Promise<Result[]> {
   const results: Result[] = [];
   const waiting = [...steps.entries()];
@@ -263,7 +264,61 @@ export function recheckSteps(recheck: { moved: boolean; changed: readonly string
   return recheck.moved ? "typecheck" : "none";
 }
 
+// Called directly, not through `pnpm typecheck`, which CI mode refuses.
 const TYPECHECK: Step = { label: "typecheck", command: "node", args: ["scripts/typecheck.ts", "--pretty"] };
+
+/**
+ * The steps a full check runs on `files`, each measured from `base`. The
+ * release-notes check reads commits, so it waits for the branch's first one
+ * (`committed`); before that there is nothing to push. `check` is
+ * package.json's `check` script, whose node scripts run here as they run in
+ * `pnpm check`.
+ */
+export function fullCheckSteps({
+  files,
+  base,
+  committed,
+  check,
+}: {
+  files: readonly string[];
+  base: string;
+  committed: boolean;
+  check: string;
+}): Step[] {
+  const steps: Step[] = [];
+  const biome = biomeStep([...files]);
+  if (biome) steps.push(biome);
+  const renderer = files.filter((file) => /^src\/renderer\/.*\.tsx?$/.test(file));
+  if (renderer.length)
+    steps.push({
+      label: "adherence",
+      command: "pnpm",
+      args: ["exec", "eslint", "--config", "eslint.adherence.config.mjs", "--no-config-lookup", ...renderer],
+    });
+  for (const args of checkScripts(check)) steps.push({ label: args.join(" "), command: "node", args });
+  if (committed)
+    steps.push({
+      label: "release notes",
+      command: "node",
+      args: ["scripts/release-notes.ts", "change", "--base", base],
+    });
+  // The branch check's size headroom, uncommitted edits included, and the
+  // lines of any change this one is started on.
+  steps.push({
+    label: "size headroom",
+    command: "node",
+    args: ["scripts/file-sizes.ts", "--headroom", "--base", base],
+  });
+  // The phone contract flag, which names the phone build a moved major or
+  // view floor needs before the next alpha; it prints and never fails.
+  steps.push({
+    label: "phone contract",
+    command: "node",
+    args: ["scripts/phone-contract-flag.ts", "--base", base],
+  });
+  steps.push(TYPECHECK);
+  return steps;
+}
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // Its own hold's payload is this script started again, after these lines were already said.
@@ -285,7 +340,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const all = changedFiles(base);
   // A rebase re-check lints only the files whose content the rebase changed.
   const files = recheck.kind === "rebase" ? recheck.changed : all;
-  const renderer = files.filter((file) => /^src\/renderer\/.*\.tsx?$/.test(file));
   const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts as Record<string, string>;
   say(`check:changed: ${all.length} changed file(s)`);
   if (recheck.kind === "full") say(`check:changed: full check, because ${recheck.reason}`);
@@ -306,52 +360,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const place = needs ? await takeHeavyRunPlace("check-changed", { needs, rerun: thisRun() }) : { close() {} };
   try {
     if (scope !== "none") writeCompiledMessages();
-    const steps: Step[] = [];
-    if (scope === "typecheck") steps.push(TYPECHECK);
-    if (scope === "full") {
-      const biome = biomeStep(files);
-      if (biome) steps.push(biome);
-      if (renderer.length)
-        steps.push({
-          label: "adherence",
-          command: "pnpm",
-          args: [
-            "exec",
-            "eslint",
-            "--config",
-            "eslint.adherence.config.mjs",
-            "--no-config-lookup",
-            ...renderer,
-          ],
-        });
-      for (const args of checkScripts(scripts.check ?? ""))
-        steps.push({ label: args.join(" "), command: "node", args });
-      // The pull request's first step. It reads commits, so it waits for the
-      // branch's first one; before that there is nothing to push.
-      if (base !== git(["rev-parse", "HEAD"]))
-        steps.push({
-          label: "release notes",
-          command: "node",
-          args: ["scripts/release-notes.ts", "change", "--base", base],
-        });
-      else console.log("check:changed: no commit since the base yet, so the release-notes check waits");
-      // The branch check's size headroom, against the same base, uncommitted
-      // edits included.
-      steps.push({
-        label: "size headroom",
-        command: "node",
-        args: ["scripts/file-sizes.ts", "--headroom", "--base", base],
-      });
-      // The phone contract flag, which names the phone build a moved major or
-      // view floor needs before the next alpha; it prints and never fails.
-      steps.push({
-        label: "phone contract",
-        command: "node",
-        args: ["scripts/phone-contract-flag.ts", "--base", base],
-      });
-      // Called directly, not through `pnpm typecheck`, which CI mode refuses.
-      steps.push(TYPECHECK);
-    }
+    const committed = base !== git(["rev-parse", "HEAD"]);
+    const steps =
+      scope === "full"
+        ? fullCheckSteps({ files, base, committed, check: scripts.check ?? "" })
+        : scope === "typecheck"
+          ? [TYPECHECK]
+          : [];
+    if (scope === "full" && !committed)
+      console.log("check:changed: no commit since the base yet, so the release-notes check waits");
     const lanes = place.needs
       ? checkChangedLanes(place.needs)
       : place.hold
@@ -364,7 +381,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       CHANGE_BASE: base,
       ...(place.hold ? passHold(place.hold) : {}),
     };
-    const results = await sideBySide(steps, lanes, (step) => run(step, childEnv));
+    const results = await sideBySide(steps, lanes, (step) => runStep(step, childEnv));
     for (const { step, ok, output } of results) {
       process.stdout.write(output);
       if (!ok) console.error(`check:changed: ${step.label} failed`);

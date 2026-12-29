@@ -212,7 +212,15 @@ it("selects only the complete installed checks for reuse, without a signing job"
   ).toBe(false);
   const release = loadYamlFile(".github/workflows/release.yml") as { jobs: Record<string, Job> };
   const gate = release.jobs["signed-installer"];
-  const needs = { resolve: { outputs: { installer_source: source, trigger: "Automatic alpha" } } };
+  // The gate starts once the notes and the phone check passed, as the Linux packages do.
+  const needs = {
+    resolve: {
+      result: "success",
+      outputs: { installer_source: source, trigger: "Automatic alpha" },
+    },
+    notes: { result: "success" },
+    phone: { result: "success" },
+  };
   expect(selected(gate, { needs })).toBe(true);
   const ref = workflowValue(gate?.with?.ref ?? "", { needs });
   expect(ref).toBe(source);
@@ -276,12 +284,23 @@ it("runs the update check on Apple silicon only, updating from the signing job's
   expect(
     Object.values(jobs).map((job) => [
       workflowString(job.name, { inputs: { trigger: "Automatic alpha" } }),
-      workflowValue(job["runs-on"], { inputs: {}, vars: {} }),
+      workflowString(job["runs-on"], { inputs: {}, vars: {} }),
       job.strategy,
     ]),
   ).toEqual([
     [
       "Automatic alpha · Apply published-alpha update (Mac; Apple silicon)",
+      "mini-mac-virtual",
+      undefined,
+    ],
+    // An alpha's second try of it, and the job that reads whether the first failed.
+    [
+      "Automatic alpha · Read how the published-alpha update ended (Mac)",
+      "ubuntu-24.04",
+      undefined,
+    ],
+    [
+      "Automatic alpha · Second try: Apply published-alpha update (Mac; Apple silicon)",
       "mini-mac-virtual",
       undefined,
     ],
@@ -339,12 +358,18 @@ it("runs the installed check on Apple silicon only, for every caller", () => {
     on: { workflow_dispatch: { inputs: Record<string, unknown> } };
     jobs: { installer: { with: Record<string, string> } };
   };
-  expect(Object.keys(installer.jobs)).toEqual(["build", "installed"]);
+  // An alpha's second try of the build checks its copies as the build does.
+  expect(Object.keys(installer.jobs)).toEqual([
+    "build",
+    "read-first-tries",
+    "build-again",
+    "installed",
+  ]);
   const installed = installer.jobs.installed;
   expect(installed?.strategy).toBeUndefined();
   const queues = { MAC_QUEUES: JSON.stringify({ light: "q-light" }) };
   expect(workflowString(installed?.["runs-on"] ?? "", { vars: queues })).toBe("q-light");
-  for (const job of [installed, installer.jobs.build])
+  for (const job of [installed, installer.jobs.build, installer.jobs["build-again"]])
     expect(job?.steps?.some((step) => step.run?.includes('process.arch !== "arm64"'))).toBe(true);
   // No caller can ask for a chip any more.
   expect(installer.on.workflow_call.inputs).not.toHaveProperty("chip");
@@ -389,7 +414,7 @@ describe("the private alpha (roadmap 1.2)", () => {
       expect(value, name).toBe(job.env[name]);
     // Cloudflare's copies are fetched back from the job's own DOWNLOAD_URL,
     // the address published under that name; the fetch-back gives the token
-    // only to the record's reader (tests/release-workflows-handoff.test.ts).
+    // only to the record's reader (tests/release-workflows-fetch-back.test.ts).
     const fetchBack = publication.steps.find((step) => step.id === "fetch-back");
     expect(fetchBack).toBeDefined();
     expect(Object.keys(fetchBack?.env ?? {})).not.toContain("DOWNLOAD_URL");

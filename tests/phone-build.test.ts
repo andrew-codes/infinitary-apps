@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   keepPhoneBuild,
   PHONE_BUILD_ARCHIVE,
@@ -8,8 +8,10 @@ import {
   type PhoneBuildIdentity,
   type PhoneBuildManifest,
   phoneBuildRefusal,
+  phoneGateEnvs,
   useSharedPhoneBuild,
 } from "../scripts/phone-build";
+import { GIT_KEY_ENV, hostEnv, shellScriptEnv } from "../src/core/hostEnv";
 import { scratchDir } from "./helpers/scratchDirs";
 
 // INF-6039's plan, part 1, as the captain approved it for careful review: "A mix-up could test an app built from another
@@ -123,5 +125,34 @@ describe("a shared phone build", () => {
     expect(answer).toEqual({ plan });
     expect(unpacked).toEqual([["tar", "-xf", archive, "-C", into]]);
     expect(existsSync(join(into, plan))).toBe(true);
+  });
+});
+
+// INF-16766: "The local phone launcher should resolve its pinned public Swift packages through the existing app Git route
+// on an empty cache, without passing that access on to the app or test home." The shell is a crewmate's: its settings
+// route github.com to the app's git endpoint, and its key file answers the endpoint. What git does with each environment
+// is `src/core/hostEnv.gitSignIn.test.ts`'s.
+describe("the phone gate started from a task's shell", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("gives the shell's key to the package resolution alone, never to what the app, its tests or a test home run in", () => {
+    const key = join(scratchDir("phone-gate-keys-"), "5fe3bc98219d6a55f4.key");
+    vi.stubEnv(
+      "GIT_CONFIG_PARAMETERS",
+      [
+        "'credential.https://github.com.helper='",
+        "'url.http://127.0.0.1:61470/forge/github.com/.insteadOf=https://github.com/'",
+        "'http.http://127.0.0.1:61470/.proxy='",
+        "'credential.http://127.0.0.1:61470.helper='",
+        `'credential.http://127.0.0.1:61470.helper=!sh "/Applications/Infinitary.app/Contents/Resources/git-credential-infinitary"'`,
+      ].join(" "),
+    );
+    vi.stubEnv(GIT_KEY_ENV, key);
+    const { env, packageFetch } = phoneGateEnvs(
+      { hostEnv, shellScriptEnv, GIT_KEY_ENV },
+      scratchDir("phone-gate-home-"),
+    );
+    expect(packageFetch).toEqual({ INFINITARY_GIT_KEY: key });
+    expect(env).not.toHaveProperty(GIT_KEY_ENV);
   });
 });

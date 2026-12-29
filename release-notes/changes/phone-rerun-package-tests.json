@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-rerun-package-tests",
+      "reason": "Internal: a rerun of this project's failed phone check job runs the phone's Swift package tests again until an attempt passed them; nothing in the app changes."
+    }
+  ]
+}

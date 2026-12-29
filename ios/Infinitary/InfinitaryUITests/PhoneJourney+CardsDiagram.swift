@@ -108,6 +108,63 @@ extension PhoneJourney {
         XCTAssertTrue(handed.waitForPresence(timeout: 10), "The card's map goes into \(part) too\n\(app.debugDescription)")
         reveal(handed)
         picture("6-card-after-cover")
+        try await verifyCompareDrag()
+    }
+
+    /// INF-16998's approved plan: a finger dragged sideways on a Before and After pair moves its line, and the card's
+    /// stage claims `pan-y` so a finger dragged up from the pair scrolls the card and leaves the line where it was.
+    /// Data: a first mate card holding one pair with words under it, whose own script writes where the line stands.
+    /// Completion: the sideways drag moves the line toward where the finger rests; the drag up moves the pair up the
+    /// screen, the words still say where the sideways drag left the line, and no picture viewer opened; a finger then held
+    /// still on the pair for 1.5 s opens the picture viewer.
+    private func verifyCompareDrag() async throws {
+        let fixture = try await home("compare-card")
+        let title = try XCTUnwrap(fixture["title"] as? String)
+        let pair = try XCTUnwrap(fixture["pair"] as? String)
+        let line = try XCTUnwrap(fixture["line"] as? String)
+        XCTAssertTrue(cardHeading(title).waitForPresence(timeout: 10), app.debugDescription)
+        waitForShownBodyRevealed()
+        let body = app.webViews.matching(identifier: "card-body").firstMatch
+        let stage = body.descendants(matching: .any).matching(NSPredicate(format: "label == %@", pair)).firstMatch
+        XCTAssertTrue(stage.waitForPresence(timeout: 20), "The card draws its pair as one picture\n\(app.debugDescription)")
+        XCTAssertTrue(body.staticTexts[line].waitForPresence(timeout: 10), app.debugDescription)
+        reveal(stage)
+        waitForSteadyTarget(stage)
+        picture("7-compare-in-card")
+
+        // Slow, with a rest before the lift, as the map's drag above, so a stalled main thread still reads the movement.
+        let middle = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: stage.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)),
+                     withVelocity: XCUIGestureVelocity(rawValue: 50), thenHoldForDuration: 1)
+        let moved = body.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Line at ")).firstMatch
+        let rightward = NSPredicate { _, _ in
+            Int(moved.label.dropFirst("Line at ".count)).map { $0 > 65 } ?? false
+        }
+        XCTAssertEqual(waitForPhonePredicate(rightward, object: nil, timeout: 10), .completed,
+                       "A sideways drag moves the line: \(moved.label)\n\(app.debugDescription)")
+        let after = moved.label
+        picture("8-compare-dragged")
+
+        waitForSteadyTarget(stage)
+        let before = stage.frame
+        let start = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
+                    withVelocity: XCUIGestureVelocity(rawValue: 50), thenHoldForDuration: 1)
+        waitForSteadyTarget(stage)
+        XCTAssertLessThan(stage.frame.minY, before.minY - 60, "A drag up on the pair scrolls the card: \(before) to \(stage.frame)")
+        XCTAssertEqual(moved.label, after, "A drag up on the pair leaves the line where it was")
+        XCTAssertFalse(app.webViews["card-picture"].exists, "A drag on the pair opens no picture viewer\n\(app.debugDescription)")
+        picture("9-compare-scrolled")
+
+        // INF-1337 on the pair: a finger held 1.5 s, past WebKit's long press, opens the viewer, as a held picture does.
+        reveal(stage)
+        waitForSteadyTarget(stage)
+        stage.press(forDuration: 1.5)
+        XCTAssertTrue(app.webViews["card-picture"].waitForPresence(timeout: 10),
+                      "A held press on the pair opened no viewer\n\(app.debugDescription)")
+        picture("10-compare-held-viewer")
+        tapOnPhone(app.buttons["Done"])
+        XCTAssertTrue(app.webViews["card-picture"].waitForAbsence(timeout: 10), app.debugDescription)
     }
 
     /// The map as the cover draws it, above its own bar, whose words and buttons a press can change.

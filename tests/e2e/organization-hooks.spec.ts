@@ -37,9 +37,12 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-/** A guard that logs `name` to `order` and refuses a call naming `mark`. */
+/**
+ * A guard that logs `name` to `order` and refuses a call naming `mark`. It leaves the crewmate's
+ * report out of the log: that is a shell line too, which a Bash hook sees after the command.
+ */
 function guard(name: string, order: string, mark: string, words: string): string {
-  return `input=$(cat); echo ${name} >> '${order}'; case "$input" in *${mark}*) echo "${words}" >&2; exit 2;; esac; exit 0`;
+  return `input=$(cat); case "$input" in *infinitary-task-axi*) exit 0;; esac; echo ${name} >> '${order}'; case "$input" in *${mark}*) echo "${words}" >&2; exit 2;; esac; exit 0`;
 }
 
 async function commission(page: Page, mark: OrganizationMark): Promise<string> {

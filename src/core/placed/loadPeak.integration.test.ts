@@ -1,16 +1,16 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
+import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AxiChannel, type TaskShell } from "../axi/channel";
 import { hostEnv } from "../hostEnv";
 import { forkChildProcess } from "../sql/forkChildProcess";
-import { type LoadJournalEntry, LoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { readProcesses } from "./processResources";
 
 const exec = promisify(execFile);
@@ -93,11 +93,7 @@ async function setup(readings: boolean) {
   });
   stops.push(() => channel.close());
   const shell = channel.grant("INF-10498", { load: line.forTask("INF-10498") });
-  const journal = (): LoadJournalEntry[] =>
-    readFileSync(join(dir, "journal.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((text) => JSON.parse(text) as LoadJournalEntry);
+  const journal = () => readLoadJournal(dir);
   const groups = () =>
     line
       .forTask("INF-10498")
@@ -133,7 +129,7 @@ async function cancelled(f: Awaited<ReturnType<typeof setup>>, before?: () => Pr
     expect(await program.ended).toBe(143);
     return {
       errors: program.errors(),
-      release: f.journal().find((each) => each.event === "release"),
+      release: (await f.journal()).find((each) => each.event === "release"),
     };
   } finally {
     program.child.stdin.end();
@@ -180,6 +176,12 @@ function run(
   };
 }
 
+/** A Mac's reading counts graphics and compressed memory (INF-17878); Linux's is resident memory. */
+const COUNTED =
+  process.platform === "darwin"
+    ? "summed memory, graphics and compressed memory included,"
+    : "summed resident memory";
+
 describe("a declared run's end line", () => {
   it("prints the measured peak after the program's output, as the release entry writes it", async () => {
     const f = await setup(true);
@@ -187,14 +189,14 @@ describe("a declared run's end line", () => {
     program.child.stdin.end();
     expect(await program.ended).toBe(3);
     expect(program.output()).toBe("holding\ndone 7\n");
-    const release = f.journal().find((each) => each.event === "release");
+    const release = (await f.journal()).find((each) => each.event === "release");
     expect(release?.readings).toBeGreaterThan(0);
     const peakMiB = Math.ceil((release?.peakBytes ?? 0) / MIB);
     // The 300 MiB buffer is touched, so every reading after it lists at least that much.
     expect(peakMiB).toBeGreaterThanOrEqual(300);
     expect(program.errors()).toMatch(
       new RegExp(
-        `peak memory ${peakMiB} MiB measured of 1024 MiB declared \\(summed resident memory of the run's processes, highest of ${release?.readings} readings?, one every 2 seconds\\)\\n$`,
+        `peak memory ${peakMiB} MiB measured of 1024 MiB declared \\(${COUNTED} of the run's processes, highest of ${release?.readings} readings?, one every 2 seconds\\)\\n$`,
       ),
     );
   });
@@ -206,7 +208,7 @@ describe("a declared run's end line", () => {
     expect(release?.readings).toBeGreaterThan(0);
     expect(errors).toMatch(
       new RegExp(
-        `^${ENDED}peak memory ${Math.ceil((release?.peakBytes ?? 0) / MIB)} MiB measured of 1024 MiB declared \\(summed resident memory of the run's processes, highest of ${release?.readings} readings?, one every 2 seconds\\)\\n$`,
+        `^${ENDED}peak memory ${Math.ceil((release?.peakBytes ?? 0) / MIB)} MiB measured of 1024 MiB declared \\(${COUNTED} of the run's processes, highest of ${release?.readings} readings?, one every 2 seconds\\)\\n$`,
       ),
     );
   });
@@ -230,7 +232,7 @@ describe("a declared run's end line", () => {
     expect(program.errors()).toBe(
       "peak memory not measured: the run ended before the line's first reading of it (one every 2 seconds); 1024 MiB declared\n",
     );
-    const release = f.journal().find((each) => each.event === "release");
+    const release = (await f.journal()).find((each) => each.event === "release");
     expect(release).toMatchObject({ readings: 0 });
     expect(release).not.toHaveProperty("peakBytes");
   });

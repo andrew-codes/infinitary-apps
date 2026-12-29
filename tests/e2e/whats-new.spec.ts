@@ -25,6 +25,7 @@ import {
   pressKey,
   pressWindowKey,
   runFromSearch,
+  showKeyless,
   startRecording,
 } from "./windowKeys";
 
@@ -227,6 +228,7 @@ test("What's new brings the release note back from the Help menu, command search
     await test.step("Keyboard settings lists it, and a key recorded there runs it", async () => {
       const keyboard = keyboardSettings(page);
       await runFromSearch(app, page, "settings.keyboard");
+      await showKeyless(page, "whats-new.show");
       await expect(keyboard.row("whats-new.show")).toBeVisible();
       await startRecording(page, "whats-new.show");
       await pressWindowKey(app, "n", ["meta", "control"]);

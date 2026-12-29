@@ -14,6 +14,7 @@ import {
   hasActiveSession,
   resetStoreLeasesForTest,
   runExclusiveStoreTask,
+  tryClientLease,
   tryExclusiveStoreTask,
 } from "./claudeStoreLease";
 
@@ -168,5 +169,178 @@ describe("the Claude store lease", () => {
     const allowed = await tryExclusiveStoreTask(dir, async () => "ran");
     expect(refused).toEqual({ ran: false, refusal: "session_active" });
     expect(allowed).toEqual({ ran: true, value: "ran" });
+  });
+});
+
+/**
+ * INF-16348's approved plan, part 1: a model list read is one more client
+ * beside the first mate's and crewmates' clients. It never waits; it is
+ * refused only while a sign-in, sign-out or renewal rewrites the store, and
+ * a sign-in or sign-out that starts during it ends it first.
+ */
+describe("a model list read's client lease", () => {
+  const flush = async () => {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  };
+
+  it("joins a live session's store at once, and is refused while a sign-in rewrites it", async () => {
+    const dir = storeDir();
+    const session = await acquireSessionLease(dir);
+    const lease = tryClientLease(dir);
+    expect(lease).toBeDefined();
+    lease?.release();
+    session();
+
+    let finish: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const signIn = runExclusiveStoreTask(dir, () => held);
+    await flush();
+    expect(tryClientLease(dir)).toBeUndefined();
+    finish();
+    await signIn;
+    expect(tryClientLease(dir)).toBeDefined();
+  });
+
+  it("makes a renewal defer beside it, as beside any client", async () => {
+    const dir = storeDir();
+    const lease = tryClientLease(dir);
+    expect(await tryExclusiveStoreTask(dir, async () => "renewed")).toEqual({
+      ran: false,
+      refusal: "session_active",
+    });
+    lease?.release();
+    expect(await tryExclusiveStoreTask(dir, async () => "renewed")).toEqual({
+      ran: true,
+      value: "renewed",
+    });
+  });
+
+  it("is ended by a sign-in, which starts only once the read's client has exited", async () => {
+    const dir = storeDir();
+    const order: string[] = [];
+    const lease = tryClientLease(dir);
+    if (!lease) throw new Error("the read was refused on a free store");
+    lease.stop.addEventListener("abort", () => {
+      order.push("read stopped");
+      // The client exits a moment after it is stopped.
+      setTimeout(() => {
+        order.push("client exited");
+        lease.release();
+      }, 20);
+    });
+    await runExclusiveStoreTask(dir, async () => {
+      order.push("sign-in");
+    });
+    expect(order).toEqual(["read stopped", "client exited", "sign-in"]);
+  });
+
+  /**
+   * Formal verification, bounded check: "No list read's client runs while a
+   * sign-in, sign-out or renewal rewrites that store." Every interleaving of
+   * two list reads (lease, then end), a sign-in (start, then finish) and a
+   * renewal (start, then finish) on one store: 2,520 orders, run on the
+   * real lease. A list read's end is its client's exit, whether it finished
+   * or was stopped.
+   */
+  it("never lets a list read's client run while a sign-in or renewal rewrites the store, in any order", async () => {
+    type Step =
+      | "L1.lease"
+      | "L1.end"
+      | "L2.lease"
+      | "L2.end"
+      | "W.start"
+      | "W.end"
+      | "R.start"
+      | "R.end";
+    const actors: Step[][] = [
+      ["L1.lease", "L1.end"],
+      ["L2.lease", "L2.end"],
+      ["W.start", "W.end"],
+      ["R.start", "R.end"],
+    ];
+    const orders: Step[][] = [];
+    const weave = (next: number[], done: Step[]) => {
+      if (done.length === 8) {
+        orders.push([...done]);
+        return;
+      }
+      actors.forEach((steps, actor) => {
+        const at = next[actor] ?? 0;
+        const step = steps[at];
+        if (!step) return;
+        const moved = [...next];
+        moved[actor] = at + 1;
+        weave(moved, [...done, step]);
+      });
+    };
+    weave([0, 0, 0, 0], []);
+    expect(orders).toHaveLength(2520);
+
+    let readsRan = 0;
+    let rewrites = 0;
+    let stoppedReads = 0;
+    for (const order of orders) {
+      resetStoreLeasesForTest();
+      const dir = `/bounded/${order.join(",")}`;
+      const reads = new Map<string, { release: () => void; stop: AbortSignal; running: boolean }>();
+      let rewriting = false;
+      const runningReads = () => [...reads.values()].filter((read) => read.running).length;
+      const where = () => `order ${order.join(" ")}`;
+      const rewrite = (gate: Promise<void>) => async () => {
+        expect(runningReads(), where()).toBe(0);
+        rewriting = true;
+        rewrites += 1;
+        await gate;
+        expect(runningReads(), where()).toBe(0);
+        rewriting = false;
+      };
+      const gates = new Map<string, () => void>();
+      const gate = (name: string) =>
+        new Promise<void>((resolve) => {
+          gates.set(name, resolve);
+        });
+      const pending: Promise<unknown>[] = [];
+      for (const step of order) {
+        const [actor, move] = step.split(".") as [string, string];
+        if (actor.startsWith("L") && move === "lease") {
+          const lease = tryClientLease(dir);
+          if (lease) {
+            expect(rewriting, where()).toBe(false);
+            readsRan += 1;
+            reads.set(actor, { ...lease, running: true });
+          }
+        } else if (actor.startsWith("L")) {
+          const read = reads.get(actor);
+          if (read?.running) {
+            if (read.stop.aborted) stoppedReads += 1;
+            read.running = false;
+            read.release();
+          }
+        } else if (move === "start") {
+          const body = rewrite(gate(actor));
+          pending.push(
+            actor === "W" ? runExclusiveStoreTask(dir, body) : tryExclusiveStoreTask(dir, body),
+          );
+        } else gates.get(actor)?.();
+        await flush();
+        if (rewriting) expect(runningReads(), where()).toBe(0);
+        // A sign-in waiting on a running read has ended it.
+        for (const read of reads.values())
+          if (
+            read.running &&
+            order.indexOf("W.start") <= order.indexOf(step) &&
+            order.indexOf("W.end") > order.indexOf(step)
+          )
+            expect(read.stop.aborted, where()).toBe(true);
+      }
+      for (const open of gates.values()) open();
+      await Promise.all(pending);
+    }
+    // The good outcomes happen too: reads run, rewrites run, and a sign-in ends reads.
+    expect(readsRan).toBeGreaterThan(0);
+    expect(rewrites).toBeGreaterThan(0);
+    expect(stoppedReads).toBeGreaterThan(0);
   });
 });

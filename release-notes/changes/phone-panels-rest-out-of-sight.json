@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "phone-panels-rest-out-of-sight",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The iPhone app no longer heats your phone with panels you can't see",
+      "body": "Panels on another tab, or folded, worked on every update from your computer, which kept your iPhone or iPad busy and hot. They now rest until you open them, then catch up at once, on Android too. The small mark that spins while your first mate works also takes much less power on iPhone and iPad.",
+      "noPicture": "The panels and the mark look as they always do; the change is how little work your phone does for them.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

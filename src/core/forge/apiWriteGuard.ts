@@ -1,14 +1,10 @@
 import { fixedHoldWords } from "@shared/holds";
-import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+import { appTool } from "../axi/appToolWords";
 import type { ApiDialect, ApiRoute } from "./api";
 import { ForgeError } from "./forge";
 
 /** Raw API writes never substitute for the version-pinned merge card. */
-export function mergeWriteRefusal(mode?: AppToolWordsMode): string {
-  return `Merging or moving or deleting the default branch requires the merge card. Prepare a review with ${appTool("check_change", mode)} pull, then ask on your merge card; ${appTool("github_write", mode)} cannot send it. ${fixedHoldWords("recorded-path")}`;
-}
-
-export const MERGE_WRITE_REFUSAL = mergeWriteRefusal("tools");
+export const MERGE_WRITE_REFUSAL = `Merging or moving or deleting the default branch requires the merge card. Prepare a review with ${appTool("check_change")} pull, then ask on your merge card; ${appTool("github_write")} cannot send it. ${fixedHoldWords("recorded-path")}`;
 
 type WriteGrammar = {
   /** A merge, or a branch update the merge card owns. */
@@ -127,11 +123,11 @@ export async function guardApiWrite(
       if (caught instanceof ForgeError && caught.failure === "sign-in") throw caught;
       throw new ForgeError(
         "refused",
-        `The default branch could not be read. ${mergeWriteRefusal()}`,
+        `The default branch could not be read. ${MERGE_WRITE_REFUSAL}`,
       );
     }));
   const refuse = (): never => {
-    throw new ForgeError("refused", mergeWriteRefusal());
+    throw new ForgeError("refused", MERGE_WRITE_REFUSAL);
   };
   const protectedNames = async () => {
     const names = new Set<string>([await readDefault()]);

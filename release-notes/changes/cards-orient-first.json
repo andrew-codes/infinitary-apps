@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "cards-orient-first",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Every card reminds you what it is about and says what happens next",
+      "body": "Cards from your first mate and crew now open by naming the request or finding they serve, when you made it and where that work stands, so a card still makes sense after you have forgotten the task. Each card ends with what happens next and who does it. When the next step is yours, such as whether stopped work goes on or a fix the crew proposes, the card asks you, and each choice says what follows it.",
+      "noPicture": "The change is in the words the crew writes on cards; the card itself looks the same.",
+      "noDocsSite": "The docs site describes notes and decisions, which stay the same two kinds; this change is in how the crew words each card.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

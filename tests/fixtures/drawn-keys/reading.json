@@ -1,0 +1,536 @@
+{
+  "page": [
+    "<!doctype html><title>Keys</title>",
+    "<h1>New key</h1>",
+    "<p>API key</p>",
+    "<p id=shown>KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK</p>",
+    "<button>Done</button>",
+    "<dialog><p>Leave this page?</p><button>Stay</button></dialog>"
+  ],
+  "hidden": {
+    "tree": [
+      {
+        "nodeId": "1",
+        "role": {
+          "value": "RootWebArea"
+        },
+        "name": {
+          "value": "Keys"
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "value": true
+            }
+          }
+        ],
+        "childIds": ["2"],
+        "backendDOMNodeId": 1
+      },
+      {
+        "nodeId": "2",
+        "ignored": true,
+        "role": {
+          "value": "none"
+        },
+        "childIds": ["5"],
+        "backendDOMNodeId": 2
+      },
+      {
+        "nodeId": "5",
+        "ignored": true,
+        "role": {
+          "value": "none"
+        },
+        "childIds": ["6", "7", "9"],
+        "backendDOMNodeId": 5
+      },
+      {
+        "nodeId": "6",
+        "role": {
+          "value": "heading"
+        },
+        "name": {
+          "value": "New key"
+        },
+        "properties": [
+          {
+            "name": "level",
+            "value": {
+              "value": 1
+            }
+          }
+        ],
+        "childIds": ["13"],
+        "backendDOMNodeId": 6
+      },
+      {
+        "nodeId": "7",
+        "role": {
+          "value": "paragraph"
+        },
+        "name": {
+          "value": ""
+        },
+        "childIds": ["14"],
+        "backendDOMNodeId": 7
+      },
+      {
+        "nodeId": "9",
+        "role": {
+          "value": "button"
+        },
+        "name": {
+          "value": "Done"
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "value": true
+            }
+          }
+        ],
+        "childIds": ["16"],
+        "backendDOMNodeId": 9
+      },
+      {
+        "nodeId": "13",
+        "role": {
+          "value": "StaticText"
+        },
+        "name": {
+          "value": "New key"
+        },
+        "childIds": ["-1000000002"],
+        "backendDOMNodeId": 13
+      },
+      {
+        "nodeId": "14",
+        "role": {
+          "value": "StaticText"
+        },
+        "name": {
+          "value": "API key"
+        },
+        "childIds": ["-1000000003"],
+        "backendDOMNodeId": 14
+      },
+      {
+        "nodeId": "16",
+        "role": {
+          "value": "StaticText"
+        },
+        "name": {
+          "value": "Done"
+        },
+        "childIds": ["-1000000004"],
+        "backendDOMNodeId": 16
+      },
+      {
+        "nodeId": "-1000000002",
+        "role": {
+          "value": "InlineTextBox"
+        },
+        "name": {
+          "value": "New key"
+        },
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000003",
+        "role": {
+          "value": "InlineTextBox"
+        },
+        "name": {
+          "value": "API key"
+        },
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000004",
+        "role": {
+          "value": "InlineTextBox"
+        },
+        "name": {
+          "value": "Done"
+        },
+        "childIds": []
+      }
+    ],
+    "snapshot": {
+      "documents": [
+        {
+          "nodes": {
+            "nodeName": [
+              0, 1, 2, 3, 4, 5, 5, 6, 7, 5, 5, 8, 5, 5, 8, 5, 5, 9, 5, 5, 10, 8, 5, 9, 5
+            ],
+            "nodeValue": [
+              -1, -1, -1, -1, -1, 11, 12, -1, -1, 13, 12, -1, 14, 12, -1, 15, 12, -1, 16, 12, -1,
+              -1, 17, -1, 18
+            ],
+            "backendNodeId": [
+              1, 19, 2, 3, 4, 20, 21, 5, 6, 13, 22, 7, 14, 23, 8, 15, 24, 9, 16, 25, 10, 11, 17, 12,
+              18
+            ],
+            "attributes": [
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [19, 20, 21, 22],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              []
+            ],
+            "inputValue": {
+              "index": [],
+              "value": []
+            },
+            "textValue": {
+              "index": [],
+              "value": []
+            },
+            "parentIndex": [
+              -1, 0, 0, 2, 3, 4, 3, 2, 7, 8, 7, 7, 11, 7, 7, 14, 7, 7, 17, 7, 7, 20, 21, 20, 23
+            ]
+          },
+          "layout": {
+            "nodeIndex": [0, 2, 7, 8, 9, 11, 12, 14, 15, 17, 18, 19],
+            "text": [-1, -1, -1, -1, 13, -1, 14, -1, 15, -1, 16, 12],
+            "bounds": [
+              [0, 0, 1280, 768],
+              [0, 0, 1280, 176.875],
+              [8, 21.4375, 1264, 147.4375],
+              [8, 21.4375, 1264, 37],
+              [8, 21.4375, 116.421875, 37],
+              [8, 79.875, 1264, 18],
+              [8, 79.875, 52.890625, 18],
+              [8, 113.875, 1264, 18],
+              [8, 113.875, 369.75, 18],
+              [8, 147.875, 47.875, 21],
+              [16, 150.875, 31.875, 15],
+              [0, 0, 0, 0]
+            ],
+            "styles": [
+              [],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26],
+              [23, 24, 25, 26]
+            ]
+          },
+          "scrollOffsetX": 0,
+          "scrollOffsetY": 0
+        }
+      ],
+      "strings": [
+        "#document",
+        "html",
+        "HTML",
+        "HEAD",
+        "TITLE",
+        "#text",
+        "BODY",
+        "H1",
+        "P",
+        "BUTTON",
+        "DIALOG",
+        "Keys",
+        "\n",
+        "New key",
+        "API key",
+        "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+        "Done",
+        "Leave this page?",
+        "Stay",
+        "id",
+        "shown",
+        "aria-hidden",
+        "true",
+        "visible",
+        "1",
+        "none",
+        "read-only"
+      ]
+    }
+  },
+  "dialog": {
+    "tree": [
+      {
+        "nodeId": "1",
+        "role": {
+          "value": "RootWebArea"
+        },
+        "name": {
+          "value": "Keys"
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "value": true
+            }
+          }
+        ],
+        "childIds": ["2"],
+        "backendDOMNodeId": 1
+      },
+      {
+        "nodeId": "2",
+        "ignored": true,
+        "role": {
+          "value": "none"
+        },
+        "childIds": ["10"],
+        "backendDOMNodeId": 2
+      },
+      {
+        "nodeId": "10",
+        "role": {
+          "value": "dialog"
+        },
+        "name": {
+          "value": ""
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "value": true
+            }
+          }
+        ],
+        "childIds": ["11", "12"],
+        "backendDOMNodeId": 10
+      },
+      {
+        "nodeId": "11",
+        "role": {
+          "value": "paragraph"
+        },
+        "name": {
+          "value": ""
+        },
+        "childIds": ["17"],
+        "backendDOMNodeId": 11
+      },
+      {
+        "nodeId": "12",
+        "role": {
+          "value": "button"
+        },
+        "name": {
+          "value": "Stay"
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "value": true
+            }
+          }
+        ],
+        "childIds": ["18"],
+        "backendDOMNodeId": 12
+      },
+      {
+        "nodeId": "17",
+        "role": {
+          "value": "StaticText"
+        },
+        "name": {
+          "value": "Leave this page?"
+        },
+        "childIds": ["-1000000007"],
+        "backendDOMNodeId": 17
+      },
+      {
+        "nodeId": "18",
+        "role": {
+          "value": "StaticText"
+        },
+        "name": {
+          "value": "Stay"
+        },
+        "childIds": ["-1000000008"],
+        "backendDOMNodeId": 18
+      },
+      {
+        "nodeId": "-1000000007",
+        "role": {
+          "value": "InlineTextBox"
+        },
+        "name": {
+          "value": "Leave this page?"
+        },
+        "childIds": []
+      },
+      {
+        "nodeId": "-1000000008",
+        "role": {
+          "value": "InlineTextBox"
+        },
+        "name": {
+          "value": "Stay"
+        },
+        "childIds": []
+      }
+    ],
+    "snapshot": {
+      "documents": [
+        {
+          "nodes": {
+            "nodeName": [
+              0, 1, 2, 3, 4, 5, 5, 6, 7, 5, 5, 8, 5, 5, 8, 5, 5, 9, 5, 5, 10, 8, 5, 9, 5
+            ],
+            "nodeValue": [
+              -1, -1, -1, -1, -1, 11, 12, -1, -1, 13, 12, -1, 14, 12, -1, 15, 12, -1, 16, 12, -1,
+              -1, 17, -1, 18
+            ],
+            "backendNodeId": [
+              1, 19, 2, 3, 4, 20, 21, 5, 6, 13, 22, 7, 14, 23, 8, 15, 24, 9, 16, 25, 10, 11, 17, 12,
+              18
+            ],
+            "attributes": [
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [19, 20],
+              [],
+              [],
+              [],
+              [],
+              [],
+              [21, -1],
+              [],
+              [],
+              [],
+              []
+            ],
+            "inputValue": {
+              "index": [],
+              "value": []
+            },
+            "textValue": {
+              "index": [],
+              "value": []
+            },
+            "parentIndex": [
+              -1, 0, 0, 2, 3, 4, 3, 2, 7, 8, 7, 7, 11, 7, 7, 14, 7, 7, 17, 7, 7, 20, 21, 20, 23
+            ]
+          },
+          "layout": {
+            "nodeIndex": [0, 2, 7, 8, 9, 11, 12, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24],
+            "text": [-1, -1, -1, -1, 13, -1, 14, -1, 15, -1, 16, 12, -1, -1, 17, -1, 18],
+            "bounds": [
+              [0, 0, 1280, 768],
+              [0, 0, 1280, 176.875],
+              [8, 21.4375, 1264, 147.4375],
+              [8, 21.4375, 1264, 37],
+              [8, 21.4375, 116.421875, 37],
+              [8, 79.875, 1264, 18],
+              [8, 79.875, 52.890625, 18],
+              [8, 113.875, 1264, 18],
+              [8, 113.875, 369.75, 18],
+              [8, 147.875, 47.875, 21],
+              [16, 150.875, 31.875, 15],
+              [0, 0, 0, 0],
+              [567.25, 329.5, 145.5, 109],
+              [586.25, 364.5, 107.5, 18],
+              [586.25, 364.5, 107.5, 18],
+              [586.25, 398.5, 42.6875, 21],
+              [594.25, 401.5, 26.6875, 15]
+            ],
+            "styles": [
+              [],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 26, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25],
+              [22, 23, 24, 25]
+            ]
+          },
+          "scrollOffsetX": 0,
+          "scrollOffsetY": 0
+        }
+      ],
+      "strings": [
+        "#document",
+        "html",
+        "HTML",
+        "HEAD",
+        "TITLE",
+        "#text",
+        "BODY",
+        "H1",
+        "P",
+        "BUTTON",
+        "DIALOG",
+        "Keys",
+        "\n",
+        "New key",
+        "API key",
+        "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK",
+        "Done",
+        "Leave this page?",
+        "Stay",
+        "id",
+        "shown",
+        "open",
+        "visible",
+        "1",
+        "none",
+        "read-only",
+        "auto"
+      ]
+    }
+  }
+}

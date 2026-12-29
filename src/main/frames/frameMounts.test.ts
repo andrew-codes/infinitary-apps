@@ -1,14 +1,21 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { FRAME_COPIED_WORD_ATTRIBUTE, FRAME_COPY_WORD_ATTRIBUTE } from "@shared/plugins/bridge";
+import { CARD_MEDIA_PIECE_BYTES, MAX_CARD_LIBRARY_BYTES } from "@shared/cardPictures";
+import {
+  FRAME_COPIED_WORD_ATTRIBUTE,
+  FRAME_COPY_WORD_ATTRIBUTE,
+  FRAME_PRIVATE_ATTRIBUTE,
+} from "@shared/plugins/bridge";
 import { FRAME_CSP, frameCsp } from "@shared/plugins/containment";
-import type { DocumentMountRequest } from "@shared/plugins/frameDocument";
+import { compareWordsAttribute, type DocumentMountRequest } from "@shared/plugins/frameDocument";
 import { FRAME_BRIDGE_SCRIPT, FRAME_BRIDGE_SHA256 } from "@shared/plugins/frameScript";
 import { CLASSIC_WEBRTC_GUARD, MODULE_WEBRTC_GUARD } from "@shared/plugins/frameWebRtc";
 import { describe, expect, it } from "vitest";
+import { HARBOUR_LIBRARY, keptLibraryName } from "../../../tests/helpers/cardLibraryFixture";
 import { expectBytesEqual } from "../../../tests/helpers/expectBytes";
 import { projectFontBytes } from "../../../tests/helpers/fontFixture";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { readCardLibrary } from "./cardLibraries";
 import { CARD_MOUNT_CAP, FrameMountRegistry, scriptHash } from "./frameMounts";
 import { answerFrameRequest, MEDIA_PIECE_BYTES, type PictureSource } from "./frameProtocol";
 
@@ -65,8 +72,9 @@ describe("FrameMountRegistry", () => {
     const bridgeAt = body.indexOf(`<script>${FRAME_BRIDGE_SCRIPT}</script>`);
     expect(bridgeAt).toBeGreaterThan(-1);
     expect(body.indexOf("<main data-probe>")).toBeGreaterThan(bridgeAt);
+    // A page is born hiding personal details, as hiding is on from the start (docs/private-details.md).
     expect(served?.body).toContain(
-      `<html lang="en" dir="ltr" ${FRAME_COPY_WORD_ATTRIBUTE}="Copy" ${FRAME_COPIED_WORD_ATTRIBUTE}="Copied" data-theme="dark">`,
+      `<html lang="en" dir="ltr" ${FRAME_COPY_WORD_ATTRIBUTE}="Copy" ${FRAME_COPIED_WORD_ATTRIBUTE}="Copied" ${compareWordsAttribute("en")} data-theme="dark" ${FRAME_PRIVATE_ATTRIBUTE}>`,
     );
     expect(served?.body).toContain("<title>Probe</title>");
     // The document's own meta carries the same policy as the header will.
@@ -116,6 +124,61 @@ describe("FrameMountRegistry", () => {
     expect(served?.csp).not.toContain(scriptHash(data));
   });
 
+  // INF-17658's plan, section 3: the host "keeps it by its content, opens it with the WebRTC guard
+  // and pins its hash", so a kept copy that is no longer those bytes never runs.
+  it("mounts no card whose kept library is missing or is not the bytes its name was minted from", async () => {
+    const name = keptLibraryName("t1", HARBOUR_LIBRARY, "js");
+    const card = {
+      ...request(),
+      template: { html: `<script src="app-frame://code/${name}"></script>` },
+      kind: "card",
+    } as const;
+    const mountWith = (library?: (name: string) => Promise<Uint8Array>) =>
+      new FrameMountRegistry({ newId: () => "card", ...(library ? { library } : {}) }).mountCard(
+        card,
+      );
+    await expect(mountWith(async () => Buffer.from(HARBOUR_LIBRARY))).resolves.toBeDefined();
+    await expect(mountWith(async () => Buffer.from(`${HARBOUR_LIBRARY} `))).rejects.toThrow(
+      /not the file the card was checked with/,
+    );
+    await expect(
+      mountWith(async () => {
+        throw new Error("No card library has that name.");
+      }),
+    ).rejects.toThrow("No card library has that name.");
+    await expect(mountWith()).rejects.toThrow(/reads no card libraries/);
+  });
+
+  // The same plan: a window on another computer reads the home's copy, a piece at a time.
+  it("reads a kept library from its task's folder, or whole from another computer's pieces", async () => {
+    const root = scratchDir("fm-card-library-");
+    const bytes = Buffer.alloc(CARD_MEDIA_PIECE_BYTES + 5, "tide();\n");
+    const name = keptLibraryName("t1", bytes, "js");
+    await mkdir(join(root, "t1", "cards"), { recursive: true });
+    await writeFile(join(root, "t1", "cards", name), bytes);
+    expectBytesEqual(Buffer.from(await readCardLibrary({ root }, name)), bytes);
+
+    const asked: [string, number][] = [];
+    const away = (size: number): PictureSource => ({
+      fetch: async () => new Uint8Array(),
+      fetchLibrary: async (file, offset, length) => {
+        asked.push([file, offset]);
+        return { size, data: bytes.subarray(offset, offset + length) };
+      },
+    });
+    expectBytesEqual(Buffer.from(await readCardLibrary(away(bytes.length), name)), bytes);
+    expect(asked).toEqual([
+      [name, 0],
+      [name, CARD_MEDIA_PIECE_BYTES],
+    ]);
+    // A copy that ends before the size it states is never taken for the file.
+    await expect(readCardLibrary(away(bytes.length + 1), name)).rejects.toThrow(/not whole/);
+    await expect(readCardLibrary(away(MAX_CARD_LIBRARY_BYTES + 1), name)).rejects.toThrow(
+      /too large/,
+    );
+    await expect(readCardLibrary({ root }, `../t1/cards/${name}`)).rejects.toThrow(/not the name/);
+  });
+
   it("normalizes inline script line endings for CSP without changing the served card", () => {
     const mounts = new FrameMountRegistry({ newId: () => "windows-lines" });
     const script = "window.__first = 1;\r\nwindow.__second = 2;\rwindow.__third = 3;";
@@ -126,6 +189,31 @@ describe("FrameMountRegistry", () => {
     expect(served?.csp).toBe(frameCsp([scriptHash(`${CLASSIC_WEBRTC_GUARD}${normalized}`)]));
     expect(served?.body).toContain(`<script>${CLASSIC_WEBRTC_GUARD}${script}</script>`);
     expect(served?.csp).not.toContain(scriptHash(`${CLASSIC_WEBRTC_GUARD}${script}`));
+  });
+
+  it("serves and pins a template script with LF endings, whatever endings it was bundled with", () => {
+    // #1539: a Windows build bundled the task record's script with CRLF endings, and the pin of those bytes was not
+    // the hash Chromium takes of the parsed text, so Activity, Cards and More drew empty.
+    // Formal verification (bounded check): every mix of LF, CRLF and CR across up to 4 line breaks, with and
+    // without a leading directive.
+    const mixes: string[][] = [[]];
+    for (const mix of mixes) {
+      if (mix.length < 4) mixes.push(...["\n", "\r\n", "\r"].map((ending) => [...mix, ending]));
+    }
+    expect(mixes).toHaveLength(1 + 3 + 9 + 27 + 81);
+    for (const directive of ["", '"use strict";']) {
+      for (const mix of mixes) {
+        const lines = (endings: string[]) =>
+          endings.map((ending, at) => `window.__line${at} = ${at};${ending}`).join("");
+        const script = `${directive}${lines(mix)}window.__last = 1;`;
+        const parsed = `${directive}${CLASSIC_WEBRTC_GUARD}${lines(mix.map(() => "\n"))}window.__last = 1;`;
+        const mounts = new FrameMountRegistry({ newId: () => "template-lines" });
+        mounts.mount(request(script));
+        const served = mounts.document("template-lines");
+        expect(served?.csp, JSON.stringify(script)).toBe(frameCsp([scriptHash(parsed)]));
+        expect(served?.body, JSON.stringify(script)).toContain(`<script>${parsed}</script>`);
+      }
+    }
   });
 
   it("mounts a card body containing closing-body text, its script guarded", () => {
@@ -171,7 +259,7 @@ describe("FrameMountRegistry", () => {
     expect(mounts.cardDocument("c1")?.body).toContain(`<script>${guarded}</script>`);
     // Its page is born held: its own script waits until the card is shown (FI3-871).
     expect(mounts.cardDocument("c1")?.body).toContain(
-      `<html lang="en" dir="ltr" ${FRAME_COPY_WORD_ATTRIBUTE}="Copy" ${FRAME_COPIED_WORD_ATTRIBUTE}="Copied" data-theme="dark" data-inf-held>`,
+      `<html lang="en" dir="ltr" ${FRAME_COPY_WORD_ATTRIBUTE}="Copy" ${FRAME_COPIED_WORD_ATTRIBUTE}="Copied" ${compareWordsAttribute("en")} data-theme="dark" data-inf-held ${FRAME_PRIVATE_ATTRIBUTE}>`,
     );
     // The bridge is the only script the host adds.
     expect(mounts.cardDocument("c1")?.body.match(/<script>/g)).toHaveLength(2);

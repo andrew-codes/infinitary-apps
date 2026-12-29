@@ -101,3 +101,45 @@ describe("the facts the home reads for a report", () => {
     expect(systemVersion("linux")).toMatch(/^kernel \d/);
   });
 });
+
+/**
+ * Intent: outside report #517. A Custom API connection's providerId is its own
+ * app-generated identity, so a report names it by its kind (docs/feedback.md,
+ * "model connections by provider kind"), and the guard holds its chosen name
+ * and identity as connection names. The row is a saved vault account's shape
+ * from the reproduction lab.
+ */
+describe("a Custom API connection in a report (#517)", () => {
+  const custom = {
+    providerId: "fm-custom-0315b0e8f9e9cb34",
+    label: "Acme team gateway",
+  };
+  const host = () =>
+    homeFeedbackHost({
+      ...deps(),
+      models: () => [{ providerId: "anthropic-claude", label: "Claude" }, custom],
+    });
+
+  it("names the connection by its kind, never its identity", () => {
+    const facts = host().diagnostics();
+    if ("unknownTask" in facts) throw new Error("a report about no task names none");
+    const lines = diagnosticsLines(facts);
+    expect(lines).toContain("- Model connections: anthropic-claude, custom API");
+    expect(lines.join("\n")).not.toContain("fm-custom-0315b0e8f9e9cb34");
+  });
+
+  it("refuses words naming the connection's chosen name or identity", async () => {
+    const held = await host().held();
+    expect(guardMatches("It stops after I connected Acme team gateway.", held)).toContainEqual({
+      kind: "connection name",
+      text: "Acme team gateway",
+    });
+    expect(
+      guardMatches("It stops after I connected fm-custom-0315b0e8f9e9cb34.", held),
+    ).toContainEqual({
+      kind: "connection name",
+      text: "fm-custom-0315b0e8f9e9cb34",
+    });
+    expect(guardMatches("It stops after I connected Claude.", held)).toEqual([]);
+  });
+});

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "worker-environments-draft",
+      "reason": "Internal: a draft standard for the places workers run, with its container driver, driver host and check kit; no setting names it and no crewmate uses it yet, so nothing a person sees changes."
+    }
+  ]
+}

@@ -11,7 +11,9 @@ import { openSize, openWindow } from "./window";
  * (docs/card-overlay.md, "The message box"). On INF-7228's review the captain
  * chose to keep them "for the next overlay opening or window": a window opened
  * afterwards, or one told they are kept, takes them into a box that holds
- * nothing, and never over words of its own.
+ * nothing, and never over words of its own. Its follow-up asks that both
+ * drafts survive typing that begins as kept words arrive: they go back to be
+ * kept.
  */
 
 const draft = (text: string): MainDraft => ({
@@ -22,7 +24,7 @@ const draft = (text: string): MainDraft => ({
   replacing: null,
 });
 
-test("a window takes the overlay's kept words into its empty box, at start and when told, never over its own words", async () => {
+test("a window takes the overlay's kept words into its empty box, at start and when told, never over its own words, and gives back those typing beat", async () => {
   const bridge = fakeBridge(subscribed(freshHome()));
   const kept: MainDraft[] = [draft("Typed in the overlay with no window open")];
   bridge.answer("inf:composer:take-kept", () => kept.shift() ?? null);
@@ -46,5 +48,27 @@ test("a window takes the overlay's kept words into its empty box, at start and w
   await expect.poll(() => messageBox()?.value).toBe("");
   bridge.push("inf:composer:kept", {});
   await expect.poll(() => messageBox()?.value).toBe("Typed in a later overlay");
+
+  // Section: typing begins in the emptied box while the kept words it asked for are on their way:
+  // the box keeps what was typed, and the kept words go back to be kept.
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.poll(() => messageBox()?.value).toBe("");
+  let arrive: (kept: MainDraft) => void = () => {};
+  bridge.answer(
+    "inf:composer:take-kept",
+    () =>
+      new Promise<MainDraft | null>((resolve) => {
+        arrive = resolve;
+      }),
+  );
+  const before = bridge.requests("inf:composer:take-kept").length;
+  bridge.push("inf:composer:kept", {});
+  await expect.poll(() => bridge.requests("inf:composer:take-kept").length).toBe(before + 1);
+  await userEvent.keyboard("Typed as they came");
+  arrive(draft("Typed in a third overlay"));
+  await expect
+    .poll(() => bridge.requests("inf:composer:keep"))
+    .toEqual([[draft("Typed in a third overlay")]]);
+  expect(messageBox()?.value).toBe("Typed as they came");
   expect([...new Set(bridge.unanswered)]).toEqual([]);
 });

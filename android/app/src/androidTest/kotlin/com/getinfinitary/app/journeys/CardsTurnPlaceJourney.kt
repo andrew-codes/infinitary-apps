@@ -39,7 +39,13 @@ class CardsTurnPlaceJourney : CardLayoutJourney() {
         val problems = mutableListOf<String>()
 
         // The legend comes into view from below, with several screens of body above it, so the view's top stands in the body.
-        if (CardNodes.reveal(device) { inScroller(card) { words(LEGEND) } } == null) fail("The question's legend never showed\n${dump()}")
+        // Reading there steps the top bar and the row aside, and a new window brings them back over the card's foot
+        // (docs/android/reading-nearly-full-screen.md), so the legend is read with them standing, high enough that
+        // their row leaves it whole.
+        val foot = frame(card)?.let { scroller(it).visibleBounds.bottom } ?: run { fail("The card is gone\n${dump()}"); error("unreachable") }
+        val row = device.displayHeight - foot
+        if (CardNodes.reveal(device) { words(LEGEND)?.let { Rect(it.left, it.top, it.right, it.bottom + row) } } == null) fail("The question's legend never showed\n${dump()}")
+        chromeBack()
         problems += kept(card, "the question's legend, read in the body", "body", body().hasDescendant(By.text(WORDS))) { words(LEGEND) }
 
         settle(card, up = true)
@@ -62,7 +68,7 @@ class CardsTurnPlaceJourney : CardLayoutJourney() {
      * is scrolled away.
      */
     private fun kept(card: Listed, what: String, step: String, drawn: BySelector, place: () -> Rect?): List<String> {
-        settled(card)
+        CardNodes.awaitSettled()
         val read = inScroller(card, place) ?: return listOf("$what is not in view before the window is made again\n${dump()}")
         picture("turn-place-$step-0-read")
         val problems = mutableListOf<String>()
@@ -119,14 +125,9 @@ class CardsTurnPlaceJourney : CardLayoutJourney() {
             fail("The window was never made again after $why\n${dump()}")
         if (!remakes && !CardNodes.waitUntil(REACH_MS) { device.displayRotation != rotation })
             fail("The screen never turned after $why\n${dump()}")
+        waitForBody(card, REACH_MS)
         waitFor(By.res("card-${card.id}").hasDescendant(drawn), REACH_MS)
-        settled(card)
-    }
-
-    /** Waits until what the card's scroller shows holds still. */
-    private fun settled(card: Listed) {
-        val frame = frame(card) ?: run { fail("The card is gone\n${dump()}"); error("unreachable") }
-        steady(scroller(frame).visibleBounds)
+        CardNodes.awaitSettled()
     }
 
     /** The bounds `place` reads, only while they stand wholly inside the card's scroller. */

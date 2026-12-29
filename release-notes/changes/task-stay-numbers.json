@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "task-stay-numbers",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A task moves back to a computer that still holds what it left there",
+      "body": "When a task moves back to a computer it ran on before, and that computer still holds what the task left there, such as its closed conversation, the move now goes ahead. Infinitary clears what the task left there and starts it afresh, where before it refused the move. Its first turn there is no longer lost when your first mate's computer still remembers where the earlier conversation stopped.",
+      "noPicture": "No screen changes: the move goes ahead where it used to be refused.",
+      "noDocsSite": "No docs site page covers how moving a task between computers treats what it left behind.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "linux-full-page-pictures-whole",
+      "kind": "fix",
+      "title": "Full-page pictures on Linux show the whole page",
+      "body": "On Linux, when a task's browser runs in Google Chrome installed on your computer, a crewmate's picture of a whole page no longer sometimes shows only the first screen with white below it.",
+      "area": "crewmates",
+      "noPicture": "The fault came in a few pictures out of many, so a single before and after picture of the crew's browser would look the same.",
+      "noDocsSite": "The crew's browser page says the crewmate takes pictures of pages and does not describe full-page pictures, so nothing on it changes.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

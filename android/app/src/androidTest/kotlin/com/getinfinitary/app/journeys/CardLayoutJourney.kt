@@ -1,7 +1,6 @@
 package com.getinfinitary.app.journeys
 
 import android.graphics.Rect
-import android.os.SystemClock
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
@@ -55,14 +54,8 @@ abstract class CardLayoutJourney : Journey() {
         runCatching { device.findObjects(By.res("card-title")).mapNotNull { it.text } }.getOrDefault(emptyList())
 
     /** Waits until the row holds one title, this one, as it does at rest. */
-    protected fun restsOn(title: String, timeout: Long = WAIT_MS): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (shownTitles() == listOf(title)) return true
-            SystemClock.sleep(200)
-        }
-        return false
-    }
+    protected fun restsOn(title: String, timeout: Long = WAIT_MS): Boolean =
+        CardNodes.waitUntil(timeout) { shownTitles() == listOf(title) && CardNodes.settled() }
 
     /**
      * The card's body. Compose's `card-body` tag stays on the AndroidView's own node and never reaches the WebView it
@@ -70,10 +63,8 @@ abstract class CardLayoutJourney : Journey() {
      */
     protected fun body(): BySelector = By.clazz("android.webkit.WebView")
 
-    /** Waits for the card's body to draw: its web view holds words. */
-    protected fun waitForBody(card: Listed, timeout: Long = WAIT_MS) {
-        requireVisible(By.res("card-${card.id}").hasDescendant(body().hasDescendant(By.text(WORDS))), "the body of ${card.title} drawn", timeout)
-    }
+    protected fun waitForBody(card: Listed, timeout: Long = WAIT_MS) =
+        waitForShownBodyRevealed(timeout, "card-${card.id}")
 
     /** Every word the screen shows inside `area`, with where it stands: a change means the area moved. */
     protected fun signature(area: Rect): String = runCatching {
@@ -81,18 +72,6 @@ abstract class CardLayoutJourney : Journey() {
             runCatching { node.visibleBounds.takeIf { Rect.intersects(it, area) }?.let { "${node.text}@${it.left},${it.top}" } }.getOrNull()
         }.joinToString("|")
     }.getOrDefault("")
-
-    /** Waits until two readings of `area` a moment apart agree, as a fling or a redraw ends. */
-    protected fun steady(area: Rect, timeout: Long = 5_000) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        var last = signature(area)
-        while (SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(300)
-            val now = signature(area)
-            if (now == last) return
-            last = now
-        }
-    }
 
     /**
      * Flings the card's scroller to its end (`up`) or its top, until what it shows holds still. The fling runs across the
@@ -106,11 +85,11 @@ abstract class CardLayoutJourney : Journey() {
         repeat(MOST_FLINGS) {
             val shown = frame(card, 2_000) ?: return moved
             val scroller = runCatching { scroller(shown) }.getOrNull() ?: return moved
+            CardNodes.awaitSettled()
             val area = runCatching { scroller.visibleBounds }.getOrNull() ?: return moved
-            steady(area)
             val before = signature(area)
             runCatching { scroller.fling(if (up) Direction.DOWN else Direction.UP) }
-            steady(area)
+            CardNodes.awaitSettled()
             if (signature(area) != before) { moved++; still = 0 } else if (++still == 2) return moved
         }
         return moved
@@ -139,15 +118,15 @@ abstract class CardLayoutJourney : Journey() {
         val near = row.left + row.width() * 3 / 10
         if (left) device.swipe(far, title.centerY(), near, title.centerY(), SWIPE_STEPS)
         else device.swipe(near, title.centerY(), far, title.centerY(), SWIPE_STEPS)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
     }
 
     /** Presses the pager's next chevron, or its previous one. */
     protected fun chevron(next: Boolean) {
         val chevrons = requireVisible(By.res("card-pager"), "the pager").children.filter { it.isClickable }
         if (chevrons.size < 2) fail("The pager has ${chevrons.size} chevrons\n${dump()}")
-        (if (next) chevrons.last() else chevrons.first()).click()
-        device.waitForIdle()
+        (if (next) chevrons.last() else chevrons.first()).tapWhenStill()
+        CardNodes.awaitSettled()
     }
 
     /** The pager's place, "N of M", or null. */

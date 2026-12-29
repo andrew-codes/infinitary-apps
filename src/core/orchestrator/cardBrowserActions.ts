@@ -129,7 +129,7 @@ export class CardBrowserActions {
         id: USE_SAVED_SIGN_IN_ACTION,
         label: failed ? SAVED_SIGN_IN_FAILED_LABEL : savedSignInLabel(saved.site),
         ...(failed ? {} : { default: true }),
-        effect: { kind: "open", target: "browser", savedSignIn: true },
+        effect: { kind: "open", target: "browser", savedSignIn: true, savedSite: saved.site },
       },
     ];
   }

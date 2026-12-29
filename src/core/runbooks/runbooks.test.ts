@@ -193,6 +193,7 @@ describe("runbooks over existing prompt and skill doors", () => {
   });
   // Intent: the approved Advanced architecture plan ships that runbook as an experiment, off on a
   // fresh install and after an update until its own switch turns it on, leaving every other runbook as it was.
+  // Self-improvement ships off too: the captain asked to leave it off and let people turn it on themselves.
   it("keeps a start-off runbook and all it serves off, fresh and after an update, until its switch turns it on", async () => {
     const { db, settings, books } = fixture();
     expect(
@@ -204,6 +205,7 @@ describe("runbooks over existing prompt and skill doors", () => {
       "batches",
       "pull-comments",
       "heartbeat",
+      "self-improvement",
       "computer-cleanup",
       "architecture",
       "formal-verification",
@@ -215,6 +217,7 @@ describe("runbooks over existing prompt and skill doors", () => {
       batches: false,
       "pull-comments": false,
       heartbeat: false,
+      "self-improvement": false,
       "computer-cleanup": false,
       architecture: false,
       "formal-verification": false,
@@ -233,6 +236,7 @@ describe("runbooks over existing prompt and skill doors", () => {
       batches: false,
       "pull-comments": false,
       heartbeat: false,
+      "self-improvement": false,
       "computer-cleanup": false,
       architecture: false,
       "formal-verification": false,
@@ -1102,13 +1106,14 @@ describe("runbooks over existing prompt and skill doors", () => {
       readFileSync(join(root, "lessons/skills/lessons/parts/quiz.html"), "utf8"),
     );
     books.set("lessons", false);
-    // A skill rides its runbook, not a care: the care runbook's, the programs', the secrets move's, the kunchenguid/firstmate move's and the feedback report's stay.
+    // A skill rides its runbook, not a care: the care runbook's, the programs', the secrets move's, the kunchenguid/firstmate move's, the feedback report's and the share's stay.
     expect(books.crew(code).skills.map((skill) => skill.name)).toEqual([
       "careful-change",
       "programs",
       "bring-secrets",
       "from-firstmate",
       "feedback-report",
+      "share-item",
     ]);
   });
   // Intent: the captain's "for new installs, let's turn off the computer cleanup runbook. some new users

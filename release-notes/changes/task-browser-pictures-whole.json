@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-pictures-whole",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "The crew's browser no longer fails every other picture on Linux and Windows",
+      "body": "On Linux and Windows, when a task's browser used its built-in engine, every other picture a crewmate took of a page failed after about 30 seconds, and a picture after a scroll could come back half drawn. Each picture now comes back whole within a few seconds. Under a Wayland desktop on Linux pictures still fail, now within five seconds instead of half a minute.",
+      "noPicture": "No view changes: the pictures a crewmate takes of a page come back whole.",
+      "noDocsSite": "The crew's browser page already says the crewmate takes pictures of the page for the task's record; this fix makes that hold on Linux and Windows.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

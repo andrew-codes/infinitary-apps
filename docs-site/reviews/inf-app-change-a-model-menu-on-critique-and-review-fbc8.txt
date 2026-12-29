@@ -1,0 +1,11 @@
+reviewed ar/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed de/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed es/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed fr/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed ja/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed ko/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed pt-br/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed ru/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed vi/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed zh-hans/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a
+reviewed zh-hant/cards-and-decisions.md #critique-a-plan read=63f9b065029a19f4 lines=0d5b4c83,6c22891d,226ed74a

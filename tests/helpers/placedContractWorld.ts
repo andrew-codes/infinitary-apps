@@ -13,6 +13,7 @@ import { type HelperRun, startHelper } from "../../src/core/helper/run";
 import { SessionHost } from "../../src/core/helper/sessionHost";
 import { appPathsFor } from "../../src/core/paths";
 import { PlacedSessions } from "../../src/core/placed/placedSessions";
+import { stayOn } from "../../src/core/placed/stays";
 import { WorkDevices } from "../../src/core/placed/workDevices";
 import type { SessionFactory, SessionSpec } from "../../src/core/session/session";
 import { type CrewmateToolDelegate, crewmateTool } from "../../src/core/session/tools";
@@ -27,6 +28,7 @@ import {
 import { computerSelectors } from "./accountSelectors";
 import { claimedPort } from "./claimedPort";
 import { freshDatabase } from "./database";
+import { heldTools } from "./fakeSession";
 import { scratchDir } from "./scratchDirs";
 import {
   CONTRACT_TOOL,
@@ -86,7 +88,7 @@ const lookUpThere = crewmateTool({
  * crew carries among a crewmate's callbacks (`crewToolHooks.ts`).
  */
 function callbacksOf(spec: SessionSpec): CrewmateToolDelegate {
-  const tool = spec.tools.find((each) => each.name === CONTRACT_TOOL);
+  const tool = heldTools(spec).find((each) => each.name === CONTRACT_TOOL);
   return {
     ...spec.callbacks,
     ...(spec.actionGate ? { actionGate: spec.actionGate } : {}),
@@ -139,7 +141,11 @@ export async function placedContractWorld<T extends Pick<ContractWorld, "factory
     ownUid: 501,
   });
   started.pairings.push(pairing);
-  const devices = new WorkDevices();
+  // Orders name the stay they are about and pass its working copy door, as the app wires them (`homeDevices.ts`).
+  const devices = new WorkDevices({
+    stayFor: (deviceId, task, landing) => stayOn(tasks, task, deviceId, landing),
+    door: (task) => tasks.stays.door(task, "working-copy-order"),
+  });
   const accountSelectors = computerSelectors(() => null);
   const placed = new PlacedSessions({
     selectors: () => accountSelectors,
@@ -257,7 +263,8 @@ export async function placedContractWorld<T extends Pick<ContractWorld, "factory
   const factory: SessionFactory = {
     backend: there.backend,
     controlProfile: there.controlProfile,
-    open: (spec) => there.open({ ...spec, callbacks: callbacksOf(spec) }),
+    // The home asks each open for its app commands; the contract's own tool runs beside them.
+    open: (spec) => there.open({ ...spec, appCommandTool: true, callbacks: callbacksOf(spec) }),
   };
   return {
     ...inner,

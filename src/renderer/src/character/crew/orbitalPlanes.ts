@@ -167,8 +167,117 @@ export function largeFleet(count: number): boolean {
   return count > LARGE_FLEET.threshold;
 }
 
+/**
+ * The massive fleet's crew web, the captain's picks on INF-16390's plan (the
+ * halo web, crewmates as points of light) with its staged `massive_fleet`
+ * settings. Each formation, the home stage and every other computer's or
+ * project's cluster alone, takes it while it holds more than `threshold`
+ * crew: each crewmate becomes a light in a slowly turning halo round the
+ * first mate on the galaxy's tilt, placed by project and linked to its
+ * nearest same-project neighbours. The moment plays every time a formation
+ * grows past the threshold, once the crewmate over it has landed; back at
+ * the threshold or under, the crew glide back to the galaxy with no light.
+ */
+export const MASSIVE_FLEET = {
+  /** Crew a formation holds before it takes the web. */
+  threshold: 96,
+  web: {
+    /** The halo's radius, its spread across the ring and its depth across the plane, scene px. */
+    ringPx: 230,
+    spreadPx: 36,
+    depthPx: 24,
+    /** The halo shrinks to this share of its radius at the threshold, full by `fullCrew`. */
+    smallShare: 0.8,
+    fullCrew: 300,
+    /**
+     * No light sits nearer the first mate on screen than `clearPx`, at any
+     * turn: the first mate's body reaches 104 px at its largest (0.27 of its
+     * 300 px stage is 81 px, its corners reach 1.167 of that as it turns, and
+     * its celebration draws it 1.1 times as big), and a working light's glow
+     * 11 px past its centre. No light sits further out on the plane than
+     * `outerPx`, the formation's edge. Scene px.
+     */
+    clearPx: 115,
+    outerPx: 300,
+    /** The galaxy's plane, turning slower. */
+    tiltDeg: 40,
+    node: GROWING_RING.firstNode,
+    degPerSec: 4,
+    /** Where the first project's arc starts, and the gap between projects' arcs, rad. */
+    startRad: 0.2,
+    gapRad: 0.12,
+    /** Half of each project gathers in knots, one for every `knotCrew` of its crew. */
+    knotShare: 0.5,
+    knotCrew: 16,
+    /** A knot's crew keep this share of the spread and of the depth. */
+    knotSpread: 0.55,
+    knotDepth: 0.6,
+    /** A place eases to its new one over this long, ms. */
+    settleMs: 450,
+  },
+  nodes: {
+    /** A light's core, px on screen at full size, by state... */
+    workingCorePx: 2.3,
+    captainCorePx: 2.2,
+    idleCorePx: 1.8,
+    /** ...and its glow's radius. */
+    workingGlowPx: 11,
+    captainGlowPx: 9,
+    idleGlowPx: 7.5,
+    /** How bright the glows are, 1 the staged light. */
+    glow: 1,
+    /** Waiting on you: a ring this far out, breathing as the beacon does (CAPTAIN_LIGHT, CAPTAIN_BREATH_MS). */
+    captainRingPx: 6.5,
+    /** A background wait: a turning hollow ring this far out. */
+    waitRingPx: 2.7,
+    /** The model's solid under the pointer, px, and how near a light the pointer must come. */
+    solidUnderPointerPx: 25,
+    hitPx: 12,
+  },
+  links: {
+    /** Each crewmate links to its `perCrewmate` nearest same-project neighbours within `reachPx`... */
+    reachPx: 46,
+    perCrewmate: 4,
+    /** ...and up to `bridges` faint links join neighbouring projects, within `bridgeReach` reaches. */
+    betweenProjects: true,
+    bridges: 3,
+    bridgeReach: 3,
+    /** A link fades out between these shares of its reach as the drift stretches it. */
+    fadeFrom: 0.8,
+    fadeTo: 1.12,
+  },
+  motion: {
+    /** Every light drifts up to this far, scene px, a working one faster. */
+    driftPx: 6,
+    /** A finished model request flashes its crewmate and runs along its links, ms. */
+    signals: true,
+    pulseMs: 520,
+    /** Program parts ride this ring round their mark, and waiters and reviewers circle this close, px. */
+    programRingPx: 16,
+    reviewCirclePx: 11,
+  },
+  moment: {
+    /** "wire": links light outward from the newcomer; "glide": a quiet blend. */
+    style: "wire",
+    durationMs: 1800,
+    /** Solids have folded into lights by this share of the moment... */
+    foldShare: 0.55,
+    /** ...and the links wire up from this share to its end, out to `wireReachPx`. */
+    wireFrom: 0.45,
+    wireReachPx: 600,
+    /** Back at the threshold or under: a glide with no light. */
+    backMs: 600,
+  },
+} as const;
+
+/** Whether a formation holding `count` crew (none leaving) takes the crew web. */
+export function massiveFleet(count: number): boolean {
+  return count > MASSIVE_FLEET.threshold;
+}
+
 /** The rim a formation reserves for wing spacing, scene bounds and cluster labels. */
 export function formationRadius(count: number): number {
+  if (massiveFleet(count)) return MASSIVE_FLEET.web.outerPx;
   return largeFleet(count) ? LARGE_FLEET.outerRadiusPx : outerPlaneRadius(count);
 }
 

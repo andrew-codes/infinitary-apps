@@ -12,8 +12,8 @@ import {
   type JsonSchema,
 } from "./appToolCommands";
 import { isBridgedAppTool } from "./appToolRegistry";
-import { appCommandsNote } from "./appToolSwitch";
 import { parseAxiArguments, runTaskAxiCli } from "./cli";
+import { appCommandsNote } from "./servedAppCommands";
 
 /**
  * Intent: INF-13056's approved plan, part `forgiving-calls`, after principles

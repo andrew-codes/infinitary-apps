@@ -76,6 +76,28 @@ describe("the record's action bar, from typed state only", () => {
     });
   });
 
+  // INF-16580, the captain's "dismiss the plan card and let it come back when critique is done";
+  // its plan: opening the card early from its task shows it with its running line.
+  it("offers Show the card while the task's plan is away for its critique", () => {
+    expect(
+      recordBarOf(
+        active({
+          activity: "running",
+          workPosture: { state: "active", reason: "job", critique: { model: "mock-1" } },
+          awayCardId: "card-plan",
+        }),
+      ),
+    ).toEqual({ end: "stop-task", next: "show-card", blocked: false });
+    expect(
+      recordBarOf(
+        active({
+          activity: "running",
+          workPosture: { state: "active", reason: "job", critique: { model: "mock-1" } },
+        }),
+      )?.next,
+    ).toBeNull();
+  });
+
   // The captain's choice on INF-9997's review (card-c5184a71-review-finding-crash-hold):
   // "Hide Continue while the turn is held".
   it("offers no Continue on a turn held after the app stopped under it twice, and keeps Stop", () => {

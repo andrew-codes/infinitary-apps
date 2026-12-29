@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.junit.Assert.fail
@@ -51,13 +50,8 @@ class CardsEdgesJourney : CardLayoutJourney() {
 
     /** The title the row rests on alone, once it rests. */
     private fun shown(): String {
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            shownTitles().singleOrNull()?.let { return it }
-            SystemClock.sleep(200)
-        }
-        fail("The row never rested on one card: ${shownTitles()}\n${dump()}")
-        error("unreachable")
+        return CardNodes.readUntil(WAIT_MS) { shownTitles().singleOrNull()?.takeIf { CardNodes.settled() } }
+            ?: throw AssertionError("The row never rested on one card: ${shownTitles()}\n${dump()}")
     }
 
     /**
@@ -74,8 +68,7 @@ class CardsEdgesJourney : CardLayoutJourney() {
             runCatching { device.findObject(By.res("card-${other.id}"))?.visibleBounds?.height()?.let { other.title to it } }.getOrNull()
         }.toMap()
         fun matched(): Boolean = edges().let { edges -> edges.isNotEmpty() && edges.values.all { abs(it - card()) <= dp(1f) } }
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (!matched() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(250)
+        CardNodes.waitUntil(WAIT_MS, ::matched)
         picture("card-row-edges-${title.take(12)}")
         if (!matched()) {
             val heights = edges().entries.joinToString { (edge, height) -> "%s %.1f dp".format(edge, height / density) }

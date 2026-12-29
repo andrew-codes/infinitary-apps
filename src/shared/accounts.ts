@@ -35,7 +35,7 @@ export const accountViewSchema = z.object({
    * Distinct from a missing first-run login and from a retryable miss.
    */
   needsReauth: z.boolean().optional(),
-  /** The provider-level account pin (the one that always wins selection). */
+  /** The provider-level account pin: wins selection, but for crew work gives way once nearly spent. */
   pinned: z.boolean(),
   /**
    * Keep going on credits (docs/quota.md): once its allowance is spent, the

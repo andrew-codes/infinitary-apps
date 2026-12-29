@@ -3,8 +3,13 @@ import { Type } from "typebox";
 import { seatTool } from "../axi/appToolWords";
 import { localTimeZone } from "../orchestrator/calendar";
 import { scheduleText } from "../orchestrator/scheduler";
+import { SCHEDULE_SOONER } from "../prompts/scheduleWords";
 import { boundTool, parseWithZodRefusal, stringEnum } from "../session/tools";
-import type { ScheduleRecord, ScheduleSpec } from "../storage/scheduleStore";
+import {
+  MIN_INTERVAL_MINUTES,
+  type ScheduleRecord,
+  type ScheduleSpec,
+} from "../storage/scheduleStore";
 
 /**
  * The Firstmate agent's scheduling tools (R3). The agent may create
@@ -19,12 +24,13 @@ export type ScheduleDelegate = {
   /**
    * `project` is a project key (backlog, or tasks with projects); unknown is refused.
    * A draft waits for the captain to turn it on, and so does a recurring
-   * schedule made outside a captain's turn.
+   * schedule made outside a captain's turn. `runbook` ties the rule to an on
+   * runbook, by id or name, which removes it when it stops serving.
    */
   create(
     spec: ScheduleSpec,
     prompt: string,
-    extra: { name?: string; project?: string; draft?: boolean },
+    extra: { name?: string; project?: string; draft?: boolean; runbook?: string },
   ): ScheduleRecord;
   /** Settings → Automation's Delete, by the catalog's automation-delete. */
   cancel(id: string): Promise<boolean>;
@@ -36,8 +42,9 @@ export function createScheduleTools(delegate: ScheduleDelegate) {
   const schedule = boundTool({
     name: "schedule_prompt",
     label: "Schedule prompt",
-    description:
-      "Schedule [fm-op]: one of every_minutes (min 15), daily_at (HH:MM, or several comma-separated for one rule that runs at each; optional days, IANA time_zone; default local), at_time (ISO 8601), on_event (integration/event; event_filter from integrations). Use on_event, not a clock, for announced results. A started task's wait on a time is update_task hold, not a schedule. Put all context in prompt. Runs while the app does; missed runs fold. Closing words are its found line. Draft if details open.",
+    // When a clock is the wrong rule, what each way of timing takes, and what a run does, are the
+    // schedules guide's.
+    description: "Schedule [fm-op]: exactly one of every_minutes, daily_at, at_time or on_event.",
     parameters: Type.Object({
       prompt: Type.String(),
       every_minutes: Type.Optional(Type.Number()),
@@ -51,13 +58,15 @@ export function createScheduleTools(delegate: ScheduleDelegate) {
       event_filter: Type.Optional(Type.Unsafe<Record<string, string>>({ type: "object" })),
       event_waits_for: Type.Optional(
         Type.String({
-          description:
-            "With on_event: the rule's Only if in plain words; act only on matching events. With the event screen on, an event plainly not that skips your turn and is listed in the rule's history. Omit to act on all.",
+          description: "With on_event: the rule's Only if, in plain words.",
         }),
       ),
       name: Type.Optional(Type.String()),
       project: Type.Optional(Type.String({ description: "Project key" })),
       draft: Type.Optional(Type.Boolean()),
+      runbook: Type.Optional(
+        Type.String({ description: "Id of the on runbook whose guide asked for this rule." }),
+      ),
     }),
     run: async (params) => {
       const spec = specFrom(params);
@@ -65,6 +74,7 @@ export function createScheduleTools(delegate: ScheduleDelegate) {
         ...(params.name ? { name: params.name } : {}),
         ...(params.project ? { project: params.project } : {}),
         ...(params.draft ? { draft: true } : {}),
+        ...(params.runbook ? { runbook: params.runbook } : {}),
       });
       return {
         text:
@@ -110,6 +120,11 @@ function specFrom(params: {
   );
   if (set.length !== 1) {
     throw new Error("Pass exactly one of every_minutes, daily_at, at_time, on_event.");
+  }
+  if (params.every_minutes !== undefined && params.every_minutes < MIN_INTERVAL_MINUTES) {
+    throw new Error(
+      `every_minutes is at least ${MIN_INTERVAL_MINUTES}: each run is a turn of yours even when nothing changed. ${SCHEDULE_SOONER} Keep a clock for a job that needs judgment each run.`,
+    );
   }
   if ((params.days !== undefined || params.time_zone !== undefined) && !params.daily_at) {
     throw new Error("days and time_zone go with daily_at.");

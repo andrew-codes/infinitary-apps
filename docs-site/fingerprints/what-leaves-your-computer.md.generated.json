@@ -1,0 +1,553 @@
+{
+
+  "ar": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "de": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "es": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "fr": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "ja": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "ko": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "pt-br": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "ru": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "vi": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "zh-hans": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  },
+
+  "zh-hant": {
+
+    "start": "9562339faafa13f8",
+
+    "#your-work-goes-to-the-provider-you-chose": "d55dc74bf411fb34",
+
+    "#web-searches-your-crew-makes": "656d04118487165f",
+
+    "#pictures-your-crew-makes": "1927d8d00f5b0645",
+
+    "#videos-your-crew-makes": "8b26e6c7eea448f7",
+
+    "#your-projects-go-where-they-live": "0b427edae1f8b233",
+
+    "#your-other-computers-and-your-phone": "3d451b221ae2420e",
+
+    "#a-card-you-share-as-a-link": "987b357aa11cd527",
+
+    "#integrations-you-connect": "dd7b886dec3befd4",
+
+    "#decision-models-you-turn-on": "417132ff6de842bc",
+
+    "#your-companys-usage-reporting": "185bee96a4d86e4d",
+
+    "#your-own-usage-reporting": "dcb15fe53c1f8a81",
+
+    "#your-organizations-policy-address": "7ce905f7ff0efbf8",
+
+    "#update-checks": "629ad1f3c380c6a5",
+
+    "#shared-panels-and-runbooks": "ce4bdf7f1e33949e",
+
+    "#dictation": "84245e87ac590dc1",
+
+    "#a-card-that-uses-your-camera-or-microphone": "61ae4af9f020e9f0",
+
+    "#calls-with-your-first-mate": "54e05b8d68e264c7",
+
+    "#diagnostics-the-one-switch-that-sends-to-us": "9862e3f1b1330650",
+
+    "#feedback-you-send": "76ea584a5bb6d80a",
+
+    "#a-panel-or-runbook-you-share": "c05eca92b054a76f",
+
+    "#a-report-you-send-from-your-phone": "8b92bca7ddb2db0f",
+
+    "#secrets": "26a4b6c8e6cbe564"
+
+  }
+
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "czech-language",
+      "kind": "feature",
+      "title": "Infinitary in Czech",
+      "body": "Čeština is now one of the languages under Settings → Appearance → Language. Once you pick it, Settings, cards and most of the window read in Czech, and your first mate and crew write to you in Czech; a few words the app writes in its code stay in English, as they do in every other language. The iPhone, iPad and Android apps speak Czech when the device is set to Czech. The help at docs.getinfinitary.com stays in English for now.",
+      "area": "settings",
+      "picture": {
+        "dark": "czech-language-dark.webp",
+        "light": "czech-language-light.webp",
+        "alt": "The Language row in Settings → Appearance, set to Čeština, with its words in Czech"
+      },
+      "docsSite": ["settings"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

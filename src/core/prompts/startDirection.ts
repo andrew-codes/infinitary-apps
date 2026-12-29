@@ -18,6 +18,17 @@ export const START_DIRECTION_STARTED = `${START_DIRECTION_REFUSED} A standing di
 export const START_DIRECTION_NOT_SPAWNED = "Nothing spawned: merging by itself was not set.";
 
 /**
+ * How `spawn_crewmate` refuses a change started now in a project that asks
+ * first, which says nothing of its merging while a direction heard from the
+ * captain is served to it: such a direction sets merging only as work
+ * starts, and the work would start in this call, so the first mate says
+ * which way it goes here (INF-16583), never on a wake after.
+ */
+// i18n-exempt: a refusal served to the first mate, never shown to a person
+export const START_DIRECTION_UNSET =
+  "Nothing spawned: its merging was left unset in a project that asks first, while a standing direction heard from the captain is served to this work, and such a direction sets merging only as work starts. Send the same call again with autonomy_ask true, direction and direction_item when one of them lets this work's kind merge on its own, or with leave_merging_to_project true when none does.";
+
+/**
  * What a crewmate whose task was set at start to merge by itself is told
  * beside its policies: the app holds only for what it can read, so a change
  * that grew into the direction's own exception is the crewmate's to mark.

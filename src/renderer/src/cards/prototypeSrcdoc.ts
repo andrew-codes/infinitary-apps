@@ -93,6 +93,8 @@ export function buildPrototypeSrcdoc(
     html: cardBodyMarkup(body, marks).html,
     // Its animations wait until the card is shown, as a scripted page's do.
     held: true,
+    // Hidden until the window's look says otherwise (docs/private-details.md).
+    private: true,
   });
 }
 
@@ -196,7 +198,8 @@ export const MAXIMIZED_PICTURE_HEIGHT_PX = 720;
  * card's width instead. A table with a fixed layout, such as a
  * story's Before and After, needs a definite width to keep its columns even,
  * so it takes the whole room; a picture in any table cell stands as tall as
- * one on its own.
+ * one on its own. An option's box breaks out whole, sized by its picture; its
+ * heading asks for no width of its own, so long words wrap and never widen it.
  *
  * The body is positioned so the change bars, placed absolutely, stay beside
  * its text; a body with bars is wider by their gutter and moved toward the
@@ -239,13 +242,17 @@ export const CARD_MAXIMIZED_STYLE = `
   }
   ${FLOW} > .inf-pictures { width: var(--inf-breakout); justify-content: center; ${BREAKOUT} }
   ${READING} .inf-pictures > figcaption { max-width: 66ch; margin-inline: auto; padding-inline-end: 0; }
-  ${READING} :is(.inf-pictures > img:first-of-type, td img, th img) {
+  ${FLOW} > .inf-option {
+    width: max-content; min-width: 100%; max-width: var(--inf-breakout); ${BREAKOUT}
+  }
+  ${READING} .inf-option > figcaption { width: 0; min-width: 100%; }
+  ${READING} :is(.inf-pictures > img:first-of-type, .inf-option > img, td img, th img) {
     max-height: ${MAXIMIZED_PICTURE_HEIGHT_PX}px;
   }
-  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures)) > img {
+  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures, .inf-option)) > img {
     max-width: var(--inf-breakout); max-height: ${MAXIMIZED_PICTURE_HEIGHT_PX}px; ${BREAKOUT}
   }
-  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures)) > svg[width="100%"] {
+  :is(${FLOW}, ${FLOW} > figure:not(.inf-pictures, .inf-option)) > svg[width="100%"] {
     width: calc(100vw - 2 * var(--space-3)); ${BREAKOUT}
   }
   ${READING} [data-inf-bar] {
@@ -270,7 +277,7 @@ export const CARD_CHANGES_STYLE = `
     position: absolute; inset-inline-start: calc(var(--space-1) - 2px); width: 2px;
     top: anchor(top); bottom: anchor(bottom);
     position-visibility: anchors-visible;
-    border-radius: var(--radius-pill); background: var(--accent); pointer-events: none;
+    background: var(--accent); pointer-events: none;
   }
 `;
 

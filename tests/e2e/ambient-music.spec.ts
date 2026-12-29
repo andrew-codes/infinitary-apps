@@ -2,7 +2,7 @@ import { type ElectronApplication, expect, type Page, test } from "@playwright/t
 import { ACTIONS } from "../../src/shared/actions";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { DEFAULT_AMBIENT_STYLE, DEFAULT_AMBIENT_VOLUME } from "../../src/shared/preferences";
-import { pointsAlong, windowDragAt } from "./dragRegions";
+import { type Point, pointsAlong, windowDragAt } from "./dragRegions";
 import { askFirstmate } from "./lastTurn";
 import { launchApp } from "./launch";
 import { atRest } from "./layout";
@@ -36,6 +36,15 @@ function savedSound(userDataDir: string) {
     const music = value("ambient-music");
     return { ...(music ? JSON.parse(music) : {}), paused: value("ambient-paused") === "true" };
   });
+}
+
+/** Whether each point's topmost element lies outside the sound button's control. */
+function outsideControl(page: Page, points: readonly Point[]) {
+  return page.evaluate(
+    (at) =>
+      at.map(({ x, y }) => !document.elementFromPoint(x, y)?.closest("[data-ambient-control]")),
+    points,
+  );
 }
 
 const settings = (page: Page) =>
@@ -324,7 +333,8 @@ test("the first mate writes the person's own style, and Settings lists and remov
 // the list Settings' picker shows, own styles under Yours. A pick plays at
 // once, resumes a pause and leaves the list open; the list is reached by
 // keys and by Choose ambient music, and the pointer's way into it never
-// crosses a drag point.
+// crosses a drag point. Outside request #632: a way that crosses the top bar
+// beside the pill keeps the list open.
 // Data: a fresh profile and the plan's own lofi style, saved by the first
 // mate. Completion: the player's playing style and the saved style row.
 // Prerequisites: Electron and the built renderer; no network.
@@ -359,6 +369,29 @@ test("the sound button's list picks the ambient music by pointer and keys", asyn
       9,
     );
     expect(await windowDragAt(page, way)).toEqual(way.map(() => false));
+
+    // #632: the list hangs past the pill's start, so a hand moving from the
+    // name's start down-left at 30 degrees to the group label beside Star
+    // cruise crosses the top bar beside the pill first; the list stays open.
+    const group = await list.getByRole("group").first().boundingBox();
+    if (!group) throw new Error("The style list's first group is not drawn");
+    const start = { x: from.x + 8, y: from.y + from.height / 2 };
+    const drop = into.y + into.height / 2 - start.y;
+    const end = { x: start.x - drop / Math.tan(Math.PI / 6), y: start.y + drop };
+    expect(end.x).toBeGreaterThan(group.x);
+    expect(end.x).toBeLessThan(into.x);
+    const downLeft = pointsAlong(start, end, Math.round((2 * drop) / 3));
+    expect(await outsideControl(page, downLeft)).toContain(true);
+    await page.mouse.move(start.x, start.y);
+    for (const { x, y } of downLeft) {
+      // One move per painted frame, as a hand's moves reach the page.
+      await page.mouse.move(x, y);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    }
+    // Longer than the control's leave wait, so a list the return did not keep is gone.
+    await page.waitForTimeout(500);
+    await expect(list).toBeVisible();
+
     await option("harbor-dawn").click();
     await expect.poll(() => playingStyle(page)).toBe("harbor-dawn");
     await expect.poll(() => savedStyle(userDataDir)).toBe("harbor-dawn");

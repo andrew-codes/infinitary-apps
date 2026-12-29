@@ -975,3 +975,17 @@ test("a question with too many options leaves the rest of the card voting", asyn
   await frame.locator('[data-inf-vote-option="o3"]').click();
   await expect(frame.locator("[data-inf-vote-mine]")).toHaveCount(2);
 });
+
+test("a question asked as a select inside a label shows only its buttons", async ({ page }) => {
+  const card = {
+    ...envelope(0),
+    html: `<label>Where does the list live? <select name="place"><option value="wiki">The wiki</option><option value="board">The team's board</option></select></label>`,
+  };
+  const shared = await share(card);
+  const frame = await open(page, shared.url);
+  await expect(frame.locator('[data-inf-vote-option="board"]')).toBeVisible();
+  // A picked option in a select that still showed would count no vote, so the buttons must be its only way in.
+  await expect(frame.locator('select[name="place"]')).toBeHidden();
+  await frame.locator('[data-inf-vote-option="board"]').click();
+  await expect(frame.locator("[data-inf-vote-mine]")).toHaveCount(1);
+});

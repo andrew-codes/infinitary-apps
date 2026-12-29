@@ -6,8 +6,38 @@ import {
   type BatchControl,
   batchAnswerSchema,
   nextBatchAt,
+  pauseAfter,
 } from "./batches";
+import { englishOf, type SaidPart, saidPart } from "./i18n/said";
 import type { RepoView } from "./repos";
+
+/** What a held batch's answer did, as its Activity line says it (`donePart`). */
+function batchAnswerDone(v: Record<string, unknown>): SaidPart {
+  const answer = v.answer as BatchAnswer;
+  return answer.action === "try-again"
+    ? saidPart("feedBatchAnswerTryAgain")
+    : saidPart("feedBatchAnswerSendBack", { count: answer.changes.length });
+}
+
+/**
+ * What a batch control did to the project and the batch as they stood (`trailOf`), as its
+ * Activity line says it (`donePart`).
+ */
+function batchControlDone(v: Record<string, unknown>): SaidPart {
+  const project = v.name as string;
+  switch (v.control as BatchControl["control"]) {
+    case "start-now":
+      return saidPart("feedBatchControlStartNow", { project });
+    case "pause":
+      return saidPart("feedBatchControlPause", { project });
+    case "resume":
+      return saidPart("feedBatchControlResume", { project });
+    case "stop":
+      return v.number === undefined
+        ? saidPart("feedBatchControlStopOpen", { project })
+        : saidPart("feedBatchControlStop", { project, number: String(v.number) });
+  }
+}
 
 /**
  * The catalog lines for a batched project's batches (docs/forge.md, "Batch
@@ -29,11 +59,8 @@ export const batchLines = {
         .filter((repo) => repo.batch?.open?.hold)
         .map(({ id, name, batch }) => ({ id, name, batch: batch?.open })),
     }),
-    // i18n-exempt: an operation's saved title, written in English like every catalog line's done
-    done: (v) =>
-      (v.answer as BatchAnswer).action === "try-again"
-        ? "asked for the held batch to be tried again"
-        : `sent ${(v.answer as Extract<BatchAnswer, { action: "send-back" }>).changes.length} of the held batch's changes back`,
+    done: (v) => englishOf(batchAnswerDone(v)),
+    donePart: batchAnswerDone,
   },
   "project-batch-control": {
     area: "projects",
@@ -51,7 +78,7 @@ export const batchLines = {
         message: "stop names the open batch's head; the other controls name none",
       }),
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "Control a batched project's batches when asked: start-now forms the next batch at once from the whole line; pause holds new batches past the gap until resume or start-now; resume lets the next one form once the gap passed; stop closes the open batch's pull request at head, its changes go back in line with their approvals, and new batches pause. A held batch takes project-batch-answer instead.",
+    line: "Control a batched project's batches when asked: start-now forms the next batch from the changes in line that already fit without waiting for the gap; pause holds new batches past the gap until resume or start-now; resume lets the next one form once the gap passed; stop closes the open batch's pull request at head, its changes go back in line with their approvals, and new batches pause. start-now, pause and resume are saved and answered at once, before the batch forms; a start that fails wakes you. A held batch takes project-batch-answer instead.",
     toRequest: (v) => [
       v.repoId,
       v.control === "stop" ? { control: "stop", head: v.head } : { control: v.control },
@@ -59,15 +86,20 @@ export const batchLines = {
     readValue: (c) => ({
       batched: (c as RepoView[])
         .filter((repo) => repo.kind === "project" && repo.delivery === "queue-pr")
-        .map(({ id, name, batchGap, batch }) => {
+        .map(({ id, name, batchGap, batch, batchAsks }) => {
           const open = batch?.open;
+          const start = batchAsks?.waiting.find((ask) => ask.control === "start-now");
           return {
             id,
             name,
             waiting: batch?.line.length ?? 0,
             gap: batchGap ?? null,
             nextBatchAt: (batch && nextBatchAt(batch, batchGap ?? undefined)) ?? null,
-            paused: batch?.paused?.at ?? null,
+            paused: pauseAfter(batch, batchAsks)?.at ?? null,
+            ...(start && !open ? { starting: start.at } : {}),
+            ...(batchAsks?.failed
+              ? { startFailed: { at: batchAsks.failed.at, reason: batchAsks.failed.reason } }
+              : {}),
             open: open
               ? {
                   number: open.number ?? null,
@@ -94,17 +126,7 @@ export const batchLines = {
           : {}),
       };
     },
-    done: (v) => {
-      const name = v.name as string;
-      const batch = v.number !== undefined ? `batch #${v.number}` : "the open batch"; // i18n-exempt: an operation's saved title
-      // i18n-exempt: an operation's saved title, written in English like every catalog line's done
-      const done: Record<BatchControl["control"], string> = {
-        "start-now": `started the next batch of ${name} now`,
-        pause: `paused new batches of ${name}`,
-        resume: `resumed new batches of ${name}`,
-        stop: `stopped ${batch} of ${name}; its changes wait in line, paused`,
-      };
-      return done[v.control as BatchControl["control"]];
-    },
+    done: (v) => englishOf(batchControlDone(v)),
+    donePart: batchControlDone,
   },
 } as const satisfies Record<string, ActionLine>;

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "one-short-story",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates end a change with one short story",
+      "body": "A crewmate now ends an ordinary change by filling in six short fields. The app fills in the rest and makes the merge card, the pull request's description and the crewmate's report from it. Your first mate files what the crewmate leaves open. Careful changes keep the full story and its live checks.",
+      "noPicture": "The merge card keeps its headings, risk chart and buttons.",
+      "noDocsSite": "The merge card pages describe the card, which keeps its headings, risk chart and buttons.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

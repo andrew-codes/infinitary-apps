@@ -69,6 +69,31 @@ struct CharacterCatalog: Decodable, Sendable {
         let dust: Dust
     }
     let largeFleet: LargeFleet
+    /// The massive fleet's crew web (INF-16390's approved plan), from the desktop owner (orbitalPlanes.ts,
+    /// MASSIVE_FLEET); PhoneCrewWeb places it and PhoneCrewPainter draws it.
+    struct MassiveFleet: Decodable, Sendable {
+        struct Web: Decodable, Sendable {
+            let ringPx, spreadPx, depthPx, smallShare, fullCrew, clearPx, outerPx, tiltDeg, node, degPerSec: Double
+            let startRad, gapRad, knotShare, knotCrew, knotSpread, knotDepth, settleMs: Double
+        }
+        struct Nodes: Decodable, Sendable {
+            let workingCorePx, captainCorePx, idleCorePx, workingGlowPx, captainGlowPx, idleGlowPx, glow: Double
+            let captainRingPx, waitRingPx, solidUnderPointerPx, hitPx: Double
+        }
+        struct Links: Decodable, Sendable {
+            let reachPx: Double; let perCrewmate: Int; let betweenProjects: Bool; let bridges: Int
+            let bridgeReach, fadeFrom, fadeTo: Double
+        }
+        struct Motion: Decodable, Sendable { let driftPx: Double; let signals: Bool; let pulseMs, programRingPx, reviewCirclePx: Double }
+        struct Moment: Decodable, Sendable { let style: String; let durationMs, foldShare, wireFrom, wireReachPx, backMs: Double }
+        let threshold: Int
+        let web: Web
+        let nodes: Nodes
+        let links: Links
+        let motion: Motion
+        let moment: Moment
+    }
+    let massiveFleet: MassiveFleet
     static let shared: CharacterCatalog = {
         // A generated app resource, checked alongside the theme and contract at the phone gate.
         let url = Bundle.main.url(forResource: "PhoneSceneData.generated", withExtension: "json")!

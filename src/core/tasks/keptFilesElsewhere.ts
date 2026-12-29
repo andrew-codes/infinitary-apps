@@ -9,6 +9,9 @@ import type { WorkDevices } from "../placed/workDevices";
 import { keptFilesRequest, noteKeptRemoved } from "./keptFilesStore";
 import type { TaskService } from "./taskService";
 
+/** A computer's own words for why kept files there could not all be deleted. */
+export type KeptFilesRefusal = { deviceId: string; reason: string };
+
 /** Computers that keep a closed task's working files there (`kept-files-there.md`). */
 export const KEPT_FILES_THERE = contractChange("kept-files-there");
 
@@ -28,7 +31,7 @@ export const KEPT_FILES_THERE = contractChange("kept-files-there");
 export class KeptFilesElsewhere {
   /** Each computer's last answer: the tasks whose files it keeps. */
   private readonly held: Map<string, readonly KeptFilesThere[]>;
-  private running: Promise<void> | undefined;
+  private running: Promise<KeptFilesRefusal[]> | undefined;
   private again = false;
 
   constructor(
@@ -60,18 +63,21 @@ export class KeptFilesElsewhere {
     return this.held;
   }
 
-  sweep(): Promise<void> {
+  /** One pass over every computer in reach; the answer is what refused there. */
+  sweep(): Promise<KeptFilesRefusal[]> {
     if (this.running) {
       this.again = true;
       return this.running;
     }
     this.running = (async () => {
+      const refusals: KeptFilesRefusal[] = [];
       try {
         do {
           await Promise.resolve();
           this.again = false;
-          await this.pass();
+          refusals.push(...(await this.pass()));
         } while (this.again);
+        return refusals;
       } finally {
         this.running = undefined;
       }
@@ -79,28 +85,33 @@ export class KeptFilesElsewhere {
     return this.running;
   }
 
-  private async pass(): Promise<void> {
+  private async pass(): Promise<KeptFilesRefusal[]> {
+    const refusals: KeptFilesRefusal[] = [];
     const computers = this.options.computers();
     // An unreadable list holds no device yet loses none, so it drops no saved answer.
-    if (computers === null) return;
+    if (computers === null) return refusals;
     const listed = new Set(computers);
-    // A computer taken off the list deleted what it kept (docs/helper.md, "Removed").
+    // A computer taken off the list deleted what it kept, or handed it to this home (docs/helper.md, "Kept working files").
     const before = this.held.size;
     for (const deviceId of this.held.keys()) if (!listed.has(deviceId)) this.held.delete(deviceId);
     if (this.held.size !== before) this.save();
     for (const deviceId of listed) {
       if (!this.options.work.inReach(deviceId) || !this.keepsThere(deviceId)) continue;
-      await this.passOn(deviceId).catch((caught) => {
+      const reason = await this.passOn(deviceId).catch((caught) => {
         console.warn("[tasks] the pass over kept working files on a computer failed:", caught);
+        return undefined;
       });
+      if (reason !== undefined) refusals.push({ deviceId, reason });
     }
+    return refusals;
   }
 
   private save(): void {
     this.options.saved.write(Object.fromEntries(this.held));
   }
 
-  private async passOn(deviceId: string): Promise<void> {
+  /** Orders one computer's pass; answers why something there could not be deleted, if it said so. */
+  private async passOn(deviceId: string): Promise<string | undefined> {
     const request = keptFilesRequest(
       this.options.length(),
       this.options.now(),
@@ -112,5 +123,6 @@ export class KeptFilesElsewhere {
     this.held.set(deviceId, answer.tasks);
     this.save();
     noteKeptRemoved(this.options.tasks, answer.removed, { deviceId });
+    return answer.refused;
   }
 }

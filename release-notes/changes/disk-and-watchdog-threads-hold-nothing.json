@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "disk-and-watchdog-threads-hold-nothing",
+      "reason": "Internal: the disk reader's one-read thread and discovery probe, and the freeze recorder's watchdog, no longer keep a plain Node process alive, so a script or check that started a recorder, or read a slow disk, ends once its own work does; the app and the helper end through their own exit and nothing a person sees changes."
+    }
+  ]
+}

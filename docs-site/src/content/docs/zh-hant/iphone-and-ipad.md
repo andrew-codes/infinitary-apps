@@ -1,45 +1,4 @@
 ---
-source:
-  start:
-    "335b5731a5818aed"
-  "#getting-it":
-    "bdcf9aaa5370aeb3"
-  "#join-your-computer":
-    "cab3b9b0fefecd83"
-  "#look-around-a-sample":
-    "1b8a8ac29e9d0ee5"
-  "#more-than-one-computer":
-    "3a759e701433a8cc"
-  "#what-it-shows":
-    "d1dac04ffb8c65a6"
-  "#swipe-to-decide":
-    "e09f1059c2e57852"
-  "#open-a-cards-files":
-    "97fd70c6ffe7b5f2"
-  "#a-tasks-files-in-one-place":
-    "d9a763349f0e0c7a"
-  "#where-a-tasks-time-went":
-    "f7785ecd38503d70"
-  "#your-phones-own-theme":
-    "30937530742d2a87"
-  "#group-the-crew-animation":
-    "7716df78f3cf8f4c"
-  "#read-a-card-on-an-open-foldable-iphone":
-    "9259d8f54a0ee6a1"
-  "#talk-to-your-first-mate":
-    "de2a4bfff31ed2f5"
-  "#infinitary-on-your-home-screen":
-    "b204efba7410bbd9"
-  "#shortcuts-and-siri":
-    "87b7285fd69ba52f"
-  "#settings-on-the-phone":
-    "554e13f8183ecd46"
-  "#when-your-computer-is-out-of-reach":
-    "cf4c2031d74d70f7"
-  "#tailscale-in-this-app":
-    "12d0371968b9a16a"
-  "#leave-or-remove":
-    "3c0511c00174cc33"
 title: iPhone 和 iPad
 description: 在 App Store 取得 iPhone 和 iPad 版 Infinitary，然後加入你的電腦來讀卡片、傳訊息。
 ---
@@ -55,7 +14,6 @@ iPhone 和 iPad 上的 Infinitary 會顯示你電腦上的大副。
 ## 取得它 {#getting-it}
 
 在 [App Store](https://apps.apple.com/app/infinitary/id6838484382) 取得 iPhone 和 iPad 版 Infinitary。
-想搶先試用新版本，請[寫信到 help@getinfinitary.com 加入 TestFlight](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request)。
 
 ## 加入你的電腦 {#join-your-computer}
 
@@ -103,14 +61,27 @@ iPhone 和 iPad 上的 Infinitary 會顯示你電腦上的大副。
 
 - **首頁** 一次顯示一張卡片；滑動就能看下一張。
   在手機上回答卡片，就跟在電腦上一樣。
+  **評審**、**徵求意見** 和 **仔細審查** 在手機上也有小箭頭：點一下箭頭，或按住按鈕，即可選擇模型。
 - **任務** 用和電腦上相同的分組列出你的任務，例如 **等你處理**、**工作中** 和 **排入佇列**。
   點一下任務，就能打開它的卡片或紀錄，並在那裡開始或繼續它。
+  頂端的 **你的請求** 按從新到舊列出你每則開始了工作的訊息，下面是它的任務；點一下任務可打開它的紀錄，點一下已完成那一行可查看已完成的任務。
 - **動態** 顯示發生了什麼事，最新的在最下面。
 
 當你的面板開啟時，會多出第四個分頁 **面板**，把它們一個接一個往下排。
 面板裡的按鈕在這裡也能用，例如 **批次** 面板中的 **立即開始** 和 **暫停**，或面板上開始或排入一個任務的按鈕：點一下，動作就在你的電腦上進行。
 在手機上，面板不能更改電腦本身的外觀，例如主題。
 當 **篩選** 讓手機聚焦在一個專案時，你設為只在其他專案中顯示的面板會離開 **面板**，選 **所有專案** 就會讓它回到原來的位置；請看[只在部分專案中顯示面板](/zh-hant/panels/#show-a-panel-only-in-some-projects)。
+
+## 用更大的空間讀卡片 {#read-a-card-with-more-room}
+
+直拿或橫拿 iPhone、**首頁** 顯示一張卡片時，卡片翻頁器位於左下角，旁邊是一個較短的訊息框，寫著 **問大副**；在 iPad 上，Infinitary 的視窗較窄時也是如此。
+輕點訊息框即可輸入：它會佔滿整列，照片按鈕和最近的訊息也會回來。
+在長卡片中向下捲動時，頂端列、翻頁器、訊息框和卡片底部的按鈕會讓開，卡片鋪滿螢幕，正在讀的文字留在原處。
+接近卡片結尾時，按鈕和訊息框會隨著捲動滑回來。
+稍微向上捲動、輕點卡片的標題列、移動鍵盤焦點或捲到卡片結尾，它們就會回來。
+它們讓開時，卡片的標題列會顯示你正在看哪張卡片。
+開啟 VoiceOver 或切換控制時，或通話期間，它們留在原處。
+**面板** 捲動時也會以同樣方式讓開頂端列；**任務** 和 **動態** 保留頂端列。
 
 ## 滑動決定 {#swipe-to-decide}
 
@@ -145,7 +116,7 @@ iPhone 和 iPad 上的 Infinitary 會顯示你電腦上的大副。
 ## 任務的時間花在哪裡 {#where-a-tasks-time-went}
 
 在任務的紀錄中，**時間軸** 位於 **資訊** 之後，顯示任務從建立到關閉（或到現在）的時間花在哪裡。
-每條泳道（工作中、檢查、審查、等你處理、排隊等候、合併和無記錄）都在同一個時鐘上顯示其時段和合計；點一下泳道就能列出它的時段。
+每條泳道（工作中、檢查、審查、等你處理、等待其他工作、等待開始、排隊等候、合併和無記錄）都在同一個時鐘上顯示其時段和合計；點一下泳道就能列出它的時段。開始前的等待會說明任務為什麼還沒開始：需要先完成其他工作、還沒有人要求開始，或在排隊等候。
 
 ## 手機自己的主題 {#your-phones-own-theme}
 
@@ -225,8 +196,10 @@ Infinitary 會在「捷徑」App 中加入三個動作，你也可以透過 Siri
 ## 手機上的設定 {#settings-on-the-phone}
 
 手機的設定有兩邊，在頂端選擇。
-**大副** 放著你電腦的設定：它的那一列，接著是 **專案**、**智慧等級**、**作業手冊**、**用量**、**自動化** 和 **整合**，用的是你電腦上的同樣字詞。
+**大副** 放著你電腦的設定：它的那一列，接著是 **專案**、**智慧等級**、**作業手冊**、**用量**、**自動化**、**整合** 和 **社群**，用的是你電腦上的同樣字詞。
 你電腦的頁面還會說明這支手機在那裡能做什麼，顯示那台電腦上的 Infinitary，並放著 **App 內建 Tailscale**。
+**社群** 列出大家共享的作業手冊和面板，在那裡點 **新增** 會開啟與你電腦上相同的卡片。
+要更新或移除你加入的作業手冊，請在這裡開啟 **作業手冊**；面板則請使用電腦上的設定，或請大副來做。
 **這支手機**（在 iPad 上是 **這台 iPad**）放著裝置自己的設定：**通知**、**外觀**、**機密核准** 和 **關於**，其中有 App 的版本和我們的隱私權政策。
 手機加入一台電腦後，手機本身的文字會用名稱稱呼那台電腦，例如「無法連線到 Studio Mac mini」，而不是說「你的電腦」。
 當你的電腦有更新可以安裝時，手機可以開始安裝，它會先問過你。

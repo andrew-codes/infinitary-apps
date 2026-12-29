@@ -1,6 +1,5 @@
 import { afterAll, beforeAll } from "vitest";
 import type { StubApi } from "../../../tests/helpers/anthropicDialect";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { PI_CONTRACT_MODEL, piContractWorld } from "../../../tests/helpers/piContractWorld";
 import { piStubRuntime } from "../../../tests/helpers/piStubRuntime";
 import {
@@ -8,8 +7,6 @@ import {
   placedContractWorld,
 } from "../../../tests/helpers/placedContractWorld";
 import { describeSessionContract, startContractApi } from "../../../tests/helpers/sessionContract";
-
-keepCrewGroupsOff();
 
 /**
  * The session contract for a crewmate's conversation held on a computer that

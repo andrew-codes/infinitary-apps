@@ -162,3 +162,28 @@ it("passes logical sides, a stated physical one and a placed coordinate in the w
     }),
   ).toEqual([]);
 });
+
+// The language sweep requires opposite turns for the same disclosure, not just any RTL rule in the file.
+it("pairs a turn only with its mirrored selector and accepts explained physical turns", () => {
+  const path = "src/renderer/src/cards/cardThread.css";
+  const inline = "src/renderer/src/design/panel/Disclosure.tsx";
+  for (const angle of [90, -90, 180, -180]) {
+    const rule = `details[open] > summary::before { transform: rotate(${angle}deg); }`;
+    const twin = `details[open] > summary:dir(rtl)::before { transform: rotate(${-angle}deg); }`;
+    const style = `const style = {transform: isOpen ? "rotate(${angle}deg)" : "none"};`;
+    const mirrored = `const transform = dir === "rtl" ? "rotate(${-angle}deg)" : "rotate(${angle}deg)";`;
+    expect(logicalCssProblems({ [inline]: mirrored })).toEqual([]);
+    expect(
+      logicalCssProblems({
+        [path]: `${rule}\n${twin}`,
+        [inline]: `// physical: follows the pointer\n${style}`,
+      }),
+    ).toEqual([]);
+    expect(
+      logicalCssProblems({
+        [path]: `${rule}\n${twin.replace("summary", "span")}`,
+        [inline]: style,
+      }),
+    ).toHaveLength(3);
+  }
+});

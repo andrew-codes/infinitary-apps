@@ -1,6 +1,6 @@
 import { CARD_SEEN_UPDATE_SINCE, FOLDED_INTO_16_SINCE } from "@shared/contractFeatures";
+import { homeCardReads } from "@shared/homeTakes";
 import { describe, expect, it } from "vitest";
-import { homeCardReads } from "./homeCardReads";
 
 // INF-10325's plan, part health-checks-once: a view's cards take from `ThisMac` what its home's
 // welcome lists. The rule, from docs/view.md ("What the cards there read") and each change's page:

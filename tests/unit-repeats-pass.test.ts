@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { runKeepingPass, SELECTOR_GATES } from "../scripts/unit-repeats.ts";
+import { endHistoryAtHead, runKeepingPass } from "../scripts/unit-repeats.ts";
 import {
   narrowToPass,
   PASS_FILE,
@@ -258,12 +258,44 @@ describe("the difference since a kept pass", () => {
   });
 });
 
+// INF-17739: INF-17128's hosted rounds failed in tests/task-restart-run.test.ts, which copies the project from its
+// checkout, because the branch check's checkout leaves out the files of earlier commits.
+describe("a branch check's checkout without its earlier files", () => {
+  it("serves a copy of its version only once its history ends there", () => {
+    const source = scratchRepo();
+    execFileSync("git", ["config", "uploadpack.allowFilter", "true"], { cwd: source });
+    commitFiles(source, { "README.md": "earlier\n" });
+    commitFiles(source, { "README.md": "now\n" });
+    const checkout = join(scratchRepo(), "checkout");
+    execFileSync("git", [
+      "clone",
+      "-q",
+      "--no-local",
+      "--filter=blob:none",
+      `file://${source}`,
+      checkout,
+    ]);
+    const copied = () => {
+      const copy = scratchRepo();
+      const asked = ["fetch", "-q", "--no-tags", "--update-shallow", `file://${checkout}`, "HEAD"];
+      if (spawnSync("git", asked, { cwd: copy }).status !== 0) return undefined;
+      return execFileSync("git", ["show", "FETCH_HEAD:README.md"], { cwd: copy, encoding: "utf8" });
+    };
+    expect(copied()).toBeUndefined();
+    endHistoryAtHead(checkout);
+    expect(copied()).toBe("now\n");
+  });
+});
+
 describe("the reader round", () => {
-  it("runs the selector's own checks first, in a Vitest run of their own", () => {
-    const once = ["src/core/a.test.ts", ...SELECTOR_GATES, "tests/zeta.test.ts"].toSorted();
+  it("runs before the edited files' rounds, in one Vitest run of its own", () => {
     const runs: string[][] = [];
     runKeepingPass(
-      { repeat: [], once, onMac: [] },
+      {
+        repeat: ["tests/edited.test.ts"],
+        once: ["src/core/a.test.ts", "tests/zeta.test.ts"],
+        onMac: [],
+      },
       undefined,
       (args) => {
         runs.push(args.filter((arg) => arg.endsWith(".test.ts")));
@@ -273,8 +305,8 @@ describe("the reader round", () => {
       () => {},
     );
     expect(runs).toEqual([
-      ["tests/mac-unit-gates.test.ts", "tests/unit-reach.test.ts"],
       ["src/core/a.test.ts", "tests/zeta.test.ts"],
+      ...Array(3).fill(["tests/edited.test.ts"]),
     ]);
   });
 });

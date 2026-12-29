@@ -1,13 +1,9 @@
-import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { giveToAnother, takeBack } from "../../../tests/helpers/anothersFolders";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import {
-  ANTIGRAVITY_TOKEN_FILE_NAME,
-  ANTIGRAVITY_UNIFIED_TOKEN_FILE_NAME,
-  applyAntigravityLink,
-} from "../antigravity/antigravityFolder";
-import { antigravityCrewHome } from "../antigravity/antigravityHomes";
+import { removeAll } from "../removeWhole";
 import { PlacedTasks } from "./placedTasks";
 
 // The resource sample reads the open tasks from memory, not from every
@@ -27,7 +23,7 @@ describe("PlacedTasks open tasks", () => {
     expect(tasks.open()).toEqual(["e5f6a7b8"]);
   });
 
-  it("adds a task whose folder it makes after the first read, and drops a removed one", () => {
+  it("adds a task whose folder it makes after the first read, and drops a removed one", async () => {
     const tasks = new PlacedTasks(scratchDir("placed-open-new-"));
     tasks.writeState("a1b2c3d4", { ...state, closed: false });
     expect(tasks.open()).toEqual(["a1b2c3d4"]);
@@ -35,11 +31,11 @@ describe("PlacedTasks open tasks", () => {
     tasks.ensure("c9d0e1f2");
     expect(tasks.open()).toEqual(["a1b2c3d4", "c9d0e1f2"]);
 
-    tasks.remove("a1b2c3d4");
+    await tasks.remove("a1b2c3d4");
     expect(tasks.open()).toEqual(["c9d0e1f2"]);
   });
 
-  it("keeps a closed task out when its folder is written again, until its folder is removed", () => {
+  it("keeps a closed task out when its folder is written again, until its folder is removed", async () => {
     const tasks = new PlacedTasks(scratchDir("placed-open-closed-"));
     tasks.writeState("a1b2c3d4", { ...state, closed: true });
     expect(tasks.open()).toEqual([]);
@@ -48,7 +44,7 @@ describe("PlacedTasks open tasks", () => {
     tasks.applied("a1b2c3d4", "order-1", { ok: true });
     expect(tasks.open()).toEqual([]);
 
-    tasks.remove("a1b2c3d4");
+    await tasks.remove("a1b2c3d4");
     tasks.ensure("a1b2c3d4");
     expect(tasks.open()).toEqual(["a1b2c3d4"]);
   });
@@ -98,10 +94,10 @@ describe("PlacedTasks open tasks, every order of events", () => {
   const BOUND = 3;
   const state = { turn: 1, seq: 1, kept: 1 };
 
-  it(`keeps the open tasks equal to the folders not saved closed, for every order of up to ${BOUND} steps over two tasks`, () => {
+  it(`keeps the open tasks equal to the folders not saved closed, for every order of up to ${BOUND} steps over two tasks`, async () => {
     const root = scratchDir("placed-open-orders-");
     let cases = 0;
-    const run = (steps: Step[]) => {
+    const run = async (steps: Step[]) => {
       const dataDir = join(root, String(cases++));
       let tasks = new PlacedTasks(dataDir);
       // The test's own record of each task: whether its folder is there, and whether saved closed.
@@ -121,7 +117,7 @@ describe("PlacedTasks open tasks, every order of events", () => {
           folder.set(step.task, true);
           closed.set(step.task, true);
         } else {
-          tasks.remove(step.task);
+          await tasks.remove(step.task);
           folder.set(step.task, false);
           closed.set(step.task, false);
         }
@@ -132,10 +128,10 @@ describe("PlacedTasks open tasks, every order of events", () => {
         steps.map((step) => ("task" in step ? `${step.kind} ${step.task}` : step.kind)).join(", "),
       ).toEqual(expected);
     };
-    const extend = (steps: Step[], closedNow: Set<Task>) => {
+    const extend = async (steps: Step[], closedNow: Set<Task>) => {
       const last = steps.at(-1)?.kind;
       // The check itself reads, so an order ending in a read is the same case as one without it.
-      if (last !== "read") run(steps);
+      if (last !== "read") await run(steps);
       if (steps.length === BOUND) return;
       for (const step of STEPS) {
         // A closed conversation opens no more: no save reopens it while its folder stays.
@@ -149,10 +145,10 @@ describe("PlacedTasks open tasks, every order of events", () => {
         const next = new Set(closedNow);
         if (step.kind === "save-closed") next.add(step.task);
         if (step.kind === "remove") next.delete(step.task);
-        extend([...steps, step], next);
+        await extend([...steps, step], next);
       }
     };
-    extend([], new Set());
+    await extend([], new Set());
     expect(cases).toBe(416);
   });
 });
@@ -177,18 +173,18 @@ describe("PlacedTasks staged skills", () => {
     return { sessions, skill };
   }
 
-  it("sends the record home without the skills its sessions staged when the home asks so", () => {
+  it("sends the record home without the skills its sessions staged when the home asks so", async () => {
     const tasks = new PlacedTasks(scratchDir("placed-staged-copy-"));
     staged(tasks, "a1b2c3d4");
-    const names = (withoutStaged: boolean) =>
-      tasks.copy("a1b2c3d4", [], { withoutStaged }).files.map((file) => file.name);
-    expect(names(true)).toEqual(["session-1.jsonl"]);
-    // An older home asks as before and is answered as before, linked skills followed.
-    expect(names(false)).toEqual([
+    const names = async (withoutStaged: boolean) =>
+      (await tasks.copy("a1b2c3d4", [], { withoutStaged })).files.map((file) => file.name);
+    expect(await names(true)).toEqual(["session-1.jsonl"]);
+    // An older home asks as before and gets the staged folders' own files;
+    // a linked skill leads outside the record, so it is never sent.
+    expect(await names(false)).toEqual([
       "runbook-skills/SKILL.md",
       "session-1.jsonl",
       "staged/session-1/manifest.json",
-      "staged/session-1/project-skills/design/SKILL.md",
     ]);
   });
 
@@ -212,57 +208,79 @@ describe("PlacedTasks staged skills", () => {
   );
 });
 
-// A placed Antigravity task's own program folder links the account's sign-in
-// token beside its conversations (`antigravityCrewHome`, `applyAntigravityLink`):
-// a symlink on a Mac or Linux work computer, a hard link on Windows, or a
-// token the program's own fallback wrote there. The copy home followed the
-// link or read the hard-linked file, and sent the token's bytes home inside
-// the record.
-describe("PlacedTasks copy and the Antigravity sign-in", () => {
-  const kinds = [
-    { kind: "a symbolic link", platform: "linux" },
-    { kind: "a hard link", platform: "win32" },
-  ] as const;
+// INF-18986: a folder a build left read-only, as Go leaves its module cache, stayed on a computer
+// that runs work for good, or kept the task's temporary folder there at every try.
+describe.each([
+  { left: "in them", readOnly: ["go", "rivet@v1.2.0"] },
+  { left: "at their top", readOnly: [] },
+])("PlacedTasks with folders read-only $left", ({ readOnly }) => {
+  const TASK = "a1b2c3d4";
+  const KEEP = { key: "HUL-1", title: "Rivet the hull", closedAt: 1, until: null, at: 1 };
 
-  it.each(
-    [ANTIGRAVITY_TOKEN_FILE_NAME, ANTIGRAVITY_UNIFIED_TOKEN_FILE_NAME].flatMap((name) =>
-      kinds.map((link) => ({ name, ...link })),
-    ),
-  )("leaves out $name as $kind and copies the conversation whole", async ({ name, platform }) => {
-    const account = join(scratchDir("placed-agy-account-"), "antigravity-cli");
-    mkdirSync(account);
-    writeFileSync(join(account, name), "fake-token-not-a-real-sign-in");
-    const tasks = new PlacedTasks(scratchDir("placed-agy-copy-"));
-    const sessions = tasks.ensure("a1b2c3d4").sessions;
-    const home = await antigravityCrewHome(sessions);
-    applyAntigravityLink(
-      { from: join(home, "antigravity-cli", name), to: join(account, name) },
-      platform,
-    );
-    mkdirSync(join(home, "antigravity-cli", "conversations"));
-    writeFileSync(join(home, "antigravity-cli", "conversations", "c1.pb"), "conversation");
-    writeFileSync(join(sessions, "session-1.jsonl"), '{"type":"user"}\n');
+  function worked() {
+    const dataDir = scratchDir("placed-read-only-");
+    onTestFinished(() => void removeAll(dataDir));
+    const tasks = new PlacedTasks(dataDir);
+    const { root, temp, evidence } = tasks.ensure(TASK);
+    for (const folder of [temp, evidence]) {
+      mkdirSync(join(folder, "go", "rivet@v1.2.0"), { recursive: true });
+      writeFileSync(join(folder, "go", "rivet@v1.2.0", "rivet.go"), "package rivet\n");
+      chmodSync(join(folder, ...readOnly), 0o555);
+    }
+    tasks.writeState(TASK, { turn: 1, seq: 1, kept: 1, closed: true });
+    const trash = () => readdirSync(join(dataDir, "worktree-trash"));
+    return { tasks, root, temp, evidence, trash };
+  }
 
-    const { files, more } = tasks.copy("a1b2c3d4", [], { withoutStaged: true });
-
-    expect(files.map((file) => file.name)).toEqual([
-      "antigravity/antigravity-cli/conversations/c1.pb",
-      "session-1.jsonl",
-    ]);
-    expect(more).toBe(false);
-    expect(files.some((file) => Buffer.from(file.data, "base64").includes("fake-token"))).toBe(
-      false,
-    );
+  it("deletes the temporary folder at the close and the leftovers after it", async () => {
+    const { tasks, temp, evidence, trash } = worked();
+    expect((await tasks.removeOwnedTemp(TASK)).status).toBe("removed");
+    expect((await tasks.removeLeftovers(TASK)).removedFiles).toContain("evidence");
+    expect([temp, evidence].filter((folder) => existsSync(folder))).toEqual([]);
+    expect(trash()).toEqual([]);
   });
 
-  it("leaves out a token the program wrote into the task's folder itself", async () => {
-    const tasks = new PlacedTasks(scratchDir("placed-agy-own-"));
-    const sessions = tasks.ensure("a1b2c3d4").sessions;
-    const home = await antigravityCrewHome(sessions);
-    mkdirSync(join(home, "antigravity-cli"));
-    writeFileSync(join(home, "antigravity-cli", ANTIGRAVITY_TOKEN_FILE_NAME), "fake-token");
-    writeFileSync(join(sessions, "session-1.jsonl"), '{"type":"user"}\n');
-
-    expect(tasks.copy("a1b2c3d4", []).files.map((file) => file.name)).toEqual(["session-1.jsonl"]);
+  it("moves them apart to keep, and deletes them at the Remove", async () => {
+    const { tasks, temp, evidence, trash } = worked();
+    expect(await tasks.removeOwnedTemp(TASK, KEEP)).toMatchObject({ kept: true });
+    expect((await tasks.removeLeftovers(TASK, KEEP)).keptFiles).toContain("evidence");
+    expect([temp, evidence].filter((folder) => existsSync(folder))).toEqual([]);
+    const answer = await tasks.kept.answer([{ closedBy: null, keptBy: 2 }]);
+    expect(answer).toMatchObject({ tasks: [], removed: [{ task: TASK, key: "HUL-1" }] });
+    expect(answer.refused).toBeUndefined();
+    expect(trash()).toEqual([]);
   });
+
+  it("deletes the task's folder whole once its home no longer records it", async () => {
+    const { tasks, root } = worked();
+    await tasks.remove(TASK);
+    expect(existsSync(root)).toBe(false);
+  });
+});
+
+// INF-18986's review: "the person's own read-only folders beside it stay at every try".
+it("removes a task's read-only folders beside one another account owns, says what stayed, and finishes at a later try", async () => {
+  const dataDir = scratchDir("placed-another-");
+  onTestFinished(() => void removeAll(dataDir));
+  onTestFinished(() => takeBack(dataDir));
+  const tasks = new PlacedTasks(dataDir);
+  const { root, work } = tasks.ensure("a1b2c3d4");
+  for (const name of ["cache", "database", "vendor"]) {
+    mkdirSync(join(work, name));
+    writeFileSync(join(work, name, `${name}.bin`), "48 rivets\n");
+  }
+  chmodSync(join(work, "cache"), 0o555);
+  giveToAnother(join(work, "database"));
+  chmodSync(join(work, "vendor"), 0o555);
+  const files = () =>
+    (readdirSync(root, { recursive: true }) as string[]).filter((name) => name.endsWith(".bin"));
+
+  await expect(tasks.remove("a1b2c3d4")).rejects.toThrow("database.bin");
+  expect(files()).toEqual([join("work", "database", "database.bin")]);
+  expect(tasks.open()).toEqual(["a1b2c3d4"]);
+
+  takeBack(dataDir);
+  await tasks.remove("a1b2c3d4");
+  expect(existsSync(root)).toBe(false);
+  expect(tasks.open()).toEqual([]);
 });

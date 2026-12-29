@@ -1,0 +1,25 @@
+{
+  "entries": [
+    {
+      "id": "share-from-app",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Share a panel or runbook you made",
+      "body": "Press Share on a panel or runbook of yours in Settings, or ask your first mate, and a crewmate gets it ready for anyone to add. It says in plain words what cannot be shared, and looks for keys, paths and personal details. One card shows every file and the listing as they will be public, with your GitHub account and the repository. Nothing leaves your computer before you press Share it publicly. Putting out a new version and taking a listing back work the same way.",
+      "picture": {
+        "dark": "share-from-app-dark.webp",
+        "light": "share-from-app-light.webp",
+        "alt": "A card asking to share a panel named Tokyo publicly, with the GitHub account, the new repository and the start of the listing"
+      },
+      "docsSite": [
+        "panels",
+        "runbooks",
+        "what-leaves-your-computer"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

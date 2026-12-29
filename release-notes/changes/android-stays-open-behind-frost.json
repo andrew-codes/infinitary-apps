@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "android-stays-open-behind-frost",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The Android app no longer closes by itself while a card is on screen",
+      "body": "On an Android phone where the bars blur what is behind them, the app could close by itself while it showed a card. It now stays open.",
+      "noPicture": "Cards and the blurred bars look the same; only the app closing is gone, which a still picture cannot show.",
+      "noDocsSite": "No docs site page describes the app closing, and what the app shows is unchanged.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

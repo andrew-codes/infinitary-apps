@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "firstmate-summary-point-reload",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your first mate keeps more room for work when its crew is large",
+      "body": "With a large crew, much of your first mate's conversation was taken up by the crew's own details, so it stopped to summarize every few minutes. When Summarize long conversations at is Automatic, your first mate now summarizes later as its crew grows, up to 500,000 tokens. A small crew sees no change, crewmates still summarize at 300,000, and a number you pick still applies to everyone.",
+      "noPicture": "What changes is how often the first mate summarizes; in Settings only one sentence under the choice is reworded.",
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

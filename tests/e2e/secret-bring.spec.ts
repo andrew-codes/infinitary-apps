@@ -48,25 +48,26 @@ test("a bring from another tool keeps only the ticked secret, by keys alone", as
     );
     chmodSync(tool, 0o755);
     const shell = await app.evaluate(
-      async (_electron, { task, kept }) => {
-        const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-        if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
-        // As the captain kept it in Settings → Secrets earlier.
-        await services.secrets.put({
-          label: kept.label,
-          environment: "",
-          value: kept.value,
-          expectedVersion: 0,
-          expectedRevision: null,
-        });
-        services.tasks.create({ ...task, prompt: task.title, repoId: null });
-        return services.taskCommands.grant("secret-bring-proof", {
-          secrets: {
-            ...services.secrets.commandFor({ task: task.id }),
-            ...services.secretBrings.commandFor(task.id),
-          },
-        });
-      },
+      (_electron, { task, kept }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const services = core.services;
+          if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
+          // As the captain kept it in Settings → Secrets earlier.
+          await services.secrets.put({
+            label: kept.label,
+            environment: "",
+            value: kept.value,
+            expectedVersion: 0,
+            expectedRevision: null,
+          });
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+          return services.taskCommands.grant("secret-bring-proof", {
+            secrets: {
+              ...services.secrets.commandFor({ task: task.id }),
+              ...services.secretBrings.commandFor(task.id),
+            },
+          });
+        }),
       { task: TASK, kept: { label: DB.name, value: KEPT_BEFORE } },
     );
     const [bin] = shell.path;
@@ -128,20 +129,22 @@ test("a bring from another tool keeps only the ticked secret, by keys alone", as
     await pressKey(first, "Enter");
     await expect(card).toHaveCount(0);
 
-    const kept = await app.evaluate(async () => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      const view = await services.secrets.view();
-      return {
-        entries: view.entries
-          .map((entry) => ({
-            label: entry.label,
-            environment: entry.environment ?? "",
-            version: entry.version,
-          }))
-          .sort((a, b) => a.label.localeCompare(b.label)),
-        brought: view.history.filter((item) => item.brought).map((item) => item.brought),
-      };
-    });
+    const kept = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const services = core.services;
+        const view = await services.secrets.view();
+        return {
+          entries: view.entries
+            .map((entry) => ({
+              label: entry.label,
+              environment: entry.environment ?? "",
+              version: entry.version,
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+          brought: view.history.filter((item) => item.brought).map((item) => item.brought),
+        };
+      }),
+    );
     expect(kept).toEqual({
       entries: [
         { label: DB.name, environment: "", version: 1 },
@@ -190,25 +193,25 @@ printf '%s' "$VAULT_SESSION" >&2
       { mode: 0o755 },
     );
     const shell = await app.evaluate(
-      async (_electron, { secret, task }) => {
-        const { core } = (globalThis as SecretsJourneyGlobal).secretsJourney;
-        const { services } = core;
-        if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
-        await services.secrets.put({
-          label: secret.name,
-          environment: "",
-          value: secret.value,
-          expectedVersion: 0,
-          expectedRevision: null,
-        });
-        services.tasks.create({ ...task, prompt: task.title, repoId: null });
-        return services.taskCommands.grant("secret-bring-json-proof", {
-          secrets: {
-            ...services.secrets.commandFor({ task: task.id }),
-            ...services.secretBrings.commandFor(task.id),
-          },
-        });
-      },
+      (_electron, { secret, task }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const { services } = core;
+          if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
+          await services.secrets.put({
+            label: secret.name,
+            environment: "",
+            value: secret.value,
+            expectedVersion: 0,
+            expectedRevision: null,
+          });
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+          return services.taskCommands.grant("secret-bring-json-proof", {
+            secrets: {
+              ...services.secrets.commandFor({ task: task.id }),
+              ...services.secretBrings.commandFor(task.id),
+            },
+          });
+        }),
       { secret, task: TASK },
     );
     const bin = shell.path[0];
@@ -249,14 +252,16 @@ printf '%s' "$VAULT_SESSION" >&2
     expect(decode(status.stdout)).toMatchObject({
       bring: { state: "kept", secrets: [{ name: "login", outcome: "kept", ref: "login" }] },
     });
-    const { confirmations, labels } = await app.evaluate(async () => {
-      const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-      const view = await fixture.core.services.secrets.view();
-      return {
-        confirmations: fixture.confirmations,
-        labels: view.entries.map((one) => one.label).sort(),
-      };
-    });
+    const { confirmations, labels } = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+        const view = await core.services.secrets.view();
+        return {
+          confirmations: fixture.confirmations,
+          labels: view.entries.map((one) => one.label).sort(),
+        };
+      }),
+    );
     expect(confirmations).toBe(1);
     expect(labels).toEqual(["login", secret.name]);
     const saved = savedText(userDataDir);

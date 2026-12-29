@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-settings-words-reach",
+      "reason": "The project's own Android check runs only the emulator journeys that open Settings when a change regenerates the Settings words bundle; nothing in the app changes."
+    }
+  ]
+}

@@ -208,13 +208,16 @@ test("two Google accounts each sign in, call Google and sign out on their own ro
       m.integrationsGoogleOtherAccountLead({ account: THIRD_ACCOUNT, row: STAND_IN_ACCOUNT }),
     );
     expect((await googleRows())[0]).toEqual(["google", STAND_IN_ACCOUNT]);
-    await pressKey(
-      offer.getByRole("button", {
-        name: m.integrationsGoogleOtherAccountAdd({ account: THIRD_ACCOUNT }),
-        exact: true,
-      }),
-      "Enter",
-    );
+    const add = offer.getByRole("button", {
+      name: m.integrationsGoogleOtherAccountAdd({ account: THIRD_ACCOUNT }),
+      exact: true,
+    });
+    // The button names the email, which is hidden on screen, so the first
+    // Enter shows it and adds nothing; the next adds the account
+    // (docs/private-details.md, "Showing a detail").
+    await pressKey(add, "Enter");
+    await expect(add).toBeFocused();
+    await pressKey(add, "Enter");
     await expect(offer).toHaveCount(0);
     await expect.poll(googleRows).toEqual([
       ["google", STAND_IN_ACCOUNT],

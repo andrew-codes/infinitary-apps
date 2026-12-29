@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import { STARTER_SLOTS } from "@shared/modelSlots";
 import { describe, expect, it, vi } from "vitest";
+import { liveSwitch } from "../../../tests/helpers/closedRun";
 import { codingSpec } from "../../../tests/helpers/codingSession";
 import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -46,7 +47,7 @@ import { familyOf } from "./usageReport";
  * signs in from the app alone.
  */
 
-const LIVE = process.env.INFINITARY_ANTIGRAVITY_TOOLS_LIVE === "1";
+const LIVE = liveSwitch("INFINITARY_ANTIGRAVITY_TOOLS_LIVE");
 const FAMILY = process.env.INFINITARY_ANTIGRAVITY_LIVE_FAMILY;
 const ACCOUNT_DIR = process.env.INFINITARY_ANTIGRAVITY_LIVE_ACCOUNT_DIR;
 

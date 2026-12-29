@@ -49,6 +49,19 @@ import XCTest
         print("Missing native completion file: result=\(result), wall=\(elapsed)s, cap=\(phoneRequestBudget(budget))s")
     }
 
+    func testASlowReadWaitEndsNearItsBudget() async throws {
+        // Read once a second, a wait that counted 50 ms of each pause ended at its 20 times cap, 10 s here. Under load
+        // the clock counts the processors' share, so the wait may stretch toward the cap but ends before its last pause.
+        let budget: TimeInterval = 0.5
+        let started = ProcessInfo.processInfo.systemUptime
+        var reads = 0
+        let last = try await readPhoneUntil(budget, interval: 1, read: { reads += 1; return reads }, until: { _ in false })
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        XCTAssertEqual(last, reads, "The wait returns its last reading for the journey's failure message")
+        XCTAssertLessThan(elapsed, phoneRequestBudget(budget) - 1, "A wait read once a second must end near its budget, not at its cap")
+        print("Slow read wait: budget=\(budget)s, wall=\(elapsed)s, reads=\(reads)")
+    }
+
     func testFrozenClockStillExpiresAtTheWallCap() {
         let budget: TimeInterval = 0.1
         var clock = PhoneWaitDeadline(budget, graded: false)
@@ -123,6 +136,15 @@ import XCTest
     func testImmediatePredicateIsReadDirectly() {
         // INF-975: a sub-second observation must actually evaluate the predicate.
         XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in true }, object: self, timeout: 0.001), .completed)
+    }
+
+    func testShareDismissTapStaysInsideTheCardsShareSheetOnTheIPad() {
+        // Phone run 50639366578's iPad, upright: the window and the system's popover as XCTest read them, and Share's
+        // sheet as its screenshot measured. The test tapped (41.5, 355), outside Share's sheet, and closed both sheets.
+        let window = CGRect(x: 0, y: 0, width: 834, height: 1210)
+        let sheet = CGRect(x: 127, y: 275, width: 580, height: 660)
+        let popover = CGRect(x: 171.5, y: 710, width: 375, height: 359)
+        XCTAssertEqual(phoneShareDismissPoint(window: window, sheet: sheet, popover: popover), CGPoint(x: 139, y: 889.5))
     }
 }
 

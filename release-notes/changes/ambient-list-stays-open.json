@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "ambient-list-stays-open",
+      "kind": "fix",
+      "area": "settings",
+      "title": "The ambient music list stays open on the way to it",
+      "body": "Moving the pointer from the playing style's name down and to the left into its list no longer closes the list before you can pick a style. While the list is open, the pointer can leave the sound button briefly and come back.",
+      "noPicture": "The list looks the same; only when it closes changes, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

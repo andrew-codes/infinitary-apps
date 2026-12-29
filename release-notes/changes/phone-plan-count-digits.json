@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-plan-count-digits",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A crewmate's plan counts read in one kind of digits in Arabic on the phones",
+      "body": "In the iPhone and Android apps set to Arabic in a region that writes Arabic digits, such as Egypt or Saudi Arabia, a crewmate's summary wrote how many of its plan's steps were done in Latin digits beside the skipped count in Arabic digits. It now writes every count of the plan in your region's digits.",
+      "picture": {
+        "dark": "phone-plan-count-digits-dark.webp",
+        "light": "phone-plan-count-digits-light.webp",
+        "alt": "A crewmate's summary on an Android phone in Arabic: the counts in its Progress row, 8 of 23 and 1 skipped, and at both ends of the plan's line are all in Arabic digits."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

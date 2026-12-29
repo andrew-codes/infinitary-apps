@@ -48,6 +48,7 @@ export async function oneCard(
         gateway: {
           read: (task, input, through) => service.read(task, input, through),
           write: (task, input, through) => service.write(task, input, through, true),
+          ownCall: (task, input, through) => service.ownCall(task, input, through),
           readAsSeat: (input) => service.readAsSeat(input),
           writeAsSeat: (input) => service.writeAsSeat(input),
         },

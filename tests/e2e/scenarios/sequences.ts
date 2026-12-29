@@ -478,16 +478,14 @@ function sequencesFirstmateMove(
               goal: script.now.goal,
               // A pinned model skips the classifier. Keep this reproduction
               // an answer with its real read-only constraint (FI3-793).
-              ...(onClaude
-                ? {
-                    override_model_id: CLAUDE_CREW_MODEL,
-                    constraints: [{ kind: "read-only" }],
-                  }
-                : {}),
+              ...(onClaude ? { constraints: [{ kind: "read-only" }] } : {}),
               user_words: script.ask,
               parent: parentKey,
               ...(script.now.constraints ? { constraints: script.now.constraints } : {}),
-              ...(script.now.captainAsked ? {} : { shape: { internal_step: true } }),
+              shape: {
+                ...(onClaude ? { override_model_id: CLAUDE_CREW_MODEL } : {}),
+                ...(script.now.captainAsked ? {} : { internal_step: true }),
+              },
             },
           },
         ],

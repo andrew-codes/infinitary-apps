@@ -33,6 +33,14 @@ export function cacheWriteLifetime(usage: unknown): CacheLifetime | undefined {
   return undefined;
 }
 
+/** What a request held, from its reply's opening usage: fresh, cache-written and cache-read input. */
+export function requestTokens(usage: unknown): number {
+  const counts = (usage ?? {}) as Record<string, unknown>;
+  return ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+    .map((name) => counts[name])
+    .reduce<number>((sum, count) => sum + (typeof count === "number" ? count : 0), 0);
+}
+
 /**
  * Approved local-cost direction: a provider request ID joins the client's
  * streamed call to its price. A result settles that turn's IDs, so late

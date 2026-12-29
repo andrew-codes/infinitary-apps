@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "discord-events",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Automations and waiting work can listen to Discord",
+      "body": "A connected Discord bot can now start an automation, or let waiting work go on, when a message is posted in a channel or thread you name, from anyone or from one member you pick, when a thread or forum post opens, when someone mentions you or the bot or replies to it, or when you message the bot directly. Infinitary looks every two minutes for messages and every five for threads and mentions, and learns where, who, when and the link, never the words. The bot's own messages never set one off.",
+      "picture": {
+        "dark": "discord-events-dark.webp",
+        "light": "discord-events-light.webp",
+        "alt": "A new automation in Settings → Automation set to When something happens, A message is posted in a channel or thread in Discord, with a channel's ID in its Channel or thread field and an empty From field"
+      },
+      "docsSite": ["integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

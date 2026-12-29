@@ -1,14 +1,11 @@
 package com.getinfinitary.app.journeys
 
-import android.graphics.Rect
-import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import com.getinfinitary.kit.PhoneSession
 import org.json.JSONObject
@@ -63,7 +60,7 @@ class GoogleJourney : Journey() {
         reveal(By.res("google-setup-file"), "The setup shows its file field")
         reveal(By.text("Set up your own Google connection"), "The setup names itself")
         reveal(By.res("google-setup-page"), "The setup opens Google's page")
-        assertFalse("Nothing to keep yet", revealed(By.res("google-setup-keep"), "Keep") { it.isEnabled })
+        assertFalse("Nothing to keep yet", withControl(By.res("google-setup-keep"), "Keep") { it.isEnabled })
         picture("google-setup")
         typeInto(By.res("google-setup-file"), "client_id=1", hidden = true)
         press(By.res("google-setup-keep").enabled(true))
@@ -112,7 +109,9 @@ class GoogleJourney : Journey() {
         // The browser's own return reaches the computer through the phone, though the app has been away longer than the
         // connection is usually kept; back in the app, the row names who it is.
         leaveAndComeBack {
-            SystemClock.sleep(PhoneSession.AWAY_KEEP_MS + 5_000)
+            CardNodes.staysTrue(PhoneSession.AWAY_KEEP_MS + 5_000, "The app came back before the browser returned") {
+                resumedActivity() == null
+            }
             assertEquals("The browser hears the sign-in's own page", 200, browse(approved.getString("address")))
         }
         val signedIn = wordsOf(account, "The row names the account", 30_000)
@@ -155,7 +154,7 @@ class GoogleJourney : Journey() {
         typeInto(By.res("google-paste"), again.getString("address"))
         press(By.res("google-paste-send").enabled(true))
         // The stand-in's client in Testing brings back the date it stops, a line that outranks the Drive line.
-        if (!waitUntil(30_000) { textOf(line)?.startsWith("Stops ") == true }) fail("The row never named the day Google stops\n${dump()}")
+        if (!CardNodes.waitUntil(30_000) { textOf(line)?.startsWith("Stops ") == true }) fail("The row never named the day Google stops\n${dump()}")
         assertTrue(wordsOf(account, "The row still names the account").contains(who))
         assertFalse(googleState().getBoolean("withoutDrive"))
         picture("google-signed-in")
@@ -186,7 +185,7 @@ class GoogleJourney : Journey() {
         picture("google-service-off")
         press(next)
         leaveAndComeBack {}
-        if (!waitUntil(30_000) { textOf(By.res("google-client-detail"))?.startsWith("Google has not switched it on yet") == true }) {
+        if (!CardNodes.waitUntil(30_000) { textOf(By.res("google-client-detail"))?.startsWith("Google has not switched it on yet") == true }) {
             fail("The row never said it waits for Google\n${dump()}")
         }
         picture("google-service-waiting")
@@ -208,7 +207,7 @@ class GoogleJourney : Journey() {
         reveal(By.res("google-waiting"), "The new row waits for the browser")
         val secondApproved = home("google-approve")
         assertEquals("The browser hears the second sign-in's own page", 200, browse(secondApproved.getString("address")))
-        if (!waitUntil(30_000) { googleState().getJSONArray("rows").length() == 2 }) fail("The second account never got its row\n${dump()}")
+        if (!CardNodes.waitUntil(30_000) { googleState().getJSONArray("rows").length() == 2 }) fail("The second account never got its row\n${dump()}")
         val rows = googleState().getJSONArray("rows")
         assertEquals(listOf(who, secondWho), (0 until rows.length()).map { rows.getJSONObject(it).getString("account") })
         val secondRow = "google-row-${rows.getJSONObject(1).getString("id")}"
@@ -263,7 +262,7 @@ class GoogleJourney : Journey() {
         )
         picture("home-update-confirm")
         tap(By.res("home-update-confirm"))
-        if (!waitUntil(20_000) { textOf(By.res("home-update-line"))?.startsWith("Saving work on Test Mac mini.") == true }) {
+        if (!CardNodes.waitUntil(20_000) { textOf(By.res("home-update-line"))?.startsWith("Saving work on Test Mac mini.") == true }) {
             fail("After Update the line never said the computer saves its work\n${dump()}")
         }
         requireVisible(By.res("home-update-later"), "While it saves, Update later is offered")
@@ -291,7 +290,7 @@ class GoogleJourney : Journey() {
     private fun switchHome(command: String) {
         val before = readings().getInt("connections")
         home(command)
-        if (!waitUntil(OUT_OF_REACH_MS + REACH_MS) { readings().getInt("connections") > before }) {
+        if (!CardNodes.waitUntil(OUT_OF_REACH_MS + REACH_MS) { readings().getInt("connections") > before }) {
             fail("After $command, the phone never reached the test home again\n${dump()}")
         }
         reach()
@@ -300,7 +299,7 @@ class GoogleJourney : Journey() {
 
     private fun updateLineSays(words: String) {
         var said: String? = null
-        if (!waitUntil(20_000) { textOf(By.res("home-update-line")).also { said = it } == words }) {
+        if (!CardNodes.waitUntil(20_000) { textOf(By.res("home-update-line")).also { said = it } == words }) {
             fail("The line under the message box never said \"$words\": \"$said\"\n${dump()}")
         }
     }
@@ -308,8 +307,7 @@ class GoogleJourney : Journey() {
     /**
      * Finds `selector` in the sheet that holds it, scrolling the sheet's page by its accessibility action, as a screen
      * reader does: a small phone shows only part of the setup and the notice, and a swipe at the page's top would drag
-     * the sheet itself down and close it. What it returns can still move or be drawn again, so a press or a read of it
-     * goes through `revealed`.
+     * the sheet itself down and close it. Both reads and presses use `withLatest` in case the page redraws the node.
      */
     private fun reveal(selector: BySelector, why: String = "$selector", timeout: Long = WAIT_MS): UiObject2 {
         val deadline = SystemClock.uptimeMillis() + timeout
@@ -319,10 +317,10 @@ class GoogleJourney : Journey() {
             val page = PAGES.firstOrNull { pageNode(it) != null }
             if (page != null) {
                 for (forward in listOf(true, false)) {
-                    repeat(MOST_SCROLLS) {
+                    for (step in 0 until MOST_SCROLLS) {
                         // Read before each scroll, since a scroll from where `selector` already shows carries it back out.
                         device.findObject(selector)?.let { return it }
-                        if (!scrollPage(page, forward)) return@repeat
+                        if (pageNode(page)?.let { CardNodes.scroll(it, forward) } != true) break
                     }
                 }
             }
@@ -333,34 +331,13 @@ class GoogleJourney : Journey() {
         }
     }
 
-    /**
-     * Uses what `selector` names once two readings in a row of where it stands agree, as the iPhone's
-     * `waitForSteadyTarget` waits: a press on a moving page only stops it. Each reading reveals it again, so one the page
-     * carried back out of view is scrolled to once more and one drawn again is found again. UiAutomator throws
-     * StaleObjectException before it reads, types into or touches a node that is gone
-     * (`UiObject2.getAccessibilityNodeInfo`), so `use` never takes effect twice.
-     */
-    private fun <T> revealed(selector: BySelector, why: String, timeout: Long = WAIT_MS, use: (UiObject2) -> T): T {
-        var target = reveal(selector, why, timeout)
-        var last: Rect? = null
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (true) {
-            try {
-                val now = target.visibleBounds
-                if (now == last) return use(target)
-                last = now
-            } catch (gone: StaleObjectException) {
-                last = null
-            }
-            if (SystemClock.uptimeMillis() > deadline) fail("Never held still: $why\n${dump()}")
-            SystemClock.sleep(READING_MS)
-            target = reveal(selector, why)
-        }
-    }
+    private fun <T> withControl(selector: BySelector, why: String, timeout: Long = WAIT_MS, use: (UiObject2) -> T): T =
+        withLatest(why, timeout, find = { reveal(selector, why, timeout) }) { use(it.whenStill()) }
 
-    private fun press(selector: BySelector, timeout: Long = WAIT_MS) = revealed(selector, "something to press: $selector", timeout) { it.click() }
+    private fun press(selector: BySelector, timeout: Long = WAIT_MS) =
+        withLatest("$selector", timeout, find = { reveal(selector, timeout = timeout) }) { it.tapWhenStill() }
 
-    private fun wordsOf(selector: BySelector, why: String, timeout: Long = WAIT_MS): String = revealed(selector, why, timeout) { it.text.orEmpty() }
+    private fun wordsOf(selector: BySelector, why: String, timeout: Long = WAIT_MS): String = withControl(selector, why, timeout) { it.text.orEmpty() }
 
     private fun pageNode(tag: String): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
@@ -372,45 +349,11 @@ class GoogleJourney : Journey() {
         return instrumentation.uiAutomation.windows.firstNotNullOfOrNull { find(it.root) }
     }
 
-    /**
-     * Scrolls the page a step and waits until it has moved and stopped; false at the page's end. The action returns
-     * before the frame that moves the page, on a busy emulator more than half a second before it, and until then the page
-     * stands still where it was. `waitForIdle` does not wait for that frame: it waits for accessibility events to end, and
-     * Compose sends none while UiAutomator is the only listener (`AndroidComposeViewAccessibilityDelegateCompat.isEnabled`).
-     */
-    private fun scrollPage(tag: String, forward: Boolean): Boolean {
-        val start = placesOn(tag)
-        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        if (pageNode(tag)?.performAction(action) != true) return false
-        val deadline = SystemClock.uptimeMillis() + SCROLL_MS
-        var last = start
-        while (SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(READING_MS)
-            val now = placesOn(tag)
-            if (now != start && now == last) break
-            last = now
-        }
-        return true
-    }
-
-    /** Where each part of the page stands now, read past the nodes an earlier read kept. */
-    private fun placesOn(tag: String): List<Rect> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) instrumentation.uiAutomation.clearCache()
-        val places = mutableListOf<Rect>()
-        fun walk(node: AccessibilityNodeInfo?) {
-            node ?: return
-            places += Rect().also(node::getBoundsInScreen)
-            for (index in 0 until node.childCount) walk(node.getChild(index))
-        }
-        walk(pageNode(tag))
-        return places
-    }
-
     private fun googleState(): JSONObject = home("google-state", method = "GET")
 
     /** Waits until the computer opened its `count`th sign-in page for this phone. */
     private fun awaitPage(count: Int) {
-        if (!waitUntil(20_000) { googleState().getInt("pages") >= count }) fail("The computer never opened sign-in page $count\n${dump()}")
+        if (!CardNodes.waitUntil(20_000) { googleState().getInt("pages") >= count }) fail("The computer never opened sign-in page $count\n${dump()}")
     }
 
     /**
@@ -418,7 +361,7 @@ class GoogleJourney : Journey() {
      * does once the browser shows. An emulator with no browser leaves the app in front, where Back is not pressed.
      */
     private fun returnToApp() {
-        SystemClock.sleep(BROWSER_MS)
+        device.wait(androidx.test.uiautomator.Until.gone(By.pkg(PACKAGE).depth(0)), BROWSER_MS)
         repeat(4) {
             if (waitFor(section, 2_000) != null) return
             back()
@@ -447,7 +390,7 @@ class GoogleJourney : Journey() {
      * puts the browser away whichever opened it, and the launcher's icon brings the app back.
      */
     private fun leaveAndComeBack(there: () -> Unit) {
-        SystemClock.sleep(BROWSER_MS)
+        device.wait(androidx.test.uiautomator.Until.gone(By.pkg(PACKAGE).depth(0)), BROWSER_MS)
         device.pressHome()
         waitForStop()
         there()
@@ -480,31 +423,22 @@ class GoogleJourney : Journey() {
 
     private fun lineSays(words: String) {
         var said: String? = null
-        if (!waitUntil(20_000) { textOf(line).also { said = it } == words }) fail("The row's line never said \"$words\": \"$said\"\n${dump()}")
+        if (!CardNodes.waitUntil(20_000) { textOf(line).also { said = it } == words }) fail("The row's line never said \"$words\": \"$said\"\n${dump()}")
     }
 
     /** Sets a field's words; a hidden field draws dots, so only a shown one is read back. */
     private fun typeInto(field: BySelector, words: String, hidden: Boolean = false) {
-        revealed(field, "$field") { it.text = words }
-        if (!hidden && !waitUntil(5_000) { textOf(field) == words }) fail("$field never took the words\n${dump()}")
+        withControl(field, "$field") { it.text = words }
+        if (!hidden && !CardNodes.waitUntil(5_000) { textOf(field) == words }) fail("$field never took the words\n${dump()}")
         // The keyboard can cover the buttons under the field on a small screen; Back with no keyboard would close the sheet.
         val keyboard = { instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
         if (keyboard()) {
             back()
-            waitUntil(5_000) { !keyboard() }
+            CardNodes.waitUntil(5_000) { !keyboard() }
         }
     }
 
     private fun textOf(selector: BySelector): String? = runCatching { waitFor(selector, 1_000)?.text }.getOrNull()
-
-    private fun waitUntil(timeout: Long, fact: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(fact).getOrDefault(false)) return true
-            SystemClock.sleep(200)
-        }
-        return false
-    }
 
     private companion object {
         /** Long enough for the browser to take the front once it opens, so Back reaches it and not the app. */
@@ -512,9 +446,5 @@ class GoogleJourney : Journey() {
         /** The pages a Google step can sit in, innermost first: the setup, the notice, then Settings itself. */
         val PAGES = listOf("google-setup", "google-notice", "settings-sheet")
         const val MOST_SCROLLS = 12
-        /** How far apart two readings of a place are taken; two that agree mean it has stopped moving. */
-        const val READING_MS = 200L
-        /** The longest a scroll is waited for; a scroll that never moves the page leaves the find after it to say so. */
-        const val SCROLL_MS = 5_000L
     }
 }

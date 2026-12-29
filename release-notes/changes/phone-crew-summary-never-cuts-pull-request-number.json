@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-crew-summary-never-cuts-pull-request-number",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A crewmate's summary on a phone never cuts the pull request number",
+      "body": "In the iPhone, iPad and Android apps, a crewmate's summary keeps the pull request's number, such as #612, whole beside every state of its checks and their time. When the row is too narrow, the model's name gets shorter, and only then do the checks' words end in an ellipsis. Before, failed or running checks could cut the number or hide it in languages such as Russian, German, French, Spanish and Portuguese (Brazil).",
+      "picture": {
+        "dark": "phone-crew-summary-never-cuts-pull-request-number-dark.webp",
+        "light": "phone-crew-summary-never-cuts-pull-request-number-light.webp",
+        "alt": "The foot of a crewmate's summary on an Android phone in German. The model name ends in an ellipsis beside its level, and pull request #612 shows whole beside its checks, fehlgeschlagen nach 12 Min."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out the foot of a crewmate's summary; only that layout changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

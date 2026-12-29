@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-crew-summary-keeps-pull-request-number",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Android keeps the pull request number whole in a crewmate's summary",
+      "body": "In the Android app, a crewmate's summary keeps the pull request's number, such as #612, whole beside its checks, as the iPhone does. The model's name now gives way first and ends in an ellipsis. Before, the number was cut in languages whose words for the checks run long, such as German, Spanish, Polish, Portuguese (Brazil), Russian, Vietnamese and Chinese.",
+      "picture": {
+        "dark": "android-crew-summary-keeps-pull-request-number-dark.webp",
+        "light": "android-crew-summary-keeps-pull-request-number-light.webp",
+        "alt": "A crewmate's summary on an Android phone in Portuguese (Brazil). At its foot, the model name gpt-6.1-terra ends in an ellipsis beside its level, and pull request #612 shows whole beside its checks, aprovado em 14 min."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out the foot of a crewmate's summary; only that layout changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

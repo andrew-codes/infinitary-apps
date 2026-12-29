@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "merge-pass-reads-short",
+      "kind": "improvement",
+      "area": "projects",
+      "title": "The app pauses less after a restart while approved changes wait to merge",
+      "body": "While your approved changes wait in a project's batch, the app checks each one's merge decision. It now keeps the words you sent each crewmate between restarts, so the first check after the app starts no longer reads every crewmate's whole conversation again. Each later check also reads less, so your window and phone answer without the pauses this caused. A check still reads again as soon as a conversation moves or you send its crewmate a new message.",
+      "noPicture": "Nothing on screen changes; the merge check reaches the same decisions behind the same view.",
+      "provenance": {
+        "origin": "change"
+      },
+      "noDocsSite": "No docs site page describes how the merge check reads a crewmate's conversation, and every view shows the same as before."
+    }
+  ]
+}

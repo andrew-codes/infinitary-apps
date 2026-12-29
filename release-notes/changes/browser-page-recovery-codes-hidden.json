@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "browser-page-recovery-codes-hidden",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate no longer reads the recovery codes a page shows after you hand its browser back",
+      "body": "When you take control of a task's browser and leave it on a page of recovery or backup codes, the crewmate now reads each code as hidden and takes no picture of the page. Infinitary tells the codes by the page's own English words, such as \"recovery codes\" or \"backup codes\", so codes a page does not name that way can still be read.",
+      "noPicture": "No screen changes: only what a crewmate reads from the page changes.",
+      "noDocsSite": "The docs site does not describe which words on a page are hidden from the crewmate.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

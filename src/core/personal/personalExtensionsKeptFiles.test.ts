@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -34,6 +35,8 @@ describe("PersonalExtensions and a panel's kept files", () => {
   // draft left behind, and with the Settings purge.
   const REPORT = realpathSync("tests/fixtures/pdf/boiler-service-report.pdf");
   const REPORT_SHA = createHash("sha256").update(readFileSync(REPORT)).digest("hex");
+  /** All a folder holds once its panel kept the report: the copy, its index and its time. */
+  const KEPT_REPORT = [`${REPORT_SHA}.file`, "kept-at.json", "kept.json"];
   const KEEPER = [
     'import type { ServerContext } from "@infinitary/contracts";',
     "export const actions = {",
@@ -95,6 +98,66 @@ describe("PersonalExtensions and a panel's kept files", () => {
     }
   });
 
+  // INF-18864: of the folders the purge removes for panels, the first that refused stopped it there
+  // and left every panel off the rail. Every set of the three, each with two panels' folders stuck
+  // in it, both of them said, and a third panel's between them.
+  it("purges past every set of its folders that refuse removal, says which, and loads the panels again", async () => {
+    const h = await harness();
+    const copies = keptRoot(h);
+    const kept = keptFiles(copies);
+    const added = join(h.workspaceDir, "..", "installed-cache");
+    const roots = [copies, h.cacheRoot, added];
+    const PANELS = ["bilge", "hull", "rivets"];
+    const VERSION = "0f3a9c2e5b7d1846";
+    const stuckIn = (root: string) =>
+      ["bilge", "rivets"].map((panel) => join(root, panel, root === copies ? "" : VERSION));
+    const plant = async () => {
+      for (const panel of PANELS) {
+        await kept.keep(panel, REPORT);
+        for (const cache of [h.cacheRoot, added]) {
+          mkdirSync(join(cache, panel, VERSION), { recursive: true });
+          writeFileSync(join(cache, panel, VERSION, "panel.mjs"), "export default () => null;\n");
+        }
+      }
+    };
+    const left = () => roots.map((root) => PANELS.filter((panel) => existsSync(join(root, panel))));
+    const service = await PersonalExtensions.start({
+      ...h,
+      watch: false,
+      keptFiles: kept,
+      installed: { dir: join(h.workspaceDir, "..", "plugins"), cacheRoot: added, list: () => [] },
+    });
+    try {
+      h.write("clock/panel.tsx", PANEL);
+      commitAll(h.workspaceDir);
+      await service.refresh();
+      for (let set = 0; set < 2 ** roots.length; set += 1) {
+        const refusing = roots.filter((_, place) => set & (1 << place));
+        const stuck = refusing.flatMap(stuckIn);
+        await plant();
+        for (const folder of stuck) chmodSync(folder, 0o500);
+        const refusals = await service.purge();
+        const stayed = left();
+        for (const folder of stuck) chmodSync(folder, 0o700);
+
+        expect(stayed).toEqual(
+          roots.map((root) => (refusing.includes(root) ? ["bilge", "rivets"] : [])),
+        );
+        const said = refusals.map((refusal) => (refusal as Error).message);
+        expect(stuck.filter((folder) => said.some((words) => words.includes(folder)))).toEqual(
+          stuck,
+        );
+        const version = service.snapshot().extensions[0]?.frame?.version ?? "";
+        const served = service.framePanelDir("yours", "clock", version) ?? "";
+        expect(existsSync(join(served, "panel.mjs"))).toBe(true);
+      }
+      expect(await service.purge()).toEqual([]);
+      expect(left()).toEqual([[], [], []]);
+    } finally {
+      service.dispose();
+    }
+  });
+
   it("lets a draft's copies go when its build ends, and a draft's left behind when the app starts", async () => {
     const h = await harness();
     const root = keptRoot(h);
@@ -105,7 +168,7 @@ describe("PersonalExtensions and a panel's kept files", () => {
     const service = await PersonalExtensions.start({ ...h, watch: false, keptFiles: kept });
     try {
       expect(held(root, "left%23draft")).toEqual([]);
-      expect(held(root, "left")).toEqual([`${REPORT_SHA}.file`, "kept.json"]);
+      expect(held(root, "left")).toEqual(KEPT_REPORT);
 
       h.write("clock/panel.tsx", PANEL);
       h.write("clock/server.ts", KEEPER);
@@ -118,11 +181,11 @@ describe("PersonalExtensions and a panel's kept files", () => {
       expect(await service.invoke("clock", "keep", REPORT, { draft: true })).toMatchObject({
         ok: true,
       });
-      expect(held(root, "clock%23draft")).toEqual([`${REPORT_SHA}.file`, "kept.json"]);
+      expect(held(root, "clock%23draft")).toEqual(KEPT_REPORT);
 
       await service.commitTurn("t-live", "The clock keeps a report.");
       await until(() => held(root, "clock%23draft").length === 0);
-      expect(held(root, "left")).toEqual([`${REPORT_SHA}.file`, "kept.json"]);
+      expect(held(root, "left")).toEqual(KEPT_REPORT);
     } finally {
       service.dispose();
     }

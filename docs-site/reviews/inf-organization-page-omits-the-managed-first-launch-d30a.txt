@@ -1,0 +1,11 @@
+reviewed ar/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed de/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed es/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed fr/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed ja/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed ko/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed pt-br/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed ru/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed vi/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed zh-hans/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5
+reviewed zh-hant/manage-in-your-organization.md #what-people-see-on-a-managed-computer read=4da4e3b42c41b2de lines=fab813c0,a1df4c0e,19966ba5

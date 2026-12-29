@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "open-card-digest-kept",
+      "reason": "The first mate's context keeps each open card's 200-character digest between reads and strips a card's markup again only once its body changed; the context's words are unchanged, it takes less processor time, and no effect a person notices is established."
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   fileSizeWords,
   PASTED_TEXT_NAME,
@@ -9,6 +10,7 @@ import {
   stripControlChars,
 } from "@shared/attachments";
 import { cutText, cutTextEnd } from "@shared/textCut";
+import { removePastRefusals } from "./removePastRefusals";
 
 /**
  * The shared message-length ceiling (captain decision, 2026-09-04, following
@@ -20,6 +22,8 @@ import { cutText, cutTextEnd } from "@shared/textCut";
  * needs to act correctly is silently dropped.
  */
 export const MESSAGE_EXCERPT_LIMIT = 10_000;
+
+const FALLBACK_DIR_NAME = "infinitary-overflow";
 
 let overflowDir: string | undefined;
 
@@ -33,7 +37,7 @@ export function initOverflowDir(dir: string): void {
 }
 
 function dirFor(): string {
-  return overflowDir ?? join(tmpdir(), "infinitary-overflow");
+  return overflowDir ?? join(tmpdir(), FALLBACK_DIR_NAME);
 }
 
 /**
@@ -55,6 +59,8 @@ export function capWithOverflow(
     keep?: "head" | "tail";
     force?: boolean;
     onFile?: (path: string) => void;
+    /** Name the file by its text, so capping the same text again writes that one file again. */
+    byContent?: boolean;
     /** Return the text as long as the capped one would be, writing no file. */
     measure?: boolean;
   } = {},
@@ -62,7 +68,12 @@ export function capWithOverflow(
   const { limit = MESSAGE_EXCERPT_LIMIT, keep = "head" } = opts;
   if (text.length <= limit && !opts.force) return text;
   const dir = dirFor();
-  const file = join(dir, `${tag}-${opts.measure ? "00000000" : randomUUID().slice(0, 8)}.txt`);
+  const id = opts.byContent
+    ? createHash("sha256").update(text).digest("hex").slice(0, 32)
+    : opts.measure
+      ? "00000000"
+      : randomUUID().slice(0, 8);
+  const file = join(dir, `${tag}-${id}.txt`);
   if (!opts.measure) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, text, { encoding: "utf8", mode: 0o600 });
@@ -77,15 +88,61 @@ export function capWithOverflow(
 /**
  * A stable overflow path for a caller that spills incrementally (a job's
  * live stdout/stderr) instead of once at the end. `id` should be unique per
- * source (a job id) so repeated calls target the same file.
+ * source (a job id) so repeated calls target the same file. `dir` stands in
+ * for the app's own folder, for a text kept with its task.
  */
-export function overflowFilePath(tag: string, id: string): string {
-  return join(dirFor(), `${tag}-${id}.txt`);
+export function overflowFilePath(tag: string, id: string, dir = dirFor()): string {
+  return join(dir, `${tag}-${id}.txt`);
 }
 
 export function appendOverflow(file: string, chunk: string): void {
-  mkdirSync(dirFor(), { recursive: true });
-  appendFileSync(file, chunk, "utf8");
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  appendFileSync(file, chunk, { encoding: "utf8", mode: 0o600 });
+}
+
+/** What a text the captain pasted or dropped is named by, whose message names it by its sha256 too. */
+export const PASTED_TEXT_TAG = "pasted-text";
+
+/** What a long command output's file is named by, before its job's id. */
+export const JOB_OUTPUT_TAG = "job-output";
+
+/**
+ * Removes the command output that earlier versions wrote to the system's
+ * temporary folder on a computer that runs work. No file there says whose
+ * task it was, so a purge cannot pick them out, and nothing writes there
+ * now (docs/task-retention.md, "Long texts in the overflow folder").
+ */
+export async function removeEarlierCommandOutput(): Promise<void> {
+  const dir = join(tmpdir(), FALLBACK_DIR_NAME);
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  for (const name of names)
+    if (name.startsWith(`${JOB_OUTPUT_TAG}-`)) await rm(join(dir, name), { force: true });
+}
+
+/**
+ * The Settings purge's removal of every file here: each holds words of a
+ * task, a message or a command's output, and the purge takes every record
+ * that names one (docs/task-retention.md, "Long texts in the overflow
+ * folder"). Only the files listed as it starts go, so one written for a
+ * message sent while they go stays. Each is tried; the answer is the refusals.
+ */
+export async function removeOverflowFiles(): Promise<unknown[]> {
+  const dir = dirFor();
+  const refusals: unknown[] = [];
+  let names: string[] = [];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") refusals.push(error);
+  }
+  for (const name of names) refusals.push(...(await removePastRefusals(join(dir, name))));
+  return refusals;
 }
 
 /**
@@ -202,7 +259,7 @@ export function withPastedFiles(
     text,
     ...files.map((file) => {
       const name = file.name ? safeDisplayName(file.name) : "";
-      const capped = capWithOverflow(file.text, "pasted-text", {
+      const capped = capWithOverflow(file.text, PASTED_TEXT_TAG, {
         limit: preview,
         force: true,
         onFile: (path) =>

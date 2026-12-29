@@ -20,9 +20,14 @@ export type ChecksMode = "local" | "ci";
 export type HeavyCheck = "journeys" | "phone" | "replay-gate" | "typecheck" | "lint";
 
 const DISPATCHES = "POST /repos/{owner}/{repo}/actions/workflows";
+/**
+ * A push's proof is this check on GitHub, never a local run (INF-16644's
+ * answer, the captain's pick "The branch check's code checks on GitHub";
+ * docs/testing.md, "A push's proof"), so the route names no local command.
+ */
 const PULL_REQUEST_CHECKS =
-  "push your branch: its check \"Branch push · Code checks (Linux)\" (ci.yml's code-checks job) runs it. " +
-  `Before a pull request exists, start ci.yml on your branch: ${DISPATCHES}/ci.yml/dispatches with {"ref":"<branch>"}.`;
+  "push your branch: its check \"Branch push · Code checks (Linux)\" (ci.yml's code-checks job) runs it, and that run is the push's proof. " +
+  `A branch no push checks, or one built on a batch's or practice version, whose check runs only the release notes check and pnpm check of its code checks, starts ci.yml on itself once that check has ended, since the request cancels a running one: ${DISPATCHES}/ci.yml/dispatches with {"ref":"<branch>"}.`;
 const ROUTES: Record<HeavyCheck, { name: string; route: string }> = {
   journeys: {
     name: "A committed journey",
@@ -33,7 +38,7 @@ const ROUTES: Record<HeavyCheck, { name: string; route: string }> = {
   },
   phone: {
     name: "The phone check",
-    route: `start phone.yml on your branch: ${DISPATCHES}/phone.yml/dispatches with {"ref":"<branch>","inputs":{"affected":"true"}}. Every part on a branch also needs task and reason inputs (INF-2576). A pull request does not run it (INF-2139).`,
+    route: `start phone.yml on your branch: ${DISPATCHES}/phone.yml/dispatches with {"ref":"<branch>","inputs":{"affected":"true"}}. Every part on a branch also needs task and reason inputs (INF-2576). On a tmp/ diagnostic branch, name parts and device, or give task and reason for a sweep. A pull request does not run it (INF-2139).`,
   },
   "replay-gate": {
     name: "The replay gate",
@@ -41,11 +46,11 @@ const ROUTES: Record<HeavyCheck, { name: string; route: string }> = {
   },
   typecheck: {
     name: "The typecheck",
-    route: `run \`pnpm check:changed\` to typecheck here along with the quick lint; the full check is ${PULL_REQUEST_CHECKS}`,
+    route: PULL_REQUEST_CHECKS,
   },
   lint: {
     name: "The lint",
-    route: `run \`pnpm check:changed\` to lint your changed files, check the generated files and typecheck here; the full lint is ${PULL_REQUEST_CHECKS}`,
+    route: PULL_REQUEST_CHECKS,
   },
 };
 

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "github-thanks-for-shipped-fixes",
+      "reason": "Repository automation: a GitHub workflow of this project thanks outside reporters and contributors once their work ships. The app does not change."
+    }
+  ]
+}

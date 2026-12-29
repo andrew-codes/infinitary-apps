@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "panel-titles-in-your-language",
+      "kind": "fix",
+      "area": "settings",
+      "title": "The side panels' titles read in your language",
+      "body": "When Infinitary speaks a language other than English, the titles of its own side panels (Activity, Tasks, Knowledge, Automation and Batches) read in that language on the panels' headers, on the rails and in Settings → Panels. Before, they were always in English.",
+      "noPicture": "Only the words of the panel titles change; the panels keep their place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

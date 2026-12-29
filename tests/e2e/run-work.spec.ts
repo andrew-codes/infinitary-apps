@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -8,8 +7,11 @@ import { readInstalled } from "../../src/core/helper/background";
 import { helperWords } from "../../src/core/helper/words";
 import { WorkingCopies } from "../../src/core/helper/workingCopies";
 import { HERE } from "../../src/shared/deviceNames";
+import { pauseMark } from "../helpers/pauseMark";
+import { processTable } from "../helpers/processTable";
 import { builtAppDir } from "./launch";
-import { endRunWork, home, ME, THIS_MAC, user, work } from "./runWork";
+import { endRunWork, home, ME, RUN_START_TIMEOUT_MS, THIS_MAC, user, work } from "./runWork";
+import { MAC_ONLY_TAG } from "./tags";
 import { seedRetainedAccountDirectory } from "./workFixtures";
 
 /**
@@ -43,10 +45,11 @@ function expectedHome(dataDir: string): string[] {
  * is not one of them.
  */
 function chromiumProcesses(pid: number | undefined): string[] {
-  return execFileSync("ps", ["-A", "-o", "ppid=,command="], { encoding: "utf8" })
-    .split("\n")
-    .map((row) => row.trim().match(/^(\d+)\s.*--type=(\S+)/))
-    .flatMap((match) => (match && Number(match[1]) === pid ? [match[2] ?? ""] : []))
+  return processTable()
+    .flatMap((row) => {
+      const type = row.ppid === pid ? /.*--type=(\S+)/.exec(row.command)?.[1] : undefined;
+      return type === undefined ? [] : [type];
+    })
     .filter((type) => type !== "zygote");
 }
 
@@ -89,7 +92,9 @@ test("the app joins a home from Terminal with a typed yes, runs its work with no
 
   const running = work(["run"], me.env);
   await test.step("it stays in reach as one process, and a second one is refused", async () => {
-    await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+    await expect
+      .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+      .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
     // Nothing is drawn and the connection is Node's own, so Chromium starts
     // no graphics or network process beside it (docs/helper.md).
     expect(chromiumProcesses(running.child.pid)).toEqual([]);
@@ -112,6 +117,27 @@ test("the app joins a home from Terminal with a typed yes, runs its work with no
   });
 });
 
+// INF-17278's approved plan: "the server on a computer that runs work" withdraws its permission to
+// be paused too, as the home's run does (run-command.spec.ts). Its notes go to its work.log.
+test("on a Mac, macOS may not pause the app running work when memory runs out, and its log says so", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.skip(process.platform !== "darwin", "only macOS pauses a program that allows it");
+  const at = await home(ME.uid + 1);
+  const me = user();
+  expect(await work(["join", await at.link()], me.env, "yes\n").exited).toBe(0);
+  const running = work(["run"], me.env);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect.poll(() => pauseMark(running.child.pid ?? 0)).toBe(0);
+  await expect
+    .poll(() => readFileSync(join(me.dataDir, "work.log"), "utf8"))
+    .toContain(
+      "[pause] macOS may not pause this server when memory runs out (mark 0x400 before, 0x0 after)",
+    );
+});
+
 test("the home's address changes: a new command finds it as the same computer, and after the home removed it joins it anew", async () => {
   const at = await home(ME.uid + 1);
   const me = user();
@@ -125,7 +151,9 @@ test("the home's address changes: a new command finds it as the same computer, a
   expect(await joined.exited).toBe(0);
   const [device] = at.pairing.list();
   const first = agent();
-  await expect.poll(first.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(first.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
 
   await test.step("stranded where the home was, a new command finds it where it is now", async () => {
     await at.move();
@@ -150,7 +178,9 @@ test("the home's address changes: a new command finds it as the same computer, a
       deviceId: device?.id,
     });
     const back = agent();
-    await expect.poll(back.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+    await expect
+      .poll(back.lines, { timeout: RUN_START_TIMEOUT_MS })
+      .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   });
 
   await test.step("removed there while out of reach, a new command removes what was set up here and joins it anew", async () => {
@@ -190,7 +220,9 @@ test("its home gone for good, a new home's command asks to leave it, and on a ye
   writeFileSync(join(dir, "only-copy.txt"), "unique uncommitted work\n");
   seedRetainedAccountDirectory(me.dataDir);
   const first = agent();
-  await expect.poll(first.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(first.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   await gone.gone();
   await expect.poll(() => first.lines().at(-1)).toBe(helperWords.quit(THIS_MAC, "MacBook Pro")[0]);
   const at = await home(ME.uid + 1);
@@ -236,7 +268,9 @@ test("its home gone for good, a new home's command asks to leave it, and on a ye
       deviceId: listed?.id,
     });
     const back = agent();
-    await expect.poll(back.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+    await expect
+      .poll(back.lines, { timeout: RUN_START_TIMEOUT_MS })
+      .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   });
 });
 
@@ -358,7 +392,7 @@ for (const removal of ["from-home", "in-reach"] as const) {
         } else {
           const running = work(["run"], me.env);
           await expect
-            .poll(running.lines)
+            .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
             .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
           at.pairing.remove(at.pairing.list()[0]?.id ?? "");
           expect(await running.exited).toBe(0);

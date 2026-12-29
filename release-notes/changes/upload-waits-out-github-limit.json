@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "upload-waits-out-github-limit",
+      "reason": "Only how the release workflow uploads a build changes: it waits when GitHub's rate limit is spent instead of failing; the app is unchanged."
+    }
+  ]
+}

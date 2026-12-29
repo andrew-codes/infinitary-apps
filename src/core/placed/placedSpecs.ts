@@ -12,6 +12,7 @@ import {
   contractChange,
 } from "../connection/contractChanges";
 import { GENERATE_IMAGE_TOOL_NAME } from "../pi/generateImageTool";
+import { GENERATE_VIDEO_TOOL_NAME } from "../pi/generateVideoTool";
 import { compactionNow } from "../session/compaction";
 import type { SessionBackend, SessionShape, SessionSpec } from "../session/session";
 import { sameNames } from "../session/workRecovery";
@@ -48,12 +49,40 @@ export function runbooksThere(
 
 /** A computer that opens a session at the Max reasoning level (`reasoning-max.md`). */
 const REASONING_ABOVE_XHIGH = contractChange("reasoning-max");
+/** A computer that sends a crew conversation's requests at Persistent (`persistent-reasoning.md`). */
+export const PERSISTENT_REASONING = contractChange("persistent-reasoning");
 /** A computer that serves the routed `web_search` and takes `providerSearch` (`web-search-list.md`). */
 const WEB_SEARCH_LIST = contractChange("web-search-list");
 
 const BROWSER_POLICY = contractChange("task-browser-policy");
 /** A computer that builds an unsafe data reader's fence (`fenced-reader.md`). */
 export const FENCED_READER = contractChange("fenced-reader");
+/** A computer that opens a task's container for its commands (`project-runs-in.md`). */
+export const PROJECT_RUNS_IN = contractChange("project-runs-in");
+/** A computer that serves a crewmate the app's commands in its shell (`app-tool-commands.md`). */
+export const SERVES_APP_COMMANDS = contractChange("app-tool-commands");
+/** A computer that serves them through a command tool over the tools it holds (`app-command-tool.md`). */
+const SERVES_COMMAND_TOOL = contractChange("app-command-tool");
+
+/**
+ * The refusal for a computer that cannot serve a crewmate the app's commands
+ * the way this session runs them: it would serve the tools whole, in words the
+ * prompt no longer uses, so no conversation opens there until it updates.
+ */
+export function appCommandsRefusal(
+  spec: Pick<SessionSpec, "appCommandTool">,
+  { deviceId, name }: { deviceId: string; name: string },
+  lists: (change: ContractChangeName) => boolean,
+): ComputerBehindError | undefined {
+  const change = spec.appCommandTool ? SERVES_COMMAND_TOOL : SERVES_APP_COMMANDS;
+  if (lists(change)) return undefined;
+  return new ComputerBehindError(
+    // i18n-exempt: served to the first mate, which words it for the captain.
+    `${name} must be updated before a crewmate can work on it: this version gives a crewmate the app's tools as commands, which ${name} cannot serve yet.`,
+    deviceId,
+    change,
+  );
+}
 /** A computer that opens a crewmate under the crew's approval mode (`crew-approval.md`). */
 export const CREW_APPROVAL = contractChange("crew-approval");
 /** A computer that asks the home's action gate before a crewmate's calls (`action-gate.md`). */
@@ -234,6 +263,13 @@ export function askedSpec(backend: SessionBackend, spec: HeldSpec, there: OpenTh
       deviceId,
       FENCED_READER,
     );
+  // Sent without it, the task's commands would run on that computer itself.
+  if (spec.runsIn && !takes.listsChange(deviceId, PROJECT_RUNS_IN))
+    throw new ComputerBehindError(
+      "The computer must be updated before it can run this task's commands in a container.",
+      deviceId,
+      PROJECT_RUNS_IN,
+    );
   return placedSpecSchema.parse({
     binding: {
       backend,
@@ -243,6 +279,9 @@ export function askedSpec(backend: SessionBackend, spec: HeldSpec, there: OpenTh
     },
     ...(spec.model ? { model: spec.model } : {}),
     ...(spec.speed && supportsSpeed ? { speed: true } : {}),
+    ...(spec.persistent && takes.listsChange(deviceId, PERSISTENT_REASONING)
+      ? { persistent: true }
+      : {}),
     thinking: {
       // An older computer refuses the whole spec over a level it has no word for.
       level:
@@ -273,8 +312,9 @@ export function askedSpec(backend: SessionBackend, spec: HeldSpec, there: OpenTh
     ...(taskKey ? { taskKey } : {}),
     // Only to a computer that builds the fence, refused above for any other.
     ...(spec.fenced ? { fenced: true } : {}),
-    // Served commands, it binds the bridged tools there too, for its shell alone
-    // or for the command tool that computer builds over them in place of the home's.
+    ...(spec.runsIn ? { runsIn: spec.runsIn } : {}),
+    // It binds the app's tools there too, for its shell alone or for the
+    // command tool that computer builds over them in place of the home's.
     tools: [
       ...(spec.appCommandTool
         ? spec.tools.filter((tool) => tool.name !== APP_COMMAND_TOOL_NAME)
@@ -341,9 +381,14 @@ export function askedSpec(backend: SessionBackend, spec: HeldSpec, there: OpenTh
 /**
  * The tools a session is served beside its crewmate's own (`crewHostedTools`),
  * each only where its instructions name it: the routed `web_search`
- * (docs/web-search.md) and `generate_image` (docs/image-generation.md).
+ * (docs/web-search.md), `generate_image` (docs/image-generation.md) and
+ * `generate_video` (docs/video-generation.md).
  */
-const HOSTED_TOOLS: ReadonlySet<string> = new Set([ROUTED_SEARCH.tool, GENERATE_IMAGE_TOOL_NAME]);
+const HOSTED_TOOLS: ReadonlySet<string> = new Set([
+  ROUTED_SEARCH.tool,
+  GENERATE_IMAGE_TOOL_NAME,
+  GENERATE_VIDEO_TOOL_NAME,
+]);
 
 /**
  * The spec to open there again. Instructions stay exactly as the home

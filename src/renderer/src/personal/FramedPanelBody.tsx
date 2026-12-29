@@ -23,7 +23,7 @@ import { pressesSoFar } from "../app/presses";
 import { useShellStore } from "../app/store";
 import type { PanelCardBodyProps, PanelSource } from "../plugins/contributions";
 import { FrameMount, PANEL_UNRESPONSIVE_LINE } from "../plugins/frames/FrameMount";
-import { focusFrame } from "../plugins/frames/frameFocus";
+import { focusFrame, whenFrameHeld } from "../plugins/frames/frameFocus";
 import type { LiveRead } from "../plugins/frames/frameSubscriptions";
 import { framePanelActions } from "../plugins/panelActions";
 import { onPanelAsk, onPanelFocus } from "../plugins/panelCards";
@@ -114,6 +114,11 @@ export type FramedPanelContent = {
   failing?: NonNullable<PersonalExtensionView["failing"]>;
   /** The version a crewmate is building, drawn out of sight ("Built apart"). */
   draft?: true;
+  /**
+   * The captain has pressed in its page before: its pages may start sound
+   * with no press of their own (docs/live-prototype-security.md, "Sound").
+   */
+  pressed?: true;
   /**
    * A newer version of a project's panel asks to read or do more
    * (docs/project-files.md, "Panels"): the window draws why, and Allow.
@@ -387,6 +392,7 @@ export function FramedPanelBody({ content }: { content: FramedPanelContent }) {
     focusFrame(frame());
     setFocus((n) => n + 1);
   }, [born, frame]);
+  const pressed = usePressed(content, frame);
   const view = usePanelView(content.reads.includes("tasks.board"));
   // A draft is never collapsed: there is nothing of the captain's to fold.
   const collapsed = usePanelCollapsed(id) && !draft;
@@ -428,6 +434,7 @@ export function FramedPanelBody({ content }: { content: FramedPanelContent }) {
           store,
           state,
           onBorn: () => setBorn(true),
+          ...(pressed.onPressed ? { onPressed: pressed.onPressed } : {}),
           ...(draft ? {} : { onEnd: (reads: LiveRead[]) => noteEndedReads(id, reads, id) }),
           onUnresponsive: () => {
             notePanelStopped(drawn);
@@ -444,9 +451,44 @@ export function FramedPanelBody({ content }: { content: FramedPanelContent }) {
         layout={size === "fill" ? "fill" : "auto"}
         minAutoHeight={0}
         maxAutoHeight={FRAME_PANEL_MAX_AUTO_HEIGHT}
+        soundHandedDown={pressed.handedDown}
       />
     </div>
   );
+}
+
+/**
+ * The captain's press in a panel's page on its rail, kept by the core so
+ * the panel's later pages, after a reload or a restart, may start sound
+ * with no press of their own (docs/live-prototype-security.md, "Sound").
+ * A press counts only while the frame holds the window's focus, as every
+ * gesture of a frame's does, since the frame's own script can say it
+ * pressed. The app's own panels and a draft keep the press rule on every
+ * load, and so does a panel's card.
+ */
+function usePressed(
+  content: FramedPanelContent,
+  frame: () => HTMLIFrameElement | null,
+): { handedDown: boolean; onPressed?: () => void } {
+  const { id } = content;
+  const kept = content.pressed === true;
+  const counts = content.code.source !== "builtin" && content.draft !== true;
+  const sent = useRef(false);
+  const onPressed = useMemo(
+    () =>
+      counts && !kept
+        ? () =>
+            whenFrameHeld(frame, () => {
+              if (sent.current) return;
+              sent.current = true;
+              void window.infinitary.plugins.personal.pressed(id).catch(() => {
+                sent.current = false;
+              });
+            })
+        : undefined,
+    [counts, kept, id, frame],
+  );
+  return { handedDown: counts && kept, ...(onPressed ? { onPressed } : {}) };
 }
 
 /**

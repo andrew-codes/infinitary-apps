@@ -27,16 +27,32 @@ runs:
     # test ran). Its archives are kept the same way, under a key naming the
     # dugite version that pins them; the script checks each restored archive
     # against dugite's checksum and downloads again only one that differs.
+    #
+    # Both folders sit under the job's workspace and are named to the cache
+    # by a path relative to it, never under RUNNER_TEMP: actions/cache ties
+    # an entry to the path as written, and the runner's temporary folder sits
+    # elsewhere on GitHub's Macs than on the placement service's virtual
+    # Macs, so a batch's lanes on GitHub's Macs would never read the entries
+    # main's virtual Macs save and would download Electron from the release
+    # server again, where one fetch failure fails the install. The relative
+    # path is the same on every runner, and actions/cache keeps an entry's
+    # files relative to the workspace too, so any runner restores them where
+    # its own install reads them.
     - id: electron
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         ZIPS: ${{ inputs.zips }}
       run: |
+        # Inside the workspace itself: actions/cache's glob refuses a path
+        # that climbs out of it with .., such as one to RUNNER_TEMP beside it.
+        kept=.release-server-downloads
+        # Empty at the start, as the runner's temporary folder is, so an entry
+        # keeps only what this job reads.
+        node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "${GITHUB_WORKSPACE:?}/$kept"
         # electron's install.js reads its download cache from electron_config_cache.
-        dir="$RUNNER_TEMP/electron-cache"
-        printf 'electron_config_cache=%s\n' "$dir" >> "$GITHUB_ENV"
-        printf 'dir=%s\n' "$dir" >> "$GITHUB_OUTPUT"
+        printf 'electron_config_cache=%s\n' "$GITHUB_WORKSPACE/$kept/electron" >> "$GITHUB_ENV"
+        printf 'path=%s\n' "$kept/electron" >> "$GITHUB_OUTPUT"
         printf 'version=%s\n' "$(node -p 'require("./package.json").devDependencies.electron')" >> "$GITHUB_OUTPUT"
         # Every zip the job reads names its own key: a cache saved without one
         # never gains it, since a restored key is never saved again.
@@ -45,13 +61,12 @@ runs:
         for zip in "${zips[@]}"; do suffix="$suffix-$zip"; done
         printf 'zips=%s\n' "$suffix" >> "$GITHUB_OUTPUT"
         # The install's git script (ensure-bundled-git.ts) reads its archive folder from INFINITARY_BUNDLED_GIT_CACHE.
-        git="$RUNNER_TEMP/bundled-git"
-        printf 'INFINITARY_BUNDLED_GIT_CACHE=%s\n' "$git" >> "$GITHUB_ENV"
-        printf 'git-dir=%s\n' "$git" >> "$GITHUB_OUTPUT"
+        printf 'INFINITARY_BUNDLED_GIT_CACHE=%s\n' "$GITHUB_WORKSPACE/$kept/bundled-git" >> "$GITHUB_ENV"
+        printf 'git-path=%s\n' "$kept/bundled-git" >> "$GITHUB_OUTPUT"
         printf 'dugite=%s\n' "$(node -p 'require("./package.json").dependencies.dugite')" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
-        path: ${{ steps.electron.outputs.dir }}
+        path: ${{ steps.electron.outputs.path }}
         key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}${{ steps.electron.outputs.zips }}
         # A key's first job starts from the install's own zip and keeps the rest it reads.
         restore-keys: ${{ steps.electron.outputs.zips != '' && format('electron-{0}-{1}-{2}', runner.os, runner.arch, steps.electron.outputs.version) || '' }}
@@ -59,5 +74,5 @@ runs:
     - if: runner.os == 'macOS'
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
       with:
-        path: ${{ steps.electron.outputs.git-dir }}/*.tar.gz
+        path: ${{ steps.electron.outputs.git-path }}/*.tar.gz
         key: bundled-git-${{ runner.os }}-${{ steps.electron.outputs.dugite }}

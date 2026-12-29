@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "integrations-service-own-tests-reach",
+      "reason": "Keeps the branch check's test selection running the integration service's own tests and the ended sign-in tests for a change to the service, which they build through a folder index too many tests import for two-hop reach; how the project's own checks pick tests, nothing a person notices."
+    }
+  ]
+}

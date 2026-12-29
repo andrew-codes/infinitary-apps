@@ -179,12 +179,19 @@ describe("a task's kept write asks past the cap (INF-7712 part 5)", () => {
     at,
     ...(sentAt !== undefined ? { sentAt } : {}),
   });
+  const answered = (id: string, at: number, sentAt: number): WriteAsk => ({
+    ...ask(id, at, sentAt),
+    outcome: { kind: "ran" },
+  });
 
-  it("drops only answered asks, and keeps every waiting one however many wait", () => {
+  // INF-18817's approved plan: a call taken by a press and still running is
+  // known only by this record, so it stays too.
+  it("drops only answered asks, and keeps every waiting or running one however many wait", () => {
     const { tasks } = setup();
     const kept = [
-      ask("answered-1", 1, 2),
-      ask("answered-2", 3, 4),
+      ask("running-0", 0, 1),
+      answered("answered-1", 1, 2),
+      answered("answered-2", 3, 4),
       ...[5, 6, 7, 8, 9, 10].map((at) => ask(`waiting-${at}`, at)),
     ];
     for (const one of kept) tasks.delivery.keepWriteAsk("t1", one);
@@ -203,6 +210,7 @@ describe("a task's kept write asks past the cap (INF-7712 part 5)", () => {
       "waiting-7",
       "waiting-6",
       "waiting-5",
+      "running-0",
     ]);
   });
 });

@@ -18,7 +18,9 @@ import {
 } from "../../../../tests/helpers/gitHttpHost";
 import { scratchDir } from "../../../../tests/helpers/scratchDirs";
 import { gitOperationKey, gitRouteEnv, gitRouteParameters } from "../../hostEnv";
+import { packWork, unpackWork } from "../../workspace/workMove";
 import { operationRefs } from "./appOperation";
+import { GitEndpoint } from "./gitEndpoint";
 import { type GitRouteHandle, openGitRoute } from "./openGitRoute";
 
 /**
@@ -57,6 +59,8 @@ const HELPER = join(__dirname, "../../../../resources/git-credential-infinitary"
 const BASIC = `Basic ${Buffer.from(`${PERSON}:${SIGN_IN}`).toString("base64")}`;
 const TASK = "task-1";
 const OWNED = "inf/task-branch";
+/** The host's number for an account a project records and no sign-in holds. */
+const SIGNED_OUT = "7310442";
 
 /** Each git on this computer, by the folder that holds it ("" for the search path's). */
 const GITS: { name: string; dir: string }[] = (() => {
@@ -294,8 +298,42 @@ function advertisement(reply: Buffer): { lines: string[]; features: string[] } {
 }
 
 /**
+ * A fetch reply as git reads it: its packets, with each run of side-band
+ * packets on one band joined into one. Upload-pack sends the pack in
+ * packets as it reads them from pack-objects, so two runs on a busy machine
+ * can split the same pack differently; git joins them again either way.
+ */
+function unframed(reply: Buffer): string[] {
+  const parts: { kind: string; data: Buffer[] }[] = [];
+  let at = 0;
+  while (at < reply.length) {
+    const length = Number.parseInt(reply.subarray(at, at + 4).toString("latin1"), 16);
+    if (!Number.isInteger(length) || (length > 2 && length < 4)) {
+      parts.push({ kind: "raw", data: [reply.subarray(at)] });
+      break;
+    }
+    if (length < 4) {
+      parts.push({ kind: `${length}`.padStart(4, "0"), data: [] });
+      at += 4;
+      continue;
+    }
+    const payload = reply.subarray(at + 4, at + length);
+    const first = payload[0] ?? 0;
+    const last = parts.at(-1);
+    if (first >= 1 && first <= 3 && last?.kind === `band ${first}`)
+      last.data.push(payload.subarray(1));
+    else if (first >= 1 && first <= 3)
+      parts.push({ kind: `band ${first}`, data: [payload.subarray(1)] });
+    else parts.push({ kind: "line", data: [payload] });
+    at += length;
+  }
+  return parts.map((part) => `${part.kind} ${Buffer.concat(part.data).toString("base64")}`);
+}
+
+/**
  * The same bytes both ways, apart from the four edits: the host saw the
- * same requests (and the sign-in, both times), and git saw the same replies.
+ * same requests (and the sign-in, both times), and git saw the same replies,
+ * a fetch's pack byte for byte as the host sent it in that run.
  */
 function expectSameBytes({ direct, endpoint }: { direct: Run; endpoint: Run }) {
   const hostSaw = endpoint.host.filter((exchange) => !endpointsOwnRead(exchange));
@@ -322,6 +360,13 @@ function expectSameBytes({ direct, endpoint }: { direct: Run; endpoint: Run }) {
       const straight = advertisement(twin.reply);
       expect(routed.lines).toEqual(straight.lines);
       expect(routed.features.every((word) => straight.features.includes(word))).toBe(true);
+    } else if (exchange.url.endsWith("/git-upload-pack")) {
+      const sent = hostSaw[index] as Exchange;
+      expect(sent.url).toBe(exchange.url.replace(`/forge/${HOST}`, ""));
+      expect(exchange.reply.equals(sent.reply), `${exchange.url}: reply as the host sent it`).toBe(
+        true,
+      );
+      expect(unframed(exchange.reply), `${exchange.url}: reply`).toEqual(unframed(twin.reply));
     } else expect(exchange.reply.equals(twin.reply), `${exchange.url}: reply`).toBe(true);
     expect(exchange.reply.includes(SIGN_IN)).toBe(false);
   }
@@ -341,6 +386,10 @@ beforeAll(async () => {
       routedGitHosts: () => [HOST],
       noteGit: (line) => logs.push(line),
       rejected: () => {},
+      // One sign-in on each host, kept under the host's own name; the
+      // account SIGNED_OUT names is held by none.
+      keyServing: ({ host: on, account }) => (account === SIGNED_OUT ? undefined : on),
+      keyOn: (on) => on,
     },
     resetHosts: () => [HOST],
     upstream: () => ({ origin: host.origin }),
@@ -348,6 +397,8 @@ beforeAll(async () => {
   route.attach({
     ownedBranches: () => owned,
     workingBranches: () => ["release"],
+    accountFor: (_owner, _host, repository) =>
+      repository.startsWith("o/held") ? { account: SIGNED_OUT } : {},
   });
 
   // The starting state every run copies: a host repository with main,
@@ -551,6 +602,82 @@ describe("crew pushes of its own branches through the endpoint", () => {
   });
 });
 
+describe("a task that moved to another computer", () => {
+  it("still updates and deletes a branch it created through the endpoint it left, which the move carried", async () => {
+    const run = prepare("moved", "endpoint");
+    owned = [];
+    const made = await inClient(run, [
+      "push",
+      "origin",
+      `${OWNED}:refs/heads/tmp/made-before-move`,
+    ]);
+    expect(made.code).toBe(0);
+    // The move: the computer it leaves packs its work with what its endpoint
+    // holds, and the one it lands on unpacks it into a copy of its own.
+    const pack = join(run.dir, "move.pack");
+    await packWork(run.client, OWNED, {}, pack, [], route.endpoint.createdBy(TASK));
+    const there = join(run.dir, "there");
+    gitSync(["clone", "-q", run.client, there], run.dir, run.env);
+    gitSync(["checkout", "-q", "-B", OWNED, "HEAD"], there, run.env);
+    const arrived = await unpackWork(there, pack, {});
+    const landed = await GitEndpoint.open({
+      keysDir: join(run.dir, "landed-keys"),
+      createdFile: join(run.dir, "landed", "created.json"),
+      hosts: () => [HOST],
+      signInFor: async () => ({ user: PERSON, token: SIGN_IN }),
+      ownedBranches: () => [],
+      workingBranches: () => ["release"],
+      log: (line) => logs.push(line),
+      upstream: () => ({ origin: host.origin }),
+    });
+    try {
+      gitSide.setTarget(landed.address);
+      const env = { ...run.env, INFINITARY_GIT_KEY: landed.taskKey(TASK) };
+      const remoteRefs = () =>
+        gitSync(["for-each-ref", "--format=%(refname)"], join(run.dir, "host", "o", "r.git"));
+      // As the defect stood: the endpoint where it lands knows nothing of the branch.
+      const before = await git(
+        ["push", "origin", "--delete", "tmp/made-before-move"],
+        run.client,
+        env,
+      );
+      expect(before.stderr).toContain(
+        "refused: this task did not create or declare tmp/made-before-move",
+      );
+      // Every branch this task made through the endpoint it left, earlier cases' included.
+      expect(arrived.created).toEqual(route.endpoint.createdBy(TASK));
+      expect(arrived.created?.[`${HOST}/o/r`]).toContain("tmp/made-before-move");
+      landed.carryCreated(TASK, arrived.created ?? {});
+      await git(["commit", "-q", "--allow-empty", "-m", "after the move"], run.client, env);
+      const update = await git(
+        ["push", "origin", "HEAD:refs/heads/tmp/made-before-move"],
+        run.client,
+        env,
+      );
+      expect(update.code).toBe(0);
+      expect(remoteRefs()).toContain("refs/heads/tmp/made-before-move");
+      const other = await git(["push", "origin", "--delete", "tmp/made-before-move"], run.client, {
+        ...env,
+        INFINITARY_GIT_KEY: landed.taskKey("task-2"),
+      });
+      expect(other.stderr).toContain("refused: this task did not create or declare");
+      const deleted = await git(
+        ["push", "origin", "--delete", "tmp/made-before-move"],
+        run.client,
+        env,
+      );
+      expect(deleted.code).toBe(0);
+      expect(remoteRefs()).not.toContain("refs/heads/tmp/made-before-move");
+      // Kept across a restart of the endpoint where it landed.
+      expect(JSON.parse(readFileSync(join(run.dir, "landed", "created.json"), "utf8"))).toEqual({
+        [TASK]: arrived.created,
+      });
+    } finally {
+      landed.close();
+    }
+  });
+});
+
 describe("pushes the endpoint refuses, per ref and before the host", () => {
   const cases = [
     {
@@ -653,6 +780,25 @@ describe("any other child's git through the endpoint", () => {
       `[remote rejected] ${OWNED} -> ${OWNED} (refused: this key fetches only, it pushes nothing)`,
     );
     expect(host.seen.some((e) => e.url.endsWith("/git-receive-pack"))).toBe(false);
+  });
+});
+
+// The task's rule (docs/forge.md, "Several accounts on one host"): a
+// project's request is sent with that project's account or not sent.
+describe("a project whose account is signed out", () => {
+  it("is refused with a sign-in git reads as one, and the host never hears of it", async () => {
+    prepare("held", "endpoint");
+    const key = readFileSync(route.endpoint.taskKey(TASK), "utf8").trim();
+    const answer = await fetch(
+      `${route.endpoint.address}/forge/${HOST}/o/held.git/info/refs?service=git-upload-pack`,
+      {
+        headers: { authorization: `Basic ${Buffer.from(`infinitary:${key}`).toString("base64")}` },
+      },
+    );
+    expect(answer.status).toBe(401);
+    expect(answer.headers.get("www-authenticate")).toMatch(/^Basic/);
+    expect(await answer.text()).toContain(`no sign-in to ${HOST} that serves this project`);
+    expect(host.seen).toEqual([]);
   });
 });
 

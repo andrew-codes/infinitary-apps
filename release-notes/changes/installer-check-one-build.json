@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "installer-check-one-build",
+      "reason": "Internal: the signed installer check packages the app once and makes its five fixture versions from that build, instead of packaging each one. The check's own steps are unchanged, and nothing a person sees in the app changes."
+    }
+  ]
+}

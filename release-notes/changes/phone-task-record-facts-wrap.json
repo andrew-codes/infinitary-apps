@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-task-record-facts-wrap",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Long facts in a task's record stay on the screen on the iPhone and iPad",
+      "body": "On the iPhone and iPad, a long fact at the foot of a task's record, such as Delivery or the name of a branch, now wraps onto as many lines as it needs, in every language and at every text size. Before, it ran past the edge of the screen, so its end could not be read, and a fact after it, such as Runs on, could be missing from the screen altogether. Delivery did this in Spanish at the normal text size, and a long branch name did it in every language.",
+      "picture": {
+        "dark": "phone-task-record-facts-wrap-dark.webp",
+        "light": "phone-task-record-facts-wrap-light.webp",
+        "alt": "The facts at the foot of a task's record on the iPhone in Spanish. The branch's long name and the Entrega value each take two lines inside the screen, with the checks under the branch and every other fact in view."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out a task's record; only how its longest facts are placed changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

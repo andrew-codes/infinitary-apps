@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-job-order-stand-ins",
+      "reason": "A change to how this project checks its release and batch workflows; the app is unchanged."
+    }
+  ]
+}

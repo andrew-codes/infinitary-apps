@@ -1,11 +1,11 @@
 import { join } from "node:path";
-import type { BatchChange } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
 import {
   AT,
+  CONTRIBUTOR,
   change,
-  type Host,
   host,
+  outsidePull,
   PARSER,
   run,
   write,
@@ -28,49 +28,7 @@ vi.setConfig({ testTimeout: 10_000 });
 // one merge commit, so every contributor commit keeps its id and author and the host reads
 // that pull request merged once the batch merges.
 
-const CONTRIBUTOR = "Lin Contributor";
 const MAINTAINER = "Mae Maintainer";
-
-/**
- * A contributor's three commits, pushed only as the host's pull request ref
- * `refs/pull/7/head`, as GitHub keeps a fork's branch in the project, and the
- * approved change the review put in line for them. Answers it with the three
- * commits, oldest first.
- */
-function outsidePull(at: Host): { change: BatchChange; commits: string[] } {
-  run(at.work, "fetch", "--quiet", "origin");
-  run(at.work, "checkout", "--quiet", "-B", "patch-1", "origin/main");
-  const commits: string[] = [];
-  for (const [index, words] of ["add a total row", "typo", "Total row: handle empty"].entries()) {
-    write(at.work, "src/report.ts", `export const rows = ['date', 'total', 'sum${index}'];\n`);
-    run(at.work, "add", "-A");
-    run(
-      at.work,
-      "-c",
-      `user.name=${CONTRIBUTOR}`,
-      "-c",
-      "user.email=lin@example.org",
-      "commit",
-      "-m",
-      words,
-    );
-    commits.push(run(at.work, "rev-parse", "HEAD"));
-  }
-  run(at.work, "push", "--quiet", "origin", "HEAD:refs/pull/7/head");
-  return {
-    commits,
-    change: {
-      taskId: "task-review",
-      branch: "patch-1",
-      head: commits.at(-1) as string,
-      title: "feat(report): add a total row",
-      body: "- A report ends with its total.",
-      at: 3_000,
-      number: 7,
-      fork: "lin/meter",
-    },
-  };
-}
 
 describe("an outside pull request in a batch", () => {
   it("goes in as a merge commit that keeps the contributor's own commits unchanged", async () => {

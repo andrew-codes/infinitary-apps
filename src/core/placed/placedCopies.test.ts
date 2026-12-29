@@ -1,5 +1,5 @@
+import { withoutSignIn } from "@shared/forge";
 import { describe, expect, it } from "vitest";
-import { withoutSignIn } from "./placedCopies";
 
 /**
  * The address a computer that runs work clones a project from

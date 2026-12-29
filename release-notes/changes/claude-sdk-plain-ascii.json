@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "claude-sdk-plain-ascii",
+      "kind": "improvement",
+      "area": "other",
+      "title": "Infinitary uses a little less memory while it waits",
+      "body": "The program that keeps your first mate and crew running in the background now holds the code it uses to talk to Claude in half the memory, about 1.3 MB less.",
+      "noPicture": "Nothing on screen changes; the saving shows only in a computer's memory use.",
+      "noDocsSite": "No docs site page covers how much memory the app's background program uses.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

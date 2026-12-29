@@ -11,6 +11,7 @@ import {
   laterPlan,
 } from "../scripts/batch-failures.mjs";
 import { BATCH_PULL_CHECKS } from "../scripts/batch-pull.mjs";
+import { DESKTOP_GROUPS } from "../scripts/check-lanes.mjs";
 import {
   confirmedRun,
   FAILED_FILE,
@@ -490,7 +491,8 @@ describe("the failure reader's steps when GitHub does not answer", () => {
 // release notes check pass on their own, which no confirm of test files
 // stands in for (INF-4243's pick).
 describe("the failures job beside the Windows installer check", () => {
-  const mac = `${BATCH_PULL_CHECKS}Merge batch · Desktop checks / Merge batch · Desktop journeys (Mac; group 1/10)`;
+  const sweepJob = `Merge batch · Desktop checks / Merge batch · Desktop journeys (Mac; group 1/${DESKTOP_GROUPS.length})`;
+  const mac = `${BATCH_PULL_CHECKS}${sweepJob}`;
   const installed = `${BATCH_PULL_CHECKS}Merge batch · Windows installer / Merge batch · Install and run the Windows app (fresh Windows 11)`;
   const notes = `${BATCH_PULL_CHECKS}Merge batch · Release notes and phone contract flag`;
   // Each failed job's closing lines in batch #135's run.
@@ -540,7 +542,7 @@ describe("the failures job beside the Windows installer check", () => {
       ),
     ).toEqual({
       left: "confirm",
-      jobs: "Merge batch · Desktop checks / Merge batch · Desktop journeys (Mac; group 1/10)",
+      jobs: sweepJob,
       files: "tests/e2e/one-computer-one-row.spec.ts",
       grouped: "passed",
     });

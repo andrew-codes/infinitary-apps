@@ -1,43 +1,4 @@
 ---
-source:
-  start:
-    "9562339faafa13f8"
-  "#your-work-goes-to-the-provider-you-chose":
-    "d55dc74bf411fb34"
-  "#web-searches-your-crew-makes":
-    "656d04118487165f"
-  "#pictures-your-crew-makes":
-    "1927d8d00f5b0645"
-  "#your-projects-go-where-they-live":
-    "0b427edae1f8b233"
-  "#your-other-computers-and-your-phone":
-    "e58b76ef31690fec"
-  "#a-card-you-share-as-a-link":
-    "de098abec6976c7a"
-  "#integrations-you-connect":
-    "dd7b886dec3befd4"
-  "#decision-models-you-turn-on":
-    "5207ca13856898d0"
-  "#your-companys-usage-reporting":
-    "d7ded540f0390558"
-  "#your-own-usage-reporting":
-    "20c54be22b1f0804"
-  "#your-organizations-policy-address":
-    "7ce905f7ff0efbf8"
-  "#update-checks":
-    "dc02838934dd39d1"
-  "#dictation":
-    "50cb335e9e7c664b"
-  "#calls-with-your-first-mate":
-    "7148202abd3cf1c4"
-  "#diagnostics-the-one-switch-that-sends-to-us":
-    "d43c69e1be589710"
-  "#feedback-you-send":
-    "76ea584a5bb6d80a"
-  "#a-report-you-send-from-your-phone":
-    "8b92bca7ddb2db0f"
-  "#secrets":
-    "26a4b6c8e6cbe564"
 title: 哪些東西會離開你的電腦
 description: Infinitary 會傳送什麼、傳到哪裡，以及唯一一個會傳東西給我們的開關。
 ---
@@ -72,6 +33,13 @@ Infinitary 在你的電腦上執行，透過你已經有的訂閱方案運作。
 在設定 → **智慧等級** 中關閉 **圖像生成**，就不會傳送任何內容。
 請看 [圖像生成](/zh-hant/subscriptions-and-quota/#image-generation)。
 
+## 你的船員生成的影片 {#videos-your-crew-makes}
+
+船員生成影片時，其提示詞和它指定的起始圖片（如果有）會透過你的 Grok 訂閱傳送給 xAI，影片隨後傳回。
+你的專案中沒有其他內容隨之傳送。
+在設定 → **智慧等級** 中關閉 **影片生成**，就不會傳送任何內容。
+請看 [影片生成](/zh-hant/subscriptions-and-quota/#video-generation)。
+
 ## 你的專案會送到它所在的地方 {#your-projects-go-where-they-live}
 
 船員在你電腦上的專案工作副本裡工作。
@@ -86,6 +54,9 @@ Infinitary 在你的電腦上執行，透過你已經有的訂閱方案運作。
 設定 → **裝置** 會說明它們怎麼找到它。
 **透過網際網路** 顯示的是「永遠不會。Infinitary 不會把這台電腦開放到網際網路上。」
 
+當你在已配對的瀏覽器中開啟通知時，你的電腦會把每張新卡片的標題和開頭文字傳到該瀏覽器自己的推播服務，它由 Google、Mozilla、Microsoft 或 Apple 營運。
+內容經過端對端加密，只有那個瀏覽器能讀取：推播服務能知道有通知送達，但永遠不知道內容。
+
 你為另一台電腦輸入的登入資訊，只會傳到那台電腦一次。
 大副所在的電腦不會留下副本。
 請看 [你的其他電腦](/zh-hant/your-other-computers/)。
@@ -95,6 +66,7 @@ Infinitary 在你的電腦上執行，透過你已經有的訂閱方案運作。
 當你在卡片的分享面板中按下 **建立連結** 或 **更新連結** 時，這張卡片會送往我們的分享服務；它會在你的電腦上用一把屬於連結一部分的金鑰密封，所以我們無法讀取。
 它只帶上面板給你看的內容：你隱藏的內容維持隱藏，討論串、任務和附加的檔案都留在你的電腦上。
 頁面上的投票和筆記也用同樣的方式密封，你的電腦會把它們讀回來，顯示在卡片上。
+例外是面板在 **貼文和聊天中的預覽** 下顯示的圖片和標題：看到連結的人都會看到它們，我們的分享服務在回應對連結的請求時可以讀取它們。
 **結束連結** 會刪除這一切。
 請看 [以連結分享卡片](/zh-hant/share-a-card/)。
 
@@ -110,7 +82,7 @@ Infinitary 在你的電腦上執行，透過你已經有的訂閱方案運作。
 
 ## 你自己開啟的決定模型 {#decision-models-you-turn-on}
 
-在設定 → **智慧** → **模型** → **決定** 中，你可以讓自己開啟的模型來回答 Infinitary 的決定問題，例如 TypeSafe 的 Jev 或 Google 的 Gemini Decision 1。
+在設定 → **智慧** → **決定** 中，你可以讓自己開啟的模型來回答 Infinitary 的決定問題，例如 TypeSafe 的 Jev 或 Google 的 Gemini Decision 1。
 每一個在你貼上自己的金鑰並接受它的核准畫面之前都是關閉的。
 問題可能包含任務詳情、你的回覆、附近的對話和程式碼。
 問題會帶著你的金鑰，從你的電腦傳送到製造商的服務：Jev 傳送到 TypeSafe，Gemini Decision 1 傳送到 `generativelanguage.googleapis.com` 上的 Google Gemini API。
@@ -125,7 +97,8 @@ Infinitary 每次提問時只把它傳送到該模型的服務，不會詢問你
 
 如果你的 Claude Code 設定檔或 shell 依照 Claude Code 指南為你的公司設定了用量回報，Infinitary 會把在這裡完成的所有工作的用量傳送到同一個地方。
 Claude 的工作以 Claude Code 自己會傳送到那裡的記錄傳送。
-其他模型的工作以相同的名稱傳送，附帶模型、供應商、token、估算費用、由大副還是船員完成、工作類型，以及你的 Claude Code 登入電子郵件，從不包含你的文字、任務標題或專案名稱。
+其他模型的工作以相同的名稱傳送，附帶模型、供應商、推理等級、token、估算費用、由大副還是船員完成、工作類型、把同一輪的請求歸在一起的 `session.id` 與 `prompt.id`，以及你的 Claude Code 登入電子郵件，從不包含你的文字、任務標題或專案名稱。
+自訂 API 模型的供應商是 **名稱和價格** 中 **供應商名稱** 填寫的名稱；留空時依 API 通訊協定為 `anthropic` 或 `openai`。
 設定 → **用量** 會說明它送往何處。
 如果那個地方一直拒收船員的用量，或連不上，這一行會改為說明這一點。
 由你公司的管理員為整台電腦管理的設定，會像以前一樣直接作用於 Claude Code，Infinitary 也會以同樣的方式把其他模型的工作傳送到那裡。
@@ -143,6 +116,7 @@ Infinitary 也會把大副和船員工作中每個失敗的步驟、每個以失
 
 你在設定 → **智慧等級** 中新增的報告連線，儲存後會把船員的用量傳送到你指定的監控或追蹤工具，例如 Grafana、Datadog 或 Langfuse。
 它傳送同樣的記錄：時間、模型、權杖與估計費用、工作是大副還是船員做的，以及工作類型，從不包含任務標題或專案名稱。
+當**讀取它的工具**選的是**讀取 Claude Code 自身回報的工具**時，每個請求還會帶上它的推理等級，以及把同一輪的請求歸在一起的 `session.id` 與 `prompt.id`。
 如果大副所在的電腦登入了 Claude Code，每筆記錄還會帶上該登入的電子郵件，讓工具依人統計你的工作。
 只有開啟 **同時傳送提示和回覆** 後，你的話語才會一併傳送：船員收到的提示、它的回覆以及交給工具的內容，Infinitary 辨識出的金鑰和密碼會先被隱藏。
 公司的報告設定永遠不會收到你的話語。
@@ -168,20 +142,40 @@ Infinitary 每隔幾小時，會從發布版本的地方檢查有沒有更新的
 每天的第一次檢查，以及每個月的第一次檢查，還會說明它是第一次，讓 Infinitary Labs 能計算有多少台電腦在使用 Infinitary。
 無論 **診斷** 開關怎麼設定都會這樣做，而用 Homebrew 安裝的 Infinitary 不會傳送這項資訊。
 只有在你選擇更新時，它才會下載新版本。
+如果下載很慢或中斷，Infinitary 可能會改從 GitHub 取得同一個檔案，這時和任何網站一樣，GitHub 看得到請求來自哪個網際網路位址。
 你也可以自己按 **檢查更新**。
 請看 [更新與移除 Infinitary](/zh-hant/update-and-remove/)。
+
+## 共享的面板和作業手冊 {#shared-panels-and-runbooks}
+
+Infinitary 每天讀取一次大家共享的面板和作業手冊的公開清單，它是 GitHub 上的一個檔案；當你在設定裡開啟 **社群** 或要求加入其中一項時，會再讀取一次。
+請求會註明已有清單的版本，因此沒有變動的清單不會再次傳送。
+它不帶帳號、ID 或計數，也不含任何關於你、你的工作或你搜尋內容的資訊。
+和任何網站一樣，GitHub 看得到請求來自哪個網際網路位址。
+當你開啟清單中的一項或要求加入它時，它的檔案來自作者在 GitHub 上的公開儲存庫。
 
 ## 聽寫 {#dictation}
 
 聽寫會在你的電腦上把你的聲音轉成文字。
 第一次使用時，它會先問過你，再一次性下載它的語音模型。
+即使大副在另一台電腦上執行，音訊也不會離開你用來聽寫的電腦。
+每台電腦都有自己的聽寫按鍵、開關和語音模型。
+
+## 使用攝影機或麥克風的卡片 {#a-card-that-uses-your-camera-or-microphone}
+
+卡片透過你允許的攝影機或麥克風看到或聽到的內容，會留在那台電腦上，直到你在卡片裡按下某處。
+按下時，其中一小部分可能會隨你的回答一起傳送，例如分數、一個動作或一小段聲音。
+它會送到撰寫這張卡片的大副或船員，因此也會送到他們思考時使用的供應商。
+請看 [使用攝影機或麥克風的卡片](/zh-hant/cards-and-decisions/#a-card-that-uses-your-camera-or-microphone)。
 
 ## 跟大副通話 {#calls-with-your-first-mate}
 
-通話是你的聲音唯一會離開你電腦的時候。
-在你發起的通話期間，你說的話、你面前卡片的標題、文字和選項，以及你的大副的語音回覆，會憑你自己的登入或金鑰傳送給你選擇的即時語音模型：Grok Voice 傳送到 xAI，Gemini 傳送到 Google，GPT-Live 和 GPT-Realtime 傳送到 OpenAI，Nova Sonic 傳送到 Amazon，或是傳送到 OpenRouter，再由它轉交給 xAI。
+通話時，你說話的聲音會隨說隨傳送出去。
+在你發起的通話期間，你說的話、你面前卡片的標題、文字和選項，你每張開啟中卡片的標題、任務標題和任務編號，以及你的大副的語音回覆，會憑你自己的登入或金鑰傳送給你選擇的即時語音模型：Grok Voice 傳送到 xAI，Gemini 傳送到 Google，GPT-Live 和 GPT-Realtime 傳送到 OpenAI，Nova Sonic 傳送到 Amazon，或是傳送到 OpenRouter，再由它轉交給 xAI。
+只會說話的 GPT-Live 不會收到你開啟中的卡片清單。
 選擇模型時也會進行一次簡短的測試通話，傳送的是固定的文字，而不是你的聲音。
-在你於設定 → **智慧** → **模型** → **即時語音** 中接受該供應商的核准畫面之前，什麼都不會傳送。
+聲音設定中的「**試聽**」傳送的也是固定的文字，而不是你的聲音，而且每種聲音和語速只在第一次傳送。
+在你於設定 → **智慧** → **即時語音** 中接受該供應商的核准畫面之前，什麼都不會傳送。
 從手機或平板電腦發起的通話，會透過與它其他工作相同的連線，把你的聲音傳到你的電腦（[你的其他電腦和手機](#your-other-computers-and-your-phone)），再由你的電腦轉送出去。
 Infinitary 會把通話中聽到和說出的話以文字保存在你的電腦上，絕不保存聲音。
 為了查明通話開頭為何被截斷，alpha 版還會把每次通話前 20 秒的紀錄保存一週：每 0.1 秒的音量、雙方各在何時說話以及字數，但絕不保存話語內容或聲音。
@@ -201,6 +195,7 @@ Gemini 金鑰留在你電腦上的[機密](/zh-hant/secrets/)中，Infinitary �
 - 程式開啟，
 - 大副完成或未能完成一輪對話，只附上失敗的種類，
 - 第一次設定進行到哪裡，
+- 你用**建立連結**分享了一張卡片，不附上卡片或連結的任何內容，
 - 以及從你加入的 iPhone、iPad 或 Android 手機：程式開啟、完成設定、傳送訊息和回答卡片。
 
 Android 手機還會傳送船員場景穩定下來的畫質等級：完整、輕量或精簡。
@@ -226,6 +221,16 @@ Android 手機還會傳送船員場景穩定下來的畫質等級：完整、輕
 - 在你按下之前，只有一樣東西會傳到 GitHub：搜尋類似的議題，搜尋用的文字也要通過同樣的檢查。
 
 請參閱[取得協助](/zh-hant/get-help/#send-feedback-from-the-app)。
+
+## 你分享的面板或作業手冊 {#a-panel-or-runbook-you-share}
+
+分享由你發起：在你製作的面板或作業手冊上按 **分享**，或告訴大副。
+一張卡片會顯示每個檔案、條目和 GitHub 帳號，你按下 **公開分享** 後，它們就會發布，任何人都能閱讀。
+
+- 檔案會進入你的一個公開 GitHub 存放庫，再由一個 pull request 收錄到 Infinitary 的公開專案。
+- 你的 GitHub 帳號還會多出該專案的一份副本，GitHub 的 pull request 需要它。
+- 如果內容含有金鑰、指向你主資料夾的路徑或 Infinitary 已知的個人資訊，分享會被攔下，除非你說明該資訊可以公開。
+- 在你按下之前，Infinitary 只從 GitHub 讀取：你的帳號、你的同名存放庫和那裡已有的條目。
 
 ## 你從手機傳送的檢舉 {#a-report-you-send-from-your-phone}
 

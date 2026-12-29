@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "start-moved-folder-check",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Infinitary keeps answering while it opens your saved work at the start",
+      "body": "If your saved work had once moved over from Firstmate 3000, each start checked every task for the old folder, and Infinitary could stop answering for about two seconds just after your computer restarted. It now checks once, in the background.",
+      "noPicture": "Nothing on screen looks different: the window answers sooner while the app starts.",
+      "noDocsSite": "Troubleshooting already says to wait a moment when the window stops answering, and no page describes what the start checks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -117,6 +117,100 @@ describe("a held batch whose version passes on a rerun", () => {
     expect(home.open().hold).toMatchObject({ head: held.head, checks: ["journeys"] });
   });
 
+  // Intent: a bug being fixed (docs/forge.md, "A held batch"): a passed version held by a rule
+  // of the default branch was combined again as soon as its fix was approved. The bounded check
+  // in `batches.heldFix.bounded.test.ts` owns that it is kept and merges; these own what still
+  // makes the held batch take the fix.
+  it("keeps a passed version a branch rule holds with its fix approved, and takes the fix once a check it did not answer fails", async () => {
+    const home = await heldBatch();
+    const held = home.open();
+    await home.batches.declarePassed(REPO, held.head, FIX.taskId, FIX.taskId);
+    home.host.ready("blocked");
+    await home.pass();
+    expect(home.open().hold).toMatchObject({ reason: "rules", head: held.head });
+    home.approve(FIX);
+    await home.pass();
+    await home.pass();
+    expect(home.open().head).toBe(held.head);
+    expect(home.record().line.map((change) => change.taskId)).toEqual([FIX.taskId]);
+
+    home.host.report([passed("build"), failed("unit-tests"), failed("lint"), failed("journeys")]);
+    await home.pass();
+    expect(home.open().head).not.toBe(held.head);
+    expect(home.members()).toEqual(["t-parser", "t-export", "t-fix"]);
+    expect(home.host.merges).toEqual([]);
+    expect(home.heard.held).toHaveLength(1);
+  });
+
+  // Intent: `BATCH_DECLARATION_WORDS.fixNext` names this way in for a rule that itself needs the
+  // fix, such as a review that asks for it: the repair gets the fix in without waiting for
+  // something else, such as a failed check or a moved default branch, to combine the batch.
+  it("combines a passed version a branch rule holds with its approved fix once the batch is tried again", async () => {
+    const home = await heldBatch();
+    const held = home.open();
+    await home.batches.declarePassed(REPO, held.head, FIX.taskId, FIX.taskId);
+    home.host.ready("blocked");
+    await home.pass();
+    home.approve(FIX);
+    await home.pass();
+    expect(home.open()).toMatchObject({ head: held.head, hold: { reason: "rules" } });
+
+    expect(
+      await home.batches.answer(REPO, { action: "try-again", head: held.head }),
+    ).toBeUndefined();
+    expect(home.open().head).not.toBe(held.head);
+    expect(home.members()).toEqual(["t-parser", "t-export", "t-fix"]);
+    expect(home.record().line).toEqual([]);
+  });
+
+  it("takes an approved fix at once when the host refused the passed version's merge, which is never sent again", async () => {
+    const home = await heldBatch();
+    const held = home.open();
+    await home.batches.declarePassed(REPO, held.head, FIX.taskId, FIX.taskId);
+    home.host.ready("clean");
+    home.host.refusal = "Commits must have verified signatures.";
+    await home.pass();
+    expect(home.open().hold).toMatchObject({ reason: "merge-way", head: held.head });
+    home.approve(FIX);
+    await home.pass();
+    expect(home.members()).toEqual(["t-parser", "t-export", "t-fix"]);
+    expect(home.host.merges.map((merge) => merge.head)).toEqual([held.head]);
+  });
+
+  it("takes another repair's fix while a rule holds a version that still carries a change sent back", async () => {
+    const other: BatchChange = {
+      ...FIX,
+      taskId: "t-other-fix",
+      branch: "fm/task-other-fix",
+      head: "b8e1f04a7c2d9e5b3f6a0c8d1e4b7a2f5c9d0e3b",
+      at: 8_000,
+    };
+    const home = await heldBatch();
+    const held = home.open();
+    await home.batches.declarePassed(REPO, held.head);
+    home.host.ready("blocked");
+    await home.pass();
+    expect(home.open().hold).toMatchObject({ reason: "rules" });
+    await home.batches.answer(
+      REPO,
+      {
+        action: "send-back",
+        head: held.head,
+        changes: [{ taskId: "t-parser", reason: "its date test fails" }],
+      },
+      FIX.taskId,
+    );
+    home.closedTasks.add(FIX.taskId);
+    await home.pass();
+    expect(home.open().head).toBe(held.head);
+
+    await home.batches.declareFix(REPO, other.taskId, other.head);
+    home.approve(other);
+    await home.pass();
+    expect(home.members()).toEqual(["t-export", "t-other-fix"]);
+    expect(home.host.merges).toEqual([]);
+  });
+
   it("refuses a passed declaration for another version, a batch not held for its checks, or one waiting for its fix after a send-back", async () => {
     const home = await heldBatch();
     const held = home.open();

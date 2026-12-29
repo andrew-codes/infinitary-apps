@@ -46,7 +46,7 @@
   --wire-hot:#ffa257;
   --wire-dim:#2e6a8c; /* far side — same cyan family, darker */
   --wire-boost:1; /* @kind other */ /* alpha multiplier — raised in light theme where thin lines wash out */
-  --halo-boost:1.2; /* @kind other */ /* the Firstmate's halo, lifted so it reads over the material */
+  --halo-boost:var(--halo, 1.2); /* @kind other */ /* the Firstmate's halo, lifted so it reads over the material */
   color-scheme:dark;
 }
 [data-theme="light"]{
@@ -89,7 +89,7 @@
   --wire-hot:#e8760a;
   --wire-dim:#82b4cf; /* far side — same cyan family, lighter/desaturated */
   --wire-boost:1.4; /* @kind other */
-  --halo-boost:1.2; /* @kind other */
+  --halo-boost:var(--halo, 1.2); /* @kind other */
   color-scheme:light;
 }
 /* Semantic aliases — declared on BOTH theme scopes so var() re-resolves inside [data-theme="light"] (aliases declared only on :root would freeze to dark values). */
@@ -99,6 +99,6 @@
   --text-body:var(--fg-1);
   --text-muted:var(--fg-2);
   --text-faint:var(--fg-3);
-  --focus-ring:0 0 0 1px var(--line-2),0 0 24px -6px var(--accent-glow);
-  --focus-ring-inset:inset 0 0 0 1px var(--line-2),inset 0 0 24px -6px var(--accent-glow); /* the same ring, drawn inside an edge that cuts it */
+  --focus-ring:0 0 0 1px var(--focus-line, var(--line-2)),0 0 24px -6px var(--accent-glow);
+  --focus-ring-inset:inset 0 0 0 1px var(--focus-line, var(--line-2)),inset 0 0 24px -6px var(--accent-glow); /* the same ring, drawn inside an edge that cuts it */
 }

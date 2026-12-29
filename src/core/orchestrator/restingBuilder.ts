@@ -53,15 +53,23 @@ export const QUIET_WHILE_RESTING: ReadonlySet<WakeFacts["kind"]> = new Set<WakeF
 /**
  * Whether a row with `facts` asks nothing of the builder of `record`, whose
  * kept merge rests: checks still running at a version an approval covers, a
- * refused merge still waiting on a resting wait, a passed run, a cancelled
- * rebuild, and the listed notices. A red or manual check, a timed-out watch
- * where no check started, or an unknown outcome is work.
+ * read of them that failed at such a version, a refused merge still waiting
+ * on a resting wait, a passed run, a cancelled rebuild, and the listed
+ * notices. A red or manual check, a timed-out watch where no check started,
+ * a read that failed for want of a sign-in, or an unknown outcome is work.
+ *
+ * A failed read, such as a network failure, ends the watch but not the kept
+ * merge, whose own reads go on and merge once the checks pass; a later read
+ * that finds a red check is its own notice, which opens a repair. A failed
+ * read that leaves the kept merge no longer resting (`keptMergeRestsNow`)
+ * reaches the builder as before.
  */
 export function quietWhileResting(facts: WakeFacts | undefined, record: TaskRecord): boolean {
   if (!facts || !QUIET_WHILE_RESTING.has(facts.kind)) return false;
   switch (facts.kind) {
     case "checks-settled": {
       if (!coveringApproval(record, facts.head ?? record.delivery?.headSha)) return false;
+      if (facts.outcome === "unreadable") return facts.signIn !== true;
       const checks = facts.checks ?? [];
       const clean = checks.every(
         (check) => check.manual !== true && !isRedCheckState(check.state as ForgeCheckState),
@@ -116,7 +124,9 @@ export function restingEndedLine(): { text: string; said: Said } {
 function restingNews(facts: WakeFacts | undefined): SaidPart {
   switch (facts?.kind) {
     case "checks-settled":
-      return saidPart("keptRestingNewsChecks");
+      return saidPart(
+        facts.outcome === "unreadable" ? "keptRestingNewsChecksUnread" : "keptRestingNewsChecks",
+      );
     case "merge-continued":
       return saidPart("keptRestingNewsMergeRefused");
     case "batch-trial-not-started":
@@ -189,21 +199,21 @@ export function longChecksWake(
  * branch, working copy, saved conversation, approval, story and reviews; a
  * work wake or anyone's words open a conversation again
  * (`CrewFacts.keepRestingQuiet`): a host row that asks for work opens a
- * fresh repair, a row answering the rested conversation's own work reopens
- * it, and the captain's words the builder's own (INF-10951 part 2,
- * `repairLane.ts`), so the lane keeps the level and version of the
- * conversation that rested. A repair conversation rests here the same way
- * once its version waits again. Nothing ends while a turn runs, a background
- * job of the task's own still runs (in this computer's runner, or as the
- * background work the conversation reports, as a computer that runs work
+ * fresh repair, a row answering the rested conversation's own work or a
+ * priority notice reopens it, and the captain's words the builder's own
+ * (INF-10951 part 2, `repairLane.ts`), so the lane keeps the level and version
+ * of the conversation that rested. A repair conversation rests here the same
+ * way once its version waits again. Nothing ends while a turn runs, a
+ * background job of the task's own still runs (in this computer's runner, or as
+ * the background work the conversation reports, as a computer that runs work
  * reports its jobs), a row is due or in flight, a settle or hand-over holds the
  * task, the lane is held, the captain stopped it or it waits in the backlog:
  * each of those has its own way on. A running job may still move the version
  * the approval waits at, as a send-back's repair committed in the background
  * does, and its end is the next turn of the conversation the record names
  * (`QUIET_WHILE_RESTING` never keeps it), so the rest waits for the job to end
- * rather than end a conversation that end would open again. Answers whether
- * the conversation ended.
+ * rather than end a conversation that end would open again. Answers whether the
+ * conversation ended.
  */
 export async function restBuilder(core: CrewCore, taskId: string): Promise<boolean> {
   const runtime = core.tasks.get(taskId);

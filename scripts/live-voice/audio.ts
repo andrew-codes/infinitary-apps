@@ -1,7 +1,7 @@
 /**
  * Speech for the live voice replay: macOS speaks each request once into a
- * file, and an open microphone sends it in real time with silence around it,
- * as a window does.
+ * file, and an open microphone sends it in real time with a quiet room's
+ * sound around it, as a window does.
  */
 
 import { execFileSync } from "node:child_process";
@@ -15,6 +15,14 @@ const OUT_BYTES_MS = 48;
 const FRAME_MS = 100;
 const FRAME_BYTES = (IN_RATE * 2 * FRAME_MS) / 1_000;
 const QUIET_LEVEL = 300;
+/**
+ * The open microphone's floor between words, about -60 dBFS, as a quiet room
+ * comes through the window's noise suppression. On exact digital silence,
+ * which no open microphone sends, Gemini 3.1 Live heard no start of speech for
+ * some requests, "Add a note to that task…" in every replay run, or started it
+ * seconds late; on this floor it heard every one.
+ */
+const FLOOR_LEVEL = 48;
 
 /** The words as 16 kHz 16-bit mono, with no silence at either end. */
 export function speech(text: string, folder: string): Buffer {
@@ -45,7 +53,7 @@ export function speech(text: string, folder: string): Buffer {
 
 /**
  * A microphone: one piece every 100 ms, speech while some is queued and
- * silence otherwise. With `muteAfterMs` the caller mutes between requests, and
+ * the room's floor otherwise. With `muteAfterMs` the caller mutes between requests, and
  * nothing is sent past that much silence.
  */
 export class Microphone {
@@ -56,6 +64,7 @@ export class Microphone {
   private readonly muteAfterMs: number;
   private sent = 0;
   private silentMs = 0;
+  private seed = 1;
 
   constructor(send: (pcm: Buffer) => void, muteAfterMs = Number.POSITIVE_INFINITY) {
     this.send = send;
@@ -72,10 +81,20 @@ export class Microphone {
     clearInterval(this.timer);
   }
 
+  /** A frame of the room's own sound, the same on every run. */
+  private floor(): Buffer {
+    const frame = Buffer.alloc(FRAME_BYTES);
+    for (let i = 0; i < FRAME_BYTES; i += 2) {
+      this.seed = (Math.imul(this.seed, 1_103_515_245) + 12_345) >>> 0;
+      frame.writeInt16LE(((this.seed >>> 16) % (2 * FLOOR_LEVEL + 1)) - FLOOR_LEVEL, i);
+    }
+    return frame;
+  }
+
   private tick(): void {
     while (this.sent < Math.floor((Date.now() - this.startedAt) / FRAME_MS)) {
       this.sent++;
-      const frame = Buffer.alloc(FRAME_BYTES);
+      const frame = this.floor();
       const now = this.queue[0];
       if (now) {
         now.pcm.copy(frame, 0, 0, FRAME_BYTES);

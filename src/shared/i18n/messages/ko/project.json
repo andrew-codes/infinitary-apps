@@ -7,6 +7,10 @@
   "projectFilesFaultEmptyPrompt": "{path}이(가) 비어 있어요.",
   "projectFilesFaultGrant": "{path}에 {key}이(가) 있는데, 이것은 앱만 부여할 수 있어요.",
   "projectFilesFaultInvalid": "{path}의 {field} 값이 올바르지 않아요.",
+  "projectFilesFaultLongKey": {
+    "plural": "limit",
+    "other": "{path}의 이름이 {limit}자를 넘어요. 더 짧은 이름이면 읽혀요."
+  },
   "projectFilesFaultNotJson": "{path}은(는) 올바른 JSON이 아니에요.",
   "projectFilesFaultNotText": "{path}은(는) 텍스트 파일이 아니에요.",
   "projectFilesFaultPassed": "{path}의 시각은 이미 지났어요.",

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "untyped-private-keys-hidden",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Private keys that name no type are hidden too",
+      "body": "A private key that starts with only BEGIN PRIVATE KEY now shows as a gray bar on screen, reads as dots in a card you share, and is kept out of feedback reports and diagnostics. Before, only a key whose first line named a type, such as BEGIN RSA PRIVATE KEY, was hidden, so this common form stayed readable.",
+      "picture": {
+        "dark": "untyped-private-keys-hidden-dark.webp",
+        "light": "untyped-private-keys-hidden-light.webp",
+        "alt": "A decision card about a print server's key, where the whole private key shows as gray bars and the words around it stay readable"
+      },
+      "noDocsSite": "The Settings page already says keys show as gray bars, without naming which forms; that is now true of one more.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

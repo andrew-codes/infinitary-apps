@@ -1,29 +1,4 @@
 ---
-source:
-  start:
-    "5750201927aca9d7"
-  "#a-change-to-a-project":
-    "89232d6daceb8748"
-  "#a-question-answered":
-    "874d102d02fd1a48"
-  "#a-plan-before-building":
-    "5e49c9f051684600"
-  "#research":
-    "906ba319089d713f"
-  "#a-schedule":
-    "09b345b0f338b280"
-  "#a-panel":
-    "77e772fef5b107b7"
-  "#a-subject-learned-across-days":
-    "7c1f1eb180129934"
-  "#a-small-project-for-fun":
-    "4ce25f7942517b2e"
-  "#a-look-at-a-computer-under-strain":
-    "902958c7348accca"
-  "#a-job-kept-running":
-    "cc1604b082ef3e64"
-  "#the-guidance-behind-these":
-    "13640fdeeae2b303"
 title: 요청할 수 있는 일
 description: 일등항해사와 선원들이 맡는 요청의 종류와, 각각의 예시와 돌아오는 결과예요.
 ---
@@ -67,6 +42,7 @@ description: 일등항해사와 선원들이 맡는 요청의 종류와, 각각�
 
 프로토타입이나 목업을 요청하면, 무엇이든 만들기 전에 써 보고 조정할 수 있는 미리 보기가 카드에 담겨요.
 비교하고 싶으면 프로토타입 여러 개를 나란히 요청하고, 원하면 각각을 만들 모델을 지정할 수 있어요. "가입 페이지 두 가지 안을 보여 줘. 하나는 Claude, 하나는 Codex로."
+어떤 카드든 요청한 형태로 만들 수 있어요. 움직이거나, 클릭에 반응하거나, 설명한 모습을 따르는 카드를 일등항해사나 선원에게 요청하면 카드 전체를 그렇게 만들어요.
 요청이 분명하지 않거나 여러 화면에 걸쳐 있으면 일등항해사가 스스로 먼저 계획해요.
 
 ## 조사 {#research}

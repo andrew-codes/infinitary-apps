@@ -22,6 +22,9 @@ export {
 // rows read as the app's own: the task status mark and its words, the
 // shared grouping the Tasks panel and the task board name their lanes by,
 // the keyboard's focus ring, and the in-place reveal of a group opening.
+// How a list of a project's checks reads: the red ones apart by how they ended, and the one line
+// that names the check that failed first (docs/forge.md, "The Batches panel").
+export { type RedChecks, redChecks } from "@shared/checkNames";
 export {
   DEPENDENCY_VISUAL,
   type ListEdge,
@@ -47,7 +50,9 @@ export {
 } from "@shared/nowPanel";
 export {
   DROP_TASK_LABEL,
+  DROP_WORDS,
   dropConfirmLead,
+  dropOpenCardsLine,
   dropPartsLine,
   dropReviewKeys,
   dropUnderwayLine,
@@ -58,6 +63,8 @@ export {
 // question in the task record's own sentences.
 export { feedRelativeAge } from "@shared/relativeAge";
 export { foldForSearch } from "@shared/searchText";
+// The line under a row a search found: where its words matched.
+export { taskMatchLine } from "@shared/taskMatch";
 // A task's pin (INF-3127): Pin and Unpin in the record's own words.
 export {
   PIN_LABEL,
@@ -118,12 +125,21 @@ export { TextArea, type TextAreaProps } from "./core/TextArea";
 export { useMinute } from "./core/useMinute";
 export { focusWithRing } from "./focus";
 export { usePopoverPresence } from "./motion";
+export {
+  CheckList,
+  ChecksCounts,
+  ChecksLead,
+  checksCount,
+  checksCountList,
+} from "./panel/CheckList";
 export { Disclosure, type DisclosureProps } from "./panel/Disclosure";
 export { Empty, type EmptyProps } from "./panel/Empty";
 export { FeedLine, type FeedLineProps, type FeedLineTone } from "./panel/FeedLine";
+export { Fold, type FoldProps } from "./panel/Fold";
 export { MicroLabel, type MicroLabelProps } from "./panel/MicroLabel";
 export { PanelExpandChevron } from "./panel/PanelExpandChevron";
 export { Row, type RowProps } from "./panel/Row";
+export { ShowMore, type ShowMoreProps } from "./panel/ShowMore";
 // A task key as a link, the app's own way (FI3-1271): a panel that reads
 // `tasks.board` and `tasks.search` links the keys its words write, and
 // resting on one or clicking it points at that task (`point`).

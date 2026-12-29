@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "phone-smooth-swipes",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Swipe to decide stays smooth from touch to landing",
+      "body": "On your iPhone, iPad and Android phone, the next card is ready before you swipe, and anything that arrives while a card moves waits until the next one is in place, so a swipe no longer stutters as your decision lands. Undo now fits beside the message box, so the card keeps its size while it shows.",
+      "noPicture": "This changes how smoothly a swipe moves, which a still picture cannot show; Undo keeps its look and only leaves out the choice's name beside the message box.",
+      "noDocsSite": "No docs site page describes how the phone apps draw or how fast; only their smoothness changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

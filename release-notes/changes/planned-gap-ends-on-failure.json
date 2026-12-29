@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "planned-gap-ends-on-failure",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A check seen to fail can no longer be let go from a plan's earlier question",
+      "body": "When a crewmate asks with its plan whether a check may go on without live proof, and that check is then seen to fail, your yes on that waiting question is no longer taken. The question said nothing of the failure. Before, the click still recorded the check as allowed to go without proof, and later versions relied on it.",
+      "noPicture": "No view changes: a click on that waiting question is refused once the check has failed, as it already was for a question asked after a run.",
+      "noDocsSite": "The tasks and crewmates page does not describe questions asked with a plan in this detail; this fix makes them follow the rule already described for checks that fail.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

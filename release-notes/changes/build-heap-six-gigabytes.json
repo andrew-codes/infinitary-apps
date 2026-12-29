@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "build-heap-six-gigabytes",
+      "reason": "The build now runs with a 6 GB JavaScript heap, so it no longer runs out of memory on the Mac test runners; only how the project is built changes, and the app is the same."
+    }
+  ]
+}

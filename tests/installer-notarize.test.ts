@@ -276,6 +276,24 @@ describe("release notarization", () => {
     expect(f.pause.mock.calls.flat()).toEqual([15]);
   });
 
+  // INF-17887's plan: the app's own checks run beside Apple's wait, before
+  // anything is written into the app, so the wait and the ticket are two calls.
+  it("leaves the app untouched once Apple accepted, then staples from the same submission", async () => {
+    const f = fixture([ok({ id }), status("Accepted"), status("Accepted"), ok(), ok()], 3);
+    await expect(notarizeArtifact(f.inputs, { ...f.effects, staple: false })).resolves.toBe(id);
+    expect(f.calls.map((args) => args.slice(0, 2).join(" "))).toEqual([
+      "notarytool submit",
+      "notarytool info",
+    ]);
+    await expect(f.check()).resolves.toBe(id);
+    expect(f.calls.slice(2).map((args) => args.slice(0, 2).join(" "))).toEqual([
+      "notarytool info",
+      "stapler staple",
+      "stapler validate",
+    ]);
+    expect(f.read()).toMatchObject({ id, phase: "validated" });
+  });
+
   // Apple's answer to an unregistered throwaway key, read on a Mac with
   // notarytool 1.1.3: an authentication refusal is never uploaded again.
   it("refuses Apple's authentication refusal at the upload without uploading again", async () => {

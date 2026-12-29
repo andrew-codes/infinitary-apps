@@ -3,9 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { startComputerAccounts } from "../../src/core/helper/accounts";
 import { joinHome } from "../../src/core/helper/join";
+import { startSignIns } from "../../src/core/helper/signIns";
 import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
 import { catalogRefreshesSettled } from "../../src/core/pi/modelRuntime";
+import * as m from "../../src/shared/i18n/messages.generated";
+import type { QuotaSnapshotView } from "../../src/shared/quota";
 import type { TaskView } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import type { ScriptedCall } from "../helpers/scriptedCalls";
@@ -18,6 +22,7 @@ import { MOCK_PROVIDER_ID, mockModelsJson } from "./mockModels";
 import { promptInput } from "./prompt";
 import { served } from "./providerRequest";
 import { seedQuotaFixture } from "./quotaFixtures";
+import { feedLine } from "./rails";
 import { readSavedData } from "./savedData";
 import { starterFor } from "./starters";
 import { pressWindowKey, typeInto } from "./windowKeys";
@@ -103,7 +108,33 @@ function grokModels(port: number): string {
   return JSON.stringify(config);
 }
 
-async function homeAndComputer() {
+/** What the Mac mini reads as left of each of its accounts' weekly allowance. */
+function readThere(left: Record<string, number>): QuotaSnapshotView {
+  const now = Date.now();
+  return {
+    generatedAt: new Date(now).toISOString(),
+    fetchedAt: now,
+    providers: Object.entries(left).map(([accountId, percentRemaining]) => ({
+      provider: "grok",
+      label: "Grok",
+      accountId,
+      status: "ok",
+      stale: false,
+      windows: [
+        {
+          id: "seven_day",
+          label: "weekly",
+          percentRemaining,
+          resetsAtMs: now + 3 * 86_400_000,
+          windowSeconds: 7 * 86_400,
+        },
+      ],
+    })),
+  };
+}
+
+/** The home and the Mac mini joined to it, whose accounts read as `left` when given; keys alone read nothing. */
+async function homeAndComputer(left?: Record<string, number>) {
   process.env.PI_OFFLINE = "1";
   const userDataDir = scratchDir("infinitary-e2e-placed-account-home-");
   seedGrokKeys(userDataDir, [{ id: "acct_home", label: "Home", key: HOME_KEY }]);
@@ -140,7 +171,24 @@ async function homeAndComputer() {
     timeoutMs: 5_000,
   });
   if (!joined.ok) throw new Error(joined.reason);
-  const started = startHelper({ dataDir, say: () => {}, retryMs: [50], log: () => {} });
+  const started = startHelper({
+    dataDir,
+    say: () => {},
+    retryMs: [50],
+    log: () => {},
+    ...(left
+      ? {
+          signIns: (start) =>
+            startSignIns({
+              ...start,
+              accounts: async (options) => ({
+                ...(await startComputerAccounts(options)),
+                allowance: () => readThere(left),
+              }),
+            }),
+        }
+      : {}),
+  });
   if (!started.ok) throw new Error(started.reason);
   runs.push(started.run);
   await expect
@@ -183,9 +231,9 @@ function keysAsked(app: LaunchedApp): string[] {
   return [...new Set(keys.filter((key) => key.startsWith("disposable-key-")))].sort();
 }
 
-test("a task started on a computer that runs work runs on the account the one rule picks among that computer's own", async () => {
-  test.setTimeout(180_000);
-  const { app, page, deviceId } = await homeAndComputer();
+/** Starts "Fix the footer" in a project that runs on the Mac mini, once its turn there is over. */
+async function footerFixedThere(app: LaunchedApp, deviceId: string): Promise<TaskView> {
+  const { page } = app;
   const { repo } = await page.evaluate(
     async ({ path, device }) => {
       const result = await window.infinitary.repos.setup({ kind: "adopt", path, name: "website" });
@@ -217,6 +265,13 @@ test("a task started on a computer that runs work runs on the account the one ru
     .toBe("idle");
   const task = await view(page, "Fix the footer");
   if (!task) throw new Error("No task was started");
+  return task;
+}
+
+test("a task started on a computer that runs work runs on the account the one rule picks among that computer's own", async () => {
+  test.setTimeout(180_000);
+  const { app, deviceId } = await homeAndComputer();
+  const task = await footerFixedThere(app, deviceId);
 
   // The start's binding: the account the home recorded for the task, which
   // runs on the Mac mini, is that computer's own preferred one.
@@ -261,4 +316,34 @@ test("a task started on a computer that runs work runs on the account the one ru
   // The crewmate's turn ran there on that account's own key, never on the
   // Mac mini's other one.
   expect(keysAsked(app).filter((key) => key !== HOME_KEY)).toEqual([PREFERRED.key]);
+});
+
+// #921's approved plan: a nearly spent preferred account gives way on every
+// computer, and Activity names both accounts and the computer.
+test("a task started on a computer that runs work passes over its nearly spent preferred account", async () => {
+  test.setTimeout(180_000);
+  const { app, deviceId } = await homeAndComputer({ [THERE[0].id]: 94, [PREFERRED.id]: 5 });
+  const task = await footerFixedThere(app, deviceId);
+
+  const recorded = readSavedData(app.userDataDir, (db) =>
+    db.prepare("SELECT account_id FROM task_records WHERE id = ?").get(task.id),
+  ) as { account_id: string | null };
+  await test.info().attach("placed-account-gives-way", {
+    body: JSON.stringify({ deviceId, recorded, keysAsked: keysAsked(app) }, null, 2),
+    contentType: "application/json",
+  });
+  expect(recorded.account_id).toBe(THERE[0].id);
+  expect(keysAsked(app).filter((key) => key !== HOME_KEY)).toEqual([THERE[0].key]);
+  await expect(
+    feedLine(
+      app.page,
+      m.crewmatePreferredPassedOverThere({
+        from: PREFERRED.label,
+        to: THERE[0].label,
+        provider: "Grok",
+        floor: "10",
+        computer: "Mac mini",
+      }),
+    ),
+  ).toHaveCount(1);
 });

@@ -1,6 +1,7 @@
-import { type Card, isReadyDecision } from "./cards";
+import { type Card, isReadyDecision, mergeHeldOn } from "./cards";
 import { currentLanguage } from "./i18n/current";
 import { wordSaid } from "./i18n/said";
+import { waitsOnCaptain } from "./nowPanel";
 import { cardMerges, taskMovesOf } from "./taskMoves";
 import type { ProjectView, TaskBoard, TaskView } from "./tasks";
 
@@ -48,9 +49,10 @@ export function presentTask<T extends TaskView>(task: T, cards: readonly Card[])
     (task.workPosture?.state === "active" ||
       (!task.workPosture && task.activity === "running") ||
       cards.some((card) => associated(card) && card.awaiting === "answer"));
+  // A merge card whose Merge is held asks nothing even put aside (`mergeHeldOn`).
   const minimized = authorWorking
     ? undefined
-    : cards.find((card) => card.minimized && associated(card));
+    : cards.find((card) => card.minimized && associated(card) && !mergeHeldOn(card));
   if (task.minimizedCardId !== minimized?.id) {
     const { minimizedCardId: _old, ...raw } = task;
     task = { ...raw, ...(minimized ? { minimizedCardId: minimized.id } : {}) } as T;
@@ -82,12 +84,7 @@ export function presentProjects(
 ): ProjectView[] {
   const counts = new Map<string, number>();
   for (const task of tasks) {
-    if (
-      task.answerNoteId ||
-      task.waitingCardId ||
-      task.minimizedCardId ||
-      (task.requiredAction && (task.status === "open" || task.status === "active"))
-    ) {
+    if (waitsOnCaptain(task)) {
       counts.set(task.projectId, (counts.get(task.projectId) ?? 0) + 1);
     }
   }

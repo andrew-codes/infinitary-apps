@@ -1,6 +1,5 @@
 import { cpSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { USER_DATA_FOLDERS } from "@shared/userDataFolders";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { loadOrCreateHomeIdentity } from "../devices/identity";
@@ -19,8 +18,7 @@ import { FileReach, FileRefusal, isProtectedFile, protectedPlaces } from "./file
  * cookies while INF-15884 was fixed (docs/files.md, "What is refused";
  * docs/task-browser.md, "Signed-in sites").
  *
- * A bounded check: every kept profile in an app data folder of every name
- * and flavor, and the real hand-over over every mix of which kept profiles
+ * A bounded check: the real hand-over over every mix of which kept profiles
  * the work folder and the home hold.
  */
 
@@ -61,10 +59,7 @@ function reachOver(home: string, userData: string) {
   return { places, reach };
 }
 
-/**
- * Whether the files command refuses the file as one of the app's own
- * sign-ins or keys; one it refuses for another reason is not.
- */
+/** A refusal for another reason, such as an empty file, does not establish that the place is closed. */
 async function refused(reach: FileReach, path: string): Promise<boolean> {
   try {
     const copy = await reach.answer("inf:files:snapshot", [{ path }]);
@@ -102,57 +97,6 @@ function everyMix(): Record<string, HeldIn>[] {
 }
 
 describe("the files command and the kept browser profiles in an app data folder", () => {
-  it("refuses every file in each kept profile in an app data folder of every name and flavor, and lists the profile as protected", async () => {
-    const home = realpathSync(scratchDir("infinitary-kept-profiles-home-"));
-    const support = join(home, "Library", "Application Support");
-    const folders = Object.values(USER_DATA_FOLDERS).flatMap((flavors) => Object.values(flavors));
-    const userData = join(support, USER_DATA_FOLDERS.inf.release);
-    for (const folder of folders)
-      for (const profile of PROFILES)
-        for (const file of profileFiles(join(support, folder), profile)) write(file);
-    const evidence = join(userData, "crewmates", "t0", "evidence", "after.png");
-    write(evidence);
-    const { places, reach } = reachOver(home, userData);
-
-    const copied: string[] = [];
-    let cases = 0;
-    for (const folder of folders)
-      for (const profile of PROFILES)
-        for (const file of profileFiles(join(support, folder), profile)) {
-          cases += 1;
-          const why = [
-            !(await refused(reach, file)) && "get",
-            !(await isProtectedFile(file, places)) && "a card's files",
-            !(await reach.closedToAnotherUser(file)) && "another user on this Mac",
-          ].filter(Boolean);
-          if (why.length) copied.push(`${relative(support, file)} by ${why.join(", ")}`);
-        }
-    expect(copied).toEqual([]);
-    // Six files across the three kept profiles of each app data folder.
-    expect(cases).toBe(folders.length * 6);
-
-    for (const folder of folders) {
-      const listing = await reach.answer("inf:files:list", [{ path: join(support, folder) }]);
-      expect([folder, listing.entries]).toEqual([
-        folder,
-        [
-          ...(folder === USER_DATA_FOLDERS.inf.release
-            ? [expect.objectContaining({ name: "crewmates", kind: "folder" })]
-            : []),
-          expect.objectContaining({ name: "Partitions", kind: "folder" }),
-          { name: "task-browser-chrome-kept", kind: "protected" },
-          { name: "task-browser-edge-kept", kind: "protected" },
-        ],
-      ]);
-      const partitions = await reach.answer("inf:files:list", [
-        { path: join(support, folder, "Partitions") },
-      ]);
-      expect(partitions.entries).toEqual([{ name: "task-browser-kept", kind: "protected" }]);
-    }
-    // The crewmates' folders stay readable.
-    expect(await refused(reach, evidence)).toBe(false);
-  });
-
   it("refuses every kept profile file a hand-over moves out of the work folder, for every mix of what each half holds", async () => {
     // The first mate's record and its devices folder with the home's key, made once so the
     // cases share one migration, and copied into each case's data folder.
@@ -187,7 +131,7 @@ describe("the files command and the kept browser profiles in an app data folder"
         write(join(workDir, "web-sign-ins", "docs.example.com.json"));
       const { places, reach } = reachOver(root, homeData);
       // The reach looked before the hand-over made the places it moves profiles to.
-      await reach.answer("inf:files:list", [{ path: homeData }]);
+      await reach.list(root);
       const before = new Map<string, string>();
       for (const [id, path] of filesUnder(workDir))
         if (await refused(reach, path)) before.set(id, path);

@@ -1,6 +1,7 @@
 import type { PanelProps, PanelSettings, PanelTaskBoard, StoreValue } from "@infinitary/contracts";
 import { Badge, Button } from "@infinitary/ui";
 import { useEffect, useState } from "react";
+import { useSoundRule } from "./sound";
 
 /**
  * The phone's panel fixture (ios/Infinitary/InfinitaryUITests/PhoneJourney+Panels.swift, INF-3830 pieces 2 and 3): a
@@ -11,13 +12,15 @@ import { useEffect, useState } from "react";
  * so the phone shows a settings read arriving and following the computer. Its last two presses start the captain's next
  * message (`point.draft`) and open Settings at Automation (`point.openSettings`), the two pointings every panel has;
  * the row under them opens the desktop's General and Devices, which the phone shows as About and the computer's page.
- * It names the project the phone is focused on (`view.focusedProjectId`, INF-2820 piece 2's project-filter part).
+ * It names the project the phone is focused on (`view.focusedProjectId`, INF-2820 piece 2's project-filter part), and
+ * whether its page may start sound before a tap (`useSoundRule`), which it may once the captain has tapped in the panel.
  */
 export default function Panel({ id, reads, store, invoke, cards, asks, point, view }: PanelProps) {
   const [board, setBoard] = useState<PanelTaskBoard | null>(null);
   const [tally, setTally] = useState<StoreValue | undefined>(undefined);
   const [marked, setMarked] = useState(0);
   const [music, setMusic] = useState<PanelSettings<"ambient-music"> | null>(null);
+  const sound = useSoundRule();
   useEffect(() => reads.subscribe("tasks.board", setBoard), [reads]);
   useEffect(
     () => reads.subscribe("settings.current", { names: ["ambient-music"] }, setMusic),
@@ -39,6 +42,7 @@ export default function Panel({ id, reads, store, invoke, cards, asks, point, vi
     <div data-fixture={id} style={{ display: "grid", gap: "var(--space-2)" }}>
       <p style={{ margin: 0 }}>{`Tally ${count}`}</p>
       <p style={{ margin: 0 }}>{`Marked ${marked}`}</p>
+      <p style={{ margin: 0 }}>{sound}</p>
       <p style={{ margin: 0 }}>
         {view.focusedProjectId ? `Focused on ${view.focusedProjectId}` : "Every project"}
       </p>

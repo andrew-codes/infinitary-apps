@@ -80,6 +80,11 @@ export type PanelBuildToolsHost = {
   hold: (id: string, tree: string, taskId: string) => void;
 };
 
+/** What a capture the crewmate's stop ended says; the tool's line ends it with its own period. */
+// i18n-exempt: served to the crewmate's capture_panel result, which model-served text keeps in English.
+export const CAPTURE_STOPPED_REASON =
+  "the turn was stopped before its pictures were taken, so nothing was photographed";
+
 /**
  * The tools a crewmate building a personal panel calls: `lint_panel`,
  * `capture_panel` and `place_panel` (docs/personal-panels.md).
@@ -137,9 +142,11 @@ export class PanelBuildTools {
    * build photographs once `place` put it there. The host takes the picture
    * (`HostPanelCapture`); the files land under the task's own directory so
    * a crewmate that cannot see an image can still open the file, and the
-   * base64 rides the tool result for one that can.
+   * base64 rides the tool result for one that can. The signal is the
+   * crewmate's stop: it ends the host's picture at once, so a stopped turn
+   * never waits for a window that may not answer (outside issue #1507).
    */
-  async capture(id: string, taskId: string): Promise<PanelCaptureResult> {
+  async capture(id: string, taskId: string, signal?: AbortSignal): Promise<PanelCaptureResult> {
     // The switch answers first (Step 5): with the panels off nothing is
     // docked whatever this build can photograph, and that is the fact the
     // crewmate needs.
@@ -182,11 +189,16 @@ export class PanelBuildTools {
     for (const theme of ["dark", "light"] as const) {
       let shot: Awaited<ReturnType<HostPanelCapture["capturePanel"]>>;
       try {
-        shot = await capture.capturePanel({
-          panelId: draft ? personalDraftPanelId(id) : id,
-          theme,
-        });
+        signal?.throwIfAborted();
+        shot = await capture.capturePanel(
+          {
+            panelId: draft ? personalDraftPanelId(id) : id,
+            theme,
+          },
+          signal,
+        );
       } catch (error) {
+        if (signal?.aborted) return { ok: false, id, reason: CAPTURE_STOPPED_REASON };
         // The tool's line ends the reason with its own period.
         const why = (error as Error).message.replace(/[.\s]+$/, "");
         return { ok: false, id, reason: `"${id}" could not be photographed: ${why}` };

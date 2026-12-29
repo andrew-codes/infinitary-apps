@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "write-in-answer-limit-shown",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A long Something else answer is no longer cut short",
+      "body": "When you write your own answer under a card question's Something else, the field now keeps everything you type or paste. A count shows under it from 400 characters, and past 500 the card's default button waits until you shorten the answer. Before, the field stopped at 500 characters, often mid-word, without saying so, and the cut answer was sent as if it were whole.",
+      "picture": {
+        "dark": "write-in-answer-limit-shown-dark.webp",
+        "light": "write-in-answer-limit-shown-light.webp",
+        "alt": "A decision card whose Something else answer is too long: the count above the field reads 782 / 500 in orange, the whole answer stays in the field, and the Write it button is dimmed"
+      },
+      "noDocsSite": "The Cards and decisions page tells you to write your own answer under Something else and names no limit; the field now shows its own count, so nothing on the page became untrue.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

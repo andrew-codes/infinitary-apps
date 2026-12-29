@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import { EventStreamCodec } from "@smithy/core/event-streams";
 import { fromUtf8, toUtf8 } from "@smithy/core/serde";
 import type { NovaEvent } from "../pi/bedrockVoice";
+import { SAMPLE_LINE, SAMPLE_WORDS } from "../prompts/liveVoiceCall";
+import { sampleSpeech } from "./voiceStandIn";
 
 /**
  * A stand-in for Nova Sonic's two-way stream at Amazon Bedrock
@@ -70,10 +72,10 @@ export class NovaVoiceStandIn {
   }
 
   /** The voice speaks these words: planned, then heard, then as they were spoken. */
-  say(words: string, stream = this.current): void {
+  say(words: string, stream = this.current, speech: readonly string[] = [SPEECH]): void {
     stream.send([
       ...this.words("ASSISTANT", words, "SPECULATIVE"),
-      { audioOutput: { contentId: "speech", content: SPEECH } },
+      ...speech.map((content) => ({ audioOutput: { contentId: "speech", content } })),
       ...this.words("ASSISTANT", words, "FINAL"),
       {
         usageEvent: {
@@ -162,6 +164,10 @@ export class NovaVoiceStandIn {
       this.answering = stream;
     if (event.textInput && this.answering === stream) {
       this.answering = undefined;
+      if (event.textInput.content === SAMPLE_WORDS) {
+        this.say(SAMPLE_LINE, stream, sampleSpeech(4_000));
+        return;
+      }
       // i18n-exempt: a stand-in's fixed words
       this.say("On it.", stream);
       this.askForWork(String(event.textInput.content), stream);

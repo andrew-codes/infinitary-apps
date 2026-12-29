@@ -230,3 +230,15 @@ function weekdaysText(days: readonly number[]): string {
 function servedList(items: readonly string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join("");
 }
+
+/**
+ * A schedule as text that is the same for the same schedule whatever order
+ * its keys came in: a saved rule and an edit of it build theirs differently.
+ */
+export function specKey(spec: ScheduleSpec): string {
+  return JSON.stringify(spec, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : value,
+  );
+}

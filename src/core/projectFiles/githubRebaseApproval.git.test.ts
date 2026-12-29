@@ -10,7 +10,7 @@
  * Real git for the project's folder and the commits GitHub's rebase merge
  * writes, the real GitHub forge against GitHub's API on a local port
  * (`tests/helpers/githubForgeStub.ts`), the facts a settle records for the
- * merge (`appMergeFacts`), the task record's change receipts and the real
+ * merge (`mergeResult`), the task record's change receipts and the real
  * reader of a repository's settings file, as the home wires them. One
  * bounded check: every pull request of one or two commits, each changing
  * the settings file, another file or nothing (an empty commit, which
@@ -29,16 +29,17 @@ import { freshDatabase } from "../../../tests/helpers/database";
 import { stub } from "../../../tests/helpers/githubForgeStub";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
-import { appMergeFacts } from "../orchestrator/mergeHostState";
 import { Scheduler } from "../orchestrator/scheduler";
 import { ChangeStore } from "../storage/changeStore";
 import { ScheduleStore } from "../storage/scheduleStore";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
+import { rewrittenRange } from "../workspace/landedRange";
 import { RepoRegistry } from "../workspace/repoRegistry";
 import { seedProject } from "../workspace/seedProject";
 import { captainMergeCommits } from "./captainMerges";
 import { ProjectFileRules } from "./projectFileRules";
+import { commitsLanded } from "./readFolder";
 
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
@@ -169,6 +170,34 @@ function rebaseMerge(dir: string, commits: readonly string[]): (string | undefin
 }
 
 describe("a GitHub rebase merge's project file changes", () => {
+  // The approved merge-outcome rule excludes adjacent pushes, even with a matching subject.
+  it("counts only the matching suffix ending at the reported merge", async () => {
+    const dir = project();
+    const base = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-qb", "inf/tides");
+    function commit(scope: string) {
+      writeFileSync(join(dir, SETTINGS), settingsFile(scope, "quick"));
+      git(dir, "commit", "-qam", "Chart the tides");
+      return git(dir, "rev-parse", "HEAD");
+    }
+    const head = commit("The harbour tide tables for spring.");
+    git(dir, "checkout", "-q", "main");
+    writeFileSync(join(dir, "notes.txt"), "Readings from the west pier.\n");
+    git(dir, "add", "notes.txt");
+    git(dir, "commit", "-qm", "Chart the tides");
+    const [end] = rebaseMerge(dir, [head]);
+    if (!end) throw new Error("Missing settings commit");
+    const later = commit("The harbour tide tables for winter.");
+    expect(await commitsLanded(dir, end, base, head)).toEqual([end]);
+    expect(await rewrittenRange(dir, base, later, head)).toEqual([]);
+    // A missing or mismatched source cannot revoke the end GitHub confirmed.
+    const missing = git(dir, "hash-object", ".git/HEAD");
+    expect(await commitsLanded(dir, later, base, head)).toEqual([later]);
+    expect(await commitsLanded(dir, end, base, missing)).toEqual([end]);
+    // The approval cache must retry after a fetch brings in the reported tip.
+    expect(await commitsLanded(dir, missing, base, head)).toBeUndefined();
+  });
+
   it("take effect at the next read when the merge landed every commit that changed the file, over every pull request of up to two commits", {
     timeout: 65_000,
   }, async () => {
@@ -282,7 +311,7 @@ describe("a GitHub rebase merge's project file changes", () => {
             status: "done",
             reason: "merged",
             actor: "captain",
-            delivery: { landedMode: "pr", ...appMergeFacts({ head, ...answer }) },
+            delivery: { landedMode: "pr", mergeResult: { head, ...answer } },
           });
           await read();
 

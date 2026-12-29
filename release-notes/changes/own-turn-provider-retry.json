@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "own-turn-provider-retry",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate whose turn after a background command failed at the provider tries again",
+      "body": "When a Claude crewmate's background test or build finished and the turn it then began failed at the provider, such as during a network outage, the app now tries that turn again on its own, waiting longer between tries as any failed turn does, and the crewmate goes on once the provider answers. Before, the crewmate waited until your first mate or a later message moved it. A lost sign-in still asks you to sign in again.",
+      "noPicture": "No screen changes: the crewmate goes on by itself, and Activity shows the retry as it does for any failed turn.",
+      "noDocsSite": "The troubleshooting page already says the app tries a provider's failed turn again on its own; this fix makes it hold for a turn a crewmate began after a background command.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

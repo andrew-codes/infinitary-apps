@@ -1,0 +1,51 @@
+name: phone-daily-result
+
+# What one attempt of the daily phone check found (phone-daily.yml; docs/testing/daily-phone-run.md). A part that failed
+# once is rerun. A part that failed again fails this run, whose log names the part, the device and the changes merged
+# since the last full pass, and an Automation rule on "A workflow run fails" starts or steers one task from it. It is a
+# workflow of its own because a run can rerun its failed jobs only after it ended. Nothing waits on it.
+
+run-name: phone-daily-result · run ${{ inputs.run }}, attempt ${{ inputs.attempt }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of the daily phone run to read
+        required: true
+        type: string
+      attempt:
+        description: The attempt of that run which just ended
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-daily-result-${{ inputs.run }}
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: Manual request · Read the daily phone check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Actions writes for the rerun, a token that stays on GitHub's own machines.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: node scripts/phone-daily.ts result
+        env:
+          RUNS_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+          ATTEMPT: ${{ inputs.attempt }}

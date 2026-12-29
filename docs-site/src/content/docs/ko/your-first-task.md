@@ -1,21 +1,4 @@
 ---
-source:
-  start:
-    "63f61c5cb7a186c3"
-  "#1-say-what-you-want":
-    "b50c11d9c34edf40"
-  "#2-your-first-mate-takes-it":
-    "d40fcd89239331ef"
-  "#3-a-crewmate-does-the-work":
-    "974293cbde085de0"
-  "#4-the-merge-card":
-    "e2cebaa298c2fa5b"
-  "#5-merge-it":
-    "a002dae10d49ad94"
-  "#6-after-the-merge":
-    "77229c584df7e6f0"
-  "#merging-without-asking":
-    "9370703c65490bd4"
 title: 첫 작업
 description: 원하는 일을 입력하는 것부터 변경을 병합하는 것까지, 작업 하나를 따라가요.
 ---
@@ -49,6 +32,7 @@ description: 원하는 일을 입력하는 것부터 변경을 병합하는 것�
 선원은 프로젝트의 자기 작업 사본에서 일하므로, 선장님의 파일은 그대로 있어요.
 일하는 동안 선원은 창 가운데에서 일등항해사 주위를 돌아요.
 선원이 48명을 넘으면 두 궤도가 풀려 천천히 도는 은하가 돼요.
+96명을 넘으면 은하는 천천히 도는 빛점의 그물이 되고, 각 선원은 같은 프로젝트의 가장 가까운 이웃과 이어져요.
 무엇을 하고 있는지 짧은 줄이 왼쪽의 활동에 나타나요.
 
 지켜보지 않아도 돼요.

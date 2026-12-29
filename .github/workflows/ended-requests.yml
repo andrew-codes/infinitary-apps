@@ -1,0 +1,57 @@
+name: ended-requests
+
+# Requested checks whose change merged (docs/testing/ended-requests.md;
+# scripts/ended-requests.mjs): a check a task branch
+# requested by hand can wait in line for a machine for a day, and a newer
+# request of the same branch is all that replaced it, so one whose change
+# merged meanwhile waited on with nobody left to cancel it. Each push to main
+# cancels the waiting requests of every branch whose change main now holds.
+# Started by hand, it is a dry run that writes what it would cancel to the
+# job summary and cancels nothing.
+#
+# It ends only phone.yml's, android.yml's, journeys.yml's and verify.yml's
+# requests on a task's branch, and never one with a job at work, a run on main,
+# or a batch's, an alpha's or a release's. It reads branches and runs as data,
+# checks out only its script from main, uses no secret beyond its own token,
+# and runs on GitHub's own machines, since it writes to Actions.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ended-requests
+  cancel-in-progress: false
+
+jobs:
+  end:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Main push' }} · End waiting requests of merged changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ended-requests.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          DRY: ${{ github.event_name == 'workflow_dispatch' }}
+          TOKEN: ${{ github.token }}
+        with:
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {endRequests, projectGit} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/ended-requests.mjs`).href);
+            const git = projectGit({
+              folder: `${process.env.RUNNER_TEMP}/ended-requests`,
+              url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`,
+              token: process.env.TOKEN,
+            });
+            await endRequests({github, context, core, git, dry: process.env.DRY === 'true'});

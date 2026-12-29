@@ -58,17 +58,19 @@ test("a paired phone's switch in Devices enrolls its key only through the code c
   const section = settingsSection(page, "secrets");
   let phone: Awaited<ReturnType<typeof connectClient>> | undefined;
   try {
-    await app.evaluate(async () => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      await services.secrets.put({
-        ref: "calendar",
-        label: "Planning calendar",
-        value: "invented-planning-calendar-token",
-        expectedVersion: 0,
-        expectedRevision: null,
-        environment: "Personal",
-      });
-    });
+    await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const services = core.services;
+        await services.secrets.put({
+          ref: "calendar",
+          label: "Planning calendar",
+          value: "invented-planning-calendar-token",
+          expectedVersion: 0,
+          expectedRevision: null,
+          environment: "Personal",
+        });
+      }),
+    );
     const { link } = await page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     const grant = await claimLink(link, { ...PAIRED_FROM_HERE, name: PHONE.label });
     phone = await connectClient(grant, { system: { system: "ios", chip: "arm64" } });
@@ -191,9 +193,10 @@ printf '%s' "$SERVICE_TOKEN"
   try {
     // Trusted fixture entry only; the supervisor, task shell, approval and wake stay real.
     await app.evaluate(
-      async (_electron, input) => {
-        await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put(input);
-      },
+      (_electron, input) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put(input);
+        }),
       {
         ref: REFERENCE,
         label: LABEL,
@@ -274,9 +277,10 @@ check_token
   const { app, page, userDataDir } = launched;
   try {
     await app.evaluate(
-      async (_electron, input) => {
-        await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put(input);
-      },
+      (_electron, input) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put(input);
+        }),
       {
         ref: REFERENCE,
         label: LABEL,
@@ -363,9 +367,10 @@ printf 'ran\n' >> "$PWD/executions"
   const { app, page } = launched;
   try {
     await app.evaluate(
-      async (_electron, input) => {
-        await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put(input);
-      },
+      (_electron, input) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put(input);
+        }),
       {
         ref: REFERENCE,
         label: LABEL,
@@ -431,9 +436,10 @@ done
     launched = await launchSecrets({ reuseMockProvider: provider });
     const { app, page, userDataDir, homeDir } = launched;
     await app.evaluate(
-      async (_electron, input) => {
-        await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put(input);
-      },
+      (_electron, input) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put(input);
+        }),
       {
         ref: REFERENCE,
         label: LABEL,

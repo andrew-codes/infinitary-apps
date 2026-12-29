@@ -4,31 +4,20 @@ import { Button, IconButton } from "../design";
 import { TrashIcon } from "../plugins/RemoveQuestion";
 
 /**
- * A Settings → Panels row's part in removing its panel (design skill
+ * What removing a panel by hand adds to a row (design skill
  * `components/core/PanelsSettings.prompt.md`, "Removing a row"): the Remove
- * button after the switch, and the line an app or runbook row shows for ⌫
- * in place of its state. The question the row turns into is the window's
+ * button in Settings → General's list, and the line an app or runbook row
+ * in Settings → Panels shows for ⌫ in place of its state. The question the row turns into is the window's
  * own (`plugins/RemoveQuestion.tsx`).
  */
 
-export function RowRemoveButton({
-  title,
-  onPress,
-  tabIndex = -1,
-}: {
-  title: string;
-  onPress: () => void;
-  tabIndex?: number;
-}) {
+export function RowRemoveButton({ title, onPress }: { title: string; onPress: () => void }) {
   return (
     <IconButton
       label={m.panelRemoveNamed({ title })}
       size={24}
-      tabIndex={tabIndex}
       data-panels-remove=""
       style={{ color: "var(--fg-3)", flexShrink: 0 }}
-      // A press here is the button's, never the start of a row drag.
-      onPointerDown={(event) => event.stopPropagation()}
       onClick={onPress}
     >
       <TrashIcon />

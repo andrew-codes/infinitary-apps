@@ -2,19 +2,21 @@ import type { KEYBOARD_COMMANDS } from "./keyboardCommands";
 
 /**
  * The window moves a call's voice makes with its `press` tool, each by its
- * command's id (docs/live-voice.md, "Moving through the cards"). Each changes
- * only what the calling window shows, except putting the card in front aside
- * and bringing every card back, which save `minimized` on the card exactly as
- * its minus does. The voice says `cards.minimize-all` only to bring every
- * card back: it never puts every card aside. A command added here runs by
- * voice in every window that holds a call, so anything that answers a card,
- * starts work or changes a setting stays out.
+ * command's id (docs/live-voice.md, "Moving through the cards"). Only a
+ * desktop window with the view switch gets `cards.view`, which can save its
+ * list or stack preference. Putting the card in front aside and bringing
+ * every card back save `minimized` as the minus does. The voice uses
+ * `cards.minimize-all` only to bring cards back, never to put them aside.
+ * Everything else changes only what the window shows: anything that answers
+ * a card, starts work or changes any other setting stays out.
  */
 export const VOICE_MOVES = [
   "cards.next",
   "cards.previous",
   "cards.next-new",
   "cards.go-to",
+  "cards.show-section",
+  "cards.view",
   "message.scroll-card-down",
   "message.scroll-card-up",
   "cards.maximize",
@@ -72,13 +74,22 @@ export function isVoiceCardAct(id: string): id is VoiceCardAct {
  */
 export const VOICE_MOVE_REFUSALS = {
   // i18n-exempt: served to the call's voice, a model, never shown
+  sayWhichSection: "Name the section by its handle from the card note",
+  // i18n-exempt: served to the call's voice, a model, never shown
+  noSectionsHere: "The card overlay shows no section; the card's window does",
+  // i18n-exempt: served to the call's voice, a model, never shown
+  noViewSwitch: "This screen has no view switch",
+  // i18n-exempt: served to the call's voice, a model, never shown
+  sayWhichView: "Name the view: list, stack or conversation",
+  // i18n-exempt: served to the call's voice, a model, never shown
   scrollsNoFurther: "The card scrolls no further that way",
   // i18n-exempt: served to the call's voice, a model, never shown
   nothingPutAside: "No card is put aside",
   // i18n-exempt: served to the call's voice, a model, never shown
   sayWhichCard: "Say which card to show",
-  // i18n-exempt: served to the call's voice, a model, never shown
-  noTitleMatches: (words: string) => `No card's title matches "${words}"`,
+  notOnThisScreen: (title: string) =>
+    // i18n-exempt: served to the call's voice, a model, never shown
+    `"${title}" is not among the cards on this screen`,
   waitsOnItsAuthor: (title: string) =>
     // i18n-exempt: served to the call's voice, a model, never shown
     `"${title}" is off the stack, waiting on its author; it comes back once its author answers`,
@@ -91,13 +102,20 @@ export const VOICE_MOVE_REFUSALS = {
   notBroughtForward: (title: string) =>
     // i18n-exempt: served to the call's voice, a model, never shown
     `"${title}" could not be brought forward`,
+  sectionCardChanged:
+    // i18n-exempt: served to the call's voice, a model, never shown
+    "The card in front is not the version you read that section on; read its sections in the newest card note",
+  sectionNotDrawn: (name: string) =>
+    // i18n-exempt: served to the call's voice, a model, never shown
+    `The card does not show the section "${name}" now`,
 } as const;
 
 /**
  * A phone's own refusals of a voice move it has no view or nothing for
  * (docs/live-voice.md, "From a phone"), served to the voice and so in
- * English; the phone's other refusals are `VOICE_MOVE_REFUSALS`. Both phone
- * kits read them from the generated contract.
+ * English. Both phone kits read these and the shared subset of
+ * `VOICE_MOVE_REFUSALS` from the generated contract. The home handles
+ * view-switch refusals, so the phone kits never need those words.
  */
 export const PHONE_VOICE_MOVE_REFUSALS = {
   // i18n-exempt: served to the call's voice, a model, never shown

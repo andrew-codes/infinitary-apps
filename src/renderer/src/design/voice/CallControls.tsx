@@ -1,12 +1,12 @@
 import * as m from "@shared/i18n/messages.generated";
 import type React from "react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAnimationLoop } from "../../character/motion";
 import { prefersReducedMotion } from "../../character/reducedMotion";
 import { readCallLevels } from "../../voice/callLevels";
 import { IconButton } from "../core/IconButton";
 import { useOverflowTitle } from "../core/overflowTitle";
-import { focusWithRing } from "../focus";
+import { type LeavesFocusTo, useLeavesFocusTo } from "../focus";
 
 /**
  * The call's controls (design skill `components/voice/VoiceInput.prompt.md`,
@@ -15,7 +15,7 @@ import { focusWithRing } from "../focus";
  * view covers the box. The host wires the presses and the keys.
  */
 
-function Glyph({ d, size = 16 }: { d: string; size?: number }) {
+export function Glyph({ d, size = 16 }: { d: string; size?: number }) {
   return (
     <svg
       width={size}
@@ -40,7 +40,7 @@ const PHONE =
   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z";
 const PHONE_OFF =
   "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22";
-const MIC =
+export const MIC =
   "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3";
 const MIC_OFF =
   "m2 2 20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3";
@@ -68,37 +68,61 @@ export type CallFace = {
   muteKeys?: ControlKeys;
 };
 
-/**
- * Where focus goes when a call's control goes away while it holds it, as
- * End does on its own press: without this the keyboard is left nowhere.
- */
-type LeavesFocusTo = (leaving: HTMLElement) => HTMLElement | null | undefined;
-
-function useLeavesFocusTo(ref: RefObject<HTMLElement | null>, to: LeavesFocusTo | undefined): void {
-  const next = useRef(to);
-  next.current = to;
-  useLayoutEffect(() => {
-    const leaving = ref.current;
-    return () => {
-      if (!leaving?.contains(document.activeElement)) return;
-      const element = next.current?.(leaving);
-      // React hears no focus while it takes the control out, so this waits until it has.
-      queueMicrotask(() => {
-        if (element && document.activeElement === document.body) focusWithRing(element);
-      });
-    };
-  }, [ref]);
-}
-
 const CALL_BUTTON = 26;
 const CHIP_BUTTON = 22;
 
-/** The voice mark before words the captain said on a call. */
-export function SpokenMark() {
+/**
+ * The voice mark before words the captain said on a call. `hearing`, before
+ * the first word arrives, its bars follow the microphone; under reduced
+ * motion, and in a page that holds no microphone, they rest.
+ */
+export function SpokenMark({ hearing = false }: { hearing?: boolean }) {
   return (
-    <span className="spoken-mark" role="img" aria-label={m.uiCallSpoken()}>
-      <Glyph d={AUDIO_LINES} size={11} />
+    <span
+      className="spoken-mark"
+      role="img"
+      aria-label={m.uiCallSpoken()}
+      data-hearing={hearing ? "" : undefined}
+    >
+      {hearing ? <HearingBars /> : <Glyph d={AUDIO_LINES} size={11} />}
     </span>
+  );
+}
+
+/** The mark's six bars, each a stroke of its own, as tall as the captain is loud. */
+function HearingBars() {
+  const ref = useRef<SVGSVGElement>(null);
+  const level = useRef(0);
+  useAnimationLoop(() => {
+    const bars = ref.current?.children;
+    if (!bars || prefersReducedMotion()) return;
+    level.current = ease(level.current, readCallLevels().captain);
+    const now = performance.now();
+    for (const [i, bar] of [...bars].entries()) {
+      const swing = Math.sin(now / 140 + i * 1.7) * 0.5 + 0.5;
+      const tall = 0.3 + 0.7 * Math.min(1, level.current * 1.6) * (0.4 + 0.6 * swing);
+      (bar as SVGPathElement).style.transform = `scaleY(${tall})`;
+    }
+  }, null);
+  return (
+    <svg
+      ref={ref}
+      width={11}
+      height={11}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      style={{ flex: "none" }}
+      aria-hidden="true"
+    >
+      {AUDIO_LINES.split("M")
+        .slice(1)
+        .map((bar) => (
+          <path key={bar} d={`M${bar}`} />
+        ))}
+    </svg>
   );
 }
 
@@ -175,24 +199,28 @@ export function callLength(ms: number): string {
     : `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
 }
 
-function CallTimer({ liveAt }: { liveAt: number | null }) {
+/** Time since a moment on `performance.now()`'s clock, a second at a time; nothing before there is one. */
+export function Elapsed({
+  since,
+  ...marks
+}: { since: number | null } & { [mark: `data-${string}`]: string }) {
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
-    if (liveAt === null) return;
+    if (since === null) return;
     let timer = 0;
-    // Each tick is set for the next whole second of the call, so none is skipped or shown late.
+    // Each tick is set for the next whole second, so none is skipped or shown late.
     const tick = () => {
       const at = performance.now();
       setNow(at);
-      timer = window.setTimeout(tick, 1000 - ((at - liveAt) % 1000) + 5);
+      timer = window.setTimeout(tick, 1000 - ((at - since) % 1000) + 5);
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [liveAt]);
-  if (liveAt === null) return null;
+  }, [since]);
+  if (since === null) return null;
   return (
-    <span className="call-timer" data-call-timer="" role="timer">
-      {callLength(now - liveAt)}
+    <span className="call-timer" role="timer" {...marks}>
+      {callLength(now - since)}
     </span>
   );
 }
@@ -350,23 +378,22 @@ export function CallRow({
           <CallWave working={call.working} />
         )}
       </div>
-      <CallTimer liveAt={call.liveAt} />
+      <Elapsed since={call.liveAt} data-call-timer="" />
       <MuteButton call={call} size={CALL_BUTTON} />
     </div>
   );
 }
 
-/** Four bars that follow whoever speaks, on the chip. */
+/** Four bars that follow a sound level. */
 const BARS = [0.55, 1, 0.8, 0.45];
 
-function ChipBars() {
+export function LevelBars({ read }: { read: () => number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const level = useRef(0);
   useAnimationLoop(() => {
     const bars = ref.current?.children;
     if (!bars) return;
-    const heard = readCallLevels();
-    level.current = ease(level.current, Math.max(heard.captain, heard.firstMate));
+    level.current = ease(level.current, read());
     const still = prefersReducedMotion();
     for (const [i, weight] of BARS.entries()) {
       const bar = bars[i] as HTMLElement | undefined;
@@ -383,18 +410,27 @@ function ChipBars() {
   );
 }
 
+function whoeverSpeaks(): number {
+  const heard = readCallLevels();
+  return Math.max(heard.captain, heard.firstMate);
+}
+
 /**
  * The call in the top bar, shown while a view covers the message box's row:
- * a dot, the time, who speaks or the state in a word, Mute and End.
+ * a dot, the time, who speaks or the state in a word, Mute and End. Drawn
+ * for display alone (`display`), as over other apps (docs/live-voice/chip-over-other-apps.md), it
+ * has no buttons and no voice bars, since the voice levels live in the page holding the call.
  */
 export function CallChip({
   call,
   style,
   leavesFocusTo,
+  display = false,
 }: {
   call: CallFace;
   style?: React.CSSProperties;
   leavesFocusTo?: LeavesFocusTo;
+  display?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLeavesFocusTo(ref, leavesFocusTo);
@@ -407,6 +443,23 @@ export function CallChip({
         : closed
           ? m.uiCallMuted()
           : null;
+  const kind = call.state === "connecting" ? "connecting" : call.working ? "working" : "live";
+  if (display)
+    return (
+      <div
+        className="call-chip"
+        role="status"
+        aria-label={m.uiCallControls()}
+        data-call-chip={kind}
+        data-call-chip-display=""
+        data-call-chip-muted={closed ? "" : undefined}
+        style={style}
+      >
+        <span className="call-dot" aria-hidden="true" />
+        <Elapsed since={call.liveAt} data-call-timer="" />
+        {word !== null && <span className="call-words">{word}</span>}
+      </div>
+    );
   return (
     // biome-ignore lint/a11y/useSemanticElements: the call's controls in the top bar, not a form's fields
     <div
@@ -414,14 +467,16 @@ export function CallChip({
       className="call-chip"
       role="group"
       aria-label={m.uiCallControls()}
-      data-call-chip={
-        call.state === "connecting" ? "connecting" : call.working ? "working" : "live"
-      }
+      data-call-chip={kind}
       style={style}
     >
       <span className="call-dot" aria-hidden="true" />
-      <CallTimer liveAt={call.liveAt} />
-      {word === null ? <ChipBars /> : <span className="call-words">{word}</span>}
+      <Elapsed since={call.liveAt} data-call-timer="" />
+      {word === null ? (
+        <LevelBars read={whoeverSpeaks} />
+      ) : (
+        <span className="call-words">{word}</span>
+      )}
       <span className="call-chip-buttons">
         <MuteButton call={call} size={CHIP_BUTTON} />
         <EndButton call={call} size={CHIP_BUTTON} />

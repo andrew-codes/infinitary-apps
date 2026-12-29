@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "paths-after-colons-and-on-shares-hidden",
+      "kind": "fix",
+      "area": "cards",
+      "title": "More ways of writing a file path are hidden in shared cards",
+      "body": "A card you share now hides a file path that follows a colon, such as studio:/Users/sam/notes.md, a Windows path written with forward or doubled slashes, such as C:/Users/sam/notes.md, and a path on a network drive, such as \\\\nas\\family\\notes.md. Before, these stayed readable, a user name among them. Web addresses still read as they are, and you can show any path again in the Share panel.",
+      "picture": {
+        "dark": "paths-after-colons-and-on-shares-hidden-dark.webp",
+        "light": "paths-after-colons-and-on-shares-hidden-light.webp",
+        "alt": "The Share panel's page for a card about recipe photos, where four file paths in a table read only as dots and the site's web address stays readable"
+      },
+      "noDocsSite": "The Share a card page already says file paths are hidden until you show them; that now holds for these ways of writing one too.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -23,8 +23,26 @@ export interface FreshAuthentication {
    * for, which names the way out. Only Windows answers it.
    */
   lacksPassword?(): Promise<boolean>;
-  confirm(reason: string): Promise<boolean>;
+  /**
+   * `ended` aborts once the confirmation can no longer approve anything: an
+   * adapter that can take its prompt down does, and one still waiting its
+   * turn asks nothing.
+   */
+  confirm(reason: string, ended?: AbortSignal): Promise<boolean>;
+  /**
+   * The same confirmation, its prompts taking turns with this one's, shown
+   * over another program's window where this program has none: `window`
+   * answers that window's native handle as each prompt goes out. Only
+   * Windows, whose prompt opens behind every window without one, has it.
+   */
+  over?(window: () => Promise<number | undefined>): FreshAuthentication;
 }
+
+/** The words a confirmation shows, and with `asked`, whether what it would approve still waits. */
+export type ConfirmReason = string | { reason: string; asked: () => boolean };
+
+/** How often a shown confirmation checks that it can still approve something. */
+const STILL_LIVE_MS = 500;
 
 /** An opaque, single-use, in-process proof. Only `LocalApprovals.confirm` makes one. */
 export type LocalProof = { readonly kind: "local" };
@@ -58,7 +76,7 @@ export class LocalApprovals {
     subject: string,
     digest: string,
     expires: number,
-    reason: string,
+    reason: ConfirmReason,
   ): Promise<LocalProof | undefined> {
     return (await this.confirmEach([{ subject, digest, expires }], reason))?.[0];
   }
@@ -68,22 +86,41 @@ export class LocalApprovals {
    * as running a use now and saving it as a decision: each proof still binds its
    * own subject and digest and is spent once, and none is made unless every
    * one is still live once the system confirmed the person.
+   *
+   * A confirmation nobody answers ends with the first window among its
+   * subjects, or as soon as a `reason` naming `asked` says what it would
+   * approve no longer waits (docs/secrets.md, "Trusted approvals"): its
+   * prompt is taken down where the system lets the app, and it approves
+   * nothing.
    */
   async confirmEach(
     subjects: readonly { subject: string; digest: string; expires: number }[],
-    reason: string,
+    asking: ConfirmReason,
   ): Promise<LocalProof[] | undefined> {
-    const live = () => subjects.every(({ expires }) => this.now() < expires);
+    const reason = typeof asking === "string" ? asking : asking.reason;
+    const asked = typeof asking === "string" ? undefined : asking.asked;
+    const live = () => subjects.every(({ expires }) => this.now() < expires) && asked?.() !== false;
     if (!this.authentication || subjects.length === 0 || !live()) return undefined;
     // A computer that cannot confirm the person (polkit with no registered
     // action, as under an AppImage) may still show a dialog-less refusal that
     // reads as a declined confirmation; asking it would only repeat that.
     if (!(await this.available())) return undefined;
     let confirmed = false;
+    const ended = new AbortController();
+    const gaveUp = new Promise<false>((resolve) =>
+      ended.signal.addEventListener("abort", () => resolve(false), { once: true }),
+    );
+    // The watch ticks in real time while `live` reads `now`; the check after the answer still decides.
+    const watch = setInterval(() => {
+      if (!live()) ended.abort();
+    }, STILL_LIVE_MS);
     try {
-      confirmed = (await this.authentication.confirm(reason)) === true;
+      confirmed =
+        (await Promise.race([this.authentication.confirm(reason, ended.signal), gaveUp])) === true;
     } catch {
       // A failed or cancelled confirmation reveals nothing and approves nothing.
+    } finally {
+      clearInterval(watch);
     }
     if (!confirmed || !live()) return undefined;
     return subjects.map(({ subject, digest, expires }) => {
@@ -194,8 +231,15 @@ export const ROWS_DECISION_USE = [
  */
 export const ROWS_DECISION_TASK = `${ROWS_DECISION_FORMAT}:allow-task`;
 
-/** What one rows decision allows: each use once, or each use and its task's allowance. */
-export type RowsDecisionKind = "once" | "task";
+export const ROWS_DECISION_ALWAYS = `${ROWS_DECISION_FORMAT}:allow-always`;
+export const ROWS_DECISION_SHORT = `${ROWS_DECISION_FORMAT}:allow-short`;
+export type RowsDecisionKind = "once" | "task" | "always" | "short";
+const decisionLines: Record<RowsDecisionKind, string> = {
+  once: DECISION_ALLOW,
+  task: DECISION_ALLOW_TASK,
+  always: "decision:allow-always",
+  short: "decision:allow-short",
+};
 
 export type RowsDecisionFields = Pick<DecisionFields, (typeof ROWS_DECISION_HEAD)[number]> & {
   uses: readonly Pick<DecisionFields, (typeof ROWS_DECISION_USE)[number]>[];
@@ -206,8 +250,7 @@ export type RowsDecisionFields = Pick<DecisionFields, (typeof ROWS_DECISION_HEAD
 /**
  * The exact bytes a device signs for several uses at once: the format line,
  * the head's lines, a `uses:` line with their count, each use's four lines in
- * the signed order, then `decision:allow`, or `decision:allow-task` for a
- * task's allowance. The count and the fixed group of lines keep one list
+ * the signed order, then the signed decision line for that scope. The count and the fixed group of lines keep one list
  * from reading as another.
  */
 export function rowsDecisionMessage(fields: RowsDecisionFields): string {
@@ -218,7 +261,7 @@ export function rowsDecisionMessage(fields: RowsDecisionFields): string {
     ...fields.uses.flatMap((use) =>
       ROWS_DECISION_USE.map((binding) => `${binding}:${use[binding]}`),
     ),
-    fields.kind === "task" ? DECISION_ALLOW_TASK : DECISION_ALLOW,
+    decisionLines[fields.kind ?? "once"],
   ].join("\n");
 }
 
@@ -418,8 +461,7 @@ export class RemoteApprovals {
    * `fields.uses` in their order, each with its kept, unspent, unexpired
    * nonce and its expiry, under the last line of the decision's kind. Then
    * every nonce is spent at once and each use gets its own proof, which
-   * `spend` (Only this time) or `spendTask` (Allow for this task), as the
-   * kind signed, passes once for that use and digest before its challenge's
+   * `spendKind` passes only as the signed kind, once for that use and digest before its challenge's
    * expiry; otherwise no nonce is spent and no proof
    * is made. Nothing here awaits, so no other decision runs between the
    * check and the spend.
@@ -503,7 +545,18 @@ export class RemoteApprovals {
     return this.spendKind(proof, request, digest, "task");
   }
 
-  private spendKind(
+  /** The authority writer may save only after every use spent its own proof. */
+  launchedAlways(proofs: readonly object[]): boolean {
+    return (
+      proofs.length > 0 &&
+      proofs.every((proof) => {
+        const row = this.rowProofs.get(proof);
+        return row?.kind === "always" && row.used && this.now() < row.expires;
+      })
+    );
+  }
+
+  spendKind(
     proof: unknown,
     request: string,
     digest: string,

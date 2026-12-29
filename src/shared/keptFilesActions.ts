@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { ActionLine } from "./actions";
-import { type KeptFilesLength, type KeptFilesView, keptFilesLengthSchema } from "./keptFiles";
+import {
+  type KeptFilesLength,
+  type KeptFilesSaved,
+  type KeptFilesView,
+  keptFilesLengthSchema,
+} from "./keptFiles";
 
 // i18n-exempt: an operation's saved title, written in English like every catalog line's done
 const KEPT_FOR: Record<KeptFilesLength, string> = {
@@ -26,6 +31,10 @@ export const keptFilesLines = {
     line: 'Set how long a closed task\'s working files (evidence, temporary folder, scratch) are kept after its close when asked: "week" (the default), "30-days", "90-days", "year" or "forever" (until the captain removes them). A shorter length deletes at once the kept files whose time it ends; goes says how many tasks\' files each length would delete now.',
     toRequest: (v) => [v.length],
     readValue: (c) => c as KeptFilesView,
+    answers: (result) => {
+      const { refused } = result as KeptFilesSaved;
+      return refused === undefined ? undefined : { refused };
+    },
     // i18n-exempt: an operation's saved title, written in English like every catalog line's done
     done: (v) => `working files kept ${KEPT_FOR[v.length as KeptFilesLength]}`,
   },

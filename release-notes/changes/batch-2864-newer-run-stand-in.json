@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-2864-newer-run-stand-in",
+      "reason": "Test only: the kept job logs test's stand-in for a code host gains the newer-run read that another change made every host answer, so the types pass once both are in. Nothing in the app changes."
+    }
+  ]
+}

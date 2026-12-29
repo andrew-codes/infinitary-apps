@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "cards-take-asked-form",
+      "kind": "improvement",
+      "title": "Ask for any card you like, from your first mate or your crew",
+      "body": "Ask your first mate or a crewmate for a card that moves, plays, responds to your clicks or follows a look you describe, and it builds the whole card that way, not only plan previews. Your first mate's cards can now do everything a crewmate's can. Cards may also animate as they arrive or keep moving while you read, so a figure can show a process without a press. Buttons, consent and what a card may reach stay as they were.",
+      "area": "cards",
+      "noPicture": "A release review takes a card the first mate composed on request if this becomes a highlight.",
+      "docsSite": ["what-you-can-ask-for"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

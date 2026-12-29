@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "settings-close-keeps-card-focus",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Closing Settings puts you back on the card you were on",
+      "body": "When you open Settings from a card with the keyboard and close it again, the card keeps the keys, so your next shortcut works on it. Before, the cursor could jump to the message box if you had used it earlier.",
+      "noPicture": "Only which part of the window is outlined after Settings closes changes.",
+      "noDocsSite": "The docs site does not say where the keyboard goes when Settings closes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

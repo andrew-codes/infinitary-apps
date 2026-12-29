@@ -10,17 +10,22 @@ export function presentationValidation(
   sameFiles?: SameFiles,
 ): LiveValidationSummary | undefined {
   const summary = liveValidationSummary(state, head, false, sameFiles);
-  if (!summary) {
+  if (!summary || !state) {
     if (rows?.length) throw new Error("Public validation rows need a live validation record.");
     return undefined;
   }
-  if (!rows && summary.rows.length === 0) rows = [];
+  // A no-surface summary has already emptied its rows, so the author's rows are
+  // checked against the record's scenarios; such a record takes a row for each
+  // of them or none, since the step before its review asked for them (#1620).
+  const recorded = state.scenarios.map((scenario) => scenario.id);
+  const noSurface = summary.label === LIVE_VALIDATION_WORDS.noSurface;
+  if (!rows && (recorded.length === 0 || noSurface)) rows = [];
   const ids = new Set(rows?.map((row) => row.id));
   if (
     !rows ||
-    rows.length !== summary.rows.length ||
+    (rows.length !== recorded.length && !(noSurface && rows.length === 0)) ||
     ids.size !== rows.length ||
-    summary.rows.some((row) => !ids.has(row.id))
+    (rows.length > 0 && recorded.some((id) => !ids.has(id)))
   )
     throw new Error(
       "Give one public validation row for every recorded scenario, with no missing, repeated or unknown ids.",

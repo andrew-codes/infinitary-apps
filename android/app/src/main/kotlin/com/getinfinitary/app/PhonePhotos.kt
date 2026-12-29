@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import com.getinfinitary.kit.PhoneCardAssets
+import com.getinfinitary.kit.PhoneCardLinks
 import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.PhoneJson
 import androidx.compose.foundation.background
@@ -133,7 +134,7 @@ class PhonePhoto private constructor(val data: ByteArray, val chip: Bitmap, val 
 
 /** The words for a photo past a box's budget: the Mac's words for a whole set, or the box's own. */
 fun picturesBudgetWords(sets: Boolean, failed: String): String =
-    if (sets) PhoneMessages.`composerPicturesBudget`(`max` = (PhonePictureBudget.SET_BYTES / 1_000_000).toString()) else failed
+    if (sets) PhoneMessages.`composerPicturesBudget`(`max` = PhoneCardLinks.number(PhonePictureBudget.SET_BYTES / 1_000_000)) else failed
 
 /**
  * Adds picked photos to a box in order, each read only once the one before it was weighed (`PhonePictureBudget`), so a

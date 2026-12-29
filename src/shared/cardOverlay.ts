@@ -19,10 +19,21 @@ const overlayChordSchema = z.strictObject({
   shift: z.boolean().optional(),
 });
 
-/** What this computer keeps: the switch and the key. */
+/**
+ * Control+Shift+M: the captain's pick on INF-15581's plan ("Yes: ⌃⇧M mutes
+ * and unmutes from any app during a call").
+ */
+export const CALL_MUTE_DEFAULT_KEY: KeyChord = { key: "m", ctrl: true, shift: true };
+
+/**
+ * What this computer keeps: the switch and the key, and the call's mute key
+ * (docs/live-voice/in-the-card-overlay.md), which a file from before it
+ * lacks and then is the default.
+ */
 export const savedCardOverlaySchema = z.object({
   on: z.boolean(),
   key: overlayChordSchema,
+  muteKey: overlayChordSchema.optional(),
 });
 export type SavedCardOverlay = z.infer<typeof savedCardOverlaySchema>;
 
@@ -38,9 +49,14 @@ export type CardOverlayProblem = (typeof CARD_OVERLAY_PROBLEMS)[number];
 /** Why a desktop has no overlay at all. */
 export type CardOverlayAbsence = Exclude<CardOverlayProblem, "taken">;
 
-/** The switch and key as saved, and why the key does not work now, if it does not. */
+/**
+ * The switch and keys as saved, and why the overlay's key does not work
+ * now, if it does not. `muteTaken` is true while a call is on and the system
+ * would not hold the mute key, which another program took meanwhile.
+ */
 export const cardOverlaySchema = savedCardOverlaySchema.extend({
   problem: z.enum(CARD_OVERLAY_PROBLEMS).nullable(),
+  muteTaken: z.boolean().optional(),
 });
 export type CardOverlay = z.infer<typeof cardOverlaySchema>;
 
@@ -48,11 +64,13 @@ export type CardOverlay = z.infer<typeof cardOverlaySchema>;
  * A person's change answered: the switch and key as they are now, and why
  * the change was not made, if it was not - the system would not register
  * the key (`taken`), it is one of the system's own keys (`system`,
- * `isMacOwnKey`, `isWindowsOwnKey`), or it may not summon (`not-allowed`, `overlayKeyAllowed`).
+ * `isMacOwnKey`, `isWindowsOwnKey`), it may not summon (`not-allowed`,
+ * `overlayKeyAllowed`), or the overlay's key and the mute key would be one
+ * key (`same`).
  */
 export const cardOverlaySetSchema = z.object({
   overlay: cardOverlaySchema,
-  refused: z.enum(["taken", "system", "not-allowed"]).nullable(),
+  refused: z.enum(["taken", "system", "not-allowed", "same"]).nullable(),
 });
 export type CardOverlaySet = z.infer<typeof cardOverlaySetSchema>;
 export type CardOverlayRefusal = NonNullable<CardOverlaySet["refused"]>;
@@ -61,6 +79,16 @@ export const DEFAULT_CARD_OVERLAY: SavedCardOverlay = {
   on: false,
   key: CARD_OVERLAY_DEFAULT_KEY,
 };
+
+/** The mute key as kept, or the default for a file from before it. */
+export function callMuteKey(saved: Pick<SavedCardOverlay, "muteKey">): KeyChord {
+  return saved.muteKey ?? CALL_MUTE_DEFAULT_KEY;
+}
+
+/** Whether two chords are one key. */
+export function sameChord(a: KeyChord, b: KeyChord): boolean {
+  return overlayAccelerator(a) === overlayAccelerator(b);
+}
 
 /** Keys that never summon: a game's own Escape, Tab, Return and Space, held or not. */
 const NEVER_SUMMONS = new Set(["Escape", "Tab", "Enter", " ", "Backspace"]);
@@ -172,13 +200,14 @@ export function isCardOverlayArgv(argv: readonly string[]): boolean {
 
 /**
  * The installed keys the overlay runs: the shown card's own, as in the
- * window (docs/keyboard.md), and Go to the main message, which reaches the
- * overlay's message box; none that reach past them - a side panel, a
- * search, another view. Every other key the window would take does nothing
- * in the overlay.
+ * window (docs/keyboard.md), Go to the main message, which reaches the
+ * overlay's message box, and the call's two, which call, end and mute from
+ * the box as in the window (docs/live-voice/in-the-card-overlay.md);
+ * none that reach past them - a side panel, a search, another view. Every
+ * other key the window would take does nothing in the overlay.
  */
 export function overlayRunsCommand(id: CommandId): boolean {
-  if (id === "focus.main-message") return true;
+  if (id === "focus.main-message" || id === "call.toggle" || id === "call.mute") return true;
   // The overlay always shows the stack: no key turns it to the list.
   if (id === "cards.view" || id.startsWith("cards.show-")) return false;
   return id.startsWith("cards.") || id.startsWith("focus.card-");

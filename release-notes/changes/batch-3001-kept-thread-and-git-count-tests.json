@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-3001-kept-thread-and-git-count-tests",
+      "reason": "Test-only: the disk watch tests follow the disk recheck's kept thread, and the test that counts git processes runs the app's own git, which is not asked its version first; no app behavior changes."
+    }
+  ]
+}

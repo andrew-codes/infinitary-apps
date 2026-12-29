@@ -1,12 +1,11 @@
 import { ACTIONS } from "@shared/actions";
 import { isControllingComputer } from "@shared/devices";
-import { englishOf, said } from "@shared/i18n/said";
+import { englishOf, type SaidPart, said } from "@shared/i18n/said";
 import { panelChangePlace } from "@shared/panelChangePlace";
-import { isPanelChange } from "@shared/panelChanges";
+import { isPanelChange, panelChangeLabel } from "@shared/panelChanges";
 import { parseWithZodRefusal } from "@shared/zodRefusal";
 import type { CoreDispatch } from "../dispatcher";
 import { actionRequest } from "../pi/appTools";
-import { panelChangeLabel } from "../plugins/consentWords";
 import { errorText } from "./errorText";
 
 type CoreChannel = Parameters<CoreDispatch>[0];
@@ -18,6 +17,14 @@ const PLACE_FIELDS = ["origin", "path", "contributionDestination"] as const;
 const DELETING_FIELDS: Partial<Record<string, readonly string[]>> = {
   "ambient-own-style": ["remove"],
 };
+
+/**
+ * The panel a granted change runs under, as Activity names it: a panel added
+ * from elsewhere by its title, and one of the app's own by its title and the
+ * title's saved fact (`appPanelChangeGrant`), so the line reads in its
+ * reader's language.
+ */
+export type PanelChangeGrant = string | { panel: string; panelSaid?: SaidPart };
 
 /** What a panel's settings change answers (`inf:plugins:settings:change`). */
 export type PanelChangeAnswer = { ok: true } | { ok: false; text: string };
@@ -56,7 +63,7 @@ export function windowOfDevice(dispatch: CoreDispatch): WindowOfView {
  */
 export async function panelChange(
   dispatch: CoreDispatch,
-  grantOf: (extensionId: string, action: string) => string | null,
+  grantOf: (extensionId: string, action: string) => PanelChangeGrant | null,
   extensionId: string,
   action: string,
   value: Record<string, unknown>,
@@ -66,8 +73,8 @@ export async function panelChange(
   const refused = (text: string): PanelChangeAnswer => ({ ok: false, text });
   // The grant is read again on every change: one turned off since the frame
   // drew, or a name the host never allows, changes nothing.
-  const panel = isPanelChange(action) ? grantOf(extensionId, action) : null;
-  if (!isPanelChange(action) || panel === null)
+  const grant = isPanelChange(action) ? grantOf(extensionId, action) : null;
+  if (!isPanelChange(action) || grant === null)
     return refused(englishOf(said("panelChangeNotGranted", { setting: action })));
   // Where a project's code lives and where it is pushed stay on the app's
   // exact-change card: its folder, its git address, and whether new work goes
@@ -101,7 +108,8 @@ export async function panelChange(
       asker && place === "window" && asker.view ? await windowOfView(asker.view) : null;
     if (asker && place === "window" && !window)
       return refused(englishOf(said("panelChangeOwnWindow", { setting })));
-    const actor = { kind: "captain", panel, ...asker } as const;
+    const named = typeof grant === "string" ? { panel: grant } : grant;
+    const actor = { kind: "captain", ...named, ...asker } as const;
     const asked: CoreDispatch = (channel, rawArgs) => dispatch(channel, rawArgs, actor);
     // A window's request is built from one reading of its value there, asked
     // of that window, which the change carries so the window sets only what

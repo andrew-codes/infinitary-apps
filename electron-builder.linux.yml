@@ -111,9 +111,11 @@ linux:
 # transaction is done (--rpm-posttrans). docs/linux-packages.md, "The old
 # program path".
 #
-# Secrets keeps its keys in the session's secret store, so the Ubuntu package
-# recommends one, GNOME Keyring first: apt installs recommended packages by
-# default and takes the first alternative only when none is installed, so a
+# A screenless or locked start can use TPM credentials, so the packages
+# recommend the systemd TPM libraries (libtss2 on deb and tpm2-tss on rpm).
+# The session store keeps the recovery copy and remains the primary store
+# on other computers. Ubuntu recommends GNOME Keyring first. By default, apt
+# installs the first alternative only when none is installed, so a
 # computer with KWallet's or KeePassXC's store gets nothing new. KWallet's
 # store is kwallet6 on Ubuntu 26.04 and Debian 13 and libkf5wallet-bin on
 # Ubuntu 24.04. KeePassXC's is keepassxc-full where Debian splits it, since
@@ -157,6 +159,8 @@ deb:
     - libgbm1
   recommends:
     - libappindicator3-1
+    - libtss2-esys-3.0.2-0t64 | libtss2-esys-3.0.2-0
+    - libtss2-rc0t64 | libtss2-rc0
     - gnome-keyring | kwallet6 | libkf5wallet-bin | keepassxc-full | keepassxc (<< 2.7.7)
 rpm:
   packageName: infinitary
@@ -169,6 +173,7 @@ rpm:
     - --rpm-posttrans=packaging/linux/scripts/rpm-posttrans.sh
     - "--rpm-tag=Recommends: (gnome-keyring or kf6-kwallet or keepassxc)"
     - "--rpm-tag=Suggests: gnome-keyring"
+    - "--rpm-tag=Recommends: tpm2-tss"
     - packaging/linux/package-type/rpm=/opt/infinitary/resources/package-type
     - packaging/generated/linux/updater/infinitary-update=/opt/infinitary/resources/updater/infinitary-update
     - packaging/generated/linux/updater/infinitary-allow-updates=/opt/infinitary/resources/updater/infinitary-allow-updates

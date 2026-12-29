@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { focusWithRing } from "../design/focus";
+import { useFirstMateName } from "../devices/useFirstMatePlace";
 import "./deviceTopology.css";
 import { linkWithoutTailscale, onTailnet, type Tailnets, tailnetGap } from "./deviceTailnet";
 
@@ -229,6 +230,7 @@ export function DeviceTopology({
   onSelect: (id: string | null) => void;
   tailnets: Tailnets;
 }) {
+  const firstMateName = useFirstMateName();
   const stage = useRef<HTMLDivElement>(null);
   const mapButton = useRef<HTMLButtonElement>(null);
   const listButton = useRef<HTMLButtonElement>(null);
@@ -420,6 +422,7 @@ export function DeviceTopology({
           { "--node-x": `${point[0] * 100}%`, "--node-y": `${point[1] * 100}%` } as CSSProperties
         }
         data-device-select={device?.id ?? "this-mac"}
+        data-says-this-computer={(!device && firstMateName === null) || undefined}
         data-line-tone={line?.tone}
         data-tailscale-gap={(device ? line?.tone === "warn" : homeGap) || undefined}
         aria-pressed={selected === (device?.id ?? null)}

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { IntegrationApprovalChoice } from "@shared/integrations";
 import { fencedAnswer, fencedSpans } from "@shared/outsideData";
 import type { WebReadAsk, WriteAsk, WriteAskOutcome } from "@shared/writeAsk";
+import { appTool } from "../axi/appToolWords";
 import type { TaskService } from "../tasks/taskService";
 import {
   PageRefusal,
@@ -123,7 +124,7 @@ export class ReaderWebService {
     const task = this.options.tasks.get(taskId);
     if (task?.shape?.unsafe_data_reader !== true)
       // i18n-exempt: served to the crewmate as a tool answer
-      return "Refused: web_read is only for an unsafe data reader. Nothing was read.";
+      return `Refused: ${appTool("web_read")} is only for an unsafe data reader. Nothing was read.`;
     let url: URL;
     try {
       url = pageAddress(input.url);
@@ -297,7 +298,7 @@ export class ReaderWebService {
     const next = part < count ? ` Read the next with part ${part + 1}.` : "";
     return {
       // i18n-exempt: served to the crewmate as a tool answer
-      text: `web_read ${href}: part ${part} of ${count}, answered ${kept.page.status}.${next}\n${fencedAnswer(
+      text: `${appTool("web_read")} ${href}: part ${part} of ${count}, answered ${kept.page.status}.${next}\n${fencedAnswer(
         words,
         {
           label: WEB_DATA_LABEL,

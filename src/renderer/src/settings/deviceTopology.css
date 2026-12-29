@@ -191,6 +191,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* This computer in the reader's language is never cut, unlike a computer's own name: it may run
+   5px into the tile's 8px padding on each side, which Spanish and Russian need, then wrap.
+   Without its own width it would wrap at the text column and never use that room. */
+.fm-topology-stage[data-layout="map"] [data-says-this-computer] .fm-topology-name {
+  inline-size: max-content;
+  max-inline-size: calc(100% + 10px);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .fm-topology-state {
   text-align: center;
   line-height: 1.2;

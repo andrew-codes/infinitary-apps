@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { MOVED_PROJECT_REMOTES, movedProjectSchema } from "@shared/homeMove";
+import { MOVED_PROJECT_REMOTES, type MovedProject, movedProjectSchema } from "@shared/homeMove";
+import { standbyHomeSchema } from "@shared/standby";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { pickFrom, seededRandom } from "../../../tests/helpers/seededRandom";
@@ -104,11 +105,12 @@ describe("which remotes a move carries", () => {
 });
 
 /**
- * INF-16265. One rule, checked across seeded cases so every run tries the
- * same ones: a moved project folder's config, once the move's list of files
- * carried it and the new clone took it, holds each remote's `pushurl` lines
- * and the contribution push the app set, with the lines it replaced, exactly
- * as the old folder's did, so it pushes where it pushed there.
+ * INF-16265 and INF-16274. One rule, checked across seeded cases so every
+ * run tries the same ones: a project folder's config, once a move's list of
+ * files or a takeover's crossing carried it and the new clone took it, holds
+ * each remote's `pushurl` lines and the contribution push the app set, with
+ * the lines it replaced, exactly as the old folder's did, so it pushes where
+ * it pushed there.
  * Git itself reads both folders; the generator makes no expected answer.
  */
 const SEED = 0x16265;
@@ -129,6 +131,24 @@ const ADDRESSES = [
   () => "",
 ] as const;
 
+/** JSON as an order or a list of files carries it. */
+const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+/**
+ * How a project's remotes reach the folder cloned again: as JSON, read back
+ * through each schema on the way as the other computer reads it.
+ */
+const CROSSINGS = {
+  // The move's list of files.
+  move: (project: MovedProject) => movedProjectSchema.parse(asJson(project)).remotes,
+  // What the home tells a copy (`inf:standby:home`), which its keeper keeps, then the list of
+  // files the takeover lays out from it.
+  takeover: (project: MovedProject) =>
+    movedProjectSchema.parse(
+      asJson(standbyHomeSchema.shape.projects.element.parse(asJson(project))),
+    ).remotes,
+} as const;
+
 /** Where each remote of a folder pushes, as git reads the folder's own config. */
 function pushesOf(repo: string): Record<string, string[]> {
   const read = (key: string) => {
@@ -147,8 +167,8 @@ function pushesOf(repo: string): Record<string, string[]> {
   return kept;
 }
 
-describe("the push addresses a move carries", () => {
-  it(`land in the new clone's config as the old folder kept them, over ${CASES} seeded folders`, async () => {
+describe("the push addresses a move or a takeover carries", () => {
+  it(`land in the new clone's config as the old folder kept them, after a move and after a takeover, over ${CASES} seeded folders`, async () => {
     const next = seededRandom(SEED);
     const root = scratchDir("infinitary-move-pushes-");
     const cases = Array.from({ length: CASES }, (_, index) => {
@@ -170,40 +190,40 @@ describe("the push addresses a move carries", () => {
     });
     const wrong: {
       index: number;
+      crossing: string;
       old: Record<string, string[]>;
       landed: Record<string, string[]>;
     }[] = [];
     const check = async ({ index, remotes, managed }: (typeof cases)[number]) => {
       const old = join(root, `old-${index}`);
-      const landed = join(root, `landed-${index}`);
-      for (const dir of [old, landed]) {
-        mkdirSync(dir);
-        run(dir, "init", "-q");
-      }
+      mkdirSync(old);
+      run(old, "init", "-q");
       for (const remote of remotes) {
         run(old, "remote", "add", remote.name, remote.url);
         for (const push of remote.pushUrls)
           run(old, "config", "--add", `remote.${remote.name}.pushurl`, push);
       }
       if (managed) await setManagedOriginPush(old, managed);
-      // As the manifest crosses: JSON, read back through its schema.
-      const crossed = movedProjectSchema.parse(
-        JSON.parse(
-          JSON.stringify({ id: `r${index}`, path: old, remotes: (await readRemotes(old)) ?? [] }),
-        ),
-      ).remotes;
-      // As the arrive adds each remote before it places the pushes.
-      for (const remote of crossed) run(landed, "remote", "add", remote.name, remote.url);
-      await placeMovedPushes(landed, crossed);
+      const read = { id: `r${index}`, path: old, remotes: (await readRemotes(old)) ?? [] };
       const before = pushesOf(old);
-      const after = pushesOf(landed);
-      if (JSON.stringify(before) !== JSON.stringify(after))
-        wrong.push({ index, old: before, landed: after });
+      for (const [crossing, cross] of Object.entries(CROSSINGS)) {
+        const crossed = cross(read);
+        const landed = join(root, `landed-${crossing}-${index}`);
+        mkdirSync(landed);
+        run(landed, "init", "-q");
+        // As the arrive adds each remote before it places the pushes.
+        for (const remote of crossed) run(landed, "remote", "add", remote.name, remote.url);
+        await placeMovedPushes(landed, crossed);
+        const after = pushesOf(landed);
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          wrong.push({ index, crossing, old: before, landed: after });
+      }
     };
     for (let at = 0; at < cases.length; at += AT_ONCE)
       await Promise.all(cases.slice(at, at + AT_ONCE).map(check));
 
     expect(wrong).toEqual([]);
-    // Five times the fastest measured run on a Mac (7.0 s), rounded up to a whole 5 s.
-  }, 35_000);
+    // Five times the fastest measured run on a Mac (9.3 s, a move's and a takeover's clone of
+    // each folder), rounded up to a whole 5 s.
+  }, 50_000);
 });

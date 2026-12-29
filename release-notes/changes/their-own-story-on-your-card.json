@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "id": "their-own-story-on-your-card",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Read the author's own story on your merge card",
+      "body": "A merge card about a pull request someone else opened with Infinitary now ends with a closed fold, such as @octo-crew's own story: their why, what changed, before and after pictures, checks and risk, as they wrote them. It says the words are theirs and unchecked, and says so when the story describes an earlier version. Your crew's story and risk chart stay first. The fold and its pictures open from the keyboard, and the iPhone, iPad and Android apps show them too.",
+      "picture": {
+        "dark": "their-own-story-on-your-card-dark.webp",
+        "light": "their-own-story-on-your-card-light.webp",
+        "alt": "A merge card for a contributor's pull request with @octo-crew's own story open under the crew's story, saying the words are the author's and unchecked."
+      },
+      "docsSite": [
+        "cards-and-decisions"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "card-grows-around-an-opened-fold",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card grows when you open a fold in it",
+      "body": "Opening a fold in a card sometimes left the card at its closed height, with the opened part in a few lines you had to scroll. The card now grows around the fold every time, up to the room the window gives it.",
+      "noPicture": "The card looks as it already did whenever it grew; only the times it stayed small are gone.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "card-rests-without-a-stray-scrollbar",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card no longer rests with a stray scrollbar",
+      "body": "A card whose text arrived late sometimes came to rest a hair too short and kept a scrollbar with nothing to scroll. It now rests at its full height.",
+      "noPicture": "The card looks as it already did when it came to rest whole; only the stray scrollbar is gone.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

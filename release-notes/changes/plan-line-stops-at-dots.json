@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "plan-line-stops-at-dots",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A plan's line no longer shows inside its dots on the desktop",
+      "body": "A crewmate's summary draws its plan as a row of dots joined by a line. On the desktop, the line now stops at the edge of each dot, as it does in the iPhone, iPad and Android apps. Before, a short stub of it showed inside open and current dots, and a darker bar ran through finished ones.",
+      "picture": {
+        "dark": "plan-line-stops-at-dots-dark.webp",
+        "light": "plan-line-stops-at-dots-light.webp",
+        "alt": "A crewmate's summary with a plan of ten dots. The line between them stops short of every dot, so the open rings and the current dot are empty inside."
+      },
+      "noDocsSite": "The docs site does not describe how a crewmate's summary draws its plan's line.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

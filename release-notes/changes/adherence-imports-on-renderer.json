@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "adherence-imports-on-renderer",
+      "reason": "Repo rule: the design adherence lint now warns on renderer files that import design-system component internals, keeping its index.js exemption to index.js files; nothing in the app changes."
+    }
+  ]
+}

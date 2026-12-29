@@ -153,6 +153,7 @@ function workComputer() {
     thinking: { level: "off" },
     instructions: INSTRUCTION,
     tools: ["report", "note_progress"],
+    appCommandTool: true,
   };
   const order = (channel: string, request: Record<string, unknown>) =>
     host.answer(channel, [{ task: TASK, ...request }]);

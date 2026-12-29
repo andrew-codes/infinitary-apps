@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "panel-build-cut-short-finishes",
+      "kind": "fix",
+      "area": "other",
+      "title": "Your own panels load again after a build was cut short",
+      "body": "When a full disk or the app closing stopped one of your own panels partway through being built, the panel could stay unable to load until its files changed. The app now finishes building it the next time it reads your panels, such as when it starts.",
+      "noPicture": "The panel draws as it always did; the fix only finishes files the panel could not load without.",
+      "noDocsSite": "No docs site page describes how a panel is built or kept on disk.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

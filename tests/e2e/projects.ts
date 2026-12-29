@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { SETUP_CARD_WORDS } from "../../src/shared/projectSetup";
 import { showCard, shownCard } from "./stack";
+import { pressKey } from "./windowKeys";
 
 /**
  * The projects the captain added, oldest first: every registered one but the
@@ -37,6 +38,22 @@ export function projectRowWords(page: Page, id: string): Locator {
  */
 export function projectSettings(page: Page, id: string): Locator {
   return page.locator(`[data-project="${id}"]`);
+}
+
+/**
+ * Settings -> Projects' Add project with its choices open, by Enter on its
+ * button where they wait behind it: they stand open on their own only before
+ * the first project (docs/fleet.md, "Projects in Settings").
+ */
+export async function openAddProject(page: Page): Promise<Locator> {
+  const add = page.locator("[data-add-project]");
+  const button = add.locator("[data-add-project-open]");
+  if ((await addedProjects(page)).length > 0) {
+    await expect(button).toBeVisible();
+    if ((await button.getAttribute("aria-expanded")) !== "true") await pressKey(button, "Enter");
+  }
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  return add;
 }
 
 /**

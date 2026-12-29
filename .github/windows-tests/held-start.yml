@@ -1,0 +1,6 @@
+# A start Windows holds back (docs/helper/a-start-windows-holds-back.md): the
+# keeper's and the update watcher's PowerShell, for a task Task Scheduler does
+# not hold. It registers no task, writes only throwaway folders and one
+# sign-in value under a test's own name, which it takes away.
+name: Run what starts a PC's work while Windows holds the start back
+test: src/core/helper/windowsHeldTask.windows.integration.test.ts

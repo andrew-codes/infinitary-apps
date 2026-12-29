@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { machineLoginOutcomeSchema } from "./accounts";
 import { sentLineFields } from "./attachments";
-import { CUT_OFF_CLASSES } from "./authFailure";
+import { CREDITS_REFUSED_STATES, CUT_OFF_CLASSES } from "./authFailure";
 import { deviceAbilitySchema } from "./deviceAbilities";
 import { deviceKindSchema, foundToolsSchema } from "./devices";
 import { emoteWords, FIRSTMATE_EMOTES } from "./emotes";
-import { saidSchema } from "./i18n/said";
+import { saidPartSchema, saidSchema } from "./i18n/said";
 import { lastTurnEligibilitySchema } from "./lastTurn";
 import { slotSchema } from "./modelSlots";
+import { reasoningSchema } from "./reasoning";
 import {
   remoteLoginCopySchema,
   remoteLoginDoingSchema,
@@ -126,6 +127,19 @@ export const usageSchema = usageCountsSchema.extend({
    */
   cacheLifetime: z.enum(CACHE_LIFETIMES).optional(),
   /**
+   * The reasoning level the request ran at, as a card's model chip reads it
+   * (`replyEffort`): the level the provider adapter sent, `off` where it
+   * switched thinking off or the model has none, `default` where the model
+   * keeps its own. Absent where the session cannot tell; Pi and Claude sessions set it.
+   */
+  effort: reasoningSchema.shape.level.optional(),
+  /**
+   * The provider the usage report names for a custom connection's model
+   * (`reportedProviderName`): the name the person stated, else its protocol's.
+   * Absent for every other provider, which the report names by its own id.
+   */
+  providerName: z.string().max(64).optional(),
+  /**
    * Each model that served the turn, with its own share, when the session
    * names them (Claude does: a turn can call several). The counts above are
    * their sum.
@@ -160,6 +174,8 @@ export const cutOffSchema = z.object({
   model: z.string().min(1).optional(),
   /** The model group whose own spent limit holds `model`, as the provider names it (`model-hold-limits.md`). */
   limit: z.string().min(1).optional(),
+  /** What the refusal said of the credits past the allowance (`opencode-go-credits.md`). */
+  creditsState: z.enum(CREDITS_REFUSED_STATES).optional(),
 });
 
 /**
@@ -217,6 +233,13 @@ export const turnFailedSchema = z.object({
    * `error`, never in it. Absent from every other backend, and on an older side.
    */
   serverReason: z.string().optional(),
+  /**
+   * The app itself refused a custom connection's reply, or the conversation
+   * that holds one, by the named rule (`ReplyRefused`): `error` says the same
+   * in words, and neither holds anything from the reply. Absent from every
+   * other backend, and on an older side.
+   */
+  replyRefused: z.object({ rule: z.string(), conversation: z.literal(true).optional() }).optional(),
   /**
    * A Claude Code policy left the client in neither permission bypass nor
    * auto mode, so a crewmate's commands and edits would each wait for a yes
@@ -333,6 +356,11 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     actor: z.enum(["captain", "firstmate"]).optional(),
     /** The panel the captain changed it in, by its title (docs/ui-plugins.md, "Changing settings"). */
     panel: z.string().optional(),
+    /**
+     * That title as a saved fact, for one of the app's own panels, so the line names
+     * the panel in its reader's language (docs/i18n.md, "Saved facts"); `panel` is its English.
+     */
+    panelSaid: saidPartSchema.optional(),
     repoId: z.string(),
     name: z.string(),
     delivery: repoDeliverySchema,
@@ -368,6 +396,15 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     repoId: z.string(),
   }),
   /**
+   * Your asks moved with no board push saying so (docs/task-board.md, "Your
+   * asks"): a release fact came in, or the home caught up after a burst of
+   * board moves. A board showing Your asks reads it again; no feed line.
+   */
+  z.object({
+    type: z.literal("task_asks"),
+    seq: z.number(),
+  }),
+  /**
    * Which runbooks are on may have changed: a switch, a copy, an added or
    * removed runbook, or a built-in turned back on for an offer in use
    * (docs/runbooks.md, "Panels"). A window reads the runbooks again for the
@@ -386,6 +423,11 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     actor: z.enum(["captain", "firstmate"]).optional(),
     /** The panel the captain changed it in, by its title (docs/ui-plugins.md, "Changing settings"). */
     panel: z.string().optional(),
+    /**
+     * That title as a saved fact, for one of the app's own panels, so the line names
+     * the panel in its reader's language (docs/i18n.md, "Saved facts"); `panel` is its English.
+     */
+    panelSaid: saidPartSchema.optional(),
     repoId: z.string(),
     name: z.string(),
     runsOn: z.string().nullable(),
@@ -438,6 +480,8 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     deviceId: z.string().optional(),
     text: z.string(),
     tone: z.enum(["info", "warn"]),
+    /** The line as a saved fact, worded in each reader's language (docs/i18n.md, "Saved facts"); `text` is its English. */
+    said: saidSchema.optional(),
     /** How far the copy of Firstmate has gone there, while it is set up or found again. */
     copy: remoteLoginCopySchema.optional(),
     /**
@@ -507,6 +551,38 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     ability: deviceAbilitySchema,
     on: z.boolean(),
     changedOn: z.string().optional(),
+  }),
+  /**
+   * The captain turned a computer's System resource scheduler on or off
+   * (docs/heavy-runs.md, "When the scheduler is off"). `deviceId` is absent
+   * for the first mate's own computer; `changedOn` names the computer whose
+   * window turned it, when that is not the first mate's own.
+   */
+  z.object({
+    type: z.literal("device_scheduler"),
+    deviceId: z.string().optional(),
+    name: z.string(),
+    on: z.boolean(),
+    changedOn: z.string().optional(),
+  }),
+  /**
+   * A stop signal nobody asked for ended the first mate's run
+   * (docs/run.md, "A stop nobody asked for"). `held` says it was one too many
+   * within an hour, so the run stayed stopped until someone started it.
+   */
+  z.object({ type: z.literal("stop_unasked"), held: z.boolean() }),
+  /**
+   * A server the system had paused was woken by its guard, or ended by it
+   * and started again (docs/run.md, "When the system pauses it"), after
+   * `silentMs` without a sign of life. `deviceId` and `name` are absent for
+   * the first mate's own computer.
+   */
+  z.object({
+    type: z.literal("server_silent"),
+    outcome: z.enum(["woken", "restarted"]),
+    silentMs: z.number().int().nonnegative(),
+    deviceId: z.string().optional(),
+    name: z.string().optional(),
   }),
   /**
    * A paired computer out of reach when Infinitary was reset came back and
@@ -602,6 +678,11 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     /** The panel the captain changed it in, by its title (docs/ui-plugins.md, "Changing settings"). */
     panel: z.string().optional(),
     /**
+     * That title as a saved fact, for one of the app's own panels, so the line names
+     * the panel in its reader's language (docs/i18n.md, "Saved facts"); `panel` is its English.
+     */
+    panelSaid: saidPartSchema.optional(),
+    /**
      * The whole line as a fact, its lead included (`doneSaid` on the
      * action), worded where it is shown (docs/i18n.md, "Saved facts");
      * `text` stays the action's English words without the lead.
@@ -662,6 +743,8 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     through: throughSchema.optional(),
     /** Spoken on a call with the first mate (docs/live-voice.md), not typed. */
     spoken: z.literal(true).optional(),
+    /** The call's turn it was spoken in (docs/live-voice.md, "Turns"). Absent from an older core. */
+    callTurn: z.string().optional(),
     /** The message's id, which a take back names (src/shared/lastTurn.ts). Absent from an older core. */
     askId: z.string().optional(),
     /** When the core accepted the message, in ms since the epoch. Absent from an older core. */
@@ -689,6 +772,8 @@ export const fmEventSchema = z.discriminatedUnion("type", [
     words: z.string().optional(),
     /** Taken back before any turn read it (src/shared/lastTurn.ts). */
     withdrawn: z.literal(true).optional(),
+    /** Its turn was interrupted, and it waits for Try again (src/shared/lastTurn.ts). */
+    interrupted: z.literal(true).optional(),
     /**
      * The message the line stands beside: the newest, or one the captain
      * took back, whose undo the turn did or no turn read (docs/task-capture.md,

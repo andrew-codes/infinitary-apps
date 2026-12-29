@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "top-box-still-when-revert-leaves",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "The message box at the top holds still when the revert icon leaves",
+      "body": "With the message box at the top for Apple Pencil on an iPad, or for a stylus on Android, the box no longer jumps a few points when your newest message's revert icon leaves at the end of its minute, so a message you start writing right after sending one stays under the pen.",
+      "noPicture": "The fix is a jump of a few points that no longer happens over time, which a still picture cannot show.",
+      "noDocsSite": "The docs site does not describe the revert icon's row height, and nothing it says changes.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

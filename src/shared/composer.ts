@@ -7,6 +7,8 @@ import * as m from "./i18n/messages.generated.ts";
 import { MESSAGE_FILES_MAX_BYTES, MESSAGE_PICTURES_MAX_BYTES } from "./pictureSets.ts";
 import type { KeySystem } from "./platform";
 
+export { COMPOSER_COUNT_FROM, type LimitBand, limitBand } from "./limitBand.ts";
+
 /**
  * Why the composer held on to what the captain typed or pasted instead of
  * sending or taking it ("too long" is past `CONVERSE_TEXT_MAX_CHARS`). One
@@ -19,6 +21,7 @@ export type ComposerNotice =
   | "picture-too-big"
   | "too-long"
   | "not-sent"
+  | "not-on-disk"
   | "away"
   | "files-max"
   | "files-budget"
@@ -86,6 +89,10 @@ export const COMPOSER_NOTICE_WORDS: Record<ComposerNotice, string> = {
   },
   "too-long": "Too long to send. Trim it, or paste the long part so it goes as a file.",
   "not-sent": "That message did not send.",
+  // Not a send held back: the change is made, and only its save is in doubt (`SaveUnconfirmed`).
+  get "not-on-disk"() {
+    return m.recordNotOnDisk();
+  },
   // A view's message past one frame, to a home that takes no message in parts (docs/connection.md).
   get "too-large-for-home"() {
     return m.composerTooLargeForHome();
@@ -106,8 +113,6 @@ export type PastedText = { id: string; text: string; name?: string };
 export const PASTE_CHIP_LINES = 20;
 /** A paste over this many characters becomes a chip instead of inline text. */
 export const PASTE_CHIP_CHARS = 2_000;
-/** The composer's count shows from this share of `CONVERSE_TEXT_MAX_CHARS`. */
-export const COMPOSER_COUNT_FROM = 0.8;
 
 /** `\r\n` and a lone `\r` become `\n`, the only line break a turn carries. */
 export function normalizeLineEndings(text: string): string {
@@ -247,18 +252,6 @@ export const FILE_WORDS = {
     return m.fileDropHere();
   },
 };
-
-/**
- * Where a draft stands against its send limit: `near` from
- * `COMPOSER_COUNT_FROM` of it (the count shows), `over` past it (nothing
- * sends), `none` below.
- */
-export type LimitBand = "none" | "near" | "over";
-
-export function limitBand(length: number, max: number): LimitBand {
-  if (length > max) return "over";
-  return length >= COMPOSER_COUNT_FROM * max ? "near" : "none";
-}
 
 /** The mono count under a long draft: "16,240 / 20,000". */
 export function composerCount(length: number, max: number): string {

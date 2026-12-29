@@ -50,7 +50,9 @@ export function standInCore() {
     // A change the home reads against its real contract, as its dispatcher does.
     if (channel === "inf:accounts:add" || channel === "inf:task:run")
       return { added: parseInvokeRequest(channel, args) };
+    // Both wait for `answerWork`: a computer's note, and a message the home takes its time over.
     if (channel === "inf:work:progress") return held.then(() => ({ text: "Noted." }));
+    if (channel === "inf:task:steer") return held.then(() => ({ ok: true }));
     // A message the home reads against its real contract, answered by what it read.
     if (channel === "inf:converse") {
       const [said] = parseInvokeRequest(channel, args) as [
@@ -124,6 +126,7 @@ export async function home(
     removalGraceMs?: number;
     /** The contract version its welcome says, as a home on an older major says its own. */
     protocolVersion?: string;
+    heartbeatMs?: number;
   } = {},
 ) {
   const core = standInCore();
@@ -145,7 +148,7 @@ export async function home(
       devices: pairing,
       port,
       name: () => "MacBook Pro",
-      heartbeatMs: 60_000,
+      heartbeatMs: options.heartbeatMs ?? 60_000,
       ...(options.speaks ? { speaks: options.speaks } : {}),
       ...(options.changes ? { changes: options.changes } : {}),
       ...(options.startedByCommand ? { startedByCommand: true } : {}),
@@ -200,6 +203,7 @@ export function follow(
   options: {
     retryMs?: number[];
     pingMs?: number;
+    outcomeWaitMs?: number;
     onInvoke?: (channel: string, args: unknown) => Promise<unknown>;
     /** The spelling of channel names it writes, as a device that moved to Infinitary writes its own. */
     speaks?: Spelling;
@@ -255,10 +259,16 @@ export function follow(
     dial: async (dialing, _reached, signal) => {
       const socket = await dialHome(dialing, { signal });
       sockets.push(socket);
-      const send = socket.send.bind(socket);
-      socket.send = ((data: string, ...rest: never[]) => {
-        wire.sent.push(JSON.parse(String(data)));
-        return send(data, ...rest);
+      const send = socket.send.bind(socket) as (...args: unknown[]) => void;
+      // A long frame goes as the fragments of one message, `fin` on its last.
+      let fragments: Buffer[] = [];
+      socket.send = ((data: string | Buffer, sending?: { fin?: boolean }, ...rest: unknown[]) => {
+        fragments.push(Buffer.from(data as Buffer));
+        if (sending?.fin !== false) {
+          wire.sent.push(JSON.parse(Buffer.concat(fragments).toString("utf8")));
+          fragments = [];
+        }
+        return send(data, sending, ...rest);
       }) as typeof socket.send;
       // Each frame reaches the link whole, all its parts together, or not at all.
       const emit = socket.emit.bind(socket) as (
@@ -316,6 +326,7 @@ export function follow(
     ...(options.updatesItself ? { updatesItself: options.updatesItself } : {}),
     retryMs: options.retryMs ?? [20],
     pingMs: options.pingMs ?? 60_000,
+    ...(options.outcomeWaitMs ? { outcomeWaitMs: options.outcomeWaitMs } : {}),
   });
   stops.push(() => link.close());
   const until = async (check: () => boolean) => {

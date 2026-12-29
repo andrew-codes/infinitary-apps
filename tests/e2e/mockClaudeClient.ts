@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { CLAUDE_FOLDER_FILE, ownFolderFor } from "../../src/core/claude/claudeAuth";
 import { OWN_FOLDER_PREFIX } from "../../src/core/claude/claudeTranscript";
 import { CLAUDE_PROVIDER_ID } from "../../src/shared/providers";
@@ -52,9 +52,12 @@ export type MockClaudeClientOptions = {
   email?: string;
   plan?: string;
   /**
-   * What `--version` prints. The default is far above any floor the SDK
-   * could name, so a stub never reads as an outdated client; a spec that
-   * wants the outdated path names an old one.
+   * What `--version` prints. A turn on the SDK's own client says that
+   * client's version, since the app hands some settings only to clients that
+   * keep them (`claudeFreesTurn`); a spec that names another client names its
+   * version where that matters. Otherwise the default is far above any floor
+   * the SDK could name, so a stub never reads as an outdated client; a spec
+   * that wants the outdated path names an old one.
    */
   version?: string;
   /**
@@ -99,9 +102,9 @@ export type MockClaudeTurns = (
    * person's Claude login does - it reads the plan-window headers a reply
    * carries and pushes its rate-limit readings, which an API key never
    * sees. Either one only ever reaches `baseUrl` or `proxy`. With `settings` the
-   * client is handed neither a credential nor `baseUrl`: the session's own
-   * settings name the token command and the address, the way Claude Code
-   * set up by an organization or in a person's settings file signs in.
+   * box adds neither a credential nor `baseUrl`: the client keeps the token
+   * command and the address its session handed it, the way Claude Code set up
+   * by an organization or in a person's settings file signs in.
    */
   credential?: "api-key" | "subscription" | "settings";
   /** The client's own retries of a failed request; its default when absent. */
@@ -127,6 +130,15 @@ export function sdkBundledClaudeClient(): string {
   return createRequire(sdk).resolve(
     `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude${suffix}`,
   );
+}
+
+/** The version of the SDK's own client, off the manifest the app reads its floor from. */
+function sdkBundledClaudeVersion(): string {
+  const sdk = createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk");
+  const manifest = JSON.parse(readFileSync(join(dirname(sdk), "manifest.json"), "utf8")) as {
+    version: string;
+  };
+  return manifest.version;
 }
 
 const STATE_DIR = ".infinitary-claude-stub";
@@ -186,7 +198,9 @@ export function writeMockClaudeClient(dir: string, options: MockClaudeClientOpti
   const settings = {
     email: options.email ?? "kun@example.com",
     plan: options.plan ?? "max",
-    version: options.version ?? "99.0.0",
+    version:
+      options.version ??
+      (options.turns && options.turns.client === undefined ? sdkBundledClaudeVersion() : "99.0.0"),
     listing: options.listModelsFile ?? null,
     hangMs: options.listModelsHangMs ?? 0,
     readsLog: options.listModelsLog ?? null,
@@ -219,6 +233,7 @@ export function writeMockClaudeClient(dir: string, options: MockClaudeClientOpti
       : options.turns.credential === "settings"
         ? {}
         : { ANTHROPIC_BASE_URL: options.turns.baseUrl },
+    keepsAddress: options.turns.credential === "settings",
     retries:
       options.turns.maxRetries === undefined
         ? {}
@@ -301,7 +316,7 @@ if (turns !== null && runsTurns) {
   for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN"]) {
     delete env[name];
   }
-  delete env.ANTHROPIC_BASE_URL;
+  if (!turns.keepsAddress) delete env.ANTHROPIC_BASE_URL;
   Object.assign(env, turns.credential, turns.address, turns.retries, {
     CLAUDE_CONFIG_DIR: configDir,
     TMPDIR: tmp,
@@ -491,7 +506,7 @@ if [ "$input" = 1 ] && [ "$turn" = 1 ]; then
   mkdir -p "$CLAUDE_CONFIG_DIR" "$TMPDIR" || exit 2
   chmod 700 "$CLAUDE_CONFIG_DIR" || exit 2
   unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_OAUTH_REFRESH_TOKEN
-  unset ANTHROPIC_BASE_URL
+  if [ "$mock_credential" != settings ]; then unset ANTHROPIC_BASE_URL; fi
   if [ "$mock_credential" = subscription ]; then
     export CLAUDE_CODE_OAUTH_TOKEN=${shellLiteral(MOCK_CLAUDE_OAUTH_TOKEN)}
   elif [ "$mock_credential" != settings ]; then

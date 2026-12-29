@@ -1,3 +1,4 @@
+import { said, saidLine } from "@shared/i18n/said";
 import { deliveryForRecord, opensPullRequest } from "@shared/repos";
 import { seatTool } from "../axi/appToolWords";
 import type { ProjectRecord, ProjectStore } from "../storage/projectStore";
@@ -130,18 +131,22 @@ export function moveIntoProject(
       writer.projects.tags.of(project.id).map((tag) => tag.id),
       at,
     );
+    const line = saidLine(
+      said("recordMovedToProject", { project: project.name, key, was: keyOrId(row) }),
+    );
     writer.addEvent({
       taskId: row.id,
       at,
       actor,
       kind: "moved",
-      text: `moved to ${project.name} as ${key} (was ${keyOrId(row)})`,
+      text: line.text,
       data: {
         fromProjectId: row.projectId,
         toProjectId: project.id,
         fromKey: row.key,
         toKey: key,
         ...(to !== row.repoId ? { fromRepoId: row.repoId, toRepoId: to } : {}),
+        said: line.said,
       },
       feed: false,
     });
@@ -283,16 +288,26 @@ export function joinWithRepositories(
     // A task leaving a project that keeps other repositories leaves its
     // tags behind; a project that empties brings them (carryProjectTags).
     if (!emptying.has(record.projectId)) writer.store.tags.deleteFor(record.id);
+    const line = saidLine(
+      repository
+        ? said("recordMovedJoinedWith", {
+            project: move.to.name,
+            repository,
+            key: keyOrId(record),
+          })
+        : said("recordMovedJoined", { project: move.to.name, key: keyOrId(record) }),
+    );
     writer.addEvent({
       taskId: record.id,
       at,
       actor,
       kind: "moved",
-      text: `joined ${move.to.name}${repository ? ` with ${repository}` : ""}, keeping ${keyOrId(record)}`,
+      text: line.text,
       data: {
         fromProjectId: record.projectId,
         toProjectId: move.to.id,
         withRepositories: [...movedRepos.keys()],
+        said: line.said,
       },
       feed: false,
     });

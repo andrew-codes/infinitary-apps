@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "iphone-crew-scene-lighter",
+      "kind": "fix",
+      "title": "The crew animation on iPhone uses far less power",
+      "body": "With a big crew on Home, the crew animation on iPhone and iPad kept a processor core busy, which warmed the device and used battery. Each frame now takes about a fifth of the work, and the crew look and move as before.",
+      "area": "devices",
+      "noPicture": "The crew look and move the same; only the work behind each frame changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "language-sweep-new-seeded-screens",
+      "reason": "Lets the repository's language ledger list a new seeded browser test's first-screen findings when its component already has them, without changing the app."
+    }
+  ]
+}

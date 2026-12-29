@@ -1,3 +1,4 @@
+import { inLanguage } from "@shared/i18n/current";
 import type { MergeReview, MergeSkips } from "@shared/mergeReview";
 import type { ForgeWriteAsk } from "@shared/writeAsk";
 import { describe, expect, it } from "vitest";
@@ -139,6 +140,44 @@ describe("a merge past the branch rules' strip", () => {
     expect(strip).not.toContain('data-inf-skip="check"');
     expect(strip).toContain(
       '<p class="inf-muted">GitHub says your sign-in may skip each rule. GitHub says your sign-in is exempt from the rule set reviews, so it applies none of its rules to this merge. Nothing merges before your click, and a changed pull request merges nothing.</p>',
+    );
+  });
+
+  // Intent (INF-14031, limit 1 of INF-4883's report): the strip names each
+  // rule it skips and says its call line in the reader's language, not in
+  // English in every language. The rules are as the review saves them.
+  it("words each rule it skips and its call line in the reader's language", () => {
+    const review = skipReview({
+      rules: [
+        { ruleset: "main", rule: "a review before merging", type: "pull_request" },
+        { ruleset: "main", rule: "required checks", type: "required_status_checks" },
+      ],
+      failedChecks: ["critical-path"],
+    });
+    const strip = inLanguage("de", () => skipRulesStrip(review, "GitHub"));
+    expect(strip).toContain(
+      '<div class="inf-call-line" data-inf-call-line>#500 bei 31b7187 · Squash · überspringt</div>',
+    );
+    expect(strip).toContain(
+      '<li data-inf-skip="rule">ein Review vor dem Zusammenführen <span class="inf-muted">· Regelsatz main</span></li>',
+    );
+    expect(strip).toContain(
+      '<li data-inf-skip="rule">erforderliche Überprüfungen <span class="inf-muted">· Regelsatz main</span></li>',
+    );
+  });
+
+  // Intent: a review saved before its rules carried their type
+  // (docs/saved-data-compatibility.md, "A skipped rule's type") still draws,
+  // naming each rule in the English words it saved.
+  it("names a rule saved without its type in the words it saved", () => {
+    const strip = inLanguage("de", () =>
+      skipRulesStrip(
+        skipReview({ rules: [{ ruleset: "main", rule: "required checks" }], failedChecks: [] }),
+        "GitHub",
+      ),
+    );
+    expect(strip).toContain(
+      '<li data-inf-skip="rule">required checks <span class="inf-muted">· Regelsatz main</span></li>',
     );
   });
 });

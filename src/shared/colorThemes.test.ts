@@ -236,7 +236,14 @@ describe("the built-in themes", () => {
   }
 
   it("states the plan's floors and distances", () => {
-    expect(FLOORS).toEqual({ text: 7, quietText: 4.5, faintText: 3, state: 3, onAccent: 4.5 });
+    expect(FLOORS).toEqual({
+      text: 7,
+      quietText: 4.5,
+      faintText: 3,
+      state: 3,
+      onAccent: 4.5,
+      outline: 3,
+    });
     expect(APART).toEqual({ accentHot: 0.12, accentDanger: 0.12, hotDanger: 0.06 });
   });
 });

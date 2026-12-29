@@ -41,7 +41,7 @@ describe("a report's ask longer than its delivered copy", () => {
     await vi.waitFor(() => expect(tasks.get(taskId)?.delivery?.needsFirstmate).toBeDefined());
     const delivered = tasks.get(taskId)?.delivery?.needsFirstmate?.request ?? "";
     expect(delivered).toBe(
-      `${ask.slice(0, 4000)} [cut: needs_firstmate shows 4000 of its ${ask.length} characters; the whole is on this report: tasks key ${key} field reports]`,
+      `${ask.slice(0, 4000)} [cut: needs_firstmate shows 4000 of its ${ask.length} characters; the whole is on this report: infinitary-task-axi tasks key ${key} field reports]`,
     );
     expect(delivered).not.toContain(THIRD);
     await vi.waitFor(() => expect(session.prompts.join("\n")).toContain("[cut: needs_firstmate"));

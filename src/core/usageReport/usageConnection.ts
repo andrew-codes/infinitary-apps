@@ -15,6 +15,7 @@ import {
   type UsageConnectionSaved,
   type UsageConnectionView,
   usageConnectionFormatSchema,
+  usageConnectionProtocolSchema,
 } from "@shared/usageConnection";
 import { z } from "zod";
 import { claudeLoginEmail, defaultClaudeConfigDir } from "../claude/claudeQuota";
@@ -35,8 +36,9 @@ import {
   classifyCustomApiAddresses,
   customApiHostname,
 } from "../pi/customApiPolicy";
-import type { SecretBroker } from "../secrets/brokers";
+import type { BrokerInput, SecretBroker } from "../secrets/brokers";
 import { canonical, sha256 } from "../secrets/custody";
+import type { KeyPlace, KeyPlaceTarget } from "../secrets/keyPlaces";
 import type { HomeUsageFacts } from "../storage/homeUsage";
 import { collectorFailureOf, computerRoots } from "../trustedRoots";
 import { type CompanyHosts, type companyUsageDestinations, hostnameOf } from "./companyDestination";
@@ -177,12 +179,70 @@ export function usageConnection(deps: UsageConnectionDeps): UsageConnection {
       ? exportAll(connection, bodies, resolve, deps.grpcMessageBytes ?? GRPC_MESSAGE_BYTES, headers)
       : postAll(connection, bodies, fetchFor(connection), headers);
 
+  /** A given header being tried beside the kept ones, by its one-use id. */
+  const trying = new Map<string, { name: string; value: string }>();
+  /** One empty batch with the new header and every other the connection sends, whose values only the broker reads. */
+  const tryHeader = async (
+    connection: SavedConnection,
+    header: { name: string; value: string },
+  ): Promise<SignalAnswers> => {
+    const bodies = { metrics: JSON.stringify({ [OTLP_ARRAY.metrics]: [] }) };
+    if (!connection.headers.some((each) => !sameName(each.name, header.name)))
+      return sendAll(connection, bodies, new Headers([[header.name, header.value]]));
+    const id = randomUUID();
+    trying.set(id, header);
+    try {
+      const used = await deps.keys.use({
+        id: randomUUID(),
+        reason: m.settingsUsageConnectionUseReason({ host: new URL(connection.endpoint).host }),
+        broker: USAGE_REPORT_BROKER,
+        input: { bodies, trying: id },
+      });
+      return used.state === "completed" ? (used.result as SignalAnswers) : {};
+    } finally {
+      trying.delete(id);
+    }
+  };
+
   deps.keys.registerBroker(
     reportBroker(
       () => saved,
       sendAll,
+      trying,
       () => (unreadable ? undefined : (saved?.headers.map((header) => header.ref) ?? [])),
     ),
+  );
+
+  /** The one save: the file first, then memory; what waits in the old shape is dropped. */
+  const commit = async (next: SavedConnection): Promise<void> => {
+    const before = saved;
+    write(deps.file, next);
+    saved = next;
+    unreadable = false;
+    refusal = undefined;
+    // What waits was built in the old format for the old address; sent now it would reach
+    // the new address, or a tool reading the new format, in the old format, so it is dropped.
+    // With words just turned off it may hold words the person no longer sends: dropped too.
+    if (
+      before?.endpoint !== next.endpoint ||
+      before?.format !== next.format ||
+      (before?.words && !next.words)
+    )
+      dropWaiting();
+    await forgetUnnamed(before, next);
+  };
+
+  deps.keys.registerPlace?.(
+    headerPlace({
+      saved: () => saved,
+      locked,
+      resolve,
+      tryHeader,
+      commit,
+      replaced: () => {
+        refusal = undefined;
+      },
+    }),
   );
 
   const send = async (): Promise<void> => {
@@ -344,21 +404,7 @@ export function usageConnection(deps: UsageConnectionDeps): UsageConnection {
           kept.push(ref);
           next.headers.push({ name: header.name, ref });
         }
-        const before = saved;
-        write(deps.file, next);
-        saved = next;
-        unreadable = false;
-        refusal = undefined;
-        // What waits was built in the old format for the old address; sent now it would reach
-        // the new address, or a tool reading the new format, in the old format, so it is dropped.
-        // With words just turned off it may hold words the person no longer sends: dropped too.
-        if (
-          before?.endpoint !== next.endpoint ||
-          before?.format !== next.format ||
-          (before?.words && !next.words)
-        )
-          dropWaiting();
-        await forgetUnnamed(before, next);
+        await commit(next);
         return { saved: true, view: viewOf(saved) };
       } catch (caught) {
         for (const ref of kept) await deps.keys.forgetHidden(ref).catch(() => false);
@@ -394,6 +440,154 @@ export function usageConnection(deps: UsageConnectionDeps): UsageConnection {
 
 /** The Secrets owner of the connection's kept headers (docs/secrets.md, "App sign-ins"). */
 const USAGE_REPORT_CONSUMER = "usage-report" satisfies SecretConsumer;
+
+/** A person's words for each format, as the form's choices say them. */
+const FORMAT_WORDS: Record<SavedConnection["format"], () => string> = {
+  standard: m.settingsUsageConnectionReadsStandard,
+  "claude-code": m.settingsUsageConnectionReadsClaudeCode,
+};
+
+/** What adding the connection starts sending, as its form says above Save. */
+function sends({ endpoint, format }: SavedConnection): string {
+  const { host } = new URL(endpoint);
+  const usage =
+    format === "claude-code"
+      ? m.settingsUsageConnectionClaudeCode({ host })
+      : m.settingsUsageConnectionStandard({ host });
+  return `${usage} ${m.settingsUsageConnectionGivenEmail()}`;
+}
+
+/**
+ * A kept secret given as one of the connection's headers (docs/secrets.md,
+ * "The other places a key goes"). With an address it adds the connection;
+ * without one it sets a header on the saved one and keeps the others. An
+ * empty batch tries it, which carries no usage: a collector that checks the
+ * header refuses it, and one that needs none takes anything.
+ */
+function headerPlace(at: {
+  saved: () => SavedConnection | null;
+  locked: () => boolean;
+  resolve: McpResolver;
+  tryHeader: (
+    connection: SavedConnection,
+    header: { name: string; value: string },
+  ) => Promise<SignalAnswers>;
+  commit: (next: SavedConnection) => Promise<void>;
+  replaced: () => void;
+}): KeyPlace {
+  return {
+    id: "usage-report",
+    // i18n-exempt: served to the asking agent, which reads English
+    takes:
+      "field, the header's name, such as authorization; to add the reporting connection, with.address, and optionally with.format (standard or claude-code) and with.protocol (http or grpc)",
+    reads: ["field"],
+    settings: ["address", "format", "protocol"],
+    async find({ field, with: settings = {} }): Promise<KeyPlaceTarget | { refused: string }> {
+      // i18n-exempt: served to the asking agent, which reads English
+      if (at.locked()) return { refused: "the organization's policy turns usage reporting off" };
+      // i18n-exempt: served to the asking agent, which reads English
+      if (!field) return { refused: "it needs a header's name as field" };
+      const now = at.saved();
+      const adding = settings.address !== undefined;
+      // i18n-exempt: served to the asking agent, which reads English
+      if (now && adding)
+        return {
+          refused: "a reporting connection is there already: leave with off to set its header",
+        };
+      if (!now && !adding)
+        // i18n-exempt: served to the asking agent, which reads English
+        return { refused: "there is no reporting connection: add one with with.address" };
+      if (!adding && Object.keys(settings).length > 0)
+        // i18n-exempt: served to the asking agent, which reads English
+        return { refused: "format and protocol go only with the address of a new connection" };
+      const format = usageConnectionFormatSchema.safeParse(settings.format ?? "standard");
+      const protocol = usageConnectionProtocolSchema.safeParse(settings.protocol ?? "http");
+      if (!format.success || !protocol.success)
+        // i18n-exempt: served to the asking agent, which reads English
+        return {
+          refused: "with.format is standard or claude-code, and with.protocol http or grpc",
+        };
+      const headers = now?.headers ?? [];
+      try {
+        assertCustomHeaders(
+          [...headers.filter((each) => !sameName(each.name, field)), { name: field }].map(
+            ({ name }) => ({ name, value: "kept" }),
+          ),
+          false,
+        );
+      } catch {
+        // i18n-exempt: served to the asking agent, which reads English
+        return { refused: "that header cannot be sent" };
+      }
+      let connection: SavedConnection;
+      if (now) connection = now;
+      else {
+        try {
+          connection = {
+            ...(await placeOf(settings.address ?? "", protocol.data, at.resolve)),
+            format: format.data,
+            ...(protocol.data === "grpc" ? { protocol: "grpc" as const } : {}),
+            headers: [],
+          };
+        } catch (caught) {
+          const problem = caught instanceof Refused ? caught.problem : "address";
+          // i18n-exempt: served to the asking agent, which reads English
+          return { refused: `that address cannot be used (${problem})` };
+        }
+      }
+      return {
+        name: m.settingsUsageConnectionTitle(),
+        field,
+        sentTo: [new URL(connection.endpoint).origin],
+        adds: !now,
+        replaces: headers.some((each) => sameName(each.name, field)),
+        ...(now
+          ? {}
+          : {
+              details: [
+                { name: m.settingsUsageConnectionAddress(), value: connection.endpoint },
+                { name: m.settingsUsageConnectionReads(), value: FORMAT_WORDS[format.data]() },
+                { name: m.secretsGiveOnceAllowed(), value: sends(connection) },
+              ],
+            }),
+        // A policy that locks it, or any change to what is saved, makes it another target.
+        at: () => ({ locked: at.locked(), saved: canonical(at.saved()), connection, field }),
+        async give({ value, keep }) {
+          const { metrics: answer } = await at.tryHeader(connection, {
+            name: field,
+            value: value.toString("utf8"),
+          });
+          const taken =
+            answer !== undefined &&
+            !("failure" in answer) &&
+            ("grpc" in answer ? answer.grpc === 0 : answer.status >= 200 && answer.status < 300);
+          // i18n-exempt: never shown; a give that throws says only that the service did not take the key
+          if (!taken) throw new Error("The collector did not take the header.");
+          const ref = await keep(
+            m.settingsUsageConnectionSecretLabel({ name: field }),
+            USAGE_REPORT_CONSUMER,
+          );
+          const kept = connection.headers.map((each) =>
+            sameName(each.name, field) ? { name: each.name, ref } : each,
+          );
+          await at.commit({
+            ...connection,
+            headers: kept.some((each) => each.ref === ref) ? kept : [...kept, { name: field, ref }],
+          });
+        },
+      };
+    },
+    holding: (refs) =>
+      at.saved()?.headers.some((each) => refs.includes(each.ref))
+        ? [m.settingsUsageConnectionTitle()]
+        : [],
+    replaced(refs) {
+      if (at.saved()?.headers.some((each) => refs.includes(each.ref))) at.replaced();
+    },
+  };
+}
+
+const sameName = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
 function personOf(email: string | undefined): Pick<UsageReportDestination, "person"> {
   return email ? { person: { "user.email": email } } : {};
@@ -623,6 +817,8 @@ function reportBroker(
     bodies: Partial<Record<OtlpSignal, string>>,
     headers: Headers,
   ) => Promise<SignalAnswers>,
+  /** Headers being tried before they are kept (`tryHeader`), by the id their use names. */
+  trying: ReadonlyMap<string, { name: string; value: string }>,
   named: () => readonly string[] | undefined,
 ): SecretBroker {
   return {
@@ -631,17 +827,21 @@ function reportBroker(
     keeps: { consumer: USAGE_REPORT_CONSUMER, named },
     async prepare(input) {
       const connection = current();
-      const bodies =
-        input && typeof input === "object" && !Array.isArray(input) ? input.bodies : undefined;
+      const asked: { bodies?: BrokerInput; trying?: BrokerInput } =
+        input && typeof input === "object" && !Array.isArray(input) ? input : {};
+      const { bodies } = asked;
       if (!connection || connection.headers.length === 0 || !bodies || typeof bodies !== "object")
         return undefined;
+      const tried = typeof asked.trying === "string" ? trying.get(asked.trying) : undefined;
+      if (asked.trying !== undefined && !tried) return undefined;
+      const sent = connection.headers.filter((each) => !tried || !sameName(each.name, tried.name));
       const bound: Partial<Record<OtlpSignal, string>> = {};
       for (const [signal, body] of Object.entries(bodies)) {
         if (!SIGNALS.includes(signal as OtlpSignal) || typeof body !== "string") return undefined;
         bound[signal as OtlpSignal] = body;
       }
       const secrets = Object.fromEntries(
-        connection.headers.map((header, index) => [`header${index}`, header.ref]),
+        sent.map((header, index) => [`header${index}`, header.ref]),
       );
       return {
         facts: {
@@ -664,12 +864,13 @@ function reportBroker(
         },
         async run(values) {
           const headers = new Headers();
-          connection.headers.forEach((header, index) => {
+          sent.forEach((header, index) => {
             const value = values[`header${index}`];
             // i18n-exempt: never shown; the broker turns a failed run into its own outcome.
             if (!value) throw new Error("Credential unavailable.");
             headers.set(header.name, value.toString("utf8"));
           });
+          if (tried) headers.set(tried.name, tried.value);
           return sendAll(connection, bound, headers);
         },
       };

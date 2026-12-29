@@ -302,13 +302,29 @@ describe("the record crossing in packs", () => {
 
   // Formal verification, property test: reading back a pack gives exactly the
   // bytes that were packed, and a pack with any byte changed keeps nothing.
-  it("keeps exactly the bytes each file of a pack names, and nothing of a pack with any byte changed", async () => {
+  it("keeps exactly the bytes each file of a pack names, and nothing of a pack with any byte changed", async ({
+    signal,
+    onTestFinished,
+  }) => {
+    const checking = checkPacks(signal);
+    // A timeout stops Vitest waiting, not the receiver. Drain the current pack before scratch cleanup.
+    onTestFinished(async () => {
+      if (signal.aborted) await Promise.allSettled([checking]);
+    });
+    await checking;
+  });
+
+  async function checkPacks(signal: AbortSignal) {
     const seed = 9988;
     const random = seeded(seed);
     const pick = (n: number) => Math.floor(random() * n);
     const to = destination();
+    // A move carries many packs. Keep damaged packs on a separate, always-empty move
+    // so each case checks the whole files tree without opening two new SQLite journals.
+    const move = randomUUID();
+    const other = randomUUID();
     for (let index = 0; index < 150; index++) {
-      const move = randomUUID();
+      signal.throwIfAborted();
       const count = 1 + pick(24);
       const files: { path: string; bytes: Buffer }[] = [];
       let total = 0;
@@ -324,7 +340,10 @@ describe("the record crossing in packs", () => {
                 0,
                 size,
               );
-        files.push({ path: `crewmates/task-${pick(4)}/evidence/${n}-${pick(1e6)}.bin`, bytes });
+        files.push({
+          path: `crewmates/task-${pick(4)}/evidence/${index}-${n}-${pick(1e6)}.bin`,
+          bytes,
+        });
       }
       expect(await to.incoming.answer(HOME_PACK_ORDER, [await packOf(move, files)])).toEqual({
         kept: files.length,
@@ -338,7 +357,7 @@ describe("the record crossing in packs", () => {
         `seed ${seed} case ${index}`,
       ).toEqual([]);
       if (total === 0) continue;
-      const other = randomUUID();
+      signal.throwIfAborted();
       const listed = files.map((file) => ({
         path: file.path,
         size: file.bytes.length,
@@ -354,5 +373,5 @@ describe("the record crossing in packs", () => {
       ).rejects.toThrow("did not arrive whole");
       expect(filesUnder(join(to.homeData, "work", HOME_ARRIVING_DIR, other, "files"))).toEqual([]);
     }
-  });
+  }
 });

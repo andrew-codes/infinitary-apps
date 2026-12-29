@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "no-surface-validation-rows",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Careful changes with nothing live to run no longer stall at their merge card",
+      "body": "When a careful change's validation was accepted as having no running surface, its crewmate's story was refused whenever it listed one validation row for each planned scenario, as it was asked to, so the change could not reach its merge card. The story now takes a row for each planned scenario or none, and the merge card shows No running surface as before.",
+      "noPicture": "This changes which stories a careful change's crewmate may prepare, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

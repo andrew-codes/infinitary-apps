@@ -45,7 +45,7 @@ class CardAlerts(private val context: Context) {
     var asker: (suspend () -> Boolean)? = null
 
     /** Hands the widget's push slot the facts a sealed card push or withdrawal carries (`PhoneGlanceWriter.pushed`). */
-    var glanced: (PhoneGlance) -> Unit = {}
+    var glanced: suspend (PhoneGlance) -> Unit = {}
 
     /** Whether the app is in front with this computer shown and in reach, whose Home already shows its cards. */
     var inFront: (computer: String?) -> Boolean = { false }
@@ -118,8 +118,8 @@ class CardAlerts(private val context: Context) {
     suspend fun arrived(data: Map<String, String>, card: Boolean) {
         when (val arrival = PhonePushSeal.arrival(data, pushes.computers())) {
             is PhonePushArrival.Grant -> pushes.grantArrived(arrival.grant)
-            is PhonePushArrival.Card -> { arrival.notice.glance?.let(glanced); post(arrival.notice) }
-            is PhonePushArrival.Withdraw -> { arrival.glance?.let(glanced); pushes.withdraw(arrival.withdrawal, arrival.computer) }
+            is PhonePushArrival.Card -> { arrival.notice.glance?.let { glanced(it) }; post(arrival.notice) }
+            is PhonePushArrival.Withdraw -> { arrival.glance?.let { glanced(it) }; pushes.withdraw(arrival.withdrawal, arrival.computer) }
             PhonePushArrival.Unopened -> if (card && !inFront(null)) post(null)
             PhonePushArrival.Unknown -> {}
         }

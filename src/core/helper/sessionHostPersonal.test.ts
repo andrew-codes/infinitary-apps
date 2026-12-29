@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { PROTOCOL_VERSION } from "@shared/ipc";
+import { type EffectivePolicy, NO_POLICY } from "@shared/managedPolicy";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
@@ -20,6 +21,7 @@ import {
 import { PersonalSync } from "../placed/personalSync";
 import { HomePersonalSet } from "../session/homePersonalSet";
 import { personalFingerprintOf } from "../session/personalSet";
+import type { SessionHostOptions } from "./sessionHostOptions";
 
 /**
  * The home's personal instructions and skills kept on a computer that runs
@@ -206,51 +208,63 @@ describe("the home's personal instructions on a computer that runs work", () => 
     );
   });
 
-  it("lets a version go once no conversation opened from it, even when the commit name could not be read", async () => {
-    computerHome();
-    const home = scratchDir("infinitary-personal-home-");
-    put(join(home, "AGENTS.md"), "The home's first rule.\n");
-    const commitName = vi.fn(async () => {
-      throw new Error("The saved commit identity could not be read.");
-    });
-    const at = await placed({ homeChanges: ["personal-sync"], personal: true, commitName });
-    let saved: { version: string; since: number } | undefined;
-    const set = new HomePersonalSet({
-      enabled: () => true,
-      saved: { get: () => saved, set: (seen) => (saved = seen) },
-      now: () => Date.now(),
-      home,
-    });
-    const keep = async () => {
-      const { version, files } = await set.read();
-      await at.order("inf:session:personal", [
-        {
-          version: version.version,
-          since: version.since,
-          files: files.map((file) => ({
-            path: file.path,
-            data: file.data.toString("base64"),
-          })),
-        },
-      ]);
-      return version.version;
-    };
-    const personal = join(at.dataDir, "personal");
-    const first = await keep();
-    await expect(
-      at.order("inf:session:open", [
-        { orderId: `open:${TASK}:1`, task: TASK, spec: { ...at.spec, personalResources: true } },
-      ]),
-    ).rejects.toThrow("The saved commit identity could not be read.");
-    expect(commitName).toHaveBeenCalledTimes(1);
+  it.each(["the commit name could not be read", "the conversation itself could not be opened"])(
+    "lets a version go once no conversation opened from it, even when %s",
+    async (failure) => {
+      computerHome();
+      const home = scratchDir("infinitary-personal-home-");
+      put(join(home, "AGENTS.md"), "The home's first rule.\n");
+      const failed = new Error(`At this open ${failure}.`);
+      const nameFails = failure === "the commit name could not be read";
+      const commitName = vi.fn(async () => {
+        if (nameFails) throw failed;
+        return { name: "Ada Lovelace", email: "ada@example.com" };
+      });
+      const at = await placed({ homeChanges: ["personal-sync"], personal: true, commitName });
+      if (!nameFails) {
+        const { options } = at.host() as unknown as { options: SessionHostOptions };
+        const { pi } = options.factories;
+        if (!pi) throw new Error("This computer holds no Pi conversations.");
+        vi.spyOn(pi, "open").mockRejectedValueOnce(failed);
+      }
+      let saved: { version: string; since: number } | undefined;
+      const set = new HomePersonalSet({
+        enabled: () => true,
+        saved: { get: () => saved, set: (seen) => (saved = seen) },
+        now: () => Date.now(),
+        home,
+      });
+      const keep = async () => {
+        const { version, files } = await set.read();
+        await at.order("inf:session:personal", [
+          {
+            version: version.version,
+            since: version.since,
+            files: files.map((file) => ({
+              path: file.path,
+              data: file.data.toString("base64"),
+            })),
+          },
+        ]);
+        return version.version;
+      };
+      const personal = join(at.dataDir, "personal");
+      const first = await keep();
+      await expect(
+        at.order("inf:session:open", [
+          { orderId: `open:${TASK}:1`, task: TASK, spec: { ...at.spec, personalResources: true } },
+        ]),
+      ).rejects.toThrow(failed.message);
+      expect(commitName).toHaveBeenCalledTimes(1);
 
-    put(join(home, "AGENTS.md"), "The home's edited rule.\n");
-    const second = await keep();
-    expect(second).not.toBe(first);
-    expect(readdirSync(personal).sort()).toEqual(
-      ["current", `v-${second}`, `v-${second}.json`].sort(),
-    );
-  });
+      put(join(home, "AGENTS.md"), "The home's edited rule.\n");
+      const second = await keep();
+      expect(second).not.toBe(first);
+      expect(readdirSync(personal).sort()).toEqual(
+        ["current", `v-${second}`, `v-${second}.json`].sort(),
+      );
+    },
+  );
 
   it("reads the computer's own files for a home that sends no set", async () => {
     computerHome();
@@ -262,5 +276,43 @@ describe("the home's personal instructions on a computer that runs work", () => 
     const system = await servedOn(at, 1);
     expect(system).toContain("The computer's own rule.");
     expect(system).toContain("<name>computer-rivets</name>");
+  });
+
+  // A home that has not heard this computer's policy, or one too old to
+  // read it, may still send the set: this computer's own key refuses it.
+  it("refuses the set and removes the one it kept while its own policy turns personal resources off", async () => {
+    computerHome();
+    const home = scratchDir("infinitary-personal-home-");
+    put(join(home, "AGENTS.md"), "The home's rule.\n");
+    let policy: EffectivePolicy = NO_POLICY;
+    const at = await placed({
+      homeChanges: ["personal-sync"],
+      personal: true,
+      policy: () => policy,
+    });
+    const set = new HomePersonalSet({
+      enabled: () => true,
+      saved: { get: () => undefined, set: () => {} },
+      now: () => Date.now(),
+      home,
+    });
+    const { files, version } = await set.read();
+    const keep = () =>
+      at.order("inf:session:personal", [
+        {
+          version: version.version,
+          since: version.since,
+          files: files.map((file) => ({ path: file.path, data: file.data.toString("base64") })),
+        },
+      ]);
+    expect((await keep()).personal.version).toBe(version.version);
+    expect(existsSync(join(at.dataDir, "personal", "current", "AGENTS.md"))).toBe(true);
+
+    policy = { ...NO_POLICY, disablePersonalResources: true };
+    await expect(keep()).rejects.toThrow(
+      "This computer's administrator turned off personal instructions and skills.",
+    );
+    expect(existsSync(join(at.dataDir, "personal"))).toBe(false);
+    expect((await at.order("inf:session:roster", [])).personal).toBeUndefined();
   });
 });

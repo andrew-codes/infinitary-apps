@@ -36,9 +36,9 @@ function endWaitAtKeep(secrets: ReturnType<typeof integrationKeys>, end: () => v
   });
 }
 
-async function mcpWorld() {
+async function mcpWorld(options: Parameters<typeof integrationKeys>[0] = {}) {
   const root = scratchDir("mcp-sign-in-ended-");
-  const secrets = integrationKeys();
+  const secrets = integrationKeys(options);
   const standIn = await serveSignInNotes("modern");
   let service: IntegrationsService | undefined;
   const binding = mcpIntegration({
@@ -107,6 +107,48 @@ describe("a sign-in whose wait ends as its browser comes back", () => {
     expect(world.integrations.view().integrations.map((row) => row.name)).toEqual(["Studio"]);
     expect((await world.secrets.entries()).map((entry) => entry.label)).toEqual(["Studio sign-in"]);
     expect(world.standIn.lasting.size).toBe(1);
+  });
+
+  // INF-16725: Studio's key saved between the moment the ended sign-in's
+  // revoke is prepared and the moment it starts once dropped that revoke,
+  // so the ended sign-in's lasting key stayed valid at the service.
+  it("revokes the ended sign-in's key when the other sign-in keeps its own meanwhile", async () => {
+    let revokePrepared: () => void = () => {};
+    const prepared = new Promise<void>((resolve) => {
+      revokePrepared = resolve;
+    });
+    let studioKept: () => void = () => {};
+    const kept = new Promise<void>((resolve) => {
+      studioKept = resolve;
+    });
+    const world = await mcpWorld({
+      beforeUse: () => {
+        revokePrepared();
+        return kept;
+      },
+    });
+    const keep = world.secrets.keys.keepHidden.bind(world.secrets.keys);
+    let other: Promise<unknown> | undefined;
+    let ended: string | undefined;
+    vi.spyOn(world.secrets.keys, "keepHidden")
+      .mockImplementationOnce((input) => {
+        [ended] = world.standIn.lasting;
+        other = world.integrations.add("mcp", { name: "Studio", runs: world.standIn.url }, true);
+        return keep(input);
+      })
+      .mockImplementationOnce(async (input) => {
+        await prepared;
+        const ref = await keep(input);
+        studioKept();
+        return ref;
+      });
+    await expect(world.add()).rejects.toThrow(/^The sign-in was cancelled\.$/);
+    await other;
+    expect(ended).toBeDefined();
+    expect(world.standIn.revoked).toContain(ended);
+    expect(world.standIn.lasting.size).toBe(1);
+    expect(world.standIn.lasting).not.toContain(ended);
+    await expectOneSignInKept(world);
   });
 
   it("leaves an MCP server's earlier sign-in in place when it signs in again", async () => {

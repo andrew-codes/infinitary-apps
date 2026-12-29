@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "held-batch-try-again-approval-ended",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Try again on a held batch says why nothing happened when a change's approval ended",
+      "body": "When a change's approval ends while its batch is held, Try again no longer says the batch is combining again. It now says nothing was pushed, names the change and the held version, and says what lets the batch go on: approve that version again, or send the change back. Settings and the first mate also stop reading such a batch as being fixed, so you see that nothing moves it, and the repair that takes it over later hears why. A batch that closes once its changes were sent back still lists them under Last day.",
+      "noPicture": "The fix shows as words in an existing Settings box and a count in the Batches panel, with no new view to picture.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

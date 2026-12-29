@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-sound-clock-right-to-left",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Android reads a sound clip's clock in order in Arabic",
+      "body": "In Arabic, the Android app's clock beside a card's sound clip, and beside a recording it plays, now reads the time played, then the length, as it does in English and on the iPhone: 0:07 / 0:20 instead of 0:20 / 0:07.",
+      "picture": {
+        "dark": "android-sound-clock-right-to-left-dark.webp",
+        "light": "android-sound-clock-right-to-left-light.webp",
+        "alt": "Three sound strips of a card on an Android phone in Arabic, each with its play, pause or replay button on the right and its clock on the left reading 0:00 / 0:20, 0:07 / 0:20 and 0:20 / 0:20"
+      },
+      "noDocsSite": "The docs site does not describe the phones' sound clock; only the clock's reading order in right-to-left languages changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

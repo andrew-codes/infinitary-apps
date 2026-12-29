@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "firstmate-harness-project-settings",
+      "reason": "The first mate test harness now gives its task service the harness's own project list, as the app does, so a task in a first mate test reads its project's merging, care and decision card settings; only tests change."
+    }
+  ]
+}

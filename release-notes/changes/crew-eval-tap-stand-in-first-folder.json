@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crew-eval-tap-stand-in-first-folder",
+      "reason": "The Antigravity crewmate evaluation's tap test puts its stand-in program in its own home's .local/bin, the first folder the program lookup reads, so the test still passes on a computer that has the real agy installed in Homebrew's folder; it changes only how the project is checked."
+    }
+  ]
+}

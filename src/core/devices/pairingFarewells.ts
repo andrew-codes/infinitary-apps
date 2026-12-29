@@ -6,14 +6,21 @@ const FAREWELL_TELLS = 3;
 const FAREWELL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * The computers removed while out of reach that have yet to hear it
- * (docs/devices.md, "Remove"), by key pin: when, and how often refused
- * since, kept in `removed.json` beside the list. `DevicePairing` builds it
+ * The removed computers that have yet to hear it (docs/devices.md,
+ * "Remove"), by key pin: when, and how often refused since, kept in
+ * `removed.json` beside the list. `DevicePairing` builds it
  * and is still the one writer of the devices folder: it hands its own write
  * in, as it does for `PairingHostTrust`.
  */
 export class PairingFarewells {
   private farewells = new Map<string, { at: number; told: number }>();
+  /**
+   * The pin of each computer removed in this run, by its id: once removed it
+   * has no entry left to name its pin, and only a removal in reach is heard
+   * on a connection that names it by id (`heardOn`). Never saved, since that
+   * connection ends with the run.
+   */
+  private pinsById = new Map<string, string>();
 
   constructor(
     private readonly dir: string,
@@ -36,10 +43,19 @@ export class PairingFarewells {
     }
   }
 
-  /** A computer removed out of reach hears it the next time it dials. */
-  keep(keyPin: string): void {
+  /** A removed computer hears it the next time it dials, unless its connection then tells it. */
+  keep(keyPin: string, deviceId: string): void {
     this.farewells.set(keyPin, { at: this.now(), told: 0 });
+    this.pinsById.set(deviceId, keyPin);
     this.save();
+  }
+
+  /** It heard it was removed on the connection it had; true when one waited to hear it. */
+  heardOn(deviceId: string): boolean {
+    const pin = this.pinsById.get(deviceId);
+    if (pin === undefined) return false;
+    this.pinsById.delete(deviceId);
+    return this.heard(pin);
   }
 
   /** It heard it was removed in its answer to a link; true when one waited to hear it. */
@@ -59,7 +75,7 @@ export class PairingFarewells {
     return !this.farewells.has(keyPin);
   }
 
-  /** Whether a computer removed while out of reach has yet to hear it, within its time. */
+  /** Whether a removed computer has yet to hear it, within its time. */
   awaiting(): boolean {
     const now = this.now();
     for (const [pin, farewell] of this.farewells)

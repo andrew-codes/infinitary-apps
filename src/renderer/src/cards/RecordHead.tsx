@@ -1,6 +1,7 @@
-import { DELIVERY_BASIS_WORDS, DELIVERY_FACTS_LABEL } from "@shared/deliveryFacts";
+import { DELIVERY_BASIS_WORDS, deliveryFactsLabel } from "@shared/deliveryFacts";
 import { formatList, formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
+import { wordedLine } from "@shared/i18n/said";
 import { nowGroupOf } from "@shared/nowPanel";
 import { partWordOf, recordAttentionOf, recordClosedLineOf } from "@shared/recordAttention";
 import { taskStatusOf } from "@shared/taskPresentation";
@@ -11,6 +12,16 @@ import { TaskStatusMark } from "../design/core/TaskStatusMark";
 import { openTaskFromKey } from "../plugins/point/openTask";
 import { KeyedText, useKeyRest } from "./TaskKey";
 import "./recordHead.css";
+
+/**
+ * The line under why a filing was filed, waiting or started: the first
+ * mate's verdict, or that they have not said yet while they owe it a
+ * reading; none when they owe none.
+ */
+function filingVerdictOf(detail: TaskDetail): string | undefined {
+  if (detail.filing?.verdict) return m.cardRecordVerdict({ verdict: detail.filing.verdict });
+  return detail.crewFiling?.state === "unread" ? m.cardRecordNoVerdict() : undefined;
+}
 
 /**
  * The top of the task record's Info tab (INF-2261), drawn by the window
@@ -30,6 +41,7 @@ export function RecordAttention({
   const closed = attention ? null : recordClosedLineOf(detail);
   const filing = detail.filing;
   const charted = Boolean(filing) && detail.status === "open";
+  const verdict = filingVerdictOf(detail);
   if (!attention && !closed && !charted) return null;
   const box = attention && (
     <section
@@ -57,37 +69,34 @@ export function RecordAttention({
           <p className="goal" data-record-why="">
             {filing.why || m.cardRecordNoReason()}
           </p>
-          <p className="verdict" data-record-verdict="">
-            {filing.verdict
-              ? m.cardRecordVerdict({ verdict: filing.verdict })
-              : m.cardRecordNoVerdict()}
-          </p>
+          {verdict && (
+            <p className="verdict" data-record-verdict="">
+              {verdict}
+            </p>
+          )}
         </section>
       )}
       {!attention?.urgent && box}
       {closed && (
         <p className="context" data-record-context="">
-          {closed.lead}
-          {closed.at !== null && <Age at={closed.at} now={now} focusable ago />}
-          {closed.change && (
-            <>
-              {" as "}
-              {closed.change.url ? (
-                <a
-                  href={closed.change.url}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onOpenChange(closed.change?.url as string);
-                  }}
-                >
-                  {`${closed.change.noun} ${closed.change.label}`}
-                </a>
-              ) : (
-                `${closed.change.noun} ${closed.change.label}`
-              )}
-            </>
-          )}
-          {closed.tail}
+          {closed.map((part) => {
+            if ("text" in part) return part.text;
+            if ("at" in part) return <Age key="age" at={part.at} now={now} focusable ago />;
+            const { words, url } = part.change;
+            if (!url) return words;
+            return (
+              <a
+                key="change"
+                href={url}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpenChange(url);
+                }}
+              >
+                {words}
+              </a>
+            );
+          })}
         </p>
       )}
     </div>
@@ -115,12 +124,12 @@ export function RecordDelivered({ detail }: { detail: TaskDetail }) {
   const facts = detail.closing?.facts ?? [];
   if (facts.length === 0) return null;
   return (
-    <Row label={DELIVERY_FACTS_LABEL} hook="delivered">
+    <Row label={deliveryFactsLabel()} hook="delivered">
       <ul className="delivered" data-record-delivery-facts="">
         {facts.map((fact) => (
           <li key={`${fact.basis}:${fact.text}`} data-record-delivery-fact={fact.basis}>
             <span className="fact">
-              <KeyedText text={fact.text} own={detail.id} />
+              <KeyedText text={wordedLine(fact)} own={detail.id} />
             </span>
             <span className="basis">{DELIVERY_BASIS_WORDS[fact.basis]}</span>
           </li>
@@ -364,6 +373,7 @@ export function RecordGoal({
   const filing = detail.filing;
   const filed = Boolean(filing) && detail.status !== "open";
   const closed = detail.status === "done" || detail.status === "dropped";
+  const verdict = filingVerdictOf(detail);
   return (
     <Row label={m.cardRecordGoal()}>
       <div className="goal-cell">
@@ -388,11 +398,9 @@ export function RecordGoal({
                 <section className="why" data-record-section="filed">
                   <h3 className="label">{m.cardRecordFiledWhy()}</h3>
                   <p data-record-filed-why="">{filing.why || m.cardRecordNoReason()}</p>
-                  {!closed && (
+                  {!closed && verdict && (
                     <p className="verdict" data-record-filed-verdict="">
-                      {filing.verdict
-                        ? m.cardRecordVerdict({ verdict: filing.verdict })
-                        : m.cardRecordNoVerdict()}
+                      {verdict}
                     </p>
                   )}
                 </section>

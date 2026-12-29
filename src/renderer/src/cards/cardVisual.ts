@@ -60,11 +60,24 @@ export function shownBodyFrame(): HTMLIFrameElement | null {
   const active = document.activeElement;
   if (active instanceof HTMLIFrameElement && entry.contains(active) && controllerOf(active))
     return active;
+  return cardBodyFrame(entry);
+}
+
+/** The frame drawing a shown entry's own body. */
+export function cardBodyFrame(entry: HTMLElement): HTMLIFrameElement | null {
+  return entry.closest("[inert]") ? null : bodyFrameOf(entry);
+}
+
+/** The same frame while the entry itself may be unseen, as behind the resting list. */
+export function bodyFrameOf(entry: HTMLElement): HTMLIFrameElement | null {
   // A frame kept mounted but unseen, such as the record's page under its Files
-  // tab, sits in an inert part and is no body on screen.
+  // tab, sits in an inert part of its entry and is no body on screen.
   const body = Array.from(
     entry.querySelectorAll<HTMLIFrameElement>("[data-card-body] iframe"),
-  ).find((frame) => !frame.closest("[inert]"));
+  ).find((frame) => {
+    const inert = frame.closest("[inert]");
+    return !inert || inert.contains(entry);
+  });
   return body && controllerOf(body) ? body : null;
 }
 

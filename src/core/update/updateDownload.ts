@@ -12,6 +12,7 @@ import {
   UPDATE_CHANNEL_MARKER,
   type UpdateChannelMarker,
 } from "./updateChannels";
+import { downloadFromSources } from "./updateSource";
 
 /**
  * Why an update did not install, in words the update panel shows as they
@@ -25,6 +26,9 @@ export class UpdateInstallProblem extends Error {
 export class UpdateChecksumProblem extends UpdateInstallProblem {
   override name = "UpdateChecksumProblem";
 }
+
+/** A download this computer could not write: another place would fail the same way. */
+class UpdateWriteProblem extends UpdateInstallProblem {}
 
 export type DownloadCheckedOptions = {
   /** Each count of bytes as they arrive, with the size the server said, if any. */
@@ -70,26 +74,56 @@ export async function downloadChecked(
       done(null, chunk);
     },
   });
+  const written = createWriteStream(file, { mode: 0o600 });
   try {
     await pipeline(
       Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
       hashing,
-      createWriteStream(file, { mode: 0o600 }),
+      written,
       { signal: options.signal ?? new AbortController().signal },
     );
   } catch (caught) {
+    // Windows keeps a removed file's name until it is closed, and the next try writes this one.
+    if (!written.closed) await new Promise<void>((done) => written.once("close", () => done()));
     await rm(file, { force: true });
-    const code = (caught as NodeJS.ErrnoException).code;
-    throw new UpdateInstallProblem(
-      code === "EACCES" || code === "EROFS" || code === "EPERM"
-        ? m.updateDownloadNoWrite({ folder: dirname(file) })
-        : m.updateDownloadStopped(),
-    );
+    const { code, syscall } = caught as NodeJS.ErrnoException;
+    if (code === "EACCES" || code === "EROFS" || code === "EPERM")
+      throw new UpdateWriteProblem(m.updateDownloadNoWrite({ folder: dirname(file) }));
+    // Node's fetch wraps a network failure, so a bare system call here is the disk's.
+    throw new (syscall ? UpdateWriteProblem : UpdateInstallProblem)(m.updateDownloadStopped());
   }
   if (hash.digest("hex") !== download.sha256) {
     await rm(file, { force: true });
     throw new UpdateChecksumProblem(m.updateDownloadChecksum());
   }
+}
+
+/**
+ * Downloads this copy's own update as `downloadChecked` does, from our host
+ * or, when it crawls or fails, from GitHub's copy of the same file
+ * (`updateSource.ts`). The published SHA-256 decides either way.
+ */
+export function downloadUpdate(
+  fetchImpl: typeof fetch,
+  download: BuildDownload,
+  file: string,
+): Promise<void> {
+  return downloadFromSources({
+    url: download.url,
+    signal: new AbortController().signal,
+    fetchImpl,
+    download: (url, signal, onReceived) =>
+      downloadChecked(fetchImpl, { ...download, url }, file, {
+        signal,
+        onProgress: (bytes, total) => onReceived({ bytes, ...(total ? { total } : {}) }),
+      }),
+    failure: (error) =>
+      error instanceof UpdateChecksumProblem
+        ? "mismatch"
+        : error instanceof UpdateWriteProblem
+          ? "computer"
+          : "source",
+  });
 }
 
 /**

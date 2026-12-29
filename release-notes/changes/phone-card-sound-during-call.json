@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "phone-card-sound-during-call",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Listen to a card's sound clip during a call",
+      "body": "Pressing Listen on a card's sound clip during a call with your first mate on an iPhone, iPad or Android phone now plays the clip and keeps the call going, with your microphone still on.",
+      "noPicture": "Only what you hear changed; the clip's strip and the call look the same.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import java.util.zip.ZipFile
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.animalsniffer)
     // The stand-in computer and the English words, shared by the kit's tests and the app's screen tests.
     `java-test-fixtures`
 }
@@ -30,7 +31,14 @@ dependencies {
     testImplementation(libs.okhttp.tls)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.sshd.core)
+    // Android 10's own calls plus the ones D8 rewrites for it. It follows the app's minSdk: raise both together.
+    signature(variantOf(libs.gummy.bears.api29) { artifactType("signature") })
 }
+
+// The kit compiles against the JDK, which has calls Android gained later, and Android lint reads only the app module, so
+// a call Android 10 lacks built and passed every JVM test, then closed the app on the phone (docs/android-build.md,
+// "The Android 10 call check"). The tests and the release check run on a computer and may call what they like.
+animalsniffer { defaultTargets("main") }
 
 tasks.test {
     // The kit replays the fixtures the iPhone kit reads, from that kit's folder: hand-recorded ones such as home.json and

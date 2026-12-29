@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "edited-tests-repeat-on-github",
+      "reason": "Changes only how the project checks itself: the branch check repeats each edited test file three times on hosted Linux, and pnpm test:repeats asks for local rounds only of files that check cannot prove; nothing in the app changes."
+    }
+  ]
+}

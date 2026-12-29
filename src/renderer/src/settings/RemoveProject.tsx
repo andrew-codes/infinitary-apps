@@ -8,6 +8,7 @@ import {
 import { useState } from "react";
 import { KeyedText } from "../cards/TaskKey";
 import { Button } from "../design";
+import { RowTitle } from "./RowTitle";
 
 /**
  * The last line of a repository's settings on its project's page (design skill
@@ -67,14 +68,10 @@ export function RemoveProject({ repo, onRemoved }: { repo: RepoView; onRemoved: 
             {repoRemovalQuestion(repo.name, repo.path)}
           </div>
         ) : (
-          <>
-            <div style={{ fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--fg-1)" }}>
-              {m.settingsProjectsRemoveNamed({ name: repo.name })}
-            </div>
-            <div style={{ fontSize: "var(--text-xs)", color: "var(--fg-3)" }}>
-              {REPO_REMOVAL_LINE}
-            </div>
-          </>
+          <RowTitle
+            title={m.settingsProjectsRemoveNamed({ name: repo.name })}
+            note={REPO_REMOVAL_LINE}
+          />
         )}
         {notice && (
           <div

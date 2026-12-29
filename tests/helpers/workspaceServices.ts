@@ -7,13 +7,16 @@ import { cpSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { appPathsFor } from "../../src/core/paths";
 import { git } from "../../src/core/workspace/git";
-import { WorkspaceService } from "../../src/core/workspace/workspaceService";
+import {
+  WorkspaceService,
+  type WorkspaceServiceOptions,
+} from "../../src/core/workspace/workspaceService";
 import { scratchDir } from "./scratchDirs";
 
-export function emptyService() {
+export function emptyService(options?: WorkspaceServiceOptions) {
   const userData = scratchDir("infinitary-ws-");
   const paths = appPathsFor(userData);
-  return { paths, workspace: new WorkspaceService(paths) };
+  return { paths, workspace: new WorkspaceService(paths, options) };
 }
 
 // Only preparation is shared: no test ever opens this repository for writes.
@@ -21,14 +24,14 @@ export function emptyService() {
 let defaultRepoTemplate: Promise<string> | undefined;
 
 /** A service whose default project is a copy of one made once per test file. */
-export async function service() {
+export async function service(options?: WorkspaceServiceOptions) {
   defaultRepoTemplate ??= (async () => {
     const { workspace } = emptyService();
     const repo = await workspace.ensureDefaultRepo();
     await git(repo, ["config", "maintenance.auto", "false"]);
     return repo;
   })();
-  const fixture = emptyService();
+  const fixture = emptyService(options);
   mkdirSync(dirname(fixture.paths.defaultWorkspaceDir), { recursive: true });
   cpSync(await defaultRepoTemplate, fixture.paths.defaultWorkspaceDir, { recursive: true });
   return fixture;

@@ -18,7 +18,7 @@ import {
   type CustomCapabilities,
   customPiModel,
   customStatedCapabilities,
-  STATED_PROFILE,
+  isCatalogProfile,
 } from "./customApiModels";
 import { CustomApiError, normalizeCustomApiBase } from "./customApiPolicy";
 import {
@@ -241,7 +241,9 @@ export function customHomeProof(
  * with fixed synthetic input and one in-memory echo action. A request is
  * asked once more only with room to reason, when its reply ran out having only
  * reasoned, or, for a profile whose first request the server refused, with no
- * reasoning or cache field, to tell whether it refused the profile's settings.
+ * reasoning or cache field, to tell whether it refused the profile's settings,
+ * or, for a Chat line with no profile whose request with cache marks was
+ * refused, without them, to tell whether it refused the marks.
  * The caller discloses possible charges before invoking this.
  * No real prompts, project data, work tools or executable action enter the
  * check. Cancellation cannot return a late activation proof.
@@ -300,6 +302,8 @@ export async function checkCustomApiModel(
   const offered = (capabilities: CustomCapabilities | undefined) =>
     piReasoningCapabilities(customPiModel(generation(capabilities)))?.levels ?? [];
   let whole: AbortSignal | undefined;
+  /** Sends the newest request again without its cache marks. */
+  let unmarked: (() => Promise<unknown>) | undefined;
   try {
     const wholeMs = customCheckBoundMs(
       finding
@@ -328,6 +332,8 @@ export async function checkCustomApiModel(
     let sent = 0;
     const send = async (input: Parameters<typeof generateCustomApi>[1], abort: AbortSignal) => {
       sent += 1;
+      unmarked = () =>
+        send({ ...input, cacheRetention: "none" }, deadline(CUSTOM_CHECK_STEP_MS, whole));
       let reasoningSent = true;
       try {
         const reply = await generateCustomApi(transport, input, abort, undefined, (sent) => {
@@ -616,8 +622,26 @@ export async function checkCustomApiModel(
     return await run(undefined, baseline, whole);
   } catch (error) {
     if (signal?.aborted) throw new CustomApiError("cancelled");
-    if (error instanceof CustomApiError) throw error;
-    throw new CustomApiError(whole?.aborted ? "timeout" : "malformed");
+    if (!(error instanceof CustomApiError))
+      throw new CustomApiError(whole?.aborted ? "timeout" : "malformed");
+    if (!unmarked || whole?.aborted || !sentMarks(captured) || !refusedRequest(error)) throw error;
+    const answered = await unmarked().then(
+      () => true,
+      () => false,
+    );
+    if (signal?.aborted) throw new CustomApiError("cancelled");
+    if (!answered) throw error;
+    throw new CustomApiError(
+      "server",
+      error.status,
+      undefined,
+      undefined,
+      error.reason,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
   } finally {
     for (const timer of timers) clearTimeout(timer);
     transport.close();
@@ -793,23 +817,30 @@ async function readModelInfoSizes(
   }
 }
 
-/**
- * A line with a catalog profile whose request the server refused with a 4xx
- * that is no key, access, address or rate-limit answer.
- */
-function refusedProfile(
-  candidate: CustomConnectionCandidate,
-  error: unknown,
-): error is CustomApiError {
-  const profile = candidate.capabilities?.profile;
+/** A 4xx refusal that is no key, access, address or rate-limit answer. */
+function refusedRequest(error: unknown): error is CustomApiError {
   return (
-    profile !== undefined &&
-    profile !== STATED_PROFILE &&
-    !profile.startsWith("discovered:") &&
     error instanceof CustomApiError &&
     error.category === "server" &&
     (error.status ?? 0) >= 400 &&
     (error.status ?? 0) < 500
+  );
+}
+
+/** A line with a catalog profile whose request the server refused. */
+function refusedProfile(
+  { capabilities }: CustomConnectionCandidate,
+  error: unknown,
+): error is CustomApiError {
+  return !!capabilities && isCatalogProfile(capabilities) && refusedRequest(error);
+}
+
+/** A Chat line whose cache marks come from its Cache retention alone, not from a catalog profile. */
+function sentMarks({ protocol, capabilities, cacheRetention }: CustomConnectionCandidate): boolean {
+  return (
+    protocol === "openai-completions" &&
+    (cacheRetention ?? "none") !== "none" &&
+    !(capabilities && isCatalogProfile(capabilities))
   );
 }
 
@@ -819,9 +850,9 @@ function refusedProfile(
  * limit, network or server failure says nothing about the level.
  */
 function refusesLevel(error: unknown): boolean {
-  if (!(error instanceof CustomApiError)) return false;
-  if (error.category === "incompatible") return true;
-  return error.category === "server" && (error.status ?? 0) >= 400 && (error.status ?? 0) < 500;
+  return (
+    refusedRequest(error) || (error instanceof CustomApiError && error.category === "incompatible")
+  );
 }
 
 /**

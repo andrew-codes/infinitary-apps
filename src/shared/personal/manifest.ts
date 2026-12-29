@@ -15,6 +15,7 @@ import {
   panelCommandsSchema,
   panelHeaderSchema,
 } from "../plugins/panelCards";
+import { panelOffersSchema } from "../plugins/panelOffers";
 import { SQL_VIEWS, sqlViewNameSchema } from "../sql";
 import type {
   PanelChangeSetting,
@@ -105,6 +106,7 @@ export const PANEL_READ_NAMES = [
   "tasks.board",
   "tasks.detail",
   "tasks.search",
+  "tasks.asks",
   "feed.recent",
   "forge.changes",
   "automation.list",
@@ -267,6 +269,7 @@ export const personalManifestSchema: z.ZodType<PersonalManifest> = z.strictObjec
   actions: z.array(panelSettingNameSchema).max(PANEL_CHANGE_NAMES.length).optional(),
   sql: z.array(sqlViewNameSchema).max(64).optional(),
   integrations: panelIntegrationsSchema.optional(),
+  offers: panelOffersSchema.optional(),
   /** Retired: a panel reaches a service through an integration (`retiredGrantWords`). */
   net: z.never({ message: retiredGrantWords("net") }).optional(),
   /** Retired, with `net`. */
@@ -387,7 +390,8 @@ export const personalExtensionViewSchema = z.object({
   source: z.enum(PLUGIN_SOURCES),
   /**
    * An installed plugin's `name`, or the name of the runbook a panel comes
-   * with: the attribution on its header. Null for the captain's own.
+   * with: the attribution on its header. Null for the captain's own, and
+   * for one added from a folder whose manifest names no maker.
    */
   by: z.string().min(1).max(40).nullable(),
   /**
@@ -407,6 +411,12 @@ export const personalExtensionViewSchema = z.object({
    * Allow, which puts up its add card.
    */
   asksMore: z.literal(true).optional(),
+  /**
+   * The captain has pressed in its page before (docs/live-prototype-security.md,
+   * "Sound"): the window hands its pages sound, so they may start it with no
+   * press of their own. Never on a draft.
+   */
+  pressed: z.literal(true).optional(),
   title: z.string().min(1).max(40),
   sharedData: z.literal(true).optional(),
   placement: personalPlacementSchema,

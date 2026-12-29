@@ -2,16 +2,22 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { stallCardId, stallCardTitle } from "../../src/core/orchestrator/idleLadder";
+import {
+  nextMoveCardId,
+  nextMoveCardTitle,
+  nextMoveOnce,
+} from "../../src/core/orchestrator/nextMove";
 import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { DecisionStore } from "../../src/core/storage/decisionStore";
+import { FIRSTMATE_RECIPIENT, InboxStore } from "../../src/core/storage/inboxStore";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import { formatDurationShort } from "../../src/shared/quotaSignals";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedDelivery } from "../helpers/taskDelivery";
 import { cardBody } from "./frames";
-import { launchApp } from "./launch";
+import { launchApp, SHORT_TICK } from "./launch";
 import { taskKey, taskKeyLinks } from "./rails";
 import {
   STUCK_ALERT_ANSWER,
@@ -327,5 +333,127 @@ test("a crewmate stopped behind its outcome note is nudged about that note, and 
     );
     await launched.close();
     db.close();
+  }
+});
+
+/**
+ * INF-15889's plan, part owner-first, from the captain's chair: a question
+ * reaches them only when the wait is theirs, and the first mate is asked first
+ * and again before any card ("in general, the first mate needs to try to
+ * resolve such gaps by itself here, not letting a meaningless decision
+ * reach the user"). The captain's safety-net answer: a card after two
+ * unanswered wakes, saying the first mate was silent.
+ *
+ * Promised result: started work in the backlog that nobody owns, whose two
+ * wakes the first mate let go, is the app's own card saying the first mate
+ * was told twice and did not answer; started work whose crew stop the first
+ * mate owns wakes the first mate again and raises no card.
+ * Data: two tasks parked in the backlog 100 minutes before launch, each
+ * with the wakes already sent saved in the first mate's inbox, and the
+ * stand-in first mate. Completion: the card on screen and the second wake in
+ * what the first mate was served. Platform: Electron, the hermetic launcher
+ * and the stand-in provider; no account, outside service or shared resource.
+ */
+test("a standing task's card comes only after the first mate let two wakes go, and a wait the first mate owns only wakes it again", async () => {
+  const userDataDir = scratchDir("infinitary-idle-ladder-owner-");
+  const db = openDatabase(userDataDir);
+  const parkedAt = Date.now() - 100 * 60_000;
+  const tasks = new TaskService({ db, now: () => parkedAt });
+  // Each has its working copy: started work with neither a working copy nor
+  // a conversation is a start that never began, which the launch returns to
+  // its line and starts afresh.
+  const workingCopy = (id: string) => {
+    const dir = join(userDataDir, "worktrees", id);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+  const silent = seedTask(tasks, {
+    id: "silent-task",
+    title: "Tidy the export",
+    status: "idle",
+    worktreeDir: workingCopy("silent-task"),
+    createdAt: parkedAt,
+  });
+  tasks.starts.setQueued("silent-task", "unqueue-task", {
+    actor: "firstmate",
+    reason: "the export waits for the new schema",
+  });
+  const owned = seedTask(tasks, {
+    id: "owned-task",
+    title: "Review outside pull request #519",
+    status: "idle",
+    worktreeDir: workingCopy("owned-task"),
+    createdAt: parkedAt,
+  });
+  tasks.starts.setQueued("owned-task", "unqueue-task", {
+    actor: "crewmate",
+    reason: "the reply on #519 is the first mate's to send",
+    stop: {
+      by: "crewmate",
+      why: "the reply on #519 is the first mate's to send",
+      until: "the first mate sends the reply on #519",
+      owner: "firstmate",
+    },
+  });
+  // The wakes already sent, each handled with no outcome: two for the
+  // silent task, the last 60 minutes before launch, and one for the owned.
+  const sent = (record: typeof silent, once: string, at: number) => {
+    const inbox = new InboxStore(db, { now: () => at });
+    const id = inbox.enqueueWake(
+      FIRSTMATE_RECIPIENT,
+      {
+        facts: {
+          kind: "next-move",
+          task: { id: record.id, title: record.title },
+          key: record.key,
+          stands: "backlog",
+          begun: { why: "started" },
+          standingMs: at - parkedAt,
+        },
+        once,
+      },
+      "agent",
+      record.id,
+    );
+    if (id === null) throw new Error(`Expected the wake ${once} to queue`);
+    inbox.markDelivered([id]);
+    inbox.ack([id]);
+  };
+  sent(silent, nextMoveOnce(parkedAt), parkedAt + 10 * 60_000);
+  sent(silent, `${nextMoveOnce(parkedAt)}:again:1`, parkedAt + 40 * 60_000);
+  sent(owned, nextMoveOnce(parkedAt), parkedAt + 10 * 60_000);
+  db.close();
+
+  // The next-move check runs at the boot sweep and then on each pass of the
+  // app's tick, once a minute unless shortened; every two seconds, any pass
+  // the card or the second wake needs lands within each expectation's wait.
+  const launched = await launchApp({ userDataDir, withMockProvider: true, env: SHORT_TICK });
+  try {
+    const { page } = launched;
+    const title = nextMoveCardTitle("Tidy the export");
+    await expect(shownCard(page, title)).toBeVisible();
+    await expect(
+      cardBody(page, title).getByText("Your first mate was told twice and did not answer."),
+    ).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: test.info().outputPath("idle-ladder-net-card.png") });
+    // The first mate owns the other wait: it is woken again, and no card
+    // about that task goes up.
+    await expect
+      .poll(() =>
+        (launched.mockProvider?.requestBodies() ?? []).some(
+          (body) =>
+            body.includes(`task ${owned.key} \\"Review outside pull request #519\\"`) &&
+            body.includes("This wait is yours (its stop said you end the wait)"),
+        ),
+      )
+      .toBe(true);
+    const cards = await page.evaluate(() => window.infinitary.cards.list());
+    expect(cards.filter((card) => card.taskId === "owned-task")).toEqual([]);
+    expect(cards.filter((card) => card.taskId === "silent-task").map((card) => card.id)).toEqual([
+      nextMoveCardId("silent-task"),
+    ]);
+  } finally {
+    await launched.close();
   }
 });

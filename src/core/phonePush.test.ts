@@ -7,6 +7,7 @@ import {
   phonePushRelayRequestSchema,
   phonePushWithdrawalSchema,
 } from "@shared/phonePush";
+import type { TaskBoard } from "@shared/tasks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTICE_BODY_LIMIT } from "./notifications";
 import { signInAgainCard } from "./orchestrator/hostCards";
@@ -704,6 +705,24 @@ describe("PhonePushes withdrawals", () => {
     expect(w.problems).toEqual([]);
   });
 
+  // The closing note a kept question replaces left the phone once it was read.
+  it("withdraws an ended card standing in for a closing note once read, and not before", async () => {
+    const w = withdrawing();
+    await w.push(FOOTER);
+    const ended = {
+      by: "host" as const,
+      note: true as const,
+      at: 5_000_100,
+      line: "INF-12 failed before you answered.",
+    };
+    w.pushes.observe([stageCard(FOOTER, { ended })]);
+    await w.pushes.settled();
+    expect(w.withdrawals()).toEqual([]);
+    w.pushes.observe([stageCard(FOOTER, { ended, currentUpdateSeen: true })]);
+    await w.pushes.settled();
+    expect(w.withdrawals()).toEqual([[FOOTER]]);
+  });
+
   it("withdraws answered, ended and gone cards too, newest first, and never an unseen one", async () => {
     const w = withdrawing();
     await w.push(FOOTER, LOGIN, VENUE, DOCS);
@@ -1200,7 +1219,8 @@ describe("the phone sender beside a window that has the focus", () => {
           openAsThePhone(phone.key, phonePushRelayRequestSchema.parse(JSON.parse(post.body)).sealed)
             .cardId,
       );
-    return { someoneHere, arrive, pushed };
+    const show = (cards: Card[]) => notifier.observe(cards);
+    return { someoneHere, arrive, pushed, show };
   }
 
   it("pushes at once when its own program reads nobody, and holds while it reads someone", () => {
@@ -1213,6 +1233,22 @@ describe("the phone sender beside a window that has the focus", () => {
     expect(pushed()).toEqual(["card-nobody-at-the-window"]);
     someoneHere.own(false);
     expect(pushed()).toEqual(["card-nobody-at-the-window", "card-someone-at-the-window"]);
+  });
+
+  it("holds an ended card standing in for its task's closing note until nobody is there, and drops one read or closed meanwhile", () => {
+    const { someoneHere, pushed, show } = focusedNotifiers();
+    const ended = (id: string, currentUpdateSeen = false) =>
+      stageCard(id, {
+        seen: true,
+        currentUpdateSeen,
+        ended: { by: "host", note: true, at: 2, line: "INF-12 was dropped before you answered." },
+      });
+    someoneHere.own(true);
+    show([ended("card-closed-there"), ended("card-read-there"), ended("card-left-up")]);
+    show([ended("card-read-there", true), ended("card-left-up")]);
+    expect(pushed()).toEqual([]);
+    someoneHere.own(false);
+    expect(pushed()).toEqual(["card-left-up"]);
   });
 
   it("stays quiet while focused where its own program reads nothing", () => {
@@ -1274,5 +1310,50 @@ describe("the push of a card the first mate's computer wrote itself", () => {
         "Restart Infinitary on this computer\nQuit and reopen Infinitary on this computer.",
       ],
     ]);
+  });
+});
+
+// INF-17647's follow-up: a board the start has not built yet is not finished in one stretch for
+// a push; the push goes with its card's words, and the widget's facts ride the pushes after it.
+describe("the widget's facts before the first board is built", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("go without the facts and without a problem line, then carry them once the board is built", () => {
+    const relay = relayStandIn();
+    vi.stubGlobal("fetch", relay.fetch);
+    const phone = registration();
+    const problems: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line: string) => {
+      problems.push(line);
+    });
+    let board: TaskBoard | undefined;
+    const notifier = cardNotifiers({
+      notifications: { supported: () => false, focused: () => false, show: () => {} },
+      someoneHere: new SomeoneHere(),
+      switchedOn: () => true,
+      phones: {
+        pushTargets: () => [{ deviceId: PHONE, registration: phone }],
+        forgetPush: () => {},
+        letterBoxes: () => [],
+        noteLetterRead: () => {},
+        takeLetter: () => "ignored",
+      },
+      relay: "https://push.getinfinitary.com/v1/push",
+      every: () => () => {},
+      board: () => board,
+    });
+    notifier.observe([]);
+    notifier.observe([stageCard("card-before-the-board")]);
+    board = { seq: 1, at: 1_000_000, projects: [], tasks: [], links: [] };
+    notifier.observe([stageCard("card-before-the-board"), stageCard("card-after-the-board")]);
+    warn.mockRestore();
+    const pushed = relay.posts.map((post) =>
+      openAsThePhone(phone.key, phonePushRelayRequestSchema.parse(JSON.parse(post.body)).sealed),
+    );
+    expect(pushed.map((card) => [card.cardId, card.glance?.open])).toEqual([
+      ["card-before-the-board", undefined],
+      ["card-after-the-board", 2],
+    ]);
+    expect(problems).toEqual([]);
   });
 });

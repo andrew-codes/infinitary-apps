@@ -13,6 +13,7 @@ import type {
   SessionSpec,
   ThinkingLevel,
 } from "../../src/core/session/session";
+import type { BoundTool } from "../../src/core/session/tools";
 import type { Reasoning } from "../../src/shared/reasoning";
 
 /**
@@ -55,8 +56,8 @@ export type FakeSession = ModelSession & {
   disposed: boolean;
   emit(event: SessionEvent): void;
   settle(): void;
-  /** The running prompt throws, as a backend's does when it breaks outright. */
-  rejectPrompt(message: string): void;
+  /** The running prompt throws, as a backend's does when it breaks outright: this error, or one of these words. */
+  rejectPrompt(message: string | Error): void;
   /**
    * From now on the run never reads a steer: each waits, as a real session's
    * does when it lands after the run's last look, and is taken idle.
@@ -165,7 +166,7 @@ export function fakeSession(options: FakeSessionOptions = {}): FakeSession {
       end()?.resolve();
     },
     rejectPrompt: (message) => {
-      end()?.reject(new Error(message));
+      end()?.reject(message instanceof Error ? message : new Error(message));
     },
     holdSteers: () => {
       holding = true;
@@ -208,4 +209,9 @@ export function fakeSessionFactory(
 /** A Pi binding over no runtime, for an owner whose fake factory never reads it. */
 export function fakeBinding(accountId?: string): SessionBinding {
   return { backend: "pi", runtime: {} as ModelRuntime, ...(accountId ? { accountId } : {}) };
+}
+
+/** Every app tool a session holds: those it is served, then those its commands run. */
+export function heldTools(spec: SessionSpec | undefined): BoundTool[] {
+  return spec ? [...spec.tools, ...(spec.appCommands ?? [])] : [];
 }

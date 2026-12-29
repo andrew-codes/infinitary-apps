@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { COMPUTER, HERE } from "@shared/deviceNames";
 import { noSignInsStartRefusal, updateStartRefusal } from "@shared/deviceSetup";
 import { noNewWorkStartRefusal } from "@shared/deviceUpdateNudge";
+import { accountWaitTarget } from "@shared/forgeAccounts";
 import { forgeSignInCardId } from "@shared/forges";
 import * as m from "@shared/i18n/messages.generated";
+import type { ProjectBlock } from "@shared/projectBlocks";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
-import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
+import { liveGate } from "../tasks/taskHolds";
+import { ForgeAuthRequiredError, OrganizationBlocksError } from "../workspace/forgeAuth";
 import type { CrewCore } from "./crewCore";
 import { lostStepWords, type StartStep } from "./lostStarts";
 import { namedModelOf, namedModelWords } from "./namedModel";
@@ -109,6 +112,10 @@ export class StartSettle {
       this.holdForSignIn(taskId, machine, caught.host, caught.place);
       return;
     }
+    if (caught instanceof OrganizationBlocksError) {
+      this.holdForOrganization(taskId, machine, caught.block);
+      return;
+    }
     const room = startRoomOf(caught);
     this.core.options.tasks.starts.returnStart(taskId, {
       kind: "failed",
@@ -137,18 +144,43 @@ export class StartSettle {
           host,
         });
     } else {
+      // A project that records its account waits for that account alone,
+      // by its number, and its card names it (docs/forge.md, "Several
+      // accounts on one host").
+      const repoId = this.core.options.tasks.get(taskId)?.repoId;
+      const repo = repoId ? this.core.options.repos.get(repoId) : undefined;
+      const user = repo?.host?.name === host ? repo.forgeAccount : undefined;
+      const target = accountWaitTarget(host, user);
+      const held = user ? this.core.options.forgeAccountOf?.(host, user) : undefined;
+      const name = held?.login ? `${place} (${held.login})` : place;
       this.core.options.tasks.starts.returnStart(taskId, {
         kind: "held",
         gate: {
           kind: "captain",
-          ref: `forge-sign-in:${host}`,
-          reason: `waiting for ${place} sign-in`,
+          ref: `forge-sign-in:${target}`,
+          reason: `waiting for ${name} sign-in`,
         },
       });
-      this.core.cards.hostCards.addForgeSignInCard(forgeSignInCardId(host), host, place, 0, {
-        reauth: false,
-      });
+      this.core.cards.hostCards.addForgeSignInCard(
+        forgeSignInCardId(target),
+        held?.key ?? host,
+        name,
+        0,
+        // One of several accounts names the computer it is wanted on, as a work computer's card does.
+        user ? { reauth: false, here: true } : { reauth: false },
+      );
     }
+    this.core.cards.scheduleBroadcast();
+    this.core.facts.broadcastCrewCounts();
+  }
+
+  /**
+   * A task waits behind the organization that stops the sign-in on
+   * `machine` from its project, and one card says how it ends
+   * (`OrganizationWaits`), as a missing sign-in holds one.
+   */
+  holdForOrganization(taskId: string, machine: string, block: ProjectBlock): void {
+    this.core.organizationWaits.hold(taskId, machine === LOCAL_MACHINE_ID ? null : machine, block);
     this.core.cards.scheduleBroadcast();
     this.core.facts.broadcastCrewCounts();
   }
@@ -246,7 +278,7 @@ export class StartSettle {
       ? await this.core.placement.placedWaitFor(now.deviceId, now.repoId)
       : undefined;
     if (
-      now.gate ||
+      liveGate(now) ||
       signIn ||
       setup ||
       (now.deviceId && this.core.placement.waitsForComputer(now.id, now.deviceId))
@@ -304,7 +336,10 @@ export class StartSettle {
       // Its computer refused this start until it is updated: the feed said so once.
       if (this.core.updates.waitsForUpdateThere(taskId)) {
         const name = this.core.options.machines?.nameOf(now.deviceId) ?? who;
-        return { text: m.updateStartWaits({ handle, name, here: HERE.this }), shown: true };
+        return {
+          text: m.updateStartWaits({ handle, name, here: m.placeThisComputer() }),
+          shown: true,
+        };
       }
       return told(
         `${handle} waits for ${who}, which is out of reach. It never runs on ${HERE.this} instead.`,
@@ -325,7 +360,7 @@ export class StartSettle {
         ),
       );
     }
-    if (now?.status !== "active" && now?.deviceId && !now.gate) {
+    if (now?.status !== "active" && now?.deviceId && !liveGate(now)) {
       const waitFor = await this.core.placement.placedWaitFor(now.deviceId, now.repoId);
       if (waitFor?.kind === "no-sign-ins") {
         const place = this.core.options.machines?.placeOf(now.deviceId);
@@ -345,7 +380,7 @@ export class StartSettle {
       const text = `${handle} could not start${why ? `: ${why}` : ""}${audience === "tool" ? "; see the feed" : ""}.`;
       // A gate is named on the tile (`queueWaitOf`), and a gate with a wake
       // of its own - a level's reset, a failed start - already sent it.
-      return now?.gate ? { text, shown: true } : told(text);
+      return liveGate(now) ? { text, shown: true } : told(text);
     }
     // A model the captain named routes only when it can serve; the tool's
     // answer says which model took the task, so the Firstmate never reports

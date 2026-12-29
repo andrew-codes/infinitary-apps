@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "fork-workflow-evidence",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates can read checks from your contribution fork",
+      "body": "When a contribution runs checks in your GitHub or GitLab fork, your crewmate can read their logs and download their artifacts using your existing project sign-in. Evidence from the original project remains available for comparison.",
+      "noPicture": "This repairs the workflow evidence your crewmate can collect, not the appearance of any view.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

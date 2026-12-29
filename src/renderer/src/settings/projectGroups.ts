@@ -5,6 +5,12 @@ import type { ProjectView } from "@shared/tasks";
 export type GroupProject = Pick<ProjectView, "id" | "key" | "name">;
 
 /**
+ * The Settings item that opens a project of several repositories on its
+ * Whole project tab (this + the project's id), as Find a setting does.
+ */
+export const WHOLE_PROJECT_ITEM = "whole:";
+
+/**
  * One entry of Settings → Projects (INF-4220): a project of one repository
  * is that repository's row, as before; a project of several is one group
  * holding a row for each.
@@ -13,7 +19,7 @@ export type ProjectEntry =
   | { kind: "one"; repo: RepoView; project: GroupProject | null }
   | { kind: "several"; project: GroupProject; repos: RepoView[] };
 
-function namesOf(project: ProjectView): string[] {
+export function namesOf(project: ProjectView): string[] {
   if (project.repos) return project.repos.map((repo) => repo.name);
   return project.repo ? [project.repo.name] : [];
 }

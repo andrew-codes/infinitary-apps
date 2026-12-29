@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
 import type { TaskDetail } from "@shared/tasks";
 import { BROWSER_COMMAND } from "../../src/core/browser/commandWords";
+import { HIDDEN_PAGE_WORDS } from "../../src/core/browser/crewmateCommands";
 import { REF_FROM_BEFORE_HANDBACK } from "../../src/core/browser/outline";
 import {
   BROWSER_RETURNED_OPENING,
@@ -467,6 +468,7 @@ test("a crewmate asks the captain to sign in, and he takes its browser, signs in
       );
       await shoot(page.locator(SHOWN_ENTRY), "card-back-with-answer-dark.png");
       await taskKeyPart(cardRegion.locator("[data-card-key] [data-task-key]"), "number").click();
+      await expectRecordBody(page);
       await taskFact(recordCard(page), "browser").locator("[data-browser-open]").click();
       await expect(view(page, task.id)).toHaveAttribute("data-browser-state", "captain");
       await expect(view(page, task.id).locator("[data-browser-request]")).toContainText(
@@ -820,6 +822,41 @@ test("the captain takes a task's browser while its crewmate's command runs, and 
       );
       expect(woken).toHaveLength(1);
       expect(crewmateCalls().some((body) => body.includes(PASSWORD))).toBe(false);
+    });
+
+    // Piece 2 of INF-4121's approved plan: "Ticked, the crewmate reads nothing
+    // of that page until it reloads it or goes to another page."
+    await test.step("taken again, he ticks Hide this page from the crewmate by keys, and the crewmate reads nothing of it", async () => {
+      const chrome = view(page, task.id).locator("[data-browser-chrome]");
+      await chrome.getByRole("button", { name: TAKE_CONTROL_LABEL }).click();
+      const giveBack = chrome.getByRole("button", { name: RETURN_CONTROL_LABEL });
+      await expect(giveBack).toBeVisible({ timeout: 30_000 });
+      const tick = view(page, task.id).getByRole("checkbox", { name: m.cardBrowserHidePage() });
+      await expect(tick).not.toBeChecked();
+      await focusOn(giveBack);
+      for (
+        let tabs = 0;
+        tabs < 12 && !(await tick.evaluate((node) => node === document.activeElement));
+        tabs++
+      )
+        await page.keyboard.press("Tab");
+      await expect(tick).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(tick).toBeChecked();
+      const calls = crewmateCalls().length;
+      await giveBack.press("Enter");
+      const heard = () => {
+        const messages = providerMessages(crewmateCalls().at(-1) ?? "{}");
+        const woken = messages.findLastIndex(
+          (message) => message.role === "user" && message.text.includes(BROWSER_RETURNED_OPENING),
+        );
+        return messages.slice(woken).map((message) => message.text);
+      };
+      await expect
+        .poll(() => crewmateCalls().length > calls && heard().join("\n"), { timeout: 60_000 })
+        .toContain(HIDDEN_PAGE_WORDS);
+      expect(heard().join("\n")).not.toContain("sam@example.com");
+      expect((await detail()).browser).toMatchObject({ state: "open", returned: true });
     });
   } finally {
     await stopTaskBrowsers(page);

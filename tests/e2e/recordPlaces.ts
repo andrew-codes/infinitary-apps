@@ -60,6 +60,22 @@ export const RECORD_PLACES = [
 ] as const;
 export type RecordPlace = (typeof RECORD_PLACES)[number];
 
+/**
+ * Each place's limit on its middle run's processor time, in milliseconds:
+ * twice the slowest middle run on four Linux check runners, rounded up to ten
+ * and never over the journey's 250 ms line, which the minute pass meets. One
+ * runner took about twice another's time for the same work, so a limit nearer
+ * the readings would fail on a slow runner alone.
+ */
+export const PLACE_LIMIT_CPU_MS: Record<RecordPlace, number> = {
+  "machine ties": 10,
+  "board build and push": 90,
+  "first mate context": 50,
+  "ready sweep": 110,
+  "closed-task pass": 120,
+  "minute pass": 250,
+};
+
 export type PlaceReading = {
   place: RecordPlace;
   runs: number;
@@ -103,11 +119,19 @@ export async function timeRecordPlaces(userDataDir: string, runs = 5): Promise<P
   const db = openDatabase(copyDir);
   const now = () => Date.now();
   const repos = new RepoRegistry(db, paths.fleetDir);
-  const tasks = new TaskService({ db, repos, strict: true, now });
+  const settings = new SettingsStore(db);
+  // The reads `services.ts` keeps for one pass, less those about the person's
+  // other computers and standing directions, which no place timed here reads.
+  const tasks = new TaskService({
+    db,
+    repos,
+    strict: true,
+    now,
+    readFacts: (read) => settings.readProjection(() => repos.readProjection(read)),
+  });
   tasks.delivery.terminalComputers.set(() => [{ id: TERMINAL_HOME_ID, name: "Home", opens: true }]);
   const cardStore = new CardStore(db);
   const inbox = new InboxStore(db, { now });
-  const settings = new SettingsStore(db);
   const supervisor = new CrewSupervisor({
     sessions: { pi: fakeSessionFactory() },
     bind: async (accountId) => fakeBinding(accountId),
@@ -147,7 +171,7 @@ export async function timeRecordPlaces(userDataDir: string, runs = 5): Promise<P
     cards: {
       listOpen: () => cardStore.listOpen(),
       snapshot: () => supervisor.cards.snapshot(),
-      forTask: (taskId, extraIds) => cardStore.forTask(taskId, extraIds),
+      forTask: (taskId, extraIds) => cardStore.forTaskParts(taskId, extraIds),
     },
     workPosture: (record) => supervisor.postures.workPosture(record),
     place: (record) => supervisor.placement.taskPlace(record),
@@ -288,6 +312,8 @@ export async function timeRecordPlaces(userDataDir: string, runs = 5): Promise<P
   } finally {
     protocol.dispose();
     presentation.dispose();
+    // A wake arms a 3 s timer that reads the record; left armed, it fires on the closed copy.
+    await agent.dispose();
     await supervisor.disposeAll();
     db.close();
     rmSync(copyDir, { recursive: true, force: true });

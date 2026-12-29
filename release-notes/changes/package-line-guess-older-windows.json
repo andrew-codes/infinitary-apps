@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "package-line-guess-older-windows",
+      "kind": "fix",
+      "area": "devices",
+      "noPicture": "Devices looks as it did; an older window now gets a list it can read instead of one it refused.",
+      "title": "Devices loads in an older Infinitary window while an older Linux computer is joined",
+      "body": "An Infinitary window on another computer, older than the one your first mate runs on, could fail to show Devices while an older Linux computer on Infinitary's Ubuntu package was joined. It shows Devices again.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

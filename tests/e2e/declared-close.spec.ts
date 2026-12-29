@@ -58,6 +58,7 @@ import {
   expectEndedCard,
   expectNoCard,
   factsStrip,
+  mergeClosesOnRest,
   shownCard,
 } from "./stack";
 import { pressKey } from "./windowKeys";
@@ -204,7 +205,7 @@ test("a task merges a continuing pull request, then finishes with its own, and c
     const finish = shownCard(page, FINISH_CARD_TITLE);
     await expect(finish).toBeVisible({ timeout: 30_000 });
     const facts = factsStrip(cardBody(page, FINISH_CARD_TITLE));
-    await expect(facts.mergeLine).toHaveText(MERGE_CLOSES_WORDS.closes);
+    await expect(mergeClosesOnRest(cardBody(page, FINISH_CARD_TITLE))).toBeVisible();
     await expect(facts.change).toContainText(`#${OWN_PULL}`);
     await regionShot(finish, test.info().outputPath("finishing-card.png"));
 
@@ -280,7 +281,7 @@ test("a merge card whose finishing change is another branch's pull request merge
     const finish = shownCard(page, FINISH_CARD_TITLE);
     await expect(finish).toBeVisible({ timeout: 30_000 });
     const facts = factsStrip(cardBody(page, FINISH_CARD_TITLE));
-    await expect(facts.mergeLine).toHaveText(MERGE_CLOSES_WORDS.closes);
+    await expect(mergeClosesOnRest(cardBody(page, FINISH_CARD_TITLE))).toBeVisible();
     await expect(facts.change).toContainText(`#${RELEASE_PULL.number}`);
     const taskId = await cardTask(page, FINISH_CARD_TITLE);
     const branch = (await detail(page, taskId))?.repo?.branch;
@@ -439,9 +440,7 @@ test("the first mate's merge card on a published story merges at the published v
     await expectNoCard(page, STORY_MERGE_TITLE);
     const card = shownCard(page, FIRSTMATE_MERGE_CARD);
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await expect(factsStrip(cardBody(page, FIRSTMATE_MERGE_CARD)).mergeLine).toHaveText(
-      MERGE_CLOSES_WORDS.closes,
-    );
+    await expect(mergeClosesOnRest(cardBody(page, FIRSTMATE_MERGE_CARD))).toBeVisible();
     expect(github.merges()).toEqual([]);
     await regionShot(card, test.info().outputPath("firstmate-merge-card.png"));
 

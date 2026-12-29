@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import type { ResourceObservation } from "@shared/resources";
+import type { MoveEnding } from "@shared/workStay";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { openInMemoryDatabase } from "../storage/db";
@@ -11,7 +12,7 @@ import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads } from "./computerLoads";
 import { LoadLine, workLoadLine } from "./loadLine";
-import { MovedPlaces, type MoveEnd, placesDueOn, placesHeld } from "./movedPlaces";
+import { MovedPlaces, placesDueOn, placesHeld } from "./movedPlaces";
 import { type ProcessReading, processesFromPs } from "./processResources";
 
 // INF-15034, the captain: "moving a task should not break continuity of
@@ -136,7 +137,7 @@ async function play(from: string, end: End, runs: number, sequence: readonly Ste
   });
   const home = new LoadLine({
     ...lineOptions("home"),
-    moving: (id) => movingOffLine(tasks, RUNS_ON_THIS_MAC).includes(id),
+    moving: () => new Set(movingOffLine(tasks, RUNS_ON_THIS_MAC)),
   });
   const mini = workLoadLine(lineOptions("mini"));
   const lineOf = (computer: string) => (computer === MINI ? mini.line : home);
@@ -205,7 +206,7 @@ async function play(from: string, end: End, runs: number, sequence: readonly Ste
   const at = WALL + clock;
   const move = { from, to, by: "captain" as const, at, phase: "waiting" as const };
   tasks.placement.setComputerMove(taskId, move);
-  let told: MoveEnd | undefined;
+  let told: MoveEnding | undefined;
   const finish = () => {
     if (end === "landed") {
       tasks.placement.setComputerMove(taskId, { ...move, phase: "moving" });
@@ -218,10 +219,10 @@ async function play(from: string, end: End, runs: number, sequence: readonly Ste
         actor: "captain",
         text: "moved",
       });
-      told = { outcome: "moved", at };
+      told = { move: at, outcome: "landed", from, to, by: "captain" };
     } else if (end === "cancelled") {
       tasks.placement.setComputerMove(taskId, null);
-      told = { outcome: "stayed", at, to };
+      told = { move: at, outcome: "called-off", from, to, by: "captain" };
     } else {
       if (end !== "failed-before-crossing")
         tasks.placement.setComputerMove(taskId, { ...move, phase: "moving" });
@@ -234,7 +235,7 @@ async function play(from: string, end: End, runs: number, sequence: readonly Ste
       const reason = "Mac mini could not open the working copy";
       tasks.placement.setComputerMove(taskId, { ...move, phase: "undoing", problem: reason });
       tasks.placement.setComputerMove(taskId, null);
-      told = { outcome: "stayed", at, to, reason };
+      told = { move: at, outcome: "stayed", from, to, by: "captain", reason };
     }
     moved.moveEnded(taskId, told);
   };

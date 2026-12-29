@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "tests-near-their-time-limit",
+      "reason": "Changes only how the project checks itself: a change's own check fails an edited unit test, or an iPhone or iPad part, that passed with less than 15% of its time limit left; nothing in the app changes."
+    }
+  ]
+}

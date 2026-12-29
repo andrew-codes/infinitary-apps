@@ -65,6 +65,33 @@ describe("a report its turn's provider failure would have lost", () => {
     expect(inbox.allFor(taskId)).toEqual([]);
   });
 
+  // INF-21446: a prompt that joined a turn its client began by itself can come back unread.
+  it("is named again when the prompt that named it came back unread", async () => {
+    const harness = await stopped();
+    const { supervisor, crewmate, taskId, specs } = harness;
+    const guidance = "review version abc123 and report the verdict";
+    await supervisor.steer.steerCrewmate(taskId, guidance);
+    await settle();
+    await specs[0]?.onReport?.("Verdict: pass. No findings at abc123.", "Review passed", {
+      finished: true,
+    });
+    await failTurn(crewmate, taskId, "API Error: 529 Overloaded");
+
+    // As a Claude session answers a prompt its client's own turn ended without (`promptOrJoin`).
+    const told = `${keptReportNote("Review passed")}\n\n${guidance}`;
+    crewmate.promptOrJoin = async (text, images, order) => {
+      crewmate.promptOrJoin = undefined;
+      await crewmate.prompt(text, images, order);
+      return "unread";
+    };
+    await sweepWhenDue(harness, taskId);
+    expect(crewmate.promptCalls.at(-1)).toBe(told);
+    const prompts = crewmate.promptCalls.length;
+    await endTurn(crewmate, taskId);
+    await sweepWhenDue(harness, taskId);
+    expect(crewmate.promptCalls.slice(prompts)).toEqual([told]);
+  });
+
   it("is never named after a turn whose report counted", async () => {
     const harness = await stopped();
     const { supervisor, crewmate, taskId, tasks, specs } = harness;
@@ -79,7 +106,7 @@ describe("a report its turn's provider failure would have lost", () => {
     expect(crewmate.promptCalls.at(-1)).toBe("now the third");
   });
 
-  it("is named in the wake of a failed turn that carried no guidance to retry", async () => {
+  it("is named in the wake of a failed turn the client began by itself", async () => {
     const { crewmate, taskId, tasks, specs, ops } = await stopped();
     // A turn the provider began on its own: it reports, then fails.
     crewmate.emit({ type: "continuation_started" });
@@ -93,7 +120,7 @@ describe("a report its turn's provider failure would have lost", () => {
       "Pushed the fix and opened the pull request.",
     );
     const wake = ops.at(-1) ?? "";
-    expect(wake).toContain("failed: upstream 500");
+    expect(wake).toContain("failed at the provider: upstream 500");
     expect(wake).toContain(
       'Before it failed, the crewmate reported "Pushed the fix and opened the pull request."',
     );

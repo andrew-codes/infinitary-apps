@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "panel-exit-stop-lasts-one-launch",
+      "kind": "fix",
+      "title": "Panels start their background work again after the whole app was stopped",
+      "body": "When the whole app was stopped from outside, such as by Linux for running short of memory, its panels' background work could stay stopped after you opened the app again, showing old data until you pressed Retry on each panel. Background work that ended by itself now starts again the next time the app opens. Background work that stopped responding still waits for your Retry.",
+      "area": "other",
+      "noPicture": "Nothing new appears on screen: after a relaunch the panel simply runs, without the stopped mark.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-words-fixture-package-test",
+      "reason": "Internal: a branch's phone check whose only phone inputs are the words fixture and generated words that reach no part runs the Swift word test alone on a phone Mac, with no app build or simulator part; nothing a person using the app sees changes."
+    }
+  ]
+}

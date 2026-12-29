@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "crew-batch-write-ahead-of-passes",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A crewmate's fix for a held batch no longer waits behind the batch's looks",
+      "body": "When a crewmate declared a fix for a held batch or confirmed its change's story while the batch was busy, its request could wait behind several of the batch's looks at its pull request and end with no clear answer. It now goes ahead of those looks, waiting only for the one already running. If it still cannot start within two minutes, the crewmate hears that nothing was recorded and sends it again. A change you approve for a batch is always recorded, however long it waits.",
+      "noPicture": "Nothing on screen changes: a crewmate's request to a batch now reaches it sooner, or ends with a clear answer.",
+      "noDocsSite": "No docs site page describes the order in which a batch takes the work asked of it.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

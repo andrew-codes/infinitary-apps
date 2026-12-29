@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "validation-write-leading-slash",
+      "reason": "Internal: a validation write asked with a path that lacks its leading slash is now kept as the path the gateway sends, and the send gate compares writes through one rule, so a cleared write is no longer refused over that spelling. No view or wording changes; the only effect is that a crewmate's live proof no longer stalls and asks again in that rare case."
+    }
+  ]
+}

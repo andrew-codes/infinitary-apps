@@ -1,50 +1,10 @@
 ---
-source:
-  start:
-    "1f791b6a915fd394"
-  "#the-computer-where-your-first-mate-lives":
-    "4b2f3b5445024d6a"
-  "#add-a-computer":
-    "718566354b368004"
-  "#control-your-first-mate-from-another-computer":
-    "acfc0f8b5d81ea1e"
-  "#keep-several-first-mates":
-    "017bd29577dda77d"
-  "#rename-a-computer":
-    "b1feef273d5da84f"
-  "#choose-what-a-computer-can-do":
-    "d74e9ce99a500953"
-  "#add-a-computer-that-only-takes-work":
-    "5984b9c3f468ad3f"
-  "#a-computer-that-runs-work":
-    "c918b32c4789e214"
-  "#keep-a-computer-awake-while-it-works":
-    "b15bd2620c0aef19"
-  "#disk-space-on-a-computer-that-runs-work":
-    "4cc1823a0ed39d32"
-  "#move-a-task-to-another-computer":
-    "459a5044ad06307a"
-  "#files-on-another-computer":
-    "d6e1536f63b7c2d1"
-  "#move-your-first-mate":
-    "188a85733ee5ef57"
-  "#keep-a-copy-on-another-computer":
-    "87e63937a6f9bfe4"
-  "#take-over":
-    "aa03ed3a1d83433d"
-  "#if-the-lost-computer-comes-back":
-    "04a3bbb183ecce2e"
-  "#how-computers-find-each-other":
-    "ad34814b06cb5570"
-  "#reach-your-first-mate-at-another-address":
-    "a353ca76b8c6dcc7"
-  "#built-in-tailscale":
-    "00ac164c668af6a7"
 title: Các máy tính khác của bạn
 description: Thêm các máy tính khác của bạn để điều khiển thuyền phó từ bất kỳ máy nào trong số đó, để chúng chạy công việc của các dự án, và giữ một bản sao có thể tiếp quản.
 ---
 
 Nếu tổ chức tắt quyền truy cập từ xa trên máy tính được quản lý, chỉ cửa sổ và dòng lệnh trên máy đó mới truy cập được thuyền phó và thủy thủ đoàn. Các thiết bị đã ghép đôi vẫn nằm trong danh sách và có thể kết nối lại khi hạn chế được gỡ bỏ.
+Trên một máy tính như vậy, lần mở Infinitary đầu tiên chỉ đưa ra **Máy tính này**.
 
 Thuyền phó của bạn sống trên một máy tính.
 Các tác vụ, thẻ và cuộc trò chuyện của thuyền phó được giữ ở đó.
@@ -57,6 +17,8 @@ Mở Cài đặt bằng ⌘, (Ctrl+, trên Linux và Windows).
 
 Hãy chọn một máy tính luôn bật càng nhiều càng tốt.
 Các máy tính khác và điện thoại của bạn cần máy đó thức, với Infinitary đang mở.
+Lần mở Infinitary đầu tiên hỏi thuyền phó của bạn nên hoạt động ở đâu: **Máy tính này**, **Máy tính khác** hoặc **Máy đang chạy sẵn** (xem [Lần mở đầu tiên](/vi/first-launch/)).
+Bạn có thể [chuyển thuyền phó của bạn](#move-your-first-mate) sau này.
 
 Khi máy đó ngủ hoặc ở ngoài tầm với:
 
@@ -64,6 +26,34 @@ Khi máy đó ngủ hoặc ở ngoài tầm với:
   Tin nhắn bạn gõ ở đó không được gửi, và lời của bạn vẫn nằm trong ô tin nhắn cho đến khi máy tính kia trở lại.
 - Tự động hóa chỉ chạy khi Infinitary đang mở ở đó và máy tính đang thức.
   Một lần chạy bị lỡ trong lúc đó sẽ diễn ra một lần khi máy trở lại.
+
+## Sơ đồ thiết bị của bạn {#the-map-of-your-devices}
+
+Dưới **Thiết bị của bạn**, Cài đặt → **Thiết bị** vẽ các thiết bị của bạn thành một sơ đồ.
+
+<img class="picture-dark" src="/pictures/devices-map-dark.webp" alt="Sơ đồ trong Cài đặt, Thiết bị: Máy tính này, được đánh dấu Máy chính, ở giữa, với build-box, MacBook Air, iPhone và iPad xung quanh. Các đường nối ghi Đã kết nối, Ngoài tầm với và, màu cam, Không có Tailscale; thanh phía trên ghi Đã kết nối 3 trên 4 và 2 trên 5 dùng Tailscale cạnh Sơ đồ và Danh sách, và một chú giải bên dưới gọi tên từng đường nối." width="1056" height="486" />
+<img class="picture-light" src="/pictures/devices-map-light.webp" alt="Sơ đồ trong Cài đặt, Thiết bị: Máy tính này, được đánh dấu Máy chính, ở giữa, với build-box, MacBook Air, iPhone và iPad xung quanh. Các đường nối ghi Đã kết nối, Ngoài tầm với và, màu cam, Không có Tailscale; thanh phía trên ghi Đã kết nối 3 trên 4 và 2 trên 5 dùng Tailscale cạnh Sơ đồ và Danh sách, và một chú giải bên dưới gọi tên từng đường nối." width="1056" height="486" />
+
+Máy tính nơi thuyền phó của bạn sống nằm ở giữa, được đánh dấu **Máy chính**, với các máy tính khác và điện thoại của bạn xung quanh.
+Sơ đồ hiển thị tối đa tám thiết bị mỗi lần; khi có nhiều hơn, **Trước** và **Tiếp** bên dưới sẽ lật trang.
+Một đường nối nối mỗi thiết bị với máy ở giữa, và chữ trên đó cho biết kết nối ấy đang ra sao:
+
+- **Đã kết nối**, trên một đường liền.
+- **Đang kết nối**, trên một đường chấm.
+- **Ngoài tầm với**, trên một đường đứt đoạn.
+- **Đang đăng nhập**, trong khi thiết bị đó đăng nhập vào Tailscale.
+- **Không có Tailscale**, màu cam, khi kết nối đó không thể dùng Tailscale (xem [Tailscale tích hợp](#built-in-tailscale)).
+
+Một thiết bị có thể ghi thêm dưới tên của nó, chẳng hạn **Đang cập nhật**, **Đang khởi động lại**, **Đã kết nối · không nhận việc mới** khi nó cần một bản cập nhật trước khi nhận việc mới, hoặc **Cửa sổ đã kết nối · phần chạy việc chưa sẵn sàng** trong khi Infinitary đang mở ở đó và phần chạy việc của nó chưa khởi động.
+Thanh phía trên sơ đồ đếm các thiết bị của bạn, chẳng hạn “Đã kết nối 3 trên 4” và “2 trên 5 dùng Tailscale”; số đếm thứ hai tính cả máy tính nơi thuyền phó của bạn sống.
+
+Chọn một thiết bị để hiện hàng của nó bên dưới sơ đồ, với các chi tiết, các công tắc và trình đơn của nó.
+Khi bạn mở Thiết bị, máy tính nơi thuyền phó của bạn sống được chọn sẵn.
+Bất cứ khi nào trang này nhắc tới hàng của một máy tính, hãy chọn máy tính đó trước.
+
+**Danh sách**, cạnh **Sơ đồ** ở góc trên bên phải, hiển thị mọi thiết bị cùng lúc, mỗi thiết bị kèm trạng thái bằng chữ, và giữ thiết bị bạn đã chọn.
+Một cửa sổ quá hẹp cho sơ đồ sẽ hiển thị danh sách thay thế.
+Bằng bàn phím, phím Tab đi tới **Sơ đồ**, **Danh sách** và các thiết bị; trên một thiết bị, các phím mũi tên chuyển sang thiết bị kế tiếp hoặc trước đó, và Enter chọn nó.
 
 ## Thêm một máy tính {#add-a-computer}
 
@@ -77,19 +67,20 @@ Hãy gõ địa chỉ bạn dùng với SSH cho máy tính kia, chẳng hạn `y
 Các máy tính trên cùng mạng được liệt kê dưới **Trên mạng này**, để bạn có thể chọn một máy.
 Bạn cũng có thể nhờ thuyền phó thêm một máy tính, và thuyền phó sẽ đề xuất địa chỉ.
 
-Trên một máy Mac hoặc máy tính Linux x64 hoặc ARM64 mới, lần mở Infinitary đầu tiên hiển thị địa chỉ cần gõ: hãy chọn **Thiết lập từ máy tính của thuyền phó**.
+Trên một máy Mac hoặc máy tính Linux x64 hoặc ARM64 mới, lần mở Infinitary đầu tiên hiển thị địa chỉ cần gõ: hãy chọn **Máy đang chạy sẵn**, rồi **Thiết lập từ máy tính của thuyền phó**.
 Nó hiển thị trước tiên địa chỉ mạng riêng của máy tính bạn đang dùng, chẳng hạn của Tailscale, rồi đến địa chỉ trên mạng cục bộ, mỗi địa chỉ kèm **Sao chép**.
 Khi máy tính nơi thuyền phó của bạn sống thêm máy này, cửa sổ đó tự mở thuyền phó của bạn, miễn là trong đó chưa có gì được thiết lập.
 Một cửa sổ mà bạn đã đăng nhập, đã thêm một dự án hoặc đã trò chuyện với thuyền phó của nó thì giữ thuyền phó riêng của nó, và một cửa sổ cạnh một Infinitary mà bạn tự khởi động từ Terminal cũng vậy.
 Nếu Infinitary đang đóng trên máy tính đó khi nó được thêm, Infinitary sẽ mở thuyền phó của bạn vào lần khởi động tiếp theo, bất kể trong đó đã thiết lập gì.
-Một PC Windows thì tham gia bằng **Dán liên kết**.
+Một PC Windows thì tham gia bằng **Dán liên kết**, cũng dưới **Máy đang chạy sẵn**.
 
 Dưới ô địa chỉ, **Không thể bật Đăng nhập từ xa ở máy đó?** đưa ra hai cách khác.
 Mỗi cách thêm một máy tính làm được những gì các công tắc phía trên chúng cho biết (xem [Thêm một máy tính chỉ nhận công việc](#add-a-computer-that-only-takes-work)).
 
 **Dán một liên kết vào Infinitary ở máy đó**, khi bạn đang ngồi ở máy tính đó, hoặc đó là một PC Windows.
 Sao chép liên kết, rồi mở Infinitary trên máy tính kia lần đầu tiên.
-Dưới **Thuyền phó của bạn đang ở trên máy tính khác**, chọn **Dán liên kết**, dán vào và nhấn **Tiếp tục**.
+Khi thuyền phó của bạn hỏi nên hoạt động ở đâu, chọn **Máy đang chạy sẵn**.
+Sau đó, dưới **Thuyền phó của bạn đang ở trên máy tính khác**, chọn **Dán liên kết**, dán vào và nhấn **Tiếp tục**.
 Infinitary hỏi một lần có điều khiển thuyền phó của bạn từ đó không; hãy nhấn **Điều khiển từ đây**.
 
 **Chạy một lệnh ở máy đó**, khi bạn có thể gõ trong Terminal ở máy đó nhưng Đăng nhập từ xa đang tắt.
@@ -99,7 +90,7 @@ Lệnh này lấy Infinitary từ máy tính nơi thuyền phó của bạn số
 Khi thuyền phó của bạn sống trên một PC Windows, **+ Một máy tính** chỉ đưa ra liên kết và lệnh.
 
 Một liên kết hoặc lệnh chỉ dùng được một lần, trong mười phút, và bạn có thể nhấn **Dừng máy này** trước lúc đó.
-Bạn cũng có thể tham gia từ máy tính kia: ở lần mở đầu tiên, chọn **Tham gia bằng địa chỉ** và gõ địa chỉ của máy tính nơi thuyền phó của bạn sống.
+Bạn cũng có thể tham gia từ máy tính kia: ở lần mở đầu tiên, chọn **Máy đang chạy sẵn**, rồi **Tham gia bằng địa chỉ**, và gõ địa chỉ của máy tính nơi thuyền phó của bạn sống.
 
 ## Điều khiển thuyền phó từ một máy tính khác {#control-your-first-mate-from-another-computer}
 
@@ -107,7 +98,7 @@ Khi một máy tính đã tham gia, mở Infinitary ở đó sẽ hiển thị t
 Phía trên cửa sổ hiện tên của máy tính đó sau một chấm; đặt con trỏ lên chấm, hoặc di chuyển tới nó bằng Tab, để đọc “Đang điều khiển” kèm tên đó.
 Các thẻ, tác vụ và cuộc trò chuyện của bạn vẫn ở trên máy tính nơi thuyền phó của bạn sống.
 
-Mỗi máy tính giữ Giao diện, Bàn phím và Bảng riêng của mình.
+Mỗi máy tính có cài đặt Giao diện, Bàn phím và Bảng riêng, cũng như phím đọc chính tả, công tắc và mô hình giọng nói riêng.
 Các chủ đề và phong cách nhạc riêng của bạn là ngoại lệ: mọi máy tính đều hiển thị cùng những chủ đề và phong cách đó, được giữ trên máy tính nơi thuyền phó của bạn sống, và mỗi máy tính vẫn tự chọn cái nó dùng và phát.
 Khi bạn nhờ thuyền phó đổi một trong các cài đặt đó từ một máy tính, thuyền phó đọc và đổi cài đặt trên chính máy tính đó, trừ khi bạn nêu tên máy khác.
 Các mục Cài đặt khác được đọc và thay đổi trên máy tính nơi thuyền phó của bạn sống.
@@ -117,6 +108,38 @@ Trong Cài đặt → **Chung**, bạn có thể đổi **Khởi chạy khi đă
 Để dừng, mở Cài đặt → **Thiết bị** trên máy tính đó và nhấn **Rời khỏi**.
 Để cắt một máy tính khỏi máy tính nơi thuyền phó của bạn sống, mở menu của nó, ba dấu chấm trên hàng của nó, và chọn **Gỡ bỏ**.
 Một máy tính chỉ dùng để điều khiển thuyền phó cần một liên kết mới để quay lại.
+
+## Điều khiển từ trình duyệt web {#control-from-a-web-browser}
+
+Một trình duyệt bạn ghép nối hiển thị cùng cửa sổ như Infinitary, với các thẻ, tác vụ và cuộc trò chuyện của bạn.
+Nó điều khiển thuyền phó của bạn như một máy tính khác.
+
+1. Trên máy tính nơi thuyền phó của bạn sống, mở Cài đặt → **Thiết bị**.
+2. Trong **Trình duyệt**, nhấn **Điều khiển từ trình duyệt web**.
+3. Trên máy tính đó, nhấn **Mở**, hoặc sao chép liên kết vào một bản Chrome, Edge, Firefox hoặc Safari mới ở đó.
+   Trên một thiết bị khác trong mạng Tailscale của bạn, quét mã hoặc mở liên kết thứ hai.
+
+Mỗi liên kết chỉ dùng được một lần, trong mười phút.
+Trình duyệt giữ một khóa không bao giờ rời khỏi nó, nên không cần liên kết nữa.
+
+Để mở nó từ một thiết bị khác, bật **Tailscale tích hợp** trong Cài đặt → **Thiết bị** trên máy tính nơi thuyền phó của bạn sống, hoặc chạy ứng dụng Tailscale trên đó, và bật MagicDNS và HTTPS trong cài đặt DNS của Tailscale.
+Sau đó nhấn **Lấy chứng chỉ**.
+Chứng chỉ của Tailscale đưa tên máy tính đó vào nhật ký chứng chỉ công khai, mà ai cũng đọc được.
+Khi Tailscale tích hợp đang bật, liên kết thứ hai dùng tên riêng của nó, bắt đầu bằng `infinitary-`.
+
+Trên điện thoại, hoặc trong bất kỳ cửa sổ trình duyệt nào hẹp hơn 960 pixel, bạn thấy các màn hình của Infinitary trên iPhone: **Trang chủ**, **Tác vụ**, **Hoạt động** và **Bảng**, với Cài đặt ở trên cùng.
+Vuốt một thẻ để xem thẻ tiếp theo.
+
+Trình duyệt không có đọc chính tả, phím hiện thẻ phía trên ứng dụng khác hay bản cập nhật riêng.
+
+Trình duyệt có thể thông báo cho bạn về thẻ mới và câu trả lời cho phản hồi của bạn, ngay cả khi trang của nó đã đóng.
+Trong trình duyệt đó, mở Cài đặt → **Thiết bị**, nhấn **Bật thông báo** và cho phép khi trình duyệt hỏi.
+Trên điện thoại, nút đó nằm trong Cài đặt → **Điện thoại này** → **Thông báo**.
+Hàng của mỗi trình duyệt cho biết thông báo của nó có đang bật không và lần gần nhất một thông báo hiển thị.
+Không có gì được gửi khi bạn đang dùng một máy tính hoặc trang hiển thị thuyền phó của bạn.
+Trên iPhone hoặc iPad, trước tiên thêm trang vào Màn hình chính từ menu **Chia sẻ** của Safari, rồi ghép nối trang ở đó bằng một liên kết mới từ **Điều khiển từ trình duyệt web**.
+
+Để cắt một trình duyệt, nhấn **Gỡ bỏ** trên hàng của nó; mọi thẻ mục nó đang mở dừng ngay lập tức.
 
 ## Giữ nhiều thuyền phó {#keep-several-first-mates}
 
@@ -161,6 +184,17 @@ Trong mọi cửa sổ điều khiển thuyền phó của bạn, máy tính ch�
 Không công tắc nào phải chờ công tắc khác.
 Trên máy tính đang chạy thuyền phó của bạn, tắt **Chạy thuyền phó của bạn**, **Có thể chạy thuyền phó của bạn** hoặc **Có thể điều khiển thuyền phó của bạn** sẽ hỏi trước thuyền phó chuyển sang máy tính nào.
 
+### Khung giờ một máy tính nhận công việc {#the-hours-a-computer-takes-work}
+
+Dưới **Có thể nhận công việc**, mỗi máy tính chạy công việc, kể cả máy tính nơi thuyền phó của bạn ở, cho biết khi nào nó nhận công việc ứng dụng tự gửi cho nó: bất kỳ lúc nào, hoặc chỉ trong khung giờ bạn đã đặt cho nó.
+**Đổi khung giờ** mở chúng ngay tại chỗ: chọn các ngày, một giờ **Từ** và một giờ **Đến** cho mỗi khung giờ, rồi nhấn **Lưu khung giờ**; giờ kết thúc trước giờ bắt đầu sẽ kéo qua nửa đêm.
+**Bất kỳ lúc nào** xóa chúng.
+Bạn cũng có thể nói với thuyền phó của bạn, bằng lời của chính bạn, khi nào một máy tính nên nhận công việc, và thuyền phó sẽ đặt đúng khung giờ đó theo lời bạn.
+
+Ngoài khung giờ của nó, ứng dụng không gửi tác vụ mới nào cho máy tính đó: ứng dụng chọn một máy tính khác, hoặc tác vụ chờ và cho biết khi nào khung giờ của máy tính đầu tiên bắt đầu.
+Công việc đã ở đó khi khung giờ của nó kết thúc sẽ chuyển sang một máy tính khác khi hết lượt, hoặc tạm dừng cho đến khi khung giờ bắt đầu lại.
+Một tác vụ bạn gửi đến một máy tính theo tên, hoặc bắt đầu bằng **Bắt đầu ngay**, vẫn được gửi đi vào bất kỳ lúc nào và tiếp tục chạy ở đó cho đến khi xong.
+
 ### Thêm một máy tính chỉ nhận công việc {#add-a-computer-that-only-takes-work}
 
 **+ Một máy tính** hiện cùng hai công tắc đó dưới **Máy này làm được gì**, cả hai đều bật, phía trên địa chỉ, liên kết và lệnh.
@@ -178,19 +212,25 @@ Bạn cũng có thể nhờ thuyền phó một máy tính chỉ nhận công vi
 
 Bất kỳ máy tính nào bạn thêm cũng có thể chạy công việc của một dự án, không cần mở cửa sổ nào ở đó.
 Máy đó đăng nhập vào các gói đăng ký riêng của nó, và một tác vụ chạy ở đó chỉ dùng những gói đó.
-Hãy đăng nhập cho máy đó vào một gói đăng ký trong Cài đặt → **Trí tuệ**, nơi các đăng nhập của mỗi máy tính được liệt kê dưới tên của máy.
+Hãy đăng nhập cho máy đó vào một gói đăng ký trong Cài đặt → **Trí tuệ**, nơi các đăng nhập của mỗi máy tính nằm trong một thẻ mang tên máy.
 Sau đó giao cho nó một dự án.
 
 Trong Cài đặt → **Dự án**, mở một dự án và đặt **Chạy trên**: **Tự động**, **Máy tính này**, tức là máy tính nơi thuyền phó của bạn sống, hoặc một trong **Máy tính của bạn**.
 Khi máy tính đó ở ngoài tầm với, các tác vụ của dự án sẽ chờ, và không bao giờ chạy trên máy tính nơi thuyền phó của bạn sống thay thế.
 
-Với **Tự động**, các chỉ dẫn cố định của bạn có thể nói máy tính nào nhận công việc, và khi nào, chẳng hạn “chỉ dùng MacBook từ 2 đến 8 giờ sáng” hoặc “đừng dùng khi tôi đang dùng nó”.
-Tự động đối chiếu chúng với giờ địa phương của bạn và việc có ai đang dùng từng máy tính hay không, và một tác vụ sẽ chờ đến khung giờ của một máy tính khi một chỉ dẫn tạm thời không cho công việc mới chạy trên máy đó.
+Một dự án chỉ có trên máy tính nơi thuyền phó của bạn sống cũng có thể chạy trên các máy tính khác của bạn.
+Infinitary gửi cho máy tính đó lịch sử của dự án, và công việc của mỗi tác vụ quay về để hợp nhất vào thư mục của dự án.
+
+Khi ứng dụng chọn máy tính cho một tác vụ, các chỉ dẫn cố định của bạn có thể nói máy nào nhận công việc, chẳng hạn “chạy công việc hóa đơn trên iMac” hoặc “đừng dùng khi tôi đang dùng nó”.
+Ứng dụng đọc chúng khi tác vụ bắt đầu, và tác vụ sẽ chờ trong lúc một chỉ dẫn tạm thời không cho công việc mới chạy trên một máy tính.
+Ứng dụng chỉ làm theo chỉ dẫn về việc có người đang dùng máy tính khi một trong các mô hình của chính bạn đưa ra lựa chọn, không phải **Jev** hay một mô hình quyết định khác.
 Máy tính Linux không biết được có ai đang dùng nó hay không.
 Một tác vụ bạn bắt đầu bằng **Bắt đầu ngay** vẫn bắt đầu.
 Cài đặt → **Thiết bị** trích dẫn chỉ dẫn trên hàng của từng máy tính, và **Hoạt động** của tác vụ cho biết nó đã theo chỉ dẫn nào.
-Công việc đang chạy cũng theo các chỉ dẫn đó: khi khung giờ của một máy tính kết thúc, một tác vụ mà Tự động đã bắt đầu trên máy đó sẽ chuyển sang một máy tính mà chỉ dẫn của bạn cho phép khi lượt của nó kết thúc, hoặc tạm dừng tại chỗ cho đến khi có máy được nhận nó, và **Hoạt động** của tác vụ cho biết lý do, trích dẫn chỉ dẫn.
-Một chỉ dẫn có thể nói thay vào đó rằng công việc như vậy chạy xong tại chỗ, chuyển đi hoặc tạm dừng, còn một tác vụ bạn đã đặt lên một máy tính, giữ lại trên máy đó, hoặc đã hủy việc chuyển đi, sẽ ở yên.
+Khung giờ của một máy tính là cài đặt riêng của nó, đã mô tả ở trên; một chỉ dẫn có nêu giờ không đặt khung giờ đó.
+Công việc đang chạy vẫn ở yên khi có người bắt đầu dùng máy tính của nó.
+Khung giờ của máy tính vẫn có thể chuyển hoặc tạm dừng nó, và một lượt chạy nặng đã chờ 30 phút trong hàng vẫn có thể chuyển nó đi.
+Một tác vụ bạn đã đặt lên một máy tính hoặc giữ lại trên máy đó sẽ ở yên, và tác vụ mà bạn đã hủy việc chuyển đi sau khi khung giờ của máy tính kết thúc cũng vậy.
 Khi một chỉ dẫn yêu cầu điều gì đó về các máy tính của bạn mà không gì có thể làm theo, chẳng hạn một máy nhận bao nhiêu tác vụ, thuyền phó của bạn sẽ cho bạn biết.
 
 Một máy tính cũng có thể chạy công việc dưới tên một người dùng khác trên máy tính nơi thuyền phó của bạn sống.
@@ -223,12 +263,25 @@ Hàng của mỗi máy tính trong Cài đặt → **Thiết bị** cho biết n
 Để thay đổi, hãy nói với thuyền phó của bạn, ví dụ "Cho MacBook của tôi ngủ sau 10 giờ tối" hoặc "Giữ Mac mini thức kể cả khi chạy pin", và giữ điều đó làm chỉ dẫn cố định.
 Một máy tính Linux có màn hình nền không cho cách nào để ngăn ngủ và cũng không có `systemd-inhibit` thì không thể được giữ thức, và hàng của nó nói vậy.
 
+## Để các lượt chạy nặng chờ đến lượt {#let-heavy-runs-wait-their-turn}
+
+Các lượt chạy nặng của thủy thủ đoàn, như cài đặt, build và bộ kiểm thử, bắt đầu ngay trên mọi máy tính trừ khi bạn bật **Bộ điều phối tài nguyên hệ thống** của máy đó.
+Bật nó trong Cài đặt → **Thiết bị**, dưới **Khi đang làm việc** trên hàng của máy đó, và các lượt chạy nặng của máy sẽ chờ đến lượt để máy còn đủ bộ xử lý và bộ nhớ.
+Khi đó hồ sơ tác vụ cho thấy lượt chạy đang chờ đến lượt, và nó tự bắt đầu khi có chỗ.
+Tắt nó khi có lượt chạy đang chờ sẽ hỏi trước và cho biết bao nhiêu lượt bắt đầu ngay.
+Các lượt chạy đang diễn ra vẫn tiếp tục trong cả hai trường hợp.
+Sau bản cập nhật bổ sung nó, máy tính nào có thủy thủ đoàn đang có lượt chạy chờ hoặc đang chạy thì vẫn giữ nó bật; các máy còn lại bắt đầu với nó tắt.
+
+Khi một máy tính khác có thể nhận công việc đó ngay, nó không phải chờ hàng giờ.
+Sau khi một lượt chạy đã chờ 30 phút, ứng dụng chuyển tác vụ của nó sang một máy tính nhận công việc, đang trong khung giờ của mình, không có lượt chạy nặng nào và còn chỗ cho nó, trừ khi bạn đã chọn hoặc giữ máy tính của tác vụ hay chỉ dẫn của bạn nói khác.
+Tác vụ chuyển khi hết lượt, lượt chạy của nó giữ nguyên chỗ trong hàng chờ, và **Hoạt động** của tác vụ cho biết nó đã chờ bao lâu và chuyển đến đâu.
+
 ## Dung lượng đĩa trên một máy tính chạy công việc {#disk-space-on-a-computer-that-runs-work}
 
 Hoạt động cảnh báo một lần khi một ổ đĩa đầy nhanh đến mức sẽ hết chỗ trong vòng hai giờ hoặc còn trống dưới 20 GiB, ngay cả khi thủy thủ đoàn đang nghỉ.
 Thuyền phó liên hệ với thủy thủ có tác vụ đang ghi tệp đó, hoặc hỏi bạn khi thủy thủ đoàn không xử lý được.
 Một cảnh báo không ngăn các tác vụ mới bắt đầu.
-Khi đĩa chứa công việc của một tác vụ còn trống dưới 10 GiB, máy tính của nó chỉ chạy một lượt chạy nặng mỗi lần trên đĩa đó, như cài đặt, build hoặc kiểm tra, để đĩa nhỏ vẫn làm xong việc; các lượt đang chạy vẫn tiếp tục.
+Khi đĩa chứa công việc của một tác vụ còn trống dưới 10 GiB, máy tính của nó, nếu đã bật Bộ điều phối tài nguyên hệ thống, chỉ chạy một lượt chạy nặng mỗi lần trên đĩa đó, như cài đặt, build hoặc kiểm tra, để đĩa nhỏ vẫn làm xong việc; các lượt đang chạy vẫn tiếp tục.
 Hồ sơ tác vụ cho thấy lượt chạy đang chờ đến lượt là đang chờ dung lượng đĩa, kèm dung lượng trống, và nó tự bắt đầu khi lượt chạy trước kết thúc hoặc đĩa có thêm chỗ.
 Nếu dung lượng trống xuống dưới 10 GiB trên máy Mac, Infinitary có thể tạm dừng một chương trình của tác vụ có tệp cứ lớn dần và sẽ làm đầy đĩa trong vòng 30 phút.
 Hoạt động và hồ sơ tác vụ cho bạn biết chương trình nào đã tạm dừng. Các tác vụ khác vẫn tiếp tục chạy, và một ổ đĩa sắp đầy nhưng ổn định thì không làm tạm dừng gì cả.
@@ -240,6 +293,13 @@ Một tác vụ đã bắt đầu có thể chuyển sang một máy tính khác
 Mở hồ sơ của nó và nhấn **Chuyển sang một máy tính**, rồi chọn nơi nó sẽ đến.
 Tác vụ giữ nguyên mã, nhánh, tệp và hồ sơ của nó.
 Tác vụ chuyển đi khi thủy thủ của nó làm xong việc đang làm; cho đến lúc đó bạn có thể nhấn **Hủy chuyển**.
+
+Khi máy tính mà một tác vụ đang chạy trên đó bị tắt hoặc ở ngoài tầm với, **Chuyển sang một máy tính** vẫn hoạt động.
+Khi đó tác vụ tiếp tục từ commit mới nhất mà máy tính nơi thuyền phó của bạn sống đã mang về từ máy đó.
+Trước khi bạn chuyển, một dòng bên dưới các máy tính nêu tên commit đó, cho biết nó được mang về cách đây bao lâu, và liệt kê những gì ở lại trên máy tính kia: các commit sau commit đó, các chỉnh sửa chưa được commit, các tệp git không theo dõi, và các tệp trong những thư mục tác vụ của nó ở đó.
+Nhấn **Chuyển mà không có phần đó** để tiếp tục cùng tác vụ ấy, với các thẻ và nhánh của nó, trên máy tính bạn chọn, trong một cuộc trò chuyện mới được cho biết những gì có thể còn thiếu.
+Một lần chuyển đang chờ thủy thủ của nó khi máy tính đó ra ngoài tầm với sẽ đưa ra **Chuyển mà không có phần đó** cạnh **Hủy chuyển**, và một lần chuyển mà máy tính vẫn kết nối nhưng không trả lời gì suốt 15 phút cũng vậy.
+Khi máy tính kia trở lại, nó ngừng làm tác vụ đó và lưu công việc chưa gộp của nó trên máy tính nơi thuyền phó của bạn sống.
 
 ## Tệp trên một máy tính khác {#files-on-another-computer}
 
@@ -326,7 +386,8 @@ Khi máy tính nơi thuyền phó của bạn sống ở ngoài tầm với, hã
 
 Khi máy tính đã mất quay lại, nó ngừng chạy thuyền phó của bạn và thay vào đó giữ một bản sao.
 Dưới **Đã nhường quyền**, Cài đặt → **Thiết bị** của máy đó liệt kê những gì nó đã lưu sau bản sao, những thứ chưa bao giờ đến được thuyền phó của bạn.
-Máy giữ hồ sơ đó để riêng, và không có gì mở lại nó.
+Máy đã để riêng hồ sơ đó, và không có gì mở lại nó.
+Để lấy lại dung lượng, hãy xóa nó dưới **Bản sao cũ từ một lần chuyển** trong Cài đặt → **Chung**.
 
 Nếu cả hai máy tính đều nói rằng chúng chạy thuyền phó của bạn, Cài đặt → **Thiết bị** hỏi dưới **Hai thuyền phó**: **Giữ bản này**, hoặc giữ bản kia.
 Trong cửa sổ khác, mỗi nút ghi tên máy tính bạn sẽ giữ.

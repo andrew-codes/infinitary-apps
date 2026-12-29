@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "private-detail-press",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A press keeps its click beside a hidden address",
+      "body": "A button could do nothing when a card settled as you let go of the mouse and a hidden email, network address or key moved under the pointer: the click showed that detail instead. The click now goes to the button you pressed.",
+      "noPicture": "Nothing looks different; only what a click does changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

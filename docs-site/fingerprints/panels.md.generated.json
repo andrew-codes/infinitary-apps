@@ -1,0 +1,355 @@
+{
+
+  "ar": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "de": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "es": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "fr": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "ja": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "ko": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "pt-br": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "ru": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "vi": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "zh-hans": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  },
+
+  "zh-hant": {
+
+    "start": "36cb9da5d82b7fde",
+
+    "#the-apps-own-panels": "34f3e368de2569f9",
+
+    "#arrange-your-panels": "03bec221a1bf3117",
+
+    "#show-a-panel-only-in-some-projects": "ca601ef3756a26a3",
+
+    "#remove-a-panel": "c3c6c6b4846f793e",
+
+    "#use-the-keyboard": "8f105bc859d03d84",
+
+    "#panels-your-first-mate-builds-for-you": "4f579c5cb970dffa",
+
+    "#let-your-crew-use-a-panel": "45fe5f83a3d5d0a1",
+
+    "#add-a-panel-from-your-own-folder": "fc3221dc0ff6e757",
+
+    "#update-or-remove-what-you-added": "78124fc5ba4bb3a3",
+
+    "#files-a-panel-shows": "b361f7f40f8d2df1",
+
+    "#what-a-panel-can-read": "ea4faf6d21434ec4",
+
+    "#panels-from-your-projects": "ea85538008423599",
+
+    "#turn-your-panels-off": "8fe81eec21e4708d"
+
+  }
+
+}

@@ -1,20 +1,30 @@
 import { existsSync } from "node:fs";
-import { basename, isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { isCustomApiProvider } from "@shared/customApi";
 import { COMPUTER, HOME } from "@shared/deviceNames";
+import { isProgressTool } from "@shared/events";
+import { said } from "@shared/i18n/said";
 import { NO_POLICY } from "@shared/managedPolicy";
 import { offeringKey, parseOfferingKey } from "@shared/modelSlots";
 import type { InterruptEventData } from "@shared/provenance";
-import { catalogEntry, isComingSoonProvider, isProviderOff } from "@shared/providers";
+import {
+  catalogEntry,
+  isComingSoonProvider,
+  isProviderOff,
+  speedOfferFor,
+} from "@shared/providers";
+import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { isFolderRepair } from "@shared/routingPolicy";
+import { savedRunsIn } from "@shared/runsIn";
+import { type StayActor, StayRefused } from "@shared/stayDoors";
 import { planOf, type TaskPlan } from "@shared/taskPlan";
-import { renderKeptAppToolMentions } from "../axi/appToolWords";
+import { renderSavedAppToolMentions } from "../axi/appToolWords";
 import { computerBehind, contractChange } from "../connection/contractChanges";
-import { capWithOverflow } from "../overflow";
-import { crewmateSessionsDir } from "../paths";
+import { containedOpen } from "../environments/containedOpen";
+import { containedFolders, crewmateSessionsDir } from "../paths";
 import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines";
 import { parseAccountKey } from "../placed/placedAccounts";
-import { sameModel } from "../placed/placedSpecs";
+import { PERSISTENT_REASONING, sameModel } from "../placed/placedSpecs";
 import { runbooksUnder, sessionPolicy } from "../policy/sessionPolicy";
 import { crewRunbookText, crewServing } from "../runbooks/runbooks";
 import { compactionNow, SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
@@ -23,24 +33,28 @@ import {
   conversationWorking,
   keepsClient,
 } from "../session/conversationRules";
+import { conversationTurn } from "../session/conversationTurns";
 import { OpenReads } from "../session/openReads";
 import {
   LOCAL_MACHINE_ID,
   type ModelSession,
+  type PersistentAsk,
   recordNameOf,
   type SessionBinding,
   type SessionEvent,
   type SessionFactory,
+  type SessionResume,
   type SessionSpec,
 } from "../session/session";
-import { mergingClose } from "../storage/changeProjection";
+import { isFileToken, tokenFileName } from "../session/tokenFile";
 import { INBOX_ATTEMPT_MAX, type InboxRow } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { provisionTaskTemp } from "../tasks/taskTemp";
-import { openInWords } from "./crewAppCommands";
+import { withAppCommands } from "./crewAppCommands";
 import type { CrewCore } from "./crewCore";
-import { foldRecoveryText, foldTold, heardFold } from "./crewFolds";
+import { waitsForItsOpen } from "./crewFacts";
+import { type FoldToTell, foldRecoveryText, foldTold, heardFold, returnedFold } from "./crewFolds";
 import { CrewHandover } from "./crewHandover";
 import { crewHostedTools } from "./crewHostedTools";
 import type { InterruptSource, MoveTarget, TaskRuntime } from "./crewRuntime";
@@ -52,7 +66,10 @@ import {
   crewmateRenewedNote,
   crewmateResumeToken,
   crewmateSessionSpec,
+  isUnsavedConversation,
+  unsavedConversation,
 } from "./crewSession";
+import { CrewStops } from "./crewStops";
 import type { ResumeAccount } from "./crewSupervisorOptions";
 import { CrewTurn } from "./crewTurn";
 import { customConnectionGone } from "./customConnection";
@@ -62,8 +79,8 @@ import { keptOn, reopenedOn } from "./reopenedOn";
 import { noteOpenedAt, openOnLane } from "./repairConversations";
 import { foldStandingWords, restartStanding, rowsWithStanding } from "./restartStanding";
 import { restBuilder } from "./restingBuilder";
-import { describeStatus } from "./settleService";
-import { ModelWaitError, NotAcceptedError, OpenedNothingError } from "./taskMoves";
+import { noteSkippedProjectFiles } from "./skippedProjectFiles";
+import { ModelWaitError, NotAcceptedError, notAccepted, OpenedNothingError } from "./taskMoves";
 import { conversationRestartWake } from "./turnWakes";
 import { accountLeftOut, boundLeftOutWait, openUnderApproval, sayLeftOutOnce } from "./useOnHold";
 
@@ -76,8 +93,8 @@ const CODEX_WEB_SEARCH = contractChange("codex-web-search");
 /**
  * A crewmate's session and its conversation (docs/architecture.md section 2):
  * opening it and recording where it runs, reopening it to resume a task,
- * carrying a restart, interrupting and stopping it, letting it go, and the
- * hand-over doors that put files in its folder. Shares the crew's state
+ * carrying a restart, interrupting and stopping it (`CrewStops`), letting it
+ * go, and the hand-over doors that put files in its folder. Shares the crew's state
  * through `CrewCore`.
  */
 /**
@@ -86,7 +103,7 @@ const CODEX_WEB_SEARCH = contractChange("codex-web-search");
  * that names none is not shown to be another.
  */
 function distinctFrom(token: string | undefined, from: string): boolean {
-  return token !== undefined && token !== from && basename(token) !== basename(from);
+  return token !== undefined && token !== from && tokenFileName(token) !== tokenFileName(from);
 }
 
 /**
@@ -121,9 +138,11 @@ export class CrewSessions {
   readonly leftOutUnsaid = new Set<string>();
 
   private readonly handover: CrewHandover;
+  private readonly stops: CrewStops;
 
   constructor(private readonly core: CrewCore) {
     this.handover = new CrewHandover(core, this);
+    this.stops = new CrewStops(core, this);
   }
 
   /** The next crewmate's name: its number counts every crewmate opened since the app started. */
@@ -177,8 +196,13 @@ export class CrewSessions {
       throw new Error(`No backend is registered to serve account "${accountId ?? ""}".`);
     }
     noteOpenedAt(task, crewmate, accountId);
-    return openInWords(this.core.options, task, binding.backend, crewmate, (served) =>
-      this.openBound(task, served, binding, factory, movedTo, beforeOpen),
+    return this.openBound(
+      task,
+      withAppCommands(this.core.options, crewmate),
+      binding,
+      factory,
+      movedTo,
+      beforeOpen,
     );
   }
 
@@ -204,7 +228,9 @@ export class CrewSessions {
       // Every crewmate is told the captain's computers and which one it runs on (INF-992).
       ...this.core.placement.computersFor(crewmate.machineId),
       // Its app reads here are answerable by the quiet check; there, that computer keeps its own.
-      ...(crewmate.machineId === LOCAL_MACHINE_ID ? { openReads: task.openReads } : {}),
+      ...(crewmate.machineId === LOCAL_MACHINE_ID
+        ? { openReads: task.openReads, onDisk: this.core.options.onDisk }
+        : {}),
       // A bare command run through its command tool shows what the channel's would; a computer
       // that runs work builds its own, since a function does not cross to it.
       ...(crewmate.appCommandTool
@@ -224,6 +250,7 @@ export class CrewSessions {
     let runbookSkills: SessionSpec["runbookSkills"];
     let servedRunbooks: SessionSpec["runbooks"];
     if (this.core.options.runbooks) {
+      await this.core.briefs.readProjectFiles(task.id);
       const served = this.core.options.runbooks.crew(
         this.core.briefs.runbookFacts(task.id, briefed.procedure, binding.backend),
         crewServing(policy, this.core.options.computerPolicyOf?.(task.id)),
@@ -260,9 +287,12 @@ export class CrewSessions {
     const spec = this.core.options.sessionSpec
       ? this.core.options.sessionSpec(served, binding)
       : crewmateSessionSpec(this.core.options.paths, served, binding);
+    // Its folders ride its turns, never its prompt, as its tools were bound to them.
+    const { evidenceDir, tempDir, cardBodiesDir } = spec.callbacks ?? served;
+    task.folders = { evidenceDir, tempDir, cardBodiesDir };
     if (
       spec.speed &&
-      (binding.backend === "claude" || (spec.model && spec.model.provider !== "openai-codex"))
+      (binding.backend === "claude" || (spec.model && !speedOfferFor(spec.model.provider)))
     ) {
       const model = spec.model ?? { provider: "anthropic-claude", id: "This model" };
       const requested = await spec.speed.requested(model);
@@ -270,10 +300,15 @@ export class CrewSessions {
         spec.speed.record(model, {
           requested,
           sent: "standard",
-          reason: "this model and account do not offer Codex crew speeds",
+          reason: "this model's provider does not offer that speed",
         });
       delete spec.speed;
     }
+    // What an earlier conversation sent says nothing of this one.
+    task.persistentSent = undefined;
+    // A home ask answers at once; awaiting it anyway would let other work run inside the open.
+    const persistentSettled = this.settlePersistent(spec, binding, crewmate.machineId);
+    if (persistentSettled) await persistentSettled;
     // A fenced session's reads stop at its working copy, so skills staged
     // outside it would be offered and then refused.
     const optedIn = this.core.options.personalResourcesEnabled?.() === true;
@@ -291,27 +326,34 @@ export class CrewSessions {
         sessionPolicy({ approval: crewApproval(crewmate.machineId) }, ownPolicy()).approval;
     if (runbookSkills && !spec.fenced) spec.runbookSkills = runbookSkills;
     if (servedRunbooks) spec.runbooks = servedRunbooks;
+    // A reader runs no command, so nothing of it needs a container.
+    const runsIn = savedRunsIn(this.core.options.tasks.get(task.id)?.runsIn);
+    if (runsIn && !spec.fenced) spec.runsIn = runsIn;
     // A computer that runs work resolves its own (`SessionHost`); a fenced
     // session has no shell to commit from.
     const commitName = this.core.options.commitName;
-    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
+    let opening = async () => spec;
+    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced) {
       spec.shell = await this.core.toolHooks.homeShell(task.id, spec, commitName);
+      const { environments, paths } = this.core.options;
+      opening = () => containedOpen(environments, spec, containedFolders(paths, task.id));
+    }
     if (this.core.disposed()) throw new Error("This computer is stopping.");
+    spec.projectFilesSkipped = (files) => noteSkippedProjectFiles(this.core, task.id, files);
     beforeOpen?.(spec.model);
-    const session = await factory.open(spec);
+    const session = await factory.open(await opening());
     if (spec.personalResources)
       await notePersonalRead(this.core, task.id, crewmate.machineId, !spec.noClaudePluginSkills);
     // Unopenable: the backend could not take the recorded conversation, or
     // it was asked to and opened another one instead - a Claude client with
-    // no transcript for it, an Antigravity program that could not reopen it.
-    // A Pi token is the file Pi opens, so a Pi session never opens another.
+    // no transcript for it, an Antigravity program that could not reopen it,
+    // Pi with no file of that name where it opens (`recordedSession`).
     const asked = spec.shape.turns === "rolling" ? spec.shape.record.resume : undefined;
     const opened = crewmateResumeToken(session.resume());
     const unopenable =
       Boolean(crewmate.resumeToken) &&
       spec.shape.turns === "rolling" &&
-      (!asked ||
-        (asked.backend !== "pi" && opened !== undefined && opened !== crewmateResumeToken(asked)));
+      (!asked || (opened !== undefined && !sameConversation(asked, opened)));
     const carry = () =>
       this.carryRestart(
         task,
@@ -343,7 +385,7 @@ export class CrewSessions {
         : this.core.options.machines?.folders(machine, task.id);
     // A Claude or Antigravity token is not a path. Its durable copy belongs to the computer
     // running the session, not to this computer's copy of the transcript.
-    const file = isAbsolute(token)
+    const file = isFileToken(token)
       ? token
       : folders
         ? join(folders.sessions, `${recordNameOf(token)}.jsonl`)
@@ -398,8 +440,8 @@ export class CrewSessions {
       this.core.options.tasks.note(
         task.id,
         movedTo
-          ? `it moved to a new conversation on ${movedTo}, which cannot reopen its earlier one; the earlier one is kept`
-          : "its earlier conversation could not be reopened, so it starts a fresh one",
+          ? said("recordNoteCrewMovedConversation", { computer: movedTo })
+          : said("recordNoteCrewEarlierConversationUnopenable"),
         { news: true },
       );
     }
@@ -419,6 +461,50 @@ export class CrewSessions {
       );
       this.recordRestart(task.id, task.key, machine, restart);
     }
+  }
+
+  /**
+   * Persistent rides only a Pi conversation on an OpenAI model, on a
+   * computer that sends it (docs/model-lists.md, "Persistent"). Anywhere
+   * else a task that asks for it opens at Max, and the record says why. A
+   * conversation that will send its first request at Persistent says so
+   * from its open (`SessionSpec.persistent.opens`).
+   */
+  private settlePersistent(
+    spec: SessionSpec,
+    binding: SessionBinding,
+    machine: string,
+  ): Promise<void> | undefined {
+    const policy = spec.persistent;
+    if (!policy) return undefined;
+    // i18n-exempt: a stand-in name in a task record note, which is English
+    const model = spec.model ?? { provider: "anthropic-claude", id: "This model" };
+    // i18n-exempt: a reason in a task record note, which is English as every speed reason is
+    const instead =
+      binding.backend !== "pi" || model.provider !== "openai-codex"
+        ? "this model does not offer Persistent"
+        : machine !== LOCAL_MACHINE_ID &&
+            !this.core.options.machines?.listsChange?.(machine, PERSISTENT_REASONING)
+          ? "the computer that runs it must be updated to send Persistent"
+          : undefined;
+    const settle = (ask: PersistentAsk): void => {
+      if (instead) {
+        if (ask)
+          policy.record(model, {
+            sent: "max",
+            ...("until" in ask ? { until: ask.until } : {}),
+            reason: instead,
+          });
+        delete spec.persistent;
+        return;
+      }
+      if (ask && "until" in ask && ask.until > this.core.now() && spec.thinking.level === "max")
+        policy.opens = true;
+    };
+    const asked = policy.ask(model);
+    if (asked instanceof Promise) return asked.then(settle);
+    settle(asked);
+    return undefined;
   }
 
   /**
@@ -447,17 +533,17 @@ export class CrewSessions {
     // restarted turn serves it current (`refreshReview`), so the wake keeps only
     // the sections after it - the basis, the reviewed plan, policies - and the
     // reviewer reads each once.
-    // Its kept prompt was served in the words of the conversation it opened
-    // in, which a restart can record before this one's runtime holds them.
     const prompt =
       record && this.core.reviewBuilderOf(record)
-        ? (["tools", "commands"] as const)
-            .map((words) => renderKeptAppToolMentions(record.prompt, words))
-            .find((rendered) => served?.startsWith(rendered))
+        ? renderSavedAppToolMentions(record.prompt)
         : undefined;
-    const review = prompt !== undefined;
-    const brief = prompt !== undefined ? served?.slice(prompt.length).trimStart() : served;
+    const review = prompt !== undefined && served?.startsWith(prompt) === true;
+    const brief = review ? served?.slice(prompt.length).trimStart() : served;
     const earlier = this.savedConversation(taskId, machine, restart.from);
+    // Known here for a restart whose open may wait or fail, leaving the lane's sweep to serve it.
+    // Any other cuts no work by itself, a move of an idle task included: `CrewLane` marks
+    // the one whose work was stopped for it.
+    const carriesOn = waitsForItsOpen(restart) && !this.core.options.tasks.turns.waitStands(taskId);
     this.core.options.inbox.enqueueWake(
       taskId,
       conversationRestartWake({
@@ -466,6 +552,7 @@ export class CrewSessions {
         ...(brief ? { brief } : {}),
         ...(review ? { reviewRest: true as const } : {}),
         ...(earlier ? { earlier } : {}),
+        ...(carriesOn ? { carriesOn: true as const } : {}),
       }),
       "agent",
       taskId,
@@ -550,15 +637,27 @@ export class CrewSessions {
    * conversation's resume token until an input telling it is read, so a
    * reopen still tells it; one in a turn that goes on, or whose backend
    * cannot say, is steered into that turn at once.
+   *
+   * Pi folds and sends a refused request again once per input it reads
+   * (`_overflowRecoveryAttempted`), and a steered line is such an input. A
+   * line after each of its retry folds would let a turn that never fits fold
+   * without end (#1509), so after one retry fold's line the next retry fold
+   * is told on the next input, until the crewmate's own tool call shows a
+   * reply got through.
    */
   hearFold(task: TaskRuntime, event: SessionEvent): void {
+    if (event.type === "tool_start" && !isProgressTool(event.toolName))
+      task.retryFoldSteered = undefined;
     const before = task.fold;
     task.fold = heardFold(before, event, task.session?.sessionId);
     if (task.fold === before) return;
     const token = this.core.options.tasks.get(task.id)?.sessionFile;
     if (event.type === "context_compacted") {
       if (token) this.core.options.tasks.turns.holdFold(task.id, token);
-      if (event.turn !== undefined) this.core.steer.steerFold(task);
+      if (event.turn !== undefined && !(event.retry && task.retryFoldSteered)) {
+        if (event.retry) task.retryFoldSteered = true;
+        this.core.steer.steerFold(task);
+      }
     } else if (!task.fold) {
       task.foldSteer = undefined;
       if (token) this.core.options.tasks.turns.foldTold(task.id, token);
@@ -566,14 +665,27 @@ export class CrewSessions {
   }
 
   /**
+   * The prompt that told `told` came back unread: the next input tells that fold again, and the
+   * record holds it again when a request had cleared it, so a reopen tells it too.
+   */
+  returnFold(task: TaskRuntime, told: FoldToTell): void {
+    if (told.conversation !== task.session?.sessionId) return;
+    const cleared = task.fold === undefined;
+    task.fold = returnedFold(task.fold, told);
+    const token = cleared ? this.core.options.tasks.get(task.id)?.sessionFile : undefined;
+    if (token) this.core.options.tasks.turns.holdFold(task.id, token);
+  }
+
+  /**
    * Where the conversation `token` names is saved on the computer it runs
    * on, when that is known: on this Mac only once the file is there.
    */
   savedConversation(taskId: string, machine: string, token: string): string | undefined {
+    if (isUnsavedConversation(token)) return undefined;
     // A Pi conversation's token is its file; a Claude or Antigravity one's
     // names the app's record in the task's sessions folder.
     const named = (dir: string) =>
-      isAbsolute(token) ? token : join(dir, `${recordNameOf(token)}.jsonl`);
+      isFileToken(token) ? token : join(dir, `${recordNameOf(token)}.jsonl`);
     if (machine === LOCAL_MACHINE_ID) {
       const path = named(crewmateSessionsDir(this.core.options.paths, taskId));
       return existsSync(path) ? path : undefined;
@@ -596,14 +708,7 @@ export class CrewSessions {
       const facts = row.facts;
       if (facts?.kind !== "conversation-restart") continue;
       const restart = facts.restart;
-      if (
-        (restart.changed === "context" ||
-          restart.changed === "refused" ||
-          restart.changed === "crashed" ||
-          restart.changed === "repair") &&
-        restart.from === record.sessionFile
-      )
-        return restart;
+      if (waitsForItsOpen(restart) && restart.from === record.sessionFile) return restart;
     }
     return undefined;
   }
@@ -708,18 +813,42 @@ export class CrewSessions {
    * open, and two wakes after a restart each ask. A move or a restart waits
    * for an open under way, whose crewmate it let go (`openResumed`). A switch
    * to another model a quit kept from its turn's end runs first, opening the
-   * conversation itself (docs/task-record.md).
+   * conversation itself (docs/task-record.md). Every open passes the stay's
+   * conversation door as `actor` (docs/helper/stay-holder.md): while
+   * a move holds the stay it waits behind it or is refused (`StayRefused`),
+   * as the actor's row says.
    */
-  resumeTask(taskId: string, move?: MoveTarget, restart?: CrewmateRestart): Promise<TaskRuntime> {
+  resumeTask(
+    taskId: string,
+    actor: StayActor,
+    move?: MoveTarget,
+    restart?: CrewmateRestart,
+  ): Promise<TaskRuntime> {
     const replaces = move !== undefined || restart !== undefined;
     const opening = this.resuming.get(taskId);
     if (opening && !replaces) return opening;
     const live = this.core.tasks.get(taskId);
     if (!opening && !replaces && live?.session && !live.turn.closing) return Promise.resolve(live);
     const ran = replaces || live ? undefined : this.core.moves.switchBeforeOpen(taskId);
-    if (ran) return ran.then(() => this.core.tasks.get(taskId) ?? this.resumeTask(taskId));
-    const open = () =>
-      openOnLane(this.core, taskId, { move, restart }, (m, r) => this.openResumed(taskId, m, r));
+    if (ran) return ran.then(() => this.core.tasks.get(taskId) ?? this.resumeTask(taskId, actor));
+    const stays = this.core.options.tasks.stays;
+    const open = async (): Promise<TaskRuntime> => {
+      for (;;) {
+        // An open stay passes in this turn, so a switch to a named model on the first mate's
+        // computer can register its crewmate before this returns; any other open waits on the way.
+        const met = stays.door(taskId, actor);
+        const door = met.kind === "wait" ? await stays.enter(taskId, actor) : met;
+        if (door.kind !== "pass") throw new StayRefused(door);
+        try {
+          return await openOnLane(this.core, taskId, { move, restart }, (m, r) =>
+            this.openResumed(taskId, actor, m, r),
+          );
+        } catch (caught) {
+          // A move took the stay before the crewmate was registered: wait behind it, then open.
+          if (!(caught instanceof StayRefused && caught.answer.kind === "wait")) throw caught;
+        }
+      }
+    };
     const resuming = opening ? opening.then(open, open) : open();
     this.resuming.set(taskId, resuming);
     const opened = () => {
@@ -731,6 +860,7 @@ export class CrewSessions {
 
   private async openResumed(
     taskId: string,
+    actor: StayActor,
     move?: MoveTarget,
     restart?: CrewmateRestart,
     /** The computer answered that it holds no conversation to reattach to. */
@@ -761,6 +891,17 @@ export class CrewSessions {
             changed: "computer",
             to: this.core.moves.computerName(this.core.moves.computerOf(record)),
             ...(moved?.joined ? { joined: true as const } : {}),
+            ...(moved && !moved.away && !moved.joined
+              ? {
+                  // The crewmate now runs elsewhere, so the first mate's computer is never "this computer" to it.
+                  left: {
+                    ...(moved.from === RUNS_ON_THIS_MAC
+                      ? { on: HOME.the, home: true as const }
+                      : { on: this.core.moves.computerName(moved.from) }),
+                    ...(record.runsIn ? { inContainer: true as const } : {}),
+                  },
+                }
+              : {}),
             ...(moved?.away
               ? {
                   leftBehind: {
@@ -771,7 +912,7 @@ export class CrewSessions {
               : {}),
           }
         : undefined);
-    if (!record.sessionFile) {
+    if (!TaskService.canOpen(record) && !record.sessionFile) {
       throw new Error(`Task ${taskId} has no session to resume. Spawn a follow-up instead.`);
     }
     // A context or refusal restart is kept on its lane before anything can
@@ -814,11 +955,15 @@ export class CrewSessions {
       machine !== LOCAL_MACHINE_ID &&
       !refusedThere &&
       this.core.options.machines?.reattachOnly?.(machine) === true;
+    // The record names no conversation and none is asked for there, so this opens the task's own
+    // new one, never one a computer that runs work still holds.
+    const unsaved = !record.sessionFile && !fresh && !reattaching;
     // An older computer's open may reattach to a conversation open there,
     // or open it again on the model it had: a removed model waits instead.
     const attach =
       !known &&
       !reattaching &&
+      !unsaved &&
       !refusedThere &&
       machine !== LOCAL_MACHINE_ID &&
       !fresh &&
@@ -957,6 +1102,11 @@ export class CrewSessions {
     // only reattaches to what is held there. A move's, and an older
     // computer's, which may reattach or open anew, are checked as new.
     const creation = !reattaching;
+    // Asked again with nothing awaited before the crewmate is registered: this
+    // open waited for its turn and its readings, and a move sees no crewmate
+    // to wait for until then, so it may have taken the stay meanwhile.
+    const door = this.core.options.tasks.stays.door(record.id, actor);
+    if (door.kind !== "pass") throw new StayRefused(door);
     // One opened anew on a computer that runs work is marked refused there
     // before it is asked, so a quit or a failure before it is accepted
     // leaves nothing the next open reattaches to (`refusedThere`).
@@ -972,8 +1122,10 @@ export class CrewSessions {
           taskId: record.id,
           machineId: machine,
           cwd,
-          ...(fresh || move?.fresh ? {} : { resumeToken: record.sessionFile }),
-          ...(restarting || move?.fresh ? { fresh: true } : {}),
+          ...(fresh || move?.fresh || !record.sessionFile
+            ? {}
+            : { resumeToken: record.sessionFile }),
+          ...(restarting || move?.fresh || unsaved ? { fresh: true } : {}),
           ...(reattaching ? { reattach: true } : {}),
           ...asked,
           ...this.core.toolHooks.crewmateHooks(task, livePersonal),
@@ -1003,14 +1155,14 @@ export class CrewSessions {
         this.core.updates.waitForUpdate(record.id, behind);
       // Nothing is held there: a new conversation opens, routed first.
       if (reattaching && caught instanceof NeedsNewConversation)
-        return this.openResumed(taskId, move, restart, true);
+        return this.openResumed(taskId, actor, move, restart, true);
       // A routed open that surely opened nothing - it failed here, or its
       // computer answered that it left nothing new there - passes that model
       // and account over, and routes among the rest with no delivery spent.
       const nothing = machine === LOCAL_MACHINE_ID || caught instanceof NothingOpenedThere;
       if (rerouted && !superseded() && nothing) {
         rerouted.passOver();
-        return this.openResumed(taskId, move, restart, known);
+        return this.openResumed(taskId, actor, move, restart, known);
       }
       if (superseded()) throw caught;
       // One on a model it keeps gives its work back unspent all the same.
@@ -1024,10 +1176,9 @@ export class CrewSessions {
       // Any other may have opened there - its computer went before it
       // answered, or its answer could not be read: what it may hold stays
       // refused until an open there is accepted, and no words went.
-      throw new NotAcceptedError(caught instanceof Error ? caught.message : String(caught), {
-        cause: caught,
-      });
+      throw notAccepted(caught);
     }
+    await conversationTurn(record.id);
     // The conversation takes no words until it is accepted: no steer, lane
     // sweep or turn reaches it before (`task.session` is unset). One that is
     // not accepted, or whose check failed, is let go with its runtime.
@@ -1075,13 +1226,11 @@ export class CrewSessions {
       // A check that could not finish accepted nothing: no words went.
       refuse();
       if (caught instanceof ModelWaitError || caught instanceof NotAcceptedError) throw caught;
-      throw new NotAcceptedError(caught instanceof Error ? caught.message : String(caught), {
-        cause: caught,
-      });
+      throw notAccepted(caught);
     }
     if (verdict !== "committed") {
       refuse();
-      if (verdict === "again") return this.openResumed(taskId, move, restart, known);
+      if (verdict === "again") return this.openResumed(taskId, actor, move, restart, known);
       if (verdict === "elsewhere") {
         throw new NotAcceptedError(
           "This task's conversation opened on another model or conversation than it asked, so it takes no words.",
@@ -1105,6 +1254,18 @@ export class CrewSessions {
     }
     this.endIfLetGo(task);
     this.acceptOpened(session);
+    // One restart still waiting on the lane already says it.
+    const told = this.core.options.inbox
+      .allFor(record.id)
+      .some((row) => row.facts?.kind === "conversation-restart");
+    if (unsaved && !told)
+      this.carryRestart(
+        task,
+        machine,
+        session,
+        unsavedConversation(this.core.now()),
+        target?.providerName,
+      );
     this.core.moves.openedThere(record.id);
     // Every open reads the task's own effort: one that opened at an effort
     // change still waiting spends it, so the turn's end reopens nothing more.
@@ -1184,165 +1345,15 @@ export class CrewSessions {
     throw new Error("This task's crewmate was let go while its conversation opened.");
   }
 
-  /**
-   * The lifecycle control plane (interrupt_crewmate, the Firstmate's tool;
-   * the shell's abort is a cancel). An interrupt's receipt is a feed line:
-   * the tool that asked for it already said it happened. `approvalEnded`
-   * says this stop is what revoked the kept merge approval.
-   */
-  async interruptCrewmate(
+  interruptCrewmate(
     taskId: string,
     mode: "interrupt" | "cancel",
-    source: InterruptSource = { actor: "firstmate", via: "tool", decision: null },
+    source?: InterruptSource,
     closingSentence?: string,
   ): Promise<{ approvalEnded?: true }> {
-    const ended = (revoked: boolean) => (revoked ? { approvalEnded: true as const } : {});
-    if (mode !== "cancel" || !closingSentence)
-      return ended(await this.interruptOnce(taskId, mode, source));
-    // The first mate's cancel carries its sentence to the close it brings
-    // about, now or when the stopped turn ends (INF-547), keyed by the
-    // record the close names.
-    const id = this.core.options.tasks.resolve(taskId)?.id ?? taskId;
-    this.core.settling.closing.expectClosingSentence(id, closingSentence);
-    let revoked: boolean;
-    try {
-      revoked = await this.interruptOnce(taskId, mode, source);
-    } catch (caught) {
-      this.core.settling.closing.forgetClosingSentence(id);
-      throw caught;
-    }
-    // With no turn left to end, no later close will take it.
-    if (!this.core.tasks.has(id)) this.core.settling.closing.forgetClosingSentence(id);
-    return ended(revoked);
+    return this.stops.interruptCrewmate(taskId, mode, source, closingSentence);
   }
 
-  /** True when this stop or cancel is what revoked the task's kept merge approval. */
-  private async interruptOnce(
-    taskId: string,
-    mode: "interrupt" | "cancel",
-    source: InterruptSource,
-  ): Promise<boolean> {
-    let revoked = false;
-    const note = (effect: InterruptEventData["effect"], error?: string) => {
-      if (this.recordInterrupt(taskId, mode, source, effect, error)) revoked = true;
-    };
-    await this.stopOrCancel(taskId, mode, source, note);
-    return revoked;
-  }
-
-  private async stopOrCancel(
-    taskId: string,
-    mode: "interrupt" | "cancel",
-    source: InterruptSource,
-    note: (effect: InterruptEventData["effect"], error?: string) => void,
-  ): Promise<void> {
-    // A start that runs behind the first mate's answer (INF-3060) has no
-    // crewmate to stop until it has run: the stop or cancel waits for it,
-    // then reaches the crewmate it started, or the record it left.
-    const id = this.core.options.tasks.resolve(taskId)?.id ?? taskId;
-    // What an earlier send let through waits for Start or the next send (`CrewFacts.admit`).
-    this.core.facts.revokeSends(id);
-    const behind = this.core.starts.startingBehind(id);
-    if (behind && !this.core.tasks.get(taskId)) await behind.catch(() => undefined);
-    const task = this.core.tasks.get(taskId);
-    // A stop or a cancel reaches the crewmate: its spark flies first.
-    this.core.steer.announceReach(taskId);
-    if (!task) {
-      const record = this.core.options.tasks.get(taskId);
-      if (!record) throw new Error(`Unknown task "${taskId}".`);
-      // Already-closed work must not be relabelled cancelled (a second
-      // cancel on a done row, including after a merge).
-      if (record.status === "done") {
-        note("already-done");
-        return;
-      }
-      if (TaskService.isResumable(record)) {
-        if (mode === "cancel") {
-          note("cancelled-record");
-          // A crewmate never cancels: its one interrupt is a review's stop.
-          const actor = source.actor === "crewmate" ? "host" : source.actor;
-          this.core.settling.closing.closeRecord(record.id, "cancelled", undefined, actor);
-          this.core.options.broadcastEvent({
-            type: "task_finished",
-            taskId,
-            status: "cancelled",
-            title: record.title,
-          });
-          this.core.facts.broadcastCrewCounts();
-          // As `finish` does: the record may be what a queued row, or an
-          // active task's wait (FI3-250), is waiting on.
-          void this.core.watch.sweepGates(this.core.now());
-        } else {
-          note("no-turn");
-        }
-        return;
-      }
-      throw new Error(`Task ${taskId} is already ${describeStatus(record)}.`);
-    }
-    if (mode === "cancel") {
-      if (!task.turn.busy) {
-        note("cancelled-idle");
-        this.finish(task, "cancelled");
-      } else if (!task.session) {
-        task.turn.request("cancel");
-        note("no-turn");
-      } else {
-        note("requested");
-        const undo = task.turn.request("cancel");
-        try {
-          await task.session.abort();
-          note("aborted-turn");
-        } catch (caught) {
-          undo();
-          const error = caught instanceof Error ? caught.message : String(caught);
-          note("abort-failed", error);
-          throw caught;
-        }
-        // An abort asks the turn to stop; it never promises the turn ends.
-        // A Claude client answers the steers it still holds in a turn of its
-        // own, and a turn on another computer may never report its end, so
-        // waiting for that end left a cancelled task running. The cancel
-        // ends the task here, as a settle's stop does; the turn's own end,
-        // whenever it comes, finds it gone (`finish`).
-        this.finish(task, "cancelled");
-      }
-      return;
-    }
-    if (task.turn.busy && !task.turn.running) {
-      task.turn.request("stop");
-      note("requested");
-      return;
-    }
-    if (task.turn.busy) {
-      if (!task.session) {
-        note("no-turn");
-        return;
-      }
-      note("requested");
-      const undo = task.turn.request("stop");
-      // Read before the abort: the turn it ends may hand its next one in at once.
-      const quiet = task.quietLevel > 0;
-      try {
-        await task.session.abort();
-        note("aborted-turn");
-        // A turn stopped after its quiet check counts toward the next quiet
-        // wake's account, until the crewmate is at work again (`CrewToolHooks`).
-        if (quiet) task.quietStops = (task.quietStops ?? 0) + 1;
-        // A stop that found nothing running leaves no end to wait for: the
-        // live session is asked at once (INF-2332).
-        this.core.turns.confirmTurn(task);
-      } catch (caught) {
-        undo();
-        const error = caught instanceof Error ? caught.message : String(caught);
-        note("abort-failed", error);
-        throw caught;
-      }
-      return;
-    }
-    note("no-turn");
-  }
-
-  /** The interrupt request or outcome's timeline event (R2 forward capture). */
   recordInterrupt(
     taskId: string,
     mode: "interrupt" | "cancel",
@@ -1350,133 +1361,15 @@ export class CrewSessions {
     effect: InterruptEventData["effect"],
     error?: string,
   ): boolean {
-    // An interruption withdraws the captain's kept merge approval (FI3-304), save a move
-    // back to the backlog (INF-2114: a merge needs no turn) and Switch now, whose work carries on.
-    const revoked =
-      !source.backlog &&
-      !source.switching &&
-      this.core.settling.approvals.revokeMergeAuthorization(
-        taskId,
-        source.actor === "captain"
-          ? "the captain interrupted the crewmate"
-          : "the first mate interrupted the crewmate",
-      );
-    try {
-      this.core.options.tasks.turns.recordInterrupt(taskId, {
-        actor: source.actor,
-        mode,
-        effect,
-        via: source.via,
-        decision: source.decision,
-        error,
-        ...(source.panel ? { panel: source.panel } : {}),
-        ...(source.backlog ? { backlog: true as const } : {}),
-      });
-    } catch (caught) {
-      console.warn("[crew] interrupt capture failed:", caught);
-    }
-    return revoked;
+    return this.stops.recordInterrupt(taskId, mode, source, effect, error);
   }
 
   finish(task: TaskRuntime, status: "cancelled" | "failed", error?: string): void {
-    // The turn a settle stopped ends before or after that settle's close,
-    // as its backend goes. Either way the close keeps its own reason and
-    // hands on what it carries - the captain's choice on an answer reaches
-    // the first mate - so this end neither closes the record cancelled nor
-    // purges what is queued about it (INF-721: a choice outranks a cancel).
-    // The settle releases the runtime once the abort returns.
-    if (task.turn.end === "settle") return;
-    // A runtime no longer in the crew has ended already: a cancel ended it
-    // when its abort returned, before the turn it stopped came to an end.
-    // Ending it again would announce a second finish, and could close or
-    // purge what a runtime now holding its place carries.
-    if (this.core.tasks.get(task.id) !== task) return;
-    // A finished task's background jobs die with it, quietly (R2).
-    this.core.options.killJobs?.(task.id);
-    // This is a terminal close, not an idle boundary: closeRecord retires
-    // its cards without presenting work the captain can no longer answer.
-    // Rows the final turn consumed reached the transcript; they are not
-    // "never delivered" even when that turn failed - the failure op above
-    // already reports it. What was still waiting on the lane is, and so is
-    // a steer the session accepted that no turn took in.
-    const unread = task.turn.running
-      ? this.core.turns.undeliveredSteerRows(task)
-      : [...task.turn.rows];
-    if (task.session?.hasUnreadPrompt?.()) unread.push(...task.turn.promptRows());
-    const rows = task.turn.takeRows();
-    if (rows.length > 0) {
-      this.core.options.inbox.ack(rows.filter((id) => !unread.includes(id)));
-      this.core.options.inbox.reparkUndelivered(unread);
-    }
-    const undeliveredRows = this.core.options.inbox.allFor(task.id);
-    if (undeliveredRows.length > 0) {
-      // The task ended before its recorded guidance could become a turn.
-      // Saying so is the whole point of recording it visibly - on the task's
-      // own timeline, which keeps the guidance, and as one feed line; never
-      // a Firstmate wake about a task that is closing (WI-5).
-      this.core.watch.recordUndeliveredGuidance(
-        task.id,
-        task.title,
-        `the task ${status} first`,
-        undeliveredRows,
-      );
-    }
-    this.releaseSession(task, true);
-    this.core.tasks.delete(task.id);
-    this.core.settling.locks.turnEnded(task.id);
-    this.core.options.personal?.endLiveTask(task.id);
-    // A record another close already ended keeps its own reason; the turn's
-    // end must not relabel it. Either way nothing queued about the task
-    // survives.
-    const record = this.core.options.tasks.get(task.id);
-    if (record && (record.status === "open" || record.status === "active")) {
-      // A typed backend's session failure has no class: it is never read as
-      // a sign-in or an allowance from its words (a client exit is a session
-      // failure, docs/quota.md "Typed cut-offs").
-      const typed = task.session?.controlProfile.failureSignals === "typed" ? {} : undefined;
-      this.core.settling.closing.closeRecord(task.id, status, error, "host", typed);
-    } else {
-      this.core.options.inbox.purgeTask(task.id);
-    }
-    if (status === "failed") {
-      // After the purge and straight to the Firstmate: the task is closed,
-      // so a triage wake would be set aside unread (WI-2), and a terminal
-      // failure is the captain's to hear.
-      const merged = mergingClose(this.core.options.tasks.get(task.id)?.closedReason);
-      this.core.hooks().notifyOp(
-        {
-          facts: {
-            kind: "task-failed",
-            task: { id: task.id, title: task.title },
-            error: capWithOverflow(error ?? "unknown error", "task-failed"),
-            ...(merged ? { merged: true as const } : {}),
-          },
-        },
-        "agent",
-        task.id,
-      );
-    }
-    this.core.options.broadcastEvent({
-      type: "task_finished",
-      taskId: task.id,
-      status,
-      title: task.title,
-      ...(error ? { error } : {}),
-    });
-    this.core.facts.broadcastCrewCounts();
-    // A finished task may be the gate a queued row waits on (R1).
-    void this.core.watch.sweepGates(this.core.now());
+    this.stops.finish(task, status, error);
   }
 
   stopRuntime(taskId: string): Promise<void> | undefined {
-    const runtime = this.core.tasks.get(taskId);
-    if (!runtime) return undefined;
-    runtime.turn.request("settle");
-    return (async () => {
-      await runtime.session?.abort().catch(() => {});
-      this.releaseSession(runtime, true);
-      this.core.tasks.delete(taskId);
-    })();
+    return this.stops.stopRuntime(taskId);
   }
 
   /**
@@ -1499,9 +1392,13 @@ export class CrewSessions {
   private disposeSession(runtime: TaskRuntime, ended = false): void {
     const session = runtime.session;
     // A copy replaced by an update waits for every client to be gone, so
-    // each conversation is written down before the new copy reads it.
-    if (session?.isStreaming() || (session && this.core.updates.savedHere())) {
+    // each conversation is written down before the new copy reads it. A
+    // quit also waits for how each background task of the client ended.
+    const ending = this.core.jobEnds.clientEnding(runtime.id);
+    if (session && (session.isStreaming() || ending || this.core.updates.savedHere())) {
       const unsubscribe = session.subscribe((event) => {
+        if (ending && event.type === "background_work_changed")
+          this.core.jobEnds.clientNamed(runtime.id, event.tasks);
         if (event.type === "turn_end" || event.type === "tool_end") {
           if (event.usage) this.core.turns.recordUsage(runtime, event.usage);
           if (event.observed) this.core.turns.recordUsage(runtime, event.observed, true);
@@ -1598,7 +1495,7 @@ export class CrewSessions {
       {
         ...this.facts(runtime),
         jobs: (runtime.clientJobs ?? 0) + (options.hasRunningJobs?.(runtime.id) === true ? 1 : 0),
-        waiting: options.inbox.deliverable(runtime.id, INBOX_ATTEMPT_MAX).length,
+        waiting: options.inbox.hasDeliverable(runtime.id, INBOX_ATTEMPT_MAX) ? 1 : 0,
       },
       true,
     );
@@ -1642,93 +1539,16 @@ export class CrewSessions {
     );
   }
 
-  /** Disconnect preserves task/session history and stops this account's work only. */
-  async disconnectAccount(accountId: string): Promise<void> {
-    const matching = [...this.core.tasks.values()].filter((task) => task.accountId === accountId);
-    for (const task of matching) {
-      this.core.options.killJobs?.(task.id);
-      await this.interruptCrewmate(task.id, "interrupt", {
-        actor: "captain",
-        via: "shell",
-        decision: null,
-      });
-    }
+  disconnectAccount(accountId: string): Promise<void> {
+    return this.stops.disconnectAccount(accountId);
   }
 
-  /** The shell's abort: the captain cancelling directly, not through the Firstmate. */
-  async abort(taskId: string): Promise<void> {
-    await this.interruptCrewmate(taskId, "cancel", {
-      actor: "captain",
-      via: "shell",
-      decision: null,
-    }).catch(() => {});
+  abort(taskId: string): Promise<void> {
+    return this.stops.abort(taskId);
   }
 
-  /**
-   * A computer that runs work is being removed (docs/devices.md, "Remove"):
-   * each task started there stops, as the captain's Stop stops one, and
-   * this resolves once each one's record is closed. One whose computer is
-   * out of reach cannot end its turn there, so it stops here at once, and
-   * so does one still open after `boundMs`. A task that has not started
-   * follows its project instead (`TaskPlacement.projectMoved`), and one the
-   * captain said runs there follows its parent's or its project's again.
-   */
-  async stopTasksOn(deviceId: string, boundMs = 60_000): Promise<void> {
-    for (const taskId of this.core.options.tasks.placement.forgetRunsOn(deviceId))
-      this.core.placement.runsOnChanged(taskId);
-    const source: InterruptSource = { actor: "captain", via: "shell", decision: null };
-    const started = this.core.options.tasks
-      .listLive()
-      .filter(
-        (record) =>
-          record.deviceId === deviceId &&
-          Boolean(
-            record.placement ||
-              record.branch ||
-              record.sessionFile ||
-              this.core.tasks.has(record.id),
-          ),
-      )
-      .map((record) => record.id);
-    const stopHere = (taskId: string) => {
-      const task = this.core.tasks.get(taskId);
-      if (!task) {
-        const record = this.core.options.tasks.get(taskId);
-        if (record?.placement && !TaskService.isClosed(record))
-          this.core.settling.closing.closeRecord(taskId, "cancelled", undefined, "captain");
-        return;
-      }
-      this.recordInterrupt(taskId, "cancel", source, "requested");
-      this.finish(task, "cancelled");
-    };
-    for (const taskId of started) {
-      if (this.core.tasks.has(taskId) && this.core.facts.outOfReach(taskId)) {
-        stopHere(taskId);
-        continue;
-      }
-      await this.interruptCrewmate(taskId, "cancel", source).catch(() => stopHere(taskId));
-    }
-    const open = () =>
-      started.filter((taskId) => {
-        const record = this.core.options.tasks.get(taskId);
-        return record !== undefined && !TaskService.isClosed(record);
-      });
-    if (open().length === 0) return;
-    await new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        off();
-        resolve();
-      };
-      const off = this.core.options.tasks.onChange(() => {
-        if (open().length === 0) done();
-      });
-      const timer = setTimeout(() => {
-        for (const taskId of open()) stopHere(taskId);
-        done();
-      }, boundMs);
-      timer.unref?.();
-    });
+  stopTasksOn(deviceId: string, boundMs?: number): Promise<void> {
+    return this.stops.stopTasksOn(deviceId, boundMs);
   }
 }
 
@@ -1737,4 +1557,15 @@ export function retiredResumeText(taskId: string, provider: string): string {
     // i18n-exempt: served to the first mate, a model
     return `Task ${taskId} ran on ${catalogEntry(provider)?.name ?? provider}, which Infinitary has turned off for now, so its session cannot be resumed. Spawn a follow-up crewmate instead.`;
   return `Task ${taskId} ran on a subscription Infinitary no longer offers, so its session cannot be resumed. Spawn a follow-up crewmate instead.`;
+}
+
+/**
+ * Whether `opened` is the conversation `asked` named. A Pi file is named by
+ * its file name alone: a computer that runs work reopens it from its own
+ * sessions folder (`SessionHostOpen`), whose path may differ from the
+ * recorded one, and Pi names a new conversation's file anew.
+ */
+function sameConversation(asked: SessionResume, opened: string): boolean {
+  if (asked.backend !== "pi") return opened === crewmateResumeToken(asked);
+  return tokenFileName(opened) === tokenFileName(asked.sessionFile);
 }

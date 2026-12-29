@@ -69,8 +69,8 @@ test("Suggest tags in an empty Tags box asks the first mate by keys, with the pr
     await pressKey(projectsTab, "Enter");
     await pressKey(projectLine(page, SUGGEST_TAGS_PROJECT.id).getByRole("button"), "Enter");
     await expect(tagsBox).toBeVisible();
-    await expect(tagsBox.locator("[data-tag-suggest-line]")).toHaveText(
-      m.settingsProjectsTagsSuggestHint(),
+    await expect(tagsBox.locator("[data-info-mark]")).toHaveAccessibleName(
+      `${m.settingsProjectsTagsEmpty()} ${m.settingsProjectsTagsSuggestHint()}`,
     );
     await expect(suggest).toHaveAccessibleName(m.settingsProjectsTagsSuggest());
     await pressKey(tagsBox.locator("[data-tag-add]"), "Shift+Tab");

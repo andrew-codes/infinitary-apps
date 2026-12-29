@@ -5,6 +5,7 @@ import { Server as NetServer, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { socketPeerAddress } from "../tailscale/callerTag";
 import type { PairedDevices } from "./connectionTypes";
+import { listenPastStarts } from "./listenPastStarts";
 import { checkWhileWaiting, REQUEST_CHECKS_IDLE_MS } from "./requestChecks";
 
 // TLS 1.3 only, with the key it is given - the home's own for devices,
@@ -12,10 +13,13 @@ import { checkWhileWaiting, REQUEST_CHECKS_IDLE_MS } from "./requestChecks";
 // loopback: a device checks the key before it sends anything, and
 // shows its own, which pairing reads. No session is resumed, so every
 // connection shows both keys again.
-const tlsWith = (identity: { key: string; cert: string }) => ({
+// The local door asks for no client key: its folder's key admits, and
+// macOS's curl (LibreSSL 3.3.6), which infinitary-axi dials it with, ends
+// the handshake with a decode error when OpenSSL 4 (Node 26) asks for one.
+const tlsWith = (identity: { key: string; cert: string }, asksClientKey: boolean) => ({
   key: identity.key,
   cert: identity.cert,
-  requestCert: true,
+  requestCert: asksClientKey,
   rejectUnauthorized: false,
   secureOptions: cryptoConstants.SSL_OP_NO_TICKET,
   minVersion: "TLSv1.3" as const,
@@ -56,7 +60,7 @@ export async function bindConnectionListener({
   // and the socket is handed to the TLS listener that shows that key.
   const choosing = devices?.identityFor;
   const serve = (shown: { key: string; cert: string }) => {
-    const made = createServer(tlsWith(shown), (req, response) => {
+    const made = createServer(tlsWith(shown, devices !== undefined), (req, response) => {
       if (devices && remoteOff()) req.socket.destroy();
       else request(req, response);
     });
@@ -109,13 +113,16 @@ export async function bindConnectionListener({
     });
     server.once("close", () => remoteServers.delete(server));
   }
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen({ host, port: at }, () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
+  await listenPastStarts(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen({ host, port: at }, () => {
+          server.off("error", reject);
+          resolve();
+        });
+      }),
+  );
   remoteServers?.add(server);
   const where = server.address();
   return { server, port: where && typeof where === "object" ? where.port : at };

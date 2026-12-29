@@ -135,7 +135,7 @@ private fun VoteRow(vote: PhoneCardLinks.Counted) {
     val palette = LocalPalette.current
     Column(Modifier.fillMaxWidth().testTag("link-input-vote"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(vote.label, style = PhoneFonts.body, color = palette.text, modifier = Modifier.weight(1f))
+            Text(vote.label, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text, modifier = Modifier.weight(1f))
             Text(PhoneCardLinks.number(vote.count), style = PhoneFonts.mono, color = palette.text)
         }
         if (vote.voters.isNotEmpty()) Text(PhoneCardLinks.votersWords(vote.voters), style = PhoneFonts.caption, color = palette.secondary)
@@ -181,6 +181,6 @@ private fun NoteText(note: PhoneCardLinks.Note) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(PhoneCardLinks.voterWords(note.voter), style = PhoneFonts.subheadline, fontWeight = FontWeight.Medium, color = palette.text,
             modifier = Modifier.testTag("link-input-voter"))
-        Text(note.text, style = PhoneFonts.body, color = palette.text, modifier = Modifier.testTag("link-input-text"))
+        Text(note.text, style = PhoneFonts.body.ownDirectionFromLeading(), color = palette.text, modifier = Modifier.testTag("link-input-text"))
     }
 }

@@ -1,0 +1,13 @@
+{
+  "terminalStepClose": "Výsledek je na kartě kroku. Toto okno zavřete stisknutím klávesy Return.",
+  "terminalStepCommand": "Příkaz přesně tak, jak se spustí:",
+  "terminalStepExited": "Hotovo. Návratový kód:",
+  "terminalStepFolder": "Složka: {folder}",
+  "terminalStepFolderEdits": "Tato složka obsahuje necommitnuté úpravy, takže se nic nespustilo.",
+  "terminalStepFolderMissing": "Tato složka tu není, takže se nic nespustilo.",
+  "terminalStepFolderVersion": "Tato složka je na jiné verzi, takže se nic nespustilo. Je na verzi:",
+  "terminalStepFrom": "Z vašeho kroku: {title}",
+  "terminalStepNotRun": "Před klávesou Return bylo napsáno něco jiného, takže se nic nespustilo.",
+  "terminalStepPress": "Stisknutím klávesy Return ho spustíte, zavřením tohoto okna ho zrušíte.",
+  "terminalStepVersion": "Na verzi {version}, bez necommitnutých změn."
+}

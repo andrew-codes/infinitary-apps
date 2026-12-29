@@ -36,10 +36,10 @@
     "many": "{count} карточек",
     "other": "{count} карточки"
   },
-  "uiCardListLabel": "Карточки, которые ждут вас",
+  "uiCardListLabel": "Открытые карточки",
   "uiCardListShow": "Список",
   "uiCardListStack": "Стопка",
-  "uiCardListTitle": "Ждут вас",
+  "uiCardListTitle": "Открытые карточки",
   "uiCardListWorking": "Член экипажа работает",
   "uiCardMaximize": "Развернуть карточку",
   "uiCardNextQuestion": "Следующий вопрос",
@@ -60,6 +60,47 @@
   "uiCardStackShowNew": "Показать следующую новую карточку",
   "uiCardTaskRecord": "Журнал задачи",
   "uiCardViews": "Виды",
+  "uiChecksCancelledHeading": "Отменены до завершения",
+  "uiChecksCountCancelled": "отменено {count}",
+  "uiChecksCountFailed": "не прошло: {count}",
+  "uiChecksCountNotPassed": "без успеха {count}",
+  "uiChecksCountPassed": "прошло: {count}",
+  "uiChecksCountRunning": "идёт: {count}",
+  "uiChecksFailed": "Проверка {check} не пройдена",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "Не пройдена {count} проверка",
+    "few": "Не пройдены {count} проверки",
+    "many": "Не пройдено {count} проверок",
+    "other": "Не пройдено {count} проверки"
+  },
+  "uiChecksFailedFirst": "Первой не пройдена проверка {check}",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "Первой не пройдена проверка {check}, после неё ещё {count}",
+    "few": "Первой не пройдена проверка {check}, после неё ещё {count}",
+    "many": "Первой не пройдена проверка {check}, после неё ещё {count}",
+    "other": "Первой не пройдена проверка {check}, после неё ещё {count}"
+  },
+  "uiChecksFailedList": "Непройденные проверки",
+  "uiChecksFailedRunning": "Проверка {check} не пройдена. Остальные проверки ещё выполняются.",
+  "uiChecksFold": "Проверки",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "Непройденных проверок нет. Отменено до завершения: {count}.",
+    "few": "Непройденных проверок нет. Отменено до завершения: {count}.",
+    "many": "Непройденных проверок нет. Отменено до завершения: {count}.",
+    "other": "Непройденных проверок нет. Отменено до завершения: {count}."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} проверка не завершилась успешно",
+    "few": "{count} проверки не завершились успешно",
+    "many": "{count} проверок не завершились успешно",
+    "other": "{count} проверки не завершились успешно"
+  },
+  "uiChecksNotPassedList": "Проверки, не завершившиеся успешно",
+  "uiChecksPassedOnRerun": "Пройдены при повторном запуске",
   "uiConsentNotNow": "Не сейчас",
   "uiFileViewerNextPage": "Следующая страница",
   "uiFileViewerNotViewable": "Этот файл не PDF, не запись, не изображение и не звук, которые может показать просмотр. Сохраните его, чтобы открыть.",
@@ -69,6 +110,14 @@
   "uiFileViewerUnreadable": "Не удалось показать этот файл. Сохраните его, чтобы открыть.",
   "uiFileViewerZoomIn": "Увеличить",
   "uiFileViewerZoomOut": "Уменьшить",
+  "uiListShowFewer": "Показать меньше",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "Показать ещё {count}",
+    "few": "Показать ещё {count}",
+    "many": "Показать ещё {count}",
+    "other": "Показать ещё {count}"
+  },
   "uiLogReaderClose": "Закрыть лог",
   "uiLogReaderDone": "Готово",
   "uiLogReaderFrom": "Лог: {title}",
@@ -124,13 +173,17 @@
   "uiTaskFactsBrowser": "Браузер",
   "uiTaskFactsBudget": "Бюджет: {spent}",
   "uiTaskFactsChecks": "Проверки",
+  "uiTaskFactsChecksAfter": "{checks} через {duration}",
+  "uiTaskFactsChecksFor": "{checks} уже {duration}",
+  "uiTaskFactsChecksIn": "{checks} за {duration}",
+  "uiTaskFactsChecksStarted": "Начало {started}",
   "uiTaskFactsDifficulty": "Сложность",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
-    "one": "готово: {count}",
-    "few": "готово: {count}",
-    "many": "готово: {count}",
-    "other": "готово: {count}"
+    "one": "{count} готово",
+    "few": "{count} готово",
+    "many": "{count} готово",
+    "other": "{count} готово"
   },
   "uiTaskFactsFoldedMore": {
     "plural": "count",
@@ -154,6 +207,14 @@
   "uiTaskFactsPriority": "Приоритет",
   "uiTaskFactsProgress": "Прогресс",
   "uiTaskFactsProject": "Проект",
+  "uiTaskFactsPullChecksFailed": "проверки не пройдены",
+  "uiTaskFactsPullChecksMergedOutside": "проверки: слито вне приложения",
+  "uiTaskFactsPullChecksPassed": "проверки пройдены",
+  "uiTaskFactsPullChecksRunning": "проверки выполняются",
+  "uiTaskFactsPullChecksUnread": "проверки ещё не прочитаны",
+  "uiTaskFactsPullCloses": "его слияние закроет задачу",
+  "uiTaskFactsPullMerged": "слит",
+  "uiTaskFactsPullRequests": "Пул-реквесты",
   "uiTaskFactsReadDaysBefore": "данные за {days} д до выбора",
   "uiTaskFactsReadHoursBefore": "данные за {hours} ч до выбора",
   "uiTaskFactsReadJustBefore": "данные прямо перед выбором",
@@ -168,7 +229,18 @@
   "uiTaskPriorityLow": "Низкий",
   "uiTaskPriorityNormal": "Обычный",
   "uiTaskPriorityUrgent": "Срочно",
+  "uiTaskResourceGraphics": "{percent} % графического процессора",
+  "uiTaskResourceMemoryGb": "{size} ГБ памяти",
+  "uiTaskResourceMemoryMb": "{size} МБ памяти",
   "uiTaskResourceRun": "Запуск",
+  "uiTaskResourceRunAhead": "впереди: {ahead}",
+  "uiTaskResourceRunDeclared": {
+    "plural": "processors",
+    "one": "{processors} процессор · заявлено {memory} ГБ",
+    "few": "{processors} процессора · заявлено {memory} ГБ",
+    "many": "{processors} процессоров · заявлено {memory} ГБ",
+    "other": "{processors} процессора · заявлено {memory} ГБ"
+  },
   "uiTaskResourceRunDisk": "ждёт места на диске · свободно: {space} ГБ",
   "uiTaskResourceRunFree": {
     "plural": "processors",
@@ -179,6 +251,7 @@
   },
   "uiTaskResourceRunHigh": "высокий приоритет",
   "uiTaskResourceRunLow": "низкий приоритет",
+  "uiTaskResourceRunPressure": "нехватка памяти",
   "uiTaskResourceRunProgramEnded": {
     "plural": "processes",
     "one": "Программа завершилась на компьютере {computer} · остался {processes} процесс",
@@ -186,7 +259,19 @@
     "many": "Программа завершилась на компьютере {computer} · осталось {processes} процессов",
     "other": "Программа завершилась на компьютере {computer} · осталось {processes} процесса"
   },
+  "uiTaskResourceRunProgramEndedHere": {
+    "plural": "processes",
+    "one": "Программа завершилась на этом компьютере · остался {processes} процесс",
+    "few": "Программа завершилась на этом компьютере · осталось {processes} процесса",
+    "many": "Программа завершилась на этом компьютере · осталось {processes} процессов",
+    "other": "Программа завершилась на этом компьютере · осталось {processes} процесса"
+  },
+  "uiTaskResourceRunReadingsUnavailable": "показания недоступны",
+  "uiTaskResourceRunRebuild": "вне очереди: пересборка одобренного изменения",
+  "uiTaskResourceRunRunning": "Выполняется на компьютере {computer}",
+  "uiTaskResourceRunRunningHere": "Выполняется на этом компьютере",
   "uiTaskResourceRunUnavailable": "Состояние запуска недоступно на компьютере {computer}",
+  "uiTaskResourceRunUnavailableHere": "Состояние запуска недоступно на этом компьютере",
   "uiTaskResourceRunUrgent": "срочно",
   "uiTaskResourceRunWaited": {
     "plural": "minutes",
@@ -196,7 +281,28 @@
     "other": "ожидание: {minutes} минуты"
   },
   "uiTaskResourceRunWaitedUnderMinute": "ожидание: меньше минуты",
+  "uiTaskResourceRunWaiting": "В очереди на запуск на компьютере {computer}",
+  "uiTaskResourceRunWaitingHere": "В очереди на запуск на этом компьютере",
   "uiTaskResourceUse": "Потребление",
+  "uiTaskResourceUseEmpty": "Для этой задачи нет запущенных процессов",
+  "uiTaskResourceUseGigabytes": "{memory} ГБ в памяти",
+  "uiTaskResourceUseMegabytes": "{memory} МБ в памяти",
+  "uiTaskResourceUseProcesses": {
+    "plural": "processes",
+    "one": "{processes} процесс",
+    "few": "{processes} процесса",
+    "many": "{processes} процессов",
+    "other": "{processes} процесса"
+  },
+  "uiTaskResourceUseProcessors": {
+    "plural": "processors",
+    "one": "{used} процессор",
+    "few": "{used} процессора",
+    "many": "{used} процессоров",
+    "other": "{used} процессора"
+  },
+  "uiTaskResourceUseProcessorsUnavailable": "Нагрузка на процессор недоступна",
+  "uiTaskResourceUseUnavailable": "Данные о потреблении недоступны",
   "uiVoiceAbandon": "Отменить",
   "uiVoiceAccept": "Принять",
   "uiVoiceHint": "введите текст или нажмите либо удерживайте правый ⌥, чтобы говорить",

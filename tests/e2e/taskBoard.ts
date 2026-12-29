@@ -157,6 +157,28 @@ export async function pressInBoard(control: Locator): Promise<void> {
   await control.evaluate((element) => (element as HTMLElement).click());
 }
 
+/** One of Your asks' lines on the shown board: a task's by its key under the ask `askId`. */
+export function askTaskLine(page: Page, askId: string, key: string, panel = BOARD_PANEL): Locator {
+  return boardEntry(page, panel).locator(
+    `[data-board-ask="${askId}"] [data-board-ask-key="${key}"]`,
+  );
+}
+
+/** The "N done" line under the ask `askId` on the shown board. */
+export function askFoldLine(page: Page, askId: string, panel = BOARD_PANEL): Locator {
+  return boardEntry(page, panel).locator(`[data-board-ask-line="${askId}:done"]`);
+}
+
+/** The Your asks line that holds the keyboard's focus, by its handle (`ask:task` or `ask:done`). */
+export async function focusedAskLine(page: Page, panel = BOARD_PANEL): Promise<string | null> {
+  if ((await boardEntry(page, panel).count()) === 0 || !(await boardHoldsFocus(page, panel))) {
+    return null;
+  }
+  return boardEntry(page, panel).evaluate(
+    (board) => board.ownerDocument.activeElement?.getAttribute("data-board-ask-line") ?? null,
+  );
+}
+
 /** The Tasks header's Open task board, expanded or collapsed. */
 export function openBoardButton(page: Page, panel = BOARD_PANEL): Locator {
   return page.locator(`[data-side-panel="${panel}"] [data-panel-header-button="board"] button`);

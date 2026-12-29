@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The catalog check, the docs site's Keyboard page check and its languages
-# check, which `pnpm check` also runs, on the checkout in the current folder,
+# The catalog check, the docs site's Keyboard page check, its languages check
+# and the review records check, which `pnpm check` also runs, on the checkout in the current folder,
 # for the steps that need them before the rest of `pnpm check`:
 # scripts/languages-on-main.sh, on a branch merged onto main, and the merge
 # batch's first job (batch-checks.yml), so a batch whose changes together
@@ -20,4 +20,5 @@ status=0
 node scripts/generate-messages.ts --check || status=1
 node scripts/docs-site-keyboard.ts --check || status=1
 node scripts/docs-site-languages.ts --check || status=1
+node scripts/generate-review-fingerprints.ts --check || status=1
 exit "$status"

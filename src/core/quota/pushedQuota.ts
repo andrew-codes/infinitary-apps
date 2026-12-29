@@ -199,6 +199,9 @@ export function pushedProviderViews(
       // eligible and the card says "no data" rather than inventing a meter.
       status: "ok",
       stale: readings.length > 0 ? stale : false,
+      ...(readings.length > 0
+        ? { measuredAt: Math.max(...readings.map((reading) => reading.at)) }
+        : {}),
       windows: readings
         .map((reading) =>
           buildWindow({
@@ -318,13 +321,17 @@ export function withRejectedReadings(
       now,
     }),
   );
-  const refused = new Set(zero.map((window) => window.id));
+  const refused = new Map(zero.map((window) => [window.id, window]));
   if (view.status === "ok") {
+    // A refused meter keeps its place, so the row's meters never trade places.
+    const windows = view.windows.map((window) => refused.get(window.id) ?? window);
+    const unsensed = zero.filter((window) => !view.windows.some(({ id }) => id === window.id));
     return {
       ...view,
-      windows: [...view.windows.filter((window) => !refused.has(window.id)), ...zero].sort((a, b) =>
-        a.id.localeCompare(b.id),
-      ),
+      windows:
+        unsensed.length === 0
+          ? windows
+          : [...windows, ...unsensed].sort((a, b) => a.id.localeCompare(b.id)),
     };
   }
   const { reason: _reason, detail: _detail, retryAfter: _retryAfter, ...rest } = view;

@@ -16,7 +16,13 @@ export function codeChecksFailure(
 ): string;
 /** The test files a confirm's log says failed again, or none when no round failed or ran. */
 export function confirmedAgain(log: string): string[];
-/** The failed confirm jobs of one reading. */
+/** The names of the step a job confirms its own failed test files in. */
+export const JOB_CONFIRM_STEPS: readonly string[];
+/** What a job's own confirm answered, or null when it ran none. */
+export function ownConfirm(job: {
+  steps?: readonly { name: string; conclusion?: string | null }[];
+}): "passed" | "failed" | null;
+/** The failed jobs of one reading whose confirm failed. */
 export function failedConfirms<Job extends StopJob>(jobs: readonly Job[]): Job[];
 /** Whether every job but the watch ended: `ended` with the last check job among them, `quiet` without it. */
 export function runState(jobs: readonly StopJob[]): "running" | "quiet" | "ended";
@@ -35,14 +41,29 @@ export const batch: StopRule;
 export const STOP_CUT: string;
 /** How a cut's upload job's name ends, a publishing run's and a rehearsal's. */
 export const UPLOAD: readonly string[];
+/** How the name of release.yml's `published` job ends, which fails a run that published nothing with no job failed. */
+export const NOTHING_PUBLISHED: string;
 /** How the names of the cut's jobs that no stop enters end, beside the watch, its stops and the upload. */
 export const CUT_UNSTOPPED: readonly string[];
-/** The cut's failed jobs in one reading, the first to end first, by their last name part. */
-export function cutFailures(jobs: readonly (StopJob & { completed_at?: string | null })[]): string[];
-/** Whether every job of a cut before its upload ended: `ended` once the upload is listed. */
+/** What a second try's own name leads with, before its first try's. */
+export const SECOND_TRY: string;
+/** A check an alpha cut tries twice: its first try's own name, and a Linux check's matrix row. */
+export type SecondTry = { name: string; system?: string; runner?: string; image?: string; label?: string };
+/** The checks an alpha cut tries a second time on a new machine, by the call that runs both. */
+export const SECOND_TRIES: Readonly<
+  Record<"linux-x64" | "linux-arm64" | "mac-installer" | "mac-update", readonly SecondTry[]>
+>;
+/** The cut's failed jobs in one reading, the first to end first, by their last name part; with `secondTries`, no first try. */
+export function cutFailures(
+  jobs: readonly (StopJob & { completed_at?: string | null })[],
+  secondTries?: boolean,
+): string[];
+/** Whether every job of a cut before its upload ended: `ended` once the upload or the `published` job is listed. */
 export function cutState(jobs: readonly StopJob[]): "running" | "quiet" | "ended";
-/** An alpha cut's rule, a rehearsal's too: the first job that failed or timed out. */
+/** A cut's rule: the first job that failed or timed out. */
 export const cut: StopRule;
+/** An alpha cut's rule, a rehearsal's too: as `cut`, after the second try of a check that has one. */
+export const alphaCut: StopRule;
 /** The watch job: writes the output `stop`, the rule's kind of stop or `none`, and `failed` and `running` on a stop. */
 export function watch(script: {
   github: unknown;

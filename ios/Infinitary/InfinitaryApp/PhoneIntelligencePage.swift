@@ -2,18 +2,38 @@ import InfinitaryKit
 import SwiftUI
 
 /// Settings → Intelligence on the phone: every account the computer's Intelligence lists, in its order and its words,
-/// grouped by the computer it is signed in on, each with its allowance windows and its one verdict. It only shows:
-/// signing in, pausing and removing stay on the computer, and a row that waits for a sign-in says where.
+/// grouped by the computer it is signed in on, each with its allowance windows and its one verdict. With more than one
+/// computer, a pick above shows one computer's accounts at a time, as the computer's tabs do, the first mate's computer
+/// first. It only shows: signing in, pausing and removing stay on the computer, and a row that waits for a sign-in
+/// says where.
 struct PhoneIntelligenceView: View {
     let page: PhoneIntelligencePage
     let back: () -> Void
+    /// The computer whose accounts show while the page offers a pick: the first mate's computer until one is chosen.
+    @State private var chosen: String?
+
+    private static let pickStop = "intelligence-computers"
+
+    private var shown: [PhoneIntelligencePage.Group] {
+        guard page.computers != nil, let first = page.groups.first else { return page.groups }
+        return [page.groups.first { $0.id == chosen } ?? first]
+    }
 
     private var stops: [PhoneStop] {
-        page.groups.flatMap { group in group.rows.map { PhoneStop(id: Self.stop(group, $0)) } }
+        let pick = page.computers == nil ? [] : [PhoneStop(id: Self.pickStop, step: { step($0) })]
+        return pick + shown.flatMap { group in group.rows.map { PhoneStop(id: Self.stop(group, $0)) } }
     }
 
     private static func stop(_ group: PhoneIntelligencePage.Group, _ row: PhoneIntelligencePage.Row) -> String {
         "account-\(group.id)-\(row.id)"
+    }
+
+    /// The computer one step along, for the left and right arrows; the ends hold, as the pills' do.
+    private func step(_ offset: Int) {
+        let ids = page.groups.map(\.id)
+        guard let at = shown.first.flatMap({ group in ids.firstIndex(of: group.id) }), ids.indices.contains(at + offset)
+        else { return }
+        chosen = ids[at + offset]
     }
 
     var body: some View {
@@ -26,9 +46,17 @@ struct PhoneIntelligenceView: View {
                     Text(asOf).font(PhoneFont.data).foregroundStyle(PhoneTheme.muted).accessibilityIdentifier("intelligence-as-of")
                 }
             }
-            ForEach(page.groups) { group in
+            if let name = page.computers {
+                PhoneComputerPick(name: name, groups: page.groups, chosen: shown.first?.id) { chosen = $0 }
+                    .phoneStop(Self.pickStop, ring)
+            }
+            ForEach(shown) { group in
                 VStack(alignment: .leading, spacing: PhoneTheme.space2) {
-                    if let label = group.label {
+                    // The pick names the computer shown, so its group says only why it is away.
+                    if page.computers != nil, let note = group.note {
+                        Text(note).font(PhoneFont.micro).foregroundStyle(PhoneTheme.warning)
+                            .accessibilityIdentifier("intelligence-away-\(group.id)")
+                    } else if page.computers == nil, let label = group.label {
                         HStack(alignment: .firstTextBaseline) {
                             PhoneSectionLabel(label)
                             Spacer(minLength: PhoneTheme.space3)
@@ -66,6 +94,39 @@ struct PhoneIntelligenceView: View {
                 PhoneNoteLine(page.foot).accessibilityIdentifier("intelligence-foot")
             }
         }
+    }
+}
+
+/// The pick between computers, as the computer's tabs are: one segment a computer, the first mate's computer first, and
+/// the warn dot on a computer whose accounts wait for a sign-in or that is out of reach, whose segment VoiceOver reads
+/// as its name and why.
+private struct PhoneComputerPick: View {
+    let name: String
+    let groups: [PhoneIntelligencePage.Group]
+    let chosen: String?
+    let choose: (String) -> Void
+
+    var body: some View {
+        PhoneSegmentedControl(name: name, segments: groups.map { group -> PhoneSegment in
+            let label = group.label ?? group.id
+            return .named(label, spoken: group.marked ?? label, identifier: "intelligence-computer-\(group.id)")
+        }, selected: groups.firstIndex { $0.id == chosen }) { index in choose(groups[index].id) }
+            .overlay { marks }
+            .accessibilityIdentifier("intelligence-computers")
+    }
+
+    /// Apple's segments share the control's width equally, so each dot sits in its segment's top trailing corner.
+    private var marks: some View {
+        GeometryReader { box in
+            let width = box.size.width / CGFloat(max(groups.count, 1))
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                if group.marked != nil {
+                    Circle().fill(PhoneTheme.warning).frame(width: 6, height: 6)
+                        .position(x: width * CGFloat(index + 1) - 9, y: 8)
+                }
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -116,7 +177,7 @@ private struct PhoneAccountRow: View {
                     .accessibilityIdentifier("intelligence-caption-\(row.id)")
             }
             Group {
-                Text([row.name, row.sub].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(PhoneWords.row([row.name, row.sub].filter { !$0.isEmpty }).joined())
                     .font(PhoneFont.data).foregroundStyle(PhoneTheme.secondary).lineLimit(2)
                 ForEach(row.meters) { meter in PhoneAllowanceMeter(meter: meter) }
             }

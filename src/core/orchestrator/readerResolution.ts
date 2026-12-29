@@ -1,8 +1,8 @@
-import type { Card } from "@shared/cards";
+import type { Card, CardAction } from "@shared/cards";
 import { cardWords } from "@shared/cardWords";
 import type { CardResolution } from "../storage/cardStore";
 import type { CardThreads } from "./cardThreads";
-import { answersWithAuthorWordsMarked } from "./readerData";
+import { answersWithAuthorWordsMarked, choiceWithAuthorWordsMarked } from "./readerData";
 
 type ReaderCards = {
   readonly threads: Pick<CardThreads, "readerCard" | "servedCardWords">;
@@ -29,7 +29,7 @@ export function servedNewestWords(cards: ReaderCards, taskId: string): string | 
 /**
  * A task's newest captain resolution as the by-key read serves it
  * (`newestResolutionForTask`): a reader's card and closing offer with
- * their title, body, button labels and the option labels in the
+ * their title, body, choices and the option labels in the
  * captain's answers marked as data, the captain's own written words left
  * as written, with the same marks as the newest body, so a body the two
  * share is still shown once.
@@ -42,8 +42,8 @@ export function servedResolutionForTask(
   if (!resolved || !cards.threads.readerCard(resolved.card)) return resolved;
   const card = resolved.card;
   const words = (text: string) => cards.threads.servedCardWords(card, text);
-  const actions = <T extends { label: string }>(list: T[]) =>
-    list.map((action) => ({ ...action, label: words(action.label) }));
+  const actions = (list: CardAction[]) =>
+    list.map((action) => choiceWithAuthorWordsMarked(action, words));
   return {
     ...resolved,
     ...(resolved.answers ? { answers: answersWithAuthorWordsMarked(resolved.answers, words) } : {}),

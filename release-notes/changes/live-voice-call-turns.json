@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-call-turns",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your words stay in one place on a call",
+      "body": "On a call with your first mate, a bubble now opens the moment you speak and your words stay in it, from the first one to the answer. Words show dim until they are sent, so you can see what your first mate got, and anything you add before the answer joins the same bubble. The first mate's own words appear as you hear them and stop where you cut in.",
+      "picture": {
+        "dark": "live-voice-call-turns-dark.webp",
+        "light": "live-voice-call-turns-light.webp",
+        "alt": "A call in the message box: one bubble holds the words said so far, with the newest in dim ink, over the first mate's Working line"
+      },
+      "noDocsSite": "The first mate page's part on calls says how to start, mute and end one; how its words draw while you talk needs no step from a person.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

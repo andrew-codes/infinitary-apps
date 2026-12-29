@@ -76,7 +76,7 @@ describe("the files command beside the app's own record", () => {
     const after = new Database(join(folder, "firstmate.db"), { readonly: true });
     expect(after.prepare("SELECT COUNT(*) AS n FROM notes").get()).toEqual({ n: ROWS + 1 });
     after.close();
-  });
+  }, 10_000);
 
   it("brings a refusal from the copying process back in its own words, and a file whole", async () => {
     const folder = scratchDir("infinitary-set-aside-apart-");

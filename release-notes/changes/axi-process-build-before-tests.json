@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "axi-process-build-before-tests",
+      "reason": "Only the test suite changes: a test file that forks the command process waits for the run's one build of it while the file loads, so no test's time limit covers the build. The app is unchanged."
+    }
+  ]
+}

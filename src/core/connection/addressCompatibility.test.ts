@@ -49,3 +49,35 @@ it("leaves addsByAddress out of where devices find a home for a view without the
   await older.close();
   await current.close();
 });
+
+// The browser door's own port in where devices find a home (`browser-door-firewall`): a desktop
+// from before reads them strictly, so a Linux home leaves out what its firewall does at the
+// door's port and keeps the connection's; a view naming the change reads both.
+it("leaves browserFirewall out of where devices find a home for a view without the change", async () => {
+  const addresses = {
+    addresses: [{ address: "192.168.1.20", network: "local" as const }],
+    chosen: null,
+    current: "192.168.1.20",
+    firewall: { name: "firewalld" as const, port: 47623 },
+    browserFirewall: { name: "firewalld" as const, port: 47624 },
+  };
+  const at = await home({
+    dispatch: (async (channel) => {
+      if (channel === "inf:devices:addresses") return addresses;
+      throw new Error("Unexpected request");
+    }) as CoreDispatch,
+  });
+  const grant = await at.join();
+  const older = await connectClient(grant, { changes: ["home-added-addresses"] });
+  const current = await connectClient(grant, { changes: ["browser-door-firewall"] });
+  const { browserFirewall: _door, ...without } = addresses;
+  expect(await older.invoke("inf:devices:addresses", [])).toEqual(without);
+  expect(await current.invoke("inf:devices:addresses", [])).toEqual(addresses);
+  at.events.emit("inf:devices:addresses", addresses);
+  const pushedTo = async (view: typeof older) =>
+    (await view.push((push) => push.channel === "inf:devices:addresses")).payload;
+  expect(await pushedTo(older)).toEqual(without);
+  expect(await pushedTo(current)).toEqual(addresses);
+  await older.close();
+  await current.close();
+});

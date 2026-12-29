@@ -25,7 +25,7 @@ const CASES: WordsCases<FinishedOpenWakeKind> = {
         },
       },
       words:
-        '[fm-op] task INF-3807 "Restructure the wakes file" declared its work finished 1h 5m ago and is still open, with nothing up for the captain to decide and no reminder about it left to come. Close it with settle_task done if the record bears that out, or steer its crewmate with what is still missing. You are told this once.',
+        '[fm-op] task INF-3807 "Restructure the wakes file" declared its work finished 1h 5m ago and is still open, with nothing up for the captain to decide and no reminder about it left to come. Close it with infinitary-task-axi settle done if the record bears that out, or steer its crewmate with what is still missing. You are told this once.',
     },
     {
       // A steer handed to a turn that never finished with it holds the close.
@@ -48,7 +48,7 @@ const CASES: WordsCases<FinishedOpenWakeKind> = {
         },
       },
       words:
-        '[fm-op] task INF-3807 "Restructure the wakes file" declared its work finished 23h ago and is still open, with nothing up for the captain to decide and no reminder about it left to come. Close it with settle_task done if the record bears that out, or steer its crewmate with what is still missing. You are told this once. A message still waits for its crewmate, which holds your close. If its crewmate no longer needs it, close with settle_task done and drop_waiting [4127], which drops it as the close goes through. Waiting: message 4127, queued 22h 13m ago and handed to a turn that never finished with it: "Re-run the meter bench with the new clock."',
+        '[fm-op] task INF-3807 "Restructure the wakes file" declared its work finished 23h ago and is still open, with nothing up for the captain to decide and no reminder about it left to come. Close it with infinitary-task-axi settle done if the record bears that out, or steer its crewmate with what is still missing. You are told this once. A message still waits for its crewmate, which holds your close. If its crewmate no longer needs it, close with infinitary-task-axi settle done and drop_waiting [4127], which drops it as the close goes through. Waiting: message 4127, queued 22h 13m ago and handed to a turn that never finished with it: "Re-run the meter bench with the new clock."',
     },
   ],
 };

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { renderAppToolMentions } from "../../src/core/axi/appToolWords";
 import { RETRIEVAL_BOUNDARY_WORDS } from "../../src/core/orchestrator/intentBrief";
 import { KIND_CLASSIFIER_OPENING } from "../../src/core/pi/piResources";
 import { openDatabase } from "../../src/core/storage/db";
@@ -153,7 +154,10 @@ test("a bounded explanation requests low, reads its source and stays an answer a
       bodies.some((body) => body.includes(KIND_CLASSIFIER_OPENING) && body.includes(answerOffer)),
     ).toBe(true);
     // A body is raw request JSON, so the words are matched as JSON writes them (their quotes escaped).
-    const boundaryInJson = JSON.stringify(RETRIEVAL_BOUNDARY_WORDS).slice(1, -1);
+    const boundaryInJson = JSON.stringify(renderAppToolMentions(RETRIEVAL_BOUNDARY_WORDS)).slice(
+      1,
+      -1,
+    );
     expect(
       bodies.some(
         (body) => !body.includes(KIND_CLASSIFIER_OPENING) && body.includes(boundaryInJson),

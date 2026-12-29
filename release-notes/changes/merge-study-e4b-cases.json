@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merge-study-e4b-cases",
+      "reason": "Only the offline merge study gains public training examples and an independent benchmark. The app neither loads the examples nor changes how it decides merges."
+    }
+  ]
+}

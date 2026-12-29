@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "resuming-list-reads-its-rows",
+      "kind": "improvement",
+      "area": "updates",
+      "title": "The app pauses less while work resumes after an update",
+      "body": "While the crewmates an update stopped start again, the Resuming work line no longer reads every waiting message each time a task changes or a turn ends. Your window and phone answer without the pauses this caused, and the line still names each task until it has started again.",
+      "noPicture": "Nothing on screen changes; the Resuming work line reads fewer messages behind the same view.",
+      "provenance": {
+        "origin": "change"
+      },
+      "noDocsSite": "No docs site page describes how the Resuming work line is read, and every view shows the same as before."
+    }
+  ]
+}

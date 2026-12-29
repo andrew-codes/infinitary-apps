@@ -1,4 +1,3 @@
-import { keepsCaptainTurn } from "@shared/cardPlace";
 import { type Card, cardWord } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import { formatDurationShort } from "@shared/quotaSignals";
@@ -6,6 +5,8 @@ import { assignedToFirstmate } from "@shared/routingPolicy";
 import type { CrewStop } from "@shared/tasks";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
+import { firstmateReadsFiling } from "../tasks/filingPriority";
+import { blockerCleared } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
 import { keyOrId } from "../tasks/taskWriter";
 import { escapeCardText } from "./cardText";
@@ -13,8 +14,11 @@ import { HOST_CARD_PRIORITY } from "./hostCards";
 import type { IdleLadderHost } from "./idleLadder";
 import type { NextMoveBegun } from "./idleWakes";
 import { type ClosedParts, lastPartCard, lastPartCardId } from "./lastPartCard";
-import { asksAbout, questionsNaming } from "./reviewCard";
+import { questionsNaming } from "./reviewCard";
+import { NET_WAKES, nextMoveCardId, type OwnerPass, ownerPass, type WaitOwners } from "./waitOwner";
 import type { TypedWake } from "./wakes";
+
+export { nextMoveCardId };
 
 /**
  * The next-move check (INF-3846 piece 2; docs/report-sort.md, "The
@@ -24,30 +28,30 @@ import type { TypedWake } from "./wakes";
  * card up or put off until a moment, or stopped by the captain; otherwise
  * nothing will ever move it.
  *
- * A part standing that way, after the ladder's first settle time, gets one
- * typed wake to the first mate per stay in that state. Once the first mate
- * has handled that news and the part still stands, the captain gets one host
- * card about it, which comes down as soon as the part moves. A state answers
- * it - a start, a card, a drop or the captain's stop - never a turn ending.
- * It adds no queue, timer or scheduler: the ladder's pass runs it, the
- * inbox's once-names keep the wake to one, and the card's own raised line
- * keeps the card to one.
+ * Who owns each part's wait is `WaitOwners`' reading (INF-15889's plan,
+ * part owner-first): a part another owner moves is not read, and a question
+ * reaches the captain only when nothing but their word will move it. A part
+ * standing with no owner, after the ladder's first settle time, wakes the
+ * first mate, and again each time a wake goes unanswered; after two, the
+ * captain gets one host card saying so, which comes down as soon as the part
+ * moves. A wait the first mate owns wakes it the same way and never becomes
+ * a card. A state answers a wake - a start, a link, a settle or the captain's
+ * part on a card - never a turn ending. It adds no queue,
+ * timer or scheduler: the ladder's pass runs it, the inbox's once-names and
+ * their times count the wakes, and the card's own raised line keeps the card
+ * to one.
  *
  * A part the captain stopped is theirs, so the check asks nothing about it,
  * except once when it is left as its parent's last open part (INF-6663):
  * the host then asks the captain to start it or keep it waiting.
  *
- * A crewmate's filing nobody judged (#690's plan, part 2) is read too: open
- * on request with no verdict, start, drop or captain stop, once the report
+ * A crewmate's filing the first mate reads (`firstmateReadsFiling`) and
+ * nobody judged (#690's plan, part 2) is read too: open on request with no
+ * verdict, start, drop or captain stop, once the report
  * naming it was handled or its origin closed. Its first mate hears once per
  * stay and no card follows: leaving it for the captain is one of the four
  * outcomes the wake names, so the host decides nothing about it.
  */
-
-/** The host's card about a part of begun work with no next move. */
-export function nextMoveCardId(taskId: string): string {
-  return `card-next-move-${taskId}`;
-}
 
 export function nextMoveCardTitle(title: string): string {
   return `${title} is standing still`;
@@ -67,6 +71,14 @@ type Standing = {
   settledFrom: number;
   /** The stop its crew declared, when that moved it to the backlog (#357). */
   stop?: CrewStop;
+  /** Why the first mate owns its wait, when it does: it is only ever woken, never asked of the captain. */
+  firstmate?: "assigned" | "stop" | "go";
+  /**
+   * Its crew stop said someone outside the captain and crew ends the wait:
+   * the first mate hears once a stay, to start it once that has happened,
+   * and the captain is never asked.
+   */
+  outside?: true;
 };
 
 /**
@@ -75,81 +87,122 @@ type Standing = {
  */
 type LastPart = { record: TaskRecord; parent: TaskRecord; since: number; closed: ClosedParts };
 
-/**
- * The captain's put-offs as one pass reads them (`putOffsOnTasks`): the
- * tasks with a put-off of their own, and for each task a close put-off
- * waits for, the tasks waiting and when each put-off was kept.
- */
-type PutOffIndex = {
-  held: Set<string>;
-  awaitedBy: Map<string, { task: string; at: number }[]>;
-};
+/** A part the check asks about: the card that asks the captain, and the pass's step for it. */
+type Asked = { card: string; act: () => void };
 
-/**
- * What one pass reads once: whether the captain stopped a task, whether a
- * put-off of theirs holds it, and every put-off, read on first need.
- */
-type Pass = {
-  stopped: Map<string, boolean>;
-  putOff: Map<string, boolean>;
-  putOffs?: PutOffIndex;
-  captainCards?: Set<string>;
-};
+/** How many parts the start's sweep reads on one turn of the main thread. */
+const WAITING_PAGE = 100;
+
+/** Live work only a start moves: open on request, or started and back in the backlog. */
+function waitsForStart(record: TaskRecord): boolean {
+  return record.status === "open"
+    ? record.startPolicy === "on-request"
+    : record.status === "active" && record.backlogSince != null;
+}
 
 export class NextMove {
   /**
    * `settleMs` is how long a part stands before the first mate hears: the
-   * ladder's first rung (`STALL_WAKE_MS`), passed in by the ladder.
+   * ladder's first rung (`STALL_WAKE_MS`). `repeatMs` is how long a wake
+   * goes unanswered before the next: the ladder's `IDLE_IGNORED_MS`. Both
+   * are passed in by the ladder.
    */
   constructor(
     private readonly host: IdleLadderHost,
+    private readonly owners: WaitOwners,
     private readonly settleMs: number,
-    /** A job runs for the task inside its bound (`IdleLadder.jobInBound`). */
-    private readonly jobRuns: (taskId: string, now: number) => boolean = () => false,
+    private readonly repeatMs: number,
   ) {}
 
   /** One pass over every live part that waits for a start; runs inside the ladder's projection. */
   reconcile(now: number): void {
+    const pass = ownerPass();
+    const asked = new Set<string>();
+    for (const record of this.waiting()) {
+      const found = this.read(record, pass, now);
+      if (!found) continue;
+      asked.add(found.card);
+      found.act();
+    }
+    this.withdrawMoved(asked);
+  }
+
+  /**
+   * The same pass for the start's sweep, a page of parts on each turn of the
+   * main thread (`IdleLadder.reconcileIdleInTurns`). Work moves between two
+   * turns, so each page reads its parts as they stand then, and the last turn
+   * reads again the parts whose card is up before it takes a card down.
+   */
+  async reconcileInTurns(now: () => number, nextTurn: () => Promise<void>): Promise<void> {
     const tasks = this.host.tasks;
-    const pass: Pass = { stopped: new Map(), putOff: new Map() };
-    const standing = new Set<string>();
-    const last = new Set<string>();
-    const candidates = [
-      ...tasks.listOpen().filter((record) => record.startPolicy === "on-request"),
-      ...tasks.listActive().filter((record) => record.backlogSince != null),
-    ];
-    for (const record of candidates) {
-      const found = this.standing(record, pass, now);
-      if (found) {
-        standing.add(record.id);
-        this.act(found, now);
-        continue;
-      }
-      const left = this.lastPart(record, pass, now);
-      if (!left) continue;
-      last.add(record.id);
-      this.tellLastPart(left, now);
+    const parts = this.waiting().map((record) => record.id);
+    for (let from = 0; from < parts.length; from += WAITING_PAGE) {
+      await nextTurn();
+      const page = parts.slice(from, from + WAITING_PAGE);
+      const at = now();
+      tasks.readProjection(() => {
+        tasks.readAhead(page);
+        const pass = ownerPass();
+        for (const id of page) this.readNow(id, pass, at)?.act();
+      });
     }
-    for (const card of [...this.host.openCards()]) {
-      if (!card.taskId) continue;
-      const still =
-        card.id === nextMoveCardId(card.taskId)
-          ? standing
-          : card.id === lastPartCardId(card.taskId)
-            ? last
-            : undefined;
-      if (!still || still.has(card.taskId) || this.host.answerOwed(card.id)) continue;
-      this.host.withdrawCard(card.id, "moved");
-    }
+    await nextTurn();
+    const at = now();
+    tasks.readProjection(() => {
+      const pass = ownerPass();
+      const asked = this.ownCards().flatMap(({ taskId }) => this.readNow(taskId, pass, at) ?? []);
+      this.withdrawMoved(new Set(asked.map((found) => found.card)));
+    });
+  }
+
+  /** The live parts that wait for a start: open on request, or started and back in the backlog. */
+  private waiting(): TaskRecord[] {
+    const { tasks } = this.host;
+    return [...tasks.listOpen(), ...tasks.listActive()].filter(waitsForStart);
+  }
+
+  private readNow(id: string, pass: OwnerPass, now: number): Asked | undefined {
+    const record = this.host.tasks.get(id);
+    return record && waitsForStart(record) ? this.read(record, pass, now) : undefined;
+  }
+
+  /** Whether the part stands still, or is the last one the captain stopped, and what then follows. */
+  private read(record: TaskRecord, pass: OwnerPass, now: number): Asked | undefined {
+    const standing = this.standing(record, pass, now);
+    if (standing) return { card: nextMoveCardId(record.id), act: () => this.act(standing, now) };
+    const last = this.lastPart(record, pass, now);
+    if (last) return { card: lastPartCardId(record.id), act: () => this.tellLastPart(last, now) };
+    return undefined;
+  }
+
+  /** This check's own cards on the captain's stack, each with its part. */
+  private ownCards(): { id: string; taskId: string }[] {
+    return [...this.host.openCards()].flatMap(({ id, taskId }) =>
+      taskId && (id === nextMoveCardId(taskId) || id === lastPartCardId(taskId))
+        ? [{ id, taskId }]
+        : [],
+    );
+  }
+
+  /** Takes down each of its cards that this pass no longer asks (`asked`), as its part moved. */
+  private withdrawMoved(asked: ReadonlySet<string>): void {
+    for (const { id } of this.ownCards())
+      if (!asked.has(id) && !this.host.answerOwed(id)) this.host.withdrawCard(id, "moved");
   }
 
   /** The part's standing state, or nothing when it moves, the captain holds it or it is not begun. */
-  private standing(record: TaskRecord, pass: Pass, now: number): Standing | undefined {
+  private standing(record: TaskRecord, pass: OwnerPass, now: number): Standing | undefined {
     const tasks = this.host.tasks;
     if (record.kind !== "work" || TaskService.isDeliveryChild(record)) return undefined;
     if (this.host.bypassesSupervision(record.id)) return undefined;
     const open = record.status === "open";
-    if (this.ownerHolds(record, now)) return undefined;
+    // Every owner but the first mate and someone outside moves the part
+    // itself or is asked by its own card (`WaitOwners`). A wait the first
+    // mate owns is read on, since nothing else will move it, and only ever
+    // wakes the first mate; one someone outside ends is read on for the
+    // first mate's one wake a stay, since only it sees that end.
+    const owner = this.owners.ownerOf(record, pass, now);
+    if (owner && owner.kind !== "firstmate" && owner.kind !== "outside") return undefined;
     // A parent whose parts do the work is read through its parts. A task that
     // delivers an answer is read itself: the walk ends there, so its parts,
     // ideas for later, are never read in its place.
@@ -159,8 +212,6 @@ export class NextMove {
     ) {
       return undefined;
     }
-    if (this.captainHolds(record, pass)) return undefined;
-    if (this.stopped(record, pass)) return undefined;
     const begun = open
       ? this.begunOf(record, pass, new Set([record.id]))
       : { begun: { why: "started" as const }, at: record.backlogSince ?? record.createdAt };
@@ -181,6 +232,10 @@ export class NextMove {
       found.at,
       tasks.graph.latestBlockerClose(record.id) ?? 0,
     );
+    // The close of the card a captain outcome named (`update_task`
+    // captain_part) is one of these ends: the captain's answer is news the first mate acts
+    // on before any card of the host's, so the count of unanswered wakes
+    // starts again there.
     const settledFrom = Math.max(
       since,
       tasks.capture.cardResolvedAt(record.id, nextMoveCardId(record.id)) ?? 0,
@@ -188,32 +243,16 @@ export class NextMove {
     );
     const stands = !open ? "backlog" : begun ? "on-request" : "filing";
     const stop = open ? undefined : tasks.starts.crewStopOf(record);
-    return { record, stands, begun: found.begun, since, settledFrom, ...(stop ? { stop } : {}) };
-  }
-
-  /**
-   * An owner other than the captain moves the part (INF-15889, part
-   * backlog-waits; docs/report-sort.md, "The next-move check"), read the
-   * same for open work and for started work in the backlog: the first mate
-   * does a task assigned to it, a gate ends at its time, reset or card, a
-   * wait ends when that work closes, and a job's end is news that reaches
-   * the first mate. Each owner's own move wakes whoever comes next, so
-   * neither the first mate nor the captain is asked about it meanwhile.
-   */
-  private ownerHolds(record: TaskRecord, now: number): boolean {
-    if (assignedToFirstmate(record)) return true;
-    if (this.gateHolds(record)) return true;
-    const waits = this.host.tasks.graph.waitingOn(record.id);
-    // A wait on dropped work never clears. On open work it has its own wake
-    // (`wakeDeadGate`), which reads no started work, so in the backlog only a
-    // wait on live work has an owner.
-    if (
-      record.status === "open"
-        ? waits.length > 0
-        : waits.some((waited) => !TaskService.isClosed(waited))
-    )
-      return true;
-    return this.jobRuns(record.id, now);
+    return {
+      record,
+      stands,
+      begun: found.begun,
+      since,
+      settledFrom,
+      ...(owner?.kind === "firstmate" ? { firstmate: owner.why } : {}),
+      ...(owner?.kind === "outside" ? { outside: true as const } : {}),
+      ...(stop ? { stop } : {}),
+    };
   }
 
   /**
@@ -240,7 +279,7 @@ export class NextMove {
     if (assignedToFirstmate(record) || record.shape?.side_effect) return undefined;
     const tasks = this.host.tasks;
     const origin = tasks.crewFilingOrigin(record.id);
-    if (!origin) return undefined;
+    if (!origin || !firstmateReadsFiling(record.priority, origin)) return undefined;
     const closed = TaskService.isClosed(origin);
     if (!closed && this.host.inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, origin.id)) return undefined;
     const ended = tasks.turns.firstTurnEndAtSince(origin.id, record.createdAt);
@@ -250,33 +289,17 @@ export class NextMove {
   }
 
   /**
-   * The captain stopped this work, or a parent above it
-   * (`TaskStarts.stoppedByCaptain`): each task's own stop is read once a pass.
-   */
-  private stopped(record: TaskRecord, pass: Pass): boolean {
-    const known = pass.stopped.get(record.id);
-    if (known !== undefined) return known;
-    // A broken chain that loops back reads as not stopped, never forever.
-    pass.stopped.set(record.id, false);
-    const parent = record.parentId ? this.host.tasks.get(record.parentId) : undefined;
-    const stopped =
-      this.host.tasks.starts.stoppedByCaptain(record) ||
-      (parent !== undefined && this.stopped(parent, pass));
-    pass.stopped.set(record.id, stopped);
-    return stopped;
-  }
-
-  /**
    * A part the captain stopped (INF-6663) whose every other part closed
    * after that stop: the stop no longer holds back just this part but the
    * whole parent, which nothing else reads. A parent the captain stopped,
    * or one that delivers an answer, whose parts are ideas for later, is not
-   * read; a part another owner moves (`ownerHolds`) is not the captain's
+   * read; a part another owner moves (`WaitOwners.othersOwn`), or the first
+   * mate's own work, is not the captain's
    * question; and a part the captain holds by a card or a put-off is
    * already theirs. A stop recorded after the last close was
    * made with the parent already waiting, so it says nothing new.
    */
-  private lastPart(record: TaskRecord, pass: Pass, now: number): LastPart | undefined {
+  private lastPart(record: TaskRecord, pass: OwnerPass, now: number): LastPart | undefined {
     const tasks = this.host.tasks;
     if (record.kind !== "work" || !record.parentId || TaskService.isDeliveryChild(record)) {
       return undefined;
@@ -286,8 +309,8 @@ export class NextMove {
     if (!parent || TaskService.isClosed(parent) || parent.shape?.deliverable === "answer") {
       return undefined;
     }
-    if (!this.stopped(record, pass) || this.stopped(parent, pass)) return undefined;
-    if (this.ownerHolds(record, now)) return undefined;
+    if (!this.owners.stopped(record, pass) || this.owners.stopped(parent, pass)) return undefined;
+    if (assignedToFirstmate(record) || this.owners.othersOwn(record, now)) return undefined;
     const others = tasks.graph
       .children(parent.id)
       .filter(
@@ -299,7 +322,7 @@ export class NextMove {
     }
     const since = Math.max(...others.map((part) => part.closedAt ?? 0));
     if (since <= (tasks.starts.latestStopAt(record.id) ?? 0)) return undefined;
-    if (this.captainHolds(record, pass)) return undefined;
+    if (this.owners.captainHolds(record, pass)) return undefined;
     const dropped = others.filter((part) => part.status === "dropped").length;
     return { record, parent, since, closed: { done: others.length - dropped, dropped } };
   }
@@ -322,7 +345,7 @@ export class NextMove {
    */
   private begunOf(
     record: TaskRecord,
-    pass: Pass,
+    pass: OwnerPass,
     seen: Set<string>,
   ): { begun: NextMoveBegun; at: number } | undefined {
     const tasks = this.host.tasks;
@@ -333,12 +356,12 @@ export class NextMove {
       // it closes, which begins its wait only when it was kept.
       const waiters = [
         ...tasks.graph.liveWaiters(node.id).map((waiter) => ({ waiter, kept: 0 })),
-        ...this.putOffWaiters(node.id, pass),
+        ...this.owners.putOffWaiters(node.id, pass),
       ];
       for (const { waiter, kept } of waiters) {
         if (seen.has(waiter.id)) continue;
         seen.add(waiter.id);
-        if (this.stopped(waiter, pass)) continue;
+        if (this.owners.stopped(waiter, pass)) continue;
         const begun: NextMoveBegun = {
           why: "waited-on",
           task: named(waiter),
@@ -365,7 +388,8 @@ export class NextMove {
       const live = tasks.graph
         .openChildren(parent.id)
         .filter(
-          (part) => part.id !== node.id && startedBuilding(part) && !this.stopped(part, pass),
+          (part) =>
+            part.id !== node.id && startedBuilding(part) && !this.owners.stopped(part, pass),
         );
       const starts = [
         ...(startedBuilding(parent) ? [parent.startedAt ?? 0] : []),
@@ -384,156 +408,80 @@ export class NextMove {
   }
 
   /**
-   * A gate whose owner ends it: a time, a quota reset or a computer, or a
-   * captain gate naming a card still held from the captain, since a card
-   * off their stack is not a next move they can take.
-   */
-  private gateHolds({ gate, status }: TaskRecord): boolean {
-    if (!gate) return false;
-    if (gate.kind === "captain" && gate.ref) return keepsCaptainTurn(this.host.place?.(gate.ref));
-    // Only open work's start sweep reads a quota reset (`IdleLadder.sweepGates`);
-    // on started work nothing ends that gate, so it holds nothing there.
-    return gate.kind !== "quota-reset" || status === "open";
-  }
-
-  /**
-   * The captain holds it: a card about it asks them something (its
-   * reviewer's question card included, INF-5004), a first mate's
-   * question names it, they put off a card of it or of a parent above it,
-   * or their hands hold its browser.
-   */
-  private captainHolds(record: TaskRecord, pass: Pass): boolean {
-    if (this.putOff(record, pass)) return true;
-    if (this.namedByQuestion(record, pass)) return true;
-    const own = new Set([nextMoveCardId(record.id), lastPartCardId(record.id)]);
-    let anyCard = false;
-    for (const card of this.host.openCards()) {
-      if (!asksAbout(card, record.id, this.host.tasks) || own.has(card.id)) continue;
-      if (!keepsCaptainTurn(this.host.place?.(card.id))) continue;
-      anyCard = true;
-      if (cardWord(card) === "decision") return true;
-    }
-    if (this.host.answerNoteForTask?.(record.id) !== undefined) return true;
-    if (record.delivery?.captainWait && anyCard) return true;
-    return this.host.browserWithCaptain?.(record.id) === true;
-  }
-
-  /**
-   * A first mate's decision that belongs to no task names this work in
-   * `related` (INF-4165 finding 3): its record, open while its card is up,
-   * links to the work, and that card asks the captain the work's question
-   * for it, so the work is held as a card of its own would hold it.
-   */
-  private namedByQuestion(record: TaskRecord, pass: Pass): boolean {
-    return questionsNaming(record.id, this.host.tasks).some(
-      (asking) =>
-        asking.status === "open" &&
-        asking.gate?.kind === "captain" &&
-        asking.gate.ref !== undefined &&
-        this.captainCardIds(pass).has(asking.gate.ref),
-    );
-  }
-
-  private captainCardIds(pass: Pass): Set<string> {
-    if (!pass.captainCards)
-      pass.captainCards = new Set(
-        [...this.host.openCards()]
-          .filter((card) => keepsCaptainTurn(this.host.place?.(card.id)))
-          .map((card) => card.id),
-      );
-    return pass.captainCards;
-  }
-
-  /**
-   * The captain put off a card of this work, or of a parent above it, with a
-   * Not until choice (INF-3846 piece 3, docs/card-authoring.md "Not until"):
-   * the host raises the same card again at its moment, so nothing here asks
-   * about the work before then. Each task is read once a pass.
-   */
-  private putOff(record: TaskRecord, pass: Pass): boolean {
-    const known = pass.putOff.get(record.id);
-    if (known !== undefined) return known;
-    // A broken chain that loops back reads as not put off, never forever.
-    pass.putOff.set(record.id, false);
-    const parent = record.parentId ? this.host.tasks.get(record.parentId) : undefined;
-    const held =
-      this.putOffIndex(pass).held.has(record.id) ||
-      (parent !== undefined && this.putOff(parent, pass));
-    pass.putOff.set(record.id, held);
-    return held;
-  }
-
-  private putOffWaiters(taskId: string, pass: Pass): { waiter: TaskRecord; kept: number }[] {
-    return (this.putOffIndex(pass).awaitedBy.get(taskId) ?? []).flatMap(({ task, at }) => {
-      const waiter = this.host.tasks.get(task);
-      return waiter && !TaskService.isClosed(waiter) ? [{ waiter, kept: at }] : [];
-    });
-  }
-
-  private putOffIndex(pass: Pass): PutOffIndex {
-    if (pass.putOffs) return pass.putOffs;
-    const index: PutOffIndex = { held: new Set(), awaitedBy: new Map() };
-    for (const putOff of this.host.putOffsOnTasks?.() ?? []) {
-      index.held.add(putOff.task);
-      if (putOff.until.kind !== "close") continue;
-      const awaited = this.host.tasks.resolve(putOff.until.task);
-      if (!awaited) continue;
-      const waiting = index.awaitedBy.get(awaited.id) ?? [];
-      waiting.push({ task: putOff.task, at: putOff.at });
-      index.awaitedBy.set(awaited.id, waiting);
-    }
-    pass.putOffs = index;
-    return index;
-  }
-
-  /**
-   * The wake once the part has settled, then the card once that news was
-   * handled. A filing gets the wake alone: its fourth outcome is leaving it
-   * for the captain's Start, so a card asking them would decide for the
-   * first mate.
+   * The wakes once the part has settled, then the card (INF-15889's plan,
+   * part owner-first). The first mate is woken, and woken again each
+   * `repeatMs` its wake goes unanswered while the part stands: answering is
+   * one outcome - a start, a link, a settle, or the captain's part on its own
+   * card - and each but the last ends the stay. A wait the first mate owns
+   * only ever wakes it. Ownerless work raises the host's card after
+   * `NET_WAKES` unanswered wakes, saying the first mate did not answer; the
+   * captain's answer on that card ends it for the stay (#1001). A filing
+   * gets one wake alone: leaving it for the captain's Start is one of its
+   * outcomes, so a card asking them would decide for the first mate. A wait
+   * someone outside ends gets one wake alone too: nothing the captain gives
+   * ends it.
    */
   private act(found: Standing, now: number): void {
     const { record, since } = found;
     const inbox = this.host.inbox;
     if (now - found.settledFrom < this.settleMs) return;
     if (inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, record.id)) return;
-    const once = nextMoveOnce(since);
-    if (!inbox.woken(record.id, once)) {
-      const cleared = found.stands === "backlog" ? this.clearedWait(record.id, since) : undefined;
-      const dropped = found.stands === "backlog" ? this.droppedWaits(record.id) : [];
-      const wake: TypedWake = {
-        facts: {
-          kind: "next-move",
-          task: { id: record.id, title: record.title },
-          key: keyOrId(record),
-          stands: found.stands,
-          begun: found.begun,
-          standingMs: now - since,
-          ...(found.stop ? { stop: found.stop } : {}),
-          ...(cleared ? { cleared } : {}),
-          ...(dropped.length ? { dropped } : {}),
-        },
-        once,
-      };
-      this.host.recordSort(
-        record.id,
-        record.title,
-        wake,
-        "captain",
-        // i18n-exempt: the decision ledger's reason, read by no person
-        found.stands === "filing"
-          ? "a crewmate's filing has no verdict, start, drop or stop from the captain after its report was handled; told the first mate once."
-          : "a part of begun work waits for a start nobody gave, with no card up and no stop from the captain; told the first mate once.",
-        "next-move-wake",
-        () => this.host.notifyOp(wake, "agent", record.id),
-      );
-      return;
-    }
-    if (found.stands === "filing") return;
     const id = nextMoveCardId(record.id);
     const raised = this.host.tasks.capture.cardRaisedAt(record.id, id);
     if (raised !== undefined && raised >= since) return;
-    this.raiseCard(found, now);
+    const once = nextMoveOnce(since);
+    const told = inbox.wokenTimes(record.id, once);
+    const last = told.at(-1);
+    // Wakes before the newest settle - a captain outcome's card or a first
+    // mate question naming it that closed - were answered.
+    const unanswered = told.filter((wake) => wake.at >= found.settledFrom).length;
+    if ((found.stands === "filing" || found.outside) && told.length > 0) return;
+    if (unanswered > 0 && last && now - last.at < this.repeatMs) return;
+    if (
+      !found.firstmate &&
+      !found.outside &&
+      found.stands !== "filing" &&
+      unanswered >= NET_WAKES
+    ) {
+      this.raiseCard(found, now);
+      return;
+    }
+    const cleared = found.stands === "backlog" ? this.clearedWait(record.id, since) : undefined;
+    const dropped = found.stands === "backlog" ? this.droppedWaits(record.id) : [];
+    const wake: TypedWake = {
+      facts: {
+        kind: "next-move",
+        task: { id: record.id, title: record.title },
+        key: keyOrId(record),
+        stands: found.stands,
+        begun: found.begun,
+        standingMs: now - since,
+        wake: unanswered + 1,
+        repeatMs: this.repeatMs,
+        ...(found.firstmate ? { firstmate: found.firstmate } : {}),
+        ...(found.outside ? { outside: true as const } : {}),
+        ...(found.stop ? { stop: found.stop } : {}),
+        ...(cleared ? { cleared } : {}),
+        ...(dropped.length ? { dropped } : {}),
+      },
+      once: told.length === 0 ? once : `${once}:again:${told.length}`,
+    };
+    this.host.recordSort(
+      record.id,
+      record.title,
+      wake,
+      "captain",
+      // i18n-exempt: the decision ledger's reason, read by no person
+      found.stands === "filing"
+        ? "a crewmate's filing has no verdict, start, drop or stop from the captain after its report was handled; told the first mate once."
+        : found.firstmate
+          ? "a wait the first mate owns still stands; woke the first mate, which owns it, and asked the captain nothing."
+          : unanswered > 0
+            ? "a part of begun work still stands after the first mate's wake with no outcome recorded; woke the first mate again."
+            : "a part of begun work waits for a start nobody gave, with no card up and no stop from the captain; woke the first mate.",
+      "next-move-wake",
+      () => this.host.notifyOp(wake, "agent", record.id),
+    );
   }
 
   /**
@@ -550,20 +498,20 @@ export class NextMove {
     if (graph.latestBlockerClose(taskId) !== since) return undefined;
     const closed = graph
       .blockers(taskId)
-      .find((blocker) => TaskService.blockerCleared(blocker) && blocker.closedAt === since);
+      .find((blocker) => blockerCleared(blocker) && blocker.closedAt === since);
     return closed && named(closed);
   }
 
   /**
    * Work started work in the backlog waited on that closed without its wait
-   * clearing (`TaskService.blockerCleared`): no close will end that wait,
+   * clearing (`blockerCleared`): no close will end that wait,
    * so the wake names it for moving the wait onto the work's carrier, the
    * dead edge's removal or a close.
    */
   private droppedWaits(taskId: string): { id: string; key: string; title: string }[] {
     return this.host.tasks.graph
       .blockers(taskId)
-      .filter((blocker) => TaskService.isClosed(blocker) && !TaskService.blockerCleared(blocker))
+      .filter((blocker) => TaskService.isClosed(blocker) && !blockerCleared(blocker))
       .map(named);
   }
 
@@ -634,7 +582,7 @@ export class NextMove {
       meta: "",
       body: [
         `<p>${begun} ${stands}</p>`,
-        "<p>Your first mate was told and left it as it is.</p>",
+        `<p>${m.taskNextMoveFirstmateSilent()}</p>`,
         "<p>Start it starts it now. Leave it keeps it waiting, and this card comes back only if something about it changes and it stands still again. For anything else, such as dropping it, reply here.</p>",
       ].join(""),
       // A reply goes to the first mate, which can always answer (INF-1670).
@@ -657,7 +605,8 @@ export class NextMove {
       record.title,
       `host card ${id}: "${card.title}"`,
       "captain",
-      "a part of begun work still waits for a start after the first mate's turn; the host raised its own card.",
+      // i18n-exempt: the decision ledger's reason, read by no person
+      "a part of begun work still stands after two wakes the first mate left with no outcome; the host raised its own card.",
       "next-move-card",
       () => {
         this.host.raiseCard(card);

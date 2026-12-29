@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "outside-pull-carries-translations",
+      "reason": "CONTRIBUTING.md now says that a pull request from outside carries every catalog language itself. Nothing in the app changes."
+    }
+  ]
+}

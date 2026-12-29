@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ForgeBaseMoved, type ForgeChange, ForgeError, ForgeMergeUnconfirmed } from "../../forge";
+import { ForgeBaseMoved, type ForgeChange, ForgeError } from "../../forge";
 import { BitbucketForge } from "./bitbucketForge";
 
 // The task's intent (INF-5193, the captain's "adding bitbucket as another
@@ -16,6 +16,8 @@ const HEAD = "4f1c2a9be07d3c55a1e8b2f06d9c4a7e3b5d1f20";
 const NEWER = "9a8b7c6d5e4f30211203f4e5d6c7b8a9f0e1d2c3";
 const MERGED = "c0ffee00d15ea5e0b16b00b5ca5cade0ddba11ed";
 const BRANCH = "inf/add-field-notes-bb01";
+/** The newest page of the repository's pipelines, with only the fields the app reads. */
+const PIPELINE_LIST = `${REPO}/pipelines?sort=-created_on&pagelen=100&fields=values.uuid,values.build_number,values.state.name,values.state.stage.name,values.target.ref_name,values.target.source,values.target.commit.hash`;
 
 type Sent = { method: string; path: string; body?: unknown };
 
@@ -139,6 +141,178 @@ describe("a Bitbucket Cloud pull request", () => {
     ]);
   });
 
+  // The approved plan for a CI that takes few runs at once, from Bitbucket Pipelines' published
+  // shapes: a pipeline whose steps wait, such as one a concurrency-group holds, has not started.
+  it("reads a running status whose pipeline has no step running as waiting in its CI's queue", async () => {
+    const statuses = `GET ${REPO}/commit/${HEAD}/statuses?pagelen=100`;
+    const pipeline = (build: number, uuid: string) => ({
+      type: "pipeline",
+      uuid,
+      build_number: build,
+      state: { name: "IN_PROGRESS", stage: { name: "PENDING" } },
+      target: { type: "pipeline_ref_target", commit: { type: "commit", hash: HEAD } },
+      created_on: "2026-12-22T07:09:41.000Z",
+    });
+    const WAITING = "{1c0b8d0e-6a6a-4f52-9a43-0f7b2c1d9e01}";
+    const RUNNING = "{2d1c9e1f-7b7b-4063-8b54-1a8c3d2e0f12}";
+    const { forge } = standIn({
+      [statuses]: () =>
+        Response.json({
+          values: [
+            {
+              key: "pipeline-a",
+              name: "Pipeline #58",
+              state: "INPROGRESS",
+              url: "https://bitbucket.org/field-team/field-notes/pipelines/results/58",
+            },
+            {
+              key: "pipeline-b",
+              name: "Pipeline #59",
+              state: "INPROGRESS",
+              url: "https://bitbucket.org/field-team/field-notes/pipelines/results/59",
+            },
+            // Another repository's pipeline is never read as this one's.
+            {
+              key: "elsewhere",
+              name: "Pipeline #58 elsewhere",
+              state: "INPROGRESS",
+              url: "https://bitbucket.org/other-team/other/pipelines/results/58",
+            },
+          ],
+        }),
+      [`GET ${REPO}/pipelines/58`]: () => Response.json(pipeline(58, WAITING)),
+      [`GET ${REPO}/pipelines/${encodeURIComponent(WAITING)}/steps?pagelen=100`]: () =>
+        Response.json({ values: [{ name: "Test", state: { name: "PENDING" } }] }),
+      [`GET ${REPO}/pipelines/59`]: () => Response.json(pipeline(59, RUNNING)),
+      [`GET ${REPO}/pipelines/${encodeURIComponent(RUNNING)}/steps?pagelen=100`]: () =>
+        Response.json({
+          values: [{ name: "Test", state: { name: "IN_PROGRESS", stage: { name: "RUNNING" } } }],
+        }),
+    });
+    const items = (await forge.checks(change)).items;
+    expect(items.find((item) => item.name === "Pipeline #58")).toMatchObject({
+      state: "pending",
+      queued: true,
+      queuedAt: Date.parse("2026-12-22T07:09:41.000Z"),
+    });
+    expect(items.find((item) => item.name === "Pipeline #59")?.queued).toBeUndefined();
+    expect(items.find((item) => item.name === "Pipeline #58 elsewhere")?.queued).toBeUndefined();
+  });
+
+  // The review of the CI queue reading: a rerun keeps the pipeline's first created_on and names
+  // no time of its own, so its wait carries no queued time from the first attempt.
+  it("reads a rerun pipeline that waits as queued with no time from its first attempt", async () => {
+    const statuses = `GET ${REPO}/commit/${HEAD}/statuses?pagelen=100`;
+    const RERUN = "{3e2d0f20-8c8c-4174-9c65-2b9d4e3f1023}";
+    const { forge } = standIn({
+      [statuses]: () =>
+        Response.json({
+          values: [
+            {
+              key: "pipeline-a",
+              name: "Pipeline #58",
+              state: "INPROGRESS",
+              url: "https://bitbucket.org/field-team/field-notes/pipelines/results/58",
+            },
+          ],
+        }),
+      [`GET ${REPO}/pipelines/58`]: () =>
+        Response.json({
+          type: "pipeline",
+          uuid: RERUN,
+          build_number: 58,
+          run_number: 2,
+          state: { name: "IN_PROGRESS", stage: { name: "PENDING" } },
+          target: { type: "pipeline_ref_target", commit: { type: "commit", hash: HEAD } },
+          created_on: "2026-12-22T03:02:11.000Z",
+        }),
+      [`GET ${REPO}/pipelines/${encodeURIComponent(RERUN)}/steps?pagelen=100`]: () =>
+        Response.json({ values: [{ name: "Test", state: { name: "PENDING" } }] }),
+    });
+    const item = (await forge.checks(change)).items.find((each) => each.name === "Pipeline #58");
+    expect(item).toMatchObject({ state: "pending", queued: true });
+    expect(item?.queuedAt).toBeUndefined();
+  });
+
+  it("lists only the pipelines with a step running as the project's running runs", async () => {
+    const { forge } = standIn({
+      [`GET ${PIPELINE_LIST}`]: () =>
+        Response.json({
+          values: [
+            {
+              build_number: 59,
+              state: { name: "IN_PROGRESS", stage: { name: "RUNNING" } },
+              target: { commit: { hash: NEWER } },
+            },
+            {
+              build_number: 58,
+              state: { name: "IN_PROGRESS", stage: { name: "PENDING" } },
+              target: { commit: { hash: HEAD } },
+            },
+            {
+              build_number: 57,
+              state: { name: "COMPLETED", result: { name: "SUCCESSFUL" } },
+              target: { commit: { hash: MERGED } },
+            },
+          ],
+        }),
+    });
+    expect(await forge.runsRunning()).toEqual([{ id: 59, head: NEWER }]);
+  });
+
+  // Intent: a project whose newest 100 pipelines pass 256 KiB whole still has its running runs
+  // read and a closed change's pipelines stopped; Bitbucket answers only the fields named.
+  it("reads a page of 100 pipelines whose whole answer is too large to read", async () => {
+    const named = new URL(PIPELINE_LIST, API).searchParams.get("fields")?.split(",") ?? [];
+    const pick = (whole: unknown, path: string[]): unknown => {
+      const [key, ...rest] = path;
+      if (key === undefined || whole === null || typeof whole !== "object") return whole;
+      const inner = pick((whole as Record<string, unknown>)[key], rest);
+      return inner === undefined ? undefined : { [key]: inner };
+    };
+    const merge = (into: Record<string, unknown>, from: unknown): Record<string, unknown> => {
+      for (const [key, value] of Object.entries((from ?? {}) as Record<string, unknown>))
+        into[key] =
+          value !== null && typeof value === "object" && !Array.isArray(value)
+            ? merge((into[key] ?? {}) as Record<string, unknown>, value)
+            : value;
+      return into;
+    };
+    const pipelines = Array.from({ length: 100 }, (_, n) => ({
+      uuid: `{pipeline-${n}}`,
+      build_number: 200 - n,
+      state: n < 2 ? { name: "IN_PROGRESS", stage: { name: "RUNNING" } } : { name: "COMPLETED" },
+      target: { ref_name: BRANCH, commit: { hash: n === 0 ? HEAD : NEWER } },
+      creator: { display_name: "x".repeat(3000) },
+    }));
+    const whole = { values: pipelines };
+    expect(JSON.stringify(whole).length).toBeGreaterThan(256 * 1024);
+    const { forge, sent } = standIn({
+      [`GET ${PIPELINE_LIST}`]: () =>
+        Response.json({
+          values: pipelines.map((pipeline) =>
+            named.reduce(
+              (kept, field) => merge(kept, pick(pipeline, field.split(".").slice(1))),
+              {} as Record<string, unknown>,
+            ),
+          ),
+        }),
+      [`POST ${REPO}/pipelines/${encodeURIComponent("{pipeline-0}")}/stopPipeline`]: () =>
+        new Response(null, { status: 204 }),
+    });
+    expect(await forge.runsRunning()).toEqual([
+      { id: 200, head: HEAD },
+      { id: 199, head: NEWER },
+    ]);
+    await expect(forge.cancelChecks(change)).resolves.toBeUndefined();
+    expect(sent.filter((request) => request.method === "POST")).toEqual([
+      {
+        method: "POST",
+        path: `${REPO}/pipelines/${encodeURIComponent("{pipeline-0}")}/stopPipeline`,
+      },
+    ]);
+  });
+
   it.each([
     [
       "conflict",
@@ -177,6 +351,22 @@ describe("a Bitbucket Cloud pull request", () => {
       ...commits(HEAD),
     });
     expect((await forge.pull(7)).readiness).toBe(readiness);
+  });
+
+  // Intent: INF-16705's approved plan, part 1: each pull request read keeps
+  // who opened it by the host's permanent number and their handle.
+  it("keeps who opened a pull request by Bitbucket's account uuid and nickname", async () => {
+    const uuid = "{4a7e3c1f-9b2d-4e6a-8f1c-2d3b4a5c6e7f}";
+    const { forge } = standIn({
+      [`GET ${REPO}/pullrequests/7`]: () =>
+        Response.json({
+          ...pullRequest({}),
+          author: { type: "user", uuid, nickname: "octo-crew", display_name: "Octo Crew" },
+        }),
+      [`GET ${REPO}/pullrequests/7/mergeability/checks`]: () => Response.json({ values: [] }),
+      ...commits(HEAD),
+    });
+    expect((await forge.pull(7)).author).toEqual({ id: uuid, handle: "octo-crew" });
   });
 
   // INF-8759: a pull request a blocking approval check holds says who it
@@ -376,8 +566,7 @@ describe("a Bitbucket Cloud pull request", () => {
       ...commits(HEAD, MERGED),
     });
     const outcome = await forge.putIn(change, HEAD, "squash").catch((error: unknown) => error);
-    expect(outcome).toBeInstanceOf(ForgeError);
-    expect(outcome).toMatchObject({ failure: "transient" });
+    expect(outcome).toMatchObject({ unconfirmed: { message: expect.any(String) } });
     expect(sent.filter((request) => request.method === "POST")).toHaveLength(1);
   });
 
@@ -434,9 +623,9 @@ describe("a Bitbucket Cloud pull request", () => {
       [`GET ${REPO}/pullrequests/7`]: () => Response.json(pullRequest({})),
       ...commits(HEAD),
     });
-    const outcome = await forge.putIn(change, HEAD, "squash").catch((error: unknown) => error);
-    expect(outcome).toBeInstanceOf(ForgeMergeUnconfirmed);
-    expect((outcome as ForgeMergeUnconfirmed).mergeTask).toBe(kept);
+    const outcome = await forge.putIn(change, HEAD, "squash");
+    expect(outcome).toMatchObject({ unconfirmed: { message: expect.any(String) } });
+    expect(outcome?.unconfirmed?.mergeTask).toBe(kept);
   });
 
   it("reads a kept task's 400 as a refusal, a pending one as not, and asks nothing for another pull request's", async () => {
@@ -502,7 +691,9 @@ describe("a Bitbucket Cloud pull request", () => {
         Response.json(pullRequest({ id: 8, state: "DECLINED" })),
       ...commits(HEAD, MERGED),
     });
-    await expect(forge.putIn(change, HEAD, "squash")).rejects.toBeInstanceOf(ForgeMergeUnconfirmed);
+    await expect(forge.putIn(change, HEAD, "squash")).resolves.toMatchObject({
+      unconfirmed: { message: expect.any(String) },
+    });
     expect(sent.filter((request) => request.method === "POST")).toHaveLength(1);
     await expect(forge.pull(7)).rejects.toBeInstanceOf(ForgeError);
   });
@@ -652,22 +843,24 @@ describe("a Bitbucket Cloud batch merge", () => {
         Response.json({ task_status: "PENDING" }),
       ...commits(HEAD),
     });
-    const outcome = await forge.putIn(change, HEAD, "squash").catch((error: unknown) => error);
-    expect(outcome).toBeInstanceOf(ForgeMergeUnconfirmed);
-    expect((outcome as ForgeMergeUnconfirmed).mergeTask).toBe("7/merge-1");
+    const outcome = await forge.putIn(change, HEAD, "squash");
+    expect(outcome).toMatchObject({ unconfirmed: { message: expect.any(String) } });
+    expect(outcome?.unconfirmed?.mergeTask).toBe("7/merge-1");
   });
 
-  it.each([
-    [503, ForgeMergeUnconfirmed],
-    [555, ForgeMergeUnconfirmed],
-  ])("leaves a %i after the merge left unknown, never a failure", async (status, kind) => {
-    const { forge, sent } = standIn({
-      [BRANCH_READ]: () => Response.json({ target: { hash: HEAD } }),
-      [`POST ${REPO}/pullrequests/7/merge`]: () => Response.json({ type: "error" }, { status }),
-    });
-    await expect(forge.putIn(change, HEAD, "merge")).rejects.toBeInstanceOf(kind);
-    expect(sent.filter((request) => request.method === "POST")).toHaveLength(1);
-  });
+  it.each([503, 555])(
+    "leaves a %i after the merge left unknown, never a failure",
+    async (status) => {
+      const { forge, sent } = standIn({
+        [BRANCH_READ]: () => Response.json({ target: { hash: HEAD } }),
+        [`POST ${REPO}/pullrequests/7/merge`]: () => Response.json({ type: "error" }, { status }),
+      });
+      await expect(forge.putIn(change, HEAD, "merge")).resolves.toMatchObject({
+        unconfirmed: { message: expect.any(String) },
+      });
+      expect(sent.filter((request) => request.method === "POST")).toHaveLength(1);
+    },
+  );
 
   it("takes Bitbucket's 400 as its refusal of the merge", async () => {
     const { forge } = standIn({
@@ -959,7 +1152,7 @@ describe("a Bitbucket Cloud contribution from a fork", () => {
 // running at the stopped batch's version on its own branch, by a push or for its pull request; a
 // completed pipeline, or another branch's, is left alone, and a refusal is said once.
 describe("stopping a stopped batch's Bitbucket pipelines", () => {
-  const LIST = `GET ${REPO}/pipelines?sort=-created_on&pagelen=100`;
+  const LIST = `GET ${PIPELINE_LIST}`;
   const uuid = (n: number) => `{0b5e2c1a-7d3f-4e8a-9c6b-00000000000${n}}`;
   const stop = (n: number) => `POST ${REPO}/pipelines/${encodeURIComponent(uuid(n))}/stopPipeline`;
   const pipeline = (n: number, state: string, target: Record<string, unknown>, sha = HEAD) => ({

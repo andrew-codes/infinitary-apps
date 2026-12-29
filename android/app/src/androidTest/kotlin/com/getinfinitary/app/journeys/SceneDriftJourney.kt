@@ -1,6 +1,5 @@
 package com.getinfinitary.app.journeys
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.json.JSONObject
@@ -39,7 +38,7 @@ class SceneDriftJourney : Journey() {
         val startX = stage.centerX()
         val startY = stage.top + (stage.height() * 0.08).roundToInt()
         device.swipe(startX, startY, startX - (40 * density).roundToInt(), startY, 60)
-        device.waitForIdle()
+        CardNodes.awaitSettled()
         val dragged = settledPlace() ?: fail("The first mate never held still after the drag\n${dump()}").let { error("unreachable") }
         val tall = stage.height()
         if (dragged >= -10) fail("The drag moved the first mate left of the stage's middle: ${"%.2f".format(dragged)}\n${dump()}")
@@ -50,7 +49,7 @@ class SceneDriftJourney : Journey() {
             pressDriftCard(home("scene-drift-card"))
             // The older round shows one pass after the card leaves; the stage's shorter height is the move that drifted it.
             // A stage that keeps its height is a fact of its own, and the first mate's place is still read after it.
-            if (!waitUntil { (waitFor(By.res("crew-scene"), 1_000)?.visibleBounds?.height() ?: tall) < tall - 1 }) {
+            if (!CardNodes.waitUntil(WAIT_MS) { (waitFor(By.res("crew-scene"), 1_000)?.visibleBounds?.height() ?: tall) < tall - 1 }) {
                 problems += "Close $round: the message area never showed its older round under the scene\n${dump()}"
             }
             val place = settledPlace() ?: fail("Close $round: the first mate never held still\n${dump()}").let { error("unreachable") }
@@ -70,18 +69,16 @@ class SceneDriftJourney : Journey() {
     private fun settledPlace(): Double? {
         var last: android.graphics.Rect? = null
         var same = 0
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
+        return CardNodes.readUntil(WAIT_MS) {
             val square = runCatching { device.findObject(By.res("phone-character"))?.visibleBounds }.getOrNull()
             val stage = runCatching { device.findObject(By.res("crew-scene"))?.visibleBounds }.getOrNull()
             if (square != null && stage != null) {
                 same = if (square == last) same + 1 else 0
                 last = square
-                if (same >= 2) return (square.exactCenterX() - stage.exactCenterX()) / density.toDouble()
+                if (same >= 2) return@readUntil (square.exactCenterX() - stage.exactCenterX()) / density.toDouble()
             }
-            SystemClock.sleep(150)
+            null
         }
-        return null
     }
 
     /** Presses the raised card's one choice once the card shows, then waits for the scene to take the stage again. */
@@ -89,17 +86,8 @@ class SceneDriftJourney : Journey() {
         val title = fixture.getString("title")
         val action = By.res("card-action-${fixture.getString("action")}")
         requireVisible(By.res("card-title").text(title), "The card $title", 20_000)
-        requireVisible(action.enabled(true), "The card's Got it can be pressed").click()
+        requireVisible(action.enabled(true), "The card's Got it can be pressed").tapWhenStill()
         if (!waitForGone(By.res("card-title").text(title), 20_000)) fail("The card $title never left\n${dump()}")
         requireVisible(By.res("crew-scene"), "The scene comes back")
-    }
-
-    private fun waitUntil(timeout: Long = WAIT_MS, fact: () -> Boolean): Boolean {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (runCatching(fact).getOrDefault(false)) return true
-            SystemClock.sleep(200)
-        }
-        return false
     }
 }

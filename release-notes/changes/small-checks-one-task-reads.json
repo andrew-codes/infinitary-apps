@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "small-checks-one-task-reads",
+      "reason": "Speed only: asking which messages wait on a requested answer reads that task's messages instead of every message in the record, and the minute's look for local branches merged by hand reads a task only when its open card could close it. Both give the same answers as before."
+    }
+  ]
+}

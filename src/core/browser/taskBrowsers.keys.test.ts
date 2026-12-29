@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consoleKeys } from "../../../tests/helpers/madeUpKeys";
+import { consoleKeys, HEX_DIGITS, madeUpKeys } from "../../../tests/helpers/madeUpKeys";
 import { type FakePage, harness } from "../../../tests/helpers/taskBrowserStandIn";
 import { KEY_HIDDEN } from "../keyFormats";
 import { KEYS_HIDDEN_WORDS } from "./crewmateCommands";
@@ -89,6 +89,24 @@ describe('a key the page shows after a handback (docs/task-browser.md, "A signed
     expect(page.effects).toContain("click 40,315");
     expect(clicked.text).toContain(`Clicked button "Copy ${KEY_HIDDEN}"`);
     expect(clicked.text).not.toContain(KEY);
+  });
+
+  // Intent: the approved plan (INF-17633): "the crewmate points at a place its own task browser shows as [key hidden]".
+  it("gives a line of plain text a ref once it hides a key, and no other line one", async () => {
+    const { browser, page } = await shownKey();
+    page.nodeList = page.nodeList.map((one) => (one.id === "3" ? { ...one, target: 33 } : one));
+    page.nodeList.push({
+      id: "5",
+      role: "StaticText",
+      name: "Shown once",
+      ignored: false,
+      childIds: [],
+      target: 55,
+      properties: {},
+    });
+    const read = await browser.inspect({});
+    expect(read.text).toMatch(/text "Your key: \[key hidden\]" \[g\d+:e\d+\]/);
+    expect(read.text).toMatch(/text "Shown once"$/m);
   });
 
   it("reads a full passage with the key hidden", async () => {
@@ -446,6 +464,123 @@ describe('a console\'s one-time keys after a handback (docs/task-browser.md, "A 
     const { browser } = await shownConsole(false);
     const read = await browser.inspect({});
     for (const key of EVERY_KEY) expect(read.text).toContain(key);
+    expect(read.text).not.toContain(KEY_HIDDEN);
+  });
+});
+
+/**
+ * A site's recovery codes, made up (tests/helpers/madeUpKeys.ts), as the
+ * page that shows them once lays them out: words about them, a list with a
+ * button to copy each, and a button to save them all. The captain names a
+ * recovery code as something to keep from the crewmate (INF-4121).
+ */
+const drawCode = madeUpKeys(17_760);
+const CODES = Array.from(
+  { length: 8 },
+  () => `${drawCode(5, HEX_DIGITS)}-${drawCode(5, HEX_DIGITS)}`,
+);
+const CODES_PAGE_WORDS = [
+  "Signed in as ann-example on 2026-12-24.",
+  "Keep them as safe as your password, in a password manager.",
+];
+
+function codesNodes(): BrowserNode[] {
+  const shown = { onScreen: true, box: { x: 10, y: 10, width: 300, height: 20 } };
+  const node = (id: string, role: string, name: string, childIds: string[] = []): BrowserNode => ({
+    id,
+    role,
+    name,
+    ignored: false,
+    childIds,
+    properties: {},
+    ...shown,
+  });
+  return [
+    node("1", "RootWebArea", "Two-step sign-in", [
+      "w0",
+      "h",
+      "w1",
+      ...CODES.flatMap((_, at) => [`c${at}`, `b${at}`]),
+      "save",
+    ]),
+    node("w0", "StaticText", CODES_PAGE_WORDS[0] as string),
+    { ...node("h", "heading", "Your recovery codes"), properties: { level: 2 } },
+    node("w1", "StaticText", CODES_PAGE_WORDS[1] as string),
+    ...CODES.flatMap((code, at) => [
+      node(`c${at}`, "StaticText", code),
+      { ...node(`b${at}`, "button", `Copy ${code}`), target: 80 + at },
+    ]),
+    { ...node("save", "button", "Download"), target: 99 },
+  ];
+}
+
+/** The site shows its codes; with `handBack` the captain held the browser while it did. */
+async function shownCodes(handBack = true) {
+  const h = harness();
+  const browser = h.browsers.forTask("t1");
+  await browser.navigate({ url: "https://accounts.example/security" });
+  const page = h.pages[0] as FakePage;
+  const handle = { session: h.browsers.session, generation: 1 };
+  if (handBack) await h.browsers.takeControl("t1", handle);
+  page.nodeList = codesNodes();
+  if (handBack) await h.browsers.returnControl("t1", handle);
+  return { ...h, browser, page };
+}
+
+describe('recovery codes after a handback (docs/task-browser.md, "A signed-in page")', () => {
+  it("reads each code as hidden, on its line and its button, the page's other words as they are, and says why", async () => {
+    const { browser } = await shownCodes();
+    const read = await browser.inspect({});
+    for (const code of CODES) expect(read.text).not.toContain(code);
+    expect(read.text.split(`text "${KEY_HIDDEN}"`)).toHaveLength(CODES.length + 1);
+    expect(read.text.split(`button "Copy ${KEY_HIDDEN}"`)).toHaveLength(CODES.length + 1);
+    for (const words of CODES_PAGE_WORDS) expect(read.text).toContain(`text "${words}"`);
+    expect(read.text).toContain('heading "Your recovery codes"');
+    expect(read.text).toContain(KEYS_HIDDEN_WORDS);
+  });
+
+  it("reads a button's full passage with its code hidden", async () => {
+    const { browser } = await shownCodes();
+    const read = await browser.inspect({});
+    const ref = /button "Copy [^"]*" \[(g\d+:e\d+)\]/.exec(read.text)?.[1] as string;
+    const passage = await browser.inspect({ ref });
+    expect(passage.text).toContain(`Copy ${KEY_HIDDEN}`);
+    expect(passage.text).not.toContain(CODES[0]);
+  });
+
+  it("never finds a code in a search or sees one appear in a wait", async () => {
+    const { browser } = await shownCodes();
+    const code = CODES[3] as string;
+    const found = await browser.inspect({ find: code });
+    expect(found.text).toContain(`No line holds ${JSON.stringify(code)}.`);
+    const waited = await browser.inspect({ waitFor: code });
+    expect(waited.text).toContain("did not appear");
+  });
+
+  it("takes no picture of the page, and names no code to Point at", async () => {
+    const { browser, browsers, page } = await shownCodes();
+    const shot = await browser.capture({ reason: "show the codes page" });
+    expect(shot.text).toContain("Did not photograph the page: it shows a key");
+    expect(page.effects.some((effect) => effect.startsWith("capture"))).toBe(false);
+    const read = await browsers.places("t1");
+    expect(JSON.stringify(read)).toContain("Your recovery codes");
+    for (const code of CODES) expect(JSON.stringify(read)).not.toContain(code);
+  });
+
+  it("reads a code in a dialog's message and in the page's title as hidden", async () => {
+    const { browser, page } = await shownCodes();
+    page.pageTitle = `Recovery code ${CODES[0]}`;
+    page.dialog("alert", `Backup codes:\n${CODES[1]}\n${CODES[2]}`);
+    const read = await browser.inspect({});
+    expect(read.page?.title).toBe(`Recovery code ${KEY_HIDDEN}`);
+    expect(read.text).toContain('alert "Backup codes:');
+    for (const code of CODES) expect(read.text).not.toContain(code);
+  });
+
+  it("reads a browser never handed back as it is", async () => {
+    const { browser } = await shownCodes(false);
+    const read = await browser.inspect({});
+    for (const code of CODES) expect(read.text).toContain(code);
     expect(read.text).not.toContain(KEY_HIDDEN);
   });
 });

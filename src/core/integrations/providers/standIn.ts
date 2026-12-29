@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { ANSWER_CHANGED, actionWatchEvent, lookAtAction } from "../answerWatch";
 import type {
   IntegrationActionSpec,
+  IntegrationAnswer,
   IntegrationBinding,
   IntegrationEventItem,
   IntegrationEventSpec,
@@ -40,6 +42,9 @@ export const STAND_IN_COUNT: IntegrationActionSpec = {
   input: z.strictObject({}),
 };
 
+/** A watch on its count (docs/integrations.md, "A watch"), looked at every minute. */
+const STAND_IN_WATCH = actionWatchEvent([STAND_IN_COUNT], { every: 1 });
+
 export type StandInIntegrationOptions = {
   /** The folder whose `items.jsonl` it reads. */
   dir: string;
@@ -58,6 +63,12 @@ export function standInIntegration(options: StandInIntegrationOptions): Integrat
       .filter((line) => line.trim())
       .map((line) => JSON.parse(line) as IntegrationEventItem);
   };
+  const count = async (action: string): Promise<IntegrationAnswer> => {
+    if (action !== STAND_IN_COUNT.name)
+      return { text: `The stand-in has no action "${action}".`, refused: "invalid" };
+    const held = read().length;
+    return { text: `The stand-in holds ${held} ${held === 1 ? "item" : "items"}.` };
+  };
   return {
     kind: "stand-in",
     one: {
@@ -70,10 +81,12 @@ export function standInIntegration(options: StandInIntegrationOptions): Integrat
         account: "stand-in",
         health: "ok",
         actions: [STAND_IN_COUNT],
-        events: [STAND_IN_EVENT],
+        events: [STAND_IN_EVENT, ...(STAND_IN_WATCH ? [STAND_IN_WATCH] : [])],
       },
     ],
-    look: async (_id, _event, cursor) => {
+    look: async (_id, event, cursor, filter) => {
+      if (event === ANSWER_CHANGED)
+        return lookAtAction(STAND_IN_WATCH, (action) => count(action), cursor, filter);
       const items = read();
       if (cursor === null) return { cursor: String(items.length), items: [] };
       const from = Number(cursor);
@@ -83,11 +96,6 @@ export function standInIntegration(options: StandInIntegrationOptions): Integrat
     },
     check: async () => {},
     remove: () => {},
-    call: async (_id, action) => {
-      if (action !== STAND_IN_COUNT.name)
-        return { text: `The stand-in has no action "${action}".`, refused: "invalid" };
-      const count = read().length;
-      return { text: `The stand-in holds ${count} ${count === 1 ? "item" : "items"}.` };
-    },
+    call: async (_id, action) => count(action),
   };
 }

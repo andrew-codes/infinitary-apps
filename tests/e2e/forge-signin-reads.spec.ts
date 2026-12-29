@@ -5,12 +5,13 @@ import { parseApiRequest } from "../../src/core/forge";
 import { WRITE_ANSWERED_LEAD } from "../../src/core/orchestrator/deliveryWakes";
 import { FOLLOWUP_PROVENANCE_OPENING } from "../../src/core/orchestrator/intentBrief";
 import { UNSAFE_DATA_READER_ANSWERS } from "../../src/core/orchestrator/workShape";
+import * as m from "../../src/shared/i18n/messages.generated";
 import {
   cardReaderUnsafeData,
   cardReaderWritesTitle,
   feedUnsafeDataReaderReported,
 } from "../../src/shared/i18n/messages.generated";
-import { ASK_ROW_WORDS, INTEGRATION_APPROVAL_WORDS } from "../../src/shared/integrations";
+import { INTEGRATION_APPROVAL_WORDS } from "../../src/shared/integrations";
 import type { ScriptedCall } from "../helpers/scriptedCalls";
 import {
   PAGED_REPOSITORY,
@@ -301,7 +302,7 @@ for (const runtime of READER_RUNTIMES) {
     await expect(rows).toHaveCount(2, { timeout: 45_000 });
     await expect(rows.nth(0)).toContainText(issue as string);
     await expect(rows.nth(1)).toContainText(dispatch as string);
-    await expect(rows.nth(1)).toContainText(ASK_ROW_WORDS.joined);
+    await expect(rows.nth(1)).toContainText(m.secretsRowsJoined());
     for (const row of [0, 1]) await expect(rows.nth(row).getByRole("checkbox")).toBeChecked();
     await expectBuildRowShown(page, cardBody(page, cardTitle));
     const shown = (await page.evaluate(() => window.infinitary.cards.list())).filter(

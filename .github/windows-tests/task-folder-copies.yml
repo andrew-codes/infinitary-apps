@@ -1,0 +1,7 @@
+# A task's folder copied between computers on NTFS
+# (docs/helper/record-copy-links.md; docs/devices.md): a junction reads
+# as a link and is never walked or written through, and a hard link is
+# listed as a plain file and never written into. It writes only throwaway
+# folders under the runner account's temporary folder.
+name: Copy a task's folder past junctions and hard links on Windows
+test: src/core/files/noFollow.windows.integration.test.ts

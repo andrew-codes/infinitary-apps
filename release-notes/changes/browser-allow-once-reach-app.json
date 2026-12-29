@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "browser-allow-once-reach-app",
+      "kind": "feature",
+      "area": "crewmates",
+      "title": "Let a sign-in in a crewmate's browser reach an authenticator app",
+      "body": "A sign-in that checks with an authenticator app on your computer used to stop in a crewmate's browser, because the browser refused to reach the app. While you have control, the line above the page now names the app's port, or an authenticator's own link such as Okta Verify's, with Allow once and Not now; a link opens its app on the browser's computer, which may ask you to confirm there. Infinitary finds the port by itself: it asks only about a port where an app listens. After you allow a port, start the sign-in again on the page; Return control takes back what you allowed.",
+      "picture": {
+        "dark": "browser-allow-once-reach-app-dark.webp",
+        "light": "browser-allow-once-reach-app-light.webp",
+        "alt": "A crewmate's browser on a sign-in page you control, with a line above the page saying the sign-in site wants to reach a program on the browser's computer at a 127.0.0.1 port, and Allow once and Not now buttons"
+      },
+      "docsSite": ["the-crews-browser"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -126,6 +126,102 @@ describe("ContextDelivery", () => {
     expect(serve(delivery, sections)).toEqual({ crew: [{ task_id: "t1", status: "running" }] });
   });
 
+  // INF-16819 (part 3 of INF-16813's plan, the captain's "needs to be a drastic improvement"):
+  // a changed row carries its key and only its changed fields.
+  const task = (fields: Record<string, unknown>, same?: Record<string, unknown>) => ({
+    id: "t1",
+    value: { task_id: "t1", ...fields },
+    ...(same ? { same } : {}),
+  });
+  const roster = (...rows: ReturnType<typeof task>[]): ContextSection => ({
+    kind: "rows",
+    rows,
+  });
+
+  it("sends a changed row's id fields and changed fields alone, and an emptied field as empty", () => {
+    const delivery = new ContextDelivery();
+    serve(delivery, {
+      crew: roster(task({ status: "running", title: "Fix the meter", graph: "under INF-2" })),
+    });
+    expect(
+      serve(delivery, {
+        crew: roster(task({ status: "idle", title: "Fix the meter", graph: "under INF-2" })),
+      }),
+    ).toEqual({ crew: { changed: [{ task_id: "t1", status: "idle" }] } });
+    expect(
+      serve(delivery, { crew: roster(task({ status: "idle", title: "Fix the meter" })) }),
+    ).toEqual({ crew: { changed: [{ task_id: "t1", graph: "" }] } });
+  });
+
+  it("sends a row whole when the model has not read it since its complete context", () => {
+    const delivery = new ContextDelivery();
+    serve(delivery, { crew: roster() });
+    const row = task({ status: "running", title: "Fix the meter" });
+    expect(serve(delivery, { crew: roster(row) })).toEqual({ crew: { changed: [row.value] } });
+    delivery.reset();
+    expect(serve(delivery, { crew: roster(row) })).toEqual({ crew: [row.value] });
+  });
+
+  it("keeps a field whose only move is its time, and sends its time again when its words move", () => {
+    const delivery = new ContextDelivery();
+    const at = (reported: string, back: string, status = "running") =>
+      task(
+        { status, reported_at: reported, check_back: back },
+        { reported_at: null, check_back: back.slice(back.indexOf(": ") + 2) },
+      );
+    serve(delivery, {
+      crew: roster(at("2026-12-22T08:43:41.544Z", "2026-12-22T09:03:41.544Z: the unit tests")),
+    });
+    expect(
+      serve(delivery, {
+        crew: roster(at("2026-12-22T08:44:05.458Z", "2026-12-22T09:04:05.458Z: the unit tests")),
+      }),
+    ).toEqual({});
+    expect(
+      serve(delivery, {
+        crew: roster(
+          at("2026-12-22T08:51:10.002Z", "2026-12-22T09:11:10.002Z: the replay gate", "idle"),
+        ),
+      }),
+    ).toEqual({
+      crew: {
+        changed: [
+          {
+            task_id: "t1",
+            status: "idle",
+            check_back: "2026-12-22T09:11:10.002Z: the replay gate",
+          },
+        ],
+      },
+    });
+  });
+
+  it("adds a rolling section's new row alone and lets its oldest go unannounced", () => {
+    const delivery = new ContextDelivery();
+    const outcomes = (...ids: number[]): ContextSection => ({
+      kind: "rows",
+      rolling: true,
+      rows: ids.map((id) => ({ id: String(id), value: { verdict: "routine", task_id: `t${id}` } })),
+    });
+    serve(delivery, { recent_fleet_outcomes: outcomes(1, 2) });
+    expect(serve(delivery, { recent_fleet_outcomes: outcomes(2, 3) })).toEqual({
+      recent_fleet_outcomes: { changed: [{ verdict: "routine", task_id: "t3" }] },
+    });
+    expect(serve(delivery, { recent_fleet_outcomes: outcomes(2, 3) })).toEqual({});
+  });
+
+  it("sends a whole section again only when what decides it moves", () => {
+    const delivery = new ContextDelivery();
+    const quota = (line: string, out: boolean): ContextSection => ({
+      kind: "whole",
+      value: line,
+      same: [{ subject: "codex", out }],
+    });
+    serve(delivery, { quota: quota("codex 62%", false) });
+    expect(serve(delivery, { quota: quota("codex 40%", false) })).toEqual({});
+    expect(serve(delivery, { quota: quota("codex 0%", true) })).toEqual({ quota: "codex 0%" });
+  });
+
   it("calls an input's read hook only once its read is witnessed", () => {
     const delivery = new ContextDelivery();
     const rendered = delivery.render({ quota: { kind: "whole", value: "62%" } });

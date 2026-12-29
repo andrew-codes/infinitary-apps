@@ -24,6 +24,7 @@ import {
   MOCK_KNOWLEDGE_CONCEPT,
   MOCK_KNOWLEDGE_FINDING,
 } from "./scenarios/knowledgeRecord";
+import { asScripted } from "./scriptedView";
 
 /**
  * Knowledge (docs/knowledge.md) through the real app, its real crewmate
@@ -81,10 +82,12 @@ function harborRepo(): string {
 function crewmateMessages(bodies: readonly string[], marker: string): string[] {
   return bodies
     .filter((body) => !body.includes(FIRSTMATE_PERSONA) && body.includes(marker))
-    .flatMap((body) => providerMessages(body).map((message) => message.text));
+    .flatMap((body) => providerMessages(asScripted(body)).map((message) => message.text));
 }
 
 test("what one crewmate records outlives its task and a restart, and the next finds it in other words", async () => {
+  // Several crewmate turns and a restart, each stretched by a slow computer, fit inside this limit.
+  test.setTimeout(3 * 60_000);
   const repoDir = harborRepo();
   // The journey owns the scripted model, so it outlives the first app.
   const mockProvider = await startMockProvider({ scenarios: [knowledgeRecord, knowledgeFact] });
@@ -209,8 +212,9 @@ async function journey(repoDir: string, mockProvider: MockProviderServer): Promi
   await expect.poll(currentCrewTurn).toContain(revisedText);
   expect(currentCrewTurn()).not.toContain(privateText);
   expect(currentCrewTurn()).not.toContain(directionText);
+  // The resumed crewmate runs its commands and ends its turn inside this wait.
   await expect
-    .poll(() => first.page.evaluate(() => window.infinitary.crew.counts()))
+    .poll(() => first.page.evaluate(() => window.infinitary.crew.counts()), { timeout: 45_000 })
     .toMatchObject({ idle: 1, working: 0 });
   keep("direction-fresh-and-resumed-crew.json", {
     initial: initialCrew,

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "settings-community-tab",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Settings has a Community tab with GitHub, Discord and X",
+      "body": "Community, in Settings, opens the project's GitHub page, its Discord and its account on X in your browser. The GitHub row asks for a star, which you give on GitHub yourself, and once your GitHub sign-in shows one it says so quietly. Open Community in command search takes you there.",
+      "picture": {
+        "dark": "settings-community-tab-dark.webp",
+        "light": "settings-community-tab-light.webp",
+        "alt": "Settings open on Community: three rows, Infinitary on GitHub asking for a star, Discord and X, each with an Open button."
+      },
+      "docsSite": ["settings"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

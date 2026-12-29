@@ -1,0 +1,148 @@
+{
+  "communityAbout": "關於",
+  "communityAdd": "新增",
+  "communityAddNamed": "新增 {name}",
+  "communityAdded": "已新增",
+  "communityAddedNoPanels": "你還沒有加入面板。",
+  "communityAddedNoRunbooks": "你還沒有加入作業手冊。",
+  "communityAllFiles": "所有檔案",
+  "communityAllKinds": "全部",
+  "communityAwayAdd": "無法連上 {computer}，現在無法新增任何內容。",
+  "communityAwayRead": "無法連上 {computer}。它恢復連線後，會顯示大家分享的內容。",
+  "communityBackTo": "返回{tab}",
+  "communityBy": "作者 {author} · v{version}",
+  "communityByAuthor": "作者 {author}",
+  "communityCrewCare": "謹慎度",
+  "communityCrewChanges": "對 {files} 的更改所做的審查",
+  "communityCrewCondition": "{what}：{values}",
+  "communityCrewEvery": "所有船員",
+  "communityCrewFiles": "僅限新專案，或有名為 {files} 的檔案的專案",
+  "communityCrewInProject": "專案",
+  "communityCrewKind": "任務類型",
+  "communityCrewNone": "沒有船員",
+  "communityCrewPersonal": "你的個人工作區",
+  "communityCrewPlace": "位置",
+  "communityCrewProject": "專案",
+  "communityCrewProjects": "僅限這些專案：{projects}",
+  "communityCrewSkills": "所有船員都可以開啟它的技能。",
+  "communityCrewWho": "哪些船員會收到",
+  "communityDoorPanels": "大家分享的面板",
+  "communityDoorPanelsLine": "尋找別人製作的面板並新增。",
+  "communityDoorRunbooks": "大家分享的作業手冊",
+  "communityDoorRunbooksLine": "尋找別人編寫的作業手冊並新增。",
+  "communityFileCount": {
+    "plural": "count",
+    "other": "{count} 個檔案"
+  },
+  "communityFind": "尋找作業手冊或面板",
+  "communityGuideWhen": "大副何時使用",
+  "communityInside": "包含內容",
+  "communityLicense": "授權條款",
+  "communityMine": "我的",
+  "communityMineFailed": "無法讀取你製作的內容。",
+  "communityMineGone": "它的檔案已不在你的存放庫中，因此社群不再提供。",
+  "communityMineHarmful": "因有害已從社群撤下。",
+  "communityMineNoPanels": "你還沒有製作面板。可以請大副做一個。",
+  "communityMineNoRunbooks": "你還沒有製作作業手冊。可以請大副做一個。",
+  "communityMineNotShared": "未分享。",
+  "communityMineShared": "已分享，版本 {version}。",
+  "communityMineSharing": "正在分享。公開任何內容之前，會有卡片先問你。",
+  "communityMineSignedOut": "請在設定中登入 GitHub，以查看它是否已分享。",
+  "communityMineTakenBack": "你已撤回。加入過它的人會保留自己的副本。",
+  "communityMineTakingBack": "正在撤回。變更任何內容之前，會有卡片先問你。",
+  "communityMoreBy": "{author} 的更多分享",
+  "communityNewestPanels": "最新面板",
+  "communityNewestRunbooks": "最新作業手冊",
+  "communityNoMatch": "沒有符合「{words}」的分享內容。",
+  "communityNoMatchPanels": "沒有符合「{words}」的面板。",
+  "communityNoMatchRunbooks": "沒有符合「{words}」的作業手冊。",
+  "communityNoPanels": "還沒有人分享面板。",
+  "communityNoRunbooks": "還沒有人分享作業手冊。",
+  "communityNotRead": "尚未讀取。",
+  "communityNothing": "無",
+  "communityOtherFiles": "未以文字顯示：{files}。",
+  "communityOutOfReach": "無法存取清單。上次讀取：{ago}。",
+  "communityOutOfReachNever": "無法存取清單。請檢查網路連線，然後再試一次。",
+  "communityPanelCount": {
+    "plural": "count",
+    "other": "{count} 個面板"
+  },
+  "communityPanels": "面板",
+  "communityPanelsBest": {
+    "plural": "count",
+    "other": "{count} 個面板，最符合在前"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "other": "{count} 個面板，最新在前"
+  },
+  "communityPanelsPlace": "分享的面板",
+  "communityPartCount": {
+    "plural": "count",
+    "other": "{count} 個卡片元件"
+  },
+  "communityPlaceWords": "尋找, 新增, 瀏覽, 其他人",
+  "communityReading": "正在讀取清單…",
+  "communityReadingFiles": "正在讀取檔案…",
+  "communityReport": "檢舉",
+  "communityReportNamed": "檢舉 {name}",
+  "communityRepository": "存放庫",
+  "communityRunbooks": "作業手冊",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "other": "{count} 個作業手冊，最符合在前"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "other": "{count} 個作業手冊，最新在前"
+  },
+  "communityRunbooksPlace": "分享的作業手冊",
+  "communityShareNewVersion": "分享新版本",
+  "communityShareNewVersionNamed": "分享 {name} 的新版本",
+  "communityShared": "大家分享的作業手冊和面板",
+  "communityShowAllCount": {
+    "plural": "count",
+    "other": "顯示全部 {count} 個"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "other": "顯示全部 {count} 個面板"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "other": "顯示全部 {count} 個作業手冊"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "other": "顯示全部 {count} 個版本"
+  },
+  "communityShowMore": "顯示更多",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "other": "再顯示 {count} 個"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "other": "{count} 個技能"
+  },
+  "communityTabFind": "尋找",
+  "communityTabMine": "我的",
+  "communityTabsUpdateThere": "請更新 {computer} 上的 Infinitary，以查看你加入和製作的內容。",
+  "communityTakeBack": "撤回",
+  "communityTakeBackFailed": "無法開始撤回。請再試一次。",
+  "communityTakeBackNamed": "撤回 {name}",
+  "communityTryAgain": "再試一次",
+  "communityUnreadable": "此版本的 Infinitary 無法讀取最新清單。請更新 Infinitary 後檢視。",
+  "communityUpdateThere": "請更新 {computer} 上的 Infinitary，以檢視大家分享的內容。",
+  "communityVersionShared": "{version}，{day}分享",
+  "communityVersions": {
+    "plural": "count",
+    "other": "版本"
+  },
+  "communityWhichKind": "類型",
+  "communityWhyGone": "它已不再分享。",
+  "communityWhyMoved": "清單中此版本對應的檔案已改變，因此無法新增。",
+  "communityWhyTaken": "這裡已有同名的內容。請先移除它，再新增此項。",
+  "communityWhyUnfetched": "無法取得它的檔案。請稍後再試。",
+  "communityWhyUnusable": "此版本的 Infinitary 無法新增它。"
+}

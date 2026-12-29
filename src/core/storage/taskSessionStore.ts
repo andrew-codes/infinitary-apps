@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { basename } from "node:path";
 import { z } from "zod";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
@@ -19,11 +18,6 @@ export const taskSessionSchema = z.object({
   began: z.string(),
 });
 export type TaskSession = z.infer<typeof taskSessionSchema>;
-
-/** Pi's file name travels with its conversation; Claude's token is already its id. */
-export function conversationOf(token: string): string {
-  return basename(token).replace(/\.jsonl$/, "");
-}
 
 /** Only TaskService writes this table. Resuming a conversation never adds another row. */
 export class TaskSessionStore {

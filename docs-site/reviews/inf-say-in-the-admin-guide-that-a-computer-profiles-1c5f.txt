@@ -1,0 +1,11 @@
+reviewed ar/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed de/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed es/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed fr/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed ja/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed ko/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed pt-br/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed ru/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed vi/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed zh-hans/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783
+reviewed zh-hant/manage-in-your-organization.md #the-strictest-value-wins read=208378c6844f6ec3 lines=64590068,820e1cdc,d12f4783

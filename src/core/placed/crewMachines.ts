@@ -4,7 +4,7 @@ import type { LeftoversReport } from "@shared/leftoverPrograms";
 import type { BrowserRuleValues } from "@shared/managedPolicy";
 import type { ComputerSignIns, signInPlace } from "@shared/signIns";
 import type { placedTaskFolders, WorkingCopyBase, WorkOrderResponse } from "@shared/work";
-import type { CheckedOut, Unpushed } from "@shared/workCopies";
+import type { CheckedOut, OwnEarlierAt, Unpushed } from "@shared/workCopies";
 import { type ContractChangeName, contractChange } from "../connection/contractChanges";
 import type { JobExit } from "../jobs/jobManager";
 import type { SaveThere } from "../orchestrator/crewUpdates";
@@ -12,6 +12,7 @@ import type { ServedPool } from "../routing/computerPool";
 import type { PersonalVersion } from "../session/personalSet";
 import type { ModelSession, SessionFactories } from "../session/session";
 import type { LandingCheck } from "../workspace/landingRehearsal";
+import type { ApprovedVersion } from "../workspace/stackedBase";
 import type { DependencyInstall } from "../workspace/workspaceService";
 import type { PlacedCopy } from "./placedCopies";
 import type { MoveCheckInput } from "./placedRehearsal";
@@ -106,9 +107,12 @@ export type PlacedHost = {
   /**
    * These tasks' computer is in reach and caught up: their lanes go on, a
    * waiting start may start, and a move to or off it that waited goes on.
-   * The list is empty when only such a move waited.
+   * The list is empty when only such a move waited, or when every task went
+   * ahead: with `ahead`, the computer's other tasks still catch up and only
+   * these lanes go on, since the look at waiting starts and moves reads every
+   * open task and is done once, at the call that follows.
    */
-  caughtUp(taskIds: readonly string[]): void;
+  caughtUp(taskIds: readonly string[], ahead?: boolean): void;
   /**
    * The task's conversation opened here, or its reopen there at a turn's
    * end settled: what waited on its lane for that open goes now, once its
@@ -132,15 +136,17 @@ export type PlacedHost = {
    */
   toolsNow?(taskId: string): readonly string[] | undefined;
   /**
-   * How the task's conversation names the app's tools, which the home's
-   * answers to its tool calls there speak in (docs/axi-commands.md, "The switch").
-   */
-  appToolWordsOf?(taskId: string): import("../axi/appToolWords").AppToolWordsMode;
-  /**
    * What a bare task command shows of its task (`task-command-facts.md`),
    * read from the record as for a crewmate of this Mac (`CrewToolHooks.appCommandHome`).
    */
   taskCommandFacts?(taskId: string, command: string): Record<string, unknown>;
+  /** The review verdict the task's crewmate knew at its newest report (`TaskRuntime.explicitHeard`). */
+  reportHeard?(taskId: string): number | undefined;
+  /**
+   * A report kept before this Mac restarted was taken again: it keeps the verdict its crewmate
+   * knew when it made it, never the one it knows at the replay (docs/report-sort.md).
+   */
+  reportReplayed?(taskId: string, heard: number | undefined): void;
   /**
    * The model a conversation that opens on `machine` again - after that
    * computer restarted, or a turn ended that an open found running there -
@@ -315,7 +321,10 @@ export type CrewMachines = {
    * false while it is not connected (`ComputerBehindError`).
    */
   listsChange?(machine: string, change: ContractChangeName): boolean;
-  /** Individually correlated responses, saved immediately at home. */
+  /**
+   * Individually correlated responses, saved immediately at home; true while the computer is
+   * out of reach, whose turns wait for any update it needs once it is back.
+   */
   takesResponses?(machine: string): boolean;
   /**
    * Whether the computer's crewmates read a shared-card write's typed result
@@ -390,7 +399,18 @@ export type CrewMachines = {
     freshReading?: boolean,
     /** The version a reviewer conversation last read: the answer names the commits and paths since. */
     since?: string,
+    /** Approved versions the change may be built on, for the line count alone (`findsReplays`). */
+    countFrom?: readonly ApprovedVersion[],
+    /** Batch versions' own earlier versions of the change, for the line count alone. */
+    ownEarlier?: readonly OwnEarlierAt[],
   ): Promise<WorkOrderResponse<"inf:working-copy:revision">>;
+  /**
+   * Whether the computer finds approved versions a rebase replayed under a
+   * change (`replayed-line-count.md`), so `revision`'s `countFrom` may name
+   * versions beyond a last answer's `commitsUnder`; false while the home
+   * cannot tell.
+   */
+  findsReplays?(machine: string): boolean;
   /**
    * Whether the computer takes a task with no project (`speaksSeed`); absent
    * where the home cannot tell.
@@ -495,16 +515,12 @@ export type CrewMachines = {
   /** Removes a working copy a move left there (`PlacedCopies.retireMoved`); `stay` names the move on each try. */
   retireMoved?(machine: string, taskId: string, stay: number): Promise<void>;
   /**
-   * A moved task's conversation starts over where it runs now: what this Mac
-   * kept of an earlier conversation on a computer that runs work - the newest
-   * event, the callbacks answered - is set aside, so the new one's numbers
-   * start fresh. Asked at every move, one off this Mac included, just
-   * before its commit: it refuses while that conversation is still held
-   * here, and answers the step that sets the place aside, taken only once
-   * the commit is written. A move that does not commit keeps the place, so
-   * the computer it stays on is read on from its next event.
+   * Refuses a move's commit while the task's conversation on the computer
+   * it leaves is still held here. Nothing is set aside: the commit begins
+   * the task's next stay, and what this Mac kept of the one before is set
+   * aside at its next read (`loadPlaced`, docs/helper.md "A task's stay").
    */
-  forgetExecution?(taskId: string): () => void;
+  heldForMove?(taskId: string): void;
   /**
    * A closed task's working copy there retired now, for a close that waits
    * on it (`PlacedSessions.retireClosedCopy`); `discard` is the person's own.
@@ -678,7 +694,11 @@ export type PlacedBrowserSink = {
     fact: InvokeRequest<"inf:work:browser">[0]["fact"],
     unstarted?: true,
   ) => void;
-  heardFrame: (task: string, frame: InvokeRequest<"inf:work:browser-frame">[0]["frame"]) => void;
+  heardFrame: (
+    task: string,
+    frame: InvokeRequest<"inf:work:browser-frame">[0]["frame"],
+    paced?: true,
+  ) => void;
   heardEvent: (
     deviceId: string,
     task: string,

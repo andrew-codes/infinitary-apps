@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Card } from "./cards";
 import {
   heldFocus,
   holdsBack,
@@ -7,7 +8,8 @@ import {
   projectSummaryOf,
   waitingElsewhere,
 } from "./projectFocus";
-import type { ProjectView, TaskView } from "./tasks";
+import type { ProjectView, TaskBoard, TaskView } from "./tasks";
+import { presentBoard } from "./taskWaiting";
 
 /**
  * Which projects get a pill and what each counts (INF-1091: every project
@@ -91,6 +93,7 @@ describe("projectPillsOf", () => {
       waiting: 1,
       working: 1,
       idle: 0,
+      waitingAboutNoProject: 0,
     });
   });
 
@@ -115,6 +118,7 @@ describe("projectPillsOf", () => {
       waiting: 0,
       working: 2,
       idle: 3,
+      waitingAboutNoProject: 0,
     });
   });
 
@@ -173,6 +177,54 @@ describe("the focus that holds", () => {
     expect(waitingElsewhere(pills, "p-app")).toBe(2);
     expect(waitingElsewhere(pills, "p-site")).toBe(1);
     expect(waitingElsewhere(pills, null)).toBe(0);
+  });
+
+  // Issue #1690: with the first mate's own card put aside, the tail read
+  // "4 waiting elsewhere" for 3 cards in other projects. That card is about
+  // no task, so the focus lets it through and it waits nowhere else.
+  it("leaves a put-aside card about no task out of the tail, and still counts an archived project's", () => {
+    const decision = (id: string, taskId: string, more: Partial<Card> = {}): Card => ({
+      id,
+      taskId,
+      author: "crewmate",
+      priority: 10,
+      title: id,
+      meta: "crewmate",
+      body: "<p>Pick one.</p>",
+      actions: [{ id: "yes", label: "Yes" }],
+      status: "ready",
+      createdAt: 1,
+      ...more,
+    });
+    const { taskId: _none, ...firstMateCard } = decision("card-fm", "", {
+      author: "firstmate",
+      meta: "firstmate",
+      title: "Which release should the notes cover?",
+      minimized: true,
+    });
+    const board = presentBoard(
+      {
+        seq: 1,
+        projects: [app, site, old],
+        tasks: [
+          task("a1", "p-app", { waitingCardId: "c1" }),
+          task("s1", "p-site", { waitingCardId: "c2" }),
+          task("s2", "p-site", { waitingCardId: "c3" }),
+          task("o1", "p-old", { waitingCardId: "c4" }),
+        ],
+      } as TaskBoard,
+      [
+        decision("c1", "a1"),
+        decision("c2", "s1"),
+        decision("c3", "s2"),
+        decision("c4", "o1"),
+        firstMateCard,
+      ],
+    );
+    const pills = projectPillsOf(board);
+    expect(pills.waiting).toBe(5);
+    expect(waitingElsewhere(pills, "p-app")).toBe(3);
+    expect(waitingElsewhere(pills, "p-site")).toBe(2);
   });
 });
 

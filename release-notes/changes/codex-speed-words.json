@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "codex-speed-words",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Fast on Codex no longer reads as Standard",
+      "body": "A crewmate on Codex Fast or Ultrafast no longer gets the Activity line saying the provider confirmed Standard. Codex's replies carry the same label at every speed, so Activity now says the speed was requested and sent, and that Codex does not say which speed it used. The cost line in Models now matches OpenAI's current prices: Fast uses 2× your plan's allowance on GPT-6.3 Astra and GPT-6.2, and Ultrafast 6× on GPT-6.2.",
+      "noPicture": "Only words change: one Activity line and the Codex cost line in a model's panel.",
+      "docsSite": ["subscriptions-and-quota"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

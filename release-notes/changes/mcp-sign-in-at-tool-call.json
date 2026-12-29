@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "mcp-sign-in-at-tool-call",
+      "kind": "fix",
+      "area": "settings",
+      "title": "An MCP server that asks for a sign-in only at a tool call can now be signed in to",
+      "body": "Some MCP servers answer without a sign-in until a tool is called. Such a server used to read connected while every call failed, with no way to sign in. Now the first refused call tells your first mate or crew that a sign-in is needed, and the server's row in Settings → Integrations says needs a sign-in, with a Sign in button. A server that asks for a sign-in when its tools are listed now opens the sign-in as you connect it.",
+      "picture": {
+        "dark": "mcp-sign-in-at-tool-call-dark.webp",
+        "light": "mcp-sign-in-at-tool-call-light.webp",
+        "alt": "An MCP server row in Settings → Integrations, Connections: Notes, marked needs a sign-in, with a Sign in button."
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

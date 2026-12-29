@@ -16,6 +16,7 @@ import {
   createNormalizerState,
   fmEventsFromClaudeMessage,
 } from "./claudeEvents";
+import type { ClaudeNetwork } from "./claudeNetwork";
 import type { ClaudeCompanyReporting } from "./claudeReporting";
 import { CLAUDE_FIRSTMATE_TOOL_RESULT_CHARACTERS } from "./claudeToolResults";
 
@@ -113,7 +114,7 @@ export type ClaudeSessionDeps = {
   /**
    * The client reported at start a mode in which a crewmate's work would
    * stop: a Claude Code policy leaves it in neither permission bypass nor
-   * auto mode on this account (`ClaudeRollingSession.notePermissionMode`).
+   * auto mode on this account (`ClaudeSessionMode.notePermissionMode`).
    */
   onBypassWithheld?: (accountId: string) => void;
   /** A turn succeeded on this account: the provider accepted its login. */
@@ -127,12 +128,18 @@ export type ClaudeSessionDeps = {
   /** The SDK's query; tests script one. */
   query?: ClaudeQueryFactory;
   /**
-   * The person's own Claude Code token command, address and gateway headers, read as each
-   * client starts and handed to it as the app's flag settings
-   * (`claudeAccess.ts`). Production reads them with the client library's
+   * The person's own Claude Code token command, address and gateway headers,
+   * read as each client starts and handed to it (`carriedAccess` in
+   * `claudeAccess.ts`). Production reads them with the client library's
    * settings reader; tests that leave it out hand the client none.
    */
   accessSettings?: () => Promise<ClaudeAccessSettings>;
+  /**
+   * The proxy and certificate authority in the person's own Claude Code
+   * settings, read as each client starts and laid over its environment
+   * (`claudeNetwork.ts`); tests that leave it out hand the client none.
+   */
+  network?: () => Promise<ClaudeNetwork>;
   resolveWorkSettings?: ResolveClaudeSettings;
 };
 
@@ -147,13 +154,16 @@ export function noteTo(deps: ClaudeSessionDeps): (line: string) => void {
 /**
  * The machine's own client (F14), checked at every open and attachment:
  * refuse with its sentence, before anything is leased, when it is gone or old.
+ * Answers its version, where it says one.
  */
 export async function refuseMissingClient(
   deps: ClaudeSessionDeps,
   env: NodeJS.ProcessEnv,
-): Promise<void> {
-  const issue = claudeClientIssueText(await (deps.checkClient ?? checkClaudeClient)(env));
+): Promise<string | undefined> {
+  const check = await (deps.checkClient ?? checkClaudeClient)(env);
+  const issue = claudeClientIssueText(check);
   if (issue) throw new Error(issue);
+  return check.state === "ready" ? check.version : undefined;
 }
 
 /**

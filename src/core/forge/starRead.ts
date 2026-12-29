@@ -1,9 +1,4 @@
-import {
-  STAR_PROJECT,
-  STAR_READ_EVERY_MS,
-  starAskOf,
-  starAskOpen,
-} from "../../shared/releaseTracking";
+import { STAR_PROJECT, STAR_READ_EVERY_MS, starAskOf } from "../../shared/releaseTracking";
 import type { TrackingStore } from "../releaseTracking";
 
 export type StarReadDeps = {
@@ -18,12 +13,12 @@ export type StarReadDeps = {
 export type StarReadOutcome = "starred" | "not-starred" | "kept" | "skipped";
 
 /**
- * The release note's star ask (docs/release-notes.md "The star ask"): reads
- * whether the person's github.com sign-in has starred the project, keeping
- * the answer for the next note, which is built offline. It asks only GitHub,
- * at most once a day, never with no sign-in, and never after the ask has
- * closed. 204 is starred and 404 is not; any other answer or a failure keeps
- * the last one.
+ * The star on the project (docs/release-notes.md "The star ask"): reads
+ * whether the person's github.com sign-in has starred it, keeping the answer
+ * for the next note, which is built offline, and for Settings' Community
+ * tab. It asks only GitHub, for at most one answer a day, never with no
+ * sign-in, and never again once it showed a star. 204 is starred and 404 is
+ * not; any other answer or a failure keeps the last one.
  */
 export class StarRead {
   private reading: Promise<StarReadOutcome> | undefined;
@@ -41,7 +36,7 @@ export class StarRead {
     const { store, now } = this.deps;
     if (!this.deps.signedIn()) return "skipped";
     const ask = starAskOf(store.getReleaseTracking());
-    if (!starAskOpen(ask)) return "skipped";
+    if (ask.star?.starred) return "skipped";
     if (ask.star && now() - ask.star.readAt < STAR_READ_EVERY_MS) return "skipped";
     let status: number;
     try {

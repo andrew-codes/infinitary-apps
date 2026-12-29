@@ -59,12 +59,7 @@ export function directionScopeName(row: { scope: string; scopeName: string }): s
   return row.scope === "captain" ? directionsEverywhere() : row.scopeName;
 }
 
-/**
- * What the collapsed panel says while the collection cannot be read. Worded
- * once, when the module loads: the panel's frame is born in the app's
- * language and a language change mounts it anew, and a journey reads it in
- * Node, in English, as a plain value.
- */
+/** The collapsed panel’s source words for the journey. */
 export const UNREADABLE_SUMMARY = m.knowledgePanelUnreadableSummary();
 
 /** "1 concept", "4 findings": a journey's own count, in English. The panel words its counts with their own messages. */

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "waiting-work-moves",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "Work waiting in a full line moves to a computer with room",
+      "body": "When a task's heavy run, such as a build or a test suite, has waited 30 minutes in line on one computer, the app now moves the task to another of your computers that takes work, is inside its hours and has room, once its turn ends. The run keeps its place, and Activity says how long it waited and where the task went. A task stays where it is when you chose or kept its computer, or when your directions say so. It works where System resource scheduler is on.",
+      "noPicture": "What is new is a line of text in a task's Activity; the view itself looks the same.",
+      "docsSite": [
+        "your-other-computers"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

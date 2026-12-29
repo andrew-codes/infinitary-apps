@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "ci-queue-waiting",
+      "kind": "improvement",
+      "title": "A run waiting in its CI's queue reads as waiting",
+      "body": "When your CI holds a run until another one finishes, the checks line, the merge card and the Batches panel say it is waiting in its CI's queue, and for how long. A crewmate is no longer told its checks are still running before they start. A new docs page shows how to hold a project's runs to what its CI can take.",
+      "area": "projects",
+      "picture": {
+        "dark": "ci-queue-waiting-dark.webp",
+        "light": "ci-queue-waiting-light.webp",
+        "alt": "The Batches panel with a batch whose checks wait in its CI's queue for 40 minutes"
+      },
+      "docsSite": ["when-your-ci-takes-few-runs-at-once"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

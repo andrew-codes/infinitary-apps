@@ -52,6 +52,12 @@ class PhoneCardLinksTest {
         assertEquals("Monthly works.\n\n$quote", PhoneCardLinks.putInReply("Monthly works.\n\n\n", quote))
     }
 
+    // INF-17452: the quote goes into the person's own reply, so the marks that set a name apart on an Arabic screen stay out of it.
+    @Test fun aQuoteFromAnArabicPhoneCarriesNoMarksAroundTheName() {
+        PhoneWords.source = object : PhoneWords.Source by EnglishWords { override val rightToLeft = true }
+        assertEquals("A viewer of the link, Ana (name not checked), wrote:\n> Every week", PhoneCardLinks.noteQuote(note("Every week")))
+    }
+
     @Test fun aNoteIsPlacedOnItsWordsItsPictureOrTheWholeCard() {
         assertEquals("On “Every week”", PhoneCardLinks.placeWords(note("x", excerpt = "Every week")))
         assertEquals("On a picture", PhoneCardLinks.placeWords(note("x", picture = true)))
@@ -102,6 +108,21 @@ class PhoneCardLinksTest {
             "1 of 3 free links in use. In your first week, links last up to 7 days and 3 can be open; after it, 10 links of up to 30 days.",
             PhoneCardLinks.allowanceWords(PhoneCardLinks.Allowance(1, 3, 7, null)),
         )
+    }
+
+    /**
+     * INF-17263, the captain's ask "can we grandfather my own first mate instance in, to have unlimited card shares?":
+     * the sheet says no number where the computer says the service counts none, as `cardLinksViewSchema` sends it.
+     */
+    @Test fun theAllowanceSaysNoLimitWhereTheComputerSaysNone() {
+        fun words(allowance: Map<String, Any>): String {
+            val view = PhoneCardLinks.View.read(json(mapOf("disabled" to false, "links" to emptyList<Any>(), "allowance" to allowance)))
+            return PhoneCardLinks.allowanceWords(view!!.allowance)
+        }
+        assertEquals("12 free links in use, without a limit.", words(mapOf("inUse" to 12, "links" to 10, "days" to 30, "unlimited" to true)))
+        assertEquals("1 free link in use, without a limit.", words(mapOf("inUse" to 1, "links" to 10, "days" to 30, "unlimited" to true)))
+        // A computer from before the field leaves it out.
+        assertEquals("9 of 10 free links in use.", words(mapOf("inUse" to 9, "links" to 10, "days" to 30)))
     }
 
     @Test fun theMenuSaysHowTheCardStandsBeforeOfferingShare() {
@@ -164,6 +185,34 @@ class PhoneCardLinksTest {
         runCurrent(); computer.answer(); runCurrent()
         assertEquals(listOf(PhoneCardLinks.Counted("Every week", 1, listOf(ana))), input.await()!!.questions.single().options)
         assertEquals(PhoneJson.parse("""["c-1"]"""), computer.asked(PhoneRequest.`cardLinkInput`).single()["args"])
+    }
+
+    /**
+     * INF-19366, the captain's ask for a preview where a card's link is posted (docs/card-links.md, "Preview in posts and
+     * chats"): the sheet reads the computer's picture and words, says who sees them or why the link shows the shared
+     * picture, and lets Update link add a preview or take one away.
+     */
+    @Test fun thePreviewSaysWhoSeesItAndWhatUpdateLinkWouldChange() {
+        fun post(vararg more: Pair<String, Any>) =
+            PhoneCardLinks.Post.read(json(mapOf("offered" to true, "on" to true, "title" to "Sam shared a card", "description" to "Open the card to read it", "picture" to "/9j/") + more))
+        fun link(preview: String?) = PhoneCardLinks.Link.read(json(mapOf("id" to "l-1", "url" to "https://share.example/c/abc") + listOfNotNull(preview?.let { "preview" to it })))!!
+        assertNull(PhoneCardLinks.Post.read(json(mapOf("offered" to false))))
+        val own = post("id" to "p-1")!!
+        assertEquals("Sam shared a card", own.title)
+        assertEquals(PhoneMessages.`cardSharePostsOn`(), PhoneCardLinks.postWords(own, true, PhoneCardLinks.PostOwed.Add))
+        assertEquals(PhoneCardLinks.PostOwed.Add, PhoneCardLinks.postOwed(own, true, link(null)))
+        assertEquals(PhoneCardLinks.PostOwed.Add, PhoneCardLinks.postOwed(own, true, link("unsure")))
+        assertNull(PhoneCardLinks.postOwed(own, true, link("kept")))
+        val off = post("sealed" to "off")!!
+        assertEquals(PhoneMessages.`cardSharePostsOff`(), PhoneCardLinks.postWords(off, false, null))
+        assertEquals(PhoneCardLinks.PostOwed.Remove, PhoneCardLinks.postOwed(off, false, link("kept")))
+        assertNull(PhoneCardLinks.postWords(off, false, PhoneCardLinks.PostOwed.Remove))
+        assertNull(PhoneCardLinks.postOwed(off, false, link(null)))
+        assertEquals(PhoneMessages.`cardSharePostsScripts`(), PhoneCardLinks.postWords(post("sealed" to "scripts")!!, true, null))
+        // Update link takes a preview away where the new one could not be drawn, so the sheet says so.
+        val failed = post("sealed" to "failed")!!
+        assertEquals(PhoneMessages.`cardSharePostsFailed`(), PhoneCardLinks.postWords(failed, true, null))
+        assertEquals(PhoneCardLinks.PostOwed.Remove, PhoneCardLinks.postOwed(failed, true, link("kept")))
     }
 
     @Test fun aHomeWithoutTheChangesIsAskedNothingAndOffersNoMenu() = runTest {

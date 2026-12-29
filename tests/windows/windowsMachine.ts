@@ -25,7 +25,7 @@ export const powershellPath = join(
  */
 const UTF8_OUTPUT = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; ";
 
-function run(command: string, env: Record<string, string>): string {
+function run(command: string, env: Record<string, string>, limitMs?: number): string {
   return execFileSync(
     powershellPath,
     ["-NoProfile", "-NonInteractive", "-Command", UTF8_OUTPUT + command],
@@ -33,14 +33,18 @@ function run(command: string, env: Record<string, string>): string {
       env: { ...process.env, ...env },
       encoding: "utf8",
       windowsHide: true,
+      timeout: limitMs,
     },
   ).trim();
 }
 
-/** Runs a Windows PowerShell script that answers one value, and parses its JSON. */
-export function ps<T>(script: string, env: Record<string, string> = {}): T {
+/**
+ * Runs a Windows PowerShell script that answers one value, and parses its
+ * JSON. Past `limitMs` the script is ended and this throws.
+ */
+export function ps<T>(script: string, env: Record<string, string> = {}, limitMs?: number): T {
   // A subexpression, since a script ending in a statement (an if) cannot be piped.
-  const out = run(`$(${script}) | ConvertTo-Json -Depth 4 -Compress`, env);
+  const out = run(`$(${script}) | ConvertTo-Json -Depth 4 -Compress`, env, limitMs);
   return (out ? JSON.parse(out) : null) as T;
 }
 
@@ -166,6 +170,55 @@ export function stillRunning(pids: readonly number[]): number[] {
     `$env:CHECK_PIDS -split ' ' | Where-Object { Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue } | ForEach-Object { [int]$_ }`,
     { CHECK_PIDS: pids.join(" ") },
   );
+}
+
+/** A dump takes seconds, but a program held in the system can hold the one reading it too. */
+const STACKS_LIMIT_MS = 60_000;
+
+/**
+ * Where a program that stopped answering is held, which nothing it logs can
+ * say once its main thread is stuck: what each of its threads waits on, and
+ * their stacks in a small dump at `file`, which a debugger names with
+ * Electron's own symbols (docs/windows.md, "A program that stopped
+ * answering"). `error` when Windows would not write the dump; throws when it
+ * takes longer than `STACKS_LIMIT_MS`.
+ */
+export function keepStacks(
+  pid: number,
+  file: string,
+): { readonly threads: string; readonly processorSeconds: number; readonly error: string | null } {
+  return ps(
+    `
+    Add-Type -Name Dump -Namespace InfStacks -MemberDefinition '[DllImport("dbghelp.dll", SetLastError = true)] public static extern bool MiniDumpWriteDump(IntPtr process, uint pid, Microsoft.Win32.SafeHandles.SafeFileHandle file, uint type, IntPtr exception, IntPtr user, IntPtr callback);'
+    $program = Get-Process -Id ([int]$env:STACKS_PID)
+    # Readable while open: one locked file can fail the whole evidence upload when a held dump never ends.
+    $stream = [IO.File]::Open($env:STACKS_FILE, 'Create', 'ReadWrite', 'Read')
+    # Thread times, unloaded modules, per-thread data and the memory the stacks point at.
+    $written = [InfStacks.Dump]::MiniDumpWriteDump($program.Handle, [uint32]$program.Id, $stream.SafeFileHandle, 0x1160, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+    $failed = if ($written) { $null } else { 'Windows error {0:x8}' -f [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
+    $stream.Dispose()
+    [pscustomobject]@{
+      threads = @($program.Threads | ForEach-Object { '{0} {1} {2} {3}' -f $_.Id, $_.ThreadState, $(if ($_.ThreadState -eq 'Wait') { $_.WaitReason }), $_.TotalProcessorTime.TotalSeconds }) -join '; '
+      processorSeconds = [double]$program.TotalProcessorTime.TotalSeconds
+      error = $failed
+    }`,
+    { STACKS_PID: String(pid), STACKS_FILE: file },
+    STACKS_LIMIT_MS,
+  );
+}
+
+/** Each running `Infinitary.exe work run` with its threads, its stacks kept in `dir`, or why they could not be. */
+export function keepWorkRunStacks(dir: string) {
+  return workRunProcesses().map((run) => {
+    try {
+      return {
+        ...run,
+        stacks: keepStacks(run.pid, join(dir, `on-failure-work-run-${run.pid}.dmp`)),
+      };
+    } catch (error) {
+      return { ...run, stacks: String(error) };
+    }
+  });
 }
 
 /**

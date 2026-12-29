@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkOf, failedComment, noteFailedChecks, WORKFLOWS } from "../scripts/failed-checks.mjs";
-import { NEEDS_TRIAGE, REQUIRED, WAITING } from "../scripts/intake-labels.mjs";
-import { loadYamlFile } from "./helpers/releaseWorkflows";
+import {
+  checkOf,
+  clearedComment,
+  failedComment,
+  noteFailedChecks,
+  WORKFLOWS,
+} from "../scripts/failed-checks.mjs";
+import { ACCEPTED, NEEDS_TRIAGE, REQUIRED, WAITING } from "../scripts/intake-labels.mjs";
+import { loadYamlFile, workflowString } from "./helpers/releaseWorkflows";
 
 // Piece H of INF-6057's approved plan (the captain's pick "A job on GitHub,
 // within minutes, naming each failed check"): an outside pull request whose
@@ -15,6 +21,8 @@ const bot = { login: "github-actions[bot]", type: "Bot" };
 const server = "https://github.com";
 
 type Job = { id: number; run_id: number; name: string; status: string; conclusion: string | null };
+type Run = { id: number; name: string; event: string; status?: string; conclusion?: string | null };
+type User = { login: string; type: string };
 const job = (run_id: number, id: number, conclusion: string | null, name: string): Job => ({
   id,
   run_id,
@@ -26,7 +34,7 @@ const job = (run_id: number, id: number, conclusion: string | null, name: string
 // The ci run GitHub recorded for a pull request from another copy of the
 // project (run 45095093607, version e357ae4f), as its job list returns it.
 const forkSha = "e357ae4f0a68898f21b68f566e2a5958fb6e01ee";
-const forkCi = { id: 45095093607, name: "ci", event: "pull_request" };
+const forkCi = { id: 45095093607, name: "ci", event: "pull_request", status: "completed" };
 const forkCiJobs = [
   job(45095093607, 137433039675, "success", "Pull request · Build and critical path (Linux)"),
   job(45095093607, 137433039999, "failure", "Pull request · Code checks (Linux)"),
@@ -36,7 +44,12 @@ const forkCiJobs = [
 ];
 // A contributors run of the same version, named as contributors.yml names its
 // call of verify.yml with trigger "Pull request"; ids are this run's own.
-const forkContributors = { id: 45095093700, name: "contributors", event: "pull_request" };
+const forkContributors = {
+  id: 45095093700,
+  name: "contributors",
+  event: "pull_request",
+  status: "completed",
+};
 const forkContributorsJobs = [
   job(
     45095093700,
@@ -49,6 +62,44 @@ const forkContributorsJobs = [
     137433050002,
     "success",
     "Pull request · Contributor's desktop checks / Pull request · Code checks and build (Linux)",
+  ),
+];
+// contributor-stop.yml cancels the rest of a contributors attempt once one of
+// its jobs fails, so a contributor's failed run usually ends cancelled. Run
+// 47508721654's second attempt at version c4d1fbf1, as its job list returns
+// it, trimmed to one or two jobs of each outcome.
+const stoppedSha = "c4d1fbf1b6495584a0bdff70f0ce1b75f5255813";
+const stopped = { id: 47508721654, name: "contributors", event: "pull_request" };
+const stoppedJobs = [
+  job(
+    47508721654,
+    145978977758,
+    "failure",
+    "Pull request · Contributor's desktop checks / Pull request · Linux journeys / Pull request · App journeys (Linux; parallel group 6/6)",
+  ),
+  job(
+    47508721654,
+    145978977704,
+    "cancelled",
+    "Pull request · Contributor's desktop checks / Pull request · Linux journeys / Pull request · App journeys (Linux; parallel group 5/6)",
+  ),
+  job(
+    47508721654,
+    145978977345,
+    "cancelled",
+    "Pull request · Contributor's desktop checks / Pull request · Parallel journeys (Mac; group 1/4)",
+  ),
+  job(
+    47508721654,
+    145978977516,
+    "success",
+    "Pull request · Contributor's desktop checks / Pull request · Integration tests (Linux; group 1/2)",
+  ),
+  job(
+    47508721654,
+    145978977738,
+    "skipped",
+    "Pull request · Contributor's desktop checks / Pull request · Signed installer checks",
   ),
 ];
 // Main's newest finished main.yml runs: one all passed (run 45563913917), one
@@ -85,18 +136,19 @@ function pullRequest({ sha = forkSha, own = false, number = 35 } = {}) {
   };
 }
 
-/** GitHub's API in memory: runs, jobs, open pull requests, labels and comments. */
+/** GitHub's API in memory: runs, jobs, open pull requests, labels, comments and who can write. */
 function gitHub({
   pulls = [pullRequest()],
-  runs = [forkCi] as { id: number; name: string; event: string }[],
+  runs = [forkCi] as Run[],
   jobs = { [forkCi.id]: forkCiJobs } as Record<number, Job[]>,
   main = mainPassed,
   newer = [] as Job[][],
   version = forkSha,
   statuses = REQUIRED.map((context) => ({ context, state: "success" })),
+  permissions = {} as Record<string, string>,
 } = {}) {
   const labels = new Map(pulls.map((pull) => [pull.number, new Set<string>()]));
-  const comments: { id: number; issue: number; user: typeof bot; body: string }[] = [];
+  const comments: { id: number; issue: number; user: User; body: string }[] = [];
   let writes = 0;
   let mainNow = main;
   const conclusionOf = (each: Job[]) =>
@@ -128,6 +180,13 @@ function gitHub({
         }),
         listWorkflowRuns: async () => ({
           data: { workflow_runs: [...cancelled, ...(mainNow.length ? [{ ...mainRun }] : [])] },
+        }),
+        getWorkflowRun: async ({ run_id }: { run_id: number }) => ({
+          data: {
+            ...finished().payload.workflow_run,
+            id: run_id,
+            conclusion: conclusionOf(allJobs[run_id] ?? []),
+          },
         }),
         listJobsForWorkflowRun: async ({ run_id }: { run_id: number }) => ({
           data: allJobs[run_id] ?? [],
@@ -167,6 +226,9 @@ function gitHub({
       },
       repos: {
         listCommitStatusesForRef: async () => ({ data: statuses }),
+        getCollaboratorPermissionLevel: async ({ username }: { username: string }) => ({
+          data: { permission: permissions[username] ?? "none" },
+        }),
       },
     },
     paginate: async <T>(list: (params: T) => Promise<{ data: unknown[] }>, params: T) =>
@@ -207,6 +269,7 @@ function core() {
 }
 
 const finished = ({
+  id = forkCi.id,
   conclusion = "failure",
   sha = forkSha,
   fork = "kunchenguid/infinitary-apps",
@@ -217,7 +280,7 @@ const finished = ({
   eventName: "workflow_run",
   payload: {
     action: "completed",
-    workflow_run: { event, conclusion, head_sha: sha, head_repository: { full_name: fork } },
+    workflow_run: { id, event, conclusion, head_sha: sha, head_repository: { full_name: fork } },
   },
 });
 const log = (each: Job) =>
@@ -355,7 +418,7 @@ describe("the failed-check note", () => {
       expect(body).not.toContain("[log]");
       expect(body).not.toContain(WAITING);
       expect(body).toContain(
-        "They need nothing from you: once `main` passes, a maintainer can run them again on this version.",
+        "They need nothing from you: they run again on this version once `main` passes.",
       );
       expect([...(api.labels.get(35) ?? [])]).toEqual([]);
       // Another workflow of the version finishing with the same reading writes nothing more.
@@ -487,6 +550,33 @@ describe("the failed-check note", () => {
       expect([...(api.labels.get(35) ?? [])]).toEqual([NEEDS_TRIAGE]);
     });
 
+    // docs/public-ci.md: the comment clears only once nothing it names is left to fix. On Dec 24 one
+    // version's contributors run passed 43 minutes after its ci run failed, and outside-start.yml
+    // reruns the failed run just before the note reads the version.
+    it("clears nothing while the failed run is going again", async () => {
+      const [ci, contributors] = [{ ...forkCi }, { ...forkContributors, status: "in_progress" }];
+      const api = gitHub({ runs: [contributors, ci] });
+      const note = (id: number, conclusion: string) =>
+        noteFailedChecks({
+          github: api.github,
+          context: finished({ id, conclusion }),
+          core: core(),
+        });
+      expect(await note(ci.id, "failure")).toBe("named 2");
+      const body = api.comments[0]?.body;
+      contributors.status = "completed";
+      ci.status = "in_progress";
+      api.setJobs({
+        [ci.id]: rerun.map((each) => ({ ...each, status: "in_progress", conclusion: null })),
+      });
+      expect(await note(contributors.id, "success")).toBe("still running");
+      expect(api.comments.map((each) => each.body)).toEqual([body]);
+      expect([...(api.labels.get(35) ?? [])]).toEqual([WAITING]);
+      ci.status = "completed";
+      api.setJobs({ [ci.id]: rerun });
+      expect(await note(ci.id, "success")).toBe("cleared");
+    });
+
     it("puts its label back when a later run of that version fails", async () => {
       const { api } = await namedThenRerun();
       api.setJobs({ [forkCi.id]: forkCiJobs });
@@ -534,6 +624,198 @@ describe("the failed-check note", () => {
         }),
       ).toBe("no failed checks");
       expect(api.writes()).toBe(0);
+    });
+  });
+
+  // An outside pull request (#519) the maintainer's crew carried to the merge:
+  // the crew's first update with main (bc85dbb) failed, and the note labeled
+  // it waiting on author; the crew's second update (c4100586) fixed those
+  // failures and every check passed. The crew's push is no event of the
+  // author's, so only the note can take its label off again.
+  describe("a version the maintainer's crew pushed as an update", () => {
+    const reviewed = "20697d4f291af7266714b2724143f0dc6891b8a0";
+    const firstUpdate = "bc85dbb427b10d47b1790db894a33478f357486a";
+    const secondUpdate = "c4100586fa82e867f3fc19fc86dbf490fe94c476";
+    const maintainer = { login: "maintainer", type: "User" };
+    const contributor = { login: "contributor", type: "User" };
+    const crewLine = (from: string, to: string) =>
+      [
+        "_Written by an Infinitary crewmate, an AI agent working for this project's maintainer._",
+        "",
+        "The maintainer's crew brought this branch up to date with the main branch.",
+        "",
+        `<!-- infinitary-crew-update v1 from=${from} to=${to} -->`,
+      ].join("\n");
+    const passing = (id: number, name: string): Run => ({
+      id,
+      name,
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success",
+    });
+    const passedJobs = (runs: Run[]) =>
+      Object.fromEntries(
+        runs.map((run) => [
+          run.id,
+          [job(run.id, run.id + 1, "success", `Pull request · ${run.name}`)],
+        ]),
+      );
+    const firstNote = (labeled = true) =>
+      failedComment({
+        server,
+        ...project,
+        sha: firstUpdate,
+        jobs: [{ ...(forkCiJobs[1] as Job), run_id: 50972584841 }],
+        labeled,
+      });
+
+    function crewUpdated({
+      runs = [
+        passing(51026309556, "ci"),
+        passing(51026309589, "contributors"),
+        passing(51026309287, "docs-site"),
+      ],
+      statuses,
+      by = maintainer,
+      note = firstNote(),
+    }: {
+      runs?: Run[];
+      statuses?: { context: string; state: string }[];
+      by?: User;
+      note?: string;
+    } = {}) {
+      const api = gitHub({
+        pulls: [pullRequest({ sha: secondUpdate, number: 519 })],
+        version: secondUpdate,
+        runs,
+        jobs: passedJobs(runs),
+        ...(statuses ? { statuses } : {}),
+        permissions: { maintainer: "admin", contributor: "read" },
+      });
+      api.labels.get(519)?.add(ACCEPTED).add(WAITING);
+      api.comments.push(
+        { id: 1, issue: 519, user: by, body: crewLine(reviewed, firstUpdate) },
+        { id: 2, issue: 519, user: bot, body: note },
+        { id: 3, issue: 519, user: by, body: crewLine(firstUpdate, secondUpdate) },
+      );
+      return api;
+    }
+    const passed = (api: ReturnType<typeof gitHub>, conclusion = "success") =>
+      noteFailedChecks({
+        github: api.github,
+        context: finished({ conclusion, sha: secondUpdate }),
+        core: core(),
+      });
+
+    it("takes off the label the note put on the version it replaced once every check passes, and puts it back in triage", async () => {
+      const api = crewUpdated();
+      expect(await passed(api)).toBe("cleared after the crew's update");
+      expect([...(api.labels.get(519) ?? [])].toSorted()).toEqual(
+        [ACCEPTED, NEEDS_TRIAGE].toSorted(),
+      );
+      // It writes no comment of its own: the crew's update comment already said what changed.
+      expect(api.comments).toHaveLength(3);
+    });
+
+    it("follows the crew's updates back to the version the note labeled", async () => {
+      // The author's reviewed version failed and was labeled; the crew's
+      // first update failed too, while the label was already on.
+      const api = crewUpdated({
+        note: failedComment({
+          server,
+          ...project,
+          sha: firstUpdate,
+          jobs: [forkCiJobs[1] as Job],
+          labeled: false,
+        }),
+      });
+      api.comments.push({
+        id: 4,
+        issue: 519,
+        user: bot,
+        body: failedComment({ server, ...project, sha: reviewed, jobs: [forkCiJobs[2] as Job] }),
+      });
+      expect(await passed(api)).toBe("cleared after the crew's update");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(false);
+    });
+
+    it("waits until every run of the update finished passing", async () => {
+      const docsSite: Run = {
+        ...passing(51026309287, "docs-site"),
+        status: "in_progress",
+        conclusion: null,
+      };
+      const api = crewUpdated({
+        runs: [passing(51026309556, "ci"), passing(51026309589, "contributors"), docsSite],
+      });
+      expect(await passed(api)).toBe("no failed checks");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(true);
+      expect(api.writes()).toBe(0);
+      Object.assign(docsSite, { status: "completed", conclusion: "success" });
+      expect(await passed(api)).toBe("cleared after the crew's update");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(false);
+    });
+
+    it("keeps the label for marks from an account that cannot write", async () => {
+      const api = crewUpdated({ by: contributor });
+      expect(await passed(api)).toBe("no failed checks");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(true);
+      expect(api.writes()).toBe(0);
+    });
+
+    it("keeps the label while a required check fails on the update", async () => {
+      const api = crewUpdated({
+        statuses: [
+          { context: REQUIRED[0] as string, state: "success" },
+          { context: REQUIRED[1] as string, state: "failure" },
+        ],
+      });
+      expect(await passed(api)).toBe("no failed checks");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(true);
+    });
+
+    it("keeps a label the note did not put on, or no longer holds", async () => {
+      for (const note of [firstNote(false), clearedComment({ sha: firstUpdate, labeled: true })]) {
+        const api = crewUpdated({ note });
+        expect(await passed(api), note.split("\n")[0]).toBe("no failed checks");
+        expect(api.labels.get(519)?.has(WAITING)).toBe(true);
+        expect(api.writes()).toBe(0);
+      }
+    });
+
+    it("takes it off when a rerun passes on an update whose own run failed first", async () => {
+      const runs = [passing(51026309556, "ci"), passing(51026309589, "contributors")];
+      const api = crewUpdated({ runs });
+      // The update's first run failed while the label was already on, so its own note did not put it on.
+      api.comments.push({
+        id: 4,
+        issue: 519,
+        user: bot,
+        body: failedComment({
+          server,
+          ...project,
+          sha: secondUpdate,
+          jobs: [forkCiJobs[1] as Job],
+          labeled: false,
+        }),
+      });
+      expect(await passed(api)).toBe("cleared after the crew's update");
+      expect(api.comments.at(-1)?.body).toContain(
+        "Nothing this note named on version c410058 is left",
+      );
+      expect(api.labels.get(519)?.has(WAITING)).toBe(false);
+    });
+
+    it("names the update's own failure and keeps the label", async () => {
+      const api = crewUpdated({
+        runs: [{ ...forkCi, status: "completed", conclusion: "failure" }],
+      });
+      api.setJobs({ [forkCi.id]: forkCiJobs });
+      expect(await passed(api, "failure")).toBe("named 2");
+      expect(api.labels.get(519)?.has(WAITING)).toBe(true);
+      expect(api.comments.at(-1)?.body.split("\n")[0]).toBe(
+        `<!-- failed-checks sha=${secondUpdate} labeled=no waits=author -->`,
+      );
     });
   });
 
@@ -600,9 +882,55 @@ describe("the failed-check note", () => {
     expect(passing.comments[0]?.body).not.toContain("`main`'s newest check");
   });
 
-  it("writes nothing for a cancelled run, the project's own branch, an older version or a push", async () => {
+  // A bug fix (docs/public-ci.md, "The failed-check note"): a contributor run
+  // that contributor-stop.yml cancelled after a job failed is named as a
+  // failed run is.
+  it("names the failed job of a run cancelled after that job failed, as for a failed run", async () => {
+    const api = gitHub({
+      pulls: [pullRequest({ sha: stoppedSha, number: 251 })],
+      runs: [stopped],
+      jobs: { [stopped.id]: stoppedJobs },
+      version: stoppedSha,
+    });
+    const context = finished({ id: stopped.id, conclusion: "cancelled", sha: stoppedSha });
+    expect(await noteFailedChecks({ github: api.github, context, core: core() })).toBe("named 1");
+    const failure = stoppedJobs[0] as Job;
+    const listed = (api.comments[0]?.body ?? "")
+      .split("\n")
+      .filter((line) => line.startsWith("- "));
+    expect(listed).toEqual([`- \`${failure.name}\`: [log](${log(failure)})`]);
+    expect([...(api.labels.get(251) ?? [])]).toEqual([WAITING]);
+  });
+
+  // A cancelled run with no failed job checked nothing, as main's reading
+  // passes such a run over (docs/public-ci.md, "The failed-check note"): a
+  // rerun stopped before any job ended leaves what an earlier run named.
+  it("writes nothing for a run cancelled with no failed job, keeping an earlier run's note and label", async () => {
+    const api = gitHub();
+    await noteFailedChecks({ github: api.github, context: finished(), core: core() });
+    const named = api.comments[0]?.body;
+    const writes = api.writes();
+    api.setJobs({
+      [forkCi.id]: forkCiJobs.map((each) => ({
+        ...each,
+        id: each.id + 1000,
+        conclusion: each.conclusion === "skipped" ? "skipped" : "cancelled",
+      })),
+    });
+    expect(
+      await noteFailedChecks({
+        github: api.github,
+        context: finished({ conclusion: "cancelled" }),
+        core: core(),
+      }),
+    ).toBe("cancelled");
+    expect(api.writes()).toBe(writes);
+    expect(api.comments[0]?.body).toBe(named);
+    expect([...(api.labels.get(35) ?? [])]).toEqual([WAITING]);
+  });
+
+  it("writes nothing for the project's own branch, an older version or a push", async () => {
     for (const context of [
-      finished({ conclusion: "cancelled" }),
       finished({ fork: "infinitary-labs/infinitary-apps" }),
       finished({ event: "push" }),
       finished({ sha: "0a1ef3ec3c1f1d6c1b1d8f1e2b3a4c5d6e7f8091" }),
@@ -637,6 +965,29 @@ describe("the failed-check note", () => {
     expect(body.split("\n").some((line) => line.startsWith("All checks passed"))).toBe(false);
   });
 
+  // INF-20445: GitHub documents no event for a rerun that a workflow's own token asked for, so
+  // outside-start.yml names the run, and "its author still hears of it".
+  it("writes the note for a run named by its id, as that run's own event would", async () => {
+    const api = gitHub();
+    const dispatched = {
+      repo: project,
+      serverUrl: server,
+      eventName: "workflow_dispatch",
+      payload: {},
+    };
+    expect(
+      await noteFailedChecks({
+        github: api.github,
+        context: dispatched,
+        core: core(),
+        pullNumber: "",
+        runId: String(forkCi.id),
+      }),
+    ).toBe("named 2");
+    expect(api.comments).toHaveLength(1);
+    expect([...(api.labels.get(35) ?? [])]).toEqual([WAITING]);
+  });
+
   it("reads any pull request by hand as a dry run that writes nothing", async () => {
     const api = gitHub({ pulls: [pullRequest({ own: true })] });
     const reading = core();
@@ -661,6 +1012,7 @@ describe("failed-checks.yml", () => {
   type Step = { uses?: string; with?: Record<string, unknown>; run?: string };
   const workflow = loadYamlFile(".github/workflows/failed-checks.yml") as {
     on: { workflow_run: { workflows: string[]; types: string[] } } & Record<string, unknown>;
+    concurrency: { group: string };
     jobs: Record<
       string,
       { "runs-on"?: string; permissions?: Record<string, string>; steps: Step[] }
@@ -683,6 +1035,16 @@ describe("failed-checks.yml", () => {
       ["docs-site.yml", "docs-site"],
     ])
       expect((loadYamlFile(`.github/workflows/${file}`) as { name: string }).name).toBe(name);
+  });
+
+  // One comment per version (piece H above), also when GitHub's event for one run and the start by
+  // name for a rerun of another come together.
+  it("keeps every note of one version in one line, however it started", () => {
+    const line = (event: object, inputs: object) =>
+      workflowString(workflow.concurrency.group, { github: { event }, inputs });
+    const byEvent = (head_sha: string) => line({ workflow_run: { head_sha } }, {});
+    expect(line({}, { run: 45095093607, version: forkSha })).toBe(byEvent(forkSha));
+    expect(line({}, { run: 45095093607, version: forkSha })).not.toBe(byEvent("b".repeat(40)));
   });
 
   it("checks out only its scripts from the default branch, on GitHub's machines", () => {

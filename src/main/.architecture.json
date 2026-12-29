@@ -5,7 +5,7 @@
     {
       "name": "host",
       "path": "src/main/host",
-      "about": "What the core asks of the shell: the Keychain, the task browser, processes and updates"
+      "about": "What the core asks of the shell: native Secrets custody, the task browser, processes and updates"
     },
     {
       "name": "ipc",
@@ -21,6 +21,11 @@
       "name": "frames",
       "path": "src/main/frames",
       "about": "Serves the frames that cards, panels and the file viewer draw in"
+    },
+    {
+      "name": "linkPreview",
+      "path": "src/main/linkPreview",
+      "about": "Draws a shared link's preview picture in a hidden window with no network"
     },
     {
       "name": "view",
@@ -61,7 +66,7 @@
     },
     {
       "name": "the system",
-      "about": "The Keychain, notifications, the login item, the clipboard and the microphone"
+      "about": "Native password stores, systemd credentials, notifications, the login item, the clipboard, the microphone and the camera"
     },
     {
       "name": "Hugging Face",
@@ -106,17 +111,17 @@
     {
       "from": "host",
       "to": "the system",
-      "why": "uses the Keychain, notifications, the login item, the concealed clipboard and the idle-sleep hold"
+      "why": "uses native password stores, seals Linux Secrets through systemd and the TPM, and controls notifications, login, the clipboard and idle sleep"
     },
     {
       "from": "view",
       "to": "core",
-      "why": "carries the window's requests over the connection"
+      "why": "carries requests over the paired connection and runs the reviewed command through SSH"
     },
     {
       "from": "view",
       "to": "host",
-      "why": "confirms and signs approvals through the native approver it is handed"
+      "why": "confirms and signs approvals, chooses recovery files and writes the concealed clipboard on the controlling computer"
     },
     {
       "from": "view",
@@ -142,6 +147,21 @@
       "from": "voice",
       "to": "the system",
       "why": "listens through the microphone"
+    },
+    {
+      "from": "host",
+      "to": "linkPreview",
+      "why": "hands the core the drawer of a link's preview"
+    },
+    {
+      "from": "linkPreview",
+      "to": "frames",
+      "why": "draws with the typeface files cards use"
+    },
+    {
+      "from": "linkPreview",
+      "to": "core",
+      "why": "takes the words to draw, in the core's own shape"
     },
     {
       "from": "frames",
@@ -192,6 +212,142 @@
       "from": "reset",
       "to": "the system",
       "why": "removes start entries, preferences, caches, phone keys, the command link and Chromium's key"
+    },
+    {
+      "from": "ipc",
+      "to": "view",
+      "why": "keeps administrator input local to the controlling window and its SSH session"
+    },
+    {
+      "from": "view",
+      "to": "the system",
+      "why": "reads just the files chosen for a task browser"
+    },
+    {
+      "from": "ipc",
+      "to": "the system",
+      "why": "opens Screen Sharing on the first mate’s Mac through its address"
+    }
+  ],
+  "machines": [
+    {
+      "name": "Linux Secrets custody",
+      "in": "host",
+      "about": "A selected TPM store never switches back to the keyring on a failed read",
+      "states": [
+        "selecting",
+        "keyring",
+        "sealed",
+        "seal only",
+        "password needed",
+        "copy locked",
+        "copy pending",
+        "unavailable"
+      ],
+      "moves": [
+        {
+          "from": "selecting",
+          "to": "keyring",
+          "why": "login opens the keyring, no usable TPM is present or the move must wait for unlock",
+          "by": "host"
+        },
+        {
+          "from": "keyring",
+          "to": "sealed",
+          "why": "after a locked or screenless start every slot seals and opens before the move retires the old head",
+          "by": "host"
+        },
+        {
+          "from": "selecting",
+          "to": "sealed",
+          "why": "a previous start published a verified store with a keyring copy",
+          "by": "host"
+        },
+        {
+          "from": "selecting",
+          "to": "seal only",
+          "why": "there is no session store and the first write verified, or that choice already exists",
+          "by": "host"
+        },
+        {
+          "from": "sealed",
+          "to": "password needed",
+          "why": "a root or head fails to open but the TPM can still seal a replacement and GNOME can confirm the password",
+          "by": "host"
+        },
+        {
+          "from": "password needed",
+          "to": "sealed",
+          "why": "a fresh password unlocks the copy and recovery reseals the values without the former approvals",
+          "by": "core"
+        },
+        {
+          "from": "password needed",
+          "to": "copy pending",
+          "why": "local confirmation replaces the broken seal without the forgotten password and invalidates the old copy",
+          "by": "core"
+        },
+        {
+          "from": "unavailable",
+          "to": "copy pending",
+          "why": "a confirmed restore or fresh start replaces a broken seal on a computer with a keyring",
+          "by": "core"
+        },
+        {
+          "from": "copy pending",
+          "to": "sealed",
+          "why": "the open keyring verifies the active root immediately or on a later read after unlock",
+          "by": "host"
+        },
+        {
+          "from": "copy pending",
+          "to": "unavailable",
+          "why": "the new seal fails before its copy is verified so the superseded copy cannot recover it",
+          "by": "host"
+        },
+        {
+          "from": "sealed",
+          "to": "copy locked",
+          "why": "the keyring refuses a replacement but the TPM keeps opening the current home",
+          "by": "host"
+        },
+        {
+          "from": "copy locked",
+          "to": "sealed",
+          "why": "Unlock opens the keyring so the person can retry the replacement",
+          "by": "host"
+        },
+        {
+          "from": "sealed",
+          "to": "unavailable",
+          "why": "the seal cannot open and password recovery is not available",
+          "by": "host"
+        },
+        {
+          "from": "seal only",
+          "to": "unavailable",
+          "why": "the seal cannot open and there is no copy",
+          "by": "host"
+        },
+        {
+          "from": "unavailable",
+          "to": "seal only",
+          "why": "a confirmed replacement or fresh standby key supersedes a failed credential on a computer without a secret store",
+          "by": "core"
+        },
+        {
+          "from": "unavailable",
+          "to": "sealed",
+          "why": "a standby slot gets a newly verified key",
+          "by": "host"
+        },
+        {
+          "from": "unavailable",
+          "to": "selecting",
+          "why": "another start rechecks the saved selection after the system is repaired",
+          "by": "host"
+        }
+      ]
     }
   ]
 }

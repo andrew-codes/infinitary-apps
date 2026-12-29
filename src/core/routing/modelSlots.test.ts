@@ -1,5 +1,5 @@
 import { modelNames } from "@shared/modelDisplayName";
-import { offeringKey, STARTER_SLOTS } from "@shared/modelSlots";
+import { modelSlotsStateSchema, offeringKey, STARTER_SLOTS } from "@shared/modelSlots";
 import type { ModelsCatalogView } from "@shared/quota";
 import { describe, expect, it } from "vitest";
 import { CLAUDE_MODELS } from "../claude/claudeModels";
@@ -1052,6 +1052,66 @@ describe("per-offering, served-level reasoning choices", () => {
     expect(slots.view().models.find((row) => row.id === "gpt-6.1-sol")?.reasoning?.high).toEqual({
       effective: { level: "high", lower: "capped" },
     });
+    db.close();
+  });
+});
+
+/**
+ * OpenAI's Persistent level (INF-16713's approved plan, part persistent-level,
+ * items 1-3: a model whose list names persistent offers it after Max, per
+ * level; an older version reads a saved Persistent as Max).
+ */
+describe("the Persistent reasoning choice", () => {
+  const key = "openai-codex/gpt-6.1-sol";
+  const ref = { provider: "openai-codex", id: "gpt-6.1-sol" };
+  function persistentSlots(names: (ref: { id: string }) => boolean) {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    const slots = new ModelSlots({
+      settings,
+      accounts: () => [codex],
+      quotaModels: () => undefined,
+      reasoningCapabilities: () => ({ levels: ["low", "medium", "high", "xhigh", "max"] }),
+      persistent: (_accountId, model) => names(model),
+    });
+    slots.reconcile();
+    return { db, settings, slots };
+  }
+
+  it("is offered only on a model whose account's list names it", () => {
+    const { db, slots } = persistentSlots((model) => model.id === "gpt-6.1-sol");
+    const rows = slots.view().models;
+    expect(rows.find((row) => row.id === "gpt-6.1-sol")?.reasoningCapabilities).toEqual({
+      levels: ["low", "medium", "high", "xhigh", "max"],
+      persistent: true,
+    });
+    expect(rows.find((row) => row.id === "gpt-6.1-terra")?.reasoningCapabilities).toEqual({
+      levels: ["low", "medium", "high", "xhigh", "max"],
+    });
+    expect(() => slots.setReasoning("openai-codex/gpt-6.1-terra", "high", "persistent")).toThrow(
+      "no longer offers",
+    );
+    db.close();
+  });
+
+  it("saves Persistent as Max with a mark per level, which an older version reads as Max", () => {
+    const { db, settings, slots } = persistentSlots(() => true);
+    slots.setReasoning(key, "high", "persistent");
+    slots.setReasoning(key, "medium", "max");
+    expect(slots.view().models.find((row) => row.id === "gpt-6.1-sol")?.reasoning).toMatchObject({
+      high: { chosen: "max", persistent: true, effective: { level: "max", persistent: true } },
+      medium: { chosen: "max", effective: { level: "max" } },
+    });
+    expect(slots.persistentChoice(ref, "high")).toBe(true);
+    expect(slots.persistentChoice(ref, "medium")).toBe(false);
+    expect(slots.reasoningChoice(ref, "high")).toBe("max");
+    const saved = settings.getModelSlots();
+    // The saved shape as a version before Persistent declares it.
+    const older = modelSlotsStateSchema.omit({ persistent: true }).safeParse(saved);
+    expect(older.success && older.data.reasoning?.[key]).toEqual({ high: "max", medium: "max" });
+    slots.setReasoning(key, "high", "xhigh");
+    expect(slots.persistentChoice(ref, "high")).toBe(false);
+    expect(settings.getModelSlots().persistent).toBeUndefined();
     db.close();
   });
 });

@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "typed-refusal-leads-with-answering",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate no longer leaves a stray comment under a crewmate's card before answering you",
+      "body": "When you ask your first mate in the message box about a task whose crewmate has a card up, it answers on a card of its own. Before, it could first write its answer as a comment under the crewmate's card, which stayed in that card's thread beside the answer.",
+      "noPicture": "The answer uses the existing card view; the change is that the extra comment no longer appears.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

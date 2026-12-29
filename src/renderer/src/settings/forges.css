@@ -201,21 +201,34 @@
 }
 
 /* A landed sign-in, its row with what draws under it or its group's foot,
-   marked as a landed Settings row is (settingsScreen.css). */
+   marked as a landed Settings row is (settingsScreen.css): the tint and a
+   straight accent bar that stops short of the box's rounded corners. */
+[data-forge-block][data-setting-landed],
+[data-forge-group-foot][data-setting-landed] {
+  position: relative;
+}
+[data-forge-block][data-setting-landed]::before,
+[data-forge-group-foot][data-setting-landed]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--radius-m);
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
 [data-forge-block][data-setting-landed="on"],
 [data-forge-group-foot][data-setting-landed="on"] {
   background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-[dir="rtl"] [data-forge-block][data-setting-landed="on"],
-[dir="rtl"] [data-forge-group-foot][data-setting-landed="on"] {
-  box-shadow: inset -2px 0 0 var(--accent);
 }
 [data-forge-block][data-setting-landed="leaving"],
 [data-forge-group-foot][data-setting-landed="leaving"] {
-  transition:
-    background-color var(--dur-quick) var(--ease-out),
-    box-shadow var(--dur-quick) var(--ease-out);
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+[data-forge-block][data-setting-landed="leaving"]::before,
+[data-forge-group-foot][data-setting-landed="leaving"]::before {
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out);
 }
 
 .fm-forges-aside-actions {
@@ -289,4 +302,20 @@
 
 .fm-forges-browser-problem {
   color: var(--danger);
+}
+
+/* One computer with nothing signed in needs no name or line of its own. */
+.fm-forges-group[data-quiet]:only-of-type,
+.fm-forges-group[data-quiet]:only-of-type > .fm-forges-add,
+.fm-private-sites-head + .fm-forges-add {
+  border-top: 0;
+}
+.fm-forges-group[data-quiet]:only-of-type > .fm-forges-group-head {
+  display: none;
+}
+.fm-forges-group[data-quiet]:only-of-type > .fm-forges-add,
+.fm-private-sites-head + .fm-forges-add,
+.fm-private-sites-head + .fm-private-sites-foot {
+  padding-top: 0;
+  padding-bottom: 14px;
 }

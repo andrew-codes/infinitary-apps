@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "emulator-stop-whole-process-list",
+      "reason": "CI-only repair: the Android journeys job's emulator stop reads every running process through the shared process reader, so it finds an emulator started last on a computer whose process list passes 1 MiB. No app behavior changes."
+    }
+  ]
+}

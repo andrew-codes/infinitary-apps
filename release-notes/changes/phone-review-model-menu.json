@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-review-model-menu",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Choose the reviewing model from your phone",
+      "body": "On iPhone, iPad and Android, Critique, Advise and Review carefully now carry the small arrow they have on your computer. Tap it, or hold the button, for a menu with Auto, then each level and its models. The model you pick shows in the button and starts nothing until you press it; Auto clears it. A pick made on one device shows on the others. On an iPad keyboard, Option-Command-2 opens the menu.",
+      "picture": {
+        "dark": "phone-review-model-menu-dark.webp",
+        "light": "phone-review-model-menu-light.webp",
+        "alt": "A plan card's choices on Android: Critique reads \"Critique with GPT-6.2 Sol\" with a small arrow at its end, and its open menu lists Auto, then On demand, Hard with GPT-6.2 Sol under it, and Normal."
+      },
+      "docsSite": ["iphone-and-ipad"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

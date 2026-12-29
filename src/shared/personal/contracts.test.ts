@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { z } from "zod";
+import { z } from "zod";
 import type {
   knowledgeCollectionsSchema,
   knowledgeConceptsSchema,
@@ -57,8 +57,7 @@ describe("personal contracts", () => {
     >().toEqualTypeOf<PanelKnowledgeDirectionRead>();
     // The settings a panel reads are the lines the core answers, each as it builds it.
     expectTypeOf<SharedPanelSettingName>().toEqualTypeOf<PanelSettingName>();
-    const served: PanelSettingValues = {} as PanelSettingValuesRead;
-    expect(served).toEqual({});
+    expectTypeOf<PanelSettingValuesRead>().toExtend<PanelSettingValues>();
     expect(MIN_BACKGROUND_INTERVAL_MS).toBe(60_000);
     expect(Object.keys(PERSONAL_HOST_MODULES)).toEqual([
       "react",
@@ -87,6 +86,41 @@ describe("personal contracts", () => {
       personalManifestSchema.safeParse({ presence: { store: "x", when: "always" } }).success,
     ).toBe(false);
     expect(personalManifestSchema.safeParse({ title: "" }).success).toBe(false);
+  });
+
+  it("takes exactly the manifest keys the public type names, and refuses the retired ones", () => {
+    // The schema's own annotation, `z.ZodType<PersonalManifest>`, hides a key it takes beyond the
+    // type from every type check. The compiler holds this list to the type's keys, both ways.
+    const named: Record<keyof PersonalManifest, true> = {
+      api: true,
+      name: true,
+      version: true,
+      title: true,
+      placement: true,
+      order: true,
+      size: true,
+      newestLast: true,
+      presence: true,
+      cards: true,
+      header: true,
+      commands: true,
+      reads: true,
+      moves: true,
+      actions: true,
+      sql: true,
+      integrations: true,
+      offers: true,
+      storage: true,
+      origin: true,
+    };
+    const retired = ["net", "secrets"];
+    if (!(personalManifestSchema instanceof z.ZodObject)) throw new Error("not an object schema");
+    expect(Object.keys(personalManifestSchema.shape).sort()).toEqual(
+      [...Object.keys(named), ...retired].sort(),
+    );
+    for (const key of retired) {
+      expect(personalManifestSchema.safeParse({ [key]: ["api.example.com"] }).success).toBe(false);
+    }
   });
 
   it("reads presence as data: empty values hide, real values show, always always shows", () => {

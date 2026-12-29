@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "home-switches-row-end",
+      "kind": "fix",
+      "area": "devices",
+      "title": "This computer's switches line up with the rows under them",
+      "body": "In Settings, Devices, the switches under What it can do and While it works, and Change hours, now end where the rows under them end, instead of against the box's right edge.",
+      "noPicture": "Only a few controls move 18 pixels inward, too small a difference to show as a highlight.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

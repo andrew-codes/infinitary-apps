@@ -17,3 +17,12 @@ export const MISSING_INVARIANTS = "key IS NULL OR project_id IS NULL OR updated_
  * walks of the closed history.
  */
 export const EVERY_STATUS = "typeof(status) = 'text'";
+
+/**
+ * True of every task row of `alias`, since an id is text: the term only the
+ * reads that cross many tasks for a few short columns carry, so the indexes
+ * that cover them (`tasks_selection`, `tasks_lineage`, queryIndexes.ts)
+ * serve them alone, for the reason `EVERY_STATUS` gives.
+ */
+// i18n-exempt: SQL, never shown to a person
+export const everyTask = (alias = ""): string => `typeof(${alias}id) = 'text'`;

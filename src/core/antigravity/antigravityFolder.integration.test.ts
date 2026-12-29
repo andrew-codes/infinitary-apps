@@ -177,19 +177,26 @@ describe("Antigravity per-account folder isolation", () => {
             if (id === null) clearedAgySeatId = true;
           },
           setFirstmateSeatDigest: () => {},
+          setFirstmateReload: () => {},
         },
         seats: {},
       } as unknown as FirstmateAgentOptions,
       {
+        now: () => 0,
         running: () => false,
         tools: () => [] as never,
+        waitingOn: () => undefined,
         sequences: () => ({ skills: [], summary: "" }) as never,
         contextChanged: () => {},
+        sessionOpened: () => {},
+        conversationCut: async () => {},
+        conversationWhole: () => {},
         onSessionEvent: () => {},
+        sessionReleased: () => {},
         drain: async () => {},
       },
     );
-    await seat.forget();
+    await seat.forget(() => {});
     expect(clearedAgySeatId).toBe(true);
     expect(existsSync(seatHome)).toBe(false);
     expect(readFileSync(tokenFile, "utf8")).toBe('{"token":"keep-me"}');

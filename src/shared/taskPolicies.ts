@@ -41,7 +41,9 @@ export const taskPolicyStateSchema = taskPolicyEditsSchema.extend({
 });
 export type TaskPolicyState = z.infer<typeof taskPolicyStateSchema>;
 export type PolicyRepo = Pick<RepoView, "delivery"> &
-  Partial<Pick<RepoView, "autonomy" | "rigor" | "kind" | "decisionCards" | "workingBranch">>;
+  Partial<
+    Pick<RepoView, "autonomy" | "rigor" | "kind" | "decisionCards" | "mergeNotes" | "workingBranch">
+  >;
 export type PolicyRecord = {
   kind?: string;
   status?: string;

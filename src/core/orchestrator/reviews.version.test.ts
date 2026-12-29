@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SETTLE_FACT_VALUE_CLASS } from "@shared/cards";
@@ -10,6 +9,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  readPrompt,
   reportTurn,
   reviewTurn,
   SETTLE_DISCARD,
@@ -21,8 +21,10 @@ import {
 } from "../../../tests/helpers/crewHarness";
 import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
 import { noSurfaceProof } from "../../../tests/helpers/liveValidation";
+import { mergeApproval } from "../../../tests/helpers/mergeApproval";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
+import { seedTask } from "../tasks/seedTask";
 import { taskFeedLine } from "../tasks/taskFeed";
 import type { CrewmateSpec } from "./crewSession";
 import { REVIEW_BRIEF_OPENING } from "./intentBrief";
@@ -34,6 +36,11 @@ import { PUSH_CONDITION_OWED } from "./reviewBrief";
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+
+// A case on a real working copy starts about 200 git programs, nearly all of
+// them the product's own: five times the slowest test's fastest measured run
+// on the Linux check machine (2.4 s), rounded up (docs/test-cohorts.md).
+vi.setConfig({ testTimeout: 15_000 });
 
 fakeCrewTimersEachTest();
 
@@ -252,6 +259,71 @@ describe("the reviewed tier: the version a review reads (delivery rigor phase 2)
     }
   });
 
+  // INF-17151's independent review: the brief of a change built by hand on another task's approved
+  // version listed that version's files, then counted the whole change without them.
+  it("counts a change from where its own checklist starts, whatever another task's approval covers", async () => {
+    const repo = gitRepo();
+    try {
+      const [builder, reviewer] = [fakeCrewmate(), fakeCrewmate()];
+      const { supervisor, tasks, repos } = setup(builder, {
+        realWorkspace: true,
+        crewmates: [reviewer],
+      });
+      const { repo: view } = await repos.setup({ kind: "adopt", path: repo.dir, name: repo.name });
+      repos.configure(view.id, { delivery: "direct-pr" });
+      const { taskId, started } = await supervisor.intake.commission({
+        title: "Add the totals",
+        intent: intentOf("add the totals"),
+        repoId: view.id,
+        shape: { rigor_ask: "reviewed" },
+      });
+      await started;
+      await tick();
+      await reportTurn(builder, taskId, BUILDER_REPORT);
+      const worktree = tasks.get(taskId)?.worktreeDir;
+      if (!worktree) throw new Error(`${taskId} has no working copy yet.`);
+      const run = (...args: string[]) =>
+        execFileSync(
+          "git",
+          ["-C", worktree, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
+          { encoding: "utf8" },
+        ).trim();
+      const commit = (file: string, lines: number) => {
+        writeFileSync(join(worktree, file), "month,total\n".repeat(lines));
+        run("add", file);
+        run("commit", "-m", `feat: add ${file}`);
+        return run("rev-parse", "HEAD");
+      };
+      const approved = commit("exports.csv", 400);
+      const built = commit("totals.csv", 7);
+      seedTask(tasks, {
+        id: "exports",
+        title: "Add the exports",
+        status: "idle",
+        repoId: view.id,
+        branch: "inf/exports",
+        worktreeDir: scratchDir("infinitary-review-under-"),
+      });
+      seedDelivery(tasks, "exports", {
+        headSha: approved,
+        mergeAuthorization: mergeApproval(view.id, [approved]),
+      });
+
+      await supervisor.intake.commission({
+        title: "Review",
+        intent: intentOf("add the totals"),
+        shape: { review_of: taskId },
+      });
+      await vi.waitFor(() => expect(reviewer.promptCalls).toHaveLength(1));
+      const brief = reviewer.promptCalls[0] ?? "";
+      expect(brief).toContain('- "exports.csv"');
+      expect(brief).toContain('- "totals.csv"');
+      expect(brief).toContain(`The host counted the whole change at ${built}: +407 −0 lines.`);
+    } finally {
+      repo.dispose();
+    }
+  });
+
   // Intent: the captain chose to measure reviews from the project's working branch (PR #348):
   // the reviewer's brief names that branch's ref, the one the change reading measured from.
   it("names the project's working branch in the reviewer's diff while one is set", async () => {
@@ -382,13 +454,10 @@ describe("a review bound to the version it read (INF-3141)", () => {
 
   // INF-4201 piece 2 (the captain's approved plan): a restarted reviewer reads its review
   // section once, at the current version, and keeps the rest of its first brief once.
-  // INF-9584 part 6: the same holds for a reviewer whose runtime's switch serves commands.
   it.each([
-    ["the builder's head moved", NEW, false],
-    ["the head stayed put", OLD, false],
-    ["the builder's head moved, served commands", NEW, true],
-    ["the head stayed put, served commands", OLD, true],
-  ])("serves a restarted reviewer its brief once when %s", async (_case, head, commands) => {
+    ["the builder's head moved", NEW],
+    ["the head stayed put", OLD],
+  ])("serves a restarted reviewer its brief once when %s", async (_case, head) => {
     const fresh = fakeCrewmate({
       sessionId: "s2",
       resume: { backend: "pi", sessionFile: "/tmp/s2.jsonl" },
@@ -397,15 +466,6 @@ describe("a review bound to the version it read (INF-3141)", () => {
     const reviewer = fakeCrewmate();
     const env = setup(builder, {
       crewmates: [reviewer, fresh],
-      ...(commands
-        ? {
-            appToolCommands: () => true,
-            taskCommands: {
-              grant: () => ({ env: {}, path: [] }),
-              grantAppTools: () => ({ env: {}, path: [] }),
-            },
-          }
-        : {}),
     });
     const repo = gitRepo();
     try {
@@ -450,7 +510,7 @@ describe("a review bound to the version it read (INF-3141)", () => {
       expect(prompt.indexOf("This work is grounded in ")).toBeLessThan(
         prompt.indexOf(REVIEW_BRIEF_OPENING),
       );
-      expect(prompt.includes("infinitary-task-axi report")).toBe(commands);
+      expect(prompt).toContain("infinitary-task-axi report");
     } finally {
       repo.dispose();
     }
@@ -472,15 +532,6 @@ describe("a review bound to the version it read (INF-3141)", () => {
         h.reviewer.finishPrompt();
         await tick();
       };
-      const read = () => {
-        const text = h.reviewer.promptCalls.at(-1) ?? "";
-        const order = h.reviewer.promptOrders.at(-1);
-        h.reviewer.emit({
-          type: "input_read",
-          textSha256: createHash("sha256").update(text).digest("hex"),
-          ...(order ? { order } : {}),
-        });
-      };
       const retry = async (calls: number) => {
         await vi.advanceTimersByTimeAsync(16 * 60_000);
         await h.supervisor.watch.sweepInbox(Date.now());
@@ -498,10 +549,10 @@ describe("a review bound to the version it read (INF-3141)", () => {
       await retry(moved + 1);
       expect(h.reviewer.promptCalls.at(-1)).toContain(assignment);
       // Read, then failed: the conversation holds it, so the retries leave it out.
-      read();
+      readPrompt(h.reviewer);
       await fail();
       await retry(moved + 2);
-      read();
+      readPrompt(h.reviewer);
       await fail();
       await retry(moved + 3);
       expect(h.reviewer.promptCalls.slice(moved + 1).filter((p) => p.includes(assignment))).toEqual(
@@ -555,14 +606,6 @@ describe("a review bound to the version it read (INF-3141)", () => {
       expect(brief).toContain(
         `Its reports are on its record, 2 so far: your review assignment carries the newest as the builder's report.`,
       );
-      const read = () =>
-        reviewer.emit({
-          type: "input_read",
-          textSha256: createHash("sha256")
-            .update(reviewer.promptCalls.at(-1) ?? "")
-            .digest("hex"),
-          ...(reviewer.promptOrders.at(-1) ? { order: reviewer.promptOrders.at(-1) } : {}),
-        });
       const scenario = (id: string, action: string) => ({
         id,
         source: "The user's words: fix it",
@@ -586,7 +629,7 @@ describe("a review bound to the version it read (INF-3141)", () => {
             ],
           },
         });
-      read();
+      readPrompt(reviewer);
       await reportTurn(reviewer, reviewId, "Reading the meter test.");
       await plan(0, "Run the meter test with a slow flush.");
       await env.supervisor.steer.steerCrewmate(reviewId, "The builder planned its proof.");
@@ -599,7 +642,7 @@ describe("a review bound to the version it read (INF-3141)", () => {
       expect(first).not.toContain("Intent: fix. Committed the flush.");
       // The plan moves the push condition from confirming the pre-push checks to owing them.
       expect(first).toContain(PUSH_CONDITION_OWED);
-      read();
+      readPrompt(reviewer);
       await reportTurn(reviewer, reviewId, "Read the plan.");
       await plan(1, "Run the meter test with a flush that takes a second.");
       await env.supervisor.steer.steerCrewmate(reviewId, "The builder reworded a scenario.");
@@ -678,13 +721,7 @@ describe("a review bound to the version it read (INF-3141)", () => {
         shape: { review_of: builderId },
       });
       await vi.waitFor(() => expect(reviewer.promptCalls[0]).toContain(`at head ${first}`));
-      reviewer.emit({
-        type: "input_read",
-        textSha256: createHash("sha256")
-          .update(reviewer.promptCalls[0] ?? "")
-          .digest("hex"),
-        ...(reviewer.promptOrders[0] ? { order: reviewer.promptOrders[0] } : {}),
-      });
+      readPrompt(reviewer);
       await reportTurn(reviewer, reviewId, "Findings: the queue is never drained.");
       const fixed = commit("fix: drain the queue before the flush", {
         "meter.test.ts": "await drain();\nawait flush();\n",
@@ -748,13 +785,7 @@ describe("a review bound to the version it read (INF-3141)", () => {
       shape: { review_of: builderId },
     });
     await vi.waitFor(() => expect(reviewer.promptCalls[0]).toContain(`at head ${first}`));
-    reviewer.emit({
-      type: "input_read",
-      textSha256: createHash("sha256")
-        .update(reviewer.promptCalls[0] ?? "")
-        .digest("hex"),
-      ...(reviewer.promptOrders[0] ? { order: reviewer.promptOrders[0] } : {}),
-    });
+    readPrompt(reviewer);
     await reportTurn(reviewer, reviewId, "Findings: the queue is never drained.");
     const made = env.tasks.get(reviewId)?.worktreeDir;
     if (!made) throw new Error(`${reviewId} has no working copy yet.`);
@@ -898,8 +929,10 @@ describe("a review bound to the version it read (INF-3141)", () => {
       });
       await tick();
       const body = h.cards().find((entry) => entry.id === cardId)?.body ?? "";
-      expect(body).toContain(
-        `<span class="inf-foot-k">Review</span> <span class="${SETTLE_FACT_VALUE_CLASS}">${REVIEW_EARLIER_WORDS}</span>`,
+      expect(body).toMatch(
+        new RegExp(
+          `<span class="inf-foot-k" data-inf-said="[^"]+">Review</span> <span class="${SETTLE_FACT_VALUE_CLASS}"><span data-inf-said="[^"]+">${REVIEW_EARLIER_WORDS}</span></span>`,
+        ),
       );
       expect(body).toContain(
         `Passed ${OLD.slice(0, 7)} · risk low. It does not cover ${NEW.slice(0, 7)}, the version on offer.`,

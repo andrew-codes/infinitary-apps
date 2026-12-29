@@ -36,6 +36,12 @@ export const lastTurnReplySchema = z.object({
    */
   withdrawn: z.literal(true).optional(),
   /**
+   * The captain interrupted the turn that was on this message, which waits
+   * for their Try again (docs/firstmate-runaway-hardening.md, "The person's
+   * stop"). `text` keeps the catalog words in English, as for `withdrawn`.
+   */
+  interrupted: z.literal(true).optional(),
+  /**
    * The Firstmate's closing words as it wrote them, line breaks kept, when
    * they differ from the one-line `text`: the conversation shows them
    * (docs/composer.md "The conversation"). Absent, it shows `text`.
@@ -64,6 +70,8 @@ export const lastRoundSchema = z.object({
   through: throughSchema.optional(),
   /** Spoken on a call with the first mate (docs/live-voice.md), not typed. */
   spoken: z.literal(true).optional(),
+  /** The call's turn it was spoken in (docs/live-voice.md, "Turns"); absent from an older core. */
+  callTurn: z.string().optional(),
   /** The message's id, which a take back names; absent from an older core. */
   askId: z.string().optional(),
   /**

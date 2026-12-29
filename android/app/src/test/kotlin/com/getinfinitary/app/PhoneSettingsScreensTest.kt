@@ -25,6 +25,7 @@ import com.getinfinitary.kit.ApprovalKeys
 import com.getinfinitary.kit.JoinedMac
 import com.getinfinitary.kit.PhoneAutomationPage
 import com.getinfinitary.kit.PhoneDotTone
+import com.getinfinitary.kit.PhoneIntelligencePage
 import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneKeptMacs
@@ -32,6 +33,7 @@ import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneProjectsPage
 import com.getinfinitary.kit.PhoneRequest
 import com.getinfinitary.kit.PhoneRuleAction
+import com.getinfinitary.kit.PhoneRunbooksPage
 import com.getinfinitary.kit.PhoneSecrets
 import com.getinfinitary.kit.PhoneSettings
 import com.getinfinitary.kit.SettingsHome
@@ -326,6 +328,74 @@ class PhoneSettingsScreensTest : PhoneScreenFixture() {
         assertEquals(seen.mapValues { way }, seen)
     }
 
+    /**
+     * INF-16373's approved plan, from the captain's "can we create tabs to organize different machines here?":
+     * Intelligence picks one computer at a time, the first mate's first, and a computer out of reach reads why to
+     * TalkBack, as its tab does on the computer. Fixture: the page the phone check's computer answers, with a second
+     * computer still connecting (tests/helpers/phoneSettings.ts), as the Settings script words it, two of its four
+     * accounts kept.
+     */
+    @Test fun intelligencePicksOneComputerAtATime() = pickComputer("light")
+    @Test @Config(qualifiers = "+night") fun intelligencePicksOneComputerAtATimeInDark() = pickComputer("dark", dark = true)
+
+    private fun pickComputer(look: String, dark: Boolean = false) {
+        val page = PhoneJson.format.decodeFromString(PhoneIntelligencePage.serializer(), TWO_COMPUTERS)
+        compose.setContent {
+            PhoneLook(dark = dark) {
+                Column(Modifier.fillMaxSize().background(LocalPalette.current.panel).padding(PhoneTheme.space4)) { IntelligencePage(page) }
+            }
+        }
+        picture("settings-intelligence-computers-home-$look")
+        val other = compose.onNodeWithTag("intelligence-computers-dev_phone_builder", useUnmergedTree = false)
+        assertEquals("Builder Mac: connecting", other.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString())
+        assertEquals(0, compose.onAllNodesWithTag("intelligence-group-dev_phone_builder").fetchSemanticsNodes().size)
+        other.performClick()
+        compose.onNodeWithTag("intelligence-group-dev_phone_builder").assertIsDisplayed()
+        compose.onNodeWithTag("intelligence-away-dev_phone_builder").assertTextEquals("connecting")
+        assertEquals(0, compose.onAllNodesWithTag("intelligence-account-acct_phone_personal").fetchSemanticsNodes().size)
+        picture("settings-intelligence-computers-$look")
+    }
+
+    /**
+     * INF-17153's approved plan, part "updates-and-withdrawals": the Runbooks page draws an added runbook with a newer
+     * version and one stopped as harmful, and Remove asks the computer for nothing until its question is answered.
+     * Fixture: the page as the Settings script words those two rows.
+     */
+    @Test fun addedRunbooksUpdateTurnBackOnAndRemove() = addedRunbooks("light")
+    @Test @Config(qualifiers = "+night") fun addedRunbooksInDark() = addedRunbooks("dark", dark = true)
+
+    private fun addedRunbooks(look: String, dark: Boolean = false) {
+        val page = PhoneJson.format.decodeFromString(PhoneRunbooksPage.serializer(), ADDED_RUNBOOKS)
+        val asked = mutableListOf<String>()
+        val home = object : SettingsHome {
+            override suspend fun ask(channel: PhoneRequest, args: List<JsonElement>): JsonElement {
+                asked += "${channel.raw} $args"
+                return PhoneJson.parse("[]")
+            }
+            override val canChange = true
+            override val name = mac.name
+            override val previewsRule = false
+        }
+        val settings = PhoneSettings(home, script = null)
+        compose.setContent {
+            PhoneLook(dark = dark) {
+                Column(Modifier.fillMaxSize().background(LocalPalette.current.panel).padding(PhoneTheme.space4)) {
+                    RunbooksPage(page, settings, changes = true)
+                }
+            }
+        }
+        compose.onNodeWithTag("runbook-update-standup-notes").assertIsDisplayed()
+        compose.onNodeWithTag("runbook-turn-on-release-notes").assertIsDisplayed()
+        picture("settings-runbooks-added-$look")
+        compose.onNodeWithTag("runbook-remove-standup-notes").performClick()
+        compose.onNodeWithTag("runbook-remove-keep").performClick()
+        assertEquals(emptyList<String>(), asked)
+        compose.onNodeWithTag("runbook-remove-standup-notes").performClick()
+        compose.onNodeWithTag("runbook-remove-confirm").performClick()
+        until { asked.isNotEmpty() }
+        assertEquals("inf:settings:runbooks:remove [\"standup-notes\"]", asked.first())
+    }
+
     @Test fun pageArrowsPointRightInEnglish() = pageArrowsPoint(
         Pointing.Right, "english",
         PageWords(
@@ -364,3 +434,88 @@ class PhoneSettingsScreensTest : PhoneScreenFixture() {
     /** A phone language the catalog lacks, such as Swahili, leaves the app speaking English, and the row says so. */
     @Test @Config(qualifiers = "+sw") fun languageRowForALanguageTheCatalogLacks() = languageRowNames("English", "swahili")
 }
+
+/** The Intelligence page the phone check's computer answers with a second computer still connecting, two accounts kept. */
+private val TWO_COMPUTERS = """
+{
+  "summary": "4 accounts · 1 needs a sign-in",
+  "asOf": "as of 16:52",
+  "computers": "Computers",
+  "groups": [
+    {
+      "id": "home",
+      "label": "Test Mac mini",
+      "marked": "Test Mac mini: 4 accounts · 1 needs a sign-in",
+      "rows": [
+        {
+          "id": "acct_phone_personal", "provider": "Codex", "name": "Personal", "sub": "Plus · ada@example.com",
+          "dot": "ok", "dotLabel": "ready", "marks": ["firstmate"],
+          "meters": [
+            {"id": "session", "label": "session", "text": "74%", "fill": 74, "bar": "accent", "figure": "fg-1", "clock": 33, "stale": false, "reset": "resets in 2h"},
+            {"id": "weekly", "label": "weekly", "text": "62%", "fill": 62, "bar": "accent", "figure": "fg-1", "clock": 43, "stale": false, "reset": "resets in 3d"}
+          ],
+          "verdict": {"text": "on pace ✓", "tone": "ok"}
+        },
+        {
+          "id": "acct_phone_work", "provider": "Codex", "name": "Work", "sub": "subscription",
+          "dot": "danger", "dotLabel": "needs a sign-in", "marks": [], "meters": [],
+          "state": {"text": "Sign in again to see your allowance.", "danger": true},
+          "signIn": "Sign in on Test Mac mini."
+        }
+      ]
+    },
+    {
+      "id": "dev_phone_builder",
+      "label": "Builder Mac",
+      "line": "Its own sign-ins. A task that runs on Builder Mac uses only these.",
+      "note": "connecting",
+      "empty": "No sign-ins yet.",
+      "marked": "Builder Mac: connecting",
+      "rows": []
+    }
+  ],
+  "marks": [{"mark": "firstmate", "words": "Your first mate runs on this account"}],
+  "foot": "Sign-ins stay on Test Mac mini. Add, pause or remove an account there."
+}
+"""
+
+/** An added runbook with a newer version listed, and one stopped as harmful, as `runbooksPage` words them. */
+private val ADDED_RUNBOOKS = """
+{
+  "summary": "1 on · 1 off",
+  "lead": "Runbooks guide your first mate and crew.",
+  "groups": [
+    {
+      "id": "yours",
+      "label": "Yours",
+      "books": [
+        {
+          "id": "standup-notes",
+          "name": "Standup notes",
+          "description": "Gathers what each task did yesterday into one morning note.",
+          "enabled": true,
+          "from": "By ana-r · https://github.com/ana-r/desk/standup-notes · version 1.0.0",
+          "notes": ["Version 1.1.0 is in Community."],
+          "presses": [
+            {"kind": "update", "id": "standup-notes", "label": "Update", "refused": "Could not update it, and nothing changed."},
+            {"kind": "remove", "id": "standup-notes", "label": "Remove", "ask": {"question": "Remove Standup notes? Its files and its panels' saved data go with it.", "confirm": "Remove", "keep": "Keep"}}
+          ]
+        },
+        {
+          "id": "release-notes",
+          "name": "Release notes",
+          "description": "Writes a release's notes from its merged changes.",
+          "enabled": false,
+          "error": "Stopped: it was withdrawn from Community as harmful. It does nothing until you turn it back on.",
+          "from": "By sam-k · https://github.com/sam-k/books/release-notes · version 2.0.0",
+          "presses": [
+            {"kind": "turn-on", "id": "release-notes", "label": "Turn back on"},
+            {"kind": "remove", "id": "release-notes", "label": "Remove", "ask": {"question": "Remove Release notes? Its files and its panels' saved data go with it.", "confirm": "Remove", "keep": "Keep"}}
+          ]
+        }
+      ]
+    }
+  ],
+  "foot": "Runbooks are kept on Test Mac mini."
+}
+"""

@@ -1,5 +1,8 @@
-import { COMMAND_NOTICE_WORDS, type CommandNotice } from "@shared/commandNotice";
-import { useId, useLayoutEffect, useRef } from "react";
+import { COMMAND_NOTICE_WORDS, type CommandNotice, startStepNames } from "@shared/commandNotice";
+import { formatNumber } from "@shared/i18n/format";
+import * as m from "@shared/i18n/messages.generated";
+import { START_STEPS } from "@shared/startStep";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShellStore } from "../app/store";
 import { Button } from "../design/core/Button";
@@ -29,9 +32,18 @@ export function CommandStopped({
   onQuit: () => void;
 }) {
   const restarts = notice.ending === "not-answering" && notice.byWindow === true;
+  const start = notice.start;
+  const diagnostics = notice.ending === "not-answering";
+  const setting = COMMAND_NOTICE_WORDS.setting(notice);
+  const [result, setResult] = useState<string>();
+  const details = async (action: "copy" | "report") => {
+    const ok = await window.infinitary.app.startDetails(action).catch(() => false);
+    setResult(!ok ? m.shellCallTryAgain() : action === "copy" ? m.cardNoteCopied() : undefined);
+  };
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const lineId = useId();
+  const settingId = useId();
   // Focus starts on Quit, so Enter alone never starts a first mate here; Escape closes nothing.
   useModalKeys(root, () => {});
   useLayoutEffect(() => {
@@ -69,9 +81,11 @@ export function CommandStopped({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={lineId}
+        aria-describedby={setting ? `${lineId} ${settingId}` : lineId}
         style={{
           width: "min(calc(5 * var(--space-9)), 100%)",
+          maxHeight: "100%",
+          overflowY: "auto",
           boxSizing: "border-box",
           display: "flex",
           flexDirection: "column",
@@ -101,18 +115,93 @@ export function CommandStopped({
             overflowWrap: "anywhere",
           }}
         >
+          {start && (
+            <>
+              <strong style={{ color: "var(--fg-1)", fontWeight: 500 }}>
+                {m.commandNoticeStep({
+                  index: formatNumber(START_STEPS.indexOf(start.step) + 1),
+                  count: formatNumber(START_STEPS.length),
+                  step: startStepNames[start.step](),
+                })}
+              </strong>
+              <span
+                style={{
+                  display: "block",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "var(--text-xs)",
+                  marginBlock: "var(--space-2)",
+                }}
+              >
+                {m.commandNoticeTime({
+                  seconds: formatNumber(start.onStep),
+                  total: formatNumber(start.elapsed),
+                })}
+              </span>
+              {start.phase === "unreachable" && <>{m.commandNoticeUnreachable()} </>}
+            </>
+          )}
           {COMMAND_NOTICE_WORDS.line(notice)}
         </p>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+        {setting && (
+          <p
+            id={settingId}
+            style={{
+              margin: 0,
+              color: "var(--fg-2)",
+              fontSize: "var(--text-sm)",
+              lineHeight: "var(--leading-body)",
+            }}
+          >
+            {setting}
+          </p>
+        )}
+        {diagnostics && (
+          <div
+            style={{
+              color: "var(--fg-3)",
+              fontSize: "var(--text-xs)",
+              lineHeight: "var(--leading-body)",
+            }}
+          >
+            {m.commandNoticePrivacy()} <span role="status">{result}</span>
+          </div>
+        )}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "flex-end",
+            gap: "var(--space-2)",
+          }}
+        >
           <Button variant="ghost" size="sm" onClick={onQuit}>
             {COMMAND_NOTICE_WORDS.quit}
           </Button>
+          {diagnostics && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => void details("copy")}>
+                {m.commandNoticeCopy()}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void details("report")}>
+                {m.commandNoticeReport()}
+              </Button>
+            </>
+          )}
+          {notice.state === "stopped" && restarts && start?.repeat && (
+            <Button variant="ghost" size="sm" onClick={onRestart}>
+              {COMMAND_NOTICE_WORDS.restart}
+            </Button>
+          )}
           {notice.state === "stopped" && (
-            <Button variant={restarts ? "ghost" : "primary"} size="sm" onClick={onStartHere}>
+            <Button
+              variant={restarts && !start?.repeat ? "ghost" : "primary"}
+              size="sm"
+              onClick={onStartHere}
+            >
               {COMMAND_NOTICE_WORDS.startHere}
             </Button>
           )}
-          {notice.state === "stopped" && restarts && (
+          {notice.state === "stopped" && restarts && !start?.repeat && (
             <Button variant="primary" size="sm" onClick={onRestart}>
               {COMMAND_NOTICE_WORDS.restart}
             </Button>

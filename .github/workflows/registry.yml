@@ -1,0 +1,196 @@
+name: registry
+
+# The registry's listing pull requests and reports (docs/public-ci.md, "The
+# registry"). A listing pull request targets the registry branch; this runs
+# from main on pull_request_target for that base alone, and reads what the
+# pull request holds, and the files its listing names, only as data: nothing
+# submitted is ever checked out into a job or run.
+#
+# Fences, held by tests/registry-workflow.test.ts: the check holds no secret
+# and writes nothing; the reviewer's token is a secret of the intake-agents
+# environment, which admits only main, and only the review step reads it, in a
+# job that can write nothing; only the last job can write a branch, and its
+# scripts write the registry branch alone. Every job runs on GitHub's hosted
+# Ubuntu with no cache.
+#
+# A report, anything that waited and a listing with no entry in details.json
+# start it by hand (registry-upkeep.yml), and so does a maintainer who takes a
+# listed item's pictures down.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+    branches: [registry]
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: A listing pull request's number
+        required: false
+        default: ""
+      report:
+        description: A listing report's issue number
+        required: false
+        default: ""
+      details:
+        description: A listed id whose contents to read again into details.json
+        required: false
+        default: ""
+      pictures_down:
+        description: A listed id whose pictures to take down, leaving it listed
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One run at a time for an item; a newer start waits for the running one, so
+# a review already counted against the day's cap finishes.
+concurrency:
+  group: registry-${{ github.event.pull_request.number || inputs.pull || inputs.report || inputs.details || inputs.pictures_down }}
+  cancel-in-progress: false
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.353
+  PULL: ${{ github.event.pull_request.number || inputs.pull }}
+  REPORT: ${{ inputs.report }}
+  DETAILS: ${{ inputs.details }}
+  PICTURES_DOWN: ${{ inputs.pictures_down }}
+
+jobs:
+  check:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Pull request' }} · Check the listing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.check.outputs.action }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # No Actions cache: a run started from a pull request event could write
+      # an entry main's other workflows read.
+      - name: Install the app's packages, running none of their scripts
+        run: npx --yes "$(node -p 'require("./package.json").packageManager.split("+")[0]')" install --frozen-lockfile --ignore-scripts
+      # The one file the listing check loads that the project's own install step
+      # writes and the install above skips (docs/i18n.md, "The catalog").
+      - name: Compile the app's messages
+        run: node scripts/generate-messages.ts --compiled
+      - name: Check the listing, with no model and no secret
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/registry/check.ts --pull "$PULL" --report "$REPORT" --details "$DETAILS" --pictures-down "$PICTURES_DOWN" --out "$RUNNER_TEMP/check"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: registry-check
+          path: ${{ runner.temp }}/check
+          retention-days: 14
+
+  reserve:
+    needs: check
+    if: ${{ needs.check.outputs.action == 'review' }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Pull request' }} · Count the review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Reviews are counted one at a time, so two cannot take the day's last place.
+    concurrency:
+      group: registry-review-count
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      go: ${{ steps.reserve.outputs.go }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: registry-check
+          path: ${{ runner.temp }}/registry
+      - name: Count the review against the day's cap
+        id: reserve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/registry/settle.mjs reserve --pull "$PULL" --report "$REPORT" --dir "$RUNNER_TEMP/registry"
+
+  review:
+    needs: [check, reserve]
+    if: ${{ needs.reserve.outputs.go == 'review' }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Pull request' }} · Review the listing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: intake-agents
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: registry-check
+          path: ${{ runner.temp }}/registry
+      - run: bash scripts/intake/shadow/install-claude.sh "$RUNNER_TEMP/claude-code"
+      - name: Reviewer, with no tools
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          node scripts/registry/review.mjs --input "$RUNNER_TEMP/registry/input.json" \
+            --cwd "$RUNNER_TEMP/review-cwd" --home "$RUNNER_TEMP/review-home" \
+            --claude "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" \
+            --out "$RUNNER_TEMP/review/review.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: registry-review
+          path: ${{ runner.temp }}/review
+          retention-days: 14
+
+  settle:
+    needs: [check, reserve, review]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.action != 'done' && needs.reserve.result != 'failure' }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Pull request' }} · Answer the listing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # The check's files, and the review's where one ran.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: registry-*
+          path: ${{ runner.temp }}/registry
+          merge-multiple: true
+      - name: Answer, merge or withdraw, with no model
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEW_JOB: ${{ needs.review.result }}
+        run: node scripts/registry/settle.mjs settle --pull "$PULL" --report "$REPORT" --dir "$RUNNER_TEMP/registry"

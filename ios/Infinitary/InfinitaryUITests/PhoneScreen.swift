@@ -60,3 +60,19 @@ struct PhoneScreen {
         return tops.max() ?? keys.frame.minY
     }
 }
+
+/// The labels of `element`'s descendants of `type`, in the order its query would find them, from one read of its tree
+/// (INF-16913). A query's `allElementsBoundByIndex` reads the tree again for each element it resolves by index, so a
+/// tree that reorders between those reads, as Settings' theme tiles do once an own theme joins them, answers one label
+/// twice and drops another.
+@MainActor func phoneLabels(of type: XCUIElement.ElementType, in element: XCUIElement) throws -> [String] {
+    var labels: [String] = []
+    func gatherLabels(_ node: XCUIElementSnapshot) {
+        for child in node.children {
+            if child.elementType == type { labels.append(child.label) }
+            gatherLabels(child)
+        }
+    }
+    gatherLabels(try element.snapshot())
+    return labels
+}

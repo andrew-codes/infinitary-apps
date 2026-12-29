@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "brief-automation-reads",
+      "reason": "Internal: the first mate's own reads of automations leave out the repeated prompts, so they take less of its conversation; Settings and the Automation panel show what they showed."
+    }
+  ]
+}

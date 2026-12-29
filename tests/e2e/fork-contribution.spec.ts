@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { CARD_ONLY_MEDIA_WORDS } from "../../src/core/forge/presentationTiers";
 import { CONTRIBUTION_WORDS } from "../../src/shared/contributions";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { MERGE_WORDS } from "../../src/shared/vocabulary";
 import { startContributionWorld } from "./contributionWorld";
 import { cardBody } from "./frames";
@@ -47,6 +48,13 @@ test("a contribution asks once for its fork, publishes text upstream and waits w
     const card = shownCard(page, CONTRIBUTION_TITLE);
     await expect(
       cardBody(page, CONTRIBUTION_TITLE).getByText(CONTRIBUTION_WORDS.waiting, { exact: true }),
+    ).toBeVisible();
+    // The captain's approved plan for commits that credit nobody: the home's git names
+    // contributor@example.invalid, a reserved address, so the card says so and the request opened.
+    await expect(
+      cardBody(page, CONTRIBUTION_TITLE).getByText(m.cardContributionUncredited({ count: 1 }), {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       card.getByRole("button", { name: MERGE_WORDS["merge-pr"], exact: true }),

@@ -104,7 +104,9 @@ export const PANEL_WORDS: Record<
     get label() {
       return m.settingsDevicesPanelLinkLabel();
     },
-    say: [...LINK_SAY.computer],
+    get say(): [string, ...string[]] {
+      return [...LINK_SAY.computer];
+    },
     get copy() {
       return m.settingsDevicesPanelCopyLink();
     },
@@ -114,7 +116,9 @@ export const PANEL_WORDS: Record<
     get label() {
       return m.settingsDevicesPanelPhoneLabel();
     },
-    say: [...LINK_SAY.phone],
+    get say(): [string, ...string[]] {
+      return [...LINK_SAY.phone];
+    },
     get copy() {
       return m.settingsDevicesPanelCopyLink();
     },

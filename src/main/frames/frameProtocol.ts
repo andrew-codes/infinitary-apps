@@ -87,10 +87,10 @@ export type MediaPiece = { data: Uint8Array; size: number };
 export const MEDIA_PIECE_BYTES = CARD_MEDIA_PIECE_BYTES;
 
 /**
- * Where a card picture's, recording's or project font's bytes come from:
+ * Where a card picture's, recording's, project font's or code library's bytes come from:
  * `userData/crewmates` on the Mac that holds Firstmate, each task's copies in
  * its `cards/`; or, on an app controlling another Mac, that Mac's answer for
- * the name (docs/view.md) - a recording a piece at a time.
+ * the name (docs/view.md) - a recording or a library a piece at a time.
  */
 export type PictureSource =
   | { root: string }
@@ -98,6 +98,7 @@ export type PictureSource =
       fetch: (fileName: string) => Promise<Uint8Array>;
       fetchMedia?: (fileName: string, offset: number, length: number) => Promise<MediaPiece>;
       fetchTypeface?: (fileName: string) => Promise<Uint8Array>;
+      fetchLibrary?: (fileName: string, offset: number, length: number) => Promise<MediaPiece>;
     };
 
 export type FrameHosts = {

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "undone-move-ends-running-clone",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A first mate move cut short by a restart takes back the project it was copying",
+      "body": "When Infinitary stopped on the computer you were moving your first mate to while it copied a large project, git went on copying after it. Taking the move back could then stop part way, give \"Directory not empty\" as the reason and leave the project's folder there. Infinitary now ends that git first, so the whole folder goes and the message says the move was cut short.",
+      "noPicture": "Only the reason a stopped move gives and the files left on the other computer change, and both showed only after a restart during a large project's copy.",
+      "noDocsSite": "The docs site does not describe how a move that stops is taken back.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

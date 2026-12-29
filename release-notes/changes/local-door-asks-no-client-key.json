@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "local-door-asks-no-client-key",
+      "reason": "Internal: the local door no longer asks its clients for a TLS certificate it never read, so the infinitary-axi tests pass on Node 26, whose request macOS's curl cannot answer; the app's own runtime answered it already, so nothing a person sees changes."
+    }
+  ]
+}

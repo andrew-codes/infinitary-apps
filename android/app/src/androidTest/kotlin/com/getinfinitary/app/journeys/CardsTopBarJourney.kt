@@ -1,12 +1,17 @@
 package com.getinfinitary.app.journeys
 
+import android.graphics.Point
+import android.graphics.Rect
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 import kotlin.math.abs
 
 /**
@@ -49,7 +54,7 @@ class CardsTopBarJourney : CardLayoutJourney() {
         problems += topBarProblems("2 thread, revision and Card", tall)
 
         // A choice pressed with the required question unanswered keeps the card and says the question waits.
-        reveal(tall, By.res("card-action-both"), "the default choice", whole = true).click()
+        reveal(tall, By.res("card-action-both"), "the default choice", whole = true).tapWhenStill()
         requireVisible(By.res("change-notice"), "the notice that the required question waits")
         // The card keeps the place the press left it, with its title scrolled out of view, so the row is read by its frame.
         val kept = runCatching { frame(tall)?.visibleBounds?.width() }.getOrNull()?.let { it > device.displayWidth / 2 } == true
@@ -79,8 +84,131 @@ class CardsTopBarJourney : CardLayoutJourney() {
         val after = listed(shown)
         waitForBody(after)
         problems += topBarProblems("5 turned on its side and back", after)
+        // Last, so showing a new neighbour on the way leaves the steps above reading the deck as they always have.
+        problems += readingFullScreenProblems(tall)
 
         requireNoProblems(problems)
+    }
+
+    /**
+     * INF-16351's approved plan, the captain: "allow the cards to be more "full screen" and those persistent elements become
+     * more floating and can disappear when not needed" (`docs/android/reading-nearly-full-screen.md`). On the
+     * long card beside its short neighbour, at rest the pager's pill stands at the left of the bottom row with the message
+     * box 8 dp after it (its words, Ask first mate, are `PhoneBesideRowScreensTest`'s); from there a drag as the bar leaves
+     * and as it returns moves a line by the finger's travel alone (`fingerHoldsTheLine`); a slow drag through the words steps
+     * the top bar and that row aside and shows the count on the card's bar, a Tab press brings them back, and a short drag
+     * back after a second read does too. The end of the words brings everything back, and on its side the phone keeps the
+     * row. The card is left at its top.
+     */
+    private fun readingFullScreenProblems(card: Listed): List<String> {
+        val problems = mutableListOf<String>()
+        fun say(words: String) { problems += "full screen: $words" }
+        // Beside "1 new" a 320 dp phone leaves the box less than its least width, so the pager stays under the card
+        // (`BOX_LEAST`); showing the new card once clears it, then the long card is brought back if it is not the one shown.
+        device.findObject(By.res("card-new"))?.let { new ->
+            new.tapWhenStill()
+            device.wait(Until.gone(By.res("card-new")), 5_000)
+        }
+        if (!restsOn(card.title, 2_000)) {
+            chevron(next = place()?.startsWith("1 ") == true)
+            if (!restsOn(card.title)) requireVisible(By.res("card-title").text(card.title), "${card.title} again after its new neighbour")
+        }
+        waitForBody(card)
+        val pill = requireVisible(By.res("card-pager-pill"), "the pager's pill beside the message box").visibleBounds
+        val box = requireVisible(By.res("message-box"), "the message box beside the pill").visibleBounds
+        if (pill.centerX() >= device.displayWidth / 2) say("the pager's pill is not at the row's left")
+        if (box.left < pill.right) say("the message box does not start after the pill")
+        if (abs(box.centerY() - pill.centerY()) > dp(8f)) say("the pill and the message box do not share a row")
+        picture("full-screen 1 at rest")
+        // The plan's "the words do not move on screen while the edges move": a line under the finger travels as far as the
+        // finger, as the drag steps the top bar aside and as a drag back brings it again, rather than the bar's height further.
+        // They run from rest, before the Tab press below can leave focus in the message box, where the chrome holds still.
+        problems += fingerHoldsTheLine(card, up = true)
+        problems += fingerHoldsTheLine(card, up = false)
+
+        val area = scroller(frame(card) ?: return problems + "full screen: no frame for ${card.title}\n${dump()}").visibleBounds
+        device.swipe(area.centerX(), area.top + area.height() * 2 / 3, area.centerX(), area.top + area.height() / 3, SLOW_STEPS)
+        CardNodes.awaitSettled()
+        if (!device.wait(Until.gone(By.res("settings-button")), 5_000)) say("the top bar stayed while the words were read")
+        val left = device.findObject(By.res("message-box"))?.visibleBounds
+        if (left != null && left.top < device.displayHeight && left.height() > 0) say("the message box stayed while the words were read")
+        if (!device.wait(Until.hasObject(By.res("card-head-count")), 5_000)) say("the card's bar shows no count")
+        picture("full-screen 2 reading")
+        // Keyboard focus moving while the chrome is aside brings it back.
+        device.pressKeyCode(KeyEvent.KEYCODE_TAB)
+        if (!device.wait(Until.hasObject(By.res("settings-button")), 5_000)) say("a Tab press while the chrome was aside did not bring it back")
+        device.swipe(area.centerX(), area.top + area.height() * 2 / 3, area.centerX(), area.top + area.height() / 3, SLOW_STEPS)
+        CardNodes.awaitSettled()
+
+        device.swipe(area.centerX(), area.top + area.height() / 3, area.centerX(), area.top + area.height() / 2, SLOW_STEPS)
+        CardNodes.awaitSettled()
+        if (!device.wait(Until.hasObject(By.res("settings-button")), 5_000)) say("the top bar did not come back on a drag back")
+        if (!device.wait(Until.hasObject(By.res("message-box")), 5_000)) say("the message box did not come back on a drag back")
+        picture("full-screen 3 back")
+        // At the end of the words everything is back: the top bar and the row.
+        for (attempt in 0 until 12) {
+            device.swipe(area.centerX(), area.top + area.height() * 4 / 5, area.centerX(), area.top + area.height() / 5, 10)
+            CardNodes.awaitSettled()
+            if (device.hasObject(By.res("settings-button"))) break
+        }
+        if (!device.hasObject(By.res("settings-button"))) say("the end of the words did not bring the top bar back")
+        picture("full-screen 4 at the end")
+        settle(card, up = false)
+        // On its side the phone keeps the same row: the pill at the left, the box after it.
+        device.setOrientationLeft()
+        val sidePill = device.wait(Until.findObject(By.res("card-pager-pill")), 10_000)?.visibleBounds
+        val sideBox = device.findObject(By.res("message-box"))?.visibleBounds
+        if (sidePill == null || sideBox == null) say("on its side the pill or the box went missing")
+        else if (sideBox.left < sidePill.right || abs(sideBox.centerY() - sidePill.centerY()) > dp(8f)) say("on its side the pill and the box do not share the row")
+        picture("full-screen 5 on its side")
+        device.setOrientationNatural()
+        device.wait(Until.hasObject(By.res("card-pager-pill")), 10_000)
+        return problems
+    }
+
+    /**
+     * Drags the card's words up a third of its scroller, which steps the top bar aside, or down a sixth, which brings it back, and
+     * says whether a line in view moved by the finger's travel alone. The finger holds still before it lifts, so no fling
+     * moves the words after it.
+     */
+    private fun fingerHoldsTheLine(card: Listed, up: Boolean): List<String> {
+        val step = if (up) "the drag that stepped the top bar aside" else "the drag back that brought the top bar again"
+        val barShows = device.wait(Until.hasObject(By.res("settings-button")), 5_000)
+        if (barShows != up) return listOf("full screen: the top bar was ${if (up) "away" else "there"} before $step")
+        val scroll = frame(card)?.let { runCatching { scroller(it) }.getOrNull() }
+            ?: return listOf("full screen: no scroller for ${card.title} before $step")
+        val area = scroll.visibleBounds
+        val travel = area.height() / if (up) 3 else 6
+        // The finger goes down on the line it measures, one of the scroller's own words standing whole in the half the drag
+        // leaves from, so the line has the travel's room ahead of it and stays in view to be read again.
+        val line = scroll.findObjects(By.text(Pattern.compile("\\S.{3,}"))).firstOrNull { node ->
+            val at = runCatching { node.visibleBounds }.getOrNull() ?: return@firstOrNull false
+            at.height() > 0 && at.left >= area.left && at.right <= area.right &&
+                at.top > area.top + dp(8f) && at.bottom < area.bottom - dp(8f) && (at.centerY() > area.centerY()) == up
+        } ?: return listOf("full screen: no line of the words stood in view before $step")
+        val words = line.text
+        val before = line.visibleBounds
+        val x = before.centerX()
+        val from = before.centerY()
+        val to = if (up) from - travel else from + travel
+        device.swipe(arrayOf(Point(x, from), Point(x, to), Point(x, to)), 60)
+        CardNodes.awaitSettled()
+        val problems = mutableListOf<String>()
+        if (device.wait(Until.hasObject(By.res("settings-button")), 5_000) == up) problems += "full screen: $step left the top bar as it was"
+        // The words scroll by the bar's own move while it animates, which is no scroll `awaitSettled` waits for.
+        val after = runCatching {
+            stableTarget<Rect>(interval = 250) {
+                device.findObjects(By.text(words)).mapNotNull { runCatching { it.visibleBounds }.getOrNull() }
+                    .minByOrNull { abs(it.centerX() - before.centerX()) }
+            }
+        }.getOrNull()
+        // Compose takes its few dp of touch slop from the travel; the bar's height is several times that.
+        val moved = after?.let { it.top - before.top }
+        if (moved == null) problems += "full screen: the line \"$words\" left the screen under $step"
+        else if (abs(abs(moved) - travel) > dp(16f) || (moved < 0) != up) {
+            problems += "full screen: under $step a line moved $moved px for the finger's ${if (up) -travel else travel}"
+        }
+        return problems
     }
 
     /**
@@ -143,7 +271,7 @@ class CardsTopBarJourney : CardLayoutJourney() {
             if (shown != null && area != null) {
                 runCatching { shown.findObject(target)?.takeIf { inside(it.visibleBounds, area, whole) } }.getOrNull()?.let { return it }
                 device.swipe(area.centerX(), area.top + area.height() / 3, area.centerX(), area.top + area.height() * 2 / 3, SLOW_STEPS)
-                steady(area)
+                CardNodes.awaitSettled()
             }
         }
         fail("Never showed inside the card: $why\n${dump()}")

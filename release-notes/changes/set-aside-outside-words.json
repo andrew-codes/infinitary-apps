@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "set-aside-outside-words",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Google content is deleted from old copies of tasks too",
+      "body": "When your first mate moves to another computer, or takes over the work already on one, the tasks that were there before are set aside as old copies. Google content your crewmates had read stayed in those copies past its 30 days, and Delete Google content missed it. Both now reach the old copies, on this computer and on each of your computers that runs work, saved attachments included. The Antigravity sign-ins left in the old copies are removed as well.",
+      "noPicture": "Nothing on screen changes; the words go from files on disk, and the Delete Google content row looks as it did.",
+      "noDocsSite": "The integrations page already says what your crew read is replaced by a note after 30 days, or at once when you delete it, and this makes that true of old copies too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "repetition-wake-crewmate-usage",
+      "reason": "The first mate's wake about a crewmate repeating the same call now quotes the crewmate's own newest usage reading, never the action review or another decision question booked under the same task; it changes a fact the first mate is told and nothing a person sees."
+    }
+  ]
+}

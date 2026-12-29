@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ssh-work-run-start-wait",
+      "reason": "Tests only: the journeys over the home's own SSH connection give a run they just started time for the app's own start, and the longest of them has a two-minute limit."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 export declare const SIGNING_JOB: string;
-export declare function zipArtifactName(attempt: number): string;
+/** The checked zip's artifact name, which ends in the attempt that made it. */
+export declare const ZIP_ARTIFACT: RegExp;
 /** Waits for the signing job's checked zip in run `runId` and answers its artifact id. */
 export declare function findSignedZip(options: {
   github: unknown;

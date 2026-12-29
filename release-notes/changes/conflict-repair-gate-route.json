@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "conflict-repair-gate-route",
+      "reason": "Docs-only repo rule: AGENTS.md points a conflict repair at its own gate in docs/testing.md, which now runs no local tests for a rebuild on main and names the runs it stands in for; how the project itself is developed, nothing a person notices."
+    }
+  ]
+}

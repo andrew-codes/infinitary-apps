@@ -103,14 +103,22 @@ function seed(userDataDir: string) {
 
   const iso = (minutes: number) => new Date(at(minutes)).toISOString();
   /** A task dispatched at minute 5 whose one turn ran until `endedAt`, then went idle. */
-  const started = (id: string, title: string, endedAt: number) => {
+  const started = (id: string, title: string, endedAt: number, behind?: string) => {
     clock = T0;
     const task = seedTask(tasks, {
       id,
       title,
       intent: { goal: `${title}.`, userWords: `${title} for me.` },
       status: "queued",
+      ...(behind ? { startPolicy: "on-request" as const, blockedBy: [behind] } : {}),
     });
+    // Outside request #1840: the work ahead of it is done at 2, and its start is asked for at 3.
+    if (behind) {
+      clock = at(2);
+      tasks.close(behind, { status: "done", reason: "finished", actor: "host" });
+      clock = at(3);
+      tasks.updateFields(task.id, { startPolicy: "when-ready" }, "captain");
+    }
     clock = at(5);
     tasks.starts.dispatch(task.id, {
       workspace: { repoDir: "", worktreeDir: "", branch: id },
@@ -147,7 +155,14 @@ function seed(userDataDir: string) {
     tasks.turns.setActivity(task.id, "idle");
     return task;
   };
-  const harbour = started("harbour", "Chart the harbour", 30);
+  clock = T0;
+  const pier = seedTask(tasks, {
+    id: "pier",
+    title: "Survey the pier",
+    intent: { goal: "Survey the pier.", userWords: "Survey the pier for me." },
+    status: "queued",
+  });
+  const harbour = started("harbour", "Chart the harbour", 30, pier.id);
   // Closed while the week card stays shown, so the card's read redraws.
   const buoys = started("buoys", "Count the buoys", 20);
   clock = at(40);
@@ -251,7 +266,7 @@ test("a task closed in the window keeps its lanes' minutes, and a card charts th
       const detail = () => page.evaluate((id) => window.infinitary.tasks.detail(id), harbour.id);
       await expect.poll(async () => (await detail()).status, { timeout: 20_000 }).toBe("done");
 
-      const time = (await detail()).time;
+      const time = (await detail()).splitTime;
       if (!time) throw new Error("the closed task reads no time");
       const kept = await keptOf(page, harbour.id);
       expect(kept.map((row) => row.lane).sort()).toEqual([...TASK_TIME_LANES].sort());
@@ -260,10 +275,12 @@ test("a task closed in the window keeps its lanes' minutes, and a card charts th
           lane.totalMs / MINUTE,
         );
       for (const row of kept) expect(row.whole_minutes).toBe((time.to - time.from) / MINUTE);
-      // The seeded records: waiting to start 0-5, the turn 5-30, checks 40-55.
+      // The seeded records: behind the pier 0-2, on request 0-3, in line 3-5, the turn 5-30, checks 40-55.
       expect(kept.find((row) => row.lane === "working")?.minutes).toBe(25);
       expect(kept.find((row) => row.lane === "checks")?.minutes).toBe(15);
-      expect(kept.find((row) => row.lane === "waiting-in-line")?.minutes).toBe(5);
+      expect(kept.find((row) => row.lane === "waiting-on-work")?.minutes).toBe(2);
+      expect(kept.find((row) => row.lane === "waiting-for-start")?.minutes).toBe(3);
+      expect(kept.find((row) => row.lane === "waiting-in-line")?.minutes).toBe(2);
       await runFromSearch(app, page, "cards.show-timeline");
       await expect(recordTab(page, "timeline")).toHaveAttribute("aria-selected", "true");
       expect(await keptOf(page, earlier.id)).toEqual([]);

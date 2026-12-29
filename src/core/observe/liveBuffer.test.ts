@@ -44,6 +44,24 @@ describe("ObserveLiveBuffer", () => {
     expect(tools[0]?.callId).toBe("c5");
   });
 
+  it("gives a window a short id for a call whose gateway signed 100,000 characters into it, and still marks its end (#1781)", () => {
+    const live = new ObserveLiveBuffer();
+    const signed = (end: string) => `call_1__thought__${"A".repeat(100_000)}${end}`;
+    for (const end of ["x", "y"])
+      live.apply({ type: "tool_start", taskId: "t", callId: signed(end), toolName: "bash" });
+    live.apply({
+      type: "tool_end",
+      taskId: "t",
+      callId: signed("y"),
+      toolName: "bash",
+      isError: true,
+    });
+    const tools = live.read("t").tools;
+    expect(tools.map((tool) => tool.isError)).toEqual([undefined, true]);
+    expect(tools.every((tool) => tool.callId.length <= 256)).toBe(true);
+    expect(new Set(tools.map((tool) => tool.callId)).size).toBe(2);
+  });
+
   it("ignores a tool end for a session it never saw start", () => {
     const live = new ObserveLiveBuffer();
     live.apply({ type: "tool_end", taskId: "ghost", callId: "c", toolName: "x", isError: false });

@@ -7,7 +7,6 @@ import { appPathsFor } from "../src/core/paths";
 import { commitWorkspace } from "../src/core/personal/liveWorkspace";
 import { seedPersonalWorkspace } from "../src/core/personal/workspace";
 import { Runbooks } from "../src/core/runbooks/runbooks";
-import { openInMemoryDatabase } from "../src/core/storage/db";
 import { SettingsStore } from "../src/core/storage/settingsStore";
 import { git } from "../src/core/workspace/git";
 import { RepoRegistry } from "../src/core/workspace/repoRegistry";
@@ -23,6 +22,10 @@ import { scratchDir } from "./helpers/scratchDirs";
 vi.mock("../src/core/utilityQos", async (importOriginal) =>
   (await import("./helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+
+// Five times the slowest case's fastest run on the Linux check machine
+// (1.1 s), rounded up (docs/test-cohorts.md, "Budgets").
+vi.setConfig({ testTimeout: 10_000 });
 
 // Issue #755: a legacy custom manifest remains readable but its pattern is not a second authority over the writer.
 const BUNDLE = join(__dirname, "../resources/runbooks");
@@ -46,7 +49,7 @@ const TEAM_GUIDE =
 function teamRunbooks(): Runbooks {
   const books = new Runbooks(
     BUNDLE,
-    new SettingsStore(openInMemoryDatabase()),
+    new SettingsStore(freshDatabase()),
     () => [],
     join(scratchDir("inf-team-naming-"), "runbooks"),
   );

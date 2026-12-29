@@ -1,0 +1,131 @@
+name: worker-environments
+
+# The worker environments standard's check kit (docs/worker-environments.md,
+# "The kit on every change"): each pushed task branch and pull request that
+# touches the standard, the app's driver host or a driver runs it against the
+# container driver on Docker and on Podman, and beside it a crewmate's journey
+# through a container of each ("The container journey"). It holds no secret and
+# publishes nothing.
+# A pushed task branch runs it through ci.yml, which calls it when the
+# branch's own files are on the list below (scripts/own-files-checks.ts).
+on:
+  workflow_call:
+    inputs:
+      trigger:
+        description: What started the caller's run, which every job name here leads with (scripts/ci-job-names.mjs)
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - "worker-environments/**"
+      - "src/core/environments/**"
+      - "src/core/axi/crewCommandTool.ts"
+      - "src/core/browser/pageStarts.ts"
+      - "src/core/claude/claudeCrewShell.ts"
+      - "src/core/hostEnv.ts"
+      - "src/core/pi/insideTools.ts"
+      - "src/core/secrets/insideRecipient.ts"
+      - "src/core/tasks/leftoverPrograms.ts"
+      - "src/core/workspace/cloneCommands.ts"
+      - "src/core/workspace/cloneSettings.ts"
+      - "src/core/workspace/insideCopy.ts"
+      - "src/core/workspace/stashes.ts"
+      - "src/core/workspace/taskClone.ts"
+      - "src/core/workspace/taskCloneFile.ts"
+      - "resources/axi-bin/infinitary-crew-shell"
+      - "tests/containers/**"
+      - "playwright.containers.config.ts"
+      - ".github/workflows/worker-environments.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-environments-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Its name leads with what started it (scripts/ci-job-names.mjs).
+  kit:
+    name: ${{ format('{0} · Worker environment kit on {1} (Linux)', inputs.trigger || 'Pull request', matrix.runtime) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [docker, podman]
+    # GitHub's hosted machines have both runtimes; some of the project's own
+    # Linux machines are containers themselves.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: The runtime's version and limits
+        run: |
+          "$RUNTIME" version
+          "$RUNTIME" info
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+      - name: Run the kit
+        run: node worker-environments/kit/run.ts --report "$RUNNER_TEMP/report.json" -- node "$GITHUB_WORKSPACE/worker-environments/drivers/container/main.ts" --runtime "$RUNTIME"
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: worker-environments-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # A crewmate's work in a container of a real runtime, in the running app.
+  journey:
+    name: ${{ format('{0} · A crewmate in a container on {1} (Linux)', inputs.trigger || 'Pull request', matrix.runtime) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [docker, podman]
+    # The kit's reason.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/node-headers
+      - uses: ./.github/actions/electron-download
+      - run: pnpm install --frozen-lockfile
+        env:
+          NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
+      - uses: ./.github/actions/linux-desktop
+      - uses: ./.github/actions/demo-encoder
+      # The journey's time is the crewmate's, not the image's download.
+      - name: Download the container's image
+        run: '"$RUNTIME" pull docker.io/library/node:24-bookworm'
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+      - run: pnpm build
+      # Xvfb writes its display's number to -displayfd once it takes clients.
+      - name: Work in a container, then close its task
+        env:
+          INFINITARY_CONTAINER_RUNTIME: ${{ matrix.runtime }}
+        run: |
+          Xvfb :99 -screen 0 1920x1200x24 -ac -displayfd 1 > "$RUNNER_TEMP/xvfb-display" &
+          export DISPLAY=:99
+          for _ in $(seq 1 20); do [ -s "$RUNNER_TEMP/xvfb-display" ] && break; sleep 0.5; done
+          pnpm exec playwright test -c playwright.containers.config.ts
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: container-journey-${{ matrix.runtime }}
+          path: test-results/containers
+          if-no-files-found: ignore
+          retention-days: 7

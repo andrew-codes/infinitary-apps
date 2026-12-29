@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-written-words-own-direction",
+      "kind": "fix",
+      "area": "devices",
+      "title": "English messages read correctly throughout the Android app in Arabic",
+      "body": "In the Android app in Arabic, English words that you, the first mate or a crewmate wrote now keep their full stop or question mark at their end, as on the iPhone: in messages, cards and their threads, a task's record and Activity. Before, the punctuation stood in front of the words.",
+      "picture": {
+        "dark": "android-written-words-own-direction-dark.webp",
+        "light": "android-written-words-own-direction-light.webp",
+        "alt": "The conversation on an Android phone in Arabic. English messages stand among the Arabic labels, each with its question mark or full stop at its end, as does the title of a card between them."
+      },
+      "noDocsSite": "The docs site does not describe how the phones set written words; only their reading direction in Arabic changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

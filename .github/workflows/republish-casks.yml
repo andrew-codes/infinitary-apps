@@ -96,6 +96,8 @@ jobs:
       - &dependencies
         name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          INFINITARY_PHONE_FILES: skip
 
       - name: Republish the casks
         id: tap

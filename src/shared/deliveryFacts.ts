@@ -1,4 +1,6 @@
 import { z } from "zod";
+import * as m from "./i18n/messages.generated.ts";
+import { type Said, saidSchema } from "./i18n/said.ts";
 
 /**
  * The delivery facts a done close records (INF-3169's plan, piece 2;
@@ -28,8 +30,13 @@ export type DeliveryFactKind =
 export type DeliveryFact = {
   kind: DeliveryFactKind;
   basis: DeliveryFactBasis;
-  /** The fact in the captain's words, as the record shows it. */
+  /** The fact in English, as agents read it and as a record without `said` shows it. */
   text: string;
+  /**
+   * What `text` was worded from (docs/i18n.md, "Saved facts"), worded in the
+   * reader's language when shown; absent on a close saved before it was.
+   */
+  said?: Said;
 };
 
 /** Why a done close says the work is done (`settle_task` mode done's `why`). */
@@ -40,31 +47,47 @@ export type DoneWhy = (typeof DONE_WHYS)[number];
 export function deliveryFactsOf(data: Record<string, unknown> | undefined): DeliveryFact[] {
   const facts = data?.deliveryFacts;
   if (!Array.isArray(facts)) return [];
-  return facts.filter(
-    (fact): fact is DeliveryFact =>
-      typeof fact === "object" &&
-      fact !== null &&
-      typeof (fact as DeliveryFact).text === "string" &&
-      ["checked", "stated", "unread"].includes((fact as DeliveryFact).basis),
-  );
+  return facts
+    .filter(
+      (fact): fact is DeliveryFact =>
+        typeof fact === "object" &&
+        fact !== null &&
+        typeof (fact as DeliveryFact).text === "string" &&
+        ["checked", "stated", "unread"].includes((fact as DeliveryFact).basis),
+    )
+    .map(({ said, ...fact }) => {
+      // A shape a later version saved would fail the whole record's schema; its English still shows.
+      const parsed = saidSchema.safeParse(said);
+      return parsed.success ? { ...fact, said: parsed.data } : fact;
+    });
 }
 
 /**
  * A delivery fact as the task record shows it (INF-3169's plan, piece 3):
- * its words and how the app knows it. The kind stays on the close event.
+ * its English, the fact that English was worded from, and how the app knows
+ * it. The kind stays on the close event.
  */
 export const recordDeliveryFactSchema = z.object({
   basis: z.enum(["checked", "stated", "unread"]),
   text: z.string().min(1),
+  said: saidSchema.optional(),
 });
 export type RecordDeliveryFact = z.infer<typeof recordDeliveryFactSchema>;
 
 /** The micro label over the facts on the record. */
-export const DELIVERY_FACTS_LABEL = "Delivered";
+export function deliveryFactsLabel(): string {
+  return m.cardRecordDelivered();
+}
 
 /** How the record says each fact is known. */
-export const DELIVERY_BASIS_WORDS: Record<DeliveryFactBasis, string> = {
-  checked: "Checked",
-  stated: "As stated",
-  unread: "Not read",
+export const DELIVERY_BASIS_WORDS: Readonly<Record<DeliveryFactBasis, string>> = {
+  get checked() {
+    return m.cardRecordDeliveredChecked();
+  },
+  get stated() {
+    return m.cardRecordDeliveredStated();
+  },
+  get unread() {
+    return m.cardRecordDeliveredUnread();
+  },
 };

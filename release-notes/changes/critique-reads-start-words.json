@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "critique-reads-start-words",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A plan's critic now reads your words when you ask the first mate for a critique",
+      "body": "When you ask the first mate to critique a plan and say what to look at, the critic now reads your words beside the words the plan was made for. Before, it read only the plan's own words, so it could miss what you asked it to weigh.",
+      "noPicture": "No view changes: this changes what a plan's critic is told when the first mate starts its critique.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

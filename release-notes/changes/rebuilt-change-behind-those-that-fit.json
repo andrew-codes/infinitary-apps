@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "rebuilt-change-behind-those-that-fit",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A rebuilt change no longer pushes other approved changes out of a batch",
+      "body": "When an approved change clashes with others waiting for a batch, it is asked to rebuild. It used to come back ahead of changes approved after it, and could then clash with them and push them out of the batch. Now it is rebuilt on every waiting change that fits and goes in line behind them, so they keep their place. Changes approved after it comes back go behind it in turn.",
+      "noPicture": "The Batches panel looks the same; a rebuilt change is listed after the changes that were already waiting.",
+      "noDocsSite": "The Projects page does not say in which order waiting changes go, so what it says stays true.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

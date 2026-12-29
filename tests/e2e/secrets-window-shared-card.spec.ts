@@ -15,6 +15,7 @@ import { cardBody } from "./frames";
 import type { LaunchedApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { regionShot, windowShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { clickInBody, shownCard, shownEntry } from "./stack";
 import { MAC_ONLY_TAG } from "./tags";
@@ -87,9 +88,7 @@ test("an approving Mac's window allows a shared card's ticked rows with one pres
       env: { INFINITARY_DEVICE_NAME: AIR },
     });
     const win = air;
-    await win.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(win.page, invite.link);
     await expect(win.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

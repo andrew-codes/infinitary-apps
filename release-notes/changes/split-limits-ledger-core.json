@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-limits-ledger-core",
+      "reason": "Moved the limits ledger's src/core entries from scripts/limits-ledger.ts into scripts/limits-ledger-core.ts; the limits check reads the same entries and no app behavior changes."
+    }
+  ]
+}

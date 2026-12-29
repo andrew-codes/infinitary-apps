@@ -2,11 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NO_POLICY } from "@shared/managedPolicy";
 import { describe, expect, it, vi } from "vitest";
-import { keepCrewGroupsOff } from "../../../tests/helpers/crewGroupsOff";
 import { joined } from "../../../tests/helpers/helperSignIns";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-
-keepCrewGroupsOff();
 
 // The approved enterprise controls plan (docs/managed-policy.md, "On every
 // computer"): a computer that runs work says its administrator's policy to

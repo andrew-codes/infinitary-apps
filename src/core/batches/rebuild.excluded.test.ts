@@ -17,13 +17,14 @@ import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { createForgeResolver } from "../forge";
 import { batchPlaceAttempt } from "../orchestrator/batchPlaceAttempt";
 import { createChangeDelivery } from "../orchestrator/changeDelivery";
-import { candidateHead } from "../orchestrator/mergeAuthorization";
+import { candidateHead, REPAIR_WHILE_BATCH_RUNS } from "../orchestrator/mergeAuthorization";
 import { openInMemoryDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { RepoRegistry } from "../workspace/repoRegistry";
 import { seedProject } from "../workspace/seedProject";
 import { Batches } from "./batches";
+import { recordedVersions } from "./branchVersions";
 import * as git from "./combine";
 import { clashesEnded, combined, standing, toldRebuild } from "./line";
 import { BatchRebuilds } from "./rebuild";
@@ -90,6 +91,7 @@ async function excluded(
     required(repos.recordBatch(id, next)?.batch);
   const merged = new Map<string, string>();
   const parentBases = new Map<string, git.MergedBase>();
+  const parentVersions = new Map<string, string[]>();
   const changedOn = (taskId: string) => merged.get(taskId);
   const combine = (changes: BatchChange[]) =>
     git.combine({
@@ -120,6 +122,7 @@ async function excluded(
     live: () => true,
     forgeFor: createForgeResolver({}),
     mergedBase: (item) => parentBases.get(item.taskId),
+    parentVersions: (item) => parentVersions.get(item.taskId) ?? [],
     stackReplay: (_repo, child) => replays.get(child.head),
     merged: changedOn,
     taskNote: () => {},
@@ -163,6 +166,7 @@ async function excluded(
     db,
     repos,
     parentBases,
+    parentVersions,
     stopped,
     exactUnavailable,
     merged,
@@ -235,6 +239,124 @@ async function excludedStack() {
 }
 
 describe("reconciling an already-directed exclusion", () => {
+  // Intent: a bug being fixed: work a change took out of its batch came back with another change
+  // whose branch still held that batch version (docs/forge.md, "A change rebuilt on an open batch").
+  it("keeps out a change whose branch still holds work that left the batch, when the batch moves", async () => {
+    const home = await excluded();
+    const { work } = home.at;
+    const added = (taskId: string, approvedAt: number) =>
+      change(home.at, {
+        taskId,
+        title: `feat: add a ${taskId}`,
+        approvedAt,
+        files: { [`src/${taskId}.ts`]: `export const ${taskId} = true;\n` },
+      });
+    // The default branch moves, so the batch without its report change is no part of the first one.
+    run(work, "push", "origin", `${added("dial", 1_000).head}:refs/heads/main`);
+    run(work, "fetch", "--quiet", "origin");
+    const moved = await home.move([home.parent]);
+    run(work, "fetch", "--quiet", "origin");
+    run(work, "checkout", "--quiet", "-B", "fm/due", home.first.head);
+    run(work, "merge", "--quiet", "-m", "wip: bring it up to date", moved.head);
+    write(work, "src/due.ts", "export const due = 30;\n");
+    run(work, "add", "-A");
+    run(work, "commit", "-m", "wip: due");
+    run(work, "push", "origin", "HEAD:refs/heads/fm/due");
+    const due: BatchChange = {
+      taskId: "report-due",
+      title: "feat(report): say when an invoice is due",
+      body: "",
+      branch: "fm/due",
+      head: run(work, "rev-parse", "HEAD"),
+      at: 6_000,
+      approval: "report-due",
+    };
+    home.approvals.set(due.taskId, due.head);
+    const left = await git.combine({
+      repoDir: home.at.home,
+      defaultBranch: "main",
+      changes: [home.parent, due],
+      at: AT,
+      versions: recordedVersions(home.record()),
+    });
+    expect(left.leftOut).toMatchObject([
+      { change: { taskId: due.taskId }, reason: git.LEFT_OUT_WORDS.departedWork(home.first.head) },
+    ]);
+    const formed = { branch: home.branch, at: AT, origin: home.at.bare };
+    home.save(home.repo.id, combined(home.record(), left, formed));
+    home.save(home.repo.id, toldRebuild(home.record(), due, AT).record);
+    const gauge = added("gauge", 7_000);
+    home.approvals.set(gauge.taskId, gauge.head);
+    const { head } = await home.move([home.parent, gauge]);
+
+    await home.reload().reconcileExcluded(home.repo);
+
+    expect(home.stopped).not.toContain(due.taskId);
+    expect(home.wakes).toContainEqual({ taskId: due.taskId, on: head });
+    expect(home.record().leftOut.map((entry) => entry.taskId)).toContain(due.taskId);
+  });
+
+  // Intent: a bug being fixed: work a change's newer approved version dropped came back with
+  // another change built on its earlier one (docs/forge.md, "A change rebuilt on an open batch").
+  it("keeps out a change that brings back what the change it was built on dropped, when the batch moves", async () => {
+    const home = await excluded();
+    const { work } = home.at;
+    const earlier = change(home.at, {
+      ...PARSER,
+      files: { ...PARSER.files, "src/zones.ts": "export const zones = ['UTC'];\n" },
+    });
+    // The change under it is at its approved version again, which has no such file.
+    run(work, "push", "--force", "origin", `${home.parent.head}:refs/heads/${home.parent.branch}`);
+    run(work, "checkout", "--quiet", "-B", "fm/due", earlier.head);
+    run(work, "merge", "--quiet", "-m", "wip: bring it onto the batch", home.first.head);
+    write(work, "src/due.ts", "export const due = 30;\n");
+    run(work, "add", "-A");
+    run(work, "commit", "-m", "wip: due");
+    run(work, "push", "origin", "HEAD:refs/heads/fm/due");
+    const { first, parent, report } = home;
+    const due: BatchChange = {
+      taskId: "report-due",
+      title: "feat(report): say when an invoice is due",
+      body: "",
+      branch: "fm/due",
+      head: run(work, "rev-parse", "HEAD"),
+      at: 6_000,
+      approval: "report-due",
+      after: parent.taskId,
+      base: parent.branch,
+      onBatch: {
+        head: first.head,
+        members: first.members.map(({ taskId, head }) => ({ taskId, head })),
+      },
+    };
+    home.approvals.set(due.taskId, due.head);
+    home.parentVersions.set(due.taskId, [earlier.head, parent.head]);
+    const left = await git.combine({
+      repoDir: home.at.home,
+      defaultBranch: "main",
+      changes: [parent, report, due],
+      at: AT,
+      parentVersions: () => [earlier.head, parent.head],
+    });
+    const dropped = { version: earlier.head, files: ["src/zones.ts"] };
+    expect(left.leftOut).toMatchObject([
+      {
+        change: { taskId: due.taskId },
+        reason: git.LEFT_OUT_WORDS.parentDropped(dropped, parent.head),
+      },
+    ]);
+    const formed = { branch: home.branch, at: AT, origin: home.at.bare };
+    home.save(home.repo.id, combined(home.record(), left, formed));
+    home.save(home.repo.id, toldRebuild(home.record(), due, AT).record);
+    const { head } = await home.move([parent]);
+
+    await home.reload().reconcileExcluded(home.repo);
+
+    expect(home.stopped).not.toContain(due.taskId);
+    expect(home.wakes).toContainEqual({ taskId: due.taskId, on: head });
+    expect(home.record().leftOut.map((entry) => entry.taskId)).toContain(due.taskId);
+  });
+
   it("reopens the ordinary line in approval order when the clash disappears after a reload", async () => {
     const home = await excluded();
     await home.move([home.report]);
@@ -683,8 +805,13 @@ describe("reconciling an already-directed exclusion", () => {
       }
       // A fresh click at the same head does not inherit the old click's retired-target restriction.
       seedDelivery(tasks, taskId, { mergeAuthorization: { ...kept, id: "fresh-click" } });
-      await service.checkTool.checkForCrew(taskId, { conflictRepair });
-      expect(candidateHead(saved())).toBe(late.head);
+      const fresh = await service.checkTool.checkForCrew(taskId, { conflictRepair });
+      // The batch whose checks run still carries the approved version, so there the repair waits
+      // for that batch (docs/forge.md, "A repair while its batch runs").
+      if (place === "batch") {
+        expect(fresh).toContain(REPAIR_WHILE_BATCH_RUNS(head, late.head));
+        expect(candidateHead(saved())).toBe(head);
+      } else expect(candidateHead(saved())).toBe(late.head);
     },
   );
 

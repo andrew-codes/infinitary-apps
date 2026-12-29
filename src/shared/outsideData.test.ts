@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  appWords,
   fenced,
   fencedAnswer,
   fencedListReminder,
   fenceReminder,
+  spansLeftOut,
   withoutFences,
 } from "./outsideData";
 
@@ -63,5 +65,48 @@ describe("withoutFences", () => {
     expect(withoutFences("A mention of reader-data marks.", "reader-data")).toBe(
       "A mention of reader-data marks.",
     );
+  });
+});
+
+/**
+ * INF-18841: "one check fails when such content is left in a live place the
+ * list does not name". A record with no day of its own keeps what the app
+ * said and none of the place's words.
+ */
+describe("spansLeftOut", () => {
+  const said = (words: string, value = "0123456789abcdef") => fenced(words, fence(value));
+
+  it("leaves the app's part of a refusal as a sentence and drops the place's words with their reminder", () => {
+    expect(
+      spansLeftOut(
+        `Gmail refused: ${said("No message named Invoice 2214.")}\n${fencedListReminder("reader-data")}`,
+      ),
+    ).toBe("Gmail refused.");
+    expect(
+      spansLeftOut(
+        `Gmail refused: ${said("No message named Invoice 2214.")}\n${fencedListReminder("reader-data")}\nRead Gmail again.`,
+      ),
+    ).toBe("Gmail refused.\nRead Gmail again.");
+  });
+
+  it("says there was an error when the place's words were all there was", () => {
+    expect(spansLeftOut(fencedAnswer("Quota spent.", fence("0123456789abcdef")))).toBe(
+      "It answered with an error.",
+    );
+  });
+
+  it("drops every span, and leaves a text with none as it was", () => {
+    const two = `Docs refused: ${said("Lena's notes")} Sheets refused: ${said("Lena's budget", "fedcba9876543210")}`;
+    const left = spansLeftOut(two);
+    expect(left).not.toContain("Lena");
+    expect(left).not.toContain("[[");
+    const own = "Nothing ran: the captain chose Not now.";
+    expect(spansLeftOut(own)).toBe(own);
+  });
+
+  it("ends what the app said before a place's words as a sentence", () => {
+    expect(appWords("Google Docs refused: ")).toBe("Google Docs refused.");
+    expect(appWords("Google Docs refused.")).toBe("Google Docs refused.");
+    expect(appWords("")).toBe("It answered with an error.");
   });
 });

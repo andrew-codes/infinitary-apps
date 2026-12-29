@@ -35,7 +35,7 @@ import kotlin.coroutines.resumeWithException
  * answers, so no rule or sentence is written a second time in Kotlin.
  *
  * It runs in Android's JavaScriptSandbox, a process of its own with no page, network or timer, where the system's
- * WebView offers it and runs a script past the binder's transaction limit, which the 1.1 MB script is. Where either is
+ * WebView offers it and runs a script past the binder's transaction limit, which the 1.5 MB script is. Where either is
  * missing it runs in a web view of its own that loads nothing and reaches no network. A sandbox or a renderer that died
  * is started again for the next page, and the page that met its death is built once more there. Every page speaks the
  * app's language. One runner serves the whole app, since a process holds one sandbox at a time.

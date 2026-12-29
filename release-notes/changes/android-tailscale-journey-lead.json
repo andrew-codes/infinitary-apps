@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-tailscale-journey-lead",
+      "reason": "Internal: the Android Tailscale journey holds the Tailscale device's turn until the direct answer arrives, so a slow emulator no longer adds a forwarded connection to its count. The app dials as before; this changes only how the project is checked."
+    }
+  ]
+}

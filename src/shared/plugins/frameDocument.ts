@@ -2,10 +2,27 @@ import { z } from "zod";
 import { APP_FRAME_SCHEME } from "../csp";
 import { currentLanguage, inLanguage, regionalLocale } from "../i18n/current";
 import { textDirection } from "../i18n/languages";
-import { cardNoteCopied, cardNoteCopy } from "../i18n/messages.generated";
+import {
+  cardCompareAfter,
+  cardCompareAfterEnds,
+  cardCompareBefore,
+  cardCompareBeforeEnds,
+  cardCompareModes,
+  cardComparePair,
+  cardCompareSide,
+  cardCompareSlider,
+  cardCompareValue,
+  cardNoteCopied,
+  cardNoteCopy,
+} from "../i18n/messages.generated";
 import { PANEL_READ_NAMES, personalIdSchema } from "../personal/manifest";
 import { sqlViewNameSchema } from "../sql";
-import { FRAME_COPIED_WORD_ATTRIBUTE, FRAME_COPY_WORD_ATTRIBUTE } from "./bridge";
+import {
+  FRAME_COMPARE_WORDS_ATTRIBUTE,
+  FRAME_COPIED_WORD_ATTRIBUTE,
+  FRAME_COPY_WORD_ATTRIBUTE,
+  FRAME_PRIVATE_ATTRIBUTE,
+} from "./bridge";
 import { BUILTIN_FRAME_PANELS, FRAME_LIB_BOOT, frameLibUrl } from "./frameLib";
 import { FRAME_BRIDGE_SCRIPT } from "./frameScript";
 import { PANEL_NAME_PATTERN, panelCardIdSchema } from "./panelCards";
@@ -184,6 +201,12 @@ export const panelFrameConfigSchema = z.strictObject({
    * mount alone. Absent, `invoke` rejects at once.
    */
   server: z.boolean().optional(),
+  /**
+   * The window hands its sound down to the document (FRAME_ALLOW_WITH_SOUND):
+   * the runtime loads the panel's module only once the window's first view
+   * state is here, which its press comes ahead of (`pressForSound`).
+   */
+  sound: z.literal(true).optional(),
 });
 export type PanelFrameConfig = z.infer<typeof panelFrameConfigSchema>;
 
@@ -224,7 +247,8 @@ export type FrameMount = z.infer<typeof frameMountSchema>;
  * - `not-served-now`: the first mate serves no such panel at that version.
  * - `too-large`: the panel's files pass the bounds a panel's code keeps.
  * - `no-entry`: the panel's files lack the module the mount starts from.
- * - `too-many-open`: the window already holds its cap of panel mounts.
+ * - `too-many-open`: the window already holds its cap of panel mounts, or of card mounts, the one
+ *   reason a card answers.
  */
 export const PANEL_MOUNT_REFUSALS = [
   "other-version",
@@ -240,7 +264,7 @@ export type PanelMountRefusal = z.infer<typeof panelMountRefusalSchema>;
 export const frameMountRefusedSchema = z.strictObject({ refused: panelMountRefusalSchema });
 export type FrameMountRefused = z.infer<typeof frameMountRefusedSchema>;
 
-/** A mount, or a panel mount refused for a reason the window words. */
+/** A mount, or a panel or card mount refused for a reason the window words. */
 export const frameMountAnswerSchema = z.union([frameMountSchema, frameMountRefusedSchema]);
 export type FrameMountAnswer = z.infer<typeof frameMountAnswerSchema>;
 
@@ -299,6 +323,12 @@ export type FrameDocumentParts = {
   held?: boolean;
   /** The language the document speaks, the app's own unless named (docs/i18n.md, "The language fact"). */
   language?: string;
+  /**
+   * Born hiding personal details (`FRAME_PRIVATE_SCRIPT`, docs/private-details.md): a desktop window's page, until
+   * the host's first theme message says the window's choice. A shared card's public page and a phone's are born
+   * without it and hide nothing.
+   */
+  private?: boolean;
 };
 
 /**
@@ -323,12 +353,32 @@ function languageAttributes(language = currentLanguage()): string {
   return `lang="${escapeAttribute(language)}" dir="${textDirection(language)}"${locale ? ` ${FRAME_LOCALE_ATTRIBUTE}="${escapeAttribute(locale)}"` : ""} ${FRAME_COPY_WORD_ATTRIBUTE}="${escapeAttribute(copy)}" ${FRAME_COPIED_WORD_ATTRIBUTE}="${escapeAttribute(copied)}"`;
 }
 
+/**
+ * The words the bridge draws on a Before and After pair in a card body
+ * (`FRAME_COMPARE_WORDS_ATTRIBUTE`), in the document's language. The value's
+ * two shares stay placeholders the bridge fills as the line moves.
+ */
+export function compareWordsAttribute(language = currentLanguage()): string {
+  const words = inLanguage(language, () => ({
+    before: cardCompareBefore(),
+    after: cardCompareAfter(),
+    slider: cardCompareSlider(),
+    side: cardCompareSide(),
+    modes: cardCompareModes(),
+    pair: cardComparePair(),
+    value: cardCompareValue({ before: "{before}", after: "{after}" }),
+    beforeEnds: cardCompareBeforeEnds(),
+    afterEnds: cardCompareAfterEnds(),
+  }));
+  return `${FRAME_COMPARE_WORDS_ATTRIBUTE}="${escapeAttribute(JSON.stringify(words))}"`;
+}
+
 /** Assembles one frame document. Pure for a given language and computer locale (`regionalLocale`). */
 export function buildFrameDocument(parts: FrameDocumentParts): string {
   const theme = escapeAttribute(parts.theme);
   return [
     "<!doctype html>",
-    `<html ${languageAttributes(parts.language)} data-theme="${theme}"${parts.held ? " data-inf-held" : ""}>`,
+    `<html ${languageAttributes(parts.language)} ${compareWordsAttribute(parts.language)} data-theme="${theme}"${parts.held ? " data-inf-held" : ""}${parts.private ? ` ${FRAME_PRIVATE_ATTRIBUTE}` : ""}>`,
     "<head>",
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(parts.csp)}">`,
     '<meta charset="utf-8">',
@@ -366,6 +416,8 @@ export type PanelDocumentParts = {
   libHost?: string;
   /** The language the document speaks, the app's own unless named. */
   language?: string;
+  /** Born hiding personal details, as `FrameDocumentParts.private`. */
+  private?: boolean;
 };
 
 /** JSON text safe inside a `<script>` element: nothing in it can close the element. */
@@ -387,7 +439,7 @@ export function buildPanelDocument(parts: PanelDocumentParts): string {
   const theme = escapeAttribute(parts.theme);
   return [
     "<!doctype html>",
-    `<html ${languageAttributes(parts.language)} data-theme="${theme}">`,
+    `<html ${languageAttributes(parts.language)} data-theme="${theme}"${parts.private ? ` ${FRAME_PRIVATE_ATTRIBUTE}` : ""}>`,
     "<head>",
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(parts.csp)}">`,
     '<meta charset="utf-8">',

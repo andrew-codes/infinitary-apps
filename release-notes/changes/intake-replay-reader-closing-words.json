@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-reader-closing-words",
+      "reason": "The outside intake replay now counts a crewmate's closing words as its report when it called no report, as the app does; only how the project's own replay scores runs changes, so nothing people see changes."
+    }
+  ]
+}

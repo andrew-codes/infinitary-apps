@@ -1,5 +1,5 @@
 import { tmpdir } from "node:os";
-import { Batches } from "../../src/core/batches/batches";
+import { Batches, type BatchesOptions } from "../../src/core/batches/batches";
 import type { CombineInput } from "../../src/core/batches/combine";
 import { askEndingOf } from "../../src/core/orchestrator/askEnding";
 import { CardService } from "../../src/core/orchestrator/cardService";
@@ -18,6 +18,7 @@ import { seedProject } from "../../src/core/workspace/seedProject";
 import type { ChangePresentation } from "../../src/shared/changePresentation";
 import { RISK_DIMENSIONS, type RiskDeclaration } from "../../src/shared/risk";
 import { BATCH_BASE, BatchHostForge, METER_DESTINATION, standInGit } from "./batchHost";
+import { moment } from "./moment";
 import { type CheckedOut, insertTask, setup } from "./prCiHarness";
 
 /**
@@ -79,6 +80,10 @@ export function home(
     forge?: BatchHostForge;
     /** The task's working copy, where a case reads its commits with git. */
     worktreeDir?: string;
+    /** The crewmate request a batch write is asked inside, and its wait's timer, as the app wires them. */
+    turns?: Pick<BatchesOptions, "request" | "schedule">;
+    /** The deletion of leftover branches, where a case keeps a pass waiting on something it sent. */
+    leftovers?: NonNullable<BatchesOptions["leftovers"]>;
   } = {},
 ) {
   const head = where.head ?? HEAD;
@@ -114,7 +119,8 @@ export function home(
     ...(where.worktreeDir ? { worktreeDir: where.worktreeDir } : {}),
   });
   at.readHead.mockImplementation(async () => forge.pushed ?? "");
-  const git = standInGit(forge, conflicting);
+  // No change here is moved onto another task's version, so no pass waits to read one.
+  const { unnamedBase: _none, ...git } = standInGit(forge, conflicting);
   const batches: Batches = new Batches({
     repos: at.repos,
     forgeFor: () => forge,
@@ -127,6 +133,12 @@ export function home(
       return approvals.get(taskId) === version;
     },
     live: () => true,
+    // As the app reads it: the task's own branch in its story ledger.
+    confirmedFix: (_repo, taskId) => {
+      const branch = at.tasks.get(taskId)?.branch;
+      return branch ? at.presentations.confirmedOnBranch(taskId, branch) : undefined;
+    },
+    ...where.turns,
     story: async (member) => ({ region: `<!-- story of ${member.taskId} -->`, projectText: "" }),
     settle: (taskIds) => heard.settled.push(taskIds),
     sentBack: (change, sent) => heard.sentBack.push({ taskId: change.taskId, reason: sent.reason }),
@@ -135,6 +147,7 @@ export function home(
     note: () => {},
     taskNote: () => {},
     ...git,
+    ...(where.leftovers ? { leftovers: where.leftovers } : {}),
     ...(where.fixOnHeld
       ? {
           combine: (input: CombineInput) =>
@@ -181,6 +194,29 @@ export function home(
     },
     line: () => batches.record(REPO).line,
     open: () => batches.record(REPO).open,
+    /**
+     * What `ask` answers while the host opens the pull request of the batch its change went
+     * in: the merge reads the change's checks beside the pass, so either could end first.
+     */
+    async whileOpening<T>(ask: () => Promise<T>): Promise<T> {
+      const { checks, openChange } = forge;
+      const [opening, answered] = [moment(), moment()];
+      forge.checks = async (...asked) => {
+        if (batches.record(REPO).line.some((change) => change.taskId === TASK)) await opening.comes;
+        return checks.apply(forge, asked);
+      };
+      forge.openChange = async (...asked) => {
+        opening.happened();
+        await answered.comes;
+        return openChange.apply(forge, asked);
+      };
+      try {
+        return await ask();
+      } finally {
+        Object.assign(forge, { checks, openChange });
+        answered.happened();
+      }
+    },
     /** Another task's approved change, already in line. */
     other(taskId: string, title: string, head: string) {
       insertTask(at.tasks, { id: taskId, repoId: REPO, branch: `fm/task-${taskId}` });

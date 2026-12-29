@@ -145,20 +145,27 @@ async function press(selector: string, hold: number): Promise<void> {
 
 /**
  * A finger held on `selector` past WebKit's long press that the host says
- * moved on the screen while it is down, as a phone's host does once its own
- * scroller takes the finger, and done as `press` is. The frame's answer to a
- * ping sent after the word shows the word was heard while the finger was
- * still down.
+ * moved on the screen while it is down, `wordAfter` ms into the press, as a
+ * phone's host does once its own scroller takes the finger, and done as
+ * `press` is. The frame's answer to a ping sent after the word shows the word
+ * was heard while the finger was still down, and the finger lifts only once
+ * that is seen, however long a slow computer takes to see it.
  */
-async function movedPress(selector: string, heard: Heard[]): Promise<void> {
+async function movedPress(selector: string, heard: Heard[], wordAfter = 0): Promise<void> {
   const before = await cardHeard();
-  const held = commands.holdTouchInFrame(FRAME, selector, HOLDS[2] as number);
-  await expect.poll(async () => (await cardHeard()).starts).toBe(before.starts + 1);
-  const frame = document.querySelector<HTMLIFrameElement>(`iframe[name="${FRAME}"]`);
-  frame?.contentWindow?.postMessage({ fm: FRAME_BRIDGE_VERSION, type: "press-moved" }, "*");
-  await caughtUp(heard);
-  expect((await cardHeard()).ends).toBe(before.ends);
-  await held;
+  await commands.pressTouchInFrame(FRAME, selector);
+  try {
+    const longPress = new Promise((done) => setTimeout(done, HOLDS[2]));
+    await expect.poll(async () => (await cardHeard()).starts).toBe(before.starts + 1);
+    await new Promise((done) => setTimeout(done, wordAfter));
+    const frame = document.querySelector<HTMLIFrameElement>(`iframe[name="${FRAME}"]`);
+    frame?.contentWindow?.postMessage({ fm: FRAME_BRIDGE_VERSION, type: "press-moved" }, "*");
+    await caughtUp(heard);
+    expect((await cardHeard()).ends).toBe(before.ends);
+    await longPress;
+  } finally {
+    await commands.releaseTouch();
+  }
   await expect
     .poll(async () => {
       const now = await cardHeard();
@@ -306,6 +313,18 @@ test("a held press the phone says its own scroller took is left to the browser",
   expect({ bridged: (await cardHeard()).bridged, opened: opened(heard) }).toEqual({
     bridged: 1,
     opened: [PICTURE, PICTURE],
+  });
+});
+
+test("a held press is left to the browser when the phone's word comes later than a long press takes", async () => {
+  // INF-17719: a slow computer sent the word, or saw it heard, only after a
+  // finger held for a fixed time had lifted.
+  const heard = await mounted();
+  await movedPress("#survey", heard, 2 * (HOLDS[2] as number));
+  await settled(heard);
+  expect({ bridged: (await cardHeard()).bridged, opened: opened(heard) }).toEqual({
+    bridged: 0,
+    opened: [PICTURE],
   });
 });
 

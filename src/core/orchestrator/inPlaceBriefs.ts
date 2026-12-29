@@ -5,6 +5,11 @@ import { appTool } from "../axi/appToolWords";
 /** The title of the task the host files for a folder a merge left behind (INF-549). */
 export const FOLDER_REPAIR_TITLE = "Bring the folder up to date";
 
+/** What the project itself can do when its folder moved (`saveFollowingFolder`): the crewmate's to ask, the first mate's to do. */
+const followMoved = () =>
+  // i18n-exempt: served to the repair's crewmate
+  `When it moved, the project can follow it there with its open tasks and their working copies, so nobody has to move it back: on that card offer to use the folder at the exact place you found, beside moving it back. On that choice ${appTool("report")} it with needs_firstmate, naming the project and that full path, for the first mate to change the project's folder; Infinitary then reads the folder there and closes this task itself.`;
+
 /** How the in-place brief's own sentence opens; a scripted stand-in tells it by this. */
 export const IN_PLACE_OPENING = "You work in place";
 
@@ -72,6 +77,7 @@ export function renderFolderRepairBrief(
         "Find out why the folder is missing first: whether it was deleted, moved or renamed elsewhere, or sits on a drive that is not connected.",
         `This project is kept only on this computer, so there is nothing to clone it from: never create, initialize or clone a folder at ${facts.folder}, and add no remote.`,
         "Change nothing and ask the captain on a card what to do, saying what you found, such as a drive to connect, a folder that moved, or a deleted folder to restore from a backup. Never move, rename or delete another folder.",
+        followMoved(),
         "Once the folder is back, clean and on the branch work goes into, report what you found and why it was missing in a few sentences. Infinitary reads that branch from the project's working branch, or with none set, from the branch the folder has checked out; it sees the folder back and closes this task itself.",
       ].join("\n");
     }
@@ -86,6 +92,7 @@ export function renderFolderRepairBrief(
       "Find out why the folder is missing first: whether it was deleted, moved or renamed elsewhere, sits on a drive that is not connected, or was kept only on this computer.",
       `Only if it was deleted, and the project has an address where it lives, clone it again from there into exactly ${facts.folder}. A fresh clone cannot bring back branches or edits that were only in the deleted folder: say so in your report.`,
       "In every other case change nothing and ask the captain on a card what to do. Never move, rename or delete another folder, and never clone into any other path.",
+      followMoved(),
       `Once the folder is back, clean, on the branch work goes into and level with where the project lives, report what you did and why it was missing in a few sentences. Infinitary sees the folder back and closes this task itself; show a card only when you must ask the captain.`,
     ].join("\n");
   }

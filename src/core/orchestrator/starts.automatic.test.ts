@@ -150,7 +150,7 @@ describe("the task graph (R1)", () => {
     });
     const starting = supervisor.starts.startQueuedNow(task.id);
     await comparing;
-    // As update_task does with runs_on this-mac, which a task not yet claimed accepts.
+    // As infinitary-task-axi update does with runs_on this-mac, which a task not yet claimed accepts.
     expect(supervisor.placement.runsOnRefusal(task.id, RUNS_ON_THIS_MAC)).toBeUndefined();
     tasks.updateFields(
       task.id,
@@ -462,7 +462,10 @@ describe("an Automatic wait in Activity", () => {
       broadcastEvent: (event) => {
         restartedEvents.push(event);
       },
-      automaticPlacement: { choose: async () => ({ wait }) } as unknown as AutomaticPlacement,
+      automaticPlacement: {
+        choose: async () => ({ wait }),
+        startRan: () => {},
+      } as unknown as AutomaticPlacement,
       machines: {} as CrewMachines,
       router: {} as unknown as import("../routing/router").Router,
     });
@@ -481,6 +484,46 @@ describe("an Automatic wait in Activity", () => {
     );
     expect(lines()).toEqual([`"Fix the ledger header": ${wait.words}`]);
     await restarted.disposeAll();
+  });
+
+  // Outside issue #929: a Mac short on memory takes one task at a time, and a
+  // start on the runtime default counts as that task until placement hears
+  // the start has run, so an untold one would hold every later task there.
+  it("tells placement a task's start has run, whether it waited or failed", async () => {
+    const dir = scratchDir("infinitary-automatic-ran-");
+    execFileSync("git", ["-C", dir, "init", "--initial-branch=main"]);
+    execFileSync("git", ["-C", dir, "remote", "add", "origin", "https://github.com/o/ledger.git"]);
+    const wait = compared({
+      rejections: ["memory-busy"],
+      capacity: { cpu: 5, memoryBytes: 0 },
+    });
+    const told: string[] = [];
+    let fails = false;
+    const { supervisor, repos, tasks } = setup(fakeCrewmate(), {
+      automatic: {
+        choose: async () => {
+          if (fails) throw new Error("The comparison failed.");
+          return { wait };
+        },
+        startRan: (taskId) => {
+          told.push(taskId);
+        },
+      },
+    });
+    const { repo } = await repos.setup({ kind: "adopt", path: dir, name: "ledger" });
+    repos.setRunsOn(repo.id, AUTOMATIC_COMPUTER);
+    const task = seedTask(tasks, {
+      id: "ran",
+      title: "Fix the ledger header",
+      repoId: repo.id,
+      status: "queued",
+      startPolicy: "when-ready",
+    });
+    await supervisor.starts.dispatchQueuedTask(task.id);
+    expect(told).toEqual([task.id]);
+    fails = true;
+    await supervisor.starts.dispatchQueuedTask(task.id).catch(() => undefined);
+    expect(told).toEqual([task.id, task.id]);
   });
 
   // INF-720, the captain's Fix 4: INF-653 and INF-665 waited 219 and 115
@@ -714,7 +757,7 @@ describe("an Automatic wait in Activity", () => {
     expect(words).toContain("Mac mini runs on Intel (x64)");
     expect(words).toContain("held to this computer's Apple silicon (arm64)");
     expect(words).toContain(
-      `app_change project-settings for ${repo.id} with changes {"placementRequirements":{"chips":["arm64","x64"]}}`,
+      `infinitary-app-axi change project-settings for ${repo.id} with changes {"placementRequirements":{"chips":["arm64","x64"]}}`,
     );
 
     inbox.ack(heard().map((row) => row.id));

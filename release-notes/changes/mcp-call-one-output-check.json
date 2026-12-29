@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "mcp-call-one-output-check",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Calls to MCP servers with many tools no longer pause the app to check every tool",
+      "body": "Before each call the app rebuilt a check for every tool the server offers, which held the app for about a sixth of a second on a server with 85 tools. It now builds the check of the called tool alone. A tool you allowed on its own still asks again when what it says it does changes.",
+      "noPicture": "The fix removes a pause; no view looks different.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

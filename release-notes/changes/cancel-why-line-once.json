@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "cancel-why-line-once",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Your first mate's reason for cancelling several moves shows once on the card",
+      "body": "When your first mate cancels several moves you chose on one card for the same reason, the card's thread now shows that reason once. Before, it showed the same line again for each task it cancelled, several times within a second.",
+      "noPicture": "This changes how many lines one reason writes in a card's thread, not how the thread looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

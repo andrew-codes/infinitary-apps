@@ -1,5 +1,6 @@
 import { CARD_REPLY_MAX_CHARS, type Card, type ShellEffect } from "@shared/cards";
 import { HERE } from "@shared/deviceNames";
+import * as m from "@shared/i18n/messages.generated";
 import {
   attachmentStanding,
   type TaskBrowserCommandResult,
@@ -162,14 +163,18 @@ export class CardBrowserClicks {
   /**
    * The captain's click on a request card's saved sign-in
    * (docs/task-browser.md, "Signed-in sites"): the browser the card's
-   * attachment names gets the site's saved sign-in and goes back to its
+   * attachment names gets the saved sign-in the button offered and goes back to its
    * crewmate, and the shell opens its view, where the captain watches it
    * carry on. When the saved sign-in cannot be used the browser stays paused
    * for the captain, and the feed says why; when that browser is gone, its
    * crewmate hears his choice (`told`) at once, as an open-browser click's
    * does.
    */
-  grantSavedSignInFromCard(card: Card, told?: WakeChoice): { effect?: ShellEffect } {
+  grantSavedSignInFromCard(
+    card: Card,
+    offered: string | undefined,
+    told?: WakeChoice,
+  ): { effect?: ShellEffect } {
     const attachment = card.attachment;
     const taskId = card.taskId;
     if (!taskId || attachment?.kind !== "browser" || attachment.taskId !== taskId) return {};
@@ -188,9 +193,11 @@ export class CardBrowserClicks {
     };
     const browsers = this.core.options.browsers;
     if (!browsers?.grantSavedSignIn) refused(`${HERE.this} keeps no sign-ins.`);
+    // A card from before its button carried the site: which one it named is not known, so none is used.
+    else if (!offered) refused(m.cardBrowserSignInChanged());
     else {
       void browsers
-        .grantSavedSignIn(taskId, handle)
+        .grantSavedSignIn(taskId, handle, offered)
         .then((result) => {
           if (!result.ok) refused(result.text);
         })

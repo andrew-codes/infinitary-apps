@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "usage-cost-filters-reduce-transparency",
+      "reason": "The Cost per task filter test now sets the Reduce transparency media itself, so it passes on a Mac where that setting is on; only the tests change."
+    }
+  ]
+}

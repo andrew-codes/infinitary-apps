@@ -9,6 +9,7 @@ import {
   openInMemoryDatabase,
   TASK_RECORD_RETIREMENT_VERSION,
 } from "../../src/core/storage/db";
+import { markDeferredQueryIndexes } from "../../src/core/storage/queryIndexes";
 import { RETIRED_TASK_COLUMNS } from "../../src/core/storage/taskRecordProjection";
 import { CrewActions } from "../../src/core/tasks/crewActions";
 import { seedTask } from "../../src/core/tasks/seedTask";
@@ -88,6 +89,8 @@ function olderProfile() {
   const userDataDir = scratchDir("timeline-upgrade-");
   const db = openDatabase(userDataDir, TASK_RECORD_RETIREMENT_VERSION - 1);
   lendTodaysCardSchema(db);
+  // Current card writers read run notes before the upgrade builds the newer query indexes.
+  markDeferredQueryIndexes(db);
   const at = Date.now() - 3600000;
   const now = () => at;
   const tasks = new TaskService({ db, strict: true, now });

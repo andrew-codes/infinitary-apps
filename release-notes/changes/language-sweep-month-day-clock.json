@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "language-sweep-month-day-clock",
+      "reason": "The browser tests' language sweep now reads a card time shown as month and day, as a run that crosses midnight draws it, the same as a time of day; only how the project is checked changes."
+    }
+  ]
+}

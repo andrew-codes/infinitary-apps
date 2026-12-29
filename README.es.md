@@ -113,6 +113,7 @@ Tu trabajo va al proveedor de modelos que elijas y a GitHub o GitLab si el proye
 - [Discord](https://discord.gg/Wsy2NpnZDu): preguntas y lo que crea la comunidad.
 - [X](https://x.com/getinfinitary): noticias y nuevas versiones.
 - [Versiones](https://github.com/infinitary-labs/infinitary-apps/releases): qué cambió en cada versión.
+- [Registro de paneles y manuales](https://github.com/infinitary-labs/infinitary-apps/tree/registry): paneles y manuales que la gente comparte, y cómo publicar los tuyos.
 
 ## Compilar desde el código fuente
 

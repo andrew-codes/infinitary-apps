@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "practice-clash-answers-kept",
+      "reason": "Internal performance work: a batch practice that repeats keeps each clash answer it read between two versions for the app run, so it runs git again only for pairs it has not tried, and a batch pass on a long waiting line ends sooner. Every practice reading and rebuild instruction stays as before; nothing on screen changes."
+    }
+  ]
+}

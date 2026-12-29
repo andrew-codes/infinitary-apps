@@ -8,6 +8,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import type { LaunchedApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { heroShot, regionShot, windowShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { shownCard, shownEntry } from "./stack";
 import { MAC_ONLY_TAG } from "./tags";
@@ -78,9 +79,7 @@ test("an approving Mac's window allows a task's series of seven runs with one pr
       env: { INFINITARY_DEVICE_NAME: AIR },
     });
     const win = air;
-    await win.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(win.page, invite.link);
     await expect(win.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -143,7 +142,7 @@ test("an approving Mac's window allows a task's series of seven runs with one pr
       );
       await expect(
         card.getByRole("button", { name: SECRETS_WORDS.always, exact: true }),
-      ).toHaveCount(0);
+      ).toBeVisible();
       await regionShot(shownEntry(win.page), test.info().outputPath("window-task-card.png"));
       await heroShot(win.app, win.page, {
         region: shownEntry(win.page),

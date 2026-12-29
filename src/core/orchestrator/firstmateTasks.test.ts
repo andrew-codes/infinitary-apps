@@ -73,7 +73,7 @@ describe("a start on a task assigned to the first mate", () => {
     const { supervisor, sessions, tasks, ops, row } = assigned();
     const answer = await supervisor.starts.startQueuedNow(row.key);
     expect(answer).toContain(`${row.key} "${row.title}" is assigned to you, so it is yours now`);
-    expect(answer).toContain("settle_task done, why finished, with evidence");
+    expect(answer).toContain("infinitary-task-axi settle done, why finished, with evidence");
     await tick();
     expect(tasks.get(row.id)).toMatchObject({
       status: "open",
@@ -106,7 +106,7 @@ describe("a start on a task assigned to the first mate", () => {
     expect(tasks.starts.handedToFirstmate(row.id)).toBe(true);
     expect(sessions.open).not.toHaveBeenCalled();
     expect(handedWakes(ops)).toEqual([
-      `[fm-op] the captain pressed Start on task ${row.id} ${row.key} "${row.title}", which is assigned to you. It is yours now and no crewmate starts on it. Its goal: Automation has no nightly rule that starts a batch repair. Do it with your own tools, then close it with settle_task done, why finished, with evidence of what you changed and what shows it, and a closing sentence naming it; drop it with update_task drop and a reason when other work covers it.`,
+      `[fm-op] the captain pressed Start on task ${row.id} ${row.key} "${row.title}", which is assigned to you. It is yours now and no crewmate starts on it. Its goal: Automation has no nightly rule that starts a batch repair. Do it with your own tools, then close it with infinitary-task-axi settle done, why finished, with evidence of what you changed and what shows it, and a closing sentence naming it; drop it with infinitary-task-axi update drop and a reason when other work covers it.`,
     ]);
     // The captain's Start on a task already handed says so, in their words.
     expect(supervisor.hostOps.runTaskOp(row.id, "start-task")).toBe(

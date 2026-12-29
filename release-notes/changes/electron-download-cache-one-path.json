@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "electron-download-cache-one-path",
+      "reason": "CI only: the checks keep Electron's download and the app's git archives under one path in every job's workspace, so a batch's checks on GitHub's Macs read the copies main's own Macs saved instead of downloading them from GitHub's release server; the app does not change."
+    }
+  ]
+}

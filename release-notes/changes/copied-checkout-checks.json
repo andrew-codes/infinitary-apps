@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "copied-checkout-checks",
+      "reason": "Changes only how the project checks itself: a test that copies the project no longer fails in the branch check because of its checkout, and a list of the tests a change reaches is the same from any folder; nothing in the app changes."
+    }
+  ]
+}

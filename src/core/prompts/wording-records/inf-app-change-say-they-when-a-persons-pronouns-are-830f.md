@@ -1,0 +1,2 @@
+Adds the approved sentence on saying they for a person whose pronouns are not stated, before the sentence on times and languages (outside report #2349). Shortens five sentences with their rules unchanged, to make room for it: the class list, the wording figure, the pull request link, the computer's name and the host's strip.
+reviewed CARD_AUTHORING read=8e8626b46918cff4 lines=3d2db0d9,f0ea6126,0058b5d9,3b2ef3e0,cf576d34,361a51e7,da9ea09c,288c7bcd,66d4105d,f1042740,4e9db6e6

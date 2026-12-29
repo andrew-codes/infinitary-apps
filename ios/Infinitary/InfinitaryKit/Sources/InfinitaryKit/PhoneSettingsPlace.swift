@@ -7,7 +7,7 @@ import Foundation
 /// (`PanelPoint.openSettings` in src/shared/personal/contracts.ts).
 public struct PhoneSettingsPlace: Equatable, Sendable {
     /// The phone's Settings sections, by the raw value the sheet's own sections carry.
-    public enum Section: String, Sendable { case computer, about, appearance, projects, intelligence, runbooks, usage, automation, integrations }
+    public enum Section: String, Sendable { case computer, about, appearance, projects, intelligence, runbooks, usage, automation, integrations, community }
     public enum Detail: Equatable, Sendable { case rule(String), project(String) }
 
     public let section: Section
@@ -19,6 +19,7 @@ public struct PhoneSettingsPlace: Equatable, Sendable {
     private static let sections: [String: Section] = [
         "general": .about, "appearance": .appearance, "projects": .projects, "subscriptions": .intelligence,
         "runbooks": .runbooks, "usage": .usage, "automation": .automation, "integrations": .integrations, "devices": .computer,
+        "community": .community,
     ]
 
     /// The item that names a kept job in Automation (`KEPT_ITEM_PREFIX` in src/shared/keptJobs.ts); the phone lists no kept jobs.

@@ -1,3 +1,4 @@
+import { APP_PANEL_TITLE_SAID } from "@shared/appPanelWords";
 import { runbookGatesOf } from "@shared/surfaces";
 import { describe, expect, it } from "vitest";
 import batchesManifest from "../../../resources/runbooks/batches/panel/manifest.json" with {
@@ -15,9 +16,14 @@ describe("an app panel's change grant", () => {
     ...runbookGatesOf([{ id: "batches", source: "builtin", enabled: batchesOn }]),
   });
 
-  it("grants the Batches panel the changes its manifest names, under its title, while its runbook is on", () => {
+  // INF-16926: the grant names the panel by its title and by the catalog's words for it, which
+  // Activity's line keeps so its reader names the panel in their own language.
+  it("grants the Batches panel the changes its manifest names, under its title and its title's words, while its runbook is on", () => {
     for (const action of ["project-batch-control", "project-batch-answer"])
-      expect(appPanelChangeGrant(gates(true), "batches-panel", action)).toBe(batchesManifest.title);
+      expect(appPanelChangeGrant(gates(true), "batches-panel", action)).toEqual({
+        panel: batchesManifest.title,
+        panelSaid: APP_PANEL_TITLE_SAID["batches-panel"],
+      });
   });
 
   it("grants nothing its manifest does not name, nothing while the panel is closed, and nothing to an unknown panel", () => {

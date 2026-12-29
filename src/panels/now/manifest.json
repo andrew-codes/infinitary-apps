@@ -5,7 +5,7 @@
   "order": 10,
   "size": "content",
   "presence": { "code": true },
-  "reads": ["tasks.board", "tasks.detail", "tasks.search"],
+  "reads": ["tasks.board", "tasks.detail", "tasks.search", "tasks.asks"],
   "moves": true,
   "cards": {
     "board": { "view": "board", "title": "Tasks", "width": "wide", "height": "fill" }
@@ -45,6 +45,13 @@
       "emits": "board",
       "data": { "focus": "done" },
       "words": ["kanban", "board", "finished", "completed"]
+    },
+    {
+      "id": "board-asks",
+      "label": "Show your asks",
+      "emits": "board",
+      "data": { "focus": "asks" },
+      "words": ["kanban", "board", "messages", "requests", "asked"]
     },
     {
       "id": "board-dropped",

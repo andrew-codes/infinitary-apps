@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "linux-not-held-by-macos",
+      "kind": "fix",
+      "title": "A Linux computer is no longer told to change a macOS setting",
+      "body": "When the work a Linux computer runs for your first mate had not reached it, Infinitary could say that macOS had not let it use your local network and point to a Mac's System Settings. A Linux computer now says only that its work has not reached your first mate, as a Windows PC already did.",
+      "area": "devices",
+      "noPicture": "The line shows only while a Linux computer's work has not reached its home, and it now reads as the same line elsewhere does.",
+      "noDocsSite": "The docs site does not describe why a computer's work has not reached its home.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "refresh-test-times-read-ledger",
+      "reason": "Refreshes generated file-read data for repository CI test selection; app behavior is unchanged."
+    }
+  ]
+}

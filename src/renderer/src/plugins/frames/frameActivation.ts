@@ -34,6 +34,7 @@
  * window's own gates.
  */
 
+import { IN_BROWSER_ATTRIBUTE } from "@shared/platform";
 import { giveFocusBack } from "./frameFocus";
 
 /** How long Chromium counts a click or key as the captain's (its transient activation's lifespan). */
@@ -62,6 +63,33 @@ function spend(): void {
 }
 
 /**
+ * Whether the page holds a click or key nothing has spent yet, and spends it:
+ * one press answers this once. Unlike `windowGesture`, a press the shell
+ * already spent does not count (docs/live-prototype-security.md, "Camera and
+ * microphone").
+ */
+export function takePress(): boolean {
+  if (!pageActive()) return false;
+  void navigator.share({}).catch(() => {
+    // Expected: empty data cannot open a share sheet.
+  });
+  return true;
+}
+
+/**
+ * Presses the page for a frame it hands sound down to (`pressForSound`).
+ * That spends a click or key of the captain's the page still holds too, so
+ * `windowGesture` goes on counting it, as after the shell's own spending.
+ */
+export function pressPageForSound(): void {
+  if (pageActive()) spentAt = performance.now();
+  window.infinitary.plugins.pressForSound();
+}
+
+/** Whether the page holds a click or key nothing has spent yet. */
+export const holdsPress = pageActive;
+
+/**
  * Whether the captain's own click or key holds the window now: its page's
  * user activation, or one the shell spent less than its lifespan ago. The
  * window's own gates read this, never `navigator.userActivation` alone.
@@ -88,8 +116,13 @@ function focusNotice(event: MessageEvent): boolean | null {
  * window's own page, while a frame holds focus each time the pointer moves
  * over the page's own content, and each time focus moves from one frame to
  * another.
+ *
+ * Never in a paired browser: there the page opens a link itself, which the
+ * browser's popup blocker allows only while the captain's click is unspent,
+ * and `guardFrameEntry` gives back focus a script takes.
  */
 export function guardFrameActivation(): () => void {
+  if (document.documentElement.hasAttribute(IN_BROWSER_ATTRIBUTE)) return () => {};
   // The frame the page last saw holding focus, or null while the page held it.
   let holder: HTMLIFrameElement | null = null;
   // Frames focus left for another frame, and when.

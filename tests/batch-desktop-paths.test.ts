@@ -39,13 +39,11 @@ describe("phone-only batch desktop routing", () => {
       needs: {
         ...desktopSkipped,
         regenerate: { ...success, outputs: { changed: "false" } },
-        "android-paths": {
+        "desktop-paths": {
           ...success,
-          outputs: {
-            android: "true",
-            "desktop-skip": String(skipsDesktopSweep([androidApp, ledger])),
-          },
+          outputs: { "desktop-skip": String(skipsDesktopSweep([androidApp, ledger])) },
         },
+        "android-paths": { ...success, outputs: { android: "true" } },
         android: success,
       },
     };
@@ -66,10 +64,11 @@ describe("phone-only batch desktop routing", () => {
       [iphoneProject, ledger],
       [iphoneProject, sharedFontNotice, ledger],
     ]) {
-      const decision = { "desktop-skip": String(skipsDesktopSweep(paths)), android: "false" };
+      const decision = { "desktop-skip": String(skipsDesktopSweep(paths)) };
       const needs = {
         ...scenario.needs,
-        "android-paths": { ...success, outputs: decision },
+        "desktop-paths": { ...success, outputs: decision },
+        "android-paths": { ...success, outputs: { android: "false" } },
         android: skipped,
       };
       const phoneOnly = paths.length === 2;
@@ -90,7 +89,7 @@ describe("phone-only batch desktop routing", () => {
       workflowValue(String(jobs.passed?.if), { needs }, { ...statuses, cancelled });
     const routed: NonNullable<typeof passedRun.needs> = {
       ...desktopSkipped,
-      "android-paths": { ...success, outputs: { "desktop-skip": "true" } },
+      "desktop-paths": { ...success, outputs: { "desktop-skip": "true" } },
     };
     expect(verdict(routed)).toBe(true);
     expect(verdict(routed, true)).toBe(false);
@@ -98,11 +97,12 @@ describe("phone-only batch desktop routing", () => {
       expect(
         verdict({
           ...routed,
-          "android-paths": { ...success, outputs: { "desktop-skip": output ?? "" } },
+          "desktop-paths": { ...success, outputs: { "desktop-skip": output ?? "" } },
         }),
       ).toBe(false);
     for (const gate of [
       "notes",
+      "desktop-paths",
       "android-paths",
       "windows-paths",
       "sweep",

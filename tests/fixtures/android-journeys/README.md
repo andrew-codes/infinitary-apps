@@ -9,3 +9,5 @@ Each `.xml` file is an unchanged JUnit report the Android plugin wrote for one f
 
 `track-devices-drop.txt` is the unchanged output of `adb track-devices` (adb 1.0.41, platform-tools 37.0.3) on a hosted `ubuntu-24.04` runner while `CardsShareJourney` ran on the `compact` emulator and a short-lived diagnostic branch restarted the emulator's `adbd` mid-test, run [50672844772](https://github.com/infinitary-labs/infinitary-apps/actions/runs/50672844772), artifact `17385062962`: five lists, the emulator online, offline, gone, offline and online again.
 The runner read them at the times `tests/android-journeys.test.ts` gives, from that run's `CardsShareJourney/adb-link/device-lists.txt`; the same branch's second job, whose host reconnected the emulator instead, printed the same bytes.
+
+`scene-tier-instrument.txt` is the unchanged raw output of `am instrument -w -r` for `SceneTierJourney` on the `phone-mid` emulator, kept as `instrument.txt` in run [51159990370](https://github.com/infinitary-labs/infinitary-apps/actions/runs/51159990370), artifact `17589333677`, whose loopback bridge listened at the wrong loopback address, so its one test failed at the join.

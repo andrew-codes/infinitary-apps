@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "check-watch-minute-pause",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer pauses each minute while tasks wait on their checks",
+      "body": "Once a minute the app looks for tasks whose checks to read again. With many open tasks, that look read each task's project settings over again and worked out where every task stood, and the window could pause for about a quarter of a second every minute. It now reads each project once and looks closer only at tasks with something new to read, so the look no longer pauses the window.",
+      "noPicture": "Nothing on screen changes: the app pauses less often.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

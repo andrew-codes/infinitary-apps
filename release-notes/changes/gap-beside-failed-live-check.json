@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "gap-beside-failed-live-check",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A careful change with one failed live check can still ask about checks that could not run",
+      "body": "When one live check of a careful change failed and another could not run, such as one that needs an account nobody has, the crewmate can now ask you whether that check may go on without live proof. Before, the change stopped: the app asked for that question but refused it because another check had failed. The failed check still holds the change until it is fixed or you decide otherwise.",
+      "noPicture": "No view changes: the existing card asking which checks may go on without live proof can now come up.",
+      "noDocsSite": "The tasks and crewmates page already says the crewmate asks you which checks may go on without live proof when a check cannot run; this fix makes that hold when another check failed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "review-history-built-on-answers",
+      "reason": "Internal: the review history served to a change's reviewer and the first mate now carries the captain's answers on cards of tasks built on that change, such as an investigation of its failed proof. Nothing a person sees in the app changes."
+    }
+  ]
+}

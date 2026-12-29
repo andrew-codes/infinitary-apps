@@ -24,7 +24,17 @@ import {
 } from "./crewScripts";
 import { builtAppDir } from "./launch";
 import { startMockProvider } from "./mockProvider";
-import { endRunWork, homes, ME, pairings, providers, THIS_MAC, user, work } from "./runWork";
+import {
+  endRunWork,
+  homes,
+  ME,
+  pairings,
+  providers,
+  RUN_START_TIMEOUT_MS,
+  THIS_MAC,
+  user,
+  work,
+} from "./runWork";
 import {
   PLACED_CLAUDE_CONTROL_PROMPT,
   PLACED_CLAUDE_CONTROL_REPORT,
@@ -73,7 +83,9 @@ test("a crewmate's turn runs on the app as a computer that runs work: the home h
   expect(await work(["join", link], me.env, "yes\n").exited).toBe(0);
   const deviceId = pairing.list()[0]?.id ?? "";
   let running = work(["run"], me.env);
-  await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
   const progress = () =>
     home.tasks.timeline("t-rivets").filter((event) => event.kind === "progress").length;
@@ -151,7 +163,9 @@ test("a crewmate's turn runs on the app as a computer that runs work: the home h
     running.child.kill("SIGTERM");
     expect(await running.exited).toBe(0);
     running = work(["run"], me.env);
-    await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+    await expect
+      .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+      .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
     await expect.poll(() => home.placed.ready(deviceId, "t-rivets")).toBe(true);
     expect(model.requests()).toBe(asked);
     expect(home.tasks.get("t-rivets")?.outcome).toBe(outcome);
@@ -201,7 +215,9 @@ test("a closed task with unreadable work history stays present and brings its wo
   expect(await work(["join", link], me.env, "yes\n").exited).toBe(0);
   const deviceId = pairing.list()[0]?.id ?? "";
   const running = work(["run"], me.env);
-  await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
   const copy = join(me.dataDir, "worktrees", "t-tidy");
 
@@ -294,7 +310,9 @@ test("a task in a project works in a working copy the app that runs work cloned,
   expect(await work(["join", link], me.env, "yes\n").exited).toBe(0);
   const deviceId = pairing.list()[0]?.id ?? "";
   const running = work(["run"], me.env);
-  await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
   const copy = join(me.dataDir, "worktrees", "t-tidy");
 
@@ -400,7 +418,9 @@ test("a Mac with no git of its own runs a project's work with the app's own git,
 
   const deviceId = pairing.list()[0]?.id ?? "";
   const running = work(["run"], env);
-  await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+  await expect
+    .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+    .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
   await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
 
   await test.step("it clones the project with its own git, and the crewmate's shell runs that git", async () => {
@@ -471,7 +491,9 @@ test("placed Claude strips ambient AWS settings and refuses managed Bedrock (INF
   const withWork = async (run: () => Promise<void>) => {
     const running = work(["run"], env);
     try {
-      await expect.poll(running.lines).toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
+      await expect
+        .poll(running.lines, { timeout: RUN_START_TIMEOUT_MS })
+        .toContain(helperWords.inReach(THIS_MAC, "MacBook Pro")[0]);
       await expect.poll(() => home.placed.ready(deviceId, "none")).toBe(true);
       await run();
     } finally {

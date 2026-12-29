@@ -20,9 +20,11 @@ import { join } from "node:path";
 import { DECLINE_ACTION_ID } from "@shared/cardLeave";
 import { LIVE_ATTACHMENT_LABEL_MAX, MERGE_NOT_NOW_ID } from "@shared/cards";
 import type { ChangePresentation } from "@shared/changePresentation";
+import { setCurrentLanguage } from "@shared/i18n/current";
+import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import type { LiveValidation } from "@shared/liveValidation";
 import { liveValidationSummary } from "@shared/liveValidationSummary";
-import type { MergeSkips } from "@shared/mergeReview";
+import type { MergeReview, MergeSkips } from "@shared/mergeReview";
 import { presentationValidation } from "@shared/presentationValidation";
 import { PROJECT_PAGE_RULE } from "@shared/projectPage";
 import { MERGE_NOT_NOW_WORDS, sendWriteWords, submitFeedbackWords } from "@shared/vocabulary";
@@ -318,7 +320,7 @@ describe("a crewmate's card that asks to send a kept write", () => {
   it("refuses a send for an ask that is not this task's, an integration's, one already sent, and two sends on one card", async () => {
     const h = await crewmateOn();
     await expect(h.emitCard.run(sendCard("wa-unknown"))).rejects.toThrow(
-      "Card refused: ask wa-unknown is not on this task. Name the id github_write or an integration's call answered with.",
+      "Card refused: ask wa-unknown is not on this task. Name the id infinitary-forge-axi write or an integration's call answered with.",
     );
     h.tasks.delivery.keepWriteAsk(h.taskId, heldCall("ia000000000001"));
     await expect(h.emitCard.run(sendCard("ia000000000001"))).rejects.toThrow(
@@ -473,6 +475,62 @@ describe("a crewmate's write on a card", () => {
     expect(cards.shown(id)?.body).toBe("<p>The forest and the cave.</p>");
   });
 
+  // A follow-up from a review of the first mate's card reach: a write on
+  // another author's card dropped its reads, views and the first mate's
+  // files with no word. sharedCards.test.ts owns every case of the refusal;
+  // this one owns that both writers' own doors reach it.
+  it("refuses reads, views and a file on another writer's card from the crewmate's emit_card and the first mate's door, writing nothing", async () => {
+    const h = await crewmateOn();
+    const cards = h.supervisor.cards;
+    seedTask(h.tasks, { id: "author", title: "Count the open tasks", status: "idle" });
+    const id = cards.emitCrewmateCard(
+      "author",
+      {
+        title: "Tasks on the record, live",
+        body: "<p>Tasks: <b data-count>-</b></p>",
+        actions: [],
+        reads: ["tasks.board"],
+      },
+      "m",
+    );
+    cards.closeOut({ kind: "crewmate", taskId: "author" }, "idle");
+    const before = cards.cardRead(id);
+    const spec = h.specs.at(-1) as CrewmateSpec;
+    mkdirSync(spec.cwd, { recursive: true });
+    writeFileSync(join(spec.cwd, "check-run.log"), "run 1: 12 passed, 0 failed\n");
+
+    const crewmate = await h.emitCard.run({
+      id,
+      expected_revision: before?.revision,
+      title: "Tasks on the record, live",
+      body: "<p>Open tasks: <b data-count>-</b></p>",
+      actions: [],
+      reads: ["quota.snapshot"],
+      sql: ["v_tasks_v1"],
+      files: ["check-run.log"],
+    });
+    expect(crewmate.text).toContain(
+      `Nothing changed on card "Tasks on the record, live" (${id}): reads, sql, files belong to the card's own author; leave them out of a contribution. Its body may use the reads and views the card declares: tasks.board.`,
+    );
+    expect(cards.cardRead(id)).toEqual(before);
+
+    const firstmate = h.supervisor.contributeAsFirstmate({
+      id,
+      expectedRevision: before?.revision,
+      title: "Tasks on the record, live",
+      body: "<p>Open tasks: <b data-count>-</b></p>",
+      actions: [],
+      reads: ["quota.snapshot"],
+    });
+    expect(firstmate).toMatchObject({
+      effect: "refused",
+      refusal:
+        "reads belong to the card's own author; leave them out of a contribution. Its body may use the reads and views the card declares: tasks.board.",
+    });
+    expect(cards.cardRead(id)).toEqual(before);
+    expect(cards.get(id)?.reads).toEqual(["tasks.board"]);
+  });
+
   it("reads a card as it stands, and names an unknown id in words", async () => {
     const h = await crewmateOn();
     const id = h.supervisor.cards.addFirstmateCard({
@@ -574,30 +632,49 @@ describe("a crewmate's merge cards and refusals", () => {
     ];
     for (const [skips, label] of cases) {
       const h = await crewmateOn();
-      seedDelivery(h.tasks, h.taskId, {
-        mergeReviews: [
-          {
-            id: "mr-1",
-            kind: "github",
-            host: "github.com",
-            owner: "o",
-            name: "r",
-            number: 23,
-            headSha: "4f2a9c1d7e3b8a6f5c0d2e9b1a7c4f3e8d6b2a10",
-            headRepo: "o/r",
-            base: "main",
-            branch: "release",
-            method: "squash",
-            title: "chore(main): release 0.4.0",
-            skips,
-            at: 1,
-          },
-        ],
-      });
+      seedDelivery(h.tasks, h.taskId, { mergeReviews: [pastRulesReview(skips)] });
       await h.emitCard.run(MERGE_REQUEST);
       expect(h.own()[0]?.actions.find((action) => action.id === "merge")?.label).toBe(label);
     }
   });
+
+  // Intent (INF-14031): the button of a merge that skips the rules is worded
+  // in the reader's language, as the strip above it is.
+  it("labels a merge past the rules in the reader's language", async () => {
+    const h = await crewmateOn();
+    const rules = [{ ruleset: "main", rule: "required checks", type: "required_status_checks" }];
+    seedDelivery(h.tasks, h.taskId, {
+      mergeReviews: [pastRulesReview({ rules, failedChecks: ["critical-path"] })],
+    });
+    setCurrentLanguage("de");
+    try {
+      await h.emitCard.run(MERGE_REQUEST);
+    } finally {
+      setCurrentLanguage(SOURCE_LANGUAGE);
+    }
+    expect(h.own()[0]?.actions.find((action) => action.id === "merge")?.label).toBe(
+      "Zusammenführen, Regeln überspringen",
+    );
+  });
+
+  function pastRulesReview(skips: MergeSkips): MergeReview {
+    return {
+      id: "mr-1",
+      kind: "github",
+      host: "github.com",
+      owner: "o",
+      name: "r",
+      number: 23,
+      headSha: "4f2a9c1d7e3b8a6f5c0d2e9b1a7c4f3e8d6b2a10",
+      headRepo: "o/r",
+      base: "main",
+      branch: "release",
+      method: "squash",
+      title: "chore(main): release 0.4.0",
+      skips,
+      at: 1,
+    };
+  }
 
   it("keeps a refused completion card on a task that owes one, and nothing on a task that ships no change", async () => {
     const h = await crewmateOn();
@@ -1105,14 +1182,17 @@ describe("integration calls held for the captain", () => {
     })) as NonNullable<CrewSupervisorOptions["sendTakenIntegrationAsk"]>;
     const h = setup(fakeCrewmate(), { sendTakenIntegrationAsk, panelAskAnswered });
     const ask = heldCall("ia000000000020", "panel");
-    const cardId = h.supervisor.integrationAsks.askIntegrationForPanel(ask);
+    const { card: cardId } = h.supervisor.integrationAsks.askIntegrationForPanel(ask);
     const row = h.tasks.capture.openCardTaskFor(cardId);
     expect(row?.delivery?.writeAsks).toEqual([expect.objectContaining({ id: ask.id })]);
     expect(
       h.supervisor.cards.snapshot().find((card) => card.id === cardId)?.taskId,
     ).toBeUndefined();
 
-    h.supervisor.cardActions.act(cardId, "once");
+    h.supervisor.cardActions.act(cardId, "once", "chrome", undefined, {
+      id: "gesture-0001",
+      offerId: h.supervisor.cards.get(cardId)?.offerId,
+    });
     await tick();
     expect(sendTakenIntegrationAsk).toHaveBeenCalledTimes(1);
     expect(panelAskAnswered.mock.calls).toEqual([[ask.id, false]]);
@@ -1127,7 +1207,10 @@ describe("integration calls held for the captain", () => {
     const ask = heldCall("ia000000000030", "firstmate");
     const cardId = h.supervisor.integrationAsks.askIntegrationForFirstmate(ask);
     const row = h.tasks.capture.openCardTaskFor(cardId);
-    h.supervisor.cardActions.act(cardId, "once");
+    h.supervisor.cardActions.act(cardId, "once", "chrome", undefined, {
+      id: "gesture-0001",
+      offerId: h.supervisor.cards.get(cardId)?.offerId,
+    });
     await tick();
     expect(sendTakenIntegrationAsk).toHaveBeenCalledTimes(1);
     expect(h.tasks.get(row?.id ?? "")?.delivery?.writeAsks?.[0]?.outcome).toEqual({

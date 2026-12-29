@@ -10,6 +10,8 @@ export interface GroupedPillsProps<T extends string = string> {
   options: readonly GroupedPillsOption<T>[];
   onChange?: (value: T) => void;
   disabled?: boolean;
+  off?: boolean;
+  note?: string;
 }
 
 export interface GroupedChecksOption<T extends string = string> extends GroupedPillsOption<T> {

@@ -1,8 +1,10 @@
 // A task's title: the one line the board, the feed, a card's strip and the
-// task's record show for it. An author naming a task - the first mate's
-// spawn_crewmate, create_task or update_task, a crewmate's file_followup or
-// start_program - is refused a title past its room, told the room and the
-// title's length, and says it shorter; nothing is saved cut. A title the
+// task's record show for it. The first mate's spawn_crewmate and create_task
+// save a title past its room cut after its last whole word that fits, so
+// starting work never takes a second call for its name. Any other author -
+// the first mate's update_task, a crewmate's file_followup or start_program -
+// is refused one, told the room and the title's length, and says it shorter;
+// nothing of theirs is saved cut. A title the
 // host makes itself from longer words - the captain's first sentence, a
 // card's title, a prefix on another task's title, a required action's or a
 // program part's label - has no author to refuse, so it ends on its last
@@ -39,8 +41,7 @@ export function shortTaskTitle(text: string): string {
 
 /**
  * A title as the record saves it, its last guard: unchanged when it fits,
- * else shortened as the host's own. An author's title past the room was
- * refused before it got here.
+ * else shortened as the host's own.
  */
 export function savedTaskTitle(title: string): string {
   return title.length > TASK_TITLE_MAX ? shortTaskTitle(title) : title;

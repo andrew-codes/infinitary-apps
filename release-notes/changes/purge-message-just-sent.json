@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "purge-message-just-sent",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data also deletes a message you just sent",
+      "body": "If you pressed Purge task data moments after sending a message, your first mate could still read and answer it in the new conversation. The purge now deletes every message sent until it finishes.",
+      "noPicture": "Settings and the first mate look the same; what changed is what a purge deletes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

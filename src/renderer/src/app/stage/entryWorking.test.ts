@@ -1,5 +1,6 @@
+import type { TaskView } from "@shared/tasks";
 import { describe, expect, it } from "vitest";
-import { entryCrewmateWorking, entryWorking } from "./entryWorking";
+import { cardWorkingSign, entryCrewmateWorking, entryWorking } from "./entryWorking";
 
 /**
  * The docked request's thread shows its crewmate working while it answers a
@@ -81,5 +82,80 @@ describe("entryCrewmateWorking", () => {
     expect(entryCrewmateWorking({ author: "host", recordTaskId: "t3" }, { t3: "idle" })).toBe(
       false,
     );
+  });
+});
+
+/**
+ * INF-16612, the captain: "the card shows nothing, uh, that tells me the
+ * crewmate is working. Um, because I haven't replied to the card, so there's
+ * no thread where we show that spinner". The rule: while a crewmate's turn
+ * runs on a card that crewmate answers and the captain can reply to, the card
+ * shows working in exactly one place it can draw; with no turn running it
+ * shows none, and a first mate card with no thread shows none (the
+ * composer's mark says so). Bounded check: every author, answerer, reply
+ * mark, task activity, first mate state, thread home, fold, message count
+ * and replyable state, run through `entryWorking` and `cardWorkingSign`.
+ */
+describe("cardWorkingSign", () => {
+  const authors = ["crewmate", "firstmate", "host"] as const;
+  const answerers = [undefined, "crewmate", "firstmate"] as const;
+  const replies = [undefined, false] as const;
+  const activities: TaskView["activity"][] = [null, "starting", "running", "idle", "interrupted"];
+  const homes = ["none", "beside", "in-place"] as const;
+
+  it("shows a running crewmate turn once on its card, and nothing otherwise", () => {
+    let cases = 0;
+    for (const author of authors)
+      for (const answeredBy of answerers)
+        for (const reply of replies)
+          for (const activity of activities)
+            for (const firstmateBusy of [false, true])
+              for (const home of homes)
+                for (const collapsed of [false, true])
+                  for (const messages of [0, 1, 3])
+                    for (const replyable of [false, true]) {
+                      // A folded thread has no home; an open one is not folded.
+                      if (collapsed && home !== "none") continue;
+                      cases += 1;
+                      const card = {
+                        author,
+                        taskId: "t1",
+                        ...(answeredBy ? { answeredBy } : {}),
+                        ...(reply === false ? { replies: false as const } : {}),
+                      };
+                      const working = entryWorking(card, firstmateBusy, { t1: activity });
+                      const sign = cardWorkingSign(
+                        card,
+                        { replyable, home, collapsed, messages },
+                        working,
+                      );
+                      const at = JSON.stringify({
+                        card,
+                        activity,
+                        firstmateBusy,
+                        home,
+                        collapsed,
+                        messages,
+                        replyable,
+                      });
+                      const crewmateAnswers =
+                        reply !== false &&
+                        author !== "firstmate" &&
+                        answeredBy !== "firstmate" &&
+                        (author === "crewmate" || answeredBy === "crewmate");
+                      const crewTurn = activity === "starting" || activity === "running";
+                      if (crewmateAnswers && replyable)
+                        expect(sign !== undefined, at).toBe(crewTurn);
+                      if (crewmateAnswers && !crewTurn) expect(sign, at).toBeUndefined();
+                      if (!replyable) expect(sign, at).toBeUndefined();
+                      if (!crewmateAnswers && home === "none" && !(collapsed && messages > 0))
+                        expect(sign, at).toBeUndefined();
+                      // Each sign names a place this card draws now.
+                      if (sign === "thread") expect(home, at).not.toBe("none");
+                      if (sign === "latest-line") expect(collapsed && messages > 0, at).toBe(true);
+                      if (sign === "before-thread")
+                        expect(home === "none" && crewmateAnswers, at).toBe(true);
+                    }
+    expect(cases).toBe(3 * 3 * 2 * 5 * 2 * (3 * 2 * 3 * 2 - 2 * 3 * 2));
   });
 });

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "check-changed-measured-memory",
+      "reason": "Repository's own check commands: pnpm check:changed and pnpm typecheck ask this computer's load line for memory close to what their runs measured, 4 GiB for one lane or the typecheck and 5 GiB for two lanes instead of 2 and 4; nothing in the app changes."
+    }
+  ]
+}

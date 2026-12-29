@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-check-nearby-parts",
+      "reason": "Internal: a branch's phone check runs the parts near its change, with a core set for a file nearly every part shares, and leaves the rest for the full run. Nothing in the app changes."
+    }
+  ]
+}

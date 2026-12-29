@@ -7,6 +7,7 @@ import { RUN_REFUSED_EXIT, RUN_UPDATED_EXIT, RUN_WORDS } from "../../src/main/ru
 import { type RunStatus, STATUS_WORDS } from "../../src/main/runStatus";
 import { claimedPort } from "../helpers/claimedPort";
 import { scratchDir } from "../helpers/scratchDirs";
+import { waitForRunListener } from "./commandRun";
 import { builtAppDir, defaultClaudeStubDir, hermeticEnv } from "./launch";
 import { writeMockClaudeClient } from "./mockClaudeClient";
 import { MAC_ONLY_TAG } from "./tags";
@@ -89,6 +90,7 @@ test("status observes a live command, its clean stop and its forced stop without
   expect(existsSync(join(data, "firstmate.db"))).toBe(false);
   const running = command(env, ["run"]);
   await running.started;
+  await waitForRunListener(data);
   const before = readFileSync(join(data, "run.json"), "utf8");
   const live = await status(env, "While running");
   expect(live).toMatchObject({

@@ -51,6 +51,27 @@ struct PhonePanelCardsTests {
         #expect(cards.emitNamed(panel, name: "stray", data: nil) == nil)
     }
 
+    /// docs/i18n.md, "The app's own panels": a copy of an app panel's folder added from elsewhere reads its manifest's
+    /// words as written, so the phone words only the app's own panels, never a panel of the captain's that took one's ids.
+    @Test func aCopyOfAnAppPanelKeepsItsOwnButtonNamesAndCardTitles() throws {
+        let snapshot = try PhoneJSON.read([
+            "extensions": [[
+                "id": "knowledge", "source": "personal", "by": NSNull(), "title": "Reading notes",
+                "placement": ["x": "right", "y": "bottom"], "order": 20, "size": "content", "present": true, "ownPresence": true,
+                "moves": false, "running": false, "reads": ["knowledge.concepts"], "sql": [], "panel": NSNull(),
+                "frame": ["version": "0123456789abcdef"], "cardViews": ["browser"],
+                "cards": ["browser": ["view": "browser", "title": "Notes", "width": "wide", "height": "fill"]],
+                "header": [["id": "open", "icon": "open", "label": "Browse notes", "emits": "browser"]],
+                "commands": [], "server": NSNull(), "error": NSNull(),
+            ]],
+        ] as [String: Any])
+        let panel = try #require(PhonePanelList.decode(snapshot).first)
+        #expect(panel.headerButtons(folded: false).map(\.label) == ["Browse notes"])
+        var cards = PhonePanelCards()
+        _ = cards.emitNamed(panel, name: "browser", data: nil)
+        #expect(cards.entries.map(\.title) == ["Notes"])
+    }
+
     @Test func aCardPutUpWithoutTheCaptainsTapWaitsMarkedNew() throws {
         var cards = PhonePanelCards()
         let asked = try cards.emit(panel: "desk", card(["view": "note", "title": "Asked"]), front: true)

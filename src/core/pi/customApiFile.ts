@@ -209,7 +209,7 @@ function definitionOf(
       );
     const modelOwn = objectOr(raw.infinitary);
     for (const key of Object.keys(modelOwn))
-      if (!["cacheRetention", "reasoningProfile", "compaction"].includes(key))
+      if (!["cacheRetention", "reasoningProfile", "compaction", "provider"].includes(key))
         warn("unused", `infinitary.${key}`, id);
     const context = positive(raw.contextWindow);
     const output = positive(raw.maxTokens);
@@ -217,16 +217,28 @@ function definitionOf(
     const cost = costOf(raw.cost, (key) => warn("unused", key, id));
     const retention = customCacheRetentionSchema.optional().safeParse(modelOwn.cacheRetention);
     if (!retention.success) throw new Invalid();
-    const cacheRetention = retention.data;
     if (modelOwn.reasoningProfile !== undefined && typeof modelOwn.reasoningProfile !== "string")
       throw new Invalid();
     const reasoningProfile = (modelOwn.reasoningProfile as string | undefined)?.slice(0, 512);
-    const { maxTokensField, ...compat } = { ...providerCompat, ...objectOr(raw.compat) };
+    if (modelOwn.provider !== undefined && typeof modelOwn.provider !== "string")
+      throw new Invalid();
+    const providerName = ((modelOwn.provider as string | undefined) ?? "").trim();
+    const { maxTokensField, cacheControlFormat, ...compat }: Json = {
+      ...providerCompat,
+      ...objectOr(raw.compat),
+    };
     const requestFields = requestFieldsOf(protocol, maxTokensField, raw, (key) =>
       warn("unused", key, id),
     );
     if (maxTokensField !== undefined && !requestFields?.maxTokensField)
       compat.maxTokensField = maxTokensField;
+    // Pi's own mark format for Claude behind a Chat gateway. Pi caches short
+    // wherever the file names it, so the same file does here too unless the
+    // model says otherwise. A named profile decides its own format.
+    const marks =
+      cacheControlFormat === "anthropic" && protocol === "openai-completions" && !reasoningProfile;
+    if (cacheControlFormat !== undefined && !marks) compat.cacheControlFormat = cacheControlFormat;
+    const cacheRetention = retention.data ?? (marks ? "short" : undefined);
     const statedReasoning =
       raw.reasoning === true && !reasoningProfile
         ? reasoningOf(raw.thinkingLevelMap, compat, (key) => warn("unused", key, id))
@@ -252,6 +264,7 @@ function definitionOf(
       input,
       ...(label ? { name: cutText(label, 128) } : {}),
       ...(cost ? { cost } : {}),
+      ...(providerName ? { providerName: cutText(providerName, 64) } : {}),
       ...(cacheRetention ? { cacheRetention } : {}),
       ...(reasoningProfile ? { reasoningProfile } : {}),
       ...(statedReasoning ? { statedReasoning } : {}),

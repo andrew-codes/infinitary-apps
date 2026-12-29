@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "idle-link-read",
+      "reason": "The idle pass reads fewer database rows for the same task dependencies and makes the same decisions."
+    }
+  ]
+}

@@ -1,14 +1,19 @@
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   androidStableOrder,
   contractOf,
   GITHUB_PATIENCE,
+  handedPlayReleases,
+  handPlayReleases,
   PLAY_INTERNAL_JOB,
   type PlayRelease,
   phoneChanges,
   phoneRuns,
   playInternalBuilds,
+  playJob,
   playLiveBuilds,
   readGitHub,
   readPlayReleases,
@@ -20,6 +25,7 @@ import { contractAccess } from "../src/shared/contractFeatures.ts";
 import { PROTOCOL_VERSION, VIEW_FLOOR } from "../src/shared/protocolVersion.ts";
 import { runJobNames } from "./helpers/ciJobNames";
 import { jobStarts, loadYamlFile, workflowString } from "./helpers/releaseWorkflows";
+import { scratchDir } from "./helpers/scratchDirs";
 
 /**
  * INF-1649, the captain's words: "alpha desktop builds wait for phone build is on
@@ -508,6 +514,101 @@ describe("the release order between the phone and the desktop app", () => {
       await expect(garbled.read()).rejects.toThrow(`Play's answer for ${path} is not JSON.`);
     });
 
+    // Stable release run 51734310535: Play listed 18 (0.2.3), GitHub dropped the Play job's output "since it may
+    // contain secret", and the phone check refused every stable. The key is a JSON file as Google Cloud downloads it.
+    const playKey = () =>
+      `${JSON.stringify(
+        {
+          type: "service_account",
+          project_id: "infinitary",
+          private_key_id: "0123456789abcdef0123456789abcdef01234567",
+          private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({
+            type: "pkcs8",
+            format: "pem",
+          }),
+          client_email: "play-release@infinitary.iam.gserviceaccount.com",
+          client_id: "100000000000000000000",
+          auth_uri: "https://accounts.google.com/o/oauth2/auth",
+          token_uri: "https://oauth2.googleapis.com/token",
+          universe_domain: "googleapis.com",
+        },
+        null,
+        2,
+      )}\n`;
+    // What GitHub's runner (2.338.2) masks for one secret: its text and each of its lines, trimmed (Worker.cs,
+    // InitializeSecretMasker), each also as the base64 of its bytes from the first, second and third on
+    // (ValueEncoders.cs). It drops a job output holding any of them (JobExtension.cs).
+    const maskedFor = (secret: string) => {
+      const values = [secret, ...secret.split(/[\r\n]+/)].map((value) => value.trim());
+      return [...new Set(values.filter(Boolean))].flatMap((value) => {
+        const bytes = Buffer.from(value);
+        const shifted = [0, 1, 2].map((from) => bytes.subarray(bytes.length > from ? from : 0));
+        return [value, ...shifted.map((part) => part.toString("base64"))];
+      });
+    };
+
+    it("hands the phone check what Play lists through an output GitHub keeps, and refuses a dropped one", async () => {
+      const listed = [release("18 (0.2.3)", [18], "RELEASE_LIFECYCLE_STATE_IN_REVIEW")];
+      const key = playKey();
+      const output = join(scratchDir("infinitary-phone-order-"), "output");
+      await playJob({ ANDROID_PUBLISHER_CREDENTIALS: key, GITHUB_OUTPUT: output }, (async (
+        url: string | URL | Request,
+      ) =>
+        Response.json(
+          String(url).startsWith("https://oauth2.googleapis.com/")
+            ? { access_token: "ya29.token" }
+            : { releases: listed },
+        )) as typeof fetch);
+      const handed = /^releases=(.+)\n$/.exec(readFileSync(output, "utf8"))?.[1] ?? "";
+      expect(maskedFor(key).filter((value) => handed.includes(value))).toEqual([]);
+      expect(handedPlayReleases(handed)).toEqual(listed);
+      // The phone job reads a dropped output as an empty string.
+      expect(() => handedPlayReleases("")).toThrow("Play's production track was not read");
+    });
+
+    // Formal verification, a bounded check on the script's own two functions: every list of up to three releases,
+    // each with one of four names, in one of two states or none, holding none, one or two builds. The rule, from the
+    // task's goal and docs/alpha.md: whatever Play lists, the phone check reads back exactly that, from an output
+    // holding nothing GitHub masks for Play's key.
+    it("hands on exactly what Play lists, in an output GitHub keeps, for every list of up to three releases", () => {
+      const masked = maskedFor(playKey());
+      const names = ["18 (0.2.3)", "", "{", "Été 🎉 }"];
+      const states = [
+        "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+        "RELEASE_LIFECYCLE_STATE_IN_REVIEW",
+        undefined,
+      ];
+      const holds = [[], [18], [18, 17]];
+      const kinds = names.flatMap((name) =>
+        states.flatMap((state) =>
+          holds.map((codes): PlayRelease => {
+            const { releaseLifecycleState, ...rest } = release(name, codes, state ?? "");
+            return state ? { ...rest, releaseLifecycleState } : rest;
+          }),
+        ),
+      );
+      const wrong: string[] = [];
+      let cases = 0;
+      for (let length = 0; length <= 3; length++) {
+        for (let index = 0; index < kinds.length ** length; index++) {
+          const listed = Array.from(
+            { length },
+            (_, at) => kinds[Math.floor(index / kinds.length ** at) % kinds.length] as PlayRelease,
+          );
+          const handed = handPlayReleases(listed);
+          const plain = JSON.stringify(listed);
+          if (
+            masked.some((value) => handed.includes(value)) ||
+            JSON.stringify(handedPlayReleases(handed)) !== plain
+          )
+            wrong.push(plain);
+          cases++;
+        }
+      }
+      expect(wrong).toEqual([]);
+      expect(cases).toBe(1 + 36 + 36 ** 2 + 36 ** 3);
+    });
+
     // Play's service account lives in the main-only android-release environment, so release.yml reads the production
     // track in a job of its own there and the phone check, in desktop-release, holds no Play credential.
     it("reads Play's production track in release.yml's Play job, for a stable from main, and checks the phone on it", () => {
@@ -532,7 +633,7 @@ describe("the release order between the phone and the desktop app", () => {
         "node scripts/phone-order.ts play",
       );
       // What the Play job's read wrote to its output reaches the phone check as PLAY_PRODUCTION.
-      const listed = JSON.stringify([
+      const listed = handPlayReleases([
         release("17 (0.2.2)", [17], "RELEASE_LIFECYCLE_STATE_PUBLISHED"),
       ]);
       const handed = workflowString(play.outputs?.releases ?? "", {

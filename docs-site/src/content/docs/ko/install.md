@@ -1,19 +1,4 @@
 ---
-source:
-  start:
-    "c66c3127740a6480"
-  "#on-a-mac":
-    "41e34bebe6aafab9"
-  "#on-linux":
-    "a4001792478fe924"
-  "#on-windows":
-    "a0062e6fc6ecb262"
-  "#on-iphone-and-ipad":
-    "37bf114272f9b390"
-  "#what-you-need":
-    "8edaeb9a7c639d07"
-  "#your-first-launch":
-    "fb31037e15ecc404"
 title: 설치
 description: Mac, Linux 또는 Windows용 Infinitary 안정 버전을 내려받거나, iPhone과 iPad용을 App Store에서 받으세요.
 ---
@@ -61,7 +46,6 @@ Infinitary는 선원들의 명령을 앱과 데스크톱이 쓸 공간을 남겨
 ## iPhone과 iPad에서 {#on-iphone-and-ipad}
 
 iPhone과 iPad용 Infinitary는 [App Store](https://apps.apple.com/app/infinitary/id6838484382)에서 받을 수 있어요.
-새 버전을 먼저 써 보려면 [help@getinfinitary.com으로 메일을 보내 TestFlight에 참여하세요](mailto:help@getinfinitary.com?subject=Infinitary%20TestFlight%20request).
 컴퓨터에 연결하는 방법은 [iPhone과 iPad](/ko/iphone-and-ipad/)를 보세요.
 
 ## 필요한 것 {#what-you-need}
@@ -77,12 +61,17 @@ iPhone과 iPad용 Infinitary는 [App Store](https://apps.apple.com/app/infinitar
 ## 처음 실행 {#your-first-launch}
 
 1. Infinitary를 여세요.
-   창이 환영 인사를 하고 제공자마다 버튼을 보여 줘요.
-2. 제공자를 고르고, 그 제공자가 요청하는 방식으로 로그인하세요: 브라우저에서, 코드로, 또는 붙여 넣는 키로요.
-3. 구독이 답할 수 있게 되면 메시지 상자가 열리고 일등항해사가 준비돼요.
+   일등항해사가 환영 인사를 하고 어디에 살지 물어봐요.
+2. 일등항해사를 지금 사용하는 컴퓨터에 두려면 **이 컴퓨터**를 고르세요.
+   제공자마다 버튼이 나타나요.
+3. 제공자를 고르고, 그 제공자가 요청하는 방식으로 로그인하세요: 브라우저에서, 코드로, 또는 붙여 넣는 키로요.
+4. 구독이 답할 수 있게 되면 메시지 상자가 열리고 일등항해사가 준비돼요.
 
 일등항해사는 되도록 계속 켜져 있는 컴퓨터에 설정하세요.
 다른 기기들은 일등항해사가 깨어 있어야 해요.
+계속 켜져 있는 다른 컴퓨터에 살게 하려면 대신 **다른 컴퓨터**를 고르세요.
+일등항해사가 이미 다른 컴퓨터에서 실행 중이라면 **이미 실행 중인 컴퓨터**를 골라 지금 사용하는 컴퓨터에서 제어하세요.
+각 선택지는 [처음 실행하기](/ko/first-launch/)를 보세요.
 
 나중에 Infinitary를 업데이트하거나 제거하려면 [Infinitary 업데이트와 제거](/ko/update-and-remove/)를 보세요.
 무언가 잘 안 되면 [도움 받기](/ko/get-help/)를 보세요.

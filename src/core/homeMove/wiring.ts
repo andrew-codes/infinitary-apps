@@ -8,6 +8,7 @@ import {
   isControllingComputer,
   wordedDeviceLabel,
 } from "@shared/devices";
+import { hostOfSignInKey } from "@shared/forgeAccounts";
 import {
   HOME_DIAL_ORDER,
   HOME_MOVE_ADDED_ADDRESS_CHANGE,
@@ -52,7 +53,7 @@ import { type HomeHandOver, type LocalTask, OutgoingHomeMove } from "./outgoing"
 import { pinnedReach, pinnedReachThrough } from "./reach";
 import { HOME_MOVING } from "./record";
 import { moveSecretsHost } from "./secrets";
-import { askSignInsAgain } from "./signInAgain";
+import { askSignInsAgain, forgeAccountId } from "./signInAgain";
 
 /**
  * Stops everything the first mate does but its connection to its devices,
@@ -67,6 +68,7 @@ async function quiesce(services: CoreServices, stopCopies: () => void): Promise<
   services.ticker.stop();
   services.corrections?.stop();
   services.stopWorkPresentation();
+  services.stopAsks();
   services.scheduler.stop();
   const firstmate = services.firstmate.dispose();
   const crew = services.supervisor.disposeAll();
@@ -77,10 +79,17 @@ async function quiesce(services: CoreServices, stopCopies: () => void): Promise<
   services.taskProtocol.dispose();
   services.quota.stop();
   const usageSent = services.stopLivenessSweep();
-  services.personal.dispose();
+  const panels = services.personal.dispose();
   services.sql.dispose();
   services.automaticPlacement.dispose();
-  await Promise.all([firstmate, crew, placedCopies, services.recordReader.dispose(), usageSent]);
+  const records = services.recordReader.dispose();
+  await Promise.all([firstmate, crew, placedCopies, records, usageSent, panels]);
+  // After the last turn and crewmate, which may still close a task as they
+  // end: each close's sweep records the jobs it kept as this computer's,
+  // which the stop then names under the entry it makes.
+  await services.leftovers.allSettled();
+  // After the crew too, whose last callbacks may still keep an answer.
+  await services.placed.answersWritten();
   services.stopGitRoute();
 }
 
@@ -106,10 +115,17 @@ export function askSignInsAgainAt(
             .view()
             // Unknown or unavailable is not absent: only the host's own refusal asks again.
             .signIns.filter((signIn) => signIn.state !== "needs_reauth")
-            .map((signIn) => signIn.host),
-        forgeInUse: (host) =>
-          services.repos.list().some((repo) => repo.host?.name === host) ||
-          forgeHostIntegrationIds(host).some((id) => services.scheduler.listeners(id) > 0),
+            .map((signIn) => forgeAccountId(signIn.key ?? signIn.host, signIn.user)),
+        // Each account is asked for on its own: a project uses only the one it records, and
+        // one that records none the host's first account, the old home's own host key. An
+        // account the old home named no number for is in use by any project on its host.
+        forgeInUse: ({ key, user }) =>
+          services.repos.list().some((repo) => {
+            const host = repo.host?.name;
+            if (!host || host !== hostOfSignInKey(key)) return false;
+            if (!user) return true;
+            return repo.forgeAccount ? repo.forgeAccount === user : key === host;
+          }) || forgeHostIntegrationIds(key).some((id) => services.scheduler.listeners(id) > 0),
       },
       {
         ask: (id, signIn, from) => cards.addSignInAgainCard(id, signIn, from),
@@ -263,6 +279,7 @@ export function outgoingHomeMove(
     homeKey: () => services.devices.identity().pin,
     addMovedHome: (name, destinationId) => services.devices.addMovedHome(name, destinationId),
     removeMovedHome: (deviceId) => services.devices.removeMovedHome(deviceId),
+    keptJobs: services.leftovers.keptJobs,
     leaveBehind: (deviceId, leave) =>
       leaveBehind(userData, services.devices, deviceId, leave, (line) =>
         console.warn(`[home-move] ${line}`),
@@ -326,15 +343,27 @@ export function outgoingHomeMove(
           seen.set(account.providerId, catalogEntry(account.providerId)?.name ?? account.label);
       return [...seen].map(([id, name]) => ({ id, name: name.slice(0, 64) }));
     },
-    forges: () =>
-      services.forges.view().signIns.map((signIn) => ({ host: signIn.host, name: signIn.name })),
+    forges: () => {
+      const rows = services.forges.view().signIns;
+      // A host with several accounts names each by its login, so each asks on its own line.
+      return rows.map((signIn) => ({
+        host: signIn.key ?? signIn.host,
+        ...(signIn.user ? { user: signIn.user } : {}),
+        name:
+          signIn.login && rows.filter((row) => row.host === signIn.host).length > 1
+            ? `${signIn.name} (${signIn.login})`
+            : signIn.name,
+      }));
+    },
     firstMateProvider: () => services.settings.getFirstmateModel()?.provider ?? null,
     signInsThere: async (deviceId) => {
       const there = await services.deviceSignIns.signInsOf(deviceId);
       if (!there) return null;
       return {
         providers: there.accounts.map((account) => account.providerId),
-        forges: (there.forges?.signIns ?? []).map((signIn) => signIn.host),
+        forges: (there.forges?.signIns ?? []).map((signIn) =>
+          forgeAccountId(signIn.key ?? signIn.host, signIn.user),
+        ),
       };
     },
     sshComputers: () =>
@@ -426,7 +455,6 @@ export function outgoingHomeMove(
           },
         ];
       }),
-    dictationOn: () => services.settings.getDictation().enabled,
     quiesce: () => quiesce(services, stopCopies),
     hold: (why) => services.workDevices.hold(why),
     tellMoved: (moved) => services.workDevices.tellMoved(moved),

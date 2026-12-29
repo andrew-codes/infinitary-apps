@@ -67,4 +67,10 @@ describe("the release's Mac signing hook", () => {
       entitlements: electronBuilderOptions(app).entitlements,
     });
   });
+
+  it("still leaves out what electron-builder leaves out", () => {
+    const left = releaseSignOptions({ app, ignore: (file) => file.endsWith(".kext") });
+    expect(left.ignore(`${app}/Contents/Resources/driver.kext`)).toBe(true);
+    expect(left.ignore(helper)).toBe(false);
+  });
 });
